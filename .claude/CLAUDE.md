@@ -1,0 +1,132 @@
+# CLAUDE.md
+
+Project context for **TOPSPREP** (formerly NITSPrep) — AI-adaptive TOPCIT exam-prep web app.
+Capstone team `2526-sem2-cs342-03`, Cebu Institute of Technology – University. This file loads
+into every session — keep it lean. Deeper detail (full module responsibilities, PR checklist,
+testing conventions, Husky config) lives in the `topsprep-context` skill and `docs/` — check
+those when a task needs more than what's here.
+
+## What this is
+
+Web app (not mobile), two client surfaces (Student PWA + Admin panel) sharing one NestJS backend
+and one PostgreSQL database, helping Filipino BSIT/BSCS students review for TOPCIT via AI-adaptive
+practice. Full spec: `PREPCIT.md` (Software Proposal) and `PREPCIT-SRS.md` (SRS).
+
+## Stack (confirmed — don't change without flagging it)
+
+- **Monorepo**: Turborepo — `apps/student`, `apps/admin`, `apps/api`, `packages/ui`, `packages/types`, `packages/db`
+- **Frontend**: Next.js (React), both clients, PWA via service worker
+- **Backend**: NestJS, **modular monolith** — not microservices (5-person team, capstone timeline)
+- **ORM**: Prisma (decided — not TypeORM). Schema lives in `packages/db/schema.prisma`
+- **Database**: PostgreSQL
+- **Cache/sessions**: Redis (JWT revocation, rate limiting, ephemeral session state only)
+- **Auth**: Passport (local email/password + bcrypt, optional Google OAuth 2.0); backend is sole
+  JWT issuer; stateless backend (session state in JWT + Redis, never server memory)
+- **Code execution**: self-hosted Judge0 (Docker), reached only through the Execution Service module
+- **Diagramming**: draw.io/diagrams.net, embedded client-side, self-assessed (no backend grading)
+- **AI**: external AI API (e.g. Claude API), reached only through the AI Gateway module
+- **Pre-commit**: Husky, enforced (see Commands below) — lint/format, no `console.log`, commit
+  message format, type-check on staged packages
+
+## Backend module map (`apps/api/src/`)
+
+`student/` and `admin/` are the two API modules (route layer only). Shared Services modules:
+
+| Module | Owns |
+|---|---|
+| `auth/` | `users` table; login, JWT issue/verify, role checks, rate limiting |
+| `content-bank/` | `items` table (JSONB across MCQ/coding/diagram types) |
+| `progress-sync/` | Response history + mastery estimates; BKT recompute; offline reconciliation (server response log is canonical, never trusts client-calculated mastery) |
+| `roadmap/` | Roadmap generation/re-ranking; calls `ai-gateway/` |
+| `execution/` | Judge0 client only — no DB, no AI access, context-agnostic (always returns pass/fail; caller suppresses feedback during Mock Exam) |
+| `review-queue/` | Admin approval workflow for AI-drafted/edited items before they go live in `content-bank/` |
+| `ai-gateway/` | Single choke point for all external AI API calls — explanations, item drafts, Mock Exam reports, roadmap generation |
+
+**Open (unresolved) module-boundary question:** the real-time adaptive item-routing logic (Zen
+Mode difficulty/topic-mix, two-tier domain+item routing) isn't pinned to a module yet — likely
+`progress-sync/` or split with `student/`. Don't scaffold it without confirming placement first.
+
+## Non-negotiable design rules
+
+1. **No gamification** — no leaderboards, rankings, peer/cohort comparison, ever. Progress views
+   (Knowledge Map, Study Profile Radar) compare a student only to their own history.
+2. **No real TOPCIT exam items anywhere.** Every item is originally authored against the official
+   syllabus — never sourced/derived from real exam questions.
+3. **AI-drafted items always route through `review-queue/`** before publishing — no auto-publish
+   path, ever.
+4. **Reference-lesson content**: TOPCIT syllabus excerpt redistribution rights are unverified —
+   link out to the official source, don't reproduce excerpts in-app.
+5. **Mock Exam gives zero feedback during the attempt.** `execution/` still returns pass/fail per
+   test case as usual — `student/` (the caller) is responsible for withholding it until after
+   submission.
+6. **Judge0 only through `execution/`, AI API only through `ai-gateway/`** — never called directly
+   from another module.
+
+## Commands
+
+```bash
+# Install (from repo root)
+pnpm install
+
+# Dev (all apps via Turborepo)
+pnpm dev
+
+# Dev, single app
+pnpm --filter student dev
+pnpm --filter admin dev
+pnpm --filter api dev
+
+# Prisma
+pnpm --filter db prisma migrate dev      # create + apply a migration locally
+pnpm --filter db prisma generate         # regenerate Prisma Client after schema changes
+pnpm --filter db prisma studio           # inspect data
+
+# Lint / type-check / test
+pnpm lint
+pnpm typecheck
+pnpm test
+
+# Build
+pnpm build
+```
+
+> Commands above are the team's intended shape based on the Turborepo/Prisma setup — verify
+> against actual `package.json` scripts once the repo is scaffolded, and update this section if
+> they differ.
+
+## Conventions (full detail in `docs/CONVENTIONS.md`)
+
+- NestJS: kebab-case files, PascalCase classes, thin controllers, `Create*Dto`/`Update*Dto` per
+  resource, NestJS built-in exceptions only (`NotFoundException`, `ConflictException`,
+  `BadRequestException`), never leak raw Prisma/DB errors to the client.
+- Never store or return a plaintext/raw password — hash with bcrypt, exclude via a shared
+  `userSafeSelect` constant on every Prisma query touching `User`.
+- Schema changes only via `prisma migrate dev`/`deploy` — never hand-edited SQL.
+- React: explicit return types, JSDoc on non-trivial functions/hooks, `.interface.ts` for payload
+  shapes in `packages/types`, constants extracted to `constants/`, no `console.log()`.
+- Commit format: `[MODULE] <type>: <Sentence case description>` — e.g.
+  `[ROADMAP] feat: Re-rank topics after mock exam submission`. Enforced by commitlint/Husky.
+- Branch names: `feat/<author>/<description>` or `fix/<author>/<description>`.
+
+## Terminology (use these exact terms, not synonyms)
+
+- `masteryEstimate` — the knowledge-tracing model's per-domain probability (not "score")
+- `readinessEstimate` — Mock Exam's post-attempt estimate vs. TOPCIT's 5-level scale
+- `contentBank` / `practiceItem` — authored items (never "exam questions" or "past items")
+- `competencyDomain` — Technology vs. Business/Strategy routing tier (not "category")
+
+## When something looks off
+
+Flag it, don't silently comply, if a request would: reintroduce gamification/leaderboards, imply
+access to real TOPCIT items, add a Faculty account role, split the backend into microservices, or
+publish AI-drafted content without going through `review-queue/`. These are deliberate, already-
+decided constraints, not open questions.
+
+## Related files
+
+- `PREPCIT.md`, `PREPCIT-SRS.md` — source-of-truth proposal and SRS
+- `docs/ARCHITECTURE.md` — full system diagram, module responsibilities, data flows
+- `docs/CONVENTIONS.md` — full backend/frontend conventions, PR checklist, Husky hook detail
+- `docs/FEATURES.md` — condensed MVP feature reference
+- `topsprep-context` skill — same project context as this file, for use outside Claude Code (e.g.
+  claude.ai); keep the two in sync when either changes
