@@ -32,15 +32,15 @@ practice. Full spec: `PREPCIT.md` (Software Proposal) and `PREPCIT-SRS.md` (SRS)
 
 `student/` and `admin/` are the two API modules (route layer only). Shared Services modules:
 
-| Module | Owns |
-|---|---|
-| `auth/` | `users` table; login, JWT issue/verify, role checks, rate limiting |
-| `content-bank/` | `items` table (JSONB across MCQ/coding/diagram types) |
+| Module           | Owns                                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auth/`          | `users` table; login, JWT issue/verify, role checks, rate limiting                                                                                     |
+| `content-bank/`  | `items` table (JSONB across MCQ/coding/diagram types)                                                                                                  |
 | `progress-sync/` | Response history + mastery estimates; BKT recompute; offline reconciliation (server response log is canonical, never trusts client-calculated mastery) |
-| `roadmap/` | Roadmap generation/re-ranking; calls `ai-gateway/` |
-| `execution/` | Judge0 client only — no DB, no AI access, context-agnostic (always returns pass/fail; caller suppresses feedback during Mock Exam) |
-| `review-queue/` | Admin approval workflow for AI-drafted/edited items before they go live in `content-bank/` |
-| `ai-gateway/` | Single choke point for all external AI API calls — explanations, item drafts, Mock Exam reports, roadmap generation |
+| `roadmap/`       | Roadmap generation/re-ranking; calls `ai-gateway/`                                                                                                     |
+| `execution/`     | Judge0 client only — no DB, no AI access, context-agnostic (always returns pass/fail; caller suppresses feedback during Mock Exam)                     |
+| `review-queue/`  | Admin approval workflow for AI-drafted/edited items before they go live in `content-bank/`                                                             |
+| `ai-gateway/`    | Single choke point for all external AI API calls — explanations, item drafts, Mock Exam reports, roadmap generation                                    |
 
 **Open (unresolved) module-boundary question:** the real-time adaptive item-routing logic (Zen
 Mode difficulty/topic-mix, two-tier domain+item routing) isn't pinned to a module yet — likely
