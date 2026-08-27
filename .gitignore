@@ -28,6 +28,7 @@ packages/db/generated/
 *.log
 npm-debug.log*
 pnpm-debug.log*
+.pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
@@ -48,6 +49,12 @@ public/workbox-*.js.map
 # OS
 .DS_Store
 Thumbs.db
+
+# Vercel
+.vercel
+
+# Certificates
+*.pem
 
 # Misc
 *.local
