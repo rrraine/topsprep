@@ -27,8 +27,16 @@
     "typescript-eslint": "^8.68.0"
   },
   "lint-staged": {
-    "apps/**/*.{ts,tsx}": [
-      "eslint --fix",
+    "apps/student/**/*.{ts,tsx}": [
+      "pnpm --filter student exec eslint --fix",
+      "prettier --write"
+    ],
+    "apps/admin/**/*.{ts,tsx}": [
+      "pnpm --filter admin exec eslint --fix",
+      "prettier --write"
+    ],
+    "apps/api/**/*.ts": [
+      "pnpm --filter api exec eslint --fix",
       "prettier --write"
     ],
     "packages/**/*.{ts,tsx}": [

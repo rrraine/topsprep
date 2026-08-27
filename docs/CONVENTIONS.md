@@ -43,9 +43,9 @@ topsprep/
 └── .husky/                    # Pre-commit hooks (see §9)
 ```
 
-> Where the real-time adaptive item-routing logic (Zen Mode difficulty/topic-mix, two-tier
-> routing) ends up living — inside `progress-sync/` or split into `student/` — is still an open
-> decision flagged in `docs/ARCHITECTURE.md` §4. Don't scaffold that logic until it's settled.
+> The real-time adaptive item-routing logic (Zen Mode difficulty/topic-mix, two-tier routing)
+> lives inside `progress-sync/`, not split into `student/` — decided, see `docs/ARCHITECTURE.md`
+> §4. The module is scaffolded; the routing logic itself is still a follow-up ticket.
 
 ## 2. Naming conventions
 
@@ -259,8 +259,6 @@ JSDoc-presence lint rule can be added later if the team finds reviewers are miss
 
 ## 10. Open items still for the team to decide
 
-- Where the real-time adaptive item-routing logic lives (Progress Sync vs. Student API) — see
-  `docs/ARCHITECTURE.md` §4.
 - Whether Content Bank's `items` table and Review Queue's review status are the same table
   (shared columns) or two separate Prisma models — see `docs/ARCHITECTURE.md` §8.
 - CI provider and minimum required checks before merge to `main` (Husky covers local commits;
