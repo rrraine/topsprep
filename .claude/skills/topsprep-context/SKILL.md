@@ -60,19 +60,19 @@ MCQ/short-answer, coding, and diagramming item types.
 
 ## Tech stack (from SRS §3.1.2, updated with team decisions — treat as source of truth until the team changes it)
 
-| Layer | Choice |
-|---|---|
-| Frontend (Student + Admin) | Next.js (React), installable as a PWA via service worker |
-| Backend | Node.js + NestJS, **modular monolith** (Student API module, Admin API module, shared services) — not microservices |
-| Database | PostgreSQL, via **Prisma ORM** (decided — TypeORM is no longer under consideration) |
-| Cache / sessions | Redis (JWT revocation, rate limiting, ephemeral session state) |
-| Code execution | Self-hosted Judge0 (Docker), invoked server-side only, via the Execution Service module |
-| Diagramming | draw.io / diagrams.net, embedded in iframe/embed mode |
-| AI content generation | External AI API (e.g., Claude API) via the AI Gateway module — explanations, item drafting, Mock Exam performance reports |
-| Auth | JWT sessions via Passport (local email/password + optional Google OAuth 2.0); backend is the sole JWT issuer |
-| Transport | HTTPS + JSON everywhere; backend stays **stateless** (session state lives in JWT + Redis, not server memory) |
-| Repo | Turborepo monorepo — `apps/student`, `apps/admin`, `apps/api`, `packages/ui`, `packages/types` |
-| Tooling | Husky pre-commit hooks (decided — enforced, not convention-only): blocks `console.log`, enforces required JSDoc and commit message format before a commit lands |
+| Layer                      | Choice                                                                                                                                                          |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frontend (Student + Admin) | Next.js (React), installable as a PWA via service worker                                                                                                        |
+| Backend                    | Node.js + NestJS, **modular monolith** (Student API module, Admin API module, shared services) — not microservices                                              |
+| Database                   | PostgreSQL, via **Prisma ORM** (decided — TypeORM is no longer under consideration)                                                                             |
+| Cache / sessions           | Redis (JWT revocation, rate limiting, ephemeral session state)                                                                                                  |
+| Code execution             | Self-hosted Judge0 (Docker), invoked server-side only, via the Execution Service module                                                                         |
+| Diagramming                | draw.io / diagrams.net, embedded in iframe/embed mode                                                                                                           |
+| AI content generation      | External AI API (e.g., Claude API) via the AI Gateway module — explanations, item drafting, Mock Exam performance reports                                       |
+| Auth                       | JWT sessions via Passport (local email/password + optional Google OAuth 2.0); backend is the sole JWT issuer                                                    |
+| Transport                  | HTTPS + JSON everywhere; backend stays **stateless** (session state lives in JWT + Redis, not server memory)                                                    |
+| Repo                       | Turborepo monorepo — `apps/student`, `apps/admin`, `apps/api`, `packages/ui`, `packages/types`                                                                  |
+| Tooling                    | Husky pre-commit hooks (decided — enforced, not convention-only): blocks `console.log`, enforces required JSDoc and commit message format before a commit lands |
 
 Why modular monolith, not microservices: 5-person team, capstone timeline — this is an explicit,
 deliberate scope decision, not a placeholder. Don't propose splitting services without flagging
@@ -87,11 +87,11 @@ grant Admin; role checks are always server-verified against signed JWTs.
 
 ## Review modes (Student app)
 
-| Mode | Item mix | Feedback | Notes |
-|---|---|---|---|
-| **Study Area** | One syllabus topic, chosen from the Study Roadmap | Correct answer + reference-lesson link + short AI explanation, shown after each item | Scoped practice |
-| **Zen Mode** | Unfiltered, mixed types, effectively endless | Same per-item feedback as Study Area | Adaptive engine adjusts difficulty/topic mix in real time (same engine that drives the roadmap — not a separate system) |
-| **Mock Exam** | Timed, percentage-scored, simulates the real exam incl. real Judge0 coding + real draw.io diagramming | **No feedback during the attempt** (preserves exam fidelity) | AI performance report generated after submission: per-domain breakdown + readiness estimate vs. TOPCIT's 5-level scale; results feed back into Study Roadmap re-ranking like a normal session |
+| Mode           | Item mix                                                                                              | Feedback                                                                             | Notes                                                                                                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Study Area** | One syllabus topic, chosen from the Study Roadmap                                                     | Correct answer + reference-lesson link + short AI explanation, shown after each item | Scoped practice                                                                                                                                                                               |
+| **Zen Mode**   | Unfiltered, mixed types, effectively endless                                                          | Same per-item feedback as Study Area                                                 | Adaptive engine adjusts difficulty/topic mix in real time (same engine that drives the roadmap — not a separate system)                                                                       |
+| **Mock Exam**  | Timed, percentage-scored, simulates the real exam incl. real Judge0 coding + real draw.io diagramming | **No feedback during the attempt** (preserves exam fidelity)                         | AI performance report generated after submission: per-domain breakdown + readiness estimate vs. TOPCIT's 5-level scale; results feed back into Study Roadmap re-ranking like a normal session |
 
 ## MVP features (see `FEATURES.md` for the full condensed table)
 
