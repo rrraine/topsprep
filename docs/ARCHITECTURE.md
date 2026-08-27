@@ -63,12 +63,13 @@ flowchart TB
     class GO,AIP,J0 ext;
 ```
 
-*Internal service-to-service communication occurs within the Shared Services group; only Student
-API and Admin API are reachable from outside it.*
+_Internal service-to-service communication occurs within the Shared Services group; only Student
+API and Admin API are reachable from outside it._
 
 ## 2. Clients
 
 ### Student PWA (Next.js)
+
 - Stack: Next.js, IndexedDB (offline storage), TanStack Query (data fetching/caching), Zustand
   (client state), Recharts (Study Profile Radar), React Flow (Knowledge Map's node graph),
   Monaco Editor (coding items), draw.io (diagramming items).
@@ -81,6 +82,7 @@ API and Admin API are reachable from outside it.*
   dependent).
 
 ### Admin Panel (Next.js)
+
 - Stack: Next.js, TanStack Query, Zustand.
 - Separate client, **same backend and database** as the Student app — not an independent
   deployment.
@@ -102,15 +104,15 @@ sit behind a load balancer without session-affinity requirements.
 
 ## 4. Shared Services modules
 
-| Module | Owns | Responsibility |
-|---|---|---|
-| **Auth** | `users` table | Login/identity: email+password (Passport local + bcrypt) and Google OAuth; issues/verifies JWTs; checks role (student/admin) on protected routes; rate-limits login attempts via Redis. |
-| **Content Bank** | `items` table (JSONB for heterogeneous item types: MCQ, coding, diagram, etc.) | Fetches items to serve during Study Area/Zen Mode/Mock Exam; stores items an admin authors; tags items by topic/competency level. |
-| **Progress Sync** | Response history, mastery estimates | Highest-traffic module. Records every submitted answer; recomputes BKT mastery after each response. Owns the offline dual-copy reconciliation: when a client reconnects and pushes queued responses, Progress Sync recomputes mastery from the **full response log as canonical**, never trusting a client-calculated number. |
-| **Roadmap** | Roadmap state | Generates/re-ranks each student's Study Roadmap from current mastery data (sourced from Progress Sync). Calls AI Gateway when it needs the AI to generate/update a roadmap. |
-| **Execution Service** | *(no DB/AI access — pure proxy)* | Runs submitted code against a coding item's test cases via Judge0; returns pass/fail per test case. Called from Student API on coding-item submission. |
-| **Review Queue** | Review/approval status | Admin-only. Holds admin- or AI-created/edited items in a pending state until a second admin approves before they go live in Content Bank. |
-| **AI Gateway** | *(no DB — pure external-API client)* | Single choke point for all outbound calls to the external AI API: item explanations, AI-drafted items, Mock Exam performance reports, and roadmap generation/update requests from Roadmap. Natural home for the "explanations cached per item after first generation" NFR. |
+| Module                | Owns                                                                           | Responsibility                                                                                                                                                                                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Auth**              | `users` table                                                                  | Login/identity: email+password (Passport local + bcrypt) and Google OAuth; issues/verifies JWTs; checks role (student/admin) on protected routes; rate-limits login attempts via Redis.                                                                                                                                       |
+| **Content Bank**      | `items` table (JSONB for heterogeneous item types: MCQ, coding, diagram, etc.) | Fetches items to serve during Study Area/Zen Mode/Mock Exam; stores items an admin authors; tags items by topic/competency level.                                                                                                                                                                                             |
+| **Progress Sync**     | Response history, mastery estimates                                            | Highest-traffic module. Records every submitted answer; recomputes BKT mastery after each response. Owns the offline dual-copy reconciliation: when a client reconnects and pushes queued responses, Progress Sync recomputes mastery from the **full response log as canonical**, never trusting a client-calculated number. |
+| **Roadmap**           | Roadmap state                                                                  | Generates/re-ranks each student's Study Roadmap from current mastery data (sourced from Progress Sync). Calls AI Gateway when it needs the AI to generate/update a roadmap.                                                                                                                                                   |
+| **Execution Service** | _(no DB/AI access — pure proxy)_                                               | Runs submitted code against a coding item's test cases via Judge0; returns pass/fail per test case. Called from Student API on coding-item submission.                                                                                                                                                                        |
+| **Review Queue**      | Review/approval status                                                         | Admin-only. Holds admin- or AI-created/edited items in a pending state until a second admin approves before they go live in Content Bank.                                                                                                                                                                                     |
+| **AI Gateway**        | _(no DB — pure external-API client)_                                           | Single choke point for all outbound calls to the external AI API: item explanations, AI-drafted items, Mock Exam performance reports, and roadmap generation/update requests from Roadmap. Natural home for the "explanations cached per item after first generation" NFR.                                                    |
 
 > **Note:** this table doesn't have a module named "Adaptive Engine." The SRS's AI-Adaptive
 > Review Engine — specifically the real-time item-selection/routing logic behind Zen Mode's
@@ -130,12 +132,12 @@ sit behind a load balancer without session-affinity requirements.
 
 ## 6. External / self-hosted services
 
-| Service | Role | Notes |
-|---|---|---|
-| **Judge0** (self-hosted, Docker) | Sandboxed code execution for coding items | Reached only through Execution Service, never directly by the client. Submissions queue rather than reject; surface an explicit "queued" state past a 10s wait. |
-| **draw.io / diagrams.net** | Diagram construction UI | Embedded client-side in the Student app. Self-assessed against a reference diagram — no automated grading, so there's no backend "grade this diagram" call and no dedicated Shared Services module for it. |
-| **AI Provider API** (Claude, Anthropic) | Item explanations, AI-drafted content-bank items, Mock Exam performance reports, roadmap generation | Reached only through AI Gateway. Called async, non-blocking. |
-| **Google OAuth 2.0** (optional) | Alternate sign-in | Authorization-code flow via Auth; backend remains the sole issuer of app JWTs. OAuth sign-ups default to Student role only. |
+| Service                                 | Role                                                                                                | Notes                                                                                                                                                                                                      |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Judge0** (self-hosted, Docker)        | Sandboxed code execution for coding items                                                           | Reached only through Execution Service, never directly by the client. Submissions queue rather than reject; surface an explicit "queued" state past a 10s wait.                                            |
+| **draw.io / diagrams.net**              | Diagram construction UI                                                                             | Embedded client-side in the Student app. Self-assessed against a reference diagram — no automated grading, so there's no backend "grade this diagram" call and no dedicated Shared Services module for it. |
+| **AI Provider API** (Claude, Anthropic) | Item explanations, AI-drafted content-bank items, Mock Exam performance reports, roadmap generation | Reached only through AI Gateway. Called async, non-blocking.                                                                                                                                               |
+| **Google OAuth 2.0** (optional)         | Alternate sign-in                                                                                   | Authorization-code flow via Auth; backend remains the sole issuer of app JWTs. OAuth sign-ups default to Student role only.                                                                                |
 
 ## 7. Data flow — a practice session, end to end
 

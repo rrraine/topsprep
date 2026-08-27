@@ -5,7 +5,7 @@
 > PostgreSQL/**Prisma** + Redis + Judge0 + draw.io), informed by two real references: NTV360's
 > actual NestJS backend conventions (from an internship exercise repo) and NTV360's real Angular
 > frontend standards. Backend sections lean directly on the NestJS reference since the stack
-> matches exactly; frontend sections borrow *principles* from the Angular reference (typed
+> matches exactly; frontend sections borrow _principles_ from the Angular reference (typed
 > returns, JSDoc, constants extraction, import ordering) rather than Angular-specific syntax,
 > since TOPSPREP uses Next.js/React. **ORM and pre-commit tooling are now decided (§8) — the rest
 > is still adopt/edit/override territory once real code exists.** Once conventions are settled,
@@ -49,25 +49,26 @@ topsprep/
 
 ## 2. Naming conventions
 
-| What | Convention | Example |
-|---|---|---|
-| NestJS modules/classes | PascalCase, suffix by role | `ProgressSyncService`, `RoadmapController`, `CreateItemDto` |
-| NestJS files | kebab-case, suffix by role | `progress-sync.service.ts`, `create-item.dto.ts`, `item.entity.ts` |
-| NestJS folders per module | `dto/`, `entities/`, then `*.controller.ts`, `*.service.ts`, `*.module.ts` | `content-bank/dto/create-item.dto.ts` |
-| React components | PascalCase | `KnowledgeMap.tsx`, `StudyProfileRadar.tsx` |
-| React hooks | camelCase, `use` prefix | `useMasteryEstimate.ts` |
-| TS interfaces (payload/data shapes) | suffixed `.interface.ts`, PascalCase | `mastery-estimate.interface.ts` → `MasteryEstimate` |
-| TS `type` | reserved for unions/utility types only | `type ReviewMode = 'study' \| 'zen' \| 'mock'` |
-| Constants | own `constants/` folder, ALL_CAPS export | `constants/roadmap.constant.ts` → `ROADMAP_RERANK_WEIGHTS` |
-| Prisma models | PascalCase singular (Prisma convention) | `model PracticeItem`, `model MasteryEstimate` |
-| DB tables (via `@@map`) | snake_case, plural | `practice_items`, `mastery_estimates`, `mock_exam_attempts` |
-| DB columns (via `@map`) | snake_case | `competency_domain`, `difficulty_tier` |
-| REST routes | kebab-case, versioned | `/api/v1/study-roadmap`, `/api/v1/mock-exam/attempts` |
-| Env vars | SCREAMING_SNAKE_CASE, prefixed by concern | `JUDGE0_BASE_URL`, `AI_API_KEY`, `DATABASE_URL` |
-| Branch names | `feat/<author>/<description>`, `fix/<author>/<description>`, kebab-case, ≤50 chars | `feat/lquezada/knowledge-map-node-graph` |
+| What                                | Convention                                                                         | Example                                                            |
+| ----------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| NestJS modules/classes              | PascalCase, suffix by role                                                         | `ProgressSyncService`, `RoadmapController`, `CreateItemDto`        |
+| NestJS files                        | kebab-case, suffix by role                                                         | `progress-sync.service.ts`, `create-item.dto.ts`, `item.entity.ts` |
+| NestJS folders per module           | `dto/`, `entities/`, then `*.controller.ts`, `*.service.ts`, `*.module.ts`         | `content-bank/dto/create-item.dto.ts`                              |
+| React components                    | PascalCase                                                                         | `KnowledgeMap.tsx`, `StudyProfileRadar.tsx`                        |
+| React hooks                         | camelCase, `use` prefix                                                            | `useMasteryEstimate.ts`                                            |
+| TS interfaces (payload/data shapes) | suffixed `.interface.ts`, PascalCase                                               | `mastery-estimate.interface.ts` → `MasteryEstimate`                |
+| TS `type`                           | reserved for unions/utility types only                                             | `type ReviewMode = 'study' \| 'zen' \| 'mock'`                     |
+| Constants                           | own `constants/` folder, ALL_CAPS export                                           | `constants/roadmap.constant.ts` → `ROADMAP_RERANK_WEIGHTS`         |
+| Prisma models                       | PascalCase singular (Prisma convention)                                            | `model PracticeItem`, `model MasteryEstimate`                      |
+| DB tables (via `@@map`)             | snake_case, plural                                                                 | `practice_items`, `mastery_estimates`, `mock_exam_attempts`        |
+| DB columns (via `@map`)             | snake_case                                                                         | `competency_domain`, `difficulty_tier`                             |
+| REST routes                         | kebab-case, versioned                                                              | `/api/v1/study-roadmap`, `/api/v1/mock-exam/attempts`              |
+| Env vars                            | SCREAMING_SNAKE_CASE, prefixed by concern                                          | `JUDGE0_BASE_URL`, `AI_API_KEY`, `DATABASE_URL`                    |
+| Branch names                        | `feat/<author>/<description>`, `fix/<author>/<description>`, kebab-case, ≤50 chars | `feat/lquezada/knowledge-map-node-graph`                           |
 
 **Terminology consistency** (see `topsprep-context` skill for the full list) — use these exact
 terms in code, comments, and API field names, not synonyms:
+
 - `masteryEstimate` (not "score" or "level") for the KT model's per-domain probability.
 - `readinessEstimate` for the Mock Exam post-attempt estimate.
 - `contentBank` / `practiceItem` for authored items (never "exam questions" or "past items").
@@ -94,7 +95,7 @@ Roadmap, AI Gateway, Execution Service, Review Queue) plus the Student API / Adm
    shape. Business logic, Prisma calls, and calls into other Shared Services modules belong in
    services.
 5. **Separate `Create*Dto` / `Update*Dto` per resource.** `Update*Dto extends
-   PartialType(Create*Dto)`, importing `PartialType` from `@nestjs/swagger` (not
+PartialType(Create*Dto)`, importing `PartialType` from `@nestjs/swagger` (not
    `@nestjs/mapped-types`) so Swagger metadata carries over.
 6. **Global `ValidationPipe({ whitelist: true, transform: true })`** set once in `main.ts` — don't
    stack per-route validation pipes on top of it.
@@ -113,7 +114,7 @@ Roadmap, AI Gateway, Execution Service, Review Queue) plus the Student API / Adm
    Shared Services module's controller/service. This keeps "only one module talks to each
    external dependency" enforceable in code, not just in docs.
 10. **Execution Service stays context-agnostic.** It always returns pass/fail per test case; it's
-    the *caller's* job (Student API) to withhold that result from the student during a Mock Exam
+    the _caller's_ job (Student API) to withhold that result from the student during a Mock Exam
     attempt. Don't build exam-mode branching into Execution Service itself.
 11. **JSDoc every service method** with `@description` and `@param` per parameter (see §4 for the
     shared reference pattern with the frontend).
@@ -244,12 +245,12 @@ Before requesting review, confirm:
 Configured in `.husky/pre-commit`, running on every commit (not just in CI) so violations are
 caught before they ever reach a PR:
 
-| Check | Tool | Blocks commit on |
-|---|---|---|
-| Lint + format | `eslint --fix` + `prettier --write` (via `lint-staged`, staged files only) | Unfixable lint errors |
-| No stray `console.log()` | custom `lint-staged` grep/eslint rule | Any `console.log()` in staged files (`console.warn`/`console.error` allowed) |
-| Commit message format | `commitlint` with a custom rule matching `[MODULE] <type>: <description>` (§5) | Commit messages that don't match the format |
-| Type check | `tsc --noEmit` (staged-package-scoped via Turborepo, not full monorepo, to keep hook speed reasonable) | Type errors in touched packages |
+| Check                    | Tool                                                                                                   | Blocks commit on                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Lint + format            | `eslint --fix` + `prettier --write` (via `lint-staged`, staged files only)                             | Unfixable lint errors                                                        |
+| No stray `console.log()` | custom `lint-staged` grep/eslint rule                                                                  | Any `console.log()` in staged files (`console.warn`/`console.error` allowed) |
+| Commit message format    | `commitlint` with a custom rule matching `[MODULE] <type>: <description>` (§5)                         | Commit messages that don't match the format                                  |
+| Type check               | `tsc --noEmit` (staged-package-scoped via Turborepo, not full monorepo, to keep hook speed reasonable) | Type errors in touched packages                                              |
 
 **Not enforced by the hook** (checked in PR review instead, since they need human judgment):
 JSDoc completeness/quality, whether a Prisma migration is actually necessary vs. hand-edited,
