@@ -1,0 +1,63 @@
+name: Docs & Skill Change Notifications
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/ARCHITECTURE.md'
+      - 'docs/CONVENTIONS.md'
+      - 'docs/DEPLOYMENT.md'
+      - 'docs/FEATURES.md'
+      - 'docs/PREPCIT.md'
+      - 'docs/PREPCIT-SRS.md'
+      - '.claude/CLAUDE.md'
+      - '.claude/skills/topsprep-context/SKILL.md'
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Get changed files
+        id: changed
+        uses: tj-actions/changed-files@v45
+        with:
+          files: |
+            docs/ARCHITECTURE.md
+            docs/CONVENTIONS.md
+            docs/DEPLOYMENT.md
+            docs/FEATURES.md
+            docs/PREPCIT.md
+            docs/PREPCIT-SRS.md
+            .claude/CLAUDE.md
+            .claude/skills/topsprep-context/SKILL.md
+
+      - name: Build notification message
+        if: steps.changed.outputs.any_changed == 'true'
+        id: message
+        run: |
+          {
+            echo "text<<NOTIFY_EOF"
+            echo "<!channel> TOPSPREP docs/skill updated on main"
+            echo ""
+            echo "Commit: ${{ github.event.head_commit.message }}"
+            echo "Author: ${{ github.event.head_commit.author.name }}"
+            echo "Changed files:"
+            for f in ${{ steps.changed.outputs.all_changed_files }}; do
+              echo "- $f"
+            done
+            echo ""
+            echo "View: ${{ github.event.head_commit.url }}"
+            echo "NOTIFY_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Notify Slack (#topcit)
+        if: steps.changed.outputs.any_changed == 'true'
+        run: |
+          curl -sf -X POST -H 'Content-type: application/json' \
+            --data "$(jq -n --arg text "${{ steps.message.outputs.text }}" '{text: $text}')" \
+            "${{ secrets.SLACK_WEBHOOK_URL }}"
