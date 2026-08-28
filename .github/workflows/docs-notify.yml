@@ -3,7 +3,7 @@ name: Docs & Skill Change Notifications
 on:
   push:
     branches: [main]
-    paths:
+    paths: &watched_paths
       - 'docs/ARCHITECTURE.md'
       - 'docs/CONVENTIONS.md'
       - 'docs/DEPLOYMENT.md'
@@ -12,6 +12,10 @@ on:
       - 'docs/PREPCIT-SRS.md'
       - '.claude/CLAUDE.md'
       - '.claude/skills/topsprep-context/SKILL.md'
+  pull_request:
+    branches: [main]
+    types: [opened]
+    paths: *watched_paths
 
 jobs:
   notify:
@@ -20,7 +24,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Get changed files
         id: changed
@@ -40,24 +44,37 @@ jobs:
         if: steps.changed.outputs.any_changed == 'true'
         id: message
         run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            HEADER="<@U0BS9NGT5SL> TOPSPREP docs/skill change opened in a PR"
+            TITLE="${{ github.event.pull_request.title }}"
+            AUTHOR="${{ github.event.pull_request.user.login }}"
+            LINK="${{ github.event.pull_request.html_url }}"
+          else
+            HEADER="<!channel> TOPSPREP docs/skill updated on main"
+            TITLE="${{ github.event.head_commit.message }}"
+            AUTHOR="${{ github.event.head_commit.author.name }}"
+            LINK="${{ github.event.head_commit.url }}"
+          fi
           {
             echo "text<<NOTIFY_EOF"
-            echo "<!channel> TOPSPREP docs/skill updated on main"
+            echo "$HEADER"
             echo ""
-            echo "Commit: ${{ github.event.head_commit.message }}"
-            echo "Author: ${{ github.event.head_commit.author.name }}"
+            echo "Title: $TITLE"
+            echo "Author: $AUTHOR"
             echo "Changed files:"
             for f in ${{ steps.changed.outputs.all_changed_files }}; do
               echo "- $f"
             done
             echo ""
-            echo "View: ${{ github.event.head_commit.url }}"
+            echo "View: $LINK"
             echo "NOTIFY_EOF"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Notify Slack (#topcit)
+      - name: Notify Slack
         if: steps.changed.outputs.any_changed == 'true'
+        env:
+          WEBHOOK_URL: ${{ github.event_name == 'pull_request' && secrets.SLACK_WEBHOOK_URL_PR || secrets.SLACK_WEBHOOK_URL }}
         run: |
           curl -sf -X POST -H 'Content-type: application/json' \
             --data "$(jq -n --arg text "${{ steps.message.outputs.text }}" '{text: $text}')" \
-            "${{ secrets.SLACK_WEBHOOK_URL }}"
+            "$WEBHOOK_URL"
