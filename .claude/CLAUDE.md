@@ -30,7 +30,13 @@ practice. Full spec: `PREPCIT.md` (Software Proposal) and `PREPCIT-SRS.md` (SRS)
 
 ## Backend module map (`apps/api/src/`)
 
-`student/` and `admin/` are the two API modules (route layer only). Shared Services modules:
+`auth/`, `student/`, and `admin/` are the three publicly-reachable API modules (route layer).
+`auth/` is a special case: it fronts public `/auth/login`, `/auth/register`, `/auth/refresh`,
+`/auth/google` routes (unauthenticated by design — a user's role isn't known yet at login), _and_
+exposes an internal service that `student/`/`admin/` call to verify JWTs and enforce role guards.
+Don't nest Auth's public routes under `/student` or `/admin`, and don't model Auth as internal-only
+— both are wrong for the same reason (see `docs/ARCHITECTURE.md` §3). Everything else below is
+internal-only, called module-to-module:
 
 | Module           | Owns                                                                                                                                                                                                                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -61,6 +67,10 @@ scaffolded (`apps/api/src/progress-sync/`); the routing logic itself is a follow
    submission.
 6. **Judge0 only through `execution/`, AI API only through `ai-gateway/`** — never called directly
    from another module.
+7. **`/auth/*` is a public, unauthenticated-by-design surface** — rate limiting (per-IP _and_
+   per-account), refresh-token rotation, `httpOnly`/`Secure`/`SameSite=Strict` cookie storage, and
+   CORS lockdown are required, not optional hardening. Full detail: `docs/ARCHITECTURE.md` §9,
+   `docs/CONVENTIONS.md` §4.
 
 ## Commands
 
@@ -127,6 +137,7 @@ decided constraints, not open questions.
 - `PREPCIT.md`, `PREPCIT-SRS.md` — source-of-truth proposal and SRS
 - `docs/ARCHITECTURE.md` — full system diagram, module responsibilities, data flows
 - `docs/CONVENTIONS.md` — full backend/frontend conventions, PR checklist, Husky hook detail
+- `docs/DEPLOYMENT.md` — environments (`dev`/`prod`), scale targets, hosting choices, per-env config
 - `docs/FEATURES.md` — condensed MVP feature reference
 - `topsprep-context` skill — same project context as this file, for use outside Claude Code (e.g.
   claude.ai); keep the two in sync when either changes

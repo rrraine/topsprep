@@ -58,25 +58,46 @@ MCQ/short-answer, coding, and diagramming item types.
    mandatory Admin review/approve/reject queue before it can appear to students. Never design a
    path where AI-generated items publish without human review.
 
-## Tech stack (from SRS §3.1.2, updated with team decisions — treat as source of truth until the team changes it)
+## Tech stack (per `docs/ARCHITECTURE.md` — treat as source of truth until the team changes it)
 
-| Layer                      | Choice                                                                                                                                                          |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frontend (Student + Admin) | Next.js (React), installable as a PWA via service worker                                                                                                        |
-| Backend                    | Node.js + NestJS, **modular monolith** (Student API module, Admin API module, shared services) — not microservices                                              |
-| Database                   | PostgreSQL, via **Prisma ORM** (decided — TypeORM is no longer under consideration)                                                                             |
-| Cache / sessions           | Redis (JWT revocation, rate limiting, ephemeral session state)                                                                                                  |
-| Code execution             | Self-hosted Judge0 (Docker), invoked server-side only, via the Execution Service module                                                                         |
-| Diagramming                | draw.io / diagrams.net, embedded in iframe/embed mode                                                                                                           |
-| AI content generation      | External AI API (e.g., Claude API) via the AI Gateway module — explanations, item drafting, Mock Exam performance reports                                       |
-| Auth                       | JWT sessions via Passport (local email/password + optional Google OAuth 2.0); backend is the sole JWT issuer                                                    |
-| Transport                  | HTTPS + JSON everywhere; backend stays **stateless** (session state lives in JWT + Redis, not server memory)                                                    |
-| Repo                       | Turborepo monorepo — `apps/student`, `apps/admin`, `apps/api`, `packages/ui`, `packages/types`                                                                  |
-| Tooling                    | Husky pre-commit hooks (decided — enforced, not convention-only): blocks `console.log`, enforces required JSDoc and commit message format before a commit lands |
+| Layer                 | Choice                                                                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Student PWA           | Next.js, IndexedDB (offline storage), TanStack Query, Zustand, Recharts (Study Profile Radar), React Flow (Knowledge Map), Monaco Editor (coding items), draw.io (diagramming items) |
+| Admin Panel           | Next.js, TanStack Query, Zustand                                                                                                                                                     |
+| Backend               | Node.js + NestJS, **modular monolith** — not microservices                                                                                                                           |
+| Database              | PostgreSQL via **Prisma** ORM (decided — not TypeORM)                                                                                                                                |
+| Cache / sessions      | Redis (JWT revocation, rate limiting, ephemeral session state)                                                                                                                       |
+| Code execution        | Self-hosted Judge0 (Docker), reached only through the Execution Service module                                                                                                       |
+| Diagramming           | draw.io / diagrams.net, embedded in iframe/embed mode                                                                                                                                |
+| AI content generation | External AI API (e.g., Claude API), reached only through the AI Gateway module                                                                                                       |
+| Auth                  | Passport.js (local email/password + optional Google OAuth 2.0) + bcrypt; backend is the sole JWT issuer                                                                              |
+| Transport             | HTTPS + JSON everywhere; backend stays **stateless** (session state lives in JWT + Redis, not server memory)                                                                         |
 
 Why modular monolith, not microservices: 5-person team, capstone timeline — this is an explicit,
 deliberate scope decision, not a placeholder. Don't propose splitting services without flagging
 that it contradicts the SRS constraint.
+
+### Backend module map
+
+Three modules are **publicly reachable**: **Auth API**, **Student API**, **Admin API**. Everything
+else is internal-only, called module-to-module: Content Bank, Progress Sync, Roadmap, Execution
+Service, Review Queue, AI Gateway.
+
+**Auth is a special case, deliberately.** It's both a public controller (`/auth/login`,
+`/auth/register`, `/auth/refresh`, `/auth/google` — unauthenticated by design, since you can't
+require a JWT to obtain one) _and_ an internal service that Student API/Admin API call to verify
+JWTs and enforce role guards on protected routes. Don't nest Auth's public routes under
+`/student` or `/admin` — a user's role isn't known yet at the point of login, which is exactly why
+this module exists on its own. If a request implies Auth should live entirely inside Student or
+Admin, or entirely hidden as internal-only with no public route, flag it — both are wrong for the
+same reason, just in opposite directions.
+
+**Progress Sync owns the adaptive engine.** The real-time adaptive item-selection/routing logic
+(Zen Mode difficulty/topic-mix, two-tier domain+item routing) lives inside Progress Sync, not a
+separate "Adaptive Engine" module — Progress Sync already recomputes mastery on every response,
+so the same module selects the next item immediately after. Use the name **Progress Sync** in
+code, tickets, and docs; "Adaptive Engine" is the concept/research contribution, not a module
+name.
 
 ## User roles
 
@@ -128,6 +149,10 @@ an open measurement question).
   don't over-engineer for scale beyond this without a stated reason.
 - Security: bcrypt password hashing; RBAC via server-verified signed JWTs only; individual
   student practice data never exposed outside consented pilot contexts in Admin analytics.
+  Auth-specific requirements (rate-limit dimensions, refresh-token storage/rotation,
+  registration-abuse protection, CORS) are detailed in `docs/ARCHITECTURE.md` §9 and
+  `docs/CONVENTIONS.md` §4 — treat these as required, not optional hardening, since `/auth/*` is
+  a public, unauthenticated-by-design surface.
 - Reliability target during pilot: 99% uptime for backend/DB/Judge0; Judge0 and draw.io need
   extra monitoring attention specifically during scheduled Mock Exam windows, since downtime
   there compromises exam-simulation validity mid-attempt for the affected student.
@@ -159,6 +184,7 @@ these all contradict explicit, deliberate decisions already made by the team.
 - `PREPCIT-SRS.md` — full Software Requirements Specification.
 - `docs/ARCHITECTURE.md` — system diagram, modules, data flow (companion to this skill).
 - `docs/CONVENTIONS.md` — proposed coding/contribution conventions for the stack above.
+- `docs/DEPLOYMENT.md` — environments (`dev`/`prod`), scale targets, hosting choices, per-environment config.
 - `docs/FEATURES.md` — condensed MVP feature reference table.
 
 Other skills for this project (backend/NestJS conventions, frontend/Next.js conventions,

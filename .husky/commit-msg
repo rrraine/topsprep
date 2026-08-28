@@ -1,1 +1,7 @@
 npx --no -- commitlint --edit "$1"
+
+# Strip AI attribution trailers the team doesn't want (docs/CONVENTIONS.md §6 "Commit
+# attribution"). Backstop for anthropics/claude-code#77830, where sessionUrl:false in
+# .claude/settings.json doesn't always suppress the Claude-Session trailer.
+sed -i.bak '/^Co-Authored-By:.*Claude/d; /^Claude-Session:/d' "$1"
+rm -f "$1.bak"

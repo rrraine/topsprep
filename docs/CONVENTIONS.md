@@ -7,7 +7,7 @@
 > frontend standards. Backend sections lean directly on the NestJS reference since the stack
 > matches exactly; frontend sections borrow _principles_ from the Angular reference (typed
 > returns, JSDoc, constants extraction, import ordering) rather than Angular-specific syntax,
-> since TOPSPREP uses Next.js/React. **ORM and pre-commit tooling are now decided (§8) — the rest
+> since TOPSPREP uses Next.js/React. **ORM and pre-commit tooling are now decided (§9) — the rest
 > is still adopt/edit/override territory once real code exists.** Once conventions are settled,
 > this is a good candidate to split into `topsprep-backend-conventions` /
 > `topsprep-frontend-conventions` skills so Claude can enforce them automatically.
@@ -27,7 +27,7 @@ topsprep/
 │       └── src/
 │           ├── student/       # Student API module
 │           ├── admin/         # Admin API module
-│           ├── auth/          # Shared: Auth
+│           ├── auth/          # Shared: Auth (also fronts public /auth/* routes — see docs/ARCHITECTURE.md §3)
 │           ├── content-bank/  # Shared: Content Bank
 │           ├── progress-sync/ # Shared: Progress Sync (mastery/response log)
 │           ├── roadmap/       # Shared: Roadmap
@@ -40,7 +40,7 @@ topsprep/
 │   └── db/                    # Prisma schema + migrations, imported by apps/api only
 ├── docs/                      # ARCHITECTURE.md, CONVENTIONS.md, FEATURES.md, etc.
 ├── infra/                     # Judge0 docker-compose, deployment config
-└── .husky/                    # Pre-commit hooks (see §9)
+└── .husky/                    # Pre-commit hooks (see §10)
 ```
 
 > The real-time adaptive item-routing logic (Zen Mode difficulty/topic-mix, two-tier routing)
@@ -116,7 +116,7 @@ PartialType(Create*Dto)`, importing `PartialType` from `@nestjs/swagger` (not
 10. **Execution Service stays context-agnostic.** It always returns pass/fail per test case; it's
     the _caller's_ job (Student API) to withhold that result from the student during a Mock Exam
     attempt. Don't build exam-mode branching into Execution Service itself.
-11. **JSDoc every service method** with `@description` and `@param` per parameter (see §4 for the
+11. **JSDoc every service method** with `@description` and `@param` per parameter (see §5 for the
     shared reference pattern with the frontend).
 12. **Explicit return types on every function** — never left to inference, same rule as frontend.
     For Prisma query results, prefer generating/importing the Prisma-generated type
@@ -131,7 +131,31 @@ until the modules it depends on (Content Bank CRUD, Diagnostic Pretest flow) are
 manually tested. State this explicitly in the module's own README or ticket, not just tribal
 knowledge.
 
-## 4. Frontend conventions (Next.js / React)
+## 4. Security conventions (Auth API / Auth service)
+
+Full reasoning lives in `docs/ARCHITECTURE.md` §9; this is the enforceable checklist version.
+Applies whenever a change touches `auth/` or anything that consumes its guard.
+
+1. **Passwords**: bcrypt only, never a reversible scheme.
+2. **Role checks**: always server-verified against a signed JWT. A client-supplied role claim is
+   never trusted, anywhere, for any route.
+3. **Access tokens**: short-lived, kept in memory client-side (not `localStorage`/IndexedDB).
+4. **Refresh tokens**: `httpOnly` + `Secure` + `SameSite=Strict` cookie; single-use, rotated on
+   every refresh; previous token invalidated on rotation.
+5. **Login/registration rate limiting**: both per-IP and per-account, with backoff — never just
+   one dimension.
+6. **Registration**: require email verification before an account is fully active; bot-check
+   (e.g., CAPTCHA) on `/auth/register` since it's an unauthenticated public endpoint by design.
+7. **Password reset** (once built): single-use, short-expiry tokens, same handling as refresh
+   tokens.
+8. **CORS**: Auth API's CORS policy is locked to known client origins only — never wildcarded.
+9. **Public vs. internal split**: Auth API (public controller: `/auth/login`, `/auth/register`,
+   `/auth/refresh`, `/auth/google`) and the Auth service (internal, used as a route guard by
+   Student API / Admin API) are two faces of the same module — implement both, don't collapse one
+   into the other. If a future module needs this same public+internal shape, follow this pattern
+   rather than improvising a new one.
+
+## 5. Frontend conventions (Next.js / React)
 
 Principles below are adapted from NTV360's real Angular standards — same underlying values
 (explicit types, documented functions, DRY, no dumped utility-class soup), translated to
@@ -155,10 +179,10 @@ Next.js/React idioms rather than Angular syntax.
    Sync mastery updates, Roadmap re-ranks) in a dedicated mapping function so the component/hook
    body that renders Knowledge Map / Study Profile Radar stays concise and testable independent
    of the fetch layer.
-8. **No `console.log()` left in committed code** — enforced by the Husky pre-commit hook (§9), not
+8. **No `console.log()` left in committed code** — enforced by the Husky pre-commit hook (§10), not
    just a review-time check.
 
-## 5. Git workflow
+## 6. Git workflow
 
 The proposal specifies **Agile/Scrum with iterative sprints** across five phases: content bank
 construction, adaptive engine development, web app development, practical-task tool integration,
@@ -172,7 +196,7 @@ system evaluation. Suggested mapping to git practice:
 - One feature branch ≈ one sprint-backlog item where practical, to keep PRs reviewable.
 - Squash-merge feature branches; keep `main` history readable per sprint.
 
-Commit/PR message format (**enforced by commitlint via Husky**, see §9 — not just a convention):
+Commit/PR message format (**enforced by commitlint via Husky**, see §10 — not just a convention):
 
 ```
 [module] <type>: <Sentence case description>
@@ -190,7 +214,33 @@ A short consistent prefix (`[AUTH]`, `[CONTENT-BANK]`, `[PROGRESS-SYNC]`, `[ROAD
 `[AI-GATEWAY]`, `[EXECUTION]`, `[REVIEW-QUEUE]`, `[ADMIN]`, `[SETUP]`) stands in for a formal
 ticket ID unless the team adopts one.
 
-## 6. Pull request checklist
+### Commit attribution
+
+The team does not want `Co-Authored-By: Claude ...` or `Claude-Session: ...` trailers in commits
+or PRs — Claude Code adds both by default when it creates a commit, and they'd otherwise land on
+every AI-assisted commit regardless of the `[MODULE] <type>:` format above. Suppress both via
+`.claude/settings.json` in the repo root (checked into Git, applies to the whole team):
+
+```json
+{
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "sessionUrl": false
+}
+```
+
+As a backstop (a known Claude Code issue lets `Claude-Session:` slip through the `sessionUrl`
+setting on some versions — anthropics/claude-code#77830), also strip either trailer in the
+existing `.husky/commit-msg` hook (§10) so it's caught regardless of what Claude Code injects:
+
+```bash
+sed -i.bak '/^Co-Authored-By:.*Claude/d; /^Claude-Session:/d' "$1"
+rm -f "$1.bak"
+```
+
+## 7. Pull request checklist
 
 Before requesting review, confirm:
 
@@ -216,8 +266,10 @@ Before requesting review, confirm:
 - [ ] For Admin/content-authoring changes: AI-drafted items still route through Review Queue —
       no auto-publish path introduced
 - [ ] For Student-facing UI changes: offline behavior for MCQ/short-answer review is not broken
+- [ ] For Auth changes: satisfies the security conventions in §4 (rate-limit dimensions, token
+      storage/rotation, CORS) — don't merge an Auth change without checking this explicitly
 
-## 7. Testing conventions
+## 8. Testing conventions
 
 - **Backend**: unit tests for services (especially Progress Sync and Roadmap), mocking the Prisma
   client (`prisma-mock` or a manual mock of the generated client) — cover happy path, not-found
@@ -228,19 +280,22 @@ Before requesting review, confirm:
 - **Frontend**: component tests for the visualization components (Knowledge Map, Study Profile
   Radar) since their interpretability is an explicit open question the team plans to validate via
   usability testing (SUS ≥70 target) — regressions here directly affect that evaluation.
+- **Auth**: test the security requirements in §4 / `docs/ARCHITECTURE.md` §9 directly, not just
+  the happy path — e.g. a test asserting a used refresh token is rejected on reuse, a test
+  asserting per-account rate limiting kicks in independent of source IP.
 - **Judge0 integration**: test Execution Service against a local/staging Judge0 instance, not
   production, given the queueing and timeout behavior the SRS calls out.
 - **Manual testing baseline**: every module needs a working checklist (endpoints tested via
   Swagger "Try it out" or curl) before it's considered done, regardless of automated coverage.
 
-## 8. Decided (no longer open)
+## 9. Decided (no longer open)
 
 - **ORM: Prisma.** TypeORM is off the table. `packages/db` holds `schema.prisma` and all
   migrations; both `apps/api` and any script that needs direct DB access import the generated
   Prisma Client from there rather than instantiating their own.
-- **Pre-commit enforcement: Husky, enabled.** Not convention-only — see §9 for what's wired up.
+- **Pre-commit enforcement: Husky, enabled.** Not convention-only — see §10 for what's wired up.
 
-## 9. Husky pre-commit hooks
+## 10. Husky pre-commit hooks
 
 Configured in `.husky/pre-commit`, running on every commit (not just in CI) so violations are
 caught before they ever reach a PR:
@@ -249,7 +304,7 @@ caught before they ever reach a PR:
 | ------------------------ | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
 | Lint + format            | `eslint --fix` + `prettier --write` (via `lint-staged`, staged files only)                             | Unfixable lint errors                                                        |
 | No stray `console.log()` | custom `lint-staged` grep/eslint rule                                                                  | Any `console.log()` in staged files (`console.warn`/`console.error` allowed) |
-| Commit message format    | `commitlint` with a custom rule matching `[MODULE] <type>: <description>` (§5)                         | Commit messages that don't match the format                                  |
+| Commit message format    | `commitlint` with a custom rule matching `[MODULE] <type>: <description>` (§6)                         | Commit messages that don't match the format                                  |
 | Type check               | `tsc --noEmit` (staged-package-scoped via Turborepo, not full monorepo, to keep hook speed reasonable) | Type errors in touched packages                                              |
 
 **Not enforced by the hook** (checked in PR review instead, since they need human judgment):
@@ -257,7 +312,7 @@ JSDoc completeness/quality, whether a Prisma migration is actually necessary vs.
 the module-boundary rules in §3 (Judge0/AI API only through their gateway modules). A stricter
 JSDoc-presence lint rule can be added later if the team finds reviewers are missing it often.
 
-## 10. Open items still for the team to decide
+## 11. Open items still for the team to decide
 
 - Whether Content Bank's `items` table and Review Queue's review status are the same table
   (shared columns) or two separate Prisma models — see `docs/ARCHITECTURE.md` §8.
