@@ -66,6 +66,17 @@ topsprep/
 | Env vars                            | SCREAMING_SNAKE_CASE, prefixed by concern                                          | `JUDGE0_BASE_URL`, `AI_API_KEY`, `DATABASE_URL`                    |
 | Branch names                        | `feat/<author>/<description>`, `fix/<author>/<description>`, kebab-case, ≤50 chars | `feat/lquezada/knowledge-map-node-graph`                           |
 
+**Database column naming is confirmed and enforced, not aspirational.** Every table column is
+snake_case at the database level, full stop — `@map` a camelCase Prisma field to its snake_case
+column on every model, no exceptions for tables added later. The init migration shipped
+`"createdAt"`/`"updatedAt"` in camelCase on `users` because this rule wasn't yet being enforced at
+review time; migration `20260830100000_user_password_nullable_and_snake_case` renamed both columns
+to `created_at`/`updated_at` in place (`RENAME COLUMN`, not drop+add, so existing rows keep their
+values) once the drift was caught. Treat that as the one grandfathered exception that got fixed,
+not as precedent for skipping `@map` on a new model — a PR adding a table without snake_case
+columns should be rejected in review. Full schema and the incident writeup: `docs/DATA-MODEL.md`
+Part 6.
+
 **Terminology consistency** (see `topsprep-context` skill for the full list) — use these exact
 terms in code, comments, and API field names, not synonyms:
 
@@ -321,8 +332,9 @@ JSDoc-presence lint rule can be added later if the team finds reviewers are miss
 
 ## 11. Open items still for the team to decide
 
-- Whether Content Bank's `items` table and Review Queue's review status are the same table
-  (shared columns) or two separate Prisma models — see `docs/ARCHITECTURE.md` §8.
 - CI provider and minimum required checks before merge to `main` (Husky covers local commits;
   CI still needs to re-run the same checks server-side so a `--no-verify` bypass doesn't slip
   through).
+
+> Content Bank/Review Queue's table split (formerly listed here) is decided — see `docs/DATA-MODEL.md`
+> D1.

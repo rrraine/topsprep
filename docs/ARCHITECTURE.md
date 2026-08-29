@@ -191,10 +191,11 @@ follow this same pattern rather than inventing a new one.
 4. A second admin reviews, edits if needed, and approves via Review Queue → item is written to
    Content Bank and becomes eligible for delivery to students.
 
-> **Open question:** Content Bank owns `items` and Review Queue owns review/approval status.
-> Confirm whether this is one `items` table with a status column both modules touch, or two
-> separate tables — worth stating explicitly wherever this ends up in the SRS/ERD so it doesn't
-> read as two services owning overlapping data.
+> **Decided:** separate tables, not one shared `items` table with a status column. Review Queue
+> owns `item_drafts` (AI-generated/unapproved items); Content Bank owns `practice_items`
+> (approved items only, safe to serve to students). Approval promotes a row from one table to the
+> other, so a draft is structurally incapable of reaching a student rather than merely excluded by
+> query discipline. Full schema: `docs/DATA-MODEL.md` (D1).
 
 ## 9. Security requirements (Auth API / Auth service)
 
