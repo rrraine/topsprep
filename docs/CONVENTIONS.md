@@ -290,9 +290,16 @@ Before requesting review, confirm:
 
 ## 9. Decided (no longer open)
 
-- **ORM: Prisma.** TypeORM is off the table. `packages/db` holds `schema.prisma` and all
-  migrations; both `apps/api` and any script that needs direct DB access import the generated
-  Prisma Client from there rather than instantiating their own.
+- **ORM: Prisma, pinned to `7.10.0` exact.** TypeORM is off the table. `packages/db` (package
+  name `@topsprep/db`) holds `schema.prisma`, `prisma.config.ts`, and all migrations; both
+  `apps/api` and any script that needs direct DB access import the built `@topsprep/db` package
+  rather than instantiating their own client. Prisma 8 was still an RC (not GA) when this was
+  decided — revisit once it ships stable, using Prisma's documented parallel-run upgrade path
+  rather than a hard cutover.
+- **Driver adapter: `@prisma/adapter-pg`.** Mandatory as of Prisma 7 (no more bare `new
+PrismaClient()`). `apps/api/src/prisma/prisma.service.ts` constructs it from `DATABASE_URL`
+  (the pooled connection in dev/prod). Migrations use a separate `DIRECT_URL` (unpooled) — see
+  `docs/DEPLOYMENT.md` §5.
 - **Pre-commit enforcement: Husky, enabled.** Not convention-only — see §10 for what's wired up.
 
 ## 10. Husky pre-commit hooks
