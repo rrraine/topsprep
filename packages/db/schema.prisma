@@ -30,3 +30,31 @@ model User {
 
   @@map("users")
 }
+
+model CompetencyDomain {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  /// `TECHNOLOGY` · `BUSINESS_STRATEGY` — exactly two rows, seeded.
+  code         String          @unique
+  name         String
+  /// Fixes Study Profile Radar axis order.
+  displayOrder Int             @map("display_order") @db.SmallInt
+  topics       SyllabusTopic[]
+
+  @@map("competency_domains")
+}
+
+/// Flat shape is provisional pending D3 (DATA-MODEL.md): if D3 resolves to a
+/// division/topic hierarchy, this gains a self-referencing `parentId`.
+model SyllabusTopic {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  domainId     String           @map("domain_id") @db.Uuid
+  domain       CompetencyDomain @relation(fields: [domainId], references: [id], onDelete: Restrict)
+  /// Official syllabus division code.
+  code         String           @unique
+  name         String
+  /// Links out to the official syllabus — design rule #4 forbids reproducing excerpts in-app.
+  referenceUrl String           @map("reference_url")
+  displayOrder Int              @map("display_order") @db.SmallInt
+
+  @@map("syllabus_topics")
+}
