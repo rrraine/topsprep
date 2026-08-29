@@ -2,6 +2,8 @@ packages:
   - 'apps/*'
   - 'packages/*'
 allowBuilds:
+  '@prisma/engines': true
+  prisma: true
   unrs-resolver: true
 minimumReleaseAgeExclude:
   - lint-staged@17.4.1

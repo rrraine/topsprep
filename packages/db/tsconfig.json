@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "ES2023",
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["src", "prisma.config.ts", "generated"]
+}
