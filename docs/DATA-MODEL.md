@@ -27,8 +27,10 @@ CONVENTIONS.md
 
 Currently in the schema
 
-`User` and `Role` — password now nullable (A1), timestamp columns renamed to
-snake_case (Part 6)
+`User`/`Role` (native uuid/citext/timestamptz types, `googleId`,
+`emailVerifiedAt`), `CompetencyDomain`, `SyllabusTopic` (flat, D3 still
+open), `PracticeItem`, `ItemDraft`, `ItemExplanation` — Phase 1 of
+implementation, stopping at Content Bank
 
 </div>
 
@@ -722,17 +724,22 @@ Roadmap entry target, an item category, and (per D2) the scope
 `MasteryEstimate` attaches to. Whether this is one level or two (division →
 topic) remains D3, deferred.
 
+**Shipped flat, provisionally.** Phase 1 implementation omits `parentId`
+entirely rather than shipping it as an unused nullable column — D3 is still
+open, and a column with no code path exercising it is worse than no column.
+If D3 resolves to a hierarchy, `parentId` is added then, not now.
+
 ::: tbl-scroll
 
-| Column       | Type     | Key          | Notes                                                                                  |
-| ------------ | -------- | ------------ | -------------------------------------------------------------------------------------- |
-| id           | uuid     | [PK]{.k .pk} |                                                                                        |
-| domainId     | uuid     | [FK]{.k .fk} | → CompetencyDomain                                                                     |
-| parentId     | uuid?    | [FK]{.k .fk} | Self-referencing. Exists only if D3 resolves to a hierarchy [D3]{.ref}                 |
-| code         | text     | [UQ]{.k .uq} | Official syllabus division code                                                        |
-| name         | text     |              | e.g. Network Security                                                                  |
-| referenceUrl | text     |              | Links out to the official syllabus. Design rule #4 forbids reproducing excerpts in-app |
-| displayOrder | smallint |              |                                                                                        |
+| Column       | Type     | Key          | Notes                                                                                                  |
+| ------------ | -------- | ------------ | ------------------------------------------------------------------------------------------------------ |
+| id           | uuid     | [PK]{.k .pk} |                                                                                                        |
+| domainId     | uuid     | [FK]{.k .fk} | → CompetencyDomain                                                                                     |
+| parentId     | uuid?    | [FK]{.k .fk} | Self-referencing. **Not in the shipped schema** — exists only if D3 resolves to a hierarchy [D3]{.ref} |
+| code         | text     | [UQ]{.k .uq} | Official syllabus division code                                                                        |
+| name         | text     |              | e.g. Network Security                                                                                  |
+| referenceUrl | text     |              | Links out to the official syllabus. Design rule #4 forbids reproducing excerpts in-app                 |
+| displayOrder | smallint |              |                                                                                                        |
 
 :::
 :::
@@ -889,18 +896,18 @@ silently added.
 
 ::: tbl-scroll
 
-| Column                | Type        | Key                       | Notes                                                               |
-| --------------------- | ----------- | ------------------------- | ------------------------------------------------------------------- |
-| id                    | uuid        | [PK]{.k .pk}              |                                                                     |
-| topicId               | uuid        | [FK]{.k .fk}              | → SyllabusTopic. Domain reached via the topic                       |
-| authorId              | uuid        | [FK]{.k .fk}              | → User. The human author, or the admin who approved the draft       |
-| draftId               | uuid?       | [FK]{.k .fk} [UQ]{.k .uq} | → ItemDraft. Null for items authored directly, not via review queue |
-| type                  | ItemType    |                           | `MCQ` · `CODING` · `DIAGRAM`                                        |
-| difficulty            | smallint    |                           | 1–5, deferred tier naming [A2]{.ref}                                |
-| payload               | jsonb       |                           | Type-specific body                                                  |
-| origin                | ItemOrigin  |                           | `HUMAN_AUTHORED` · `AI_DRAFTED`. Makes design rule #3 auditable     |
-| referenceLessonUrl    | text?       |                           | Per-item override of the topic's link                               |
-| createdAt / updatedAt | timestamptz |                           |                                                                     |
+| Column                | Type        | Key                       | Notes                                                                                                                        |
+| --------------------- | ----------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| id                    | uuid        | [PK]{.k .pk}              |                                                                                                                              |
+| topicId               | uuid        | [FK]{.k .fk}              | → SyllabusTopic. Domain reached via the topic                                                                                |
+| authorId              | uuid?       | [FK]{.k .fk}              | → User. The human author, or the admin who approved the draft. Nullable so Set-null (Part 5) can fire when the author leaves |
+| draftId               | uuid?       | [FK]{.k .fk} [UQ]{.k .uq} | → ItemDraft. Null for items authored directly, not via review queue                                                          |
+| type                  | ItemType    |                           | `MCQ` · `CODING` · `DIAGRAM`                                                                                                 |
+| difficulty            | smallint    |                           | 1–5, deferred tier naming [A2]{.ref}                                                                                         |
+| payload               | jsonb       |                           | Type-specific body                                                                                                           |
+| origin                | ItemOrigin  |                           | `HUMAN_AUTHORED` · `AI_DRAFTED`. Makes design rule #3 auditable                                                              |
+| referenceLessonUrl    | text?       |                           | Per-item override of the topic's link                                                                                        |
+| createdAt / updatedAt | timestamptz |                           |                                                                                                                              |
 
 :::
 :::
@@ -918,29 +925,34 @@ shared item, so `status`, `submittedById`, `reviewerId`, `reviewNotes`,
 `submittedAt`, and `reviewedAt` all live here. The workflow §8 describes has a
 specific constraint worth encoding rather than merely documenting: _a second_
 admin approves — `reviewerId ≠ submittedById` belongs in the schema as a
-check constraint. `promotedItemId` is set once, on approval, when the
-corresponding `PracticeItem` row is created; a draft that is rejected never
-gets one.
+check constraint, implemented as `item_drafts_reviewer_not_submitter`.
+**Correction from Phase 1 implementation:** `promotedItemId` on this table
+is dropped — the earlier draft modeled the draft↔item link on both sides
+(here, and as `PracticeItem.draftId`), which can disagree and creates a
+circular FK. `PracticeItem.draftId` is the single owner of that link; a
+promoted draft is found via the reverse relation, not a column here.
 
 ::: tbl-scroll
 
-| Column                | Type         | Key                       | Notes                                              |
-| --------------------- | ------------ | ------------------------- | -------------------------------------------------- |
-| id                    | uuid         | [PK]{.k .pk}              |                                                    |
-| topicId               | uuid         | [FK]{.k .fk}              | → SyllabusTopic                                    |
-| type                  | ItemType     |                           | `MCQ` · `CODING` · `DIAGRAM`                       |
-| difficulty            | smallint     |                           | 1–5, deferred tier naming [A2]{.ref}               |
-| payload               | jsonb        |                           | Type-specific body, same shape as PracticeItem's   |
-| origin                | ItemOrigin   |                           | `HUMAN_AUTHORED` · `AI_DRAFTED`                    |
-| referenceLessonUrl    | text?        |                           | Per-item override of the topic's link              |
-| status                | ReviewStatus |                           | `PENDING` · `APPROVED` · `REJECTED`                |
-| submittedById         | uuid         | [FK]{.k .fk}              | → User                                             |
-| reviewerId            | uuid?        | [FK]{.k .fk}              | → User. Null while pending. Check: ≠ submittedById |
-| reviewNotes           | text?        |                           | Rejection rationale                                |
-| submittedAt           | timestamptz  |                           |                                                    |
-| reviewedAt            | timestamptz? |                           |                                                    |
-| promotedItemId        | uuid?        | [FK]{.k .fk} [UQ]{.k .uq} | → PracticeItem. Set on approval, one-to-one        |
-| createdAt / updatedAt | timestamptz  |                           |                                                    |
+| Column                | Type         | Key          | Notes                                                                           |
+| --------------------- | ------------ | ------------ | ------------------------------------------------------------------------------- |
+| id                    | uuid         | [PK]{.k .pk} |                                                                                 |
+| topicId               | uuid         | [FK]{.k .fk} | → SyllabusTopic                                                                 |
+| type                  | ItemType     |              | `MCQ` · `CODING` · `DIAGRAM`                                                    |
+| difficulty            | smallint     |              | 1–5, deferred tier naming [A2]{.ref}                                            |
+| payload               | jsonb        |              | Type-specific body, same shape as PracticeItem's                                |
+| origin                | ItemOrigin   |              | `HUMAN_AUTHORED` · `AI_DRAFTED`                                                 |
+| referenceLessonUrl    | text?        |              | Per-item override of the topic's link                                           |
+| status                | ReviewStatus |              | `PENDING` · `APPROVED` · `REJECTED`                                             |
+| submittedById         | uuid?        | [FK]{.k .fk} | → User. Nullable so Set-null (Part 5) can fire when the submitting admin leaves |
+| reviewerId            | uuid?        | [FK]{.k .fk} | → User. Null while pending. Check: ≠ submittedById                              |
+| reviewNotes           | text?        |              | Rejection rationale                                                             |
+| submittedAt           | timestamptz  |              |                                                                                 |
+| reviewedAt            | timestamptz? |              |                                                                                 |
+| createdAt / updatedAt | timestamptz  |              |                                                                                 |
+
+**Not modeled: `promotedItemId`.** See the correction note above —
+`PracticeItem.draftId` is the single owner of the draft↔item link.
 
 :::
 :::
@@ -1254,28 +1266,28 @@ pilot may care about.
 
 ::: rel-shell
 
-| Parent           | Card.    | Child           | On delete | Note                                                                                             |
-| ---------------- | -------- | --------------- | --------- | ------------------------------------------------------------------------------------------------ |
-| CompetencyDomain | 1 : N    | SyllabusTopic   | Restrict  | Seeded reference data                                                                            |
-| SyllabusTopic    | 1 : N    | SyllabusTopic   | Restrict  | Self-referencing, only under D3                                                                  |
-| SyllabusTopic    | 1 : N    | PracticeItem    | Restrict  | Never orphan an item                                                                             |
-| SyllabusTopic    | 1 : N    | ItemDraft       | Restrict  | Never orphan a draft                                                                             |
-| User             | 1 : N    | PracticeItem    | Set null  | Author leaving must not delete content                                                           |
-| User             | 1 : N    | ItemDraft       | Set null  | Submitting admin leaving must not delete the draft (submittedById)                               |
-| User             | 1 : N    | ItemDraft       | Set null  | Reviewing admin leaving must not delete the draft (reviewerId); check reviewerId ≠ submittedById |
-| ItemDraft        | 1 : 0..1 | PracticeItem    | Set null  | Deleting a promoted draft must not delete the live item — provenance only                        |
-| PracticeItem     | 1 : N    | ItemTestCase    | Cascade   | Meaningless without the item                                                                     |
-| PracticeItem     | 1 : 0..1 | ItemExplanation | Cascade   | Cache, regenerable                                                                               |
-| User             | 1 : N    | RefreshToken    | Cascade   | Revoke on account deletion                                                                       |
-| User             | 1 : N    | PracticeSession | Restrict  | Deliberate — see note above                                                                      |
-| PracticeSession  | 1 : N    | ItemResponse    | Cascade   |                                                                                                  |
-| PracticeItem     | 1 : N    | ItemResponse    | Restrict  | Retiring an item cannot rewrite history                                                          |
-| ItemResponse     | 1 : 0..1 | ExecutionResult | Cascade   | Coding items only                                                                                |
-| User             | 1 : N    | MasteryEstimate | Cascade   | Derived — recomputable from responses                                                            |
-| User             | 1 : N    | MasterySnapshot | Cascade   |                                                                                                  |
-| User             | 1 : N    | Roadmap         | Cascade   | One active at a time                                                                             |
-| Roadmap          | 1 : N    | RoadmapEntry    | Cascade   |                                                                                                  |
-| PracticeSession  | 1 : 0..1 | MockExamReport  | Cascade   | Mock Exam sessions only                                                                          |
+| Parent           | Card.    | Child           | On delete | Note                                                                                                                                                                 |
+| ---------------- | -------- | --------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CompetencyDomain | 1 : N    | SyllabusTopic   | Restrict  | Seeded reference data                                                                                                                                                |
+| SyllabusTopic    | 1 : N    | SyllabusTopic   | Restrict  | Self-referencing, only under D3                                                                                                                                      |
+| SyllabusTopic    | 1 : N    | PracticeItem    | Restrict  | Never orphan an item                                                                                                                                                 |
+| SyllabusTopic    | 1 : N    | ItemDraft       | Restrict  | Never orphan a draft                                                                                                                                                 |
+| User             | 1 : N    | PracticeItem    | Set null  | Author leaving must not delete content                                                                                                                               |
+| User             | 1 : N    | ItemDraft       | Set null  | Submitting admin leaving must not delete the draft (submittedById)                                                                                                   |
+| User             | 1 : N    | ItemDraft       | Set null  | Reviewing admin leaving must not delete the draft (reviewerId); check reviewerId ≠ submittedById                                                                     |
+| ItemDraft        | 1 : 0..1 | PracticeItem    | Set null  | Deleting a promoted draft must not delete the live item — provenance only. Implemented as `PracticeItem.draftId`, not `ItemDraft.promotedItemId` (Part 4 correction) |
+| PracticeItem     | 1 : N    | ItemTestCase    | Cascade   | Meaningless without the item                                                                                                                                         |
+| PracticeItem     | 1 : 0..1 | ItemExplanation | Cascade   | Cache, regenerable                                                                                                                                                   |
+| User             | 1 : N    | RefreshToken    | Cascade   | Revoke on account deletion                                                                                                                                           |
+| User             | 1 : N    | PracticeSession | Restrict  | Deliberate — see note above                                                                                                                                          |
+| PracticeSession  | 1 : N    | ItemResponse    | Cascade   |                                                                                                                                                                      |
+| PracticeItem     | 1 : N    | ItemResponse    | Restrict  | Retiring an item cannot rewrite history                                                                                                                              |
+| ItemResponse     | 1 : 0..1 | ExecutionResult | Cascade   | Coding items only                                                                                                                                                    |
+| User             | 1 : N    | MasteryEstimate | Cascade   | Derived — recomputable from responses                                                                                                                                |
+| User             | 1 : N    | MasterySnapshot | Cascade   |                                                                                                                                                                      |
+| User             | 1 : N    | Roadmap         | Cascade   | One active at a time                                                                                                                                                 |
+| Roadmap          | 1 : N    | RoadmapEntry    | Cascade   |                                                                                                                                                                      |
+| PracticeSession  | 1 : 0..1 | MockExamReport  | Cascade   | Mock Exam sessions only                                                                                                                                              |
 
 :::
 :::
@@ -1313,6 +1325,21 @@ of this document already follows the convention as written.
 Everything else in the model follows the documented conventions as written:
 PascalCase singular Prisma models, snake_case plural tables via `@@map`, UUID
 primary keys matching the shipped `User`, and `timestamptz` throughout.
+:::
+
+::: callout
+[]{.dot .settled}Fixed — native uuid, citext, and timestamptz types confirmed and applied
+
+Three more type-drift findings surfaced the same way as the snake_case one above, while `users`
+was still the only table: the init migration created `id` and `email` as plain `text` and both
+timestamps as `timestamp(3)` with no timezone, where this document's Part 3/4 specify `uuid`,
+`citext`, and (per the note above) `timestamptz` throughout. Fixed in migration
+`20260830120000_add_google_id` — `id` is `uuid` with a `uuid(7)` default, `email` is `citext`
+(requiring a hand-added `CREATE EXTENSION IF NOT EXISTS citext;`, since Prisma 7.10.0 rejects the
+datasource-level extension shortcut without a preview flag CONVENTIONS.md §9 avoids), and both
+timestamps are `timestamptz(3)`, cast with an explicit `AT TIME ZONE 'UTC'` so existing values
+aren't silently reinterpreted. `CONVENTIONS.md` §2 now states all three as standing conventions
+for every table added from here on, not just `users`.
 :::
 
 ::: {#absent .section}
@@ -1359,7 +1386,15 @@ What this model does not contain, and why
 Reviewed 2026-08-30. D1, D2, D5, D6 decided; A1, A3, A4, A5 confirmed. D3, D4,
 D7–D12, A2, A6 remain deferred, each with the ping trigger stated in Parts 1–2
 — revisit at the point each governs a table actually being built, not before.
-The schema currently in the repository is `User` and `Role`, with A1 and
-Part 6's naming fix applied via migration
-`20260830100000_user_password_nullable_and_snake_case`.
+
+Phase 1 implementation (this pass) brings the schema from `User`/`Role` alone
+to `User`, `CompetencyDomain`, `SyllabusTopic` (flat, D3 still open),
+`PracticeItem`, `ItemDraft`, and `ItemExplanation` — deliberately stopping at
+Content Bank rather than building every table this document proposes, since
+most of the rest are gated behind still-open decisions. Applied via
+migrations `20260830100000_user_password_nullable_and_snake_case`,
+`20260830120000_add_google_id`, `20260830130000_syllabus_taxonomy`, and
+`20260830140000_content_bank_review_queue`. `practice_sessions`,
+`item_responses`, `mastery_estimates`, the Judge0 and auth-token tables, and
+everything else gated by D3–D4/D7–D12/A6 remain out of scope for this phase.
 :::

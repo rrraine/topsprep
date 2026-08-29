@@ -77,6 +77,28 @@ not as precedent for skipping `@map` on a new model — a PR adding a table with
 columns should be rejected in review. Full schema and the incident writeup: `docs/DATA-MODEL.md`
 Part 6.
 
+**Native column types are confirmed and enforced, not aspirational**, same standing as the
+snake_case rule above:
+
+- **Primary keys are `uuid`, generated with `@default(uuid(7)) @db.Uuid`** — never `text`/`String`
+  with no native type, and never `uuid(4)`. `uuid(7)` is time-ordered, which gives far better
+  B-tree index locality on insert-heavy tables than `uuid(4)`; mixing v7 with older v4 values in
+  the same column is valid, so this never blocks a later migration.
+- **Every `email` column is `@db.Citext`**, for case-insensitive uniqueness (`Aaron@x.com` and
+  `aaron@x.com` must not both be able to register). Requires
+  `CREATE EXTENSION IF NOT EXISTS citext;` — Prisma 7.10.0 rejects the datasource-level
+  `extensions = [citext]` shortcut without enabling the `postgresqlExtensions` preview feature,
+  which is out of scope while Prisma is pinned exact (§9), so add the `CREATE EXTENSION` line by
+  hand to the generated migration instead.
+- **Every timestamp is `@db.Timestamptz(3)`**, never bare `DateTime`/`timestamp`. When converting
+  an existing naive `timestamp` column, the generated migration's bare `ALTER COLUMN ... TYPE
+timestamptz(3)` must be hand-edited to add `USING <column> AT TIME ZONE 'UTC'` — without it,
+  Postgres reinterprets existing values in the server's local zone and silently shifts every row.
+
+The `users` table originally shipped `id`/`email` as plain `text` and both timestamps as
+`timestamp(3)` with no timezone; migration `20260830120000_add_google_id` corrected all three
+while `users` was still the only table. Full incident writeup: `docs/DATA-MODEL.md` Part 6.
+
 **Terminology consistency** (see `topsprep-context` skill for the full list) — use these exact
 terms in code, comments, and API field names, not synonyms:
 
