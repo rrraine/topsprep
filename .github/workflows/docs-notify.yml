@@ -33,6 +33,7 @@ jobs:
           files: |
             docs/ARCHITECTURE.md
             docs/CONVENTIONS.md
+            docs/DATA-MODEL.md
             docs/DEPLOYMENT.md
             docs/FEATURES.md
             docs/PREPCIT.md
