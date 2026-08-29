@@ -5,15 +5,19 @@
       "cache": false,
       "persistent": true
     },
+    "generate": {
+      "inputs": ["schema.prisma", "prisma.config.ts"],
+      "outputs": ["generated/**"]
+    },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "generate"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
     "lint": {
-      "dependsOn": ["^lint"]
+      "dependsOn": ["^lint", "generate"]
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"]
+      "dependsOn": ["^typecheck", "^build", "generate"]
     }
   }
 }
