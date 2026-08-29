@@ -17,7 +17,11 @@ practice. Full spec: `PREPCIT.md` (Software Proposal) and `PREPCIT-SRS.md` (SRS)
 - **Monorepo**: Turborepo — `apps/student`, `apps/admin`, `apps/api`, `packages/ui`, `packages/types`, `packages/db`
 - **Frontend**: Next.js (React), both clients, PWA via service worker
 - **Backend**: NestJS, **modular monolith** — not microservices (5-person team, capstone timeline)
-- **ORM**: Prisma (decided — not TypeORM). Schema lives in `packages/db/schema.prisma`
+- **ORM**: Prisma, pinned to **7.10.0** exact (decided — not TypeORM). Schema lives in
+  `packages/db/schema.prisma`; the client is generated (TS source, not `node_modules`) into
+  `packages/db/generated/`, built to `packages/db/dist/`, and consumed by `apps/api` as
+  `@topsprep/db`. Connections go through `@prisma/adapter-pg` (driver adapters are mandatory as
+  of Prisma 7) — `PrismaService` lives in `apps/api/src/prisma/`.
 - **Database**: PostgreSQL
 - **Cache/sessions**: Redis (JWT revocation, rate limiting, ephemeral session state only)
 - **Auth**: Passport (local email/password + bcrypt, optional Google OAuth 2.0); backend is sole
@@ -86,10 +90,14 @@ pnpm --filter student dev
 pnpm --filter admin dev
 pnpm --filter api dev
 
+# Local Postgres (Docker Compose, for day-to-day dev — see docs/DEPLOYMENT.md)
+docker compose -f infra/docker-compose.yml up -d
+
 # Prisma
-pnpm --filter db prisma migrate dev      # create + apply a migration locally
-pnpm --filter db prisma generate         # regenerate Prisma Client after schema changes
-pnpm --filter db prisma studio           # inspect data
+pnpm --filter @topsprep/db migrate:dev      # create + apply a migration locally
+pnpm --filter @topsprep/db migrate:deploy   # apply pending migrations (CI/dev/prod)
+pnpm --filter @topsprep/db generate         # regenerate Prisma Client after schema changes
+pnpm --filter @topsprep/db studio           # inspect data
 
 # Lint / type-check / test
 pnpm lint

@@ -1,0 +1,166 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider     = "prisma-client"
+  output       = "./generated/prisma"
+  moduleFormat = "esm"
+  runtime      = "nodejs"
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+model User {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  /// citext: case-insensitive, so Aaron@x.com and aaron@x.com cannot both register.
+  email           String    @unique @db.Citext
+  /// Nullable: a Google-only account has no password to hash (see DATA-MODEL.md A1).
+  password        String?
+  /// OAuth subject — plain text, not citext: an opaque provider identifier is case-sensitive.
+  googleId        String?   @unique @map("google_id")
+  role            Role      @default(STUDENT)
+  /// ARCHITECTURE.md §9 requires email verification before an account is fully active.
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  authoredItems   PracticeItem[] @relation("PracticeItemAuthor")
+  submittedDrafts ItemDraft[]    @relation("ItemDraftSubmitter")
+  reviewedDrafts  ItemDraft[]    @relation("ItemDraftReviewer")
+
+  @@map("users")
+}
+
+model CompetencyDomain {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  /// `TECHNOLOGY` · `BUSINESS_STRATEGY` — exactly two rows, seeded.
+  code         String          @unique
+  name         String
+  /// Fixes Study Profile Radar axis order.
+  displayOrder Int             @map("display_order") @db.SmallInt
+  topics       SyllabusTopic[]
+
+  @@map("competency_domains")
+}
+
+/// Flat shape is provisional pending D3 (DATA-MODEL.md): if D3 resolves to a
+/// division/topic hierarchy, this gains a self-referencing `parentId`.
+model SyllabusTopic {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  domainId     String           @map("domain_id") @db.Uuid
+  domain       CompetencyDomain @relation(fields: [domainId], references: [id], onDelete: Restrict)
+  /// Official syllabus division code.
+  code         String           @unique
+  name         String
+  /// Links out to the official syllabus — design rule #4 forbids reproducing excerpts in-app.
+  referenceUrl String           @map("reference_url")
+  displayOrder Int              @map("display_order") @db.SmallInt
+
+  practiceItems PracticeItem[]
+  itemDrafts    ItemDraft[]
+
+  @@map("syllabus_topics")
+}
+
+enum ItemType {
+  MCQ
+  CODING
+  DIAGRAM
+}
+
+enum ItemOrigin {
+  HUMAN_AUTHORED
+  AI_DRAFTED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// No `status` column: design rule #3 / D1 mean a row here is approved by
+/// construction — unapproved content lives in ItemDraft until promoted.
+model PracticeItem {
+  id       String        @id @default(uuid(7)) @db.Uuid
+  topicId  String        @map("topic_id") @db.Uuid
+  topic    SyllabusTopic @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  /// Nullable: the human author or approving admin may later leave (Set null, not a content delete).
+  authorId String?       @map("author_id") @db.Uuid
+  author   User?         @relation("PracticeItemAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  /// Null for items authored directly, not via the review queue.
+  draftId  String?       @unique @map("draft_id") @db.Uuid
+  draft    ItemDraft?    @relation(fields: [draftId], references: [id], onDelete: SetNull)
+
+  type               ItemType
+  /// 1–5, deferred tier naming (A2). CHECK (difficulty BETWEEN 1 AND 5) added by hand in the migration.
+  difficulty         Int        @db.SmallInt
+  /// Type-specific body (MCQ options/correct index, coding prompt/language, diagram reference).
+  payload            Json
+  /// Makes design rule #3 (AI-drafted items always route through review) auditable.
+  origin             ItemOrigin
+  /// Per-item override of the topic's referenceUrl.
+  referenceLessonUrl String?    @map("reference_lesson_url")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  explanation ItemExplanation?
+
+  @@index([topicId])
+  @@index([type, difficulty])
+  @@map("practice_items")
+}
+
+/// Introduced by D1's resolution: the review workflow is the draft's own
+/// lifecycle rather than a status column shared with PracticeItem.
+model ItemDraft {
+  id      String        @id @default(uuid(7)) @db.Uuid
+  topicId String        @map("topic_id") @db.Uuid
+  topic   SyllabusTopic @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  type               ItemType
+  /// 1–5, deferred tier naming (A2).
+  difficulty         Int        @db.SmallInt
+  /// Same shape as PracticeItem.payload.
+  payload            Json
+  origin             ItemOrigin
+  referenceLessonUrl String?    @map("reference_lesson_url")
+
+  status        ReviewStatus
+  /// Nullable: the submitting admin may later leave without deleting the draft.
+  submittedById String?      @map("submitted_by_id") @db.Uuid
+  submittedBy   User?        @relation("ItemDraftSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  /// Null while pending. CHECK (reviewer_id IS NULL OR reviewer_id <> submitted_by_id) added by hand — a second admin must approve.
+  reviewerId    String?      @map("reviewer_id") @db.Uuid
+  reviewer      User?        @relation("ItemDraftReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reviewNotes   String?      @map("review_notes")
+
+  submittedAt DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  reviewedAt  DateTime? @map("reviewed_at") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  promotedItem PracticeItem?
+
+  @@index([status])
+  @@map("item_drafts")
+}
+
+/// Cache written on first generation by AI Gateway (A4).
+model ItemExplanation {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  itemId      String       @unique @map("item_id") @db.Uuid
+  item        PracticeItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  content     String
+  /// Which model produced it — lets stale caches be invalidated per model.
+  model       String
+  generatedAt DateTime     @default(now()) @map("generated_at") @db.Timestamptz(3)
+
+  @@map("item_explanations")
+}

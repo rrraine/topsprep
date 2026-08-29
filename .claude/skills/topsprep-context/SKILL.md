@@ -65,7 +65,7 @@ MCQ/short-answer, coding, and diagramming item types.
 | Student PWA           | Next.js, IndexedDB (offline storage), TanStack Query, Zustand, Recharts (Study Profile Radar), React Flow (Knowledge Map), Monaco Editor (coding items), draw.io (diagramming items) |
 | Admin Panel           | Next.js, TanStack Query, Zustand                                                                                                                                                     |
 | Backend               | Node.js + NestJS, **modular monolith** — not microservices                                                                                                                           |
-| Database              | PostgreSQL via **Prisma** ORM (decided — not TypeORM)                                                                                                                                |
+| Database              | PostgreSQL via **Prisma** ORM (decided — not TypeORM), pinned to `7.10.0` exact; `@prisma/adapter-pg` driver adapter, mandatory as of Prisma 7                                       |
 | Cache / sessions      | Redis (JWT revocation, rate limiting, ephemeral session state)                                                                                                                       |
 | Code execution        | Self-hosted Judge0 (Docker), reached only through the Execution Service module                                                                                                       |
 | Diagramming           | draw.io / diagrams.net, embedded in iframe/embed mode                                                                                                                                |

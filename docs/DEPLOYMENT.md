@@ -84,18 +84,19 @@ keeps `dev` and `prod` unambiguous at a glance across every dashboard the team t
 
 ### Environment variables
 
-| Variable                                   | `dev`                                                               | `prod`                                      | Notes                                                                                                            |
-| ------------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                 | `development`                                                       | `production`                                | Drives NestJS/Next.js framework behavior directly                                                                |
-| `DATABASE_URL`                             | `topsprep-dev` Neon connection string                               | `topsprep-prod` Neon connection string      | Never point `dev` at prod data, or vice versa                                                                    |
-| `REDIS_URL`                                | `topsprep-dev` Upstash                                              | `topsprep-prod` Upstash                     |                                                                                                                  |
-| `JUDGE0_BASE_URL`                          | Shared Oracle VM instance, or a second dev stack — team's call (§3) | Oracle VM instance                          |                                                                                                                  |
-| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | Dev-only value                                                      | Prod-only value, **never** reused from dev  | Rotate immediately if either ever leaks                                                                          |
-| `COOKIE_SECURE`                            | `false` (allowed over `http://localhost`)                           | `true` (required — see `CONVENTIONS.md` §6) | The refresh-token cookie's `Secure` flag can't be `true` on plain HTTP, which local dev usually is               |
-| `COOKIE_DOMAIN`                            | `localhost` or dev subdomain                                        | prod domain                                 |                                                                                                                  |
-| `CORS_ALLOWED_ORIGINS`                     | Dev Vercel URL(s) + `localhost:3000`/`3001`                         | Prod Vercel URL(s) only                     | Locked per `CONVENTIONS.md` §6 — never wildcarded in either environment                                          |
-| `AI_API_KEY`                               | Separate key from prod, ideally with a spend cap                    | Prod key                                    | Keeps runaway dev/test usage off the prod bill                                                                   |
-| `GOOGLE_OAUTH_CLIENT_ID` / `_SECRET`       | Dev OAuth app (separate redirect URIs)                              | Prod OAuth app                              | Google requires registered redirect URIs per app; can't share one client between `localhost` and the prod domain |
+| Variable                                   | `dev`                                                               | `prod`                                                     | Notes                                                                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                 | `development`                                                       | `production`                                               | Drives NestJS/Next.js framework behavior directly                                                                |
+| `DATABASE_URL`                             | `topsprep-dev` Neon **pooled** connection string                    | `topsprep-prod` Neon **pooled** connection string          | Runtime app connection (`PrismaService`'s driver adapter). Never point `dev` at prod data, or vice versa         |
+| `DIRECT_URL`                               | `topsprep-dev` Neon **unpooled/direct** connection string           | `topsprep-prod` Neon **unpooled/direct** connection string | Used only by Prisma Migrate (`packages/db/prisma.config.ts`) — migrations need a direct connection, not pooled   |
+| `REDIS_URL`                                | `topsprep-dev` Upstash                                              | `topsprep-prod` Upstash                                    |                                                                                                                  |
+| `JUDGE0_BASE_URL`                          | Shared Oracle VM instance, or a second dev stack — team's call (§3) | Oracle VM instance                                         |                                                                                                                  |
+| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | Dev-only value                                                      | Prod-only value, **never** reused from dev                 | Rotate immediately if either ever leaks                                                                          |
+| `COOKIE_SECURE`                            | `false` (allowed over `http://localhost`)                           | `true` (required — see `CONVENTIONS.md` §6)                | The refresh-token cookie's `Secure` flag can't be `true` on plain HTTP, which local dev usually is               |
+| `COOKIE_DOMAIN`                            | `localhost` or dev subdomain                                        | prod domain                                                |                                                                                                                  |
+| `CORS_ALLOWED_ORIGINS`                     | Dev Vercel URL(s) + `localhost:3000`/`3001`                         | Prod Vercel URL(s) only                                    | Locked per `CONVENTIONS.md` §6 — never wildcarded in either environment                                          |
+| `AI_API_KEY`                               | Separate key from prod, ideally with a spend cap                    | Prod key                                                   | Keeps runaway dev/test usage off the prod bill                                                                   |
+| `GOOGLE_OAUTH_CLIENT_ID` / `_SECRET`       | Dev OAuth app (separate redirect URIs)                              | Prod OAuth app                                             | Google requires registered redirect URIs per app; can't share one client between `localhost` and the prod domain |
 
 Every variable above belongs in `.env.example` with a one-line comment (per `CONVENTIONS.md` §5
 PR checklist) — never committed with real values for either environment.
@@ -108,6 +109,11 @@ testing something that specifically needs the shared dev DB/Judge0 (e.g., verify
 against realistic seeded data). This keeps local iteration fast and avoids every teammate hitting
 shared free-tier quotas (Neon's 100 CU-hours/month, Upstash's request cap) just from normal dev
 work.
+
+Postgres locally runs via `infra/docker-compose.yml` (currently pinned to `postgres:17-alpine`).
+**Keep this pinned to whatever major version the Neon `topsprep-dev`/`topsprep-prod` projects
+actually provision** — confirm at project-creation time and update the compose file if it
+differs, so a migration that behaves one way locally doesn't behave differently against Neon.
 
 ## 6. Open items for the team to decide
 

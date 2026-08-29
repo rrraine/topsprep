@@ -66,6 +66,39 @@ topsprep/
 | Env vars                            | SCREAMING_SNAKE_CASE, prefixed by concern                                          | `JUDGE0_BASE_URL`, `AI_API_KEY`, `DATABASE_URL`                    |
 | Branch names                        | `feat/<author>/<description>`, `fix/<author>/<description>`, kebab-case, ≤50 chars | `feat/lquezada/knowledge-map-node-graph`                           |
 
+**Database column naming is confirmed and enforced, not aspirational.** Every table column is
+snake_case at the database level, full stop — `@map` a camelCase Prisma field to its snake_case
+column on every model, no exceptions for tables added later. The init migration shipped
+`"createdAt"`/`"updatedAt"` in camelCase on `users` because this rule wasn't yet being enforced at
+review time; migration `20260830100000_user_password_nullable_and_snake_case` renamed both columns
+to `created_at`/`updated_at` in place (`RENAME COLUMN`, not drop+add, so existing rows keep their
+values) once the drift was caught. Treat that as the one grandfathered exception that got fixed,
+not as precedent for skipping `@map` on a new model — a PR adding a table without snake_case
+columns should be rejected in review. Full schema and the incident writeup: `docs/DATA-MODEL.md`
+Part 6.
+
+**Native column types are confirmed and enforced, not aspirational**, same standing as the
+snake_case rule above:
+
+- **Primary keys are `uuid`, generated with `@default(uuid(7)) @db.Uuid`** — never `text`/`String`
+  with no native type, and never `uuid(4)`. `uuid(7)` is time-ordered, which gives far better
+  B-tree index locality on insert-heavy tables than `uuid(4)`; mixing v7 with older v4 values in
+  the same column is valid, so this never blocks a later migration.
+- **Every `email` column is `@db.Citext`**, for case-insensitive uniqueness (`Aaron@x.com` and
+  `aaron@x.com` must not both be able to register). Requires
+  `CREATE EXTENSION IF NOT EXISTS citext;` — Prisma 7.10.0 rejects the datasource-level
+  `extensions = [citext]` shortcut without enabling the `postgresqlExtensions` preview feature,
+  which is out of scope while Prisma is pinned exact (§9), so add the `CREATE EXTENSION` line by
+  hand to the generated migration instead.
+- **Every timestamp is `@db.Timestamptz(3)`**, never bare `DateTime`/`timestamp`. When converting
+  an existing naive `timestamp` column, the generated migration's bare `ALTER COLUMN ... TYPE
+timestamptz(3)` must be hand-edited to add `USING <column> AT TIME ZONE 'UTC'` — without it,
+  Postgres reinterprets existing values in the server's local zone and silently shifts every row.
+
+The `users` table originally shipped `id`/`email` as plain `text` and both timestamps as
+`timestamp(3)` with no timezone; migration `20260830120000_add_google_id` corrected all three
+while `users` was still the only table. Full incident writeup: `docs/DATA-MODEL.md` Part 6.
+
 **Terminology consistency** (see `topsprep-context` skill for the full list) — use these exact
 terms in code, comments, and API field names, not synonyms:
 
@@ -290,9 +323,16 @@ Before requesting review, confirm:
 
 ## 9. Decided (no longer open)
 
-- **ORM: Prisma.** TypeORM is off the table. `packages/db` holds `schema.prisma` and all
-  migrations; both `apps/api` and any script that needs direct DB access import the generated
-  Prisma Client from there rather than instantiating their own.
+- **ORM: Prisma, pinned to `7.10.0` exact.** TypeORM is off the table. `packages/db` (package
+  name `@topsprep/db`) holds `schema.prisma`, `prisma.config.ts`, and all migrations; both
+  `apps/api` and any script that needs direct DB access import the built `@topsprep/db` package
+  rather than instantiating their own client. Prisma 8 was still an RC (not GA) when this was
+  decided — revisit once it ships stable, using Prisma's documented parallel-run upgrade path
+  rather than a hard cutover.
+- **Driver adapter: `@prisma/adapter-pg`.** Mandatory as of Prisma 7 (no more bare `new
+PrismaClient()`). `apps/api/src/prisma/prisma.service.ts` constructs it from `DATABASE_URL`
+  (the pooled connection in dev/prod). Migrations use a separate `DIRECT_URL` (unpooled) — see
+  `docs/DEPLOYMENT.md` §5.
 - **Pre-commit enforcement: Husky, enabled.** Not convention-only — see §10 for what's wired up.
 
 ## 10. Husky pre-commit hooks
@@ -314,8 +354,9 @@ JSDoc-presence lint rule can be added later if the team finds reviewers are miss
 
 ## 11. Open items still for the team to decide
 
-- Whether Content Bank's `items` table and Review Queue's review status are the same table
-  (shared columns) or two separate Prisma models — see `docs/ARCHITECTURE.md` §8.
 - CI provider and minimum required checks before merge to `main` (Husky covers local commits;
   CI still needs to re-run the same checks server-side so a `--no-verify` bypass doesn't slip
   through).
+
+> Content Bank/Review Queue's table split (formerly listed here) is decided — see `docs/DATA-MODEL.md`
+> D1.
