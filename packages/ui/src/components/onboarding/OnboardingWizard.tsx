@@ -6,9 +6,11 @@ import {
   DEFAULT_GOAL_LEVEL_OPTIONS,
   DEFAULT_PRE_TEST_MODULES,
 } from '../../constants/onboarding.constant';
+import { DEFAULT_FOCUS_AREA_OPTIONS } from '../../constants/focus-area.constant';
 import { OnboardingStepDots } from './OnboardingStepDots';
 import { OnboardingTopBar } from './OnboardingTopBar';
 import { ExamDateStep, type ExamDateOption } from './steps/ExamDateStep';
+import { FocusAreaStep, type FocusAreaOption } from './steps/FocusAreaStep';
 import { GoalLevelStep, type GoalLevelOption } from './steps/GoalLevelStep';
 import { StartingPointStep, type PreTestModule } from './steps/StartingPointStep';
 
@@ -16,6 +18,8 @@ export type OnboardingOutcome = {
   examDateId: string;
   goalLevelId: string;
   startedPreTest: boolean;
+  /** Only populated when the student skipped the pre-test and picked focus areas manually. */
+  focusAreaIds: string[];
 };
 
 export interface OnboardingWizardProps {
@@ -23,19 +27,32 @@ export interface OnboardingWizardProps {
   examDateOptions?: ExamDateOption[];
   goalLevelOptions?: GoalLevelOption[];
   preTestModules?: PreTestModule[];
+  focusAreaOptions?: FocusAreaOption[];
   onManualExamDateClick?: () => void;
-  /** Fires when the student either starts the pre-test or skips it — the wizard's exit point. */
+  /**
+   * Fires when the student either starts the pre-test (from step 3, without visiting step 4) or
+   * finishes manually picking focus areas (step 4, reached only via "Skip for Now") — the
+   * wizard's exit point either way.
+   */
   onComplete?: (outcome: OnboardingOutcome) => void;
 }
 
-const TOTAL_STEPS = 3;
+/**
+ * Step 4 (Focus Area) only exists on the "Skip for Now" branch — taking the pre-test exits the
+ * wizard directly from step 3 — but the shared top bar always counts against 4 so the "Skip for
+ * Now" path's step indicator reads "4/4" rather than jumping from "3/3".
+ */
+const TOTAL_STEPS = 4;
 
 /**
  * @description Single-screen onboarding wizard for new students: exam date → target level →
- * pre-test starting point. All three steps live in one component and swap in place with a
+ * pre-test starting point, with an optional 4th step for manually picking focus areas on the
+ * "Skip for Now" branch. All steps live in one component and swap in place with a
  * direction-aware slide/fade rather than routing between pages, so state (selections, scroll
- * position) never resets between steps. Selection and navigation state is all local — this is
- * a UI-only build with no persistence or API calls yet.
+ * position) never resets between steps. Taking the pre-test exits the wizard directly from step
+ * 3 into a separate `PreAssessmentQuiz` flow; skipping advances to step 4 and exits from there
+ * once the student taps "Create My Roadmap". Selection and navigation state is all local — this
+ * is a UI-only build with no persistence or API calls yet.
  * @param props - Optional data overrides and the completion callback.
  */
 export function OnboardingWizard({
@@ -43,6 +60,7 @@ export function OnboardingWizard({
   examDateOptions = DEFAULT_EXAM_DATE_OPTIONS,
   goalLevelOptions = DEFAULT_GOAL_LEVEL_OPTIONS,
   preTestModules = DEFAULT_PRE_TEST_MODULES,
+  focusAreaOptions = DEFAULT_FOCUS_AREA_OPTIONS,
   onManualExamDateClick,
   onComplete,
 }: OnboardingWizardProps): React.JSX.Element {
@@ -50,15 +68,27 @@ export function OnboardingWizard({
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [examDateId, setExamDateId] = useState<string | null>(null);
   const [goalLevelId, setGoalLevelId] = useState<string | null>(null);
+  const [focusAreaIds, setFocusAreaIds] = useState<string[]>([]);
 
   function goTo(nextStep: number, dir: 'forward' | 'backward'): void {
     setDirection(dir);
     setStep(nextStep);
   }
 
-  function handleComplete(startedPreTest: boolean): void {
+  function handleTakePreTest(): void {
     if (!examDateId || !goalLevelId) return;
-    onComplete?.({ examDateId, goalLevelId, startedPreTest });
+    onComplete?.({ examDateId, goalLevelId, startedPreTest: true, focusAreaIds: [] });
+  }
+
+  function toggleFocusArea(id: string): void {
+    setFocusAreaIds((previous) =>
+      previous.includes(id) ? previous.filter((existing) => existing !== id) : [...previous, id],
+    );
+  }
+
+  function handleCreateRoadmap(): void {
+    if (!examDateId || !goalLevelId) return;
+    onComplete?.({ examDateId, goalLevelId, startedPreTest: false, focusAreaIds });
   }
 
   const animationClass =
@@ -102,8 +132,17 @@ export function OnboardingWizard({
             {step === 3 ? (
               <StartingPointStep
                 modules={preTestModules}
-                onTakePreTest={() => handleComplete(true)}
-                onSkip={() => handleComplete(false)}
+                onTakePreTest={handleTakePreTest}
+                onSkip={() => goTo(4, 'forward')}
+              />
+            ) : null}
+
+            {step === 4 ? (
+              <FocusAreaStep
+                options={focusAreaOptions}
+                selectedIds={focusAreaIds}
+                onToggle={toggleFocusArea}
+                onCreateRoadmap={handleCreateRoadmap}
               />
             ) : null}
           </div>
