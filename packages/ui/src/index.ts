@@ -46,3 +46,10 @@ export {
   DEFAULT_FOCUS_AREA_SUMMARY,
   DEFAULT_STUDY_SEQUENCE,
 } from './constants/study-roadmap.constant';
+
+export { AppSidebar } from './components/nav/AppSidebar';
+export type { AppSidebarProps, AppSidebarRole } from './components/nav/AppSidebar';
+export type { SidebarNavGroupData } from './components/nav/SidebarNavGroup';
+export type { SidebarNavItemData } from './components/nav/SidebarNavItem';
+export type { SidebarUserFooterData } from './components/nav/SidebarUserFooter';
+export { DEFAULT_STUDENT_NAV_GROUPS, DEFAULT_ADMIN_NAV_GROUPS } from './constants/nav.constant';
