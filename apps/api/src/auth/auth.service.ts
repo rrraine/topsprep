@@ -4,7 +4,8 @@ import * as bcrypt from 'bcrypt';
 import { Prisma, Role, userSafeSelect } from '@topsprep/db';
 import type { AuthSession } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
-import { BCRYPT_SALT_ROUNDS, DEFAULT_REFRESH_TOKEN_EXPIRES_IN } from './constants/auth.constant.js';
+import { AppConfigService } from '../config/app-config.service.js';
+import { BCRYPT_SALT_ROUNDS } from './constants/auth.constant.js';
 import type { RegisterDto } from './dto/register.dto.js';
 
 interface ModuleStatus {
@@ -23,6 +24,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly appConfig: AppConfigService,
   ) {}
 
   getModuleStatus(): ModuleStatus {
@@ -64,10 +66,12 @@ export class AuthService {
    */
   private issueSession(user: SafeUserRecord): IssuedSession {
     const payload = { sub: user.id, role: user.role };
+    // Access token uses JwtModule's configured default secret/expiry (JWT_ACCESS_SECRET).
     const accessToken = this.jwtService.sign(payload);
+    // Refresh token gets its own secret so it can never be presented as a valid access token.
     const refreshToken = this.jwtService.sign(payload, {
-      expiresIn: (process.env.REFRESH_TOKEN_EXPIRES_IN ??
-        DEFAULT_REFRESH_TOKEN_EXPIRES_IN) as JwtSignOptions['expiresIn'],
+      secret: this.appConfig.jwtRefreshSecret,
+      expiresIn: this.appConfig.refreshTokenExpiresIn as JwtSignOptions['expiresIn'],
     });
 
     return { user, accessToken, refreshToken };

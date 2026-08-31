@@ -1,6 +1,6 @@
 # TOPSPREP — Deployment & Environments
 
-Companion to `ARCHITECTURE.md` (system/module design) and `CONVENTIONS.md` §6 (security
+Companion to `ARCHITECTURE.md` (system/module design) and `CONVENTIONS.md` §4 (security
 conventions, which several settings below depend on). This doc is the source of truth for
 _where things run_ and _what config differs per environment_.
 
@@ -92,9 +92,9 @@ keeps `dev` and `prod` unambiguous at a glance across every dashboard the team t
 | `REDIS_URL`                                | `topsprep-dev` Upstash                                              | `topsprep-prod` Upstash                                    |                                                                                                                  |
 | `JUDGE0_BASE_URL`                          | Shared Oracle VM instance, or a second dev stack — team's call (§3) | Oracle VM instance                                         |                                                                                                                  |
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | Dev-only value                                                      | Prod-only value, **never** reused from dev                 | Rotate immediately if either ever leaks                                                                          |
-| `COOKIE_SECURE`                            | `false` (allowed over `http://localhost`)                           | `true` (required — see `CONVENTIONS.md` §6)                | The refresh-token cookie's `Secure` flag can't be `true` on plain HTTP, which local dev usually is               |
+| `COOKIE_SECURE`                            | `false` (allowed over `http://localhost`)                           | `true` (required — see `CONVENTIONS.md` §4)                | The refresh-token cookie's `Secure` flag can't be `true` on plain HTTP, which local dev usually is               |
 | `COOKIE_DOMAIN`                            | `localhost` or dev subdomain                                        | prod domain                                                |                                                                                                                  |
-| `CORS_ALLOWED_ORIGINS`                     | Dev Vercel URL(s) + `localhost:3000`/`3001`                         | Prod Vercel URL(s) only                                    | Locked per `CONVENTIONS.md` §6 — never wildcarded in either environment                                          |
+| `CORS_ALLOWED_ORIGINS`                     | Dev Vercel URL(s) + `localhost:3000`/`3001`                         | Prod Vercel URL(s) only                                    | Locked per `CONVENTIONS.md` §4 — never wildcarded in either environment                                          |
 | `AI_API_KEY`                               | Separate key from prod, ideally with a spend cap                    | Prod key                                                   | Keeps runaway dev/test usage off the prod bill                                                                   |
 | `GOOGLE_OAUTH_CLIENT_ID` / `_SECRET`       | Dev OAuth app (separate redirect URIs)                              | Prod OAuth app                                             | Google requires registered redirect URIs per app; can't share one client between `localhost` and the prod domain |
 

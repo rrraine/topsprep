@@ -1,0 +1,119 @@
+import { plainToInstance, Type } from 'class-transformer';
+import {
+  IsBooleanString,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Max,
+  Min,
+  MinLength,
+  validateSync,
+} from 'class-validator';
+
+export enum NodeEnv {
+  Development = 'development',
+  Production = 'production',
+  Test = 'test',
+}
+
+/**
+ * @description Shape and constraints for every environment variable apps/api reads, validated
+ * once at boot via `ConfigModule.forRoot({ validate })` so a missing or malformed value fails
+ * immediately, naming the variable, instead of surfacing later as `undefined` at a Prisma
+ * adapter or JWT signer.
+ */
+export class EnvironmentVariables {
+  @IsEnum(NodeEnv)
+  NODE_ENV: NodeEnv = NodeEnv.Development;
+
+  // Explicit @Type() rather than relying on plainToInstance's `enableImplicitConversion` —
+  // its design:type-reflection-based coercion isn't reliable for numeric fields across every
+  // TS/class-transformer combination, and a silently-unconverted string fails IsInt/Min/Max
+  // with a confusing error that never mentions the real cause.
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  PORT = 3333;
+
+  @IsString()
+  DATABASE_URL!: string;
+
+  @IsString()
+  DIRECT_URL!: string;
+
+  @IsString()
+  REDIS_URL!: string;
+
+  // Separate secrets for access vs. refresh tokens — a refresh token must never double as a
+  // valid access token (docs/DEPLOYMENT.md §5).
+  @IsString()
+  @MinLength(32, { message: 'JWT_ACCESS_SECRET must be at least 32 characters' })
+  JWT_ACCESS_SECRET!: string;
+
+  @IsString()
+  @MinLength(32, { message: 'JWT_REFRESH_SECRET must be at least 32 characters' })
+  JWT_REFRESH_SECRET!: string;
+
+  @IsString()
+  JWT_EXPIRES_IN = '1h';
+
+  @IsString()
+  REFRESH_TOKEN_EXPIRES_IN = '7d';
+
+  @IsOptional()
+  @IsString()
+  GOOGLE_OAUTH_CLIENT_ID = '';
+
+  @IsOptional()
+  @IsString()
+  GOOGLE_OAUTH_CLIENT_SECRET = '';
+
+  @IsOptional()
+  @IsString()
+  AI_API_KEY = '';
+
+  @IsUrl({ require_tld: false })
+  JUDGE0_BASE_URL!: string;
+
+  // Comma-separated list of allowed client origins — never wildcarded (CONVENTIONS.md §4.8).
+  @IsString()
+  CORS_ALLOWED_ORIGINS!: string;
+
+  @IsBooleanString()
+  COOKIE_SECURE = 'false';
+
+  @IsOptional()
+  @IsString()
+  COOKIE_DOMAIN?: string;
+}
+
+/**
+ * @description NestJS `ConfigModule` validate function — throws with every invalid/missing
+ * variable named at once, plus the production-only cross-field rules from
+ * docs/DEPLOYMENT.md §5 (COOKIE_SECURE and CORS_ALLOWED_ORIGINS are non-negotiable once
+ * NODE_ENV=production).
+ * @param config - Raw `process.env`-shaped object supplied by ConfigModule.
+ */
+export function validate(config: Record<string, unknown>): EnvironmentVariables {
+  const validated = plainToInstance(EnvironmentVariables, config, {
+    enableImplicitConversion: true,
+  });
+  const errors = validateSync(validated, { skipMissingProperties: false });
+  if (errors.length > 0) {
+    throw new Error(`Invalid environment configuration:\n${errors.toString()}`);
+  }
+
+  if (validated.NODE_ENV === NodeEnv.Production) {
+    if (validated.COOKIE_SECURE !== 'true') {
+      throw new Error('COOKIE_SECURE must be "true" when NODE_ENV=production');
+    }
+    if (!validated.CORS_ALLOWED_ORIGINS.trim()) {
+      throw new Error('CORS_ALLOWED_ORIGINS is required when NODE_ENV=production');
+    }
+  }
+
+  return validated;
+}

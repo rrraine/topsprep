@@ -1,15 +1,25 @@
+import type { CookieOptions } from 'express';
+
 export const BCRYPT_SALT_ROUNDS = 10;
 
 export const REFRESH_TOKEN_COOKIE_NAME = 'refreshToken';
 
-export const DEFAULT_ACCESS_TOKEN_EXPIRES_IN = '1h';
-export const DEFAULT_REFRESH_TOKEN_EXPIRES_IN = '7d';
+const REFRESH_TOKEN_COOKIE_PATH = '/api/v1/auth/refresh';
 
-// httpOnly/Secure/SameSite=Strict per docs/ARCHITECTURE.md §9 — never client-readable storage.
-// Scoped to the refresh route only, to minimize the cookie's exposure surface.
-export const REFRESH_TOKEN_COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict' as const,
-  path: '/api/v1/auth/refresh',
-};
+/**
+ * @description Builds the refresh-token cookie options from validated runtime config, per
+ * docs/ARCHITECTURE.md §9 (httpOnly/Secure/SameSite=Strict, never client-readable storage,
+ * scoped to the refresh route only to minimize the cookie's exposure surface).
+ * @param secure - `Secure` flag value — `AppConfigService#cookieSecure` (COOKIE_SECURE env var).
+ * @param domain - Cookie domain — `AppConfigService#cookieDomain` (COOKIE_DOMAIN env var);
+ * omitted entirely when unset, so the browser defaults to the current host (local dev).
+ */
+export function buildRefreshTokenCookieOptions(secure: boolean, domain?: string): CookieOptions {
+  return {
+    httpOnly: true,
+    secure,
+    sameSite: 'strict',
+    path: REFRESH_TOKEN_COOKIE_PATH,
+    ...(domain ? { domain } : {}),
+  };
+}
