@@ -1,15 +1,19 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { vi } from 'vitest';
+import * as bcrypt from 'bcrypt';
 import { Prisma, Role } from '@topsprep/db';
 import { PrismaService } from '../prisma/index.js';
 import { AuthService } from './auth.service.js';
+import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
 
 describe('AuthService', () => {
   let service: AuthService;
-  let prisma: { user: { create: ReturnType<typeof vi.fn> } };
+  let prisma: {
+    user: { create: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn> };
+  };
   let jwt: { sign: ReturnType<typeof vi.fn> };
 
   const dto: RegisterDto = { email: 'student@example.com', password: 'Sup3rSecret!' };
@@ -22,7 +26,7 @@ describe('AuthService', () => {
   };
 
   beforeEach(async () => {
-    prisma = { user: { create: vi.fn() } };
+    prisma = { user: { create: vi.fn(), findUnique: vi.fn() } };
     jwt = { sign: vi.fn().mockReturnValue('signed.jwt.token') };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -88,6 +92,60 @@ describe('AuthService', () => {
       prisma.user.create.mockRejectedValue(unexpected);
 
       await expect(service.register(dto)).rejects.toBe(unexpected);
+    });
+  });
+
+  describe('login', () => {
+    const loginDto: LoginDto = { email: dto.email, password: dto.password };
+    let passwordHash: string;
+
+    beforeAll(async () => {
+      // Low cost factor — this is purely for test speed, not the app's real BCRYPT_SALT_ROUNDS.
+      passwordHash = await bcrypt.hash(dto.password, 4);
+    });
+
+    it('verifies credentials and returns a signed session', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        password: passwordHash,
+        emailVerifiedAt: null,
+      });
+
+      const result = await service.login(loginDto);
+
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email: loginDto.email } });
+      expect(result.user).toEqual({ ...safeUser, emailVerifiedAt: null });
+      expect(result.user).not.toHaveProperty('password');
+      expect(result.accessToken).toBe('signed.jwt.token');
+      expect(result.refreshToken).toBe('signed.jwt.token');
+    });
+
+    it('rejects an unknown email with UnauthorizedException', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.login(loginDto)).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    it('rejects an incorrect password with UnauthorizedException', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        password: passwordHash,
+        emailVerifiedAt: null,
+      });
+
+      await expect(
+        service.login({ ...loginDto, password: 'WrongPassword1' }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    it('rejects a Google-only account that has no password set', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        password: null,
+        emailVerifiedAt: null,
+      });
+
+      await expect(service.login(loginDto)).rejects.toBeInstanceOf(UnauthorizedException);
     });
   });
 });

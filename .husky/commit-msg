@@ -1,4 +1,11 @@
-npx --no -- commitlint --edit "$1"
+[ -f "$HOME/.huskyrc" ] && . "$HOME/.huskyrc"
+
+NPX=npx
+case "$(uname -s 2>/dev/null)" in
+  MINGW* | MSYS* | CYGWIN*) NPX=npx.cmd ;;
+esac
+
+"$NPX" --no -- commitlint --edit "$1"
 
 # Strip AI attribution trailers the team doesn't want (docs/CONVENTIONS.md §6 "Commit
 # attribution"). Backstop for anthropics/claude-code#77830, where sessionUrl:false in

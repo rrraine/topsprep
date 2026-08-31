@@ -1,10 +1,15 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { Prisma, Role, userSafeSelect } from '@topsprep/db';
 import type { AuthSession } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
-import { BCRYPT_SALT_ROUNDS, DEFAULT_REFRESH_TOKEN_EXPIRES_IN } from './constants/auth.constant.js';
+import {
+  BCRYPT_SALT_ROUNDS,
+  DEFAULT_REFRESH_TOKEN_EXPIRES_IN,
+  DUMMY_BCRYPT_HASH,
+} from './constants/auth.constant.js';
+import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
 
 interface ModuleStatus {
@@ -56,6 +61,34 @@ export class AuthService {
     }
 
     return this.issueSession(user);
+  }
+
+  /**
+   * @description Verifies email/password credentials and issues a signed JWT session
+   * (PREPCIT-SRS "Account Login" use case). Rejects both an unknown email and a Google-only
+   * account (no password set) with the same generic error, and always runs bcrypt against
+   * *some* hash so response timing can't reveal which emails are registered.
+   * @param dto - Validated email/password login payload.
+   */
+  async login(dto: LoginDto): Promise<IssuedSession> {
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+
+    const passwordMatches = await bcrypt.compare(dto.password, user?.password ?? DUMMY_BCRYPT_HASH);
+
+    if (!user || !user.password || !passwordMatches) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    const safeUser: SafeUserRecord = {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      emailVerifiedAt: user.emailVerifiedAt,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    };
+
+    return this.issueSession(safeUser);
   }
 
   /**

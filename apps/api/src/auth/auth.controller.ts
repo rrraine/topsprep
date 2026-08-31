@@ -7,6 +7,7 @@ import {
   REFRESH_TOKEN_COOKIE_NAME,
   REFRESH_TOKEN_COOKIE_OPTIONS,
 } from './constants/auth.constant.js';
+import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 
 // Auth has its own controller per this module's scaffold ticket, but
@@ -32,6 +33,20 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthSession> {
     const { user, accessToken, refreshToken } = await this.authService.register(dto);
+    res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, REFRESH_TOKEN_COOKIE_OPTIONS);
+    return { user, accessToken };
+  }
+
+  // Same per-IP throttle rationale as register (docs/ARCHITECTURE.md §9 "Rate limiting
+  // granularity"). Per-account limiting and a Redis-backed store are follow-up work.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  async login(
+    @Body() dto: LoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthSession> {
+    const { user, accessToken, refreshToken } = await this.authService.login(dto);
     res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, REFRESH_TOKEN_COOKIE_OPTIONS);
     return { user, accessToken };
   }

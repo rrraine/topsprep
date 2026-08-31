@@ -1,5 +1,10 @@
 export const BCRYPT_SALT_ROUNDS = 10;
 
+// Never a real credential — bcrypt.compare is run against this on login when the email
+// doesn't exist or the account is Google-only (no password), so response time can't be
+// used to enumerate which emails have accounts.
+export const DUMMY_BCRYPT_HASH = '$2b$10$CwTycUXWue0Thq9StjUM0uJ8Yr6R9mAt2AWx2FL/hj/Bk7lF9EU8O';
+
 export const REFRESH_TOKEN_COOKIE_NAME = 'refreshToken';
 
 export const DEFAULT_ACCESS_TOKEN_EXPIRES_IN = '1h';
