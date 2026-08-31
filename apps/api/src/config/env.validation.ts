@@ -6,11 +6,16 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  Matches,
   Max,
   Min,
   MinLength,
   validateSync,
 } from 'class-validator';
+
+// Catches a truncated/whitespace-mangled paste at boot, naming the variable, instead of a
+// confusing failure deep inside @prisma/adapter-pg once it tries to open a connection.
+const POSTGRES_URL_PATTERN = /^postgres(ql)?:\/\/\S+$/;
 
 export enum NodeEnv {
   Development = 'development',
@@ -39,10 +44,20 @@ export class EnvironmentVariables {
   PORT = 3333;
 
   @IsString()
+  @Matches(POSTGRES_URL_PATTERN, {
+    message: 'DATABASE_URL must be a postgres(ql):// connection string',
+  })
   DATABASE_URL!: string;
 
+  // Not read by apps/api at runtime — only Prisma Migrate (packages/db/prisma.config.ts) and the
+  // seed script use it, as separate processes. Optional here so the API doesn't refuse to boot
+  // over a variable it never touches.
+  @IsOptional()
   @IsString()
-  DIRECT_URL!: string;
+  @Matches(POSTGRES_URL_PATTERN, {
+    message: 'DIRECT_URL must be a postgres(ql):// connection string',
+  })
+  DIRECT_URL?: string;
 
   @IsString()
   REDIS_URL!: string;
