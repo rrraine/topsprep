@@ -1,11 +1,18 @@
-import { Controller, Get } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
+import type { AuthSession } from '@topsprep/types';
 import { AuthService } from './auth.service.js';
+import {
+  REFRESH_TOKEN_COOKIE_NAME,
+  REFRESH_TOKEN_COOKIE_OPTIONS,
+} from './constants/auth.constant.js';
+import { RegisterDto } from './dto/register.dto.js';
 
 // Auth has its own controller per this module's scaffold ticket, but
 // docs/ARCHITECTURE.md marks Student API/Admin API as the only externally-reachable
-// layer, with Auth as an internal Shared Service. Open question for the real-login
-// ticket: does POST /auth/login stay a direct public route, or get proxied through
-// student/admin controllers calling AuthService? Not resolved by this structural scaffold.
+// layer, with Auth as an internal Shared Service. Resolved: Auth API is public and
+// stands on its own — see docs/ARCHITECTURE.md §3/§9 (2026-08-28 change note).
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
@@ -13,5 +20,19 @@ export class AuthController {
   @Get('status')
   getStatus(): ReturnType<AuthService['getModuleStatus']> {
     return this.authService.getModuleStatus();
+  }
+
+  // Per-IP throttle tighter than the app-wide default (docs/ARCHITECTURE.md §9 "Registration
+  // abuse"). Per-account limiting and a Redis-backed store are follow-up work — see PR notes.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @Post('register')
+  @HttpCode(HttpStatus.CREATED)
+  async register(
+    @Body() dto: RegisterDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthSession> {
+    const { user, accessToken, refreshToken } = await this.authService.register(dto);
+    res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, REFRESH_TOKEN_COOKIE_OPTIONS);
+    return { user, accessToken };
   }
 }
