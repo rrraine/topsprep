@@ -69,14 +69,15 @@ docker compose -f infra/docker-compose.yml ps
 
 Wait until PostgreSQL says `healthy`.
 
-### 3. Set up database environment
+### 3. Set up your environment file
 
 ```powershell
-Copy-Item .env.example packages\db\.env
+Copy-Item .env.example .env
 ```
 
-No editing should be needed for local Docker — the values in `.env.example` already match
-`infra/docker-compose.yml`.
+This one root `.env` is read by both `apps/api` and `packages/db` — there is no separate
+`packages/db/.env`. No editing should be needed for local Docker — the values in `.env.example`
+already match `infra/docker-compose.yml`.
 
 ### 4. Check migration status
 
