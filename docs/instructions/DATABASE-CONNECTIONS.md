@@ -85,14 +85,24 @@ pnpm --filter @topsprep/db seed             # only if you need the two Competenc
 
 ### 5. Revert `.env` back to local when you're done
 
-```
-DATABASE_URL="postgresql://topsprep:topsprep@localhost:5432/topsprep_dev"
-DIRECT_URL="postgresql://topsprep:topsprep@localhost:5432/topsprep_dev"
-```
+Assumes Docker's already installed and set up (`docs/instructions/DOCKER-POSTGRES-SETUP.md`) —
+this is just pointing `.env` back at it, not a fresh install.
 
-(i.e. copy those two lines back from `.env.example`.) Leaving `.env` pointed at Neon means your
-next `pnpm dev` or migration run silently targets the shared dev database instead of your own
-local one.
+1. Make sure Docker's running: `docker compose -f infra/docker-compose.yml ps` → should show
+   `healthy`.
+2. Edit root `.env` and replace both lines with:
+   ```
+   DATABASE_URL="postgresql://topsprep:topsprep@localhost:5432/topsprep_dev"
+   DIRECT_URL="postgresql://topsprep:topsprep@localhost:5432/topsprep_dev"
+   ```
+   (same values as `.env.example`.)
+3. Confirm it took: `pnpm --filter @topsprep/db migrate:status` — the `Datasource "db":` line
+   should say `localhost`, not `....neon.tech`.
+
+No migration or seed needed afterward — your local DB already has whatever state you left it in.
+Leaving `.env` pointed at Neon means your next `pnpm dev` or migration run silently targets the
+shared dev database instead of your own local one, which is why this step matters even though
+it's easy to forget.
 
 ## 3. Neon prod — deploy-only, never local
 
