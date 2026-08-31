@@ -3,9 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
 import { PrismaClient, PrismaPg } from './index.js';
 
-// See prisma.config.ts — the monorepo root .env is the single source of truth.
+// See prisma.config.ts — the monorepo root .env is the single source of truth. Note the extra
+// '../' versus prisma.config.ts: this file lives one directory deeper, under src/.
 const __dirname = dirname(fileURLToPath(import.meta.url));
-config({ path: resolve(__dirname, '../../.env'), quiet: true });
+config({ path: resolve(__dirname, '../../../.env'), quiet: true });
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL }),
