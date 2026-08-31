@@ -2,34 +2,15 @@
 # etc.) that spawn hooks without a full shell environment. No-op for anyone without this file.
 [ -f "$HOME/.huskyrc" ] && . "$HOME/.huskyrc"
 
-# Prefer the .cmd wrapper on Windows. Some GUI git clients (GitHub Desktop confirmed) spawn
-# hooks in a context where MSYS bash can't exec the bare `npx`/`pnpm` shebang scripts even
-# though they're on PATH — the .cmd wrapper is launched natively by Windows, sidestepping
-# that entirely. Branch on `uname` (a real binary, not a shebang script) rather than
-# `command -v`, which was unreliable in that same broken context.
+# Prefer the .cmd wrapper on Windows. GUI git clients (GitHub Desktop confirmed) can spawn
+# hooks in a context where MSYS bash can't exec the bare `npx` shebang script even though
+# it's on PATH — the .cmd wrapper is launched natively by Windows, sidestepping that
+# entirely. Branch on `uname` (a real binary, not a shebang script) rather than `command -v`,
+# which was unreliable in that same broken context.
 NPX=npx
 case "$(uname -s 2>/dev/null)" in
   MINGW* | MSYS* | CYGWIN*) NPX=npx.cmd ;;
 esac
 
-{
-  echo "=== hook run $(date) ==="
-  echo "uname -s: $(uname -s 2>&1)"
-  echo "NPX resolved to: $NPX"
-} >> "$HOME/husky-debug.log" 2>&1
-
-"$NPX" lint-staged >> "$HOME/husky-debug.log" 2>&1
-lint_staged_exit=$?
-echo "lint-staged exit code: $lint_staged_exit" >> "$HOME/husky-debug.log" 2>&1
-if [ $lint_staged_exit -ne 0 ]; then
-  cat "$HOME/husky-debug.log"
-  exit $lint_staged_exit
-fi
-
-"$NPX" turbo run typecheck --filter="[HEAD]" >> "$HOME/husky-debug.log" 2>&1
-turbo_exit=$?
-echo "turbo exit code: $turbo_exit" >> "$HOME/husky-debug.log" 2>&1
-if [ $turbo_exit -ne 0 ]; then
-  cat "$HOME/husky-debug.log"
-  exit $turbo_exit
-fi
+"$NPX" lint-staged
+"$NPX" turbo run typecheck --filter="[HEAD]"
