@@ -1,6 +1,16 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import type { AuthSession } from '@topsprep/types';
 import { AuthService } from './auth.service.js';
 import {
@@ -9,6 +19,8 @@ import {
 } from './constants/auth.constant.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { GoogleAuthGuard } from './guards/google-auth.guard.js';
+import type { GoogleProfile } from './interfaces/google-profile.interface.js';
 
 // Auth has its own controller per this module's scaffold ticket, but
 // docs/ARCHITECTURE.md marks Student API/Admin API as the only externally-reachable
@@ -47,6 +59,27 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthSession> {
     const { user, accessToken, refreshToken } = await this.authService.login(dto);
+    res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, REFRESH_TOKEN_COOKIE_OPTIONS);
+    return { user, accessToken };
+  }
+
+  // Kicks off the redirect to Google's consent screen. GoogleAuthGuard (passport-google-oauth20)
+  // handles the redirect itself — this method body never runs.
+  @Get('google')
+  @UseGuards(GoogleAuthGuard)
+  googleAuth(): void {}
+
+  // Google redirects here with the authorization code; GoogleAuthGuard exchanges it and runs
+  // GoogleStrategy#validate before this handler executes, populating req.user.
+  @Get('google/callback')
+  @UseGuards(GoogleAuthGuard)
+  async googleAuthCallback(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthSession> {
+    const { user, accessToken, refreshToken } = await this.authService.loginOrRegisterWithGoogle(
+      req.user as GoogleProfile,
+    );
     res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, REFRESH_TOKEN_COOKIE_OPTIONS);
     return { user, accessToken };
   }

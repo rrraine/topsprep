@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/index.js';
 import { AuthService } from './auth.service.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
+import type { GoogleProfile } from './interfaces/google-profile.interface.js';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -146,6 +147,88 @@ describe('AuthService', () => {
       });
 
       await expect(service.login(loginDto)).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+  });
+
+  describe('loginOrRegisterWithGoogle', () => {
+    const googleProfile: GoogleProfile = {
+      googleId: 'google-sub-123',
+      email: 'student@example.com',
+      emailVerified: true,
+    };
+
+    it('rejects an unverified Google email without querying the database', async () => {
+      await expect(
+        service.loginOrRegisterWithGoogle({ ...googleProfile, emailVerified: false }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('logs in an existing account matched by googleId, without creating a new one', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({
+        ...safeUser,
+        googleId: googleProfile.googleId,
+        password: null,
+        emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+      });
+
+      const result = await service.loginOrRegisterWithGoogle(googleProfile);
+
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { googleId: googleProfile.googleId },
+      });
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(result.user).not.toHaveProperty('password');
+      expect(result.accessToken).toBe('signed.jwt.token');
+    });
+
+    it('registers a new Student account on first sign-in, pre-verified', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+      prisma.user.create.mockResolvedValue({
+        ...safeUser,
+        emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+      });
+
+      await service.loginOrRegisterWithGoogle(googleProfile);
+
+      expect(prisma.user.findUnique).toHaveBeenNthCalledWith(1, {
+        where: { googleId: googleProfile.googleId },
+      });
+      expect(prisma.user.findUnique).toHaveBeenNthCalledWith(2, {
+        where: { email: googleProfile.email },
+      });
+
+      const createArgs = prisma.user.create.mock.calls[0][0];
+      expect(createArgs.data.email).toBe(googleProfile.email);
+      expect(createArgs.data.googleId).toBe(googleProfile.googleId);
+      expect(createArgs.data.role).toBe(Role.STUDENT);
+      expect(createArgs.data.emailVerifiedAt).toBeInstanceOf(Date);
+    });
+
+    it('rejects with ConflictException when the email already belongs to a local account', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce(null) // no match by googleId
+        .mockResolvedValueOnce({ ...safeUser, password: 'some-hash', googleId: null }); // match by email
+
+      await expect(service.loginOrRegisterWithGoogle(googleProfile)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it('throws ConflictException on a duplicate-email race during create (Prisma P2002)', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+      prisma.user.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+
+      await expect(service.loginOrRegisterWithGoogle(googleProfile)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
     });
   });
 });
