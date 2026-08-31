@@ -1342,6 +1342,21 @@ aren't silently reinterpreted. `CONVENTIONS.md` §2 now states all three as stan
 for every table added from here on, not just `users`.
 :::
 
+::: callout
+**Warning — never run `pnpm --filter @topsprep/db migrate:dev` against Neon dev or Neon prod**
+
+This command is for the local Docker database only. If root `.env` is pointed at a Neon
+connection string — `topsprep-dev` _or_ `topsprep-prod`, it makes no difference — `migrate:dev`
+provisions a throwaway shadow database against whichever host `DIRECT_URL` names, and can prompt
+to reset the target database outright the moment it detects drift. Against `topsprep-dev`, a
+database other teammates may also have data in, that's a real way to lose someone else's work.
+Against `topsprep-prod` it is not permitted under any circumstance.
+
+Local Docker is exactly where `migrate:dev` belongs — resets there are cheap and yours alone.
+Against either Neon target, use `pnpm --filter @topsprep/db migrate:deploy` instead. Full
+connection procedure: `docs/instructions/DATABASE-CONNECTIONS.md`.
+:::
+
 ::: {#absent .section}
 
 ## Part 7 · Deliberately absent
