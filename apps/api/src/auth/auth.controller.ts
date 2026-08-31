@@ -3,9 +3,10 @@ import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import type { AuthSession } from '@topsprep/types';
 import { AuthService } from './auth.service.js';
+import { AppConfigService } from '../config/app-config.service.js';
 import {
+  buildRefreshTokenCookieOptions,
   REFRESH_TOKEN_COOKIE_NAME,
-  REFRESH_TOKEN_COOKIE_OPTIONS,
 } from './constants/auth.constant.js';
 import { RegisterDto } from './dto/register.dto.js';
 
@@ -15,7 +16,10 @@ import { RegisterDto } from './dto/register.dto.js';
 // stands on its own — see docs/ARCHITECTURE.md §3/§9 (2026-08-28 change note).
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly appConfig: AppConfigService,
+  ) {}
 
   @Get('status')
   getStatus(): ReturnType<AuthService['getModuleStatus']> {
@@ -32,7 +36,11 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthSession> {
     const { user, accessToken, refreshToken } = await this.authService.register(dto);
-    res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, REFRESH_TOKEN_COOKIE_OPTIONS);
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+    );
     return { user, accessToken };
   }
 }

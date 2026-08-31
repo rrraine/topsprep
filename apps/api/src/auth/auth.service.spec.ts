@@ -4,6 +4,10 @@ import { JwtService } from '@nestjs/jwt';
 import { vi } from 'vitest';
 import { Prisma, Role } from '@topsprep/db';
 import { PrismaService } from '../prisma/index.js';
+// Imported from its own file, not the config/index.js barrel — the barrel also re-exports
+// AppConfigModule, whose ConfigModule.forRoot({ validate }) call runs eagerly on import
+// (a documented @nestjs/config behavior), which this test's mocked provider doesn't need.
+import { AppConfigService } from '../config/app-config.service.js';
 import { AuthService } from './auth.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
 
@@ -11,6 +15,7 @@ describe('AuthService', () => {
   let service: AuthService;
   let prisma: { user: { create: ReturnType<typeof vi.fn> } };
   let jwt: { sign: ReturnType<typeof vi.fn> };
+  let appConfig: { jwtRefreshSecret: string; refreshTokenExpiresIn: string };
 
   const dto: RegisterDto = { email: 'student@example.com', password: 'Sup3rSecret!' };
   const safeUser = {
@@ -24,12 +29,14 @@ describe('AuthService', () => {
   beforeEach(async () => {
     prisma = { user: { create: vi.fn() } };
     jwt = { sign: vi.fn().mockReturnValue('signed.jwt.token') };
+    appConfig = { jwtRefreshSecret: 'a'.repeat(32), refreshTokenExpiresIn: '7d' };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: jwt },
+        { provide: AppConfigService, useValue: appConfig },
       ],
     }).compile();
 
