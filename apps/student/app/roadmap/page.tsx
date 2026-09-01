@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { StudyRoadmapScreen } from '../../../../packages/ui/src/components/roadmap/StudyRoadmapScreen';
+import { StudyRoadmapScreen } from '@topsprep/ui';
 
 export default function RoadmapPage(): React.JSX.Element {
   const router = useRouter();

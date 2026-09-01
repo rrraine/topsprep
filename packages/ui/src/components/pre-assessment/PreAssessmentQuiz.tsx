@@ -30,37 +30,23 @@ export function PreAssessmentQuiz({
   logoLabel = 'TOPSPREP',
   questions = DEFAULT_PRE_ASSESSMENT_QUESTIONS,
   onComplete,
-}: PreAssessmentQuizProps): React.JSX.Element | null {
+}: PreAssessmentQuizProps): React.JSX.Element {
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [answers, setAnswers] = useState<PreAssessmentAnswers>({});
 
-  const placeholderQuestions: PreAssessmentQuestion[] = [
-    {
-      id: 'ph-1',
-      category: 'General',
-      prompt: 'Placeholder: choose any option to continue.',
-      options: [
-        { id: 'a', label: 'Option A' },
-        { id: 'b', label: 'Option B' },
-      ],
-    },
-    {
-      id: 'ph-2',
-      category: 'General',
-      prompt: 'Placeholder: pick an answer for this question.',
-      options: [
-        { id: 'a', label: 'Option A' },
-        { id: 'b', label: 'Option B' },
-      ],
-    },
-  ];
+  if (!questions || questions.length === 0) {
+    throw new Error(
+      'PreAssessmentQuiz questions are undefined or empty. It requires at least one question.',
+    );
+  }
 
-  const safeQuestions = questions && questions.length > 0 ? questions : placeholderQuestions;
-  const total = safeQuestions.length;
-  const currentIndex = Math.min(index, Math.max(0, total - 1));
-  const currentQuestion = safeQuestions[currentIndex];
-  if (!currentQuestion) return null;
+  const total = questions.length;
+  const currentIndex = Math.min(index, total - 1);
+  const currentQuestion = questions[currentIndex];
+  if (!currentQuestion) {
+    throw new Error(`PreAssessmentQuiz: no question at index ${currentIndex}.`);
+  }
   const currentQuestionId = currentQuestion.id;
   const isLast = currentIndex === total - 1;
   const selectedOptionId = answers[currentQuestionId] ?? null;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { PreAssessmentQuiz } from '../../../../packages/ui/src/components/pre-assessment/PreAssessmentQuiz';
+import { PreAssessmentQuiz } from '@topsprep/ui';
 
 export default function PreAssessmentPage(): React.JSX.Element {
   const router = useRouter();
