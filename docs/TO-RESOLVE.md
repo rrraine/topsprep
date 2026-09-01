@@ -2,10 +2,12 @@
 
 Known gaps identified during review of the Student registration endpoint
 (`[AUTH] feat: Add Student registration with JWT session issuance`, commit
-`d61687c`). None of these block that ticket — registration itself is fully
+`d61687c`) and the Google OAuth 2.0 registration flow
+(`[AUTH] feat: Add Google OAuth 2.0 registration flow (Student role only)`,
+commit `cad7dfd`). None of these block either ticket — both are fully
 implemented and tested — but they're required pieces of the `/auth/*` surface
-per `CLAUDE.md` rule 7 / `docs/ARCHITECTURE.md` §9 and aren't covered by any
-ticket yet.
+per `CLAUDE.md` rule 7 / `docs/ARCHITECTURE.md` §9, or coverage gaps, and
+aren't covered by any ticket yet.
 
 ## 1. [AUTH] Per-account rate limiting + Redis-backed throttle store
 
@@ -44,3 +46,25 @@ explicitly in `CLAUDE.md` rule 7 as required, not optional hardening, for the
 public `/auth/*` surface.
 
 - `apps/api/src/main.ts`
+
+## 5. [AUTH] No e2e coverage for the Google OAuth flow
+
+`apps/api/test/auth.e2e-spec.ts` covers register and login end-to-end but
+never exercises `/auth/google` or `/auth/google/callback`. Coverage for that
+flow is unit-level only (`GoogleStrategy` construction,
+`AuthService.loginOrRegisterWithGoogle`) — the actual route wiring (guard,
+cookie-setting, response shape) is untested end-to-end. Needs a mocked Google
+handshake to close.
+
+- `apps/api/test/auth.e2e-spec.ts`
+- `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
+  `googleAuthCallback()`
+
+## 6. [AUTH] No rate limiting on `/auth/google` or `/auth/google/callback`
+
+`/auth/register` and `/auth/login` both carry a per-IP `@Throttle`; the Google
+routes have none, inconsistent with rule 7's blanket rate-limiting requirement
+for the `/auth/*` surface.
+
+- `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
+  `googleAuthCallback()`
