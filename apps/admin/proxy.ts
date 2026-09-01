@@ -1,0 +1,38 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { AUTH_COOKIE_NAME } from '@topsprep/ui/session';
+
+const STUDENT_APP_URL = process.env.STUDENT_APP_URL ?? 'http://localhost:3000';
+
+// The sign-in screen itself — no session required to view it.
+const PUBLIC_PATHS = ['/'];
+
+/**
+ * @description Route guard for the Admin app. Unauthenticated visitors are sent to the sign-in
+ * screen; visitors with a student session are sent to the Student app instead of the sign-in
+ * screen, since they're already signed in — just on the wrong app. See
+ * `packages/ui/src/lib/session.ts` for how the session cookie is set (FE-only demo auth, no
+ * real backend verification yet).
+ */
+export function proxy(request: NextRequest): NextResponse {
+  const { pathname } = request.nextUrl;
+
+  if (PUBLIC_PATHS.includes(pathname)) {
+    return NextResponse.next();
+  }
+
+  const role = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+
+  if (role === 'student') {
+    return NextResponse.redirect(STUDENT_APP_URL);
+  }
+
+  if (role !== 'admin') {
+    return NextResponse.redirect(new URL('/', request.url));
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|manifest|icon|apple-icon).*)'],
+};

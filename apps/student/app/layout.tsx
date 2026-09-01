@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   description: 'AI-adaptive TOPCIT exam-prep reviewer for Filipino BSIT/BSCS students.',
 };
 
-export default function RootLayout({ children }: LayoutProps<'/'>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${dmSans.variable} ${inter.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans">{children}</body>
