@@ -68,3 +68,32 @@ for the `/auth/*` surface.
 
 - `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
   `googleAuthCallback()`
+
+## 7. [AUTH] No CSRF `state` parameter on the Google OAuth flow
+
+`passport-oauth2` only verifies a `state` parameter when the strategy is
+constructed with `state: true`; otherwise it falls back to a no-op
+`NullStore`. `GoogleStrategy`'s constructor passes `clientID`/`clientSecret`/
+`callbackURL`/`scope` only — no `state: true` — so the authorization-code flow
+has no CSRF protection (RFC 6749 §10.12). An attacker can start their own
+OAuth flow, capture the callback, and trick a victim's browser into
+completing it under the victim's session. Likely why no session middleware
+(`express-session`/`cookie-parser`) exists yet either — `NullStore` never
+touches `req.session`, so the app "just works" without it, which masks the
+missing protection rather than being a deliberate tradeoff.
+
+- `apps/api/src/auth/strategies/google.strategy.ts` — `super({...})` call
+
+## 8. [AUTH] Google callback returns JSON instead of redirecting to the frontend
+
+`googleAuthCallback()` returns `AuthSession` as a JSON response body, but the
+browser reaches this route via a full top-level page navigation from Google
+(not a fetch/XHR from the Student PWA), so the SPA has no way to read
+`accessToken` out of that response — the tab would just render raw JSON
+instead of landing back in the app authenticated. There's no
+redirect-to-frontend handoff mechanism (e.g. a redirect to a frontend route
+with a short-lived exchange code). `docs/ARCHITECTURE.md` doesn't spec this
+either. Same root cause means a denied-consent/failed-auth case also renders
+a bare 401 JSON instead of redirecting to a login page with an error.
+
+- `apps/api/src/auth/auth.controller.ts` — `googleAuthCallback()`
