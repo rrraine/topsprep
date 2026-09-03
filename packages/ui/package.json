@@ -6,22 +6,27 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./theme.css": "./src/styles/theme.css"
+    "./theme.css": "./src/styles/theme.css",
+    "./session": "./src/lib/session.ts"
   },
   "peerDependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
+    "@types/react": "^19.0.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "tailwindcss": "^4.3.3",
-    "@types/react": "^19.0.0"
+    "typescript": "^5.9.3"
   },
   "scripts": {
     "build": "echo \"@topsprep/ui: no build step, consumed as TSX source\"",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@topsprep/types": "workspace:*",
+    "recharts": "^3.10.1"
   }
 }

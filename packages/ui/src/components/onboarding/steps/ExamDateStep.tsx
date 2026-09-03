@@ -1,0 +1,113 @@
+import { CalendarIcon } from '../../icons/CalendarIcon';
+import { InfoIcon } from '../../icons/InfoIcon';
+import { OnboardingContinueButton } from '../OnboardingContinueButton';
+import { OnboardingOptionCard } from '../OnboardingOptionCard';
+import { OnboardingStepHeader } from '../OnboardingStepHeader';
+
+export interface ExamDateOption {
+  id: string;
+  month: string;
+  day: string;
+  label: string;
+  sublabel: string;
+  status: 'Registration Open' | 'Upcoming';
+}
+
+export interface ExamDateStepProps {
+  heading?: string;
+  subheading?: string;
+  options: ExamDateOption[];
+  undecidedLabel?: string;
+  manualEntryLabel?: string;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onManualEntryClick?: () => void;
+  onContinue: () => void;
+}
+
+const UNDECIDED_ID = 'undecided';
+
+/**
+ * @description Onboarding step 1: pick an upcoming TOPCIT exam date (or flag as undecided) to
+ * seed study-pace planning. Purely presentational and controlled — selection state lives in the
+ * parent wizard.
+ * @param props - Exam date options, current selection, and event callbacks.
+ */
+export function ExamDateStep({
+  heading = 'When are you taking TOPCIT?',
+  subheading = "We'll use your exam date to help plan your study pace and roadmap.",
+  options,
+  undecidedLabel = "I haven't decided yet",
+  manualEntryLabel = "Can't find your exam? Enter exam date manually",
+  selectedId,
+  onSelect,
+  onManualEntryClick,
+  onContinue,
+}: ExamDateStepProps): React.JSX.Element {
+  return (
+    <div className="flex flex-col">
+      <OnboardingStepHeader
+        icon={<CalendarIcon className="size-6" />}
+        heading={heading}
+        subheading={subheading}
+      />
+
+      <div className="flex flex-col gap-3">
+        {options.map((option) => {
+          const selected = selectedId === option.id;
+          return (
+            <OnboardingOptionCard
+              key={option.id}
+              selected={selected}
+              onClick={() => onSelect(option.id)}
+              title={option.label}
+              subtitleLines={[option.sublabel]}
+              trailingStatus={{
+                label: option.status,
+                tone: option.status === 'Registration Open' ? 'success' : 'neutral',
+              }}
+              leading={
+                <span
+                  className={`flex size-11 shrink-0 flex-col items-center justify-center rounded-xl text-center transition-colors duration-150 ${
+                    selected ? 'bg-gold text-white' : 'bg-[#f3f4f6] text-[#101828]'
+                  }`}
+                >
+                  <span className="text-[9px] leading-none font-semibold tracking-wide uppercase opacity-80">
+                    {option.month}
+                  </span>
+                  <span className="text-sm leading-tight font-bold">{option.day}</span>
+                </span>
+              }
+            />
+          );
+        })}
+
+        <OnboardingOptionCard
+          selected={selectedId === UNDECIDED_ID}
+          onClick={() => onSelect(UNDECIDED_ID)}
+          title={undecidedLabel}
+          subtitleLines={[]}
+          leading={
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#f3f4f6] text-[#6a7282]">
+              <InfoIcon className="size-5" />
+            </span>
+          }
+        />
+      </div>
+
+      {onManualEntryClick ? (
+        <button
+          type="button"
+          onClick={onManualEntryClick}
+          className="pt-4 pb-6 text-center text-xs text-[#6a7282] underline decoration-[#d1d5dc] underline-offset-2 hover:text-navy"
+        >
+          {manualEntryLabel}
+        </button>
+      ) : (
+        <div className="pt-4 pb-6" />
+      )}
+
+      <OnboardingContinueButton disabled={selectedId === null} onClick={onContinue} />
+    </div>
+  );
+}

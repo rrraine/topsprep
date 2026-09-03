@@ -1,0 +1,69 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { EnvironmentVariables } from './env.validation.js';
+
+/**
+ * @description Typed, single-layer accessor for validated runtime configuration. Every module
+ * reads config through this service instead of `process.env` or the raw `ConfigService`, so a
+ * renamed or misspelled key is a compile error rather than a silent `undefined`.
+ */
+@Injectable()
+export class AppConfigService {
+  constructor(private readonly config: ConfigService<EnvironmentVariables, true>) {}
+
+  get isProduction(): boolean {
+    return this.config.get('NODE_ENV', { infer: true }) === 'production';
+  }
+
+  get port(): number {
+    return this.config.get('PORT', { infer: true });
+  }
+
+  get databaseUrl(): string {
+    return this.config.get('DATABASE_URL', { infer: true });
+  }
+
+  get jwtAccessSecret(): string {
+    return this.config.get('JWT_ACCESS_SECRET', { infer: true });
+  }
+
+  get jwtRefreshSecret(): string {
+    return this.config.get('JWT_REFRESH_SECRET', { infer: true });
+  }
+
+  get jwtExpiresIn(): string {
+    return this.config.get('JWT_EXPIRES_IN', { infer: true });
+  }
+
+  get refreshTokenExpiresIn(): string {
+    return this.config.get('REFRESH_TOKEN_EXPIRES_IN', { infer: true });
+  }
+
+  get judge0BaseUrl(): string {
+    return this.config.get('JUDGE0_BASE_URL', { infer: true });
+  }
+
+  get aiApiKey(): string {
+    return this.config.get('AI_API_KEY', { infer: true });
+  }
+
+  /**
+   * @description Parsed, trimmed list of allowed client origins from the comma-separated
+   * `CORS_ALLOWED_ORIGINS` env var, ready to hand straight to `app.enableCors({ origin })`.
+   */
+  get corsAllowedOrigins(): string[] {
+    return this.config
+      .get('CORS_ALLOWED_ORIGINS', { infer: true })
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter((origin) => origin.length > 0);
+  }
+
+  get cookieSecure(): boolean {
+    return this.config.get('COOKIE_SECURE', { infer: true }) === 'true';
+  }
+
+  get cookieDomain(): string | undefined {
+    return this.config.get('COOKIE_DOMAIN', { infer: true });
+  }
+}

@@ -31,6 +31,8 @@ jobs:
 
       - name: Lint, type-check, build
         run: pnpm turbo run lint typecheck build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:3001
 
       - name: Format check
         run: pnpm format:check

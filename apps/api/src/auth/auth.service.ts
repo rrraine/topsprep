@@ -10,6 +10,7 @@ import {
   DUMMY_BCRYPT_HASH,
 } from './constants/auth.constant.js';
 import type { LoginDto } from './dto/login.dto.js';
+import { AppConfigService } from '../config/app-config.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
 
@@ -29,6 +30,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly appConfig: AppConfigService,
   ) {}
 
   getModuleStatus(): ModuleStatus {
@@ -156,10 +158,12 @@ export class AuthService {
    */
   private issueSession(user: SafeUserRecord): IssuedSession {
     const payload = { sub: user.id, role: user.role };
+    // Access token uses JwtModule's configured default secret/expiry (JWT_ACCESS_SECRET).
     const accessToken = this.jwtService.sign(payload);
+    // Refresh token gets its own secret so it can never be presented as a valid access token.
     const refreshToken = this.jwtService.sign(payload, {
-      expiresIn: (process.env.REFRESH_TOKEN_EXPIRES_IN ??
-        DEFAULT_REFRESH_TOKEN_EXPIRES_IN) as JwtSignOptions['expiresIn'],
+      secret: this.appConfig.jwtRefreshSecret,
+      expiresIn: this.appConfig.refreshTokenExpiresIn as JwtSignOptions['expiresIn'],
     });
 
     return { user, accessToken, refreshToken };

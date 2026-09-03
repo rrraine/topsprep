@@ -1,26 +1,25 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule, type JwtSignOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { DEFAULT_ACCESS_TOKEN_EXPIRES_IN } from './constants/auth.constant.js';
 import { GoogleStrategy } from './strategies/google.strategy.js';
+import { AppConfigModule, AppConfigService } from '../config/index.js';
 
 @Module({
   imports: [
     PassportModule,
+    AppConfigModule,
+    // Configures the access-token secret/expiry as JwtService's default; the refresh token
+    // is signed with a different secret via an explicit `secret` override in AuthService, since
+    // a refresh token must never double as a valid access token.
     JwtModule.registerAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.getOrThrow<string>('JWT_SECRET'),
-        signOptions: {
-          expiresIn: config.get<string>(
-            'JWT_EXPIRES_IN',
-            DEFAULT_ACCESS_TOKEN_EXPIRES_IN,
-          ) as JwtSignOptions['expiresIn'],
-        },
+      imports: [AppConfigModule],
+      inject: [AppConfigService],
+      useFactory: (config: AppConfigService) => ({
+        secret: config.jwtAccessSecret,
+        signOptions: { expiresIn: config.jwtExpiresIn as JwtSignOptions['expiresIn'] },
       }),
     }),
   ],
