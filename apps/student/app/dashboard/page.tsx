@@ -22,7 +22,7 @@ export default function DashboardPage(): React.JSX.Element {
         onNavigate={setActiveItemId}
         user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
       />
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-cream px-6 text-center">
+      <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 bg-cream px-6 pt-14 text-center lg:pt-0">
         <p className="font-heading text-xl font-bold text-[#101828]">Dashboard</p>
         <p className="max-w-[360px] text-sm text-[#99a1af]">
           Your dashboard is being set up. Study Roadmap, Knowledge Map, and review modes will appear

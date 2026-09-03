@@ -53,3 +53,24 @@ export type { SidebarNavGroupData } from './components/nav/SidebarNavGroup';
 export type { SidebarNavItemData } from './components/nav/SidebarNavItem';
 export type { SidebarUserFooterData } from './components/nav/SidebarUserFooter';
 export { DEFAULT_STUDENT_NAV_GROUPS, DEFAULT_ADMIN_NAV_GROUPS } from './constants/nav.constant';
+
+export { BellIcon } from './components/icons/BellIcon';
+
+export { DashboardCard } from './components/dashboard/DashboardCard';
+export type { DashboardCardProps } from './components/dashboard/DashboardCard';
+export { DashboardStatCard } from './components/dashboard/DashboardStatCard';
+export type { DashboardStatCardProps } from './components/dashboard/DashboardStatCard';
+export { DashboardMiniStatCard } from './components/dashboard/DashboardMiniStatCard';
+export type { DashboardMiniStatCardProps } from './components/dashboard/DashboardMiniStatCard';
+export { DashboardLineChart } from './components/dashboard/DashboardLineChart';
+export type { DashboardLineChartProps } from './components/dashboard/DashboardLineChart';
+export { DashboardBarChart } from './components/dashboard/DashboardBarChart';
+export type { DashboardBarChartProps } from './components/dashboard/DashboardBarChart';
+export { DashboardContentDistribution } from './components/dashboard/DashboardContentDistribution';
+export type { DashboardContentDistributionProps } from './components/dashboard/DashboardContentDistribution';
+export { DashboardRecentActivity } from './components/dashboard/DashboardRecentActivity';
+export type { DashboardRecentActivityProps } from './components/dashboard/DashboardRecentActivity';
+export { DashboardEmptyState } from './components/dashboard/DashboardEmptyState';
+export type { DashboardEmptyStateProps } from './components/dashboard/DashboardEmptyState';
+export { DashboardSkeleton } from './components/dashboard/DashboardSkeleton';
+export type { DashboardSkeletonProps } from './components/dashboard/DashboardSkeleton';
