@@ -112,3 +112,23 @@ export {
   DEFAULT_VISIBLE_USER_MANAGEMENT_COLUMNS,
   MIN_VISIBLE_USER_MANAGEMENT_COLUMNS,
 } from './constants/user-management.constant';
+
+export { Toggle } from './components/Toggle';
+export type { ToggleProps } from './components/Toggle';
+export { LockIcon } from './components/icons/LockIcon';
+
+export { ProfileHeaderCard } from './components/profile/ProfileHeaderCard';
+export type { ProfileHeaderCardProps } from './components/profile/ProfileHeaderCard';
+export { ProfileTabs } from './components/profile/ProfileTabs';
+export type { ProfileTabsProps, ProfileTabId } from './components/profile/ProfileTabs';
+export { AccountTabPanel } from './components/profile/AccountTabPanel';
+export type { AccountTabPanelProps } from './components/profile/AccountTabPanel';
+export { SecurityTabPanel } from './components/profile/SecurityTabPanel';
+export type {
+  SecurityTabPanelProps,
+  SecurityPasswordFormState,
+} from './components/profile/SecurityTabPanel';
+export { NotificationsTabPanel } from './components/profile/NotificationsTabPanel';
+export type { NotificationsTabPanelProps } from './components/profile/NotificationsTabPanel';
+export { PASSWORD_REQUIREMENTS, meetsPasswordRequirements } from './constants/security.constant';
+export type { PasswordRequirement } from './constants/security.constant';
