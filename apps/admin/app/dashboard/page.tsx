@@ -14,6 +14,7 @@ import {
   DashboardStatCard,
   DEFAULT_ADMIN_NAV_GROUPS,
 } from '@topsprep/ui';
+import { clearSessionCookie } from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
 import {
   ADMIN_DASHBOARD_KPI_DEFINITIONS,
@@ -46,6 +47,15 @@ export default function AdminDashboardPage(): React.JSX.Element {
     if (route) router.push(route);
   };
 
+  const handleProfileClick = (): void => {
+    router.push('/profile');
+  };
+
+  const handleLogoutClick = (): void => {
+    clearSessionCookie();
+    router.push('/');
+  };
+
   return (
     <div className="flex min-h-screen w-full">
       <AppSidebar
@@ -53,6 +63,8 @@ export default function AdminDashboardPage(): React.JSX.Element {
         navGroups={DEFAULT_ADMIN_NAV_GROUPS}
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
+        onProfileClick={handleProfileClick}
+        onLogoutClick={handleLogoutClick}
         user={{ name: 'Prof. Ana Perez', subtitle: 'Administrator', initials: 'AP' }}
       />
 

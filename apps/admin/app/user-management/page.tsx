@@ -15,6 +15,7 @@ import {
   UserManagementStatCard,
   UserManagementTable,
 } from '@topsprep/ui';
+import { clearSessionCookie } from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
@@ -45,6 +46,15 @@ export default function AdminUserManagementPage(): React.JSX.Element {
   const handleNavigate = (id: string): void => {
     const route = ADMIN_NAV_ROUTES[id];
     if (route) router.push(route);
+  };
+
+  const handleProfileClick = (): void => {
+    router.push('/profile');
+  };
+
+  const handleLogoutClick = (): void => {
+    clearSessionCookie();
+    router.push('/');
   };
 
   const handleToggleFilterOption = (groupId: string, value: string): void => {
@@ -85,6 +95,8 @@ export default function AdminUserManagementPage(): React.JSX.Element {
         navGroups={DEFAULT_ADMIN_NAV_GROUPS}
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
+        onProfileClick={handleProfileClick}
+        onLogoutClick={handleLogoutClick}
         user={{ name: 'Prof. Ana Perez', subtitle: 'Administrator', initials: 'AP' }}
       />
 

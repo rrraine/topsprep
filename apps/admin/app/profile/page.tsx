@@ -14,6 +14,7 @@ import {
   type ProfileTabId,
   type SecurityPasswordFormState,
 } from '@topsprep/ui';
+import { clearSessionCookie } from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
@@ -82,6 +83,15 @@ export default function AdminProfilePage(): React.JSX.Element {
   const handleNavigate = (id: string): void => {
     const route = ADMIN_NAV_ROUTES[id];
     if (route) router.push(route);
+  };
+
+  const handleProfileMenuClick = (): void => {
+    router.push('/profile');
+  };
+
+  const handleLogoutClick = (): void => {
+    clearSessionCookie();
+    router.push('/');
   };
 
   const handleEditClick = (): void => {
@@ -201,6 +211,8 @@ export default function AdminProfilePage(): React.JSX.Element {
         navGroups={DEFAULT_ADMIN_NAV_GROUPS}
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
+        onProfileClick={handleProfileMenuClick}
+        onLogoutClick={handleLogoutClick}
         user={{ name: 'Prof. Ana Perez', subtitle: 'Administrator', initials: 'AP' }}
       />
 

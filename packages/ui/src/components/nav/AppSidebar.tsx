@@ -18,7 +18,10 @@ export interface AppSidebarProps {
   activeItemId: string;
   onNavigate: (id: string) => void;
   user: SidebarUserFooterData;
-  onUserFooterClick?: () => void;
+  /** "Profile" option in the user footer's popover. Omitted entirely when not provided (no-op). */
+  onProfileClick?: () => void;
+  /** "Logout" option in the user footer's popover. Omitted entirely when not provided (no-op). */
+  onLogoutClick?: () => void;
   /** Student only — ignored when `role` is "admin", per the wireframes. */
   searchPlaceholder?: string;
   onSearchChange?: (value: string) => void;
@@ -38,9 +41,9 @@ export interface AppSidebarProps {
  * needs `pt-14 lg:pt-0` (or equivalent) on its top-level content wrapper so that fixed top bar
  * doesn't cover its own header below `lg`.
  *
- * This is a scaffold: it renders the shell correctly and supports collapse/expand, but doesn't
- * wire in real search behavior, account-menu contents, or notification state — those are
- * follow-up work.
+ * This is a scaffold: it renders the shell correctly, supports collapse/expand, and the user
+ * footer's Profile/Logout popover, but doesn't wire in real search behavior or notification
+ * state — those are follow-up work.
  * @param props - Role, nav data, active item, and the callbacks the host app wires up.
  */
 export function AppSidebar({
@@ -50,7 +53,8 @@ export function AppSidebar({
   activeItemId,
   onNavigate,
   user,
-  onUserFooterClick,
+  onProfileClick,
+  onLogoutClick,
   searchPlaceholder,
   onSearchChange,
 }: AppSidebarProps): React.JSX.Element {
@@ -131,7 +135,12 @@ export function AppSidebar({
           ))}
         </nav>
 
-        <SidebarUserFooter user={user} collapsed={collapsed} onClick={onUserFooterClick} />
+        <SidebarUserFooter
+          user={user}
+          collapsed={collapsed}
+          onProfileClick={onProfileClick}
+          onLogoutClick={onLogoutClick}
+        />
       </aside>
     </>
   );
