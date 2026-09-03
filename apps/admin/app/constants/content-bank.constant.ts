@@ -1,0 +1,58 @@
+import type { FilterGroup } from '@topsprep/ui';
+
+/**
+ * Path of the Content Bank list endpoint, relative to `API_BASE_URL`. Owned by the
+ * `content-bank/` backend module — not yet exposed there (see `apps/api/src/content-bank/`, which
+ * is a provider-only scaffold with no controller), so requests to it currently 404 and the table
+ * falls back to its empty state until the endpoint ships.
+ */
+export const CONTENT_BANK_ITEMS_ENDPOINT = '/admin/content-bank/items';
+
+/**
+ * Filter groups for the "Filter by" popover. Topic mirrors the dashboard's Content Distribution
+ * breakdown (same seven competency-domain topics); Type/Difficulty/Status mirror
+ * `ContentBankItemType` / `ContentBankDifficulty` / `ContentBankStatus` from `@topsprep/types`.
+ */
+export const CONTENT_BANK_FILTER_GROUPS: FilterGroup[] = [
+  {
+    id: 'topic',
+    label: 'Topic',
+    options: [
+      { value: 'SW Development', label: 'SW Development' },
+      { value: 'Data Structures & Algo', label: 'Data Structures & Algo' },
+      { value: 'Database Design', label: 'Database Design' },
+      { value: 'Network & Security', label: 'Network & Security' },
+      { value: 'Software Engineering', label: 'Software Engineering' },
+      { value: 'Math for Computing', label: 'Math for Computing' },
+      { value: 'AI & Machine Learning', label: 'AI & Machine Learning' },
+    ],
+  },
+  {
+    id: 'type',
+    label: 'Type',
+    options: [
+      { value: 'multiple-choice', label: 'Multiple Choice' },
+      { value: 'coding', label: 'Coding' },
+      { value: 'short-answer', label: 'Short Answer' },
+      { value: 'diagramming', label: 'Diagramming' },
+    ],
+  },
+  {
+    id: 'difficulty',
+    label: 'Difficulty',
+    options: [
+      { value: 'easy', label: 'Easy' },
+      { value: 'medium', label: 'Medium' },
+      { value: 'hard', label: 'Hard' },
+    ],
+  },
+  {
+    id: 'status',
+    label: 'Status',
+    options: [
+      { value: 'published', label: 'Published' },
+      { value: 'draft', label: 'Draft' },
+      { value: 'under-review', label: 'Under Review' },
+    ],
+  },
+];

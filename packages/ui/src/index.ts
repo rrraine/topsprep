@@ -55,6 +55,8 @@ export type { SidebarUserFooterData } from './components/nav/SidebarUserFooter';
 export { DEFAULT_STUDENT_NAV_GROUPS, DEFAULT_ADMIN_NAV_GROUPS } from './constants/nav.constant';
 
 export { BellIcon } from './components/icons/BellIcon';
+export { PlusIcon } from './components/icons/PlusIcon';
+export { SearchIcon } from './components/icons/SearchIcon';
 
 export { DashboardCard } from './components/dashboard/DashboardCard';
 export type { DashboardCardProps } from './components/dashboard/DashboardCard';
@@ -74,3 +76,24 @@ export { DashboardEmptyState } from './components/dashboard/DashboardEmptyState'
 export type { DashboardEmptyStateProps } from './components/dashboard/DashboardEmptyState';
 export { DashboardSkeleton } from './components/dashboard/DashboardSkeleton';
 export type { DashboardSkeletonProps } from './components/dashboard/DashboardSkeleton';
+
+export { FilterPopover } from './components/content-bank/FilterPopover';
+export type {
+  FilterPopoverProps,
+  FilterOption,
+  FilterGroup,
+} from './components/content-bank/FilterPopover';
+export { ColumnVisibilityPopover } from './components/content-bank/ColumnVisibilityPopover';
+export type {
+  ColumnVisibilityPopoverProps,
+  ColumnOption,
+} from './components/content-bank/ColumnVisibilityPopover';
+export { ContentBankTable } from './components/content-bank/ContentBankTable';
+export type { ContentBankTableProps } from './components/content-bank/ContentBankTable';
+export {
+  CONTENT_BANK_TOGGLEABLE_COLUMNS,
+  DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
+  MIN_VISIBLE_CONTENT_BANK_COLUMNS,
+} from './constants/content-bank.constant';
+export { Checkbox } from './components/Checkbox';
+export type { CheckboxProps } from './components/Checkbox';

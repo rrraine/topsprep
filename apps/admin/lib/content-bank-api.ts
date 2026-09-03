@@ -1,0 +1,42 @@
+import type { ContentBankItem, ContentBankListResponse } from '@topsprep/types';
+import { CONTENT_BANK_ITEMS_ENDPOINT } from '../app/constants/content-bank.constant';
+import { API_BASE_URL } from './env';
+
+const EMPTY_RESPONSE: ContentBankListResponse = { items: [], total: 0 };
+
+/**
+ * @description Narrows an unknown JSON value to a typed `ContentBankListResponse`, defaulting a
+ * missing/malformed `items` array to empty and a missing/malformed `total` to 0. Keeps the table
+ * free of shape checks — it can always assume `items` is an array and render its own empty state.
+ * @param raw - The parsed JSON body of the Content Bank list response.
+ */
+function mapContentBankListResponse(raw: unknown): ContentBankListResponse {
+  const body = (raw ?? {}) as Partial<ContentBankListResponse>;
+  return {
+    items: Array.isArray(body.items) ? (body.items as ContentBankItem[]) : EMPTY_RESPONSE.items,
+    total: typeof body.total === 'number' ? body.total : EMPTY_RESPONSE.total,
+  };
+}
+
+/**
+ * @description Fetches the Content Bank item list from the backend. Never throws on a
+ * missing/malformed payload — callers get an all-empty `ContentBankListResponse` instead, so the
+ * table can render its empty state. Still throws on a network failure or non-OK response, since
+ * those are distinct from "the backend has no items yet".
+ * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
+ */
+export async function fetchContentBankItems(
+  signal?: AbortSignal,
+): Promise<ContentBankListResponse> {
+  const response = await fetch(`${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}`, {
+    credentials: 'include',
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch Content Bank items: ${response.status}`);
+  }
+
+  const raw: unknown = await response.json();
+  return mapContentBankListResponse(raw);
+}

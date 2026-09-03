@@ -14,13 +14,16 @@ import {
   DashboardStatCard,
   DEFAULT_ADMIN_NAV_GROUPS,
 } from '@topsprep/ui';
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   ADMIN_DASHBOARD_KPI_DEFINITIONS,
   ADMIN_DASHBOARD_QUICK_STAT_DEFINITIONS,
 } from '../constants/dashboard.constant';
+import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
 import { mergeAdminDashboardKpis, mergeAdminDashboardQuickStats } from '../../lib/dashboard-api';
 import { useAdminDashboardOverview } from '../../lib/hooks/use-admin-dashboard-overview';
+
+const ACTIVE_ITEM_ID = 'dashboard';
 
 /**
  * Admin dashboard: usage KPIs, the User Growth / Weekly Sessions charts, Content Distribution,
@@ -30,7 +33,7 @@ import { useAdminDashboardOverview } from '../../lib/hooks/use-admin-dashboard-o
  * until that endpoint ships real numbers.
  */
 export default function AdminDashboardPage(): React.JSX.Element {
-  const [activeItemId, setActiveItemId] = useState('dashboard');
+  const router = useRouter();
   const { data, isLoading, error } = useAdminDashboardOverview();
   const kpiCards = mergeAdminDashboardKpis(ADMIN_DASHBOARD_KPI_DEFINITIONS, data?.kpis ?? []);
   const quickStats = mergeAdminDashboardQuickStats(
@@ -38,13 +41,18 @@ export default function AdminDashboardPage(): React.JSX.Element {
     data?.quickStats ?? [],
   );
 
+  const handleNavigate = (id: string): void => {
+    const route = ADMIN_NAV_ROUTES[id];
+    if (route) router.push(route);
+  };
+
   return (
     <div className="flex min-h-screen w-full">
       <AppSidebar
         role="admin"
         navGroups={DEFAULT_ADMIN_NAV_GROUPS}
-        activeItemId={activeItemId}
-        onNavigate={setActiveItemId}
+        activeItemId={ACTIVE_ITEM_ID}
+        onNavigate={handleNavigate}
         user={{ name: 'Prof. Ana Perez', subtitle: 'Administrator', initials: 'AP' }}
       />
 
@@ -112,6 +120,7 @@ export default function AdminDashboardPage(): React.JSX.Element {
                 title="Content Distribution"
                 subtitle="Questions per topic area"
                 actionLabel="Manage →"
+                onAction={() => router.push('/content-bank')}
               >
                 {isLoading ? (
                   <DashboardSkeleton minHeight={270} />
