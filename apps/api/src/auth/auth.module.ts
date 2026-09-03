@@ -8,7 +8,13 @@ import { AppConfigModule, AppConfigService } from '../config/index.js';
 
 @Module({
   imports: [
-    PassportModule,
+    // Bare `PassportModule` never provides `AuthModuleOptions`, and `GoogleAuthGuard extends
+    // AuthGuard('google') {}` has no constructor of its own — Nest reads a class's *own*
+    // OPTIONAL_DEPS_METADATA (not inherited via the prototype chain), so the `@Optional()` on
+    // the mixin's AuthModuleOptions param never reaches the subclass and Nest treats it as
+    // required. `.register(...)` provides `AuthModuleOptions` for real, sidestepping that gap.
+    // `session: false` matches the stateless (JWT + Redis) backend — no Passport session state.
+    PassportModule.register({ session: false }),
     AppConfigModule,
     // Configures the access-token secret/expiry as JwtService's default; the refresh token
     // is signed with a different secret via an explicit `secret` override in AuthService, since
