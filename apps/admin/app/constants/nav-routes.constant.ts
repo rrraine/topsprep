@@ -7,4 +7,5 @@
 export const ADMIN_NAV_ROUTES: Partial<Record<string, string>> = {
   dashboard: '/dashboard',
   'content-bank': '/content-bank',
+  'user-management': '/user-management',
 };

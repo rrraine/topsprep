@@ -97,3 +97,18 @@ export {
 } from './constants/content-bank.constant';
 export { Checkbox } from './components/Checkbox';
 export type { CheckboxProps } from './components/Checkbox';
+
+export { DownloadIcon } from './components/icons/DownloadIcon';
+
+export { UserManagementStatCard } from './components/user-management/UserManagementStatCard';
+export type {
+  UserManagementStatCardProps,
+  UserManagementStatTone,
+} from './components/user-management/UserManagementStatCard';
+export { UserManagementTable } from './components/user-management/UserManagementTable';
+export type { UserManagementTableProps } from './components/user-management/UserManagementTable';
+export {
+  USER_MANAGEMENT_TOGGLEABLE_COLUMNS,
+  DEFAULT_VISIBLE_USER_MANAGEMENT_COLUMNS,
+  MIN_VISIBLE_USER_MANAGEMENT_COLUMNS,
+} from './constants/user-management.constant';
