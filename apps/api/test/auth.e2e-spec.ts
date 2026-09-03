@@ -94,4 +94,56 @@ describe('AuthController (e2e)', () => {
 
     expect(res.body.user.role).toBe('STUDENT');
   });
+
+  describe('login', () => {
+    const password = 'Sup3rSecret!';
+    let email: string;
+
+    beforeAll(async () => {
+      email = uniqueEmail();
+      registeredEmails.push(email);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email, password })
+        .expect(201);
+    });
+
+    it('verifies credentials and issues a JWT session', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email, password })
+        .expect(200);
+
+      expect(res.body.user).toMatchObject({ email, role: 'STUDENT' });
+      expect(res.body.user).not.toHaveProperty('password');
+      expect(typeof res.body.accessToken).toBe('string');
+
+      const cookies = res.get('Set-Cookie') ?? [];
+      expect(
+        cookies.some((c: string) => c.startsWith('refreshToken=') && /HttpOnly/i.test(c)),
+      ).toBe(true);
+    });
+
+    it('rejects an incorrect password with 401 Unauthorized', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email, password: 'WrongPassword1' })
+        .expect(401);
+    });
+
+    it('rejects an unknown email with 401 Unauthorized', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email: uniqueEmail(), password })
+        .expect(401);
+    });
+
+    it('rejects a malformed email with 400 Bad Request', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email: 'not-an-email', password })
+        .expect(400);
+    });
+  });
 });

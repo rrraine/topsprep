@@ -1,12 +1,14 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { Prisma, Role, userSafeSelect } from '@topsprep/db';
+import { Prisma, Role, userSafeSelect, type User } from '@topsprep/db';
 import type { AuthSession } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
+import { BCRYPT_SALT_ROUNDS, DUMMY_BCRYPT_HASH } from './constants/auth.constant.js';
+import type { LoginDto } from './dto/login.dto.js';
 import { AppConfigService } from '../config/app-config.service.js';
-import { BCRYPT_SALT_ROUNDS } from './constants/auth.constant.js';
 import type { RegisterDto } from './dto/register.dto.js';
+import type { GoogleProfile } from './interfaces/google-profile.interface.js';
 
 interface ModuleStatus {
   module: string;
@@ -58,6 +60,92 @@ export class AuthService {
     }
 
     return this.issueSession(user);
+  }
+
+  /**
+   * @description Verifies email/password credentials and issues a signed JWT session
+   * (PREPCIT-SRS "Account Login" use case). Rejects both an unknown email and a Google-only
+   * account (no password set) with the same generic error, and always runs bcrypt against
+   * *some* hash so response timing can't reveal which emails are registered.
+   * @param dto - Validated email/password login payload.
+   */
+  async login(dto: LoginDto): Promise<IssuedSession> {
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+
+    const passwordMatches = await bcrypt.compare(dto.password, user?.password ?? DUMMY_BCRYPT_HASH);
+
+    if (!user || !user.password || !passwordMatches) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    return this.issueSession(this.toSafeUser(user));
+  }
+
+  /**
+   * @description Signs in via an already-verified Google account, registering a new Student
+   * account on first sign-in (PREPCIT-SRS "Account Registration" / ARCHITECTURE.md §6 "Google
+   * OAuth 2.0" — OAuth sign-ups default to Student role only). An existing account matched by
+   * googleId always wins; an email collision with an existing *local* (password) account is
+   * rejected rather than silently linked — account linking is a deliberate future feature, not
+   * an implicit side effect of signing in with Google.
+   * @param profile - The normalized profile GoogleStrategy#validate produced from Google's OAuth
+   * callback.
+   */
+  async loginOrRegisterWithGoogle(profile: GoogleProfile): Promise<IssuedSession> {
+    if (!profile.emailVerified) {
+      throw new UnauthorizedException('Google account email is not verified');
+    }
+
+    const existingByGoogleId = await this.prisma.user.findUnique({
+      where: { googleId: profile.googleId },
+    });
+    if (existingByGoogleId) {
+      return this.issueSession(this.toSafeUser(existingByGoogleId));
+    }
+
+    const existingByEmail = await this.prisma.user.findUnique({ where: { email: profile.email } });
+    if (existingByEmail) {
+      throw new ConflictException(
+        'An account with this email already exists. Log in with your password instead.',
+      );
+    }
+
+    let user: SafeUserRecord;
+    try {
+      user = await this.prisma.user.create({
+        data: {
+          email: profile.email,
+          googleId: profile.googleId,
+          role: Role.STUDENT,
+          // Google already verified this email, so there's nothing left for us to verify.
+          emailVerifiedAt: new Date(),
+        },
+        select: userSafeSelect,
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('An account with this email already exists');
+      }
+      throw error;
+    }
+
+    return this.issueSession(user);
+  }
+
+  /**
+   * @description Strips password (and any other non-safe field) from a raw Prisma User record,
+   * for callers that fetched a full row (e.g. to check its password) rather than querying with
+   * `userSafeSelect` directly.
+   */
+  private toSafeUser(user: User): SafeUserRecord {
+    return {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      emailVerifiedAt: user.emailVerifiedAt,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    };
   }
 
   /**

@@ -1,0 +1,136 @@
+# TO-RESOLVE
+
+Known gaps identified during review of the Student registration endpoint
+(`[AUTH] feat: Add Student registration with JWT session issuance`, commit
+`d61687c`) and the Google OAuth 2.0 registration flow
+(`[AUTH] feat: Add Google OAuth 2.0 registration flow (Student role only)`,
+commit `cad7dfd`). None of these block either ticket — both are fully
+implemented and tested — but they're required pieces of the `/auth/*` surface
+per `CLAUDE.md` rule 7 / `docs/ARCHITECTURE.md` §9, or coverage gaps, and
+aren't covered by any ticket yet.
+
+## 1. [AUTH] Per-account rate limiting + Redis-backed throttle store
+
+`/auth/register` and `/auth/login` currently throttle per-IP only, via
+`@nestjs/throttler`'s default in-memory store. `CLAUDE.md` rule 7 requires
+rate limiting _per-IP and per-account_. In-memory state also won't survive
+multiple API instances — needs a Redis-backed store per the stack's existing
+Redis usage for session state.
+
+- `apps/api/src/auth/auth.controller.ts` — `@Throttle` decorators on
+  `register`/`login`
+
+## 2. [AUTH] `/auth/refresh` endpoint is missing
+
+`buildRefreshTokenCookieOptions()`'s `path` (`REFRESH_TOKEN_COOKIE_PATH`,
+`/api/v1/auth/refresh`) scopes the refresh cookie to that path, but no route
+serves it yet. Refresh-token rotation (required by rule 7) can't happen until
+this exists.
+
+- `apps/api/src/auth/constants/auth.constant.ts`
+- `apps/api/src/auth/auth.controller.ts`
+
+## 3. [AUTH] Email verification flow is absent
+
+`User.emailVerifiedAt` is set automatically for Google sign-ins (Google
+already verified the email) but stays `null` after password registration —
+there's no verification endpoint or email-sending step. `docs/ARCHITECTURE.md`
+§9 requires email verification before an account is fully active.
+
+- `apps/api/src/auth/auth.service.ts` — `register()`
+- `packages/db/schema.prisma` — `User.emailVerifiedAt`
+
+## 4. [SETUP] No CORS configuration
+
+`main.ts` never calls `app.enableCors(...)`. CORS lockdown is called out
+explicitly in `CLAUDE.md` rule 7 as required, not optional hardening, for the
+public `/auth/*` surface.
+
+- `apps/api/src/main.ts`
+
+## 5. [AUTH] No e2e coverage for the Google OAuth flow
+
+`apps/api/test/auth.e2e-spec.ts` covers register and login end-to-end but
+never exercises `/auth/google` or `/auth/google/callback`. Coverage for that
+flow is unit-level only (`GoogleStrategy` construction,
+`AuthService.loginOrRegisterWithGoogle`) — the actual route wiring (guard,
+cookie-setting, response shape) is untested end-to-end. Needs a mocked Google
+handshake to close.
+
+- `apps/api/test/auth.e2e-spec.ts`
+- `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
+  `googleAuthCallback()`
+
+## 6. [AUTH] No rate limiting on `/auth/google` or `/auth/google/callback`
+
+`/auth/register` and `/auth/login` both carry a per-IP `@Throttle`; the Google
+routes have none, inconsistent with rule 7's blanket rate-limiting requirement
+for the `/auth/*` surface.
+
+- `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
+  `googleAuthCallback()`
+
+## 7. [AUTH] No CSRF `state` parameter on the Google OAuth flow
+
+`passport-oauth2` only verifies a `state` parameter when the strategy is
+constructed with `state: true`; otherwise it falls back to a no-op
+`NullStore`. `GoogleStrategy`'s constructor passes `clientID`/`clientSecret`/
+`callbackURL`/`scope` only — no `state: true` — so the authorization-code flow
+has no CSRF protection (RFC 6749 §10.12). An attacker can start their own
+OAuth flow, capture the callback, and trick a victim's browser into
+completing it under the victim's session. Likely why no session middleware
+(`express-session`/`cookie-parser`) exists yet either — `NullStore` never
+touches `req.session`, so the app "just works" without it, which masks the
+missing protection rather than being a deliberate tradeoff.
+
+- `apps/api/src/auth/strategies/google.strategy.ts` — `super({...})` call
+
+## 8. [AUTH] Google callback returns JSON instead of redirecting to the frontend
+
+`googleAuthCallback()` returns `AuthSession` as a JSON response body, but the
+browser reaches this route via a full top-level page navigation from Google
+(not a fetch/XHR from the Student PWA), so the SPA has no way to read
+`accessToken` out of that response — the tab would just render raw JSON
+instead of landing back in the app authenticated. There's no
+redirect-to-frontend handoff mechanism (e.g. a redirect to a frontend route
+with a short-lived exchange code). `docs/ARCHITECTURE.md` doesn't spec this
+either. Same root cause means a denied-consent/failed-auth case also renders
+a bare 401 JSON instead of redirecting to a login page with an error.
+
+- `apps/api/src/auth/auth.controller.ts` — `googleAuthCallback()`
+
+## 9. [AUTH] `login()`/`googleAuthCallback()` referenced a deleted constant (fixed)
+
+`abfd919` ("Give access and refresh tokens separate secrets, wire CORS and
+cookie flags to config") deleted the static `REFRESH_TOKEN_COOKIE_OPTIONS`
+export from `auth.constant.ts` and replaced it with the
+`buildRefreshTokenCookieOptions(secure, domain)` function, so cookie flags
+could come from `AppConfigService` instead of a `NODE_ENV` check at module
+load. That commit updated only the `register()` call site to the new
+function — `login()` (already merged via `c65e1a9`) kept calling the deleted
+`REFRESH_TOKEN_COOKIE_OPTIONS`, and `cad7dfd`'s `googleAuthCallback()` copied
+the same stale reference. Both were dangling identifiers that failed
+`tsc --noEmit`, so the API could not build; `login`/OAuth also would have
+shipped the refresh cookie without the config-driven `secure`/`domain`/`path`
+flags rule 7 requires. Fixed by pointing both call sites at
+`buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain)`,
+matching `register()`.
+
+- `apps/api/src/auth/auth.controller.ts` — `login()`, `googleAuthCallback()`
+
+## 10. [AUTH] Dead imports of removed `DEFAULT_*_EXPIRES_IN` constants break typecheck (fixed)
+
+The same `abfd919` refactor removed `DEFAULT_ACCESS_TOKEN_EXPIRES_IN` and
+`DEFAULT_REFRESH_TOKEN_EXPIRES_IN` from `auth.constant.ts` (expiry now comes
+from `AppConfigService.jwtExpiresIn`/`refreshTokenExpiresIn`), but left both
+names imported — `auth.module.ts` still imported
+`DEFAULT_ACCESS_TOKEN_EXPIRES_IN` and `auth.service.ts` still imported
+`DEFAULT_REFRESH_TOKEN_EXPIRES_IN` — from a module that no longer exports
+them. Neither import was referenced anywhere in either file's body, and this
+broke `tsc --noEmit -p tsconfig.build.json` (`TS2305: has no exported
+member`), blocking the pre-commit typecheck hook. Fixed by deleting both
+unused import lines; the expiry values were already sourced from
+`AppConfigService`.
+
+- `apps/api/src/auth/auth.module.ts`
+- `apps/api/src/auth/auth.service.ts`
