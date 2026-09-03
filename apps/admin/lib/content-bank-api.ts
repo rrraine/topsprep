@@ -1,4 +1,5 @@
 import type { ContentBankItem, ContentBankListResponse } from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
 import { CONTENT_BANK_ITEMS_ENDPOINT } from '../app/constants/content-bank.constant';
 import { API_BASE_URL } from './env';
 
@@ -30,6 +31,7 @@ export async function fetchContentBankItems(
 ): Promise<ContentBankListResponse> {
   const response = await fetch(`${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}`, {
     credentials: 'include',
+    headers: { ...authHeader() },
     signal,
   });
 

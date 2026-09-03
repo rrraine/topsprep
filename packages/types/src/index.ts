@@ -6,3 +6,4 @@ export * from './interfaces/auth-session.interface';
 export * from './interfaces/admin-dashboard.interface';
 export * from './interfaces/content-bank-item.interface';
 export * from './interfaces/user-management.interface';
+export * from './interfaces/student-dashboard.interface';

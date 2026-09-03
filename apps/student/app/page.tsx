@@ -1,8 +1,10 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { SignInScreen, type SignInCredentials } from '@topsprep/ui';
-import { resolveRoleFromCredentials, setSessionCookie } from '@topsprep/ui/session';
+import { SignInScreen, type SignInCredentials, type SignUpDetails } from '@topsprep/ui';
+import { setAccessToken } from '@topsprep/ui/auth-token';
+import { setSessionCookie } from '@topsprep/ui/session';
+import { login, register } from '../lib/auth-api';
 
 const ADMIN_APP_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? 'http://localhost:3001';
 
@@ -10,23 +12,40 @@ export default function Home(): React.JSX.Element {
   const router = useRouter();
 
   function handleSignIn(credentials: SignInCredentials): void {
-    const role = resolveRoleFromCredentials(credentials.email, credentials.password);
-    setSessionCookie(role);
+    login(credentials)
+      .then(({ user, accessToken }) => {
+        setAccessToken(accessToken);
+        const role = user.role === 'ADMIN' ? 'admin' : 'student';
+        setSessionCookie(role);
 
-    if (role === 'admin') {
-      // Demo admin credentials entered on the Student app — hand off to the Admin app instead
-      // of routing internally, since the Student app has no admin routes.
-      window.location.href = ADMIN_APP_URL;
-      return;
-    }
+        if (role === 'admin') {
+          // An Admin account signed in from the Student app — hand off to the Admin app instead
+          // of routing internally, since the Student app has no admin routes.
+          window.location.href = ADMIN_APP_URL;
+          return;
+        }
 
-    router.push('/onboarding');
+        router.push('/onboarding');
+      })
+      .catch((error: unknown) => {
+        // No error-display wiring yet (SignInScreen/SignInForm have no error slot) — log and
+        // leave the user on the sign-in screen. See docs/API-ENDPOINTS.md "Known gaps".
+        console.error('Sign-in failed', error);
+      });
   }
 
-  function handleSignUp(): void {
-    // Sign-up always creates a student account — there's no self-service admin registration.
-    setSessionCookie('student');
-    router.push('/onboarding');
+  function handleSignUp(details: SignUpDetails): void {
+    // Sign-up always creates a Student account — there's no self-service admin registration, and
+    // RegisterDto has no role field for the backend to trust even if there were.
+    register({ email: details.email, password: details.password })
+      .then(({ accessToken }) => {
+        setAccessToken(accessToken);
+        setSessionCookie('student');
+        router.push('/onboarding');
+      })
+      .catch((error: unknown) => {
+        console.error('Sign-up failed', error);
+      });
   }
 
   return <SignInScreen onSignIn={handleSignIn} onSignUp={handleSignUp} />;
