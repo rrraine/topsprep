@@ -67,7 +67,11 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthSession> {
     const { user, accessToken, refreshToken } = await this.authService.login(dto);
-    res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, REFRESH_TOKEN_COOKIE_OPTIONS);
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+    );
     return { user, accessToken };
   }
 
@@ -88,7 +92,11 @@ export class AuthController {
     const { user, accessToken, refreshToken } = await this.authService.loginOrRegisterWithGoogle(
       req.user as GoogleProfile,
     );
-    res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, REFRESH_TOKEN_COOKIE_OPTIONS);
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+    );
     return { user, accessToken };
   }
 }

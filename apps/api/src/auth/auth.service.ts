@@ -4,11 +4,7 @@ import * as bcrypt from 'bcrypt';
 import { Prisma, Role, userSafeSelect, type User } from '@topsprep/db';
 import type { AuthSession } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
-import {
-  BCRYPT_SALT_ROUNDS,
-  DEFAULT_REFRESH_TOKEN_EXPIRES_IN,
-  DUMMY_BCRYPT_HASH,
-} from './constants/auth.constant.js';
+import { BCRYPT_SALT_ROUNDS, DUMMY_BCRYPT_HASH } from './constants/auth.constant.js';
 import type { LoginDto } from './dto/login.dto.js';
 import { AppConfigService } from '../config/app-config.service.js';
 import type { RegisterDto } from './dto/register.dto.js';

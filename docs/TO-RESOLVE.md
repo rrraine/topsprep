@@ -22,9 +22,10 @@ Redis usage for session state.
 
 ## 2. [AUTH] `/auth/refresh` endpoint is missing
 
-`REFRESH_TOKEN_COOKIE_OPTIONS.path` scopes the refresh cookie to
-`/api/v1/auth/refresh`, but no route serves that path yet. Refresh-token
-rotation (required by rule 7) can't happen until this exists.
+`buildRefreshTokenCookieOptions()`'s `path` (`REFRESH_TOKEN_COOKIE_PATH`,
+`/api/v1/auth/refresh`) scopes the refresh cookie to that path, but no route
+serves it yet. Refresh-token rotation (required by rule 7) can't happen until
+this exists.
 
 - `apps/api/src/auth/constants/auth.constant.ts`
 - `apps/api/src/auth/auth.controller.ts`
@@ -97,3 +98,39 @@ either. Same root cause means a denied-consent/failed-auth case also renders
 a bare 401 JSON instead of redirecting to a login page with an error.
 
 - `apps/api/src/auth/auth.controller.ts` — `googleAuthCallback()`
+
+## 9. [AUTH] `login()`/`googleAuthCallback()` referenced a deleted constant (fixed)
+
+`abfd919` ("Give access and refresh tokens separate secrets, wire CORS and
+cookie flags to config") deleted the static `REFRESH_TOKEN_COOKIE_OPTIONS`
+export from `auth.constant.ts` and replaced it with the
+`buildRefreshTokenCookieOptions(secure, domain)` function, so cookie flags
+could come from `AppConfigService` instead of a `NODE_ENV` check at module
+load. That commit updated only the `register()` call site to the new
+function — `login()` (already merged via `c65e1a9`) kept calling the deleted
+`REFRESH_TOKEN_COOKIE_OPTIONS`, and `cad7dfd`'s `googleAuthCallback()` copied
+the same stale reference. Both were dangling identifiers that failed
+`tsc --noEmit`, so the API could not build; `login`/OAuth also would have
+shipped the refresh cookie without the config-driven `secure`/`domain`/`path`
+flags rule 7 requires. Fixed by pointing both call sites at
+`buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain)`,
+matching `register()`.
+
+- `apps/api/src/auth/auth.controller.ts` — `login()`, `googleAuthCallback()`
+
+## 10. [AUTH] Dead imports of removed `DEFAULT_*_EXPIRES_IN` constants break typecheck (fixed)
+
+The same `abfd919` refactor removed `DEFAULT_ACCESS_TOKEN_EXPIRES_IN` and
+`DEFAULT_REFRESH_TOKEN_EXPIRES_IN` from `auth.constant.ts` (expiry now comes
+from `AppConfigService.jwtExpiresIn`/`refreshTokenExpiresIn`), but left both
+names imported — `auth.module.ts` still imported
+`DEFAULT_ACCESS_TOKEN_EXPIRES_IN` and `auth.service.ts` still imported
+`DEFAULT_REFRESH_TOKEN_EXPIRES_IN` — from a module that no longer exports
+them. Neither import was referenced anywhere in either file's body, and this
+broke `tsc --noEmit -p tsconfig.build.json` (`TS2305: has no exported
+member`), blocking the pre-commit typecheck hook. Fixed by deleting both
+unused import lines; the expiry values were already sourced from
+`AppConfigService`.
+
+- `apps/api/src/auth/auth.module.ts`
+- `apps/api/src/auth/auth.service.ts`

@@ -3,7 +3,6 @@ import { JwtModule, type JwtSignOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
-import { DEFAULT_ACCESS_TOKEN_EXPIRES_IN } from './constants/auth.constant.js';
 import { GoogleStrategy } from './strategies/google.strategy.js';
 import { AppConfigModule, AppConfigService } from '../config/index.js';
 
