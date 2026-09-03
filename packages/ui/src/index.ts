@@ -76,6 +76,22 @@ export { DashboardEmptyState } from './components/dashboard/DashboardEmptyState'
 export type { DashboardEmptyStateProps } from './components/dashboard/DashboardEmptyState';
 export { DashboardSkeleton } from './components/dashboard/DashboardSkeleton';
 export type { DashboardSkeletonProps } from './components/dashboard/DashboardSkeleton';
+export {
+  StreakHeatmapCard,
+  TodaysMissionCard,
+  TopcitCountdownCard,
+  TopcitProfileCard,
+  WeeklyProgressCard,
+  WelcomeGoalCard,
+} from './components/dashboard/StudentDashboardCards';
+export type {
+  StreakHeatmapCardProps,
+  TodaysMissionCardProps,
+  TopcitCountdownCardProps,
+  TopcitProfileCardProps,
+  WeeklyProgressCardProps,
+  WelcomeGoalCardProps,
+} from './components/dashboard/StudentDashboardCards';
 
 export { FilterPopover } from './components/content-bank/FilterPopover';
 export type {

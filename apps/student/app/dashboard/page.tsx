@@ -1,33 +1,107 @@
 'use client';
 
-import { useState } from 'react';
-import { AppSidebar, DEFAULT_STUDENT_NAV_GROUPS } from '@topsprep/ui';
+import {
+  AppSidebar,
+  DEFAULT_STUDENT_NAV_GROUPS,
+  StreakHeatmapCard,
+  TodaysMissionCard,
+  TopcitCountdownCard,
+  TopcitProfileCard,
+  WeeklyProgressCard,
+  WelcomeGoalCard,
+} from '@topsprep/ui';
+import { useRouter } from 'next/navigation';
+import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
+import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
+
+const ACTIVE_ITEM_ID = 'home';
 
 /**
- * Dashboard shell — the landing point for both the "Skip for Now" onboarding branch and the
- * post-roadmap "Start Studying" CTA, now wrapped in the shared AppSidebar. This is intentionally
- * still a placeholder: the real dashboard content (Knowledge Map, Study Roadmap widget,
- * review-mode entry points, etc. per SRS Module 4) is a separate build. Only "Home" has anywhere
- * to navigate to yet, so the other nav items are inert for now.
+ * Student Home dashboard: the welcome/goal hero, Today's Mission, Weekly Progress, TOPCIT
+ * Countdown, Study Streak, and the TOPCIT competency profile (radar + per-module bars), wrapped
+ * in the shared AppSidebar. Data comes from `useStudentDashboardOverview`, which calls the
+ * `student/dashboard/overview` endpoint — not yet built on the backend (see `apps/api/src/student/`)
+ * — so every widget renders its own empty/zero state (see `EMPTY_STUDENT_DASHBOARD_OVERVIEW`)
+ * until that endpoint ships real numbers. No peer/leaderboard/aggregate data appears anywhere on
+ * this page, per the project's non-negotiable student-privacy constraint (SRS §3.4 Security).
  */
-export default function DashboardPage(): React.JSX.Element {
-  const [activeItemId, setActiveItemId] = useState('home');
+export default function StudentDashboardPage(): React.JSX.Element {
+  const router = useRouter();
+  const { data, error } = useStudentDashboardOverview();
+
+  const handleNavigate = (id: string): void => {
+    const route = STUDENT_NAV_ROUTES[id];
+    if (route) router.push(route);
+  };
 
   return (
     <div className="flex min-h-screen w-full">
       <AppSidebar
         role="student"
         navGroups={DEFAULT_STUDENT_NAV_GROUPS}
-        activeItemId={activeItemId}
-        onNavigate={setActiveItemId}
+        activeItemId={ACTIVE_ITEM_ID}
+        onNavigate={handleNavigate}
         user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
       />
-      <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 bg-cream px-6 pt-14 text-center lg:pt-0">
-        <p className="font-heading text-xl font-bold text-[#101828]">Dashboard</p>
-        <p className="max-w-[360px] text-sm text-[#99a1af]">
-          Your dashboard is being set up. Study Roadmap, Knowledge Map, and review modes will appear
-          here soon.
-        </p>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-4 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
+        {error ? (
+          <p className="text-xs text-[#ef4444]">
+            Couldn&apos;t reach the dashboard service — showing empty data below.
+          </p>
+        ) : null}
+
+        <div className="flex flex-col gap-4 lg:flex-row">
+          <WelcomeGoalCard
+            studentName={null}
+            daysUntilExam={data.daysUntilExam}
+            notificationCount={data.notificationCount}
+            goalLevelLabel={data.goal.levelLabel}
+            goalCurrentPoints={data.goal.currentPoints}
+            goalTargetPoints={data.goal.targetPoints}
+            goalPointsToNextLevel={data.goal.pointsToNextLevel}
+          />
+          <TodaysMissionCard
+            moduleLabel={data.mission.moduleLabel}
+            isPriority={data.mission.isPriority}
+            description={data.mission.description}
+            reasonText={data.mission.reasonText}
+            activityCount={data.mission.activityCount}
+            estimatedMinutes={data.mission.estimatedMinutes}
+            onStartMission={() => router.push('/mission')}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[380px_1fr]">
+          <div className="flex flex-col gap-4">
+            <WeeklyProgressCard
+              daysStudied={data.weeklyProgress.daysStudied}
+              totalDaysInWeek={data.weeklyProgress.totalDaysInWeek}
+              questionsPracticed={data.weeklyProgress.questionsPracticed}
+              accuracyPercent={data.weeklyProgress.accuracyPercent}
+              days={data.weeklyProgress.days}
+            />
+            <TopcitCountdownCard
+              days={data.countdown.days}
+              hours={data.countdown.hours}
+              minutes={data.countdown.minutes}
+              examDateLabel={data.countdown.examDateLabel}
+              goalLevelLabel={data.countdown.goalLevelLabel}
+            />
+            <StreakHeatmapCard
+              currentStreakDays={data.streak.currentStreakDays}
+              activeDaysThisWeek={data.streak.activeDaysThisWeek}
+              heatmap={data.streak.heatmap}
+              hasData={data.streak.hasData}
+            />
+          </div>
+
+          <TopcitProfileCard
+            modules={data.competencyProfile.modules}
+            focusModuleLabel={data.competencyProfile.focusModuleLabel}
+            strongestModuleLabel={data.competencyProfile.strongestModuleLabel}
+          />
+        </div>
       </div>
     </div>
   );
