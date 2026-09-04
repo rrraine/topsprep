@@ -8,9 +8,10 @@
 export const STUDENT_DASHBOARD_OVERVIEW_ENDPOINT = '/student/dashboard/overview';
 
 /**
- * Maps `AppSidebar` nav item ids to their route. An id with no entry here (e.g. "study-plan",
- * "practice") has no page yet — `onNavigate` no-ops for it rather than routing to a 404.
+ * Maps `AppSidebar` nav item ids to their route.
  */
 export const STUDENT_NAV_ROUTES: Partial<Record<string, string>> = {
   home: '/dashboard',
+  'study-plan': '/study-plan',
+  practice: '/practice',
 };

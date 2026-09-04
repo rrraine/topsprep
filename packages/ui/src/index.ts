@@ -128,3 +128,26 @@ export {
   DEFAULT_VISIBLE_USER_MANAGEMENT_COLUMNS,
   MIN_VISIBLE_USER_MANAGEMENT_COLUMNS,
 } from './constants/user-management.constant';
+
+export { PageHeader } from './components/nav/PageHeader';
+export type { PageHeaderProps } from './components/nav/PageHeader';
+
+export {
+  StudyPriorityCard,
+  SyllabusModuleCard,
+  TopicList,
+} from './components/study-plan/StudyPlanCards';
+export type {
+  StudyPriorityCardProps,
+  SyllabusModuleCardProps,
+  TopicListProps,
+} from './components/study-plan/StudyPlanCards';
+
+export { PracticeModeCard, RecentSessionsList } from './components/practice/PracticeAreaCards';
+export type {
+  PracticeModeCardProps,
+  RecentSessionsListProps,
+} from './components/practice/PracticeAreaCards';
+
+export { PulseIcon } from './components/icons/PulseIcon';
+export { SquareCheckIcon } from './components/icons/SquareCheckIcon';
