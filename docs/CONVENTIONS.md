@@ -360,3 +360,22 @@ JSDoc-presence lint rule can be added later if the team finds reviewers are miss
 
 > Content Bank/Review Queue's table split (formerly listed here) is decided — see `docs/DATA-MODEL.md`
 > D1.
+
+## 12. Gap-scanning workflow (`docs/TO-RESOLVE.md`)
+
+`docs/TO-RESOLVE.md` is the standing log of known-but-unresolved gaps across the codebase (Auth
+hardening items, FE empty-state regressions, etc. — see its existing entries). It's a required
+step around every implementation task, not an optional check:
+
+1. **Before starting implementation**, scan `docs/TO-RESOLVE.md` for any open entry that conflicts
+   with or blocks the change about to be made — e.g. an unresolved gap in a module the new work
+   depends on, or a documented decision/constraint the new work would contradict. If one is found,
+   **do not proceed with implementation.** Raise it explicitly and recommend escalating it to the
+   team rather than resolving it unilaterally, then wait for the team's verdict before writing any
+   code. Only continue once that verdict comes back.
+2. **After finishing implementation**, scan the change itself for gaps it introduces or leaves
+   open — regressions against documented empty-state/design intent, pieces the ticket doesn't
+   cover, new coverage gaps — and append them to `docs/TO-RESOLVE.md`, following the file's
+   existing format: numbered `## N. [MODULE] <short title>` entries with rationale and affected
+   file references, grouped under a `---`-separated intro paragraph when they come from a new
+   batch of commits.
