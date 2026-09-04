@@ -6,16 +6,16 @@ import { SquareCheckIcon } from '../icons/SquareCheckIcon';
 // ---------------------------------------------------------------------------
 
 export interface PracticeModeCardProps {
-  icon: React.ReactNode;
-  title: string;
-  tagLabel: string;
-  tagColorClasses: string;
-  description: string;
-  helperText: string;
-  ctaLabel: string;
-  onStart?: () => void;
+  readonly icon: React.ReactNode;
+  readonly title: string;
+  readonly tagLabel: string;
+  readonly tagColorClasses: string;
+  readonly description: string;
+  readonly helperText: string;
+  readonly ctaLabel: string;
+  readonly onStart?: () => void;
   /** Shows a small "Recommended" ribbon in the top-left corner when `true`. */
-  recommended?: boolean;
+  readonly recommended?: boolean;
 }
 
 /**
@@ -81,7 +81,7 @@ export function PracticeModeCard({
 // ---------------------------------------------------------------------------
 
 export interface RecentSessionsListProps {
-  sessions: PracticeRecentSession[];
+  readonly sessions: PracticeRecentSession[];
 }
 
 /**
@@ -94,8 +94,9 @@ export function RecentSessionsList({ sessions }: RecentSessionsListProps): React
   if (sessions.length === 0) {
     return (
       <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-[#e5e7eb] bg-white px-6 py-10 text-center">
-        <p className="text-sm font-semibold text-[#101828]">No sessions yet</p>
-        <p className="text-xs text-[#99a1af]">Start practicing to see your history here.</p>
+        <p className="text-sm font-semibold text-[#101828]">
+          No sessions yet — start practicing to see your history here
+        </p>
       </div>
     );
   }

@@ -66,7 +66,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
             description="Practice with a randomized mix of topics and competencies."
             helperText="The system automatically mixes topics from all domains for a varied, adaptive practice session."
             ctaLabel="Start Zen Mode"
-            recommended={data.isZenModeRecommended}
+            recommended
             onStart={() => router.push('/practice/coming-soon')}
           />
           <PracticeModeCard

@@ -13,12 +13,12 @@ import { ShieldIcon } from '../icons/ShieldIcon';
 
 export interface StudyPriorityCardProps {
   /** `null` until there's a personalized recommendation — renders the pretest prompt instead. */
-  topicName: string | null;
-  moduleLabel: string | null;
-  competencyPercent: number | null;
-  reasonText: string | null;
-  recommendedTopicCount: number;
-  estimatedMinutes: number;
+  readonly topicName: string | null;
+  readonly moduleLabel: string | null;
+  readonly competencyPercent: number | null;
+  readonly reasonText: string | null;
+  readonly recommendedTopicCount: number;
+  readonly estimatedMinutes: number;
 }
 
 /**
@@ -41,11 +41,9 @@ export function StudyPriorityCard({
   return (
     <div className="flex flex-col gap-4 rounded-2xl bg-navy p-6 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        {moduleLabel ? (
-          <p className="text-xs font-semibold tracking-[0.3px] text-gold uppercase">
-            {moduleLabel}
-          </p>
-        ) : null}
+        <p className="text-xs font-semibold tracking-[0.3px] text-gold uppercase">
+          {moduleLabel ?? 'Personalized recommendation'}
+        </p>
 
         <p className="font-heading text-lg font-bold text-white">
           {topicName ?? "You don't have a priority yet"}
@@ -88,10 +86,10 @@ export function StudyPriorityCard({
 // ---------------------------------------------------------------------------
 
 export interface SyllabusModuleCardProps {
-  code: TopcitModuleCode;
-  name: string;
-  questionsCompleted: number;
-  questionsTotal: number;
+  readonly code: TopcitModuleCode;
+  readonly name: string;
+  readonly questionsCompleted: number;
+  readonly questionsTotal: number;
 }
 
 const MODULE_ICON: Record<TopcitModuleCode, React.ComponentType<{ className?: string }>> = {
@@ -165,7 +163,7 @@ const STATUS_META: Record<
 };
 
 export interface TopicListProps {
-  topics: StudyPlanTopic[];
+  readonly topics: StudyPlanTopic[];
 }
 
 /**
@@ -256,7 +254,7 @@ export function TopicList({ topics }: TopicListProps): React.JSX.Element {
                 </div>
 
                 <p className="shrink-0 text-sm font-semibold text-[#101828]">
-                  {topic.competencyPercent !== null ? `${topic.competencyPercent}%` : '—'}
+                  {topic.competencyPercent !== null ? `${topic.competencyPercent}%` : '0%'}
                 </p>
 
                 <ChevronDownIcon
