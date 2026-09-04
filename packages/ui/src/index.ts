@@ -90,6 +90,16 @@ export type {
 } from './components/content-bank/ColumnVisibilityPopover';
 export { ContentBankTable } from './components/content-bank/ContentBankTable';
 export type { ContentBankTableProps } from './components/content-bank/ContentBankTable';
+export { Modal } from './components/Modal';
+export type { ModalProps } from './components/Modal';
+export { AddQuestionModal } from './components/content-bank/AddQuestionModal';
+export type { AddQuestionModalProps } from './components/content-bank/AddQuestionModal';
+export { QuestionConfirmationModal } from './components/content-bank/QuestionConfirmationModal';
+export type { QuestionConfirmationModalProps } from './components/content-bank/QuestionConfirmationModal';
+export { RubricEditor } from './components/content-bank/RubricEditor';
+export type { RubricEditorProps } from './components/content-bank/RubricEditor';
+export { XCircleIcon } from './components/icons/XCircleIcon';
+export { CheckCircleIcon } from './components/icons/CheckCircleIcon';
 export {
   CONTENT_BANK_TOGGLEABLE_COLUMNS,
   DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,

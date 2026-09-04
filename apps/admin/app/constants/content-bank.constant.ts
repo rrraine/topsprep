@@ -56,3 +56,9 @@ export const CONTENT_BANK_FILTER_GROUPS: FilterGroup[] = [
     ],
   },
 ];
+
+/** Topic options for the Add Question modal — the same seven competency domains as the filter. */
+export const CONTENT_BANK_TOPICS: string[] =
+  CONTENT_BANK_FILTER_GROUPS.find((group) => group.id === 'topic')?.options.map(
+    (option) => option.value,
+  ) ?? [];

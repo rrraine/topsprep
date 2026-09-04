@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AddQuestionModal,
   AppSidebar,
   ColumnVisibilityPopover,
   CONTENT_BANK_TOGGLEABLE_COLUMNS,
@@ -10,13 +11,19 @@ import {
   FilterPopover,
   MIN_VISIBLE_CONTENT_BANK_COLUMNS,
   PlusIcon,
+  QuestionConfirmationModal,
   SearchIcon,
 } from '@topsprep/ui';
 import { clearSessionCookie } from '@topsprep/ui/session';
+import type { ContentBankStatus, CreateContentBankItemInput } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { CONTENT_BANK_FILTER_GROUPS } from '../constants/content-bank.constant';
+import {
+  CONTENT_BANK_FILTER_GROUPS,
+  CONTENT_BANK_TOPICS,
+} from '../constants/content-bank.constant';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
+import { createContentBankItem } from '../../lib/content-bank-api';
 import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
 
 const ACTIVE_ITEM_ID = 'content-bank';
@@ -31,13 +38,50 @@ const ACTIVE_ITEM_ID = 'content-bank';
  */
 export default function AdminContentBankPage(): React.JSX.Element {
   const router = useRouter();
-  const { data, isLoading, error } = useContentBankItems();
+  const { data, isLoading, error, refetch } = useContentBankItems();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>({});
   const [visibleColumnIds, setVisibleColumnIds] = useState<string[]>(
     DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
   );
+
+  const [isAddQuestionOpen, setIsAddQuestionOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    variant: 'success' | 'error';
+    status: ContentBankStatus;
+  } | null>(null);
+  const [pendingRetryValues, setPendingRetryValues] = useState<CreateContentBankItemInput>();
+
+  const handleOpenAddQuestion = (): void => {
+    setPendingRetryValues(undefined);
+    setIsAddQuestionOpen(true);
+  };
+
+  const handleSubmitQuestion = async (input: CreateContentBankItemInput): Promise<void> => {
+    try {
+      await createContentBankItem(input);
+      setIsAddQuestionOpen(false);
+      setPendingRetryValues(undefined);
+      setConfirmation({ variant: 'success', status: input.status });
+      refetch();
+    } catch {
+      setIsAddQuestionOpen(false);
+      setPendingRetryValues(input);
+      setConfirmation({ variant: 'error', status: input.status });
+    }
+  };
+
+  const handleAddAnotherQuestion = (): void => {
+    setConfirmation(null);
+    setPendingRetryValues(undefined);
+    setIsAddQuestionOpen(true);
+  };
+
+  const handleRetryQuestion = (): void => {
+    setConfirmation(null);
+    setIsAddQuestionOpen(true);
+  };
 
   const handleNavigate = (id: string): void => {
     const route = ADMIN_NAV_ROUTES[id];
@@ -122,7 +166,9 @@ export default function AdminContentBankPage(): React.JSX.Element {
               onClearAll={() => setSelectedFilters({})}
             />
 
-            <div className="relative min-w-[220px] flex-1 sm:max-w-[288px]">
+            <div className="hidden h-0 sm:block sm:flex-1" />
+
+            <div className="relative min-w-[220px] w-full sm:w-[288px]">
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#99a1af]" />
               <input
                 type="text"
@@ -135,6 +181,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
 
             <button
               type="button"
+              onClick={handleOpenAddQuestion}
               className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg bg-[#f5b731] px-3 text-xs font-medium text-[#101828] hover:brightness-95"
             >
               <PlusIcon className="size-3" />
@@ -171,6 +218,23 @@ export default function AdminContentBankPage(): React.JSX.Element {
           />
         </div>
       </div>
+
+      <AddQuestionModal
+        open={isAddQuestionOpen}
+        onClose={() => setIsAddQuestionOpen(false)}
+        onSubmit={handleSubmitQuestion}
+        topics={CONTENT_BANK_TOPICS}
+        initialValues={pendingRetryValues}
+      />
+
+      <QuestionConfirmationModal
+        open={confirmation !== null}
+        onClose={() => setConfirmation(null)}
+        variant={confirmation?.variant ?? 'success'}
+        status={confirmation?.status}
+        onAddAnother={handleAddAnotherQuestion}
+        onRetry={handleRetryQuestion}
+      />
     </div>
   );
 }
