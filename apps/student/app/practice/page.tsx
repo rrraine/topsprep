@@ -12,6 +12,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
+import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 
 const ACTIVE_ITEM_ID = 'practice';
 
@@ -28,6 +29,7 @@ const ACTIVE_ITEM_ID = 'practice';
 export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = usePracticeAreaOverview();
+  const { data: notifications, markAllRead } = useNotificationsOverview();
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
@@ -48,7 +50,8 @@ export default function PracticeAreaPage(): React.JSX.Element {
         <PageHeader
           title="Practice Area"
           subtitle="Choose a mode to get started."
-          notificationCount={0}
+          notificationItems={notifications.items}
+          onMarkAllRead={markAllRead}
         />
 
         {error ? (

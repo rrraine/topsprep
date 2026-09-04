@@ -1,7 +1,11 @@
-import type { StudentDashboardModuleCompetency, StudentDashboardWeeklyDay } from '@topsprep/types';
+import type {
+  NotificationItem,
+  StudentDashboardModuleCompetency,
+  StudentDashboardWeeklyDay,
+} from '@topsprep/types';
 import { PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer } from 'recharts';
 import { ArrowRightIcon } from '../icons/ArrowRightIcon';
-import { BellIcon } from '../icons/BellIcon';
+import { NotificationBell } from '../notifications/NotificationBell';
 
 interface DashboardCardShellProps {
   children: React.ReactNode;
@@ -22,7 +26,8 @@ function DashboardCardShell({
 export interface WelcomeGoalCardProps {
   studentName: string | null;
   daysUntilExam: number | null;
-  notificationCount: number;
+  notificationItems: NotificationItem[];
+  onMarkAllRead?: () => void;
   goalLevelLabel: string | null;
   goalCurrentPoints: number;
   goalTargetPoints: number;
@@ -32,7 +37,8 @@ export interface WelcomeGoalCardProps {
 export function WelcomeGoalCard({
   studentName,
   daysUntilExam,
-  notificationCount,
+  notificationItems,
+  onMarkAllRead,
   goalLevelLabel,
   goalCurrentPoints,
   goalTargetPoints,
@@ -50,17 +56,11 @@ export function WelcomeGoalCard({
           </p>
           <h1 className="font-heading mt-1 text-2xl font-bold">Ready for your next session?</h1>
         </div>
-        <div
-          className="relative shrink-0 text-[#f5b731]"
-          aria-label={`${notificationCount} notifications`}
-        >
-          <BellIcon className="size-5" />
-          {notificationCount > 0 ? (
-            <span className="absolute -right-2 -top-2 flex size-4 items-center justify-center rounded-full bg-[#ef4444] text-[9px] font-bold text-white">
-              {notificationCount}
-            </span>
-          ) : null}
-        </div>
+        <NotificationBell
+          items={notificationItems}
+          onMarkAllRead={onMarkAllRead}
+          variant="inverted"
+        />
       </div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>

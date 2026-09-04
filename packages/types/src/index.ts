@@ -7,5 +7,6 @@ export * from './interfaces/admin-dashboard.interface';
 export * from './interfaces/student-dashboard.interface';
 export * from './interfaces/study-plan.interface';
 export * from './interfaces/practice-area.interface';
+export * from './interfaces/notification.interface';
 export * from './interfaces/content-bank-item.interface';
 export * from './interfaces/user-management.interface';

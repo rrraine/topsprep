@@ -132,6 +132,12 @@ export {
 export { PageHeader } from './components/nav/PageHeader';
 export type { PageHeaderProps } from './components/nav/PageHeader';
 
+export { NotificationBell, NotificationPanel } from './components/notifications/NotificationBell';
+export type {
+  NotificationBellProps,
+  NotificationPanelProps,
+} from './components/notifications/NotificationBell';
+
 export {
   StudyPriorityCard,
   SyllabusModuleCard,

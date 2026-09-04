@@ -11,6 +11,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
 import { useStudyPlanOverview } from '../../lib/hooks/use-study-plan-overview';
+import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 
 const ACTIVE_ITEM_ID = 'study-plan';
 
@@ -26,6 +27,7 @@ const ACTIVE_ITEM_ID = 'study-plan';
 export default function StudyPlanPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = useStudyPlanOverview();
+  const { data: notifications, markAllRead } = useNotificationsOverview();
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
@@ -46,7 +48,8 @@ export default function StudyPlanPage(): React.JSX.Element {
         <PageHeader
           title="Study Plan"
           subtitle="Your personalized path to your TOPCIT goal."
-          notificationCount={0}
+          notificationItems={notifications.items}
+          onMarkAllRead={markAllRead}
         />
 
         {error ? (

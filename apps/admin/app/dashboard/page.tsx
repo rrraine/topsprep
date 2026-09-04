@@ -2,7 +2,6 @@
 
 import {
   AppSidebar,
-  BellIcon,
   DashboardBarChart,
   DashboardCard,
   DashboardContentDistribution,
@@ -13,17 +12,56 @@ import {
   DashboardSkeleton,
   DashboardStatCard,
   DEFAULT_ADMIN_NAV_GROUPS,
+  NotificationBell,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import {
   ADMIN_DASHBOARD_KPI_DEFINITIONS,
   ADMIN_DASHBOARD_QUICK_STAT_DEFINITIONS,
 } from '../constants/dashboard.constant';
+import type { AdminDashboardOverview } from '@topsprep/types';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
 import { mergeAdminDashboardKpis, mergeAdminDashboardQuickStats } from '../../lib/dashboard-api';
 import { useAdminDashboardOverview } from '../../lib/hooks/use-admin-dashboard-overview';
+import { useNotificationsOverview } from '@/lib/hooks/use-notifications-overview';
 
 const ACTIVE_ITEM_ID = 'dashboard';
+
+interface DashboardSectionStateProps {
+  readonly data: AdminDashboardOverview | null;
+  readonly isLoading: boolean;
+}
+
+function UserGrowthContent({ data, isLoading }: DashboardSectionStateProps): React.JSX.Element {
+  if (isLoading) return <DashboardSkeleton />;
+  if (data?.userGrowth.length) return <DashboardLineChart points={data.userGrowth} />;
+  return <DashboardEmptyState message="No user growth data available yet." />;
+}
+
+function WeeklySessionsContent({ data, isLoading }: DashboardSectionStateProps): React.JSX.Element {
+  if (isLoading) return <DashboardSkeleton />;
+  if (data?.weeklySessions.length) return <DashboardBarChart points={data.weeklySessions} />;
+  return <DashboardEmptyState message="No session data available yet." />;
+}
+
+function ContentDistributionContent({
+  data,
+  isLoading,
+}: DashboardSectionStateProps): React.JSX.Element {
+  if (isLoading) return <DashboardSkeleton minHeight={270} />;
+  if (data?.contentDistribution.length) {
+    return <DashboardContentDistribution topics={data.contentDistribution} />;
+  }
+  return (
+    <DashboardEmptyState message="No content distribution data available yet." minHeight={270} />
+  );
+}
+
+function RecentActivityContent({ data, isLoading }: DashboardSectionStateProps): React.JSX.Element {
+  if (isLoading) return <DashboardSkeleton minHeight={270} />;
+  if (data?.recentActivity.length) return <DashboardRecentActivity items={data.recentActivity} />;
+  return <DashboardEmptyState message="No recent activity yet." minHeight={270} />;
+}
 
 /**
  * Admin dashboard: usage KPIs, the User Growth / Weekly Sessions charts, Content Distribution,
@@ -35,6 +73,7 @@ const ACTIVE_ITEM_ID = 'dashboard';
 export default function AdminDashboardPage(): React.JSX.Element {
   const router = useRouter();
   const { data, isLoading, error } = useAdminDashboardOverview();
+  const { data: notifications, markAllRead } = useNotificationsOverview();
   const kpiCards = mergeAdminDashboardKpis(ADMIN_DASHBOARD_KPI_DEFINITIONS, data?.kpis ?? []);
   const quickStats = mergeAdminDashboardQuickStats(
     ADMIN_DASHBOARD_QUICK_STAT_DEFINITIONS,
@@ -59,13 +98,7 @@ export default function AdminDashboardPage(): React.JSX.Element {
       <div className="flex min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">
         <div className="flex items-center justify-between gap-3 px-4 pt-5 sm:px-6">
           <p className="text-sm font-semibold text-[#f5b731]">Dashboard</p>
-          <button
-            type="button"
-            aria-label="Notifications"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white shadow-md"
-          >
-            <BellIcon className="size-[18px] text-[#4a5565]" />
-          </button>
+          <NotificationBell items={notifications.items} onMarkAllRead={markAllRead} />
         </div>
 
         <div className="flex flex-col gap-5 p-4 sm:p-6">
@@ -92,24 +125,12 @@ export default function AdminDashboardPage(): React.JSX.Element {
                 subtitle="Registered users over the last 6 months"
                 actionLabel="View all →"
               >
-                {isLoading ? (
-                  <DashboardSkeleton />
-                ) : data && data.userGrowth.length > 0 ? (
-                  <DashboardLineChart points={data.userGrowth} />
-                ) : (
-                  <DashboardEmptyState message="No user growth data available yet." />
-                )}
+                <UserGrowthContent data={data} isLoading={isLoading} />
               </DashboardCard>
             </div>
             <div className="lg:col-span-2">
               <DashboardCard title="Weekly Sessions" subtitle="Study sessions this week">
-                {isLoading ? (
-                  <DashboardSkeleton />
-                ) : data && data.weeklySessions.length > 0 ? (
-                  <DashboardBarChart points={data.weeklySessions} />
-                ) : (
-                  <DashboardEmptyState message="No session data available yet." />
-                )}
+                <WeeklySessionsContent data={data} isLoading={isLoading} />
               </DashboardCard>
             </div>
           </div>
@@ -122,27 +143,12 @@ export default function AdminDashboardPage(): React.JSX.Element {
                 actionLabel="Manage →"
                 onAction={() => router.push('/content-bank')}
               >
-                {isLoading ? (
-                  <DashboardSkeleton minHeight={270} />
-                ) : data && data.contentDistribution.length > 0 ? (
-                  <DashboardContentDistribution topics={data.contentDistribution} />
-                ) : (
-                  <DashboardEmptyState
-                    message="No content distribution data available yet."
-                    minHeight={270}
-                  />
-                )}
+                <ContentDistributionContent data={data} isLoading={isLoading} />
               </DashboardCard>
             </div>
             <div className="lg:col-span-3">
               <DashboardCard title="Recent Activity">
-                {isLoading ? (
-                  <DashboardSkeleton minHeight={270} />
-                ) : data && data.recentActivity.length > 0 ? (
-                  <DashboardRecentActivity items={data.recentActivity} />
-                ) : (
-                  <DashboardEmptyState message="No recent activity yet." minHeight={270} />
-                )}
+                <RecentActivityContent data={data} isLoading={isLoading} />
               </DashboardCard>
             </div>
           </div>

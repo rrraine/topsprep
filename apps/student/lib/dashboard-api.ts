@@ -67,7 +67,6 @@ const EMPTY_COMPETENCY_PROFILE: StudentDashboardCompetencyProfile = {
  * matter of populating real values into this same structure rather than inventing a new one.
  */
 export const EMPTY_STUDENT_DASHBOARD_OVERVIEW: StudentDashboardOverview = {
-  notificationCount: 0,
   daysUntilExam: null,
   goal: EMPTY_GOAL,
   mission: EMPTY_MISSION,
@@ -88,7 +87,6 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
   const body = (raw ?? {}) as Partial<StudentDashboardOverview>;
 
   return {
-    notificationCount: typeof body.notificationCount === 'number' ? body.notificationCount : 0,
     daysUntilExam: typeof body.daysUntilExam === 'number' ? body.daysUntilExam : null,
     goal: { ...EMPTY_GOAL, ...body.goal },
     mission: { ...EMPTY_MISSION, ...body.mission },
