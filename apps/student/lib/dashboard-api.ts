@@ -1,0 +1,142 @@
+import type {
+  StudentDashboardCompetencyProfile,
+  StudentDashboardCountdown,
+  StudentDashboardGoal,
+  StudentDashboardMission,
+  StudentDashboardOverview,
+  StudentDashboardStreak,
+  StudentDashboardWeeklyProgress,
+} from '@topsprep/types';
+import { STUDENT_DASHBOARD_OVERVIEW_ENDPOINT } from '../app/constants/dashboard.constant';
+import { API_BASE_URL } from './env';
+
+const EMPTY_GOAL: StudentDashboardGoal = {
+  levelLabel: null,
+  currentPoints: 0,
+  targetPoints: 0,
+  pointsToNextLevel: 0,
+};
+
+const EMPTY_MISSION: StudentDashboardMission = {
+  moduleLabel: null,
+  isPriority: false,
+  description: null,
+  reasonText: null,
+  activityCount: 0,
+  estimatedMinutes: 0,
+};
+
+const EMPTY_WEEKLY_PROGRESS: StudentDashboardWeeklyProgress = {
+  daysStudied: 0,
+  totalDaysInWeek: 7,
+  questionsPracticed: 0,
+  accuracyPercent: null,
+  days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label) => ({ label, active: false })),
+};
+
+const EMPTY_COUNTDOWN: StudentDashboardCountdown = {
+  days: 0,
+  hours: 0,
+  minutes: 0,
+  examDateLabel: null,
+  goalLevelLabel: null,
+};
+
+const EMPTY_STREAK: StudentDashboardStreak = {
+  currentStreakDays: 0,
+  activeDaysThisWeek: 0,
+  heatmap: Array.from({ length: 7 }, () => Array.from({ length: 7 }, () => 0)),
+  hasData: false,
+};
+
+const EMPTY_COMPETENCY_PROFILE: StudentDashboardCompetencyProfile = {
+  modules: [
+    { code: 'M1', label: 'Software Dev', percent: null, status: 'none' },
+    { code: 'M2', label: 'Data Management', percent: null, status: 'none' },
+    { code: 'M3', label: 'Systems & Security', percent: null, status: 'none' },
+    { code: 'M4', label: 'IT Business', percent: null, status: 'none' },
+  ],
+  focusModuleLabel: null,
+  strongestModuleLabel: null,
+};
+
+/**
+ * The all-empty/zero overview this page renders before the backend has any real data, and the
+ * shape backend devs should return from `STUDENT_DASHBOARD_OVERVIEW_ENDPOINT` once it exists —
+ * every field here already matches `StudentDashboardOverview`, so implementing the endpoint is a
+ * matter of populating real values into this same structure rather than inventing a new one.
+ */
+export const EMPTY_STUDENT_DASHBOARD_OVERVIEW: StudentDashboardOverview = {
+  notificationCount: 0,
+  daysUntilExam: null,
+  goal: EMPTY_GOAL,
+  mission: EMPTY_MISSION,
+  weeklyProgress: EMPTY_WEEKLY_PROGRESS,
+  countdown: EMPTY_COUNTDOWN,
+  streak: EMPTY_STREAK,
+  competencyProfile: EMPTY_COMPETENCY_PROFILE,
+};
+
+/**
+ * @description Narrows an unknown JSON value to a typed `StudentDashboardOverview`, defaulting
+ * any missing or malformed field (down to individual nested fields, not just top-level sections)
+ * to its empty/zero equivalent. Keeps the page free of shape checks — every widget can assume it
+ * always receives a fully-shaped object and renders its own empty state from `null`/`0` values.
+ * @param raw - The parsed JSON body of the dashboard overview response.
+ */
+function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
+  const body = (raw ?? {}) as Partial<StudentDashboardOverview>;
+
+  return {
+    notificationCount: typeof body.notificationCount === 'number' ? body.notificationCount : 0,
+    daysUntilExam: typeof body.daysUntilExam === 'number' ? body.daysUntilExam : null,
+    goal: { ...EMPTY_GOAL, ...body.goal },
+    mission: { ...EMPTY_MISSION, ...body.mission },
+    weeklyProgress: {
+      ...EMPTY_WEEKLY_PROGRESS,
+      ...body.weeklyProgress,
+      days: Array.isArray(body.weeklyProgress?.days)
+        ? body.weeklyProgress.days
+        : EMPTY_WEEKLY_PROGRESS.days,
+    },
+    countdown: { ...EMPTY_COUNTDOWN, ...body.countdown },
+    streak: {
+      ...EMPTY_STREAK,
+      ...body.streak,
+      heatmap: Array.isArray(body.streak?.heatmap) ? body.streak.heatmap : EMPTY_STREAK.heatmap,
+    },
+    competencyProfile: {
+      ...EMPTY_COMPETENCY_PROFILE,
+      ...body.competencyProfile,
+      modules: Array.isArray(body.competencyProfile?.modules)
+        ? body.competencyProfile.modules
+        : EMPTY_COMPETENCY_PROFILE.modules,
+    },
+  };
+}
+
+/**
+ * @description Fetches the Student dashboard overview (goal progress, today's mission, weekly
+ * progress, exam countdown, streak, and TOPCIT competency profile) from the backend. Never
+ * throws on a missing/malformed payload — callers get a fully-shaped, empty-valued
+ * `StudentDashboardOverview` instead, so the page can render every widget's own empty state. It
+ * still throws on a network failure or non-OK response (including the expected 404 until
+ * `student/dashboard/overview` is implemented), since those are distinct from "the backend has
+ * no data yet".
+ * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
+ */
+export async function fetchStudentDashboardOverview(
+  signal?: AbortSignal,
+): Promise<StudentDashboardOverview> {
+  const response = await fetch(`${API_BASE_URL}${STUDENT_DASHBOARD_OVERVIEW_ENDPOINT}`, {
+    credentials: 'include',
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch dashboard overview: ${response.status}`);
+  }
+
+  const raw: unknown = await response.json();
+  return mapDashboardOverviewResponse(raw);
+}

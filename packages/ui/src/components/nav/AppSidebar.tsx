@@ -53,7 +53,7 @@ export function AppSidebar({
   onUserFooterClick,
   searchPlaceholder,
   onSearchChange,
-}: AppSidebarProps): React.JSX.Element {
+}: Readonly<AppSidebarProps>): React.JSX.Element {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -95,7 +95,7 @@ export function AppSidebar({
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[220px] shrink-0 flex-col border-r border-[#f3f4f6] bg-white shadow-xl transition-[width,transform] duration-200 lg:relative lg:z-0 lg:translate-x-0 lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[220px] shrink-0 flex-col border-r border-[#f3f4f6] bg-white shadow-xl transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:z-0 lg:translate-x-0 lg:shadow-none ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         } ${collapsed ? 'lg:w-[72px]' : ''}`}
       >

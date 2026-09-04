@@ -134,3 +134,54 @@ unused import lines; the expiry values were already sourced from
 
 - `apps/api/src/auth/auth.module.ts`
 - `apps/api/src/auth/auth.service.ts`
+
+---
+
+Gaps identified during review of the Student Study Plan and Practice Area pages
+(`[FE] feat: Implement study plan and practice area pages`, commits `cae50a2`,
+`eb57b09`, `51fbe16`). The first two commits consistently render empty/zero
+states rather than mock data; the third, a UI-polish pass, reintroduced two
+regressions against that same principle.
+
+## 11. [FE] Zen Mode "Recommended" ribbon hardcoded instead of driven by adaptive-engine data
+
+`51fbe16` changed `apps/student/app/practice/page.tsx` from
+`recommended={data.isZenModeRecommended}` to a hardcoded `recommended`, so the
+Zen Mode mode-selection card always shows a "Recommended" ribbon regardless of
+any real adaptive-engine signal. This contradicts the design intent documented
+in `eb57b09`'s commit message ("the Zen Mode recommendation ribbon is omitted
+since adaptive recommendations are not available until Sprint 3") and the
+surviving doc comments in the same files, and implies an AI recommendation
+with no basis — the kind of fabricated assessment-derived data
+`topsprep-context`/`CLAUDE.md` call out to avoid. `isZenModeRecommended` is now
+fetched, typed, and defaulted end-to-end but read by nothing, so a future
+backend implementation of the field would silently have no UI effect.
+
+- `apps/student/app/practice/page.tsx` — `recommended` prop on Zen Mode's
+  `PracticeModeCard`
+- `apps/student/lib/practice-api.ts` — `EMPTY_PRACTICE_AREA_OVERVIEW.isZenModeRecommended`
+- `packages/types/src/interfaces/practice-area.interface.ts` — `PracticeAreaOverview.isZenModeRecommended`
+
+## 12. [FE] Study Plan topic competency renders `0%` instead of "no data" for untouched topics
+
+Also in `51fbe16`, `StudyPlanCards.tsx`'s `TopicList` changed the fallback for
+`topic.competencyPercent === null` from `'—'` to `'0%'`. This misrepresents
+"student hasn't attempted this topic yet" as "student scored 0%," contradicting
+the type comment on `StudyPlanTopic.competencyPercent` ("`null` until the
+student has attempted at least one item on this topic") and
+`study-plan.constant.ts`'s comment explicitly warning against ever showing a
+mock/misleading competency percentage.
+
+- `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `TopicList` row
+  rendering of `topic.competencyPercent`
+
+## 13. [FE] Study Priority card always renders a module label, even with no recommendation
+
+Same commit changed `StudyPriorityCard` to always render the gold module-label
+line (falling back to "Personalized recommendation" text) instead of omitting
+it when `moduleLabel` is `null`. Lower severity than #11/#12 since it doesn't
+fabricate a per-student number, but it blurs the "no recommendation yet" empty
+state the rest of the card still models correctly (e.g. "You don't have a
+priority yet").
+
+- `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `StudyPriorityCard`
