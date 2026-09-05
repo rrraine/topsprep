@@ -12,9 +12,12 @@ function requireEnv(name: string, value: string | undefined): string {
   return value;
 }
 
-/** Base URL of the NestJS backend (apps/api). */
-export const API_BASE_URL: string = requireEnv(
+/**
+ * Base URL of the NestJS backend's versioned API (apps/api), including the global `/api/v1`
+ * prefix set in `apps/api/src/main.ts` — callers append only the route path (e.g. `/auth/login`).
+ */
+export const API_BASE_URL: string = `${requireEnv(
   'NEXT_PUBLIC_API_URL',
   process.env.NEXT_PUBLIC_API_URL ??
     (process.env.NODE_ENV === 'development' ? 'http://localhost:3333' : undefined),
-);
+)}/api/v1`;
