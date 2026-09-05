@@ -33,12 +33,16 @@ mechanism but now set from the real role the backend returns, not a hardcoded de
 check — `resolveRoleFromCredentials`/`DEMO_ADMIN_CREDENTIALS` were deleted as dead code once
 nothing called them anymore.
 
-**Still a gap:** a failed login/registration (wrong password, duplicate email, weak password) only
-`console.error`s and leaves the user on the sign-in screen — `SignInScreen`/`SignInForm`/
-`SignUpForm` (`packages/ui`) have no error-display or loading-state slot in their prop contracts,
-and adding one is a separate, more invasive change to a shared component used by both apps.
-Nothing signs the token out on 401/expiry yet either (no sign-out action exists in the UI to hook
-that into).
+**Fixed:** a failed login/registration (wrong password, duplicate email, weak password) now shows
+a user-facing message on the form itself, not just a `console.error`. `SignInForm`/`SignUpForm`
+(`packages/ui`) each take an `errorMessage` prop rendered above their submit button;
+`SignInScreen` threads it through as `signInError`/`signUpError`. Each app's `lib/auth-api.ts`
+throws a typed `AuthApiError` (carries the HTTP status) instead of a bare `Error`, so
+`apps/{admin,student}/app/page.tsx` can map status codes to copy (401 → invalid credentials,
+409 → duplicate email, 400 on sign-up → password complexity) without parsing the error string.
+
+**Still a gap:** nothing signs the token out on 401/expiry yet — no sign-out action exists in the
+UI to hook that into.
 
 ## Admin Dashboard
 

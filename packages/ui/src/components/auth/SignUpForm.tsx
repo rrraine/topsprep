@@ -14,6 +14,9 @@ export interface SignUpFormProps {
   welcomeSubheading: string;
   fullNamePlaceholder: string;
   emailPlaceholder: string;
+  /** User-facing message shown above the submit button, e.g. "An account with this email already
+   * exists." Unset or `null` renders nothing — the host app owns clearing it between attempts. */
+  errorMessage?: string | null;
   onSignUp?: (details: SignUpDetails) => void;
   onSignInLinkClick?: () => void;
 }
@@ -29,6 +32,7 @@ export function SignUpForm({
   welcomeSubheading,
   fullNamePlaceholder,
   emailPlaceholder,
+  errorMessage,
   onSignUp,
   onSignInLinkClick,
 }: SignUpFormProps): React.JSX.Element {
@@ -117,6 +121,8 @@ export function SignUpForm({
             className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
           />
         </div>
+
+        {errorMessage ? <p className="pb-2 text-xs text-[#ef4444]">{errorMessage}</p> : null}
 
         <button
           type="submit"

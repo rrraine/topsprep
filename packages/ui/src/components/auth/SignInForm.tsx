@@ -13,6 +13,9 @@ export interface SignInFormProps {
   welcomeSubheading: string;
   emailPlaceholder: string;
   allowSignUp: boolean;
+  /** User-facing message shown above the submit button, e.g. "Invalid email or password." Unset
+   * or `null` renders nothing — the host app owns clearing it between attempts. */
+  errorMessage?: string | null;
   onSignIn?: (credentials: SignInCredentials) => void;
   onGoogleSignIn?: () => void;
   onForgotPasswordClick?: () => void;
@@ -30,6 +33,7 @@ export function SignInForm({
   welcomeSubheading,
   emailPlaceholder,
   allowSignUp,
+  errorMessage,
   onSignIn,
   onGoogleSignIn,
   onForgotPasswordClick,
@@ -89,6 +93,8 @@ export function SignInForm({
             className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
           />
         </div>
+
+        {errorMessage ? <p className="pb-2 text-xs text-[#ef4444]">{errorMessage}</p> : null}
 
         <button
           type="submit"
