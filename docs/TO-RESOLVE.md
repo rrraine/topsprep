@@ -162,7 +162,7 @@ backend implementation of the field would silently have no UI effect.
 - `apps/student/lib/practice-api.ts` — `EMPTY_PRACTICE_AREA_OVERVIEW.isZenModeRecommended`
 - `packages/types/src/interfaces/practice-area.interface.ts` — `PracticeAreaOverview.isZenModeRecommended`
 
-## 12. [FE] Study Plan topic competency renders `0%` instead of "no data" for untouched topics
+## 12. [FE] Study Plan topic competency renders `0%` instead of "no data" for untouched topics (fixed)
 
 Also in `51fbe16`, `StudyPlanCards.tsx`'s `TopicList` changed the fallback for
 `topic.competencyPercent === null` from `'—'` to `'0%'`. This misrepresents
@@ -170,18 +170,77 @@ Also in `51fbe16`, `StudyPlanCards.tsx`'s `TopicList` changed the fallback for
 the type comment on `StudyPlanTopic.competencyPercent` ("`null` until the
 student has attempted at least one item on this topic") and
 `study-plan.constant.ts`'s comment explicitly warning against ever showing a
-mock/misleading competency percentage.
+mock/misleading competency percentage. Fixed by reverting the fallback to `'—'`.
 
 - `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `TopicList` row
   rendering of `topic.competencyPercent`
 
-## 13. [FE] Study Priority card always renders a module label, even with no recommendation
+## 13. [FE] Study Priority card always renders a module label, even with no recommendation (fixed)
 
 Same commit changed `StudyPriorityCard` to always render the gold module-label
 line (falling back to "Personalized recommendation" text) instead of omitting
 it when `moduleLabel` is `null`. Lower severity than #11/#12 since it doesn't
 fabricate a per-student number, but it blurs the "no recommendation yet" empty
 state the rest of the card still models correctly (e.g. "You don't have a
-priority yet").
+priority yet"). Fixed by omitting the label line entirely when `moduleLabel`
+is `null`, rather than substituting placeholder text.
 
 - `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `StudyPriorityCard`
+
+## 14. [AUTH] Student profile and password update endpoint
+
+The Student Profile page now displays the identity captured by the current frontend session and
+keeps Student ID, Course, Year & Section, and header study stats empty until their backend sources
+exist. `Save Changes` remains disabled because Auth has no authenticated profile-update or
+password-change endpoint yet. Add this as a TOPS-Auth Sprint 3 story covering an authenticated
+profile read/update contract, password verification and hashing, validation, and token/session
+handling after a successful password change.
+
+- `apps/api/src/auth/auth.controller.ts`
+- `apps/api/src/auth/auth.service.ts`
+- `apps/student/app/profile/page.tsx`
+
+## 15. [FE] Recent Sessions list has no cap — unclear whether client or backend should limit it
+
+`RecentSessionsList` (Practice Area page) renders every entry in
+`data.recentSessions` as-is, with no `.slice()` or pagination, even though the
+page's own doc comment calls it a "Recent Sessions preview" and there's no
+"View all"/full-history page elsewhere in the app to route overflow to. If
+`student/practice/overview` ends up returning a student's entire session
+history rather than a bounded "most recent N," this preview slot would render
+an unbounded list. Needs a decision on whether the endpoint contract caps the
+result server-side (preferred, since `recentSessions` is otherwise unpaginated)
+or the client should defensively slice.
+
+- `apps/student/app/practice/page.tsx` — `RecentSessionsList` usage
+- `apps/student/lib/practice-api.ts` — `PRACTICE_AREA_OVERVIEW_ENDPOINT` contract
+- `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`
+
+## 16. [FE] Notification panel can crash on an unrecognized `icon` value — no per-item validation
+
+`mapNotificationsOverviewResponse` in both `apps/student/lib/notifications-api.ts` and
+`apps/admin/lib/notifications-api.ts` only checks that `items` is an array — it never validates
+individual item fields, unlike the per-item type guards already added for `recentSessions`
+(`isValidRecentSession`), `moduleSummaries`/`topics` (`isValidModuleSummary`/`isValidTopic`).
+`NotificationPanel` (`packages/ui/src/components/notifications/NotificationBell.tsx`) does an
+unguarded lookup keyed by the unvalidated field:
+
+```tsx
+const { Icon, classes } = ICON_META[item.icon];
+```
+
+`ICON_META` is a `Record<NotificationIconKind, ...>` covering exactly 5 keys. If a real backend
+ever returns an `icon` value outside that set, `ICON_META[item.icon]` is `undefined` and the
+destructure throws, crashing the render — worse than the other gaps in this list, which only
+misrender a value. `NotificationBell` is mounted in the header of every page in both apps, so one
+malformed notification row would take down the whole page, not just the panel.
+
+Fix: add an `isValidNotificationItem` type guard (mirroring `isValidRecentSession`) to both apps'
+`notifications-api.ts`, checking `id`/`title`/`description`/`timestampLabel` are strings, `isRead`
+is a boolean, and `icon` is one of the 5 valid `NotificationIconKind` values, then `.filter()` it
+into `mapNotificationsOverviewResponse`.
+
+- `apps/student/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
+- `apps/admin/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
+- `packages/ui/src/components/notifications/NotificationBell.tsx` — `ICON_META[item.icon]` lookup
+  in `NotificationPanel`

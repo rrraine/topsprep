@@ -91,7 +91,6 @@ export interface StudentDashboardCompetencyProfile {
  * needing a single loading/error branch.
  */
 export interface StudentDashboardOverview {
-  notificationCount: number;
   daysUntilExam: number | null;
   goal: StudentDashboardGoal;
   mission: StudentDashboardMission;

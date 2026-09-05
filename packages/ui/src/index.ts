@@ -132,6 +132,35 @@ export {
 export { PageHeader } from './components/nav/PageHeader';
 export type { PageHeaderProps } from './components/nav/PageHeader';
 
+export { NotificationBell, NotificationPanel } from './components/notifications/NotificationBell';
+export type {
+  NotificationBellProps,
+  NotificationPanelProps,
+} from './components/notifications/NotificationBell';
+
+export {
+  ProfileHeaderCard,
+  ProfileTabs,
+  AccountTab,
+  PreferencesTab,
+  SettingsTab,
+  ComingSoonPanel,
+} from './components/profile/StudentProfileCards';
+export type {
+  ProfileHeaderCardProps,
+  ProfileTabsProps,
+  ProfileTabId,
+  AccountTabProps,
+  PreferencesTabProps,
+  PreferencesTabValues,
+  StudyMode,
+  PersonalInformationFormValues,
+  SecurityFormValues,
+  SettingsTabProps,
+  SettingsTabValues,
+  ComingSoonPanelProps,
+} from './components/profile/StudentProfileCards';
+
 export {
   StudyPriorityCard,
   SyllabusModuleCard,
@@ -151,3 +180,19 @@ export type {
 
 export { PulseIcon } from './components/icons/PulseIcon';
 export { SquareCheckIcon } from './components/icons/SquareCheckIcon';
+
+export {
+  StudySessionTopBar,
+  StudySessionQuestionCard,
+  StudySessionRevealPanel,
+  StudySessionNavFooter,
+  StudySessionSidebarPanel,
+} from './components/study-session/StudySessionCards';
+export type {
+  StudySessionQuestion,
+  StudySessionTopBarProps,
+  StudySessionQuestionCardProps,
+  StudySessionRevealPanelProps,
+  StudySessionNavFooterProps,
+  StudySessionSidebarPanelProps,
+} from './components/study-session/StudySessionCards';

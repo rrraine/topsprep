@@ -12,6 +12,8 @@ import {
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
+import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
+import { clearSessionCookie } from '@topsprep/ui/session';
 
 const ACTIVE_ITEM_ID = 'practice';
 
@@ -28,6 +30,7 @@ const ACTIVE_ITEM_ID = 'practice';
 export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = usePracticeAreaOverview();
+  const { data: notifications, markAllRead } = useNotificationsOverview();
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
@@ -41,6 +44,11 @@ export default function PracticeAreaPage(): React.JSX.Element {
         navGroups={DEFAULT_STUDENT_NAV_GROUPS}
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
+        onProfileClick={() => router.push('/profile')}
+        onLogoutClick={() => {
+          clearSessionCookie();
+          router.push('/');
+        }}
         user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
       />
 
@@ -48,7 +56,8 @@ export default function PracticeAreaPage(): React.JSX.Element {
         <PageHeader
           title="Practice Area"
           subtitle="Choose a mode to get started."
-          notificationCount={0}
+          notificationItems={notifications.items}
+          onMarkAllRead={markAllRead}
         />
 
         {error ? (
@@ -66,7 +75,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
             description="Practice with a randomized mix of topics and competencies."
             helperText="The system automatically mixes topics from all domains for a varied, adaptive practice session."
             ctaLabel="Start Zen Mode"
-            recommended
+            recommended={data.isZenModeRecommended}
             onStart={() => router.push('/practice/coming-soon')}
           />
           <PracticeModeCard

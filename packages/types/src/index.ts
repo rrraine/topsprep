@@ -7,5 +7,11 @@ export * from './interfaces/admin-dashboard.interface';
 export * from './interfaces/student-dashboard.interface';
 export * from './interfaces/study-plan.interface';
 export * from './interfaces/practice-area.interface';
+export * from './interfaces/notification.interface';
+export type {
+  StudentProfileIdentity,
+  StudentProfileStats,
+  StudentProfileOverview,
+} from './interfaces/student-profile.interface.js';
 export * from './interfaces/content-bank-item.interface';
 export * from './interfaces/user-management.interface';

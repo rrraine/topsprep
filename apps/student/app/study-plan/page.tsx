@@ -11,6 +11,8 @@ import {
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
 import { useStudyPlanOverview } from '../../lib/hooks/use-study-plan-overview';
+import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
+import { clearSessionCookie } from '@topsprep/ui/session';
 
 const ACTIVE_ITEM_ID = 'study-plan';
 
@@ -26,6 +28,7 @@ const ACTIVE_ITEM_ID = 'study-plan';
 export default function StudyPlanPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = useStudyPlanOverview();
+  const { data: notifications, markAllRead } = useNotificationsOverview();
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
@@ -39,6 +42,11 @@ export default function StudyPlanPage(): React.JSX.Element {
         navGroups={DEFAULT_STUDENT_NAV_GROUPS}
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
+        onProfileClick={() => router.push('/profile')}
+        onLogoutClick={() => {
+          clearSessionCookie();
+          router.push('/');
+        }}
         user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
       />
 
@@ -46,7 +54,8 @@ export default function StudyPlanPage(): React.JSX.Element {
         <PageHeader
           title="Study Plan"
           subtitle="Your personalized path to your TOPCIT goal."
-          notificationCount={0}
+          notificationItems={notifications.items}
+          onMarkAllRead={markAllRead}
         />
 
         {error ? (
@@ -64,6 +73,7 @@ export default function StudyPlanPage(): React.JSX.Element {
             reasonText={data.priority.reasonText}
             recommendedTopicCount={data.priority.recommendedTopicCount}
             estimatedMinutes={data.priority.estimatedMinutes}
+            onContinue={() => router.push('/study-plan/session')}
           />
         </div>
 
