@@ -69,7 +69,9 @@ export function ProfileHeaderCard({
       <button
         type="button"
         onClick={onEditPhoto}
-        className="flex shrink-0 items-center gap-1.5 self-start rounded-full border border-[#e5e7eb] px-3.5 py-2 text-xs font-semibold text-[#364153] hover:bg-[#f9fafb]"
+        disabled={!onEditPhoto}
+        title={!onEditPhoto ? "Photo updates aren't supported yet" : undefined}
+        className="flex shrink-0 items-center gap-1.5 self-start rounded-full border border-[#e5e7eb] px-3.5 py-2 text-xs font-semibold text-[#364153] hover:bg-[#f9fafb] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
       >
         <PencilIcon className="size-3.5" />
         Edit Photo
@@ -392,7 +394,9 @@ export function SettingsTab({
         <button
           type="button"
           onClick={onExportData}
-          className="h-11 w-full rounded-xl border border-[#e5e7eb] px-3.5 text-left text-sm text-[#364153] hover:bg-[#f9fafb]"
+          disabled={!onExportData}
+          title={!onExportData ? "Study data export isn't supported yet" : undefined}
+          className="h-11 w-full rounded-xl border border-[#e5e7eb] px-3.5 text-left text-sm text-[#364153] hover:bg-[#f9fafb] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
         >
           Export my study data
         </button>
@@ -476,7 +480,9 @@ export function PreferencesTab({
         <button
           type="button"
           onClick={onSave}
-          className="h-10 rounded-lg bg-gold px-4 text-xs font-semibold text-white hover:bg-gold/90"
+          disabled={!onSave}
+          title={!onSave ? "Preference updates aren't supported yet" : undefined}
+          className="h-10 rounded-lg bg-gold px-4 text-xs font-semibold text-white hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-gold"
         >
           Save Preferences
         </button>

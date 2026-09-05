@@ -48,7 +48,7 @@ const EMPTY_SECURITY: SecurityFormValues = { currentPassword: '', newPassword: '
  */
 export default function ProfilePage(): React.JSX.Element {
   const router = useRouter();
-  const { data } = useStudentProfileOverview();
+  const { data, error } = useStudentProfileOverview();
   const { data: notifications, markAllRead } = useNotificationsOverview();
   const sessionIdentity = getSessionIdentity();
 
@@ -120,6 +120,12 @@ export default function ProfilePage(): React.JSX.Element {
         <div className="flex justify-end">
           <NotificationBell items={notifications.items} onMarkAllRead={markAllRead} />
         </div>
+
+        {error ? (
+          <p className="text-xs text-[#ef4444]">
+            Couldn&apos;t reach the profile service - showing empty data below.
+          </p>
+        ) : null}
 
         <ProfileHeaderCard
           initials={initials}
