@@ -31,9 +31,12 @@ export interface AppSidebarProps {
  * @description Shared left sidebar/app shell nav for both the Student and Admin apps. Renders
  * role-specific chrome (the "Admin" badge and no search box for admin, search box for student)
  * around a common structure: header with logo + collapse toggle, nav groups, and a bottom-pinned
- * user footer. Nav items and active state are fully controlled by the host app — this component
- * doesn't do any routing itself, it just calls `onNavigate(id)` and expects the caller to update
- * `activeItemId` (typically from `usePathname()`) and push the route.
+ * user footer that opens a small "Profile"/"Logout" popover menu (upward, since the footer is
+ * pinned to the bottom of the sidebar) — the same self-contained trigger+popover+click-outside
+ * pattern as `NotificationBell`/`ColumnVisibilityPopover`. Nav items and active state are fully
+ * controlled by the host app — this component doesn't do any routing itself, it just calls
+ * `onNavigate(id)` and expects the caller to update `activeItemId` (typically from
+ * `usePathname()`) and push the route; the same is true of `onProfileClick`/`onLogoutClick`.
  *
  * Below the `lg` breakpoint the sidebar becomes an off-canvas drawer: a fixed top bar (hamburger +
  * wordmark) replaces it in the layout, and opening the drawer overlays the page behind a backdrop.
@@ -57,7 +60,7 @@ export function AppSidebar({
   onLogoutClick,
   searchPlaceholder,
   onSearchChange,
-}: AppSidebarProps): React.JSX.Element {
+}: Readonly<AppSidebarProps>): React.JSX.Element {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -99,7 +102,7 @@ export function AppSidebar({
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[220px] shrink-0 flex-col border-r border-[#f3f4f6] bg-white shadow-xl transition-[width,transform] duration-200 lg:relative lg:z-0 lg:translate-x-0 lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[220px] shrink-0 flex-col border-r border-[#f3f4f6] bg-white shadow-xl transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:z-0 lg:translate-x-0 lg:shadow-none ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         } ${collapsed ? 'lg:w-[72px]' : ''}`}
       >

@@ -1,0 +1,101 @@
+/** One weekday cell in the Weekly Progress strip (Mon–Sun). */
+export interface StudentDashboardWeeklyDay {
+  /** Single-letter weekday label, e.g. "M", "T". */
+  label: string;
+  /** Whether the student studied at all that day. `false` for future days and no-data days alike. */
+  active: boolean;
+}
+
+/** "Your Goal" widget inside the welcome card. */
+export interface StudentDashboardGoal {
+  /** e.g. "Level 3 — Competent". `null` until the student has a goal level set. */
+  levelLabel: string | null;
+  currentPoints: number;
+  targetPoints: number;
+  pointsToNextLevel: number;
+}
+
+/** "Today's Mission" card. */
+export interface StudentDashboardMission {
+  /** e.g. "M3 · Networking Fundamentals". `null` until the AI recommender has a pick. */
+  moduleLabel: string | null;
+  isPriority: boolean;
+  description: string | null;
+  /** e.g. "Recommended because M3 is currently your weakest area." `null` when there's no basis for a recommendation yet. */
+  reasonText: string | null;
+  activityCount: number;
+  estimatedMinutes: number;
+}
+
+/** "Weekly Progress" card. */
+export interface StudentDashboardWeeklyProgress {
+  daysStudied: number;
+  totalDaysInWeek: number;
+  questionsPracticed: number;
+  /** `null` until at least one question has been answered this week. */
+  accuracyPercent: number | null;
+  days: StudentDashboardWeeklyDay[];
+}
+
+/** "TOPCIT Countdown" card. */
+export interface StudentDashboardCountdown {
+  days: number;
+  hours: number;
+  minutes: number;
+  /** e.g. "October 10, 2026". `null` until an exam date is set. */
+  examDateLabel: string | null;
+  /** e.g. "Level 3 — Competent". `null` until a goal level is set. */
+  goalLevelLabel: string | null;
+}
+
+/** "7 Day Streak" card. */
+export interface StudentDashboardStreak {
+  currentStreakDays: number;
+  activeDaysThisWeek: number;
+  /**
+   * 0–3 activity intensity per cell, one row per weekday (Mon–Sun) and one column per week,
+   * most recent week last. Ignored while `hasData` is `false` — every cell renders in the same
+   * neutral "not tracked yet" gray instead of an intensity scale.
+   */
+  heatmap: number[][];
+  /** `false` until the practice-history backend has any session data to report. */
+  hasData: boolean;
+}
+
+export type TopcitModuleCode = 'M1' | 'M2' | 'M3' | 'M4';
+
+/** One row of the "Your TOPCIT Profile" competency breakdown. */
+export interface StudentDashboardModuleCompetency {
+  code: TopcitModuleCode;
+  label: string;
+  /** `null` until the student has answered at least one question in this module. */
+  percent: number | null;
+  /** Whether this module is called out as the current focus or the strongest area. */
+  status: 'none' | 'focus' | 'best';
+}
+
+/** "Your TOPCIT Profile" card: the radar chart + per-module bars. */
+export interface StudentDashboardCompetencyProfile {
+  modules: StudentDashboardModuleCompetency[];
+  /** e.g. "M3 — Systems & Security". `null` until there's enough data to call out a focus area. */
+  focusModuleLabel: string | null;
+  /** e.g. "M4 — IT Business". `null` until there's enough data to call out a strongest area. */
+  strongestModuleLabel: string | null;
+}
+
+/**
+ * Full payload for the Student dashboard ("Student Home") overview endpoint. Every field has a
+ * well-defined empty/zero value (see `EMPTY_STUDENT_DASHBOARD_OVERVIEW` in
+ * `apps/student/lib/dashboard-api.ts`), so the page always has something valid to render before
+ * the backend ships real data, and each widget degrades independently rather than the whole page
+ * needing a single loading/error branch.
+ */
+export interface StudentDashboardOverview {
+  daysUntilExam: number | null;
+  goal: StudentDashboardGoal;
+  mission: StudentDashboardMission;
+  weeklyProgress: StudentDashboardWeeklyProgress;
+  countdown: StudentDashboardCountdown;
+  streak: StudentDashboardStreak;
+  competencyProfile: StudentDashboardCompetencyProfile;
+}

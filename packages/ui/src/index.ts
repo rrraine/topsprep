@@ -76,6 +76,22 @@ export { DashboardEmptyState } from './components/dashboard/DashboardEmptyState'
 export type { DashboardEmptyStateProps } from './components/dashboard/DashboardEmptyState';
 export { DashboardSkeleton } from './components/dashboard/DashboardSkeleton';
 export type { DashboardSkeletonProps } from './components/dashboard/DashboardSkeleton';
+export {
+  StreakHeatmapCard,
+  TodaysMissionCard,
+  TopcitCountdownCard,
+  TopcitProfileCard,
+  WeeklyProgressCard,
+  WelcomeGoalCard,
+} from './components/dashboard/StudentDashboardCards';
+export type {
+  StreakHeatmapCardProps,
+  TodaysMissionCardProps,
+  TopcitCountdownCardProps,
+  TopcitProfileCardProps,
+  WeeklyProgressCardProps,
+  WelcomeGoalCardProps,
+} from './components/dashboard/StudentDashboardCards';
 
 export { FilterPopover } from './components/content-bank/FilterPopover';
 export type {
@@ -175,3 +191,71 @@ export { FieldSelect } from './components/FieldSelect';
 export type { FieldSelectProps } from './components/FieldSelect';
 export { AddUserModal } from './components/user-management/AddUserModal';
 export type { AddUserModalProps } from './components/user-management/AddUserModal';
+
+export { PageHeader } from './components/nav/PageHeader';
+export type { PageHeaderProps } from './components/nav/PageHeader';
+
+export { NotificationBell, NotificationPanel } from './components/notifications/NotificationBell';
+export type {
+  NotificationBellProps,
+  NotificationPanelProps,
+} from './components/notifications/NotificationBell';
+
+export {
+  ProfileHeaderCard as StudentProfileHeaderCard,
+  ProfileTabs as StudentProfileTabs,
+  AccountTab,
+  PreferencesTab,
+  SettingsTab,
+  ComingSoonPanel,
+} from './components/profile/StudentProfileCards';
+export type {
+  ProfileHeaderCardProps as StudentProfileHeaderCardProps,
+  ProfileTabsProps as StudentProfileTabsProps,
+  ProfileTabId as StudentProfileTabId,
+  AccountTabProps,
+  PreferencesTabProps,
+  PreferencesTabValues,
+  StudyMode,
+  PersonalInformationFormValues,
+  SecurityFormValues,
+  SettingsTabProps,
+  SettingsTabValues,
+  ComingSoonPanelProps,
+} from './components/profile/StudentProfileCards';
+
+export {
+  StudyPriorityCard,
+  SyllabusModuleCard,
+  TopicList,
+} from './components/study-plan/StudyPlanCards';
+export type {
+  StudyPriorityCardProps,
+  SyllabusModuleCardProps,
+  TopicListProps,
+} from './components/study-plan/StudyPlanCards';
+
+export { PracticeModeCard, RecentSessionsList } from './components/practice/PracticeAreaCards';
+export type {
+  PracticeModeCardProps,
+  RecentSessionsListProps,
+} from './components/practice/PracticeAreaCards';
+
+export { PulseIcon } from './components/icons/PulseIcon';
+export { SquareCheckIcon } from './components/icons/SquareCheckIcon';
+
+export {
+  StudySessionTopBar,
+  StudySessionQuestionCard,
+  StudySessionRevealPanel,
+  StudySessionNavFooter,
+  StudySessionSidebarPanel,
+} from './components/study-session/StudySessionCards';
+export type {
+  StudySessionQuestion,
+  StudySessionTopBarProps,
+  StudySessionQuestionCardProps,
+  StudySessionRevealPanelProps,
+  StudySessionNavFooterProps,
+  StudySessionSidebarPanelProps,
+} from './components/study-session/StudySessionCards';

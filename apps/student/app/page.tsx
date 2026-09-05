@@ -11,7 +11,7 @@ export default function Home(): React.JSX.Element {
 
   function handleSignIn(credentials: SignInCredentials): void {
     const role = resolveRoleFromCredentials(credentials.email, credentials.password);
-    setSessionCookie(role);
+    setSessionCookie(role, { email: credentials.email, firstName: null, lastName: null });
 
     if (role === 'admin') {
       // Demo admin credentials entered on the Student app — hand off to the Admin app instead
@@ -23,9 +23,14 @@ export default function Home(): React.JSX.Element {
     router.push('/onboarding');
   }
 
-  function handleSignUp(): void {
+  function handleSignUp(details: { fullName: string; email: string }): void {
+    const nameParts = details.fullName.trim().split(/\s+/).filter(Boolean);
     // Sign-up always creates a student account — there's no self-service admin registration.
-    setSessionCookie('student');
+    setSessionCookie('student', {
+      email: details.email,
+      firstName: nameParts[0] ?? null,
+      lastName: nameParts.length > 1 ? nameParts.slice(1).join(' ') : null,
+    });
     router.push('/onboarding');
   }
 

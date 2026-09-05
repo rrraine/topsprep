@@ -87,6 +87,10 @@ export class EnvironmentVariables {
   GOOGLE_OAUTH_CLIENT_SECRET = '';
 
   @IsOptional()
+  @IsUrl({ require_tld: false })
+  GOOGLE_OAUTH_CALLBACK_URL = 'http://localhost:3333/api/v1/auth/google/callback';
+
+  @IsOptional()
   @IsString()
   AI_API_KEY = '';
 

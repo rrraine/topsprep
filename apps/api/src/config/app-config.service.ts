@@ -47,6 +47,18 @@ export class AppConfigService {
     return this.config.get('AI_API_KEY', { infer: true });
   }
 
+  get googleOAuthClientId(): string {
+    return this.config.get('GOOGLE_OAUTH_CLIENT_ID', { infer: true });
+  }
+
+  get googleOAuthClientSecret(): string {
+    return this.config.get('GOOGLE_OAUTH_CLIENT_SECRET', { infer: true });
+  }
+
+  get googleOAuthCallbackUrl(): string {
+    return this.config.get('GOOGLE_OAUTH_CALLBACK_URL', { infer: true });
+  }
+
   /**
    * @description Parsed, trimmed list of allowed client origins from the comma-separated
    * `CORS_ALLOWED_ORIGINS` env var, ready to hand straight to `app.enableCors({ origin })`.

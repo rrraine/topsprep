@@ -1,0 +1,246 @@
+# TO-RESOLVE
+
+Known gaps identified during review of the Student registration endpoint
+(`[AUTH] feat: Add Student registration with JWT session issuance`, commit
+`d61687c`) and the Google OAuth 2.0 registration flow
+(`[AUTH] feat: Add Google OAuth 2.0 registration flow (Student role only)`,
+commit `cad7dfd`). None of these block either ticket — both are fully
+implemented and tested — but they're required pieces of the `/auth/*` surface
+per `CLAUDE.md` rule 7 / `docs/ARCHITECTURE.md` §9, or coverage gaps, and
+aren't covered by any ticket yet.
+
+## 1. [AUTH] Per-account rate limiting + Redis-backed throttle store
+
+`/auth/register` and `/auth/login` currently throttle per-IP only, via
+`@nestjs/throttler`'s default in-memory store. `CLAUDE.md` rule 7 requires
+rate limiting _per-IP and per-account_. In-memory state also won't survive
+multiple API instances — needs a Redis-backed store per the stack's existing
+Redis usage for session state.
+
+- `apps/api/src/auth/auth.controller.ts` — `@Throttle` decorators on
+  `register`/`login`
+
+## 2. [AUTH] `/auth/refresh` endpoint is missing
+
+`buildRefreshTokenCookieOptions()`'s `path` (`REFRESH_TOKEN_COOKIE_PATH`,
+`/api/v1/auth/refresh`) scopes the refresh cookie to that path, but no route
+serves it yet. Refresh-token rotation (required by rule 7) can't happen until
+this exists.
+
+- `apps/api/src/auth/constants/auth.constant.ts`
+- `apps/api/src/auth/auth.controller.ts`
+
+## 3. [AUTH] Email verification flow is absent
+
+`User.emailVerifiedAt` is set automatically for Google sign-ins (Google
+already verified the email) but stays `null` after password registration —
+there's no verification endpoint or email-sending step. `docs/ARCHITECTURE.md`
+§9 requires email verification before an account is fully active.
+
+- `apps/api/src/auth/auth.service.ts` — `register()`
+- `packages/db/schema.prisma` — `User.emailVerifiedAt`
+
+## 4. [SETUP] No CORS configuration
+
+`main.ts` never calls `app.enableCors(...)`. CORS lockdown is called out
+explicitly in `CLAUDE.md` rule 7 as required, not optional hardening, for the
+public `/auth/*` surface.
+
+- `apps/api/src/main.ts`
+
+## 5. [AUTH] No e2e coverage for the Google OAuth flow
+
+`apps/api/test/auth.e2e-spec.ts` covers register and login end-to-end but
+never exercises `/auth/google` or `/auth/google/callback`. Coverage for that
+flow is unit-level only (`GoogleStrategy` construction,
+`AuthService.loginOrRegisterWithGoogle`) — the actual route wiring (guard,
+cookie-setting, response shape) is untested end-to-end. Needs a mocked Google
+handshake to close.
+
+- `apps/api/test/auth.e2e-spec.ts`
+- `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
+  `googleAuthCallback()`
+
+## 6. [AUTH] No rate limiting on `/auth/google` or `/auth/google/callback`
+
+`/auth/register` and `/auth/login` both carry a per-IP `@Throttle`; the Google
+routes have none, inconsistent with rule 7's blanket rate-limiting requirement
+for the `/auth/*` surface.
+
+- `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
+  `googleAuthCallback()`
+
+## 7. [AUTH] No CSRF `state` parameter on the Google OAuth flow
+
+`passport-oauth2` only verifies a `state` parameter when the strategy is
+constructed with `state: true`; otherwise it falls back to a no-op
+`NullStore`. `GoogleStrategy`'s constructor passes `clientID`/`clientSecret`/
+`callbackURL`/`scope` only — no `state: true` — so the authorization-code flow
+has no CSRF protection (RFC 6749 §10.12). An attacker can start their own
+OAuth flow, capture the callback, and trick a victim's browser into
+completing it under the victim's session. Likely why no session middleware
+(`express-session`/`cookie-parser`) exists yet either — `NullStore` never
+touches `req.session`, so the app "just works" without it, which masks the
+missing protection rather than being a deliberate tradeoff.
+
+- `apps/api/src/auth/strategies/google.strategy.ts` — `super({...})` call
+
+## 8. [AUTH] Google callback returns JSON instead of redirecting to the frontend
+
+`googleAuthCallback()` returns `AuthSession` as a JSON response body, but the
+browser reaches this route via a full top-level page navigation from Google
+(not a fetch/XHR from the Student PWA), so the SPA has no way to read
+`accessToken` out of that response — the tab would just render raw JSON
+instead of landing back in the app authenticated. There's no
+redirect-to-frontend handoff mechanism (e.g. a redirect to a frontend route
+with a short-lived exchange code). `docs/ARCHITECTURE.md` doesn't spec this
+either. Same root cause means a denied-consent/failed-auth case also renders
+a bare 401 JSON instead of redirecting to a login page with an error.
+
+- `apps/api/src/auth/auth.controller.ts` — `googleAuthCallback()`
+
+## 9. [AUTH] `login()`/`googleAuthCallback()` referenced a deleted constant (fixed)
+
+`abfd919` ("Give access and refresh tokens separate secrets, wire CORS and
+cookie flags to config") deleted the static `REFRESH_TOKEN_COOKIE_OPTIONS`
+export from `auth.constant.ts` and replaced it with the
+`buildRefreshTokenCookieOptions(secure, domain)` function, so cookie flags
+could come from `AppConfigService` instead of a `NODE_ENV` check at module
+load. That commit updated only the `register()` call site to the new
+function — `login()` (already merged via `c65e1a9`) kept calling the deleted
+`REFRESH_TOKEN_COOKIE_OPTIONS`, and `cad7dfd`'s `googleAuthCallback()` copied
+the same stale reference. Both were dangling identifiers that failed
+`tsc --noEmit`, so the API could not build; `login`/OAuth also would have
+shipped the refresh cookie without the config-driven `secure`/`domain`/`path`
+flags rule 7 requires. Fixed by pointing both call sites at
+`buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain)`,
+matching `register()`.
+
+- `apps/api/src/auth/auth.controller.ts` — `login()`, `googleAuthCallback()`
+
+## 10. [AUTH] Dead imports of removed `DEFAULT_*_EXPIRES_IN` constants break typecheck (fixed)
+
+The same `abfd919` refactor removed `DEFAULT_ACCESS_TOKEN_EXPIRES_IN` and
+`DEFAULT_REFRESH_TOKEN_EXPIRES_IN` from `auth.constant.ts` (expiry now comes
+from `AppConfigService.jwtExpiresIn`/`refreshTokenExpiresIn`), but left both
+names imported — `auth.module.ts` still imported
+`DEFAULT_ACCESS_TOKEN_EXPIRES_IN` and `auth.service.ts` still imported
+`DEFAULT_REFRESH_TOKEN_EXPIRES_IN` — from a module that no longer exports
+them. Neither import was referenced anywhere in either file's body, and this
+broke `tsc --noEmit -p tsconfig.build.json` (`TS2305: has no exported
+member`), blocking the pre-commit typecheck hook. Fixed by deleting both
+unused import lines; the expiry values were already sourced from
+`AppConfigService`.
+
+- `apps/api/src/auth/auth.module.ts`
+- `apps/api/src/auth/auth.service.ts`
+
+---
+
+Gaps identified during review of the Student Study Plan and Practice Area pages
+(`[FE] feat: Implement study plan and practice area pages`, commits `cae50a2`,
+`eb57b09`, `51fbe16`). The first two commits consistently render empty/zero
+states rather than mock data; the third, a UI-polish pass, reintroduced two
+regressions against that same principle.
+
+## 11. [FE] Zen Mode "Recommended" ribbon hardcoded instead of driven by adaptive-engine data
+
+`51fbe16` changed `apps/student/app/practice/page.tsx` from
+`recommended={data.isZenModeRecommended}` to a hardcoded `recommended`, so the
+Zen Mode mode-selection card always shows a "Recommended" ribbon regardless of
+any real adaptive-engine signal. This contradicts the design intent documented
+in `eb57b09`'s commit message ("the Zen Mode recommendation ribbon is omitted
+since adaptive recommendations are not available until Sprint 3") and the
+surviving doc comments in the same files, and implies an AI recommendation
+with no basis — the kind of fabricated assessment-derived data
+`topsprep-context`/`CLAUDE.md` call out to avoid. `isZenModeRecommended` is now
+fetched, typed, and defaulted end-to-end but read by nothing, so a future
+backend implementation of the field would silently have no UI effect.
+
+- `apps/student/app/practice/page.tsx` — `recommended` prop on Zen Mode's
+  `PracticeModeCard`
+- `apps/student/lib/practice-api.ts` — `EMPTY_PRACTICE_AREA_OVERVIEW.isZenModeRecommended`
+- `packages/types/src/interfaces/practice-area.interface.ts` — `PracticeAreaOverview.isZenModeRecommended`
+
+## 12. [FE] Study Plan topic competency renders `0%` instead of "no data" for untouched topics (fixed)
+
+Also in `51fbe16`, `StudyPlanCards.tsx`'s `TopicList` changed the fallback for
+`topic.competencyPercent === null` from `'—'` to `'0%'`. This misrepresents
+"student hasn't attempted this topic yet" as "student scored 0%," contradicting
+the type comment on `StudyPlanTopic.competencyPercent` ("`null` until the
+student has attempted at least one item on this topic") and
+`study-plan.constant.ts`'s comment explicitly warning against ever showing a
+mock/misleading competency percentage. Fixed by reverting the fallback to `'—'`.
+
+- `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `TopicList` row
+  rendering of `topic.competencyPercent`
+
+## 13. [FE] Study Priority card always renders a module label, even with no recommendation (fixed)
+
+Same commit changed `StudyPriorityCard` to always render the gold module-label
+line (falling back to "Personalized recommendation" text) instead of omitting
+it when `moduleLabel` is `null`. Lower severity than #11/#12 since it doesn't
+fabricate a per-student number, but it blurs the "no recommendation yet" empty
+state the rest of the card still models correctly (e.g. "You don't have a
+priority yet"). Fixed by omitting the label line entirely when `moduleLabel`
+is `null`, rather than substituting placeholder text.
+
+- `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `StudyPriorityCard`
+
+## 14. [AUTH] Student profile and password update endpoint
+
+The Student Profile page now displays the identity captured by the current frontend session and
+keeps Student ID, Course, Year & Section, and header study stats empty until their backend sources
+exist. `Save Changes` remains disabled because Auth has no authenticated profile-update or
+password-change endpoint yet. Add this as a TOPS-Auth Sprint 3 story covering an authenticated
+profile read/update contract, password verification and hashing, validation, and token/session
+handling after a successful password change.
+
+- `apps/api/src/auth/auth.controller.ts`
+- `apps/api/src/auth/auth.service.ts`
+- `apps/student/app/profile/page.tsx`
+
+## 15. [FE] Recent Sessions list has no cap — unclear whether client or backend should limit it
+
+`RecentSessionsList` (Practice Area page) renders every entry in
+`data.recentSessions` as-is, with no `.slice()` or pagination, even though the
+page's own doc comment calls it a "Recent Sessions preview" and there's no
+"View all"/full-history page elsewhere in the app to route overflow to. If
+`student/practice/overview` ends up returning a student's entire session
+history rather than a bounded "most recent N," this preview slot would render
+an unbounded list. Needs a decision on whether the endpoint contract caps the
+result server-side (preferred, since `recentSessions` is otherwise unpaginated)
+or the client should defensively slice.
+
+- `apps/student/app/practice/page.tsx` — `RecentSessionsList` usage
+- `apps/student/lib/practice-api.ts` — `PRACTICE_AREA_OVERVIEW_ENDPOINT` contract
+- `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`
+
+## 16. [FE] Notification panel can crash on an unrecognized `icon` value — no per-item validation
+
+`mapNotificationsOverviewResponse` in both `apps/student/lib/notifications-api.ts` and
+`apps/admin/lib/notifications-api.ts` only checks that `items` is an array — it never validates
+individual item fields, unlike the per-item type guards already added for `recentSessions`
+(`isValidRecentSession`), `moduleSummaries`/`topics` (`isValidModuleSummary`/`isValidTopic`).
+`NotificationPanel` (`packages/ui/src/components/notifications/NotificationBell.tsx`) does an
+unguarded lookup keyed by the unvalidated field:
+
+```tsx
+const { Icon, classes } = ICON_META[item.icon];
+```
+
+`ICON_META` is a `Record<NotificationIconKind, ...>` covering exactly 5 keys. If a real backend
+ever returns an `icon` value outside that set, `ICON_META[item.icon]` is `undefined` and the
+destructure throws, crashing the render — worse than the other gaps in this list, which only
+misrender a value. `NotificationBell` is mounted in the header of every page in both apps, so one
+malformed notification row would take down the whole page, not just the panel.
+
+Fix: add an `isValidNotificationItem` type guard (mirroring `isValidRecentSession`) to both apps'
+`notifications-api.ts`, checking `id`/`title`/`description`/`timestampLabel` are strings, `isRead`
+is a boolean, and `icon` is one of the 5 valid `NotificationIconKind` values, then `.filter()` it
+into `mapNotificationsOverviewResponse`.
+
+- `apps/student/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
+- `apps/admin/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
+- `packages/ui/src/components/notifications/NotificationBell.tsx` — `ICON_META[item.icon]` lookup
+  in `NotificationPanel`

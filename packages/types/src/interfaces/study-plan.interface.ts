@@ -1,0 +1,56 @@
+import type { TopcitModuleCode } from './student-dashboard.interface';
+
+/** "Your Priority" card at the top of the Study Plan page. */
+export interface StudyPlanPriority {
+  /** e.g. "Networking Fundamentals". `null` until there's a personalized recommendation. */
+  topicName: string | null;
+  /** e.g. "M3 · Systems Architecture & Information Security". `null` alongside `topicName`. */
+  moduleLabel: string | null;
+  /** `null` renders "—" instead of a mock competency percentage. */
+  competencyPercent: number | null;
+  /** e.g. "Recommended because this is currently one of your weakest areas." */
+  reasonText: string | null;
+  recommendedTopicCount: number;
+  estimatedMinutes: number;
+}
+
+/** One of the four "TOPCIT Syllabus" module summary cards. */
+export interface StudyPlanModuleSummary {
+  code: TopcitModuleCode;
+  name: string;
+  questionsCompleted: number;
+  questionsTotal: number;
+}
+
+export type StudyPlanTopicStatus = 'not-started' | 'developing' | 'strong' | 'priority';
+
+/** One row in the expandable topic list. */
+export interface StudyPlanTopic {
+  id: string;
+  /** e.g. "Networking Fundamentals". Static syllabus reference data — see `DEFAULT_SYLLABUS_TOPICS`. */
+  name: string;
+  moduleCode: TopcitModuleCode;
+  /** Always `'not-started'` until the knowledge-tracing engine has assessment data for the student. */
+  status: StudyPlanTopicStatus;
+  /** `null` until the student has attempted at least one item on this topic. */
+  competencyPercent: number | null;
+}
+
+/**
+ * Full payload for the Study Plan overview endpoint. Topic *names* and module summaries are
+ * largely static syllabus/content-bank facts (see `DEFAULT_SYLLABUS_TOPICS` in
+ * `apps/student/app/constants/study-plan.constant.ts`), but every per-student figure — the
+ * priority recommendation, competency percentages, questions-completed counts, and topic
+ * statuses — defaults to null/zero/"not-started" (see `EMPTY_STUDY_PLAN_OVERVIEW` in
+ * `apps/student/lib/study-plan-api.ts`) until the diagnostic assessment and adaptive engine
+ * (SRS UC-2.1 / UC-4.1) produce real data.
+ */
+export interface StudyPlanOverview {
+  priority: StudyPlanPriority;
+  moduleSummaries: StudyPlanModuleSummary[];
+  topics: StudyPlanTopic[];
+  /** Total questions across the whole syllabus content bank. */
+  totalQuestions: number;
+  /** Total achievable points across the whole syllabus content bank. */
+  totalPoints: number;
+}
