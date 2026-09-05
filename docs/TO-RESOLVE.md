@@ -40,11 +40,15 @@ there's no verification endpoint or email-sending step. `docs/ARCHITECTURE.md`
 - `apps/api/src/auth/auth.service.ts` — `register()`
 - `packages/db/schema.prisma` — `User.emailVerifiedAt`
 
-## 4. [SETUP] No CORS configuration
+## 4. [SETUP] No CORS configuration (fixed)
 
-`main.ts` never calls `app.enableCors(...)`. CORS lockdown is called out
+`main.ts` never called `app.enableCors(...)`. CORS lockdown is called out
 explicitly in `CLAUDE.md` rule 7 as required, not optional hardening, for the
-public `/auth/*` surface.
+public `/auth/*` surface. Fixed: `main.ts` now calls
+`app.enableCors({ origin: config.corsAllowedOrigins, credentials: true })`
+before the global validation pipe, locked to configured client origins rather
+than wildcarded; `credentials: true` is required for the refresh-token cookie
+to be sent cross-origin from the Student/Admin clients.
 
 - `apps/api/src/main.ts`
 
@@ -354,3 +358,26 @@ now.getUTCMonth() - offset, 1)` for `monthStart`/`monthEnd`, and `timeZone: 'UTC
 
 - `apps/api/src/auth/auth.service.ts` — `getMonthlyRegistrationCounts`
 - `apps/api/src/admin/admin.service.ts` — `userGrowth` label formatting
+
+## 22. [API] Content Bank `listItems`'s `total` undercounts once a status bucket exceeds `MAX_MERGE_FETCH`
+
+`ContentBankService.listItems` merges `PracticeItem` and `ItemDraft` rows in application code
+(D1's two-table split — see `docs/API-ENDPOINTS.md`'s Content Bank gaps). `fetchPracticeItems`/
+`fetchItemDrafts` each fetch `take: MAX_MERGE_FETCH` (1000) rows per table, then `listItems`
+returns `total: merged.length` — the length of that capped, in-memory-merged array, not
+`prisma.count()` against the actual `where` clause. The existing doc note ("correct at this
+project's pilot scale... not built to scale past it") reads like a performance caveat, but the
+actual effect is sharper than slow: once a status bucket's true row count exceeds 1000, `total`
+silently underreports the real count (wrong last-page number in the Admin table's pagination),
+and rows past the 1000-row fetch window become permanently unreachable — no page will ever
+include them, not just a slower page load.
+
+Low-priority at current volume (NFR target ≥600 items, comfortably under the 1000 cap per table),
+but worth fixing before content volume approaches the cap rather than after a real item goes
+missing from the table. Two ways to close it: run a `prisma.count()` with the same `where` clause
+alongside each `findMany` and sum those for `total` (still doesn't fix the "unreachable past 1000"
+half), or replace the fetch-1000-then-merge-in-memory approach with a real cross-table query once
+volume justifies the complexity.
+
+- `apps/api/src/content-bank/content-bank.service.ts` — `listItems`, `fetchPracticeItems`,
+  `fetchItemDrafts`, `MAX_MERGE_FETCH`

@@ -135,25 +135,33 @@ Owning route layer: `StudentController` (`apps/api/src/student/student.controlle
 
 ### `GET /student/dashboard/overview`
 
-Returns `StudentDashboardOverview`
-(`packages/types/src/interfaces/student-dashboard.interface.ts`), the only Student dashboard
-contract this pass defines — nothing else about the Student dashboard is called out anywhere in
-the frontend yet (`apps/student/app/dashboard/page.tsx` is still the placeholder shell from the
-onboarding-flow ticket, with no data-fetching hook of its own).
+Returns `StudentDashboardOverview` (`packages/types/src/interfaces/student-dashboard.interface.ts`)
+— the `goal`/`mission`/`weeklyProgress`/`countdown`/`streak`/`competencyProfile` widget shape the
+Student Home UI (`WelcomeGoalCard`, `TodaysMissionCard`, `WeeklyProgressCard`, `TopcitCountdownCard`,
+`StreakHeatmapCard`, `TopcitProfileCard`) already renders against, per the merge reconciliation in
+`docs/TO-RESOLVE.md` #17. An earlier version of this doc described a different `user`/`domains`/
+`topics`/`roadmapAvailable`/`knowledgeMapAvailable` shape from this branch's own last commit — that
+shape lost the reconciliation and was never shipped; `AuthService.findSafeUserById`, written to
+back it, is now dead code (`docs/TO-RESOLVE.md` #18).
 
-| Field                   | Source                                                                                          |
-| ----------------------- | ----------------------------------------------------------------------------------------------- |
-| `user`                  | The caller's own safe profile (`AuthService.findSafeUserById`, from the verified token's `sub`) |
-| `domains`               | `CompetencyDomain` list with topic counts                                                       |
-| `topics`                | `SyllabusTopic` list with **published-item counts only** (never `ItemDraft` — design rule #3)   |
-| `roadmapAvailable`      | Always `false`                                                                                  |
-| `knowledgeMapAvailable` | Always `false`                                                                                  |
+`StudentService.getDashboardOverview` currently returns the all-empty/zero stub every field
+already defines as its honest empty state (mirrors `EMPTY_STUDENT_DASHBOARD_OVERVIEW` in
+`apps/student/lib/dashboard-api.ts`), since none of `goal`/`mission`/`weeklyProgress`/`streak`/
+`competencyProfile` are derivable without the `MasteryEstimate`/`PracticeSession`/`Roadmap` tables
+(DATA-MODEL.md D3/D4), which Phase 1 hasn't shipped:
 
-This is deliberately the ceiling of what's buildable against the shipped schema right now: a
-student's own identity plus the syllabus taxonomy and how much published content exists per
-topic. `roadmapAvailable`/`knowledgeMapAvailable` are explicit false-until-shipped flags — the
-client should render its own "coming soon" state for either section, the same pattern the Admin
-dashboard already uses per-KPI. See "Deferred" below for what unblocks each.
+| Field               | Value                                                               |
+| ------------------- | ------------------------------------------------------------------- |
+| `daysUntilExam`     | `null`                                                              |
+| `goal`              | `levelLabel: null`, points/progress all `0`                         |
+| `mission`           | `moduleLabel`/`description`/`reasonText: null`, counts `0`          |
+| `weeklyProgress`    | `accuracyPercent: null`, counts `0`, all 7 `days` inactive          |
+| `countdown`         | `examDateLabel`/`goalLevelLabel: null`, `days`/`hours`/`minutes: 0` |
+| `streak`            | `hasData: false`, all-zero heatmap                                  |
+| `competencyProfile` | All 4 modules `percent: null`, `status: 'none'`                     |
+
+Real data for any of these fields is a schema change first — see "Deferred" below for what
+unblocks each.
 
 ## Deferred — not endpoints yet, and why
 
