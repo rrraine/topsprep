@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
+import { clearSessionCookie } from '@topsprep/ui/session';
 
 const ACTIVE_ITEM_ID = 'home';
 
@@ -43,6 +44,11 @@ export default function StudentDashboardPage(): React.JSX.Element {
         navGroups={DEFAULT_STUDENT_NAV_GROUPS}
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
+        onProfileClick={() => router.push('/profile')}
+        onLogoutClick={() => {
+          clearSessionCookie();
+          router.push('/');
+        }}
         user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
       />
 

@@ -1,0 +1,55 @@
+import type { StudentProfileOverview } from '@topsprep/types';
+import { STUDENT_PROFILE_OVERVIEW_ENDPOINT } from '../app/constants/profile.constant';
+import { API_BASE_URL } from './env';
+
+/**
+ * The all-empty/null overview this page renders before the backend has any real data, and the
+ * shape backend devs should return from `STUDENT_PROFILE_OVERVIEW_ENDPOINT` once it exists.
+ * `identity`/`program`/`university` are all `null` — see the interface's own doc comment on why
+ * even `firstName`/`lastName` have no real source today, not just no data yet.
+ */
+export const EMPTY_STUDENT_PROFILE_OVERVIEW: StudentProfileOverview = {
+  identity: { firstName: null, lastName: null, email: null },
+  program: null,
+  university: null,
+  stats: { studyStreakDays: 0, sessionCount: 0, memberSinceLabel: null },
+};
+
+/**
+ * @description Narrows an unknown JSON value to a typed `StudentProfileOverview`, defaulting
+ * any missing/malformed field to its empty equivalent.
+ * @param raw - The parsed JSON body of the profile overview response.
+ */
+function mapProfileOverviewResponse(raw: unknown): StudentProfileOverview {
+  const body = (raw ?? {}) as Partial<StudentProfileOverview>;
+
+  return {
+    identity: { ...EMPTY_STUDENT_PROFILE_OVERVIEW.identity, ...body.identity },
+    program: typeof body.program === 'string' ? body.program : null,
+    university: typeof body.university === 'string' ? body.university : null,
+    stats: { ...EMPTY_STUDENT_PROFILE_OVERVIEW.stats, ...body.stats },
+  };
+}
+
+/**
+ * @description Fetches the Student profile overview (identity, program/university, and header
+ * stats) from the backend. Never throws on a missing/malformed payload — callers get a
+ * fully-shaped, empty `StudentProfileOverview` instead. Still throws on a network failure or
+ * non-OK response (including the expected 404 until `student/profile/overview` is implemented).
+ * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
+ */
+export async function fetchStudentProfileOverview(
+  signal?: AbortSignal,
+): Promise<StudentProfileOverview> {
+  const response = await fetch(`${API_BASE_URL}${STUDENT_PROFILE_OVERVIEW_ENDPOINT}`, {
+    credentials: 'include',
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch profile overview: ${response.status}`);
+  }
+
+  const raw: unknown = await response.json();
+  return mapProfileOverviewResponse(raw);
+}

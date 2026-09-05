@@ -139,6 +139,29 @@ export type {
 } from './components/notifications/NotificationBell';
 
 export {
+  ProfileHeaderCard,
+  ProfileTabs,
+  AccountTab,
+  PreferencesTab,
+  SettingsTab,
+  ComingSoonPanel,
+} from './components/profile/StudentProfileCards';
+export type {
+  ProfileHeaderCardProps,
+  ProfileTabsProps,
+  ProfileTabId,
+  AccountTabProps,
+  PreferencesTabProps,
+  PreferencesTabValues,
+  StudyMode,
+  PersonalInformationFormValues,
+  SecurityFormValues,
+  SettingsTabProps,
+  SettingsTabValues,
+  ComingSoonPanelProps,
+} from './components/profile/StudentProfileCards';
+
+export {
   StudyPriorityCard,
   SyllabusModuleCard,
   TopicList,

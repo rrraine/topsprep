@@ -185,3 +185,16 @@ state the rest of the card still models correctly (e.g. "You don't have a
 priority yet").
 
 - `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `StudyPriorityCard`
+
+## 14. [AUTH] Student profile and password update endpoint
+
+The Student Profile page now displays the identity captured by the current frontend session and
+keeps Student ID, Course, Year & Section, and header study stats empty until their backend sources
+exist. `Save Changes` remains disabled because Auth has no authenticated profile-update or
+password-change endpoint yet. Add this as a TOPS-Auth Sprint 3 story covering an authenticated
+profile read/update contract, password verification and hashing, validation, and token/session
+handling after a successful password change.
+
+- `apps/api/src/auth/auth.controller.ts`
+- `apps/api/src/auth/auth.service.ts`
+- `apps/student/app/profile/page.tsx`
