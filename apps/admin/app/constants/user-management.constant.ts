@@ -1,10 +1,13 @@
 import type { FilterGroup } from '@topsprep/ui';
 
 /**
- * Path of the User Management list endpoint, relative to `API_BASE_URL`. Owned by the `auth/`
- * backend module (it holds the `users` table per CLAUDE.md's module map) — not yet exposed there,
- * so requests to it currently 404 and the table falls back to its empty state until the endpoint
- * ships.
+ * Path of the User Management list endpoint, relative to `API_BASE_URL`. `auth/` holds the
+ * `users` table (per CLAUDE.md's module map), but this route lives on `AdminController`
+ * (`apps/api/src/admin/`), which calls into `AuthService`. Guarded by
+ * `JwtAuthGuard`/`RolesGuard('ADMIN')` — `user-management-api.ts` attaches the `Authorization`
+ * header via `@topsprep/ui/auth-token`; see `docs/API-ENDPOINTS.md` for the query params. Several
+ * row fields (`name`, `program`, `year`, `level`) fall back to placeholders — those aren't
+ * modeled on `User` yet either (see the doc).
  */
 export const USER_MANAGEMENT_LIST_ENDPOINT = '/admin/users';
 

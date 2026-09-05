@@ -6,6 +6,7 @@ import type {
   DashboardQuickStat,
   DashboardTopicDistribution,
 } from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
 import {
   ADMIN_DASHBOARD_OVERVIEW_ENDPOINT,
   type AdminDashboardKpiDefinition,
@@ -64,6 +65,7 @@ export async function fetchAdminDashboardOverview(
 ): Promise<AdminDashboardOverview> {
   const response = await fetch(`${API_BASE_URL}${ADMIN_DASHBOARD_OVERVIEW_ENDPOINT}`, {
     credentials: 'include',
+    headers: { ...authHeader() },
     signal,
   });
 
