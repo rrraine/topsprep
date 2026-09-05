@@ -1,6 +1,11 @@
-import type { StudentProfileOverview } from '@topsprep/types';
+import type {
+  StudentProfileIdentity,
+  StudentProfileOverview,
+  StudentProfileStats,
+} from '@topsprep/types';
 import { STUDENT_PROFILE_OVERVIEW_ENDPOINT } from '../app/constants/profile.constant';
 import { API_BASE_URL } from './env';
+import { numberOrDefault, stringOrNull } from './parse-utils';
 
 /**
  * The all-empty/null overview this page renders before the backend has any real data, and the
@@ -22,12 +27,23 @@ export const EMPTY_STUDENT_PROFILE_OVERVIEW: StudentProfileOverview = {
  */
 function mapProfileOverviewResponse(raw: unknown): StudentProfileOverview {
   const body = (raw ?? {}) as Partial<StudentProfileOverview>;
+  const identity: Partial<StudentProfileIdentity> = body.identity ?? {};
+  const stats: Partial<StudentProfileStats> = body.stats ?? {};
+  const emptyStats = EMPTY_STUDENT_PROFILE_OVERVIEW.stats;
 
   return {
-    identity: { ...EMPTY_STUDENT_PROFILE_OVERVIEW.identity, ...body.identity },
-    program: typeof body.program === 'string' ? body.program : null,
-    university: typeof body.university === 'string' ? body.university : null,
-    stats: { ...EMPTY_STUDENT_PROFILE_OVERVIEW.stats, ...body.stats },
+    identity: {
+      firstName: stringOrNull(identity.firstName),
+      lastName: stringOrNull(identity.lastName),
+      email: stringOrNull(identity.email),
+    },
+    program: stringOrNull(body.program),
+    university: stringOrNull(body.university),
+    stats: {
+      studyStreakDays: numberOrDefault(stats.studyStreakDays, emptyStats.studyStreakDays),
+      sessionCount: numberOrDefault(stats.sessionCount, emptyStats.sessionCount),
+      memberSinceLabel: stringOrNull(stats.memberSinceLabel),
+    },
   };
 }
 
