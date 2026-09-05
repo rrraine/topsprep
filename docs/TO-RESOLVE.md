@@ -215,3 +215,32 @@ or the client should defensively slice.
 - `apps/student/app/practice/page.tsx` — `RecentSessionsList` usage
 - `apps/student/lib/practice-api.ts` — `PRACTICE_AREA_OVERVIEW_ENDPOINT` contract
 - `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`
+
+## 16. [FE] Notification panel can crash on an unrecognized `icon` value — no per-item validation
+
+`mapNotificationsOverviewResponse` in both `apps/student/lib/notifications-api.ts` and
+`apps/admin/lib/notifications-api.ts` only checks that `items` is an array — it never validates
+individual item fields, unlike the per-item type guards already added for `recentSessions`
+(`isValidRecentSession`), `moduleSummaries`/`topics` (`isValidModuleSummary`/`isValidTopic`).
+`NotificationPanel` (`packages/ui/src/components/notifications/NotificationBell.tsx`) does an
+unguarded lookup keyed by the unvalidated field:
+
+```tsx
+const { Icon, classes } = ICON_META[item.icon];
+```
+
+`ICON_META` is a `Record<NotificationIconKind, ...>` covering exactly 5 keys. If a real backend
+ever returns an `icon` value outside that set, `ICON_META[item.icon]` is `undefined` and the
+destructure throws, crashing the render — worse than the other gaps in this list, which only
+misrender a value. `NotificationBell` is mounted in the header of every page in both apps, so one
+malformed notification row would take down the whole page, not just the panel.
+
+Fix: add an `isValidNotificationItem` type guard (mirroring `isValidRecentSession`) to both apps'
+`notifications-api.ts`, checking `id`/`title`/`description`/`timestampLabel` are strings, `isRead`
+is a boolean, and `icon` is one of the 5 valid `NotificationIconKind` values, then `.filter()` it
+into `mapNotificationsOverviewResponse`.
+
+- `apps/student/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
+- `apps/admin/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
+- `packages/ui/src/components/notifications/NotificationBell.tsx` — `ICON_META[item.icon]` lookup
+  in `NotificationPanel`
