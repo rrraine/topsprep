@@ -1,8 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useClickOutside } from '../../hooks/useClickOutside';
+import { LogOutIcon } from '../icons/LogOutIcon';
 import { MenuIcon } from '../icons/MenuIcon';
 import { TopsPrepMark } from '../icons/TopsPrepMark';
+import { UserIcon } from '../icons/UserIcon';
 import { XIcon } from '../icons/XIcon';
 import { SidebarHeader } from './SidebarHeader';
 import { SidebarNavGroup, type SidebarNavGroupData } from './SidebarNavGroup';
@@ -18,7 +21,10 @@ export interface AppSidebarProps {
   activeItemId: string;
   onNavigate: (id: string) => void;
   user: SidebarUserFooterData;
-  onUserFooterClick?: () => void;
+  /** Called when "Profile" is clicked in the user-footer menu. No default — omit to hide navigation (the menu still closes). */
+  onProfileClick?: () => void;
+  /** Called when "Logout" is clicked in the user-footer menu. No default — the host app owns clearing its session and redirecting. */
+  onLogoutClick?: () => void;
   /** Student only — ignored when `role` is "admin", per the wireframes. */
   searchPlaceholder?: string;
   onSearchChange?: (value: string) => void;
@@ -28,20 +34,20 @@ export interface AppSidebarProps {
  * @description Shared left sidebar/app shell nav for both the Student and Admin apps. Renders
  * role-specific chrome (the "Admin" badge and no search box for admin, search box for student)
  * around a common structure: header with logo + collapse toggle, nav groups, and a bottom-pinned
- * user footer. Nav items and active state are fully controlled by the host app — this component
- * doesn't do any routing itself, it just calls `onNavigate(id)` and expects the caller to update
- * `activeItemId` (typically from `usePathname()`) and push the route.
+ * user footer that opens a small "Profile"/"Logout" popover menu (upward, since the footer is
+ * pinned to the bottom of the sidebar) — the same self-contained trigger+popover+click-outside
+ * pattern as `NotificationBell`/`ColumnVisibilityPopover`. Nav items and active state are fully
+ * controlled by the host app — this component doesn't do any routing itself, it just calls
+ * `onNavigate(id)` and expects the caller to update `activeItemId` (typically from
+ * `usePathname()`) and push the route; the same is true of `onProfileClick`/`onLogoutClick`.
  *
  * Below the `lg` breakpoint the sidebar becomes an off-canvas drawer: a fixed top bar (hamburger +
  * wordmark) replaces it in the layout, and opening the drawer overlays the page behind a backdrop.
  * The drawer closes on backdrop click, its own close button, or navigating to an item. A host page
  * needs `pt-14 lg:pt-0` (or equivalent) on its top-level content wrapper so that fixed top bar
  * doesn't cover its own header below `lg`.
- *
- * This is a scaffold: it renders the shell correctly and supports collapse/expand, but doesn't
- * wire in real search behavior, account-menu contents, or notification state — those are
- * follow-up work.
- * @param props - Role, nav data, active item, and the callbacks the host app wires up.
+ * @param props - Role, nav data, active item, the user-footer menu handlers, and the callbacks
+ * the host app wires up.
  */
 export function AppSidebar({
   role,
@@ -50,12 +56,16 @@ export function AppSidebar({
   activeItemId,
   onNavigate,
   user,
-  onUserFooterClick,
+  onProfileClick,
+  onLogoutClick,
   searchPlaceholder,
   onSearchChange,
-}: AppSidebarProps): React.JSX.Element {
+}: Readonly<AppSidebarProps>): React.JSX.Element {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  useClickOutside(userMenuRef, () => setUserMenuOpen(false), userMenuOpen);
 
   const handleNavigate = (id: string): void => {
     onNavigate(id);
@@ -95,7 +105,7 @@ export function AppSidebar({
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[220px] shrink-0 flex-col border-r border-[#f3f4f6] bg-white shadow-xl transition-[width,transform] duration-200 lg:relative lg:z-0 lg:translate-x-0 lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[220px] shrink-0 flex-col border-r border-[#f3f4f6] bg-white shadow-xl transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:z-0 lg:translate-x-0 lg:shadow-none ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         } ${collapsed ? 'lg:w-[72px]' : ''}`}
       >
@@ -131,7 +141,42 @@ export function AppSidebar({
           ))}
         </nav>
 
-        <SidebarUserFooter user={user} collapsed={collapsed} onClick={onUserFooterClick} />
+        <div ref={userMenuRef} className="relative">
+          {userMenuOpen ? (
+            <div className="absolute bottom-[calc(100%+8px)] left-3 z-10 w-[190px] rounded-xl border border-[#f3f4f6] bg-white p-1.5 shadow-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  onProfileClick?.();
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-[#364153] hover:bg-[#f9fafb]"
+              >
+                <UserIcon className="size-4" />
+                Profile
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  onLogoutClick?.();
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-[#e7645a] hover:bg-[#fdecea]"
+              >
+                <LogOutIcon className="size-4" />
+                Logout
+              </button>
+            </div>
+          ) : null}
+
+          <div className={userMenuOpen ? 'rounded-lg ring-2 ring-gold/60' : ''}>
+            <SidebarUserFooter
+              user={user}
+              collapsed={collapsed}
+              onClick={() => setUserMenuOpen((previous) => !previous)}
+            />
+          </div>
+        </div>
       </aside>
     </>
   );

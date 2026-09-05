@@ -134,3 +134,142 @@ unused import lines; the expiry values were already sourced from
 
 - `apps/api/src/auth/auth.module.ts`
 - `apps/api/src/auth/auth.service.ts`
+
+---
+
+Gaps identified during review of the Student Study Plan and Practice Area pages
+(`[FE] feat: Implement study plan and practice area pages`, commits `cae50a2`,
+`eb57b09`, `51fbe16`). The first two commits consistently render empty/zero
+states rather than mock data; the third, a UI-polish pass, reintroduced two
+regressions against that same principle.
+
+## 11. [FE] Zen Mode "Recommended" ribbon hardcoded instead of driven by adaptive-engine data
+
+`51fbe16` changed `apps/student/app/practice/page.tsx` from
+`recommended={data.isZenModeRecommended}` to a hardcoded `recommended`, so the
+Zen Mode mode-selection card always shows a "Recommended" ribbon regardless of
+any real adaptive-engine signal. This contradicts the design intent documented
+in `eb57b09`'s commit message ("the Zen Mode recommendation ribbon is omitted
+since adaptive recommendations are not available until Sprint 3") and the
+surviving doc comments in the same files, and implies an AI recommendation
+with no basis — the kind of fabricated assessment-derived data
+`topsprep-context`/`CLAUDE.md` call out to avoid. `isZenModeRecommended` is now
+fetched, typed, and defaulted end-to-end but read by nothing, so a future
+backend implementation of the field would silently have no UI effect.
+
+- `apps/student/app/practice/page.tsx` — `recommended` prop on Zen Mode's
+  `PracticeModeCard`
+- `apps/student/lib/practice-api.ts` — `EMPTY_PRACTICE_AREA_OVERVIEW.isZenModeRecommended`
+- `packages/types/src/interfaces/practice-area.interface.ts` — `PracticeAreaOverview.isZenModeRecommended`
+
+## 12. [FE] Study Plan topic competency renders `0%` instead of "no data" for untouched topics (fixed)
+
+Also in `51fbe16`, `StudyPlanCards.tsx`'s `TopicList` changed the fallback for
+`topic.competencyPercent === null` from `'—'` to `'0%'`. This misrepresents
+"student hasn't attempted this topic yet" as "student scored 0%," contradicting
+the type comment on `StudyPlanTopic.competencyPercent` ("`null` until the
+student has attempted at least one item on this topic") and
+`study-plan.constant.ts`'s comment explicitly warning against ever showing a
+mock/misleading competency percentage. Fixed by reverting the fallback to `'—'`.
+
+- `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `TopicList` row
+  rendering of `topic.competencyPercent`
+
+## 13. [FE] Study Priority card always renders a module label, even with no recommendation (fixed)
+
+Same commit changed `StudyPriorityCard` to always render the gold module-label
+line (falling back to "Personalized recommendation" text) instead of omitting
+it when `moduleLabel` is `null`. Lower severity than #11/#12 since it doesn't
+fabricate a per-student number, but it blurs the "no recommendation yet" empty
+state the rest of the card still models correctly (e.g. "You don't have a
+priority yet"). Fixed by omitting the label line entirely when `moduleLabel`
+is `null`, rather than substituting placeholder text.
+
+- `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `StudyPriorityCard`
+
+## 14. [AUTH] Student profile and password update endpoint
+
+The Student Profile page now displays the identity captured by the current frontend session and
+keeps Student ID, Course, Year & Section, and header study stats empty until their backend sources
+exist. `Save Changes` remains disabled because Auth has no authenticated profile-update or
+password-change endpoint yet. Add this as a TOPS-Auth Sprint 3 story covering an authenticated
+profile read/update contract, password verification and hashing, validation, and token/session
+handling after a successful password change.
+
+- `apps/api/src/auth/auth.controller.ts`
+- `apps/api/src/auth/auth.service.ts`
+- `apps/student/app/profile/page.tsx`
+
+## 15. [FE] Recent Sessions list has no cap — unclear whether client or backend should limit it
+
+`RecentSessionsList` (Practice Area page) renders every entry in
+`data.recentSessions` as-is, with no `.slice()` or pagination, even though the
+page's own doc comment calls it a "Recent Sessions preview" and there's no
+"View all"/full-history page elsewhere in the app to route overflow to. If
+`student/practice/overview` ends up returning a student's entire session
+history rather than a bounded "most recent N," this preview slot would render
+an unbounded list. Needs a decision on whether the endpoint contract caps the
+result server-side (preferred, since `recentSessions` is otherwise unpaginated)
+or the client should defensively slice.
+
+- `apps/student/app/practice/page.tsx` — `RecentSessionsList` usage
+- `apps/student/lib/practice-api.ts` — `PRACTICE_AREA_OVERVIEW_ENDPOINT` contract
+- `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`
+
+## 16. [FE] Notification panel can crash on an unrecognized `icon` value — no per-item validation
+
+`mapNotificationsOverviewResponse` in both `apps/student/lib/notifications-api.ts` and
+`apps/admin/lib/notifications-api.ts` only checks that `items` is an array — it never validates
+individual item fields, unlike the per-item type guards already added for `recentSessions`
+(`isValidRecentSession`), `moduleSummaries`/`topics` (`isValidModuleSummary`/`isValidTopic`).
+`NotificationPanel` (`packages/ui/src/components/notifications/NotificationBell.tsx`) does an
+unguarded lookup keyed by the unvalidated field:
+
+```tsx
+const { Icon, classes } = ICON_META[item.icon];
+```
+
+`ICON_META` is a `Record<NotificationIconKind, ...>` covering exactly 5 keys. If a real backend
+ever returns an `icon` value outside that set, `ICON_META[item.icon]` is `undefined` and the
+destructure throws, crashing the render — worse than the other gaps in this list, which only
+misrender a value. `NotificationBell` is mounted in the header of every page in both apps, so one
+malformed notification row would take down the whole page, not just the panel.
+
+Fix: add an `isValidNotificationItem` type guard (mirroring `isValidRecentSession`) to both apps'
+`notifications-api.ts`, checking `id`/`title`/`description`/`timestampLabel` are strings, `isRead`
+is a boolean, and `icon` is one of the 5 valid `NotificationIconKind` values, then `.filter()` it
+into `mapNotificationsOverviewResponse`.
+
+- `apps/student/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
+- `apps/admin/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
+- `packages/ui/src/components/notifications/NotificationBell.tsx` — `ICON_META[item.icon]` lookup
+  in `NotificationPanel`
+
+## 17. [API] Student dashboard endpoint's response shape reconciled with the FE — real data dropped, needs a real implementation
+
+Merging `origin/main` into `origin/backend/endpoint` surfaced two independently-built,
+incompatible versions of `StudentDashboardOverview`: this branch's own last commit
+(`[API] feat: Add Student/Admin dashboard endpoints and wire real frontend auth`) shaped the
+`student/dashboard/overview` payload around what the shipped schema actually supports
+(`user`/`domains`/`topics`/`roadmapAvailable`/`knowledgeMapAvailable`), while `origin/main` had
+already built the full Student Home widget UI (`WelcomeGoalCard`, `TodaysMissionCard`,
+`WeeklyProgressCard`, `TopcitCountdownCard`, `StreakHeatmapCard`, `TopcitProfileCard`) against a
+richer `goal`/`mission`/`weeklyProgress`/`countdown`/`streak`/`competencyProfile` shape, with its
+own `EMPTY_STUDENT_DASHBOARD_OVERVIEW` stub in `apps/student/lib/dashboard-api.ts` standing in
+until a real endpoint existed.
+
+Resolved the conflict in favor of the `origin/main` shape, since every already-merged FE
+consumer (`apps/student/app/dashboard/page.tsx`, `use-student-dashboard-overview.ts`,
+`dashboard-api.ts`) depends on it and none reference the old shape. `StudentService.getDashboardOverview`
+was rewritten to return the same all-empty/zero stub the FE already falls back to (mirroring the
+honest-omission pattern `AdminService.getDashboardOverview` already established), since none of
+`goal`/`mission`/`weeklyProgress`/`streak`/`competencyProfile` are derivable without the
+`MasteryEstimate`/`PracticeSession`/`Roadmap` tables (DATA-MODEL.md D3/D4), which Phase 1 hasn't
+shipped. This drops the real `user`/domain/topic-taxonomy fetch this branch had wired up — it
+wasn't used by any current FE code, so no functionality regressed, but it means the "wire real
+frontend auth" commit's dashboard work needs redoing once the mastery/roadmap tables ship, this
+time against the shape `origin/main` already committed to.
+
+- `apps/api/src/student/student.service.ts` — `getDashboardOverview`
+- `apps/api/src/student/student.controller.ts` — `getDashboardOverview`
+- `packages/types/src/interfaces/student-dashboard.interface.ts`

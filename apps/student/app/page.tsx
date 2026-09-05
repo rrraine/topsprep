@@ -16,7 +16,7 @@ export default function Home(): React.JSX.Element {
       .then(({ user, accessToken }) => {
         setAccessToken(accessToken);
         const role = user.role === 'ADMIN' ? 'admin' : 'student';
-        setSessionCookie(role);
+        setSessionCookie(role, { email: user.email, firstName: null, lastName: null });
 
         if (role === 'admin') {
           // An Admin account signed in from the Student app — hand off to the Admin app instead
@@ -35,12 +35,17 @@ export default function Home(): React.JSX.Element {
   }
 
   function handleSignUp(details: SignUpDetails): void {
+    const nameParts = details.fullName.trim().split(/\s+/).filter(Boolean);
     // Sign-up always creates a Student account — there's no self-service admin registration, and
     // RegisterDto has no role field for the backend to trust even if there were.
     register({ email: details.email, password: details.password })
       .then(({ accessToken }) => {
         setAccessToken(accessToken);
-        setSessionCookie('student');
+        setSessionCookie('student', {
+          email: details.email,
+          firstName: nameParts[0] ?? null,
+          lastName: nameParts.length > 1 ? nameParts.slice(1).join(' ') : null,
+        });
         router.push('/onboarding');
       })
       .catch((error: unknown) => {

@@ -1,36 +1,101 @@
-import type { SafeUser } from './safe-user.interface';
-
-/** One competency domain summary shown on the Student dashboard. */
-export interface StudentDashboardDomainSummary {
-  code: string;
-  name: string;
-  topicCount: number;
+/** One weekday cell in the Weekly Progress strip (Mon–Sun). */
+export interface StudentDashboardWeeklyDay {
+  /** Single-letter weekday label, e.g. "M", "T". */
+  label: string;
+  /** Whether the student studied at all that day. `false` for future days and no-data days alike. */
+  active: boolean;
 }
 
-/** One syllabus topic shown on the Student dashboard's available-topics list. */
-export interface StudentDashboardTopicSummary {
-  id: string;
-  code: string;
-  name: string;
-  domainCode: string;
-  domainName: string;
-  /** Count of published (safe-to-serve) practice items only — never a draft/unapproved item. */
-  itemCount: number;
+/** "Your Goal" widget inside the welcome card. */
+export interface StudentDashboardGoal {
+  /** e.g. "Level 3 — Competent". `null` until the student has a goal level set. */
+  levelLabel: string | null;
+  currentPoints: number;
+  targetPoints: number;
+  pointsToNextLevel: number;
+}
+
+/** "Today's Mission" card. */
+export interface StudentDashboardMission {
+  /** e.g. "M3 · Networking Fundamentals". `null` until the AI recommender has a pick. */
+  moduleLabel: string | null;
+  isPriority: boolean;
+  description: string | null;
+  /** e.g. "Recommended because M3 is currently your weakest area." `null` when there's no basis for a recommendation yet. */
+  reasonText: string | null;
+  activityCount: number;
+  estimatedMinutes: number;
+}
+
+/** "Weekly Progress" card. */
+export interface StudentDashboardWeeklyProgress {
+  daysStudied: number;
+  totalDaysInWeek: number;
+  questionsPracticed: number;
+  /** `null` until at least one question has been answered this week. */
+  accuracyPercent: number | null;
+  days: StudentDashboardWeeklyDay[];
+}
+
+/** "TOPCIT Countdown" card. */
+export interface StudentDashboardCountdown {
+  days: number;
+  hours: number;
+  minutes: number;
+  /** e.g. "October 10, 2026". `null` until an exam date is set. */
+  examDateLabel: string | null;
+  /** e.g. "Level 3 — Competent". `null` until a goal level is set. */
+  goalLevelLabel: string | null;
+}
+
+/** "7 Day Streak" card. */
+export interface StudentDashboardStreak {
+  currentStreakDays: number;
+  activeDaysThisWeek: number;
+  /**
+   * 0–3 activity intensity per cell, one row per weekday (Mon–Sun) and one column per week,
+   * most recent week last. Ignored while `hasData` is `false` — every cell renders in the same
+   * neutral "not tracked yet" gray instead of an intensity scale.
+   */
+  heatmap: number[][];
+  /** `false` until the practice-history backend has any session data to report. */
+  hasData: boolean;
+}
+
+export type TopcitModuleCode = 'M1' | 'M2' | 'M3' | 'M4';
+
+/** One row of the "Your TOPCIT Profile" competency breakdown. */
+export interface StudentDashboardModuleCompetency {
+  code: TopcitModuleCode;
+  label: string;
+  /** `null` until the student has answered at least one question in this module. */
+  percent: number | null;
+  /** Whether this module is called out as the current focus or the strongest area. */
+  status: 'none' | 'focus' | 'best';
+}
+
+/** "Your TOPCIT Profile" card: the radar chart + per-module bars. */
+export interface StudentDashboardCompetencyProfile {
+  modules: StudentDashboardModuleCompetency[];
+  /** e.g. "M3 — Systems & Security". `null` until there's enough data to call out a focus area. */
+  focusModuleLabel: string | null;
+  /** e.g. "M4 — IT Business". `null` until there's enough data to call out a strongest area. */
+  strongestModuleLabel: string | null;
 }
 
 /**
- * Full payload for the Student dashboard overview endpoint. `roadmapAvailable` and
- * `knowledgeMapAvailable` are explicit false-until-shipped flags rather than omitted fields or
- * fabricated data: the Study Roadmap and Knowledge Map / Study Profile Radar both need tables
- * (`Roadmap`/`RoadmapEntry`, `MasteryEstimate`) that DATA-MODEL.md designs but that Phase 1
- * implementation hasn't shipped yet (gated on deferred decisions D3/D4). The client should render
- * its own "coming soon" state for either section while its flag is false — the same pattern the
- * Admin dashboard already uses for a KPI/chart with no data yet.
+ * Full payload for the Student dashboard ("Student Home") overview endpoint. Every field has a
+ * well-defined empty/zero value (see `EMPTY_STUDENT_DASHBOARD_OVERVIEW` in
+ * `apps/student/lib/dashboard-api.ts`), so the page always has something valid to render before
+ * the backend ships real data, and each widget degrades independently rather than the whole page
+ * needing a single loading/error branch.
  */
 export interface StudentDashboardOverview {
-  user: SafeUser;
-  domains: StudentDashboardDomainSummary[];
-  topics: StudentDashboardTopicSummary[];
-  roadmapAvailable: boolean;
-  knowledgeMapAvailable: boolean;
+  daysUntilExam: number | null;
+  goal: StudentDashboardGoal;
+  mission: StudentDashboardMission;
+  weeklyProgress: StudentDashboardWeeklyProgress;
+  countdown: StudentDashboardCountdown;
+  streak: StudentDashboardStreak;
+  competencyProfile: StudentDashboardCompetencyProfile;
 }

@@ -1,0 +1,170 @@
+'use client';
+
+import {
+  AppSidebar,
+  DEFAULT_STUDENT_NAV_GROUPS,
+  StudySessionNavFooter,
+  StudySessionQuestionCard,
+  StudySessionRevealPanel,
+  StudySessionSidebarPanel,
+  StudySessionTopBar,
+  type StudySessionQuestion,
+} from '@topsprep/ui';
+import { clearSessionCookie } from '@topsprep/ui/session';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { STUDENT_NAV_ROUTES } from '../../constants/dashboard.constant';
+
+/**
+ * Fixed placeholder question set — there's no real item bank connected yet, so this is
+ * deliberately generic rather than dressed up as real TOPCIT content. Swap this for a fetched
+ * question set once Review-S1/TOPS-Assessment exists; the components below don't care where the
+ * data comes from.
+ */
+const PLACEHOLDER_QUESTIONS: StudySessionQuestion[] = Array.from({ length: 5 }, (_, index) => ({
+  id: `placeholder-${index + 1}`,
+  prompt:
+    'Placeholder question prompt — real questions will appear here once the item bank is connected.',
+  options: [
+    { id: 'A', text: 'Placeholder option A' },
+    { id: 'B', text: 'Placeholder option B' },
+    { id: 'C', text: 'Placeholder option C' },
+    { id: 'D', text: 'Placeholder option D' },
+  ],
+}));
+
+/**
+ * Where "Exit Session" returns to. The Figma reference highlights "Practice" as the active left
+ * nav item throughout this screen (not "Study Plan", despite this page being reached via the
+ * Study Plan's "Continue" button) — matched here for visual consistency with the design; flag if
+ * the team intended "Study Plan" instead.
+ */
+const EXIT_DESTINATION = '/practice';
+const ACTIVE_ITEM_ID = 'practice';
+
+/**
+ * Study Session page ("StudySessionPage", Figma nodes 346:2608 & 346:2818 — the two frames are
+ * unanswered/revealed states of one screen, implemented here as local state rather than two
+ * routes). Reached via the Study Plan page's "Continue" button once a real priority
+ * recommendation exists (see `onContinue` on `StudyPriorityCard`) — not directly nav-accessible.
+ *
+ * Everything here is local UI state: selecting an option, flagging a question, and
+ * revealing/hiding the answer panel don't compute correctness or show a real explanation, since
+ * grading and AI-generated feedback aren't wired up until Sprint 3 (TOPS-AI-S4, Review-S4).
+ * Session metadata (title, syllabus tag, session position) and the question set itself are fixed
+ * placeholders — there's no real session/roadmap data or item bank connected yet.
+ */
+export default function StudySessionPage(): React.JSX.Element {
+  const router = useRouter();
+
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [selectedByQuestion, setSelectedByQuestion] = useState<Record<string, string>>({});
+  const [flaggedIndexes, setFlaggedIndexes] = useState<Set<number>>(new Set());
+  const [revealedIndexes, setRevealedIndexes] = useState<Set<number>>(new Set());
+
+  const totalQuestions = PLACEHOLDER_QUESTIONS.length;
+  const currentQuestion = PLACEHOLDER_QUESTIONS[currentIndex];
+  const answeredIndexes = new Set(
+    PLACEHOLDER_QUESTIONS.reduce<number[]>((indexes, question, index) => {
+      if (selectedByQuestion[question.id] !== undefined) indexes.push(index);
+      return indexes;
+    }, []),
+  );
+
+  const handleNavigate = (id: string): void => {
+    const route = STUDENT_NAV_ROUTES[id];
+    if (route) router.push(route);
+  };
+
+  function toggleFlagCurrent(): void {
+    setFlaggedIndexes((previous) => {
+      const next = new Set(previous);
+      if (next.has(currentIndex)) {
+        next.delete(currentIndex);
+      } else {
+        next.add(currentIndex);
+      }
+      return next;
+    });
+  }
+
+  function toggleRevealCurrent(): void {
+    setRevealedIndexes((previous) => {
+      const next = new Set(previous);
+      if (next.has(currentIndex)) {
+        next.delete(currentIndex);
+      } else {
+        next.add(currentIndex);
+      }
+      return next;
+    });
+  }
+
+  function selectOption(optionId: string): void {
+    setSelectedByQuestion((previous) => ({ ...previous, [currentQuestion.id]: optionId }));
+  }
+
+  function jumpTo(index: number): void {
+    setCurrentIndex(Math.max(0, Math.min(totalQuestions - 1, index)));
+  }
+
+  return (
+    <div className="flex min-h-screen w-full">
+      <AppSidebar
+        role="student"
+        navGroups={DEFAULT_STUDENT_NAV_GROUPS}
+        activeItemId={ACTIVE_ITEM_ID}
+        onNavigate={handleNavigate}
+        onProfileClick={() => router.push('/profile')}
+        onLogoutClick={() => {
+          clearSessionCookie();
+          router.push('/');
+        }}
+        user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-5 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
+          <StudySessionTopBar
+            topicTag="—"
+            currentIndex={currentIndex}
+            totalQuestions={totalQuestions}
+            flagged={flaggedIndexes.has(currentIndex)}
+            onToggleFlag={toggleFlagCurrent}
+          />
+
+          <StudySessionQuestionCard
+            question={currentQuestion}
+            selectedOptionId={selectedByQuestion[currentQuestion.id] ?? null}
+            onSelectOption={selectOption}
+          />
+
+          <StudySessionRevealPanel
+            revealed={revealedIndexes.has(currentIndex)}
+            onToggle={toggleRevealCurrent}
+          />
+
+          <StudySessionNavFooter
+            currentIndex={currentIndex}
+            totalQuestions={totalQuestions}
+            onPrevious={() => jumpTo(currentIndex - 1)}
+            onNext={() => jumpTo(currentIndex + 1)}
+          />
+        </div>
+
+        <StudySessionSidebarPanel
+          sessionTitle={null}
+          syllabusTag={null}
+          sessionNumber={null}
+          sessionTotal={null}
+          totalQuestions={totalQuestions}
+          currentIndex={currentIndex}
+          answeredIndexes={answeredIndexes}
+          flaggedIndexes={flaggedIndexes}
+          onJumpTo={jumpTo}
+          onExit={() => router.push(EXIT_DESTINATION)}
+        />
+      </div>
+    </div>
+  );
+}

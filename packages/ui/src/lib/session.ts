@@ -17,8 +17,15 @@
  */
 
 export const AUTH_COOKIE_NAME = 'topsprep_session';
+export const AUTH_IDENTITY_COOKIE_NAME = 'topsprep_identity';
 
 export type SessionRole = 'student' | 'admin';
+
+export interface SessionIdentity {
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+}
 
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8; // 8 hours
 
@@ -27,9 +34,41 @@ const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8; // 8 hours
  * a successful sign-in/sign-up submit, never from middleware or a Server Component.
  * @param role - The role to persist for subsequent route-guard checks.
  */
-export function setSessionCookie(role: SessionRole): void {
+export function setSessionCookie(role: SessionRole, identity?: SessionIdentity): void {
   if (typeof document === 'undefined') return;
   document.cookie = `${AUTH_COOKIE_NAME}=${role}; path=/; max-age=${SESSION_MAX_AGE_SECONDS}; samesite=lax`;
+  if (identity) {
+    document.cookie = `${AUTH_IDENTITY_COOKIE_NAME}=${encodeURIComponent(JSON.stringify(identity))}; path=/; max-age=${SESSION_MAX_AGE_SECONDS}; samesite=lax`;
+  }
+}
+
+/**
+ * @description Reads the identity captured by the current frontend session. Invalid or missing
+ * cookie data is treated as an empty identity so the profile can still render its zero state.
+ */
+export function getSessionIdentity(): SessionIdentity | null {
+  if (typeof document === 'undefined') return null;
+
+  const cookie = document.cookie
+    .split('; ')
+    .find((entry) => entry.startsWith(`${AUTH_IDENTITY_COOKIE_NAME}=`));
+  if (!cookie) return null;
+
+  try {
+    const value: unknown = JSON.parse(
+      decodeURIComponent(cookie.slice(AUTH_IDENTITY_COOKIE_NAME.length + 1)),
+    );
+    if (!value || typeof value !== 'object') return null;
+    const identity = value as Partial<SessionIdentity>;
+    if (typeof identity.email !== 'string') return null;
+    return {
+      email: identity.email,
+      firstName: typeof identity.firstName === 'string' ? identity.firstName : null,
+      lastName: typeof identity.lastName === 'string' ? identity.lastName : null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -38,4 +77,5 @@ export function setSessionCookie(role: SessionRole): void {
 export function clearSessionCookie(): void {
   if (typeof document === 'undefined') return;
   document.cookie = `${AUTH_COOKIE_NAME}=; path=/; max-age=0`;
+  document.cookie = `${AUTH_IDENTITY_COOKIE_NAME}=; path=/; max-age=0`;
 }
