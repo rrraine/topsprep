@@ -162,7 +162,7 @@ backend implementation of the field would silently have no UI effect.
 - `apps/student/lib/practice-api.ts` — `EMPTY_PRACTICE_AREA_OVERVIEW.isZenModeRecommended`
 - `packages/types/src/interfaces/practice-area.interface.ts` — `PracticeAreaOverview.isZenModeRecommended`
 
-## 12. [FE] Study Plan topic competency renders `0%` instead of "no data" for untouched topics
+## 12. [FE] Study Plan topic competency renders `0%` instead of "no data" for untouched topics (fixed)
 
 Also in `51fbe16`, `StudyPlanCards.tsx`'s `TopicList` changed the fallback for
 `topic.competencyPercent === null` from `'—'` to `'0%'`. This misrepresents
@@ -170,19 +170,20 @@ Also in `51fbe16`, `StudyPlanCards.tsx`'s `TopicList` changed the fallback for
 the type comment on `StudyPlanTopic.competencyPercent` ("`null` until the
 student has attempted at least one item on this topic") and
 `study-plan.constant.ts`'s comment explicitly warning against ever showing a
-mock/misleading competency percentage.
+mock/misleading competency percentage. Fixed by reverting the fallback to `'—'`.
 
 - `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `TopicList` row
   rendering of `topic.competencyPercent`
 
-## 13. [FE] Study Priority card always renders a module label, even with no recommendation
+## 13. [FE] Study Priority card always renders a module label, even with no recommendation (fixed)
 
 Same commit changed `StudyPriorityCard` to always render the gold module-label
 line (falling back to "Personalized recommendation" text) instead of omitting
 it when `moduleLabel` is `null`. Lower severity than #11/#12 since it doesn't
 fabricate a per-student number, but it blurs the "no recommendation yet" empty
 state the rest of the card still models correctly (e.g. "You don't have a
-priority yet").
+priority yet"). Fixed by omitting the label line entirely when `moduleLabel`
+is `null`, rather than substituting placeholder text.
 
 - `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `StudyPriorityCard`
 
