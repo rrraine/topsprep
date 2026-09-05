@@ -73,6 +73,7 @@ export default function StudyPlanPage(): React.JSX.Element {
             reasonText={data.priority.reasonText}
             recommendedTopicCount={data.priority.recommendedTopicCount}
             estimatedMinutes={data.priority.estimatedMinutes}
+            onContinue={() => router.push('/study-plan/session')}
           />
         </div>
 

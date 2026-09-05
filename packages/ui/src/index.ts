@@ -180,3 +180,19 @@ export type {
 
 export { PulseIcon } from './components/icons/PulseIcon';
 export { SquareCheckIcon } from './components/icons/SquareCheckIcon';
+
+export {
+  StudySessionTopBar,
+  StudySessionQuestionCard,
+  StudySessionRevealPanel,
+  StudySessionNavFooter,
+  StudySessionSidebarPanel,
+} from './components/study-session/StudySessionCards';
+export type {
+  StudySessionQuestion,
+  StudySessionTopBarProps,
+  StudySessionQuestionCardProps,
+  StudySessionRevealPanelProps,
+  StudySessionNavFooterProps,
+  StudySessionSidebarPanelProps,
+} from './components/study-session/StudySessionCards';

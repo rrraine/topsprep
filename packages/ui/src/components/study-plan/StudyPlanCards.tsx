@@ -19,13 +19,15 @@ export interface StudyPriorityCardProps {
   readonly reasonText: string | null;
   readonly recommendedTopicCount: number;
   readonly estimatedMinutes: number;
+  /** Called when Continue is clicked. The host may route to the placeholder session before a
+   *  personalized recommendation exists. */
+  readonly onContinue?: () => void;
 }
 
 /**
  * @description "Your Priority" hero card: the single top recommended topic, its module tag,
- * competency bar, and a "Continue" CTA. The button is always disabled here, regardless of
- * whether a recommendation exists — there is no review-session flow to continue into yet, so
- * making it look actionable would be misleading.
+ * competency bar, and a "Continue" CTA. The CTA remains available in the empty state so the
+ * placeholder Study Session can be reviewed before the recommendation service is connected.
  * @param props - The priority recommendation (nullable until the pretest/adaptive engine has run).
  */
 export function StudyPriorityCard({
@@ -35,9 +37,9 @@ export function StudyPriorityCard({
   reasonText,
   recommendedTopicCount,
   estimatedMinutes,
+  onContinue,
 }: StudyPriorityCardProps): React.JSX.Element {
   const percent = competencyPercent ?? 0;
-
   return (
     <div className="flex flex-col gap-4 rounded-2xl bg-navy p-6 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -71,8 +73,8 @@ export function StudyPriorityCard({
 
       <button
         type="button"
-        disabled
-        className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-gold/40 px-5 text-sm font-semibold text-white/50"
+        onClick={onContinue}
+        className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-gold px-5 text-sm font-semibold text-[#101828] transition-colors hover:bg-gold/90"
       >
         Continue
         <ArrowRightIcon className="size-4" />
