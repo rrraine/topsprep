@@ -121,7 +121,11 @@ export class AuthService {
    * @description Trailing-month Student registration counts for the Admin dashboard's User
    * Growth chart, oldest month first. Runs one bounded `count()` per month rather than a single
    * grouped query — simplest correct thing at this project's scale (NFR target: ≥1,000 accounts)
-   * and keeps every query going through Prisma's query builder instead of raw SQL.
+   * and keeps every query going through Prisma's query builder instead of raw SQL. Month
+   * boundaries are computed in UTC (`Date.UTC`/`getUTC*`), not the server process's local
+   * timezone, to match `createdAt`'s `@db.Timestamptz(3)` storage — using local-time getters here
+   * would shift bucket edges relative to the stored instants whenever the API server's `TZ` isn't
+   * UTC.
    * @param monthsBack - How many trailing months to include (e.g. 6).
    */
   async getMonthlyRegistrationCounts(monthsBack: number): Promise<MonthlyRegistrationCount[]> {
@@ -129,8 +133,8 @@ export class AuthService {
     const months = Array.from({ length: monthsBack }, (_, index) => {
       const offset = monthsBack - 1 - index;
       return {
-        monthStart: new Date(now.getFullYear(), now.getMonth() - offset, 1),
-        monthEnd: new Date(now.getFullYear(), now.getMonth() - offset + 1, 1),
+        monthStart: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1)),
+        monthEnd: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset + 1, 1)),
       };
     });
 

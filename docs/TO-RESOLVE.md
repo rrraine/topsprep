@@ -329,3 +329,28 @@ modal's topic options, currently derived from the same hardcoded list).
   options, `CONTENT_BANK_TOPICS`
 - `apps/admin/lib/content-bank-api.ts` — needs a fetch for the new endpoint
 - `packages/db/src/seed.ts` — blocked on this seeding real `SyllabusTopic` rows first
+
+## 21. [API] `getMonthlyRegistrationCounts` bucketed by server-local month boundaries, not UTC (fixed)
+
+`AuthService.getMonthlyRegistrationCounts` (backing the Admin dashboard's User Growth chart) built
+its trailing-month boundaries with `new Date(now.getFullYear(), now.getMonth() - offset, 1)` —
+`getFullYear()`/`getMonth()` read the server process's local calendar date, and the `new Date(y, m,
+d)` constructor builds the result in local time too. That's compared against `User.createdAt`, a
+`@db.Timestamptz(3)` column storing real UTC instants (the same UTC-vs-local category as the
+`created_at`/`updated_at` incident in `docs/DATA-MODEL.md` Part 6). If the API server's `TZ` isn't
+UTC, month boundaries shift relative to the stored instants, so a registration near a month
+boundary could land in the wrong bucket depending on deployment timezone. The render site
+compounded it: `entry.monthStart.toLocaleString('en-US', { month: 'short' })` also defaults to
+local time with no `timeZone` option, so the label was at least self-consistent with the (wrong)
+boundary rather than independently wrong.
+
+Low-stakes (a monthly chart, and the mismatch only bites right at a boundary), but worth fixing
+for the same reason the timestamp-column convention exists: don't let bucketing/formatting
+silently depend on wherever the process happens to be deployed.
+
+Fixed by computing both boundaries and the label in UTC: `Date.UTC(now.getUTCFullYear(),
+now.getUTCMonth() - offset, 1)` for `monthStart`/`monthEnd`, and `timeZone: 'UTC'` added to the
+`toLocaleString` call.
+
+- `apps/api/src/auth/auth.service.ts` — `getMonthlyRegistrationCounts`
+- `apps/api/src/admin/admin.service.ts` — `userGrowth` label formatting
