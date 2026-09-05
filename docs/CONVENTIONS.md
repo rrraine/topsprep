@@ -419,3 +419,16 @@ step around every implementation task, not an optional check:
    existing format: numbered `## N. [MODULE] <short title>` entries with rationale and affected
    file references, grouped under a `---`-separated intro paragraph when they come from a new
    batch of commits.
+
+## 13. Agentic AI tool workflow
+
+Applies to any agentic AI coding tool (Claude Code included) working in this repo:
+
+1. **Surface findings before touching code.** When asked to review, audit, or check something,
+   report what was found — the issue, its location, and its impact — before proposing anything.
+   Don't fold a review and a fix into one silent pass.
+2. **Propose/suggest/recommend the fix next, as a separate step.** Lay out the intended change
+   (what will be edited, and how) so it can be evaluated on its own, before any file is written.
+3. **Always ask for permission before implementing.** Wait for an explicit go-ahead on the
+   proposed fix before editing, even when the fix looks small or obvious. This applies per task —
+   approval for one fix is not standing approval for the next one.
