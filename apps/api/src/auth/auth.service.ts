@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { Prisma, Role, userSafeSelect, type User } from '@topsprep/db';
@@ -21,6 +26,30 @@ interface IssuedSession extends AuthSession {
 
 type SafeUserRecord = Prisma.UserGetPayload<{ select: typeof userSafeSelect }>;
 
+interface ListStudentsQuery {
+  page: number;
+  pageSize: number;
+  search?: string;
+}
+
+interface ListStudentsResult {
+  users: SafeUserRecord[];
+  total: number;
+}
+
+interface StudentStats {
+  totalUsers: number;
+  /** Always 0 — there's no last-active tracking yet (no `PracticeSession` table; see
+   * DATA-MODEL.md D4). Kept explicit rather than omitted, matching `UserManagementStats`'s
+   * required shape. */
+  activeLast48h: number;
+}
+
+interface MonthlyRegistrationCount {
+  monthStart: Date;
+  count: number;
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -31,6 +60,89 @@ export class AuthService {
 
   getModuleStatus(): ModuleStatus {
     return { module: 'auth', ready: true };
+  }
+
+  /**
+   * @description Fetches the safe profile for an already-authenticated user (e.g. from a JWT's
+   * `sub`), for endpoints that only have a user id and need the full safe-user shape. Never
+   * returns `password` (see `userSafeSelect`).
+   * @param id - The user's id.
+   */
+  async findSafeUserById(id: string): Promise<SafeUserRecord> {
+    const user = await this.prisma.user.findUnique({ where: { id }, select: userSafeSelect });
+    if (!user) throw new NotFoundException('User not found');
+    return user;
+  }
+
+  /**
+   * @description Lists Student accounts for the Admin User Management table, paginated and
+   * optionally filtered by an email substring. Scoped to `Role.STUDENT` only — this is student
+   * account management, not a general user list, and Admin accounts are never shown here.
+   */
+  async listStudents(query: ListStudentsQuery): Promise<ListStudentsResult> {
+    // `email` is `citext` (see schema.prisma), so this `contains` is already case-insensitive at
+    // the database level without needing Prisma's `mode: 'insensitive'`.
+    const where: Prisma.UserWhereInput = {
+      role: Role.STUDENT,
+      ...(query.search ? { email: { contains: query.search } } : {}),
+    };
+
+    const [users, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: userSafeSelect,
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+
+    return { users, total };
+  }
+
+  /** Most-recently-registered Student accounts, for the Admin dashboard's Recent Activity feed. */
+  async getRecentRegistrations(limit: number): Promise<SafeUserRecord[]> {
+    return this.prisma.user.findMany({
+      where: { role: Role.STUDENT },
+      select: userSafeSelect,
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+  }
+
+  /** Summary counts for the User Management page's KPI cards. */
+  async getStudentStats(): Promise<StudentStats> {
+    const totalUsers = await this.prisma.user.count({ where: { role: Role.STUDENT } });
+    return { totalUsers, activeLast48h: 0 };
+  }
+
+  /**
+   * @description Trailing-month Student registration counts for the Admin dashboard's User
+   * Growth chart, oldest month first. Runs one bounded `count()` per month rather than a single
+   * grouped query — simplest correct thing at this project's scale (NFR target: ≥1,000 accounts)
+   * and keeps every query going through Prisma's query builder instead of raw SQL.
+   * @param monthsBack - How many trailing months to include (e.g. 6).
+   */
+  async getMonthlyRegistrationCounts(monthsBack: number): Promise<MonthlyRegistrationCount[]> {
+    const now = new Date();
+    const months = Array.from({ length: monthsBack }, (_, index) => {
+      const offset = monthsBack - 1 - index;
+      return {
+        monthStart: new Date(now.getFullYear(), now.getMonth() - offset, 1),
+        monthEnd: new Date(now.getFullYear(), now.getMonth() - offset + 1, 1),
+      };
+    });
+
+    const counts = await Promise.all(
+      months.map(({ monthStart, monthEnd }) =>
+        this.prisma.user.count({
+          where: { role: Role.STUDENT, createdAt: { gte: monthStart, lt: monthEnd } },
+        }),
+      ),
+    );
+
+    return months.map(({ monthStart }, index) => ({ monthStart, count: counts[index] ?? 0 }));
   }
 
   /**

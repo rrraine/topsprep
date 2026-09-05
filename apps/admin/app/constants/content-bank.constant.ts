@@ -1,10 +1,11 @@
 import type { FilterGroup } from '@topsprep/ui';
 
 /**
- * Path of the Content Bank list endpoint, relative to `API_BASE_URL`. Owned by the
- * `content-bank/` backend module — not yet exposed there (see `apps/api/src/content-bank/`, which
- * is a provider-only scaffold with no controller), so requests to it currently 404 and the table
- * falls back to its empty state until the endpoint ships.
+ * Path of the Content Bank list endpoint, relative to `API_BASE_URL`. `content-bank/` stays
+ * internal-only (no controller of its own, per CLAUDE.md's module map) — this route lives on
+ * `AdminController` (`apps/api/src/admin/`), which calls into `ContentBankService`. Guarded by
+ * `JwtAuthGuard`/`RolesGuard('ADMIN')` — `content-bank-api.ts` attaches the `Authorization`
+ * header via `@topsprep/ui/auth-token`; see `docs/API-ENDPOINTS.md` for the query params.
  */
 export const CONTENT_BANK_ITEMS_ENDPOINT = '/admin/content-bank/items';
 

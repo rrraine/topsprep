@@ -2,8 +2,10 @@ import type { DashboardKpiIcon, DashboardKpiTone } from '@topsprep/types';
 
 /**
  * Path of the Admin dashboard overview endpoint, relative to `API_BASE_URL`. Owned by the
- * `admin/` backend module — not yet implemented there (see `apps/api/src/admin/`), so requests
- * to it currently 404 and the dashboard falls back to its empty state until the endpoint ships.
+ * `admin/` backend module (`apps/api/src/admin/`) and implemented — guarded by
+ * `JwtAuthGuard`/`RolesGuard('ADMIN')`, so a request needs an `Authorization: Bearer <token>`
+ * header (attached in `dashboard-api.ts` via `@topsprep/ui/auth-token`, populated by
+ * `apps/admin/app/page.tsx`'s real `POST /auth/login` call on sign-in) or it 401s.
  */
 export const ADMIN_DASHBOARD_OVERVIEW_ENDPOINT = '/admin/dashboard/overview';
 

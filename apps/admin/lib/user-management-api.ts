@@ -4,6 +4,7 @@ import type {
   UserManagementRow,
   UserManagementStats,
 } from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
 import { USER_MANAGEMENT_LIST_ENDPOINT } from '../app/constants/user-management.constant';
 import { API_BASE_URL } from './env';
 
@@ -45,6 +46,7 @@ export async function fetchUserManagementList(
 ): Promise<UserManagementListResponse> {
   const response = await fetch(`${API_BASE_URL}${USER_MANAGEMENT_LIST_ENDPOINT}`, {
     credentials: 'include',
+    headers: { ...authHeader() },
     signal,
   });
 
