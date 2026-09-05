@@ -198,3 +198,19 @@ handling after a successful password change.
 - `apps/api/src/auth/auth.controller.ts`
 - `apps/api/src/auth/auth.service.ts`
 - `apps/student/app/profile/page.tsx`
+
+## 15. [FE] Recent Sessions list has no cap — unclear whether client or backend should limit it
+
+`RecentSessionsList` (Practice Area page) renders every entry in
+`data.recentSessions` as-is, with no `.slice()` or pagination, even though the
+page's own doc comment calls it a "Recent Sessions preview" and there's no
+"View all"/full-history page elsewhere in the app to route overflow to. If
+`student/practice/overview` ends up returning a student's entire session
+history rather than a bounded "most recent N," this preview slot would render
+an unbounded list. Needs a decision on whether the endpoint contract caps the
+result server-side (preferred, since `recentSessions` is otherwise unpaginated)
+or the client should defensively slice.
+
+- `apps/student/app/practice/page.tsx` — `RecentSessionsList` usage
+- `apps/student/lib/practice-api.ts` — `PRACTICE_AREA_OVERVIEW_ENDPOINT` contract
+- `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`
