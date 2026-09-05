@@ -273,3 +273,35 @@ time against the shape `origin/main` already committed to.
 - `apps/api/src/student/student.service.ts` — `getDashboardOverview`
 - `apps/api/src/student/student.controller.ts` — `getDashboardOverview`
 - `packages/types/src/interfaces/student-dashboard.interface.ts`
+
+## 18. [AUTH] `findSafeUserById` is now dead code
+
+Added in `[API] feat: Add Student/Admin dashboard endpoints and wire real frontend auth`
+specifically so `StudentService.getDashboardOverview` could fetch the authenticated student's
+safe profile. Item #17's reconciliation rewrote that method to return the FE's all-empty stub
+instead (the new `StudentDashboardOverview` shape has no `user` field), removing its only call
+site. `findSafeUserById` is still defined but nothing references it anywhere in `apps/api`.
+Harmless to leave for now — it's likely to be needed again once #14's profile-update endpoint is
+built — but should be deleted if that ticket ends up not needing it in this exact form, rather
+than accumulating unused methods.
+
+- `apps/api/src/auth/auth.service.ts` — `findSafeUserById`
+
+## 19. [FE] Admin sidebar Logout does nothing on 3 pages
+
+`AppSidebar`'s user-footer menu gained `onProfileClick`/`onLogoutClick` handlers (replacing the
+older `onUserFooterClick`) as part of the Student Profile/Study Session work on `origin/main`.
+All Student pages that render `AppSidebar` wire `onLogoutClick` to `clearSessionCookie()` +
+redirect; the three Admin pages that render it — `dashboard`, `content-bank`, `user-management`
+— never adopted either handler, on either branch, so clicking "Logout" in the Admin app's
+sidebar currently closes the menu and does nothing else. Predates this merge (neither side had
+wired it), but surfaced while auditing the merge for gaps. `onProfileClick` can stay unset per
+`AppSidebar`'s own doc comment (omitting it hides that menu row) — there's no Admin profile route
+yet.
+
+Fix: add `onLogoutClick={() => { clearSessionCookie(); router.push('/'); }}` to the `<AppSidebar>`
+in each of the three pages below, matching the Student app's pattern exactly.
+
+- `apps/admin/app/dashboard/page.tsx`
+- `apps/admin/app/content-bank/page.tsx`
+- `apps/admin/app/user-management/page.tsx`
