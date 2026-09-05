@@ -31,6 +31,10 @@ import { AppConfigModule, AppConfigService } from '../config/index.js';
   ],
   controllers: [AuthController],
   providers: [AuthService, GoogleStrategy, JwtStrategy],
-  exports: [AuthService],
+  // PassportModule must be re-exported: JwtAuthGuard/GoogleAuthGuard are `AuthGuard(...)` mixins
+  // that depend on AuthModuleOptions, and `@UseGuards(...)` instantiates guards in the *consuming*
+  // module's injector context (e.g. AdminModule, StudentModule) — not AuthModule's — so that
+  // context needs AuthModuleOptions visible via its own import graph.
+  exports: [AuthService, PassportModule],
 })
 export class AuthModule {}
