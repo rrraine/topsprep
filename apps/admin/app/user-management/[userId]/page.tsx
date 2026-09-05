@@ -1,6 +1,5 @@
 'use client';
 
-import type { UserProfileStats, UserProfileStudyInfo } from '@topsprep/types';
 import {
   AppSidebar,
   ChevronLeftIcon,
@@ -23,29 +22,13 @@ import { clearSessionCookie } from '@topsprep/ui/session';
 import { useParams, useRouter } from 'next/navigation';
 import { ADMIN_NAV_ROUTES } from '../../constants/nav-routes.constant';
 import { useUserProfile } from '../../../lib/hooks/use-user-profile';
+import {
+  EMPTY_USER_PROFILE_STATS,
+  EMPTY_USER_PROFILE_STUDY_INFO,
+} from '../../../lib/user-profile-api';
 import { readUserProfilePreviewHeader } from '../../../lib/user-profile-preview';
 
 const ACTIVE_ITEM_ID = 'user-management';
-
-const EMPTY_STATS: UserProfileStats = {
-  preTestScore: 0,
-  currentScore: 0,
-  scoreGain: 0,
-  sessions: 0,
-  mockExams: 0,
-  roadmapPercent: 0,
-  activeWeeks: 0,
-  totalWeeks: 0,
-};
-
-const EMPTY_STUDY_INFO: UserProfileStudyInfo = {
-  assessmentStatus: 'Not yet assessed',
-  overallReadinessLabel: '—',
-  scoreGainLabel: '—',
-  activeWeeksLabel: '—',
-  studyStreakLabel: '—',
-  totalSessionsLabel: '—',
-};
 
 /**
  * Single User Profile: the template every "View" click in User Management lands on. Data comes
@@ -129,7 +112,7 @@ export default function AdminUserProfilePage(): React.JSX.Element {
           {isLoading ? (
             <DashboardSkeleton minHeight={80} />
           ) : (
-            <UserProfileStatsRow stats={data?.stats ?? EMPTY_STATS} />
+            <UserProfileStatsRow stats={data?.stats ?? EMPTY_USER_PROFILE_STATS} />
           )}
 
           {isLoading ? (
@@ -195,7 +178,9 @@ export default function AdminUserProfilePage(): React.JSX.Element {
               {isLoading ? (
                 <DashboardSkeleton minHeight={308} />
               ) : (
-                <UserProfileStudyInfoCard studyInfo={data?.studyInfo ?? EMPTY_STUDY_INFO} />
+                <UserProfileStudyInfoCard
+                  studyInfo={data?.studyInfo ?? EMPTY_USER_PROFILE_STUDY_INFO}
+                />
               )}
               {isLoading ? (
                 <DashboardSkeleton minHeight={243} />
