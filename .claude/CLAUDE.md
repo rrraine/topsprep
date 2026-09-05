@@ -147,5 +147,7 @@ decided constraints, not open questions.
 - `docs/CONVENTIONS.md` — full backend/frontend conventions, PR checklist, Husky hook detail
 - `docs/DEPLOYMENT.md` — environments (`dev`/`prod`), scale targets, hosting choices, per-env config
 - `docs/FEATURES.md` — condensed MVP feature reference
+- `docs/API-ENDPOINTS.md` — finalized Student/Admin dashboard endpoint contract against schema
+  Phase 1, incl. auth model and the exact schema decisions each deferred endpoint is blocked on
 - `topsprep-context` skill — same project context as this file, for use outside Claude Code (e.g.
   claude.ai); keep the two in sync when either changes
