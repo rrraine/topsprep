@@ -28,7 +28,11 @@ const ACTIVE_ITEM_ID = 'study-plan';
 export default function StudyPlanPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = useStudyPlanOverview();
-  const { data: notifications, markAllRead } = useNotificationsOverview();
+  const {
+    data: notifications,
+    markAllRead,
+    error: notificationsError,
+  } = useNotificationsOverview();
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
@@ -56,6 +60,7 @@ export default function StudyPlanPage(): React.JSX.Element {
           subtitle="Your personalized path to your TOPCIT goal."
           notificationItems={notifications.items}
           onMarkAllRead={markAllRead}
+          notificationsHaveError={Boolean(notificationsError)}
         />
 
         {error ? (

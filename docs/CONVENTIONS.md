@@ -215,6 +215,46 @@ Next.js/React idioms rather than Angular syntax.
 8. **No `console.log()` left in committed code** — enforced by the Husky pre-commit hook (§10), not
    just a review-time check.
 
+### Notification panel pattern
+
+Every top-level page in both apps shows a notification bell, backed by one shared component pair
+(`NotificationBell`/`NotificationPanel` in `packages/ui/src/components/notifications/`) but two
+separate per-app data sources — notification _content_ is role-specific (a student sees streak/
+countdown/tip notifications, an admin sees different ones) even though the panel UI isn't. Follow
+this exact shape when wiring a bell into a new page rather than improvising a variant:
+
+1. **Data layer stays per-app, duplicated on purpose.** Each app owns its own
+   `lib/notifications-api.ts` (fetch + `mapNotificationsOverviewResponse` + `EMPTY_*` fallback) and
+   `app/constants/notifications.constant.ts` (`NOTIFICATIONS_OVERVIEW_ENDPOINT`, pointing at
+   `/student/notifications/overview` or `/admin/notifications/overview`). Only the _types_
+   (`NotificationItem`, `NotificationsOverview`, `NotificationIconKind`) live shared in
+   `@topsprep/types` — don't collapse the two API files into one shared module, and don't add a
+   third copy for a new page; reuse the existing per-app hook.
+2. **Validate every item field, not just that `items` is an array.** `NotificationPanel` looks up
+   `ICON_META[item.icon]` with no fallback — an unrecognized `icon` value throws on destructure and
+   crashes the header on every page, not just the panel. `mapNotificationsOverviewResponse` must
+   filter with a per-item type guard (mirroring `isValidRecentSession` in `practice-api.ts` /
+   `isValidModuleSummary` in `study-plan-api.ts`) that checks `id`/`title`/`description`/
+   `timestampLabel` are strings, `isRead` is a boolean, and `icon` is one of the 5 valid
+   `NotificationIconKind` values, dropping anything that fails rather than letting it through
+   shallow-spread. (Tracked as an open gap against the two existing copies — see
+   `docs/TO-RESOLVE.md` #16 — fix it there first if touching either file before writing a new one.)
+3. **Call `useNotificationsOverview()` from that app's own `lib/hooks/`, destructuring `data`,
+   `markAllRead`, and `error`.** Never drop `error` — it must reach the bell (see step 4), the same
+   way every other overview hook's `error` gets surfaced on its own page.
+4. **Render the bell through the right integration point, not a hand-rolled one:**
+   - The dashboard/welcome-hero page in each app → `WelcomeGoalCard`'s `notificationItems` /
+     `onMarkAllRead` / `notificationsHaveError` props (uses `NotificationBell`'s `"inverted"`
+     variant for the dark hero background).
+   - Any plain-title page (Study Plan, Practice Area, and similar future pages) →
+     `PageHeader`'s equivalent props.
+   - Anywhere else → `NotificationBell` directly with `items`, `onMarkAllRead`, and
+     `hasError={Boolean(error)}`.
+5. **Always pass `Boolean(<hook's error>)` into the `hasError`/`notificationsHaveError` prop from
+   step 4**, whichever integration point is used. This is what makes the panel show "Couldn't load
+   notifications" instead of silently rendering the same empty state as "no notifications yet" —
+   without it, a real fetch failure gives the student/admin no signal at all.
+
 ## 6. Git workflow
 
 The proposal specifies **Agile/Scrum with iterative sprints** across five phases: content bank

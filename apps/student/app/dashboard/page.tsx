@@ -30,7 +30,11 @@ const ACTIVE_ITEM_ID = 'home';
 export default function StudentDashboardPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = useStudentDashboardOverview();
-  const { data: notifications, markAllRead } = useNotificationsOverview();
+  const {
+    data: notifications,
+    markAllRead,
+    error: notificationsError,
+  } = useNotificationsOverview();
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
@@ -65,6 +69,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
             daysUntilExam={data.daysUntilExam}
             notificationItems={notifications.items}
             onMarkAllRead={markAllRead}
+            notificationsHaveError={Boolean(notificationsError)}
             goalLevelLabel={data.goal.levelLabel}
             goalCurrentPoints={data.goal.currentPoints}
             goalTargetPoints={data.goal.targetPoints}
