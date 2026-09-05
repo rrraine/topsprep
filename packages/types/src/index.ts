@@ -7,3 +7,4 @@ export * from './interfaces/admin-dashboard.interface';
 export * from './interfaces/content-bank-item.interface';
 export * from './interfaces/user-management.interface';
 export * from './interfaces/admin-profile.interface';
+export * from './interfaces/user-profile.interface';

@@ -8,7 +8,7 @@ import type {
   CreateContentBankItemInput,
 } from '@topsprep/types';
 import { useEffect, useState } from 'react';
-import { ChevronDownIcon } from '../icons/ChevronDownIcon';
+import { FieldSelect } from '../FieldSelect';
 import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
 import { createBlankCriterion, RubricEditor } from './RubricEditor';
@@ -107,38 +107,6 @@ function toCreateInput(form: FormState): CreateContentBankItemInput {
       criteria: form.criteria,
     },
   };
-}
-
-function FieldSelect<Value extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: Value;
-  options: { value: Value; label: string }[];
-  onChange: (value: Value) => void;
-}): React.JSX.Element {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-xs font-semibold text-[#4a5565]">{label}</span>
-      <div className="relative">
-        <select
-          value={value}
-          onChange={(event) => onChange(event.target.value as Value)}
-          className="h-[35px] w-full appearance-none rounded-lg border border-[#e5e7eb] bg-white pr-8 pl-3 text-sm text-[#111827] focus:outline-none"
-        >
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 size-3 -translate-y-1/2 text-[#6a7282]" />
-      </div>
-    </label>
-  );
 }
 
 function FieldTextarea({

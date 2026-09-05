@@ -142,3 +142,36 @@ export { NotificationsTabPanel } from './components/profile/NotificationsTabPane
 export type { NotificationsTabPanelProps } from './components/profile/NotificationsTabPanel';
 export { PASSWORD_REQUIREMENTS, meetsPasswordRequirements } from './constants/security.constant';
 export type { PasswordRequirement } from './constants/security.constant';
+
+export { USER_LEVEL_META } from './constants/user-management.constant';
+
+export { UserProfileHeaderCard } from './components/user-profile/UserProfileHeaderCard';
+export type { UserProfileHeaderCardProps } from './components/user-profile/UserProfileHeaderCard';
+export { UserProfileStatsRow } from './components/user-profile/UserProfileStatsRow';
+export type { UserProfileStatsRowProps } from './components/user-profile/UserProfileStatsRow';
+export { UserProfileActionCard } from './components/user-profile/UserProfileActionCard';
+export type { UserProfileActionCardProps } from './components/user-profile/UserProfileActionCard';
+export { UserProfileRadarCard } from './components/user-profile/UserProfileRadarCard';
+export type { UserProfileRadarCardProps } from './components/user-profile/UserProfileRadarCard';
+export { UserProfileStrengthsCard } from './components/user-profile/UserProfileStrengthsCard';
+export type { UserProfileStrengthsCardProps } from './components/user-profile/UserProfileStrengthsCard';
+export { UserProfileScoreTrajectoryCard } from './components/user-profile/UserProfileScoreTrajectoryCard';
+export type { UserProfileScoreTrajectoryCardProps } from './components/user-profile/UserProfileScoreTrajectoryCard';
+export { UserProfileRoadmapCard } from './components/user-profile/UserProfileRoadmapCard';
+export type { UserProfileRoadmapCardProps } from './components/user-profile/UserProfileRoadmapCard';
+export { UserProfileStudyInfoCard } from './components/user-profile/UserProfileStudyInfoCard';
+export type { UserProfileStudyInfoCardProps } from './components/user-profile/UserProfileStudyInfoCard';
+export { UserProfileRecentSessionsCard } from './components/user-profile/UserProfileRecentSessionsCard';
+export type { UserProfileRecentSessionsCardProps } from './components/user-profile/UserProfileRecentSessionsCard';
+export { UserProfileWeeklyActivityCard } from './components/user-profile/UserProfileWeeklyActivityCard';
+export type { UserProfileWeeklyActivityCardProps } from './components/user-profile/UserProfileWeeklyActivityCard';
+export { ChevronLeftIcon } from './components/icons/ChevronLeftIcon';
+export { EyeIcon } from './components/icons/EyeIcon';
+export { EyeOffIcon } from './components/icons/EyeOffIcon';
+export { UserPlusIcon } from './components/icons/UserPlusIcon';
+export { FieldInput } from './components/FieldInput';
+export type { FieldInputProps } from './components/FieldInput';
+export { FieldSelect } from './components/FieldSelect';
+export type { FieldSelectProps } from './components/FieldSelect';
+export { AddUserModal } from './components/user-management/AddUserModal';
+export type { AddUserModalProps } from './components/user-management/AddUserModal';
