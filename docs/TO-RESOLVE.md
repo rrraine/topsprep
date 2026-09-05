@@ -300,3 +300,32 @@ in each of the three pages below, matching the Student app's pattern exactly.
 - `apps/admin/app/dashboard/page.tsx`
 - `apps/admin/app/content-bank/page.tsx`
 - `apps/admin/app/user-management/page.tsx`
+
+## 20. [API] Content Bank `topic` filter has no real topic list to draw from — needs a topics endpoint
+
+`ListContentBankItemsDto.topic` filters via `topic: { name: query.topic }`
+(`ContentBankService`, backing `GET /admin/content-bank/items`) — an exact match against
+`SyllabusTopic.name`. The Admin frontend's "Topic" filter dropdown (`CONTENT_BANK_FILTER_GROUPS`
+in `apps/admin/app/constants/content-bank.constant.ts`) does send a name string, not an id/code,
+so that half is fine — but the seven option values are hardcoded in the frontend with no
+connection to real data: `packages/db/src/seed.ts` seeds zero `SyllabusTopic` rows ("the
+authoritative TOPCIT topic list isn't in the repo yet"), and `ContentBankService`'s only
+topic-listing query is called solely by `AdminService.getDashboardOverview` for the dashboard's
+Content Distribution chart — there's no route exposing it. Once real topics exist, any drift
+between the hardcoded label and the seeded `name` (casing, abbreviation, punctuation) silently
+returns zero rows rather than erroring, since the match is exact.
+
+Not implementing now — the database isn't configured/seeded yet, so there's nothing real to wire
+the dropdown against. Fix once topics are seeded: add `GET /admin/content-bank/topics` on
+`AdminController`, backed by `ContentBankService`'s existing topic-listing method, and have
+`apps/admin/lib/content-bank-api.ts` fetch the "Topic" filter's options from it instead of the
+hardcoded `CONTENT_BANK_FILTER_GROUPS` list — same fix for `CONTENT_BANK_TOPICS` (the Add Question
+modal's topic options, currently derived from the same hardcoded list).
+
+- `apps/api/src/admin/admin.controller.ts` — add `GET /admin/content-bank/topics`
+- `apps/api/src/content-bank/content-bank.service.ts` — existing topic-listing query (currently
+  only called by `AdminService.getDashboardOverview`)
+- `apps/admin/app/constants/content-bank.constant.ts` — `CONTENT_BANK_FILTER_GROUPS` topic
+  options, `CONTENT_BANK_TOPICS`
+- `apps/admin/lib/content-bank-api.ts` — needs a fetch for the new endpoint
+- `packages/db/src/seed.ts` — blocked on this seeding real `SyllabusTopic` rows first

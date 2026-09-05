@@ -97,7 +97,13 @@ Returns `ContentBankListResponse`. Merges two tables per D1 (`practice_items` = 
   Needs a real answer once item-authoring defines typed payloads per `ItemType`.
 - `topic` filters by exact `SyllabusTopic.name` match. The filter's placeholder option values
   (`CONTENT_BANK_FILTER_GROUPS`) won't match anything until real topics are seeded with the same
-  names — no topics are seeded yet (`packages/db/src/seed.ts` only seeds the two domains).
+  names — no topics are seeded yet (`packages/db/src/seed.ts` only seeds the two domains). Fix
+  (deferred until topics are seeded, see `docs/TO-RESOLVE.md` #20): expose the existing
+  topic-listing query in `ContentBankService` (currently only called internally, by
+  `AdminService.getDashboardOverview` for the Content Distribution chart) as a real
+  `GET /admin/content-bank/topics` route, and have the Admin frontend's filter dropdown fetch its
+  `topic` options from that endpoint instead of the hardcoded list in `content-bank.constant.ts` —
+  so the value sent can never drift from a real `SyllabusTopic.name`.
 - Merge-and-paginate happens in application code (fetch up to 1000 rows per table, merge-sort,
   slice) rather than one cross-table SQL query — correct at this project's pilot scale (NFR
   target: ≥600 items), not built to scale past it.
