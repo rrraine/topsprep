@@ -84,10 +84,15 @@ export interface RecentSessionsListProps {
   readonly sessions: PracticeRecentSession[];
 }
 
+/** Caps how many rows this preview renders, regardless of how many the backend sends — this is a
+ * "Recent Sessions preview" with no "View all"/full-history page to route overflow to. */
+const MAX_VISIBLE_SESSIONS = 5;
+
 /**
  * @description "Recent Sessions" list: one row per past session with an icon, session label,
  * mode/date/question-count meta, and an accuracy percentage. Renders its empty state — no
  * fabricated history — until the student actually completes a Zen Mode or Mock Exam session.
+ * Shows at most `MAX_VISIBLE_SESSIONS` rows, most-recent first as given by the backend.
  * @param props - The student's recent sessions (empty by default).
  */
 export function RecentSessionsList({ sessions }: RecentSessionsListProps): React.JSX.Element {
@@ -101,9 +106,11 @@ export function RecentSessionsList({ sessions }: RecentSessionsListProps): React
     );
   }
 
+  const visibleSessions = sessions.slice(0, MAX_VISIBLE_SESSIONS);
+
   return (
     <div className="flex flex-col gap-2.5">
-      {sessions.map((session) => (
+      {visibleSessions.map((session) => (
         <div
           key={session.id}
           className="flex items-center gap-3 rounded-xl border border-[#f3f4f6] bg-white px-4 py-3.5"

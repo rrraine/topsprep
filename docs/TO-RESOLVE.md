@@ -200,21 +200,16 @@ handling after a successful password change.
 - `apps/api/src/auth/auth.service.ts`
 - `apps/student/app/profile/page.tsx`
 
-## 15. [FE] Recent Sessions list has no cap — unclear whether client or backend should limit it
+## 15. [FE] `student/practice/overview` contract should cap `recentSessions` server-side
 
-`RecentSessionsList` (Practice Area page) renders every entry in
-`data.recentSessions` as-is, with no `.slice()` or pagination, even though the
-page's own doc comment calls it a "Recent Sessions preview" and there's no
-"View all"/full-history page elsewhere in the app to route overflow to. If
-`student/practice/overview` ends up returning a student's entire session
-history rather than a bounded "most recent N," this preview slot would render
-an unbounded list. Needs a decision on whether the endpoint contract caps the
-result server-side (preferred, since `recentSessions` is otherwise unpaginated)
-or the client should defensively slice.
+`RecentSessionsList` now defensively slices to `MAX_VISIBLE_SESSIONS` (5) client-side, so an
+unbounded `recentSessions` payload no longer renders unbounded rows. Still open: whether
+`student/practice/overview` should cap the result server-side once it's implemented (preferred,
+since `recentSessions` is otherwise unpaginated) rather than relying solely on the client's
+defensive slice.
 
-- `apps/student/app/practice/page.tsx` — `RecentSessionsList` usage
 - `apps/student/lib/practice-api.ts` — `PRACTICE_AREA_OVERVIEW_ENDPOINT` contract
-- `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`
+- `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`, `MAX_VISIBLE_SESSIONS`
 
 ## 16. [FE] Notification panel can crash on an unrecognized `icon` value — no per-item validation
 
