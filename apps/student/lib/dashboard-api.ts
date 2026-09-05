@@ -9,6 +9,7 @@ import type {
 } from '@topsprep/types';
 import { STUDENT_DASHBOARD_OVERVIEW_ENDPOINT } from '../app/constants/dashboard.constant';
 import { API_BASE_URL } from './env';
+import { booleanOrDefault, numberOrDefault, numberOrNull, stringOrNull } from './parse-utils';
 
 const EMPTY_GOAL: StudentDashboardGoal = {
   levelLabel: null,
@@ -85,30 +86,65 @@ export const EMPTY_STUDENT_DASHBOARD_OVERVIEW: StudentDashboardOverview = {
  */
 function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
   const body = (raw ?? {}) as Partial<StudentDashboardOverview>;
+  const goal: Partial<StudentDashboardGoal> = body.goal ?? {};
+  const mission: Partial<StudentDashboardMission> = body.mission ?? {};
+  const weeklyProgress: Partial<StudentDashboardWeeklyProgress> = body.weeklyProgress ?? {};
+  const countdown: Partial<StudentDashboardCountdown> = body.countdown ?? {};
+  const streak: Partial<StudentDashboardStreak> = body.streak ?? {};
+  const competencyProfile: Partial<StudentDashboardCompetencyProfile> =
+    body.competencyProfile ?? {};
 
   return {
-    daysUntilExam: typeof body.daysUntilExam === 'number' ? body.daysUntilExam : null,
-    goal: { ...EMPTY_GOAL, ...body.goal },
-    mission: { ...EMPTY_MISSION, ...body.mission },
-    weeklyProgress: {
-      ...EMPTY_WEEKLY_PROGRESS,
-      ...body.weeklyProgress,
-      days: Array.isArray(body.weeklyProgress?.days)
-        ? body.weeklyProgress.days
-        : EMPTY_WEEKLY_PROGRESS.days,
+    daysUntilExam: numberOrNull(body.daysUntilExam),
+    goal: {
+      levelLabel: stringOrNull(goal.levelLabel),
+      currentPoints: numberOrDefault(goal.currentPoints, EMPTY_GOAL.currentPoints),
+      targetPoints: numberOrDefault(goal.targetPoints, EMPTY_GOAL.targetPoints),
+      pointsToNextLevel: numberOrDefault(goal.pointsToNextLevel, EMPTY_GOAL.pointsToNextLevel),
     },
-    countdown: { ...EMPTY_COUNTDOWN, ...body.countdown },
+    mission: {
+      moduleLabel: stringOrNull(mission.moduleLabel),
+      isPriority: booleanOrDefault(mission.isPriority, EMPTY_MISSION.isPriority),
+      description: stringOrNull(mission.description),
+      reasonText: stringOrNull(mission.reasonText),
+      activityCount: numberOrDefault(mission.activityCount, EMPTY_MISSION.activityCount),
+      estimatedMinutes: numberOrDefault(mission.estimatedMinutes, EMPTY_MISSION.estimatedMinutes),
+    },
+    weeklyProgress: {
+      daysStudied: numberOrDefault(weeklyProgress.daysStudied, EMPTY_WEEKLY_PROGRESS.daysStudied),
+      totalDaysInWeek: numberOrDefault(
+        weeklyProgress.totalDaysInWeek,
+        EMPTY_WEEKLY_PROGRESS.totalDaysInWeek,
+      ),
+      questionsPracticed: numberOrDefault(
+        weeklyProgress.questionsPracticed,
+        EMPTY_WEEKLY_PROGRESS.questionsPracticed,
+      ),
+      accuracyPercent: numberOrNull(weeklyProgress.accuracyPercent),
+      days: Array.isArray(weeklyProgress.days) ? weeklyProgress.days : EMPTY_WEEKLY_PROGRESS.days,
+    },
+    countdown: {
+      days: numberOrDefault(countdown.days, EMPTY_COUNTDOWN.days),
+      hours: numberOrDefault(countdown.hours, EMPTY_COUNTDOWN.hours),
+      minutes: numberOrDefault(countdown.minutes, EMPTY_COUNTDOWN.minutes),
+      examDateLabel: stringOrNull(countdown.examDateLabel),
+      goalLevelLabel: stringOrNull(countdown.goalLevelLabel),
+    },
     streak: {
-      ...EMPTY_STREAK,
-      ...body.streak,
-      heatmap: Array.isArray(body.streak?.heatmap) ? body.streak.heatmap : EMPTY_STREAK.heatmap,
+      currentStreakDays: numberOrDefault(streak.currentStreakDays, EMPTY_STREAK.currentStreakDays),
+      activeDaysThisWeek: numberOrDefault(
+        streak.activeDaysThisWeek,
+        EMPTY_STREAK.activeDaysThisWeek,
+      ),
+      heatmap: Array.isArray(streak.heatmap) ? streak.heatmap : EMPTY_STREAK.heatmap,
+      hasData: booleanOrDefault(streak.hasData, EMPTY_STREAK.hasData),
     },
     competencyProfile: {
-      ...EMPTY_COMPETENCY_PROFILE,
-      ...body.competencyProfile,
-      modules: Array.isArray(body.competencyProfile?.modules)
-        ? body.competencyProfile.modules
+      modules: Array.isArray(competencyProfile.modules)
+        ? competencyProfile.modules
         : EMPTY_COMPETENCY_PROFILE.modules,
+      focusModuleLabel: stringOrNull(competencyProfile.focusModuleLabel),
+      strongestModuleLabel: stringOrNull(competencyProfile.strongestModuleLabel),
     },
   };
 }

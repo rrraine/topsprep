@@ -1,6 +1,30 @@
-import type { PracticeAreaOverview } from '@topsprep/types';
+import type { PracticeAreaOverview, PracticeRecentSession } from '@topsprep/types';
 import { PRACTICE_AREA_OVERVIEW_ENDPOINT } from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
+
+const VALID_SESSION_MODES = new Set(['Zen Mode', 'Mock Exam']);
+
+/**
+ * @description Type guard for one `recentSessions` entry. There's no sensible empty/zero
+ * fallback for an individual field here (e.g. defaulting a missing `accuracyPercent` to `0`
+ * would misreport a real session), so a malformed entry is dropped from the list entirely
+ * rather than partially rendered.
+ * @param value - One element of the raw `recentSessions` array.
+ */
+function isValidRecentSession(value: unknown): value is PracticeRecentSession {
+  if (!value || typeof value !== 'object') return false;
+  const session = value as Partial<Record<keyof PracticeRecentSession, unknown>>;
+
+  return (
+    typeof session.id === 'string' &&
+    typeof session.label === 'string' &&
+    typeof session.mode === 'string' &&
+    VALID_SESSION_MODES.has(session.mode) &&
+    typeof session.dateLabel === 'string' &&
+    typeof session.questionCount === 'number' &&
+    typeof session.accuracyPercent === 'number'
+  );
+}
 
 /**
  * The all-empty overview this page renders before the backend has any session history, and the
@@ -23,7 +47,9 @@ function mapPracticeAreaOverviewResponse(raw: unknown): PracticeAreaOverview {
   const body = (raw ?? {}) as Partial<PracticeAreaOverview>;
 
   return {
-    recentSessions: Array.isArray(body.recentSessions) ? body.recentSessions : [],
+    recentSessions: Array.isArray(body.recentSessions)
+      ? body.recentSessions.filter(isValidRecentSession)
+      : [],
     isZenModeRecommended: body.isZenModeRecommended === true,
   };
 }

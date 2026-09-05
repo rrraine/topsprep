@@ -1,10 +1,57 @@
-import type { StudyPlanOverview, StudyPlanPriority, StudyPlanTopic } from '@topsprep/types';
+import type {
+  StudyPlanModuleSummary,
+  StudyPlanOverview,
+  StudyPlanPriority,
+  StudyPlanTopic,
+} from '@topsprep/types';
 import {
   DEFAULT_SYLLABUS_TOPICS,
   STUDY_PLAN_OVERVIEW_ENDPOINT,
   SYLLABUS_MODULES,
 } from '../app/constants/study-plan.constant';
 import { API_BASE_URL } from './env';
+import { numberOrDefault, numberOrNull, stringOrNull } from './parse-utils';
+
+const VALID_MODULE_CODES = new Set(['M1', 'M2', 'M3', 'M4']);
+const VALID_TOPIC_STATUSES = new Set(['not-started', 'developing', 'strong', 'priority']);
+
+/**
+ * @description Type guard for one `moduleSummaries` entry. A malformed entry is dropped rather
+ * than partially rendered, same reasoning as `isValidRecentSession` in `practice-api.ts`.
+ * @param value - One element of the raw `moduleSummaries` array.
+ */
+function isValidModuleSummary(value: unknown): value is StudyPlanModuleSummary {
+  if (!value || typeof value !== 'object') return false;
+  const summary = value as Partial<Record<keyof StudyPlanModuleSummary, unknown>>;
+
+  return (
+    typeof summary.code === 'string' &&
+    VALID_MODULE_CODES.has(summary.code) &&
+    typeof summary.name === 'string' &&
+    typeof summary.questionsCompleted === 'number' &&
+    typeof summary.questionsTotal === 'number'
+  );
+}
+
+/**
+ * @description Type guard for one `topics` entry. A malformed entry is dropped rather than
+ * partially rendered, same reasoning as `isValidRecentSession` in `practice-api.ts`.
+ * @param value - One element of the raw `topics` array.
+ */
+function isValidTopic(value: unknown): value is StudyPlanTopic {
+  if (!value || typeof value !== 'object') return false;
+  const topic = value as Partial<Record<keyof StudyPlanTopic, unknown>>;
+
+  return (
+    typeof topic.id === 'string' &&
+    typeof topic.name === 'string' &&
+    typeof topic.moduleCode === 'string' &&
+    VALID_MODULE_CODES.has(topic.moduleCode) &&
+    typeof topic.status === 'string' &&
+    VALID_TOPIC_STATUSES.has(topic.status) &&
+    (topic.competencyPercent === null || typeof topic.competencyPercent === 'number')
+  );
+}
 
 const EMPTY_PRIORITY: StudyPlanPriority = {
   topicName: null,
@@ -54,15 +101,26 @@ export const EMPTY_STUDY_PLAN_OVERVIEW: StudyPlanOverview = {
  */
 function mapStudyPlanOverviewResponse(raw: unknown): StudyPlanOverview {
   const body = (raw ?? {}) as Partial<StudyPlanOverview>;
+  const priority: Partial<StudyPlanPriority> = body.priority ?? {};
 
   return {
-    priority: { ...EMPTY_PRIORITY, ...body.priority },
+    priority: {
+      topicName: stringOrNull(priority.topicName),
+      moduleLabel: stringOrNull(priority.moduleLabel),
+      competencyPercent: numberOrNull(priority.competencyPercent),
+      reasonText: stringOrNull(priority.reasonText),
+      recommendedTopicCount: numberOrDefault(
+        priority.recommendedTopicCount,
+        EMPTY_PRIORITY.recommendedTopicCount,
+      ),
+      estimatedMinutes: numberOrDefault(priority.estimatedMinutes, EMPTY_PRIORITY.estimatedMinutes),
+    },
     moduleSummaries: Array.isArray(body.moduleSummaries)
-      ? body.moduleSummaries
+      ? body.moduleSummaries.filter(isValidModuleSummary)
       : EMPTY_STUDY_PLAN_OVERVIEW.moduleSummaries,
-    topics: Array.isArray(body.topics) ? body.topics : EMPTY_TOPICS,
-    totalQuestions: typeof body.totalQuestions === 'number' ? body.totalQuestions : 0,
-    totalPoints: typeof body.totalPoints === 'number' ? body.totalPoints : 0,
+    topics: Array.isArray(body.topics) ? body.topics.filter(isValidTopic) : EMPTY_TOPICS,
+    totalQuestions: numberOrDefault(body.totalQuestions, 0),
+    totalPoints: numberOrDefault(body.totalPoints, 0),
   };
 }
 

@@ -43,9 +43,11 @@ export function StudyPriorityCard({
   return (
     <div className="flex flex-col gap-4 rounded-2xl bg-navy p-6 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className="text-xs font-semibold tracking-[0.3px] text-gold uppercase">
-          {moduleLabel ?? 'Personalized recommendation'}
-        </p>
+        {moduleLabel ? (
+          <p className="text-xs font-semibold tracking-[0.3px] text-gold uppercase">
+            {moduleLabel}
+          </p>
+        ) : null}
 
         <p className="font-heading text-lg font-bold text-white">
           {topicName ?? "You don't have a priority yet"}
@@ -256,7 +258,7 @@ export function TopicList({ topics }: TopicListProps): React.JSX.Element {
                 </div>
 
                 <p className="shrink-0 text-sm font-semibold text-[#101828]">
-                  {topic.competencyPercent !== null ? `${topic.competencyPercent}%` : '0%'}
+                  {topic.competencyPercent !== null ? `${topic.competencyPercent}%` : '—'}
                 </p>
 
                 <ChevronDownIcon
