@@ -211,7 +211,7 @@ defensive slice.
 - `apps/student/lib/practice-api.ts` — `PRACTICE_AREA_OVERVIEW_ENDPOINT` contract
 - `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`, `MAX_VISIBLE_SESSIONS`
 
-## 16. [FE] Notification panel can crash on an unrecognized `icon` value — no per-item validation
+## 16. [FE] Notification panel can crash on an unrecognized `icon` value — no per-item validation (fixed)
 
 `mapNotificationsOverviewResponse` in both `apps/student/lib/notifications-api.ts` and
 `apps/admin/lib/notifications-api.ts` only checks that `items` is an array — it never validates
@@ -230,10 +230,10 @@ destructure throws, crashing the render — worse than the other gaps in this li
 misrender a value. `NotificationBell` is mounted in the header of every page in both apps, so one
 malformed notification row would take down the whole page, not just the panel.
 
-Fix: add an `isValidNotificationItem` type guard (mirroring `isValidRecentSession`) to both apps'
-`notifications-api.ts`, checking `id`/`title`/`description`/`timestampLabel` are strings, `isRead`
-is a boolean, and `icon` is one of the 5 valid `NotificationIconKind` values, then `.filter()` it
-into `mapNotificationsOverviewResponse`.
+Fixed by adding an `isValidNotificationItem` type guard (mirroring `isValidRecentSession`) to both
+apps' `notifications-api.ts`, checking `id`/`title`/`description`/`timestampLabel` are strings,
+`isRead` is a boolean, and `icon` is one of the 5 valid `NotificationIconKind` values, then
+`.filter()`-ing it into `mapNotificationsOverviewResponse`.
 
 - `apps/student/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
 - `apps/admin/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
