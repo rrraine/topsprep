@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TOPSPREP · Code Runner (dev harness)</title>
+    <!--
+      Standalone manual-test page for the Execution Service (Judge0).
+      Served by the student dev server at  http://localhost:3000/code-runner.html
+      so its origin is in the API's CORS allowlist (CORS_ALLOWED_ORIGINS). Opening the
+      file directly (file://) will be blocked by CORS.
+
+      Flow: sign in -> POST /student/practice/run-code -> render pass/fail per test case.
+      NOTE: against a local Judge0 on Docker Desktop / WSL2 every case comes back
+      "internal-error" (cgroup v2) — point JUDGE0_BASE_URL at a real instance to see
+      real pass/fail. See docs/instructions/CODE-EXECUTION-JUDGE0.md.
+    -->
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font: 14px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        color: #101828;
+        background: #f6f7f9;
+      }
+      main { max-width: 920px; margin: 0 auto; padding: 24px 20px 64px; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
+      p.sub { margin: 0 0 20px; color: #6a7282; }
+      section {
+        background: #fff;
+        border: 1px solid #eceef1;
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 16px;
+      }
+      h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: #99a1af; margin: 0 0 12px; }
+      label { display: block; font-weight: 600; margin: 10px 0 4px; }
+      input, select, textarea {
+        width: 100%;
+        padding: 8px 10px;
+        border: 1px solid #d1d5dc;
+        border-radius: 8px;
+        font: inherit;
+        background: #fff;
+      }
+      textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
+      textarea#source { min-height: 180px; }
+      textarea#testcases { min-height: 150px; }
+      .row { display: flex; gap: 12px; flex-wrap: wrap; }
+      .row > div { flex: 1 1 200px; }
+      button {
+        appearance: none;
+        border: 0;
+        border-radius: 999px;
+        padding: 10px 18px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        background: #e8b84b;
+        color: #101828;
+      }
+      button.secondary { background: #eceef1; color: #4a5565; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      .status { margin-top: 10px; font-size: 13px; }
+      .status.err { color: #c0392b; }
+      .status.ok { color: #1a7f4b; }
+      .verdict {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 13px;
+      }
+      .v-passed { background: #dcfce7; color: #166534; }
+      .v-failed { background: #fee2e2; color: #991b1b; }
+      .v-compilation-error { background: #ffedd5; color: #9a3412; }
+      .v-queued { background: #e5e7eb; color: #374151; }
+      table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+      th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eceef1; vertical-align: top; }
+      th { color: #6a7282; font-weight: 600; }
+      td pre {
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        max-height: 120px;
+        overflow: auto;
+      }
+      .pass-yes { color: #166534; font-weight: 700; }
+      .pass-no { color: #991b1b; font-weight: 700; }
+      code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; }
+      .muted { color: #99a1af; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Code Runner — dev harness</h1>
+      <p class="sub">
+        Manual test for <code>POST /student/practice/run-code</code> → Execution Service → Judge0.
+      </p>
+
+      <section>
+        <h2>1 · API</h2>
+        <label for="apiBase">API base URL</label>
+        <input id="apiBase" value="http://localhost:3333/api/v1" />
+      </section>
+
+      <section>
+        <h2>2 · Sign in</h2>
+        <div class="row">
+          <div>
+            <label for="email">Email</label>
+            <input id="email" placeholder="student@example.com" autocomplete="username" />
+          </div>
+          <div>
+            <label for="password">Password</label>
+            <input id="password" type="password" value="Sup3rSecret!" autocomplete="current-password" />
+          </div>
+        </div>
+        <div style="margin-top: 12px; display: flex; gap: 8px;">
+          <button id="loginBtn">Sign in</button>
+          <button id="registerBtn" class="secondary">Register &amp; sign in</button>
+        </div>
+        <div id="authStatus" class="status muted">Not signed in.</div>
+      </section>
+
+      <section>
+        <h2>3 · Submission</h2>
+        <label for="language">Language</label>
+        <select id="language">
+          <option value="python">python</option>
+          <option value="java">java</option>
+          <option value="c">c</option>
+          <option value="cpp">cpp</option>
+          <option value="javascript">javascript</option>
+        </select>
+
+        <label for="source">Source code</label>
+        <textarea id="source">a, b = map(int, input().split())
+print(a + b)</textarea>
+
+        <label for="testcases">Test cases (JSON array of { stdin, expectedOutput, name? })</label>
+        <textarea id="testcases">[
+  { "name": "example",       "stdin": "3 4",                 "expectedOutput": "7" },
+  { "name": "zeros",         "stdin": "0 0",                 "expectedOutput": "0" },
+  { "name": "negatives",     "stdin": "-5 2",                "expectedOutput": "-3" },
+  { "name": "large",         "stdin": "1000000 2000000",     "expectedOutput": "3000000" },
+  { "name": "both-negative", "stdin": "-10 -20",             "expectedOutput": "-30" },
+  { "name": "identity",      "stdin": "42 0",                "expectedOutput": "42" }
+]</textarea>
+
+        <div style="margin-top: 14px;">
+          <button id="runBtn" disabled>Run Code</button>
+        </div>
+        <div id="runStatus" class="status muted">Sign in first.</div>
+      </section>
+
+      <section id="resultSection" hidden>
+        <h2>4 · Result</h2>
+        <div id="resultSummary"></div>
+        <div id="resultCompile"></div>
+        <div id="resultTable"></div>
+      </section>
+    </main>
+
+    <script>
+      var token = null;
+      var $ = function (id) { return document.getElementById(id); };
+      var base = function () { return $('apiBase').value.replace(/\/+$/, ''); };
+
+      function setAuth(msg, cls) {
+        var el = $('authStatus');
+        el.textContent = msg;
+        el.className = 'status ' + (cls || 'muted');
+        $('runBtn').disabled = !token;
+        $('runStatus').textContent = token ? 'Ready.' : 'Sign in first.';
+        $('runStatus').className = 'status muted';
+      }
+
+      async function authenticate(path) {
+        var email = $('email').value.trim();
+        var password = $('password').value;
+        if (!email) { setAuth('Enter an email.', 'err'); return; }
+        setAuth('Signing in…');
+        try {
+          var res = await fetch(base() + path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: email, password: password }),
+          });
+          var body = await res.json().catch(function () { return {}; });
+          if (!res.ok) {
+            setAuth('Auth failed (' + res.status + '): ' + (body.message || JSON.stringify(body)), 'err');
+            return;
+          }
+          token = body.accessToken;
+          setAuth('Signed in as ' + (body.user && body.user.email) + ' · role ' + (body.user && body.user.role), 'ok');
+        } catch (e) {
+          setAuth('Network error — is the API running on ' + base() + ' ? (' + e.message + ')', 'err');
+        }
+      }
+
+      $('loginBtn').onclick = function () { authenticate('/auth/login'); };
+      $('registerBtn').onclick = function () { authenticate('/auth/register'); };
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c];
+        });
+      }
+
+      function render(result) {
+        $('resultSection').hidden = false;
+        var v = result.verdict;
+        $('resultSummary').innerHTML =
+          '<span class="verdict v-' + esc(v) + '">' + esc(v) + '</span> ' +
+          '<span class="muted">' + result.passedCount + ' / ' + result.totalCount + ' test cases passed</span>';
+
+        $('resultCompile').innerHTML = result.compileOutput
+          ? '<label>Compiler output</label><pre>' + esc(result.compileOutput) + '</pre>'
+          : '';
+
+        var rows = (result.testCaseResults || []).map(function (r) {
+          return (
+            '<tr>' +
+            '<td>' + esc(r.name || '—') + '</td>' +
+            '<td class="' + (r.passed ? 'pass-yes' : 'pass-no') + '">' + (r.passed ? '✓ pass' : '✗ fail') + '</td>' +
+            '<td>' + esc(r.statusLabel) + '<br><span class="muted">' + esc(r.status) + '</span></td>' +
+            '<td><pre>' + esc(r.stdout) + '</pre></td>' +
+            '<td><pre>' + esc(r.stderr) + '</pre></td>' +
+            '<td>' + (r.timeSeconds == null ? '—' : r.timeSeconds + 's') +
+            '<br><span class="muted">' + (r.memoryKb == null ? '' : r.memoryKb + ' KB') + '</span></td>' +
+            '</tr>'
+          );
+        }).join('');
+
+        $('resultTable').innerHTML = rows
+          ? '<table><thead><tr><th>Case</th><th>Result</th><th>Status</th><th>stdout</th><th>stderr</th><th>time / mem</th></tr></thead><tbody>' +
+            rows + '</tbody></table>'
+          : '<p class="muted">No per-case results (compilation error or still queued).</p>';
+      }
+
+      $('runBtn').onclick = async function () {
+        if (!token) return;
+        var testCases;
+        try {
+          testCases = JSON.parse($('testcases').value);
+          if (!Array.isArray(testCases) || testCases.length === 0) throw new Error('must be a non-empty array');
+        } catch (e) {
+          $('runStatus').textContent = 'Test cases JSON is invalid: ' + e.message;
+          $('runStatus').className = 'status err';
+          return;
+        }
+
+        $('runBtn').disabled = true;
+        $('runStatus').textContent = 'Running…';
+        $('runStatus').className = 'status muted';
+        try {
+          var res = await fetch(base() + '/student/practice/run-code', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+            body: JSON.stringify({
+              language: $('language').value,
+              sourceCode: $('source').value,
+              testCases: testCases,
+            }),
+          });
+          var body = await res.json().catch(function () { return {}; });
+          if (!res.ok) {
+            $('runStatus').textContent =
+              'Request failed (' + res.status + '): ' +
+              (Array.isArray(body.message) ? body.message.join('; ') : body.message || JSON.stringify(body)) +
+              (res.status === 401 ? ' — sign in again' : '');
+            $('runStatus').className = 'status err';
+            return;
+          }
+          $('runStatus').textContent = 'Done.';
+          $('runStatus').className = 'status ok';
+          render(body);
+        } catch (e) {
+          $('runStatus').textContent = 'Network error: ' + e.message;
+          $('runStatus').className = 'status err';
+        } finally {
+          $('runBtn').disabled = !token;
+        }
+      };
+    </script>
+  </body>
+</html>

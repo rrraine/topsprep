@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { StudentDashboardOverview } from '@topsprep/types';
+import type {
+  CodeExecutionRequest,
+  CodeExecutionResult,
+  StudentDashboardOverview,
+} from '@topsprep/types';
 import { AuthService } from '../auth/index.js';
+import { ExecutionService } from '../execution/index.js';
 
 interface StudentModuleStatus {
   module: string;
@@ -10,7 +15,10 @@ interface StudentModuleStatus {
 
 @Injectable()
 export class StudentService {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly executionService: ExecutionService,
+  ) {}
 
   getModuleStatus(): StudentModuleStatus {
     return {
@@ -28,6 +36,15 @@ export class StudentService {
    * `PracticeSession`/`Roadmap` tables (DATA-MODEL.md D3/D4), which Phase 1 implementation hasn't
    * shipped yet.
    */
+  /**
+   * @description Runs a coding submission through the Execution Service (Judge0). Thin
+   * pass-through for now — a later ticket adds the real flow (resolve the practice item, use its
+   * stored hidden test cases, record the attempt in Progress Sync).
+   */
+  async runCode(request: CodeExecutionRequest): Promise<CodeExecutionResult> {
+    return this.executionService.run(request);
+  }
+
   async getDashboardOverview(): Promise<StudentDashboardOverview> {
     return {
       daysUntilExam: null,
