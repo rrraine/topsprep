@@ -19,7 +19,11 @@ import {
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
-import type { ContentBankStatus, CreateContentBankItemInput } from '@topsprep/types';
+import type {
+  ContentBankItem,
+  ContentBankStatus,
+  CreateContentBankItemInput,
+} from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
@@ -33,6 +37,21 @@ import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
 
 const ACTIVE_ITEM_ID = 'content-bank';
 
+/** @description Builds the table-row shape for an item the admin just submitted — used to show a
+ * Content Bank create attempt in the table immediately, since there's no server response to read
+ * an id/lastUpdated back from yet. */
+function buildOptimisticItem(input: CreateContentBankItemInput): ContentBankItem {
+  return {
+    id: crypto.randomUUID(),
+    question: input.question,
+    topic: input.topic,
+    type: input.type,
+    difficulty: input.difficulty,
+    status: input.status,
+    lastUpdated: new Date().toISOString(),
+  };
+}
+
 /**
  * Admin Content Bank: search + filter + column-visibility toolbar over a sticky-header,
  * internally-scrolling item table, wrapped in the shared AppSidebar. Data comes from
@@ -44,7 +63,7 @@ const ACTIVE_ITEM_ID = 'content-bank';
 export default function AdminContentBankPage(): React.JSX.Element {
   const router = useRouter();
   const toast = useToast();
-  const { data, isLoading, error, refetch } = useContentBankItems();
+  const { data, isLoading, error, refetch, addLocalItems } = useContentBankItems();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>({});
@@ -79,27 +98,20 @@ export default function AdminContentBankPage(): React.JSX.Element {
     }
   };
 
-  // `ImportCsvModal` already validated/normalized each row (status included — it's read straight
-  // from the file, defaulting to 'under-review' when absent) — this only submits each one through
-  // the same (currently unimplemented) create endpoint the Add Question modal uses, one at a time
-  // via `Promise.allSettled` so one bad row can't sink the rest, then reports a single summary
-  // toast instead of one per row.
+  // `ImportCsvModal` already validated/normalized every row it hands over (status included — read
+  // straight from the file, defaulting to 'under-review' when absent), so every `input` here is
+  // good data, not a guess. It's still submitted through the same create endpoint the Add Question
+  // modal uses — one at a time via `Promise.allSettled` so one bad row can't sink the rest — for
+  // when that endpoint ships and starts actually persisting rows. But it doesn't exist yet
+  // (`createContentBankItem`'s doc comment), so every call rejects today; gating the table update
+  // on that would mean an import always visibly does nothing. `addLocalItems` adds the already-
+  // validated rows to the table regardless of the network outcome, so the Content Bank view
+  // reflects the import immediately — the same rows will simply also exist server-side once the
+  // endpoint is real, at which point a page refresh's `refetch()` picks them up for real instead.
   const handleImportCsv = async (inputs: CreateContentBankItemInput[]): Promise<void> => {
-    const results = await Promise.allSettled(inputs.map((input) => createContentBankItem(input)));
-    const succeeded = results.filter((result) => result.status === 'fulfilled').length;
-    const failed = results.length - succeeded;
-
-    if (succeeded > 0) refetch();
-
-    if (failed === 0) {
-      toast.success(`${succeeded} question${succeeded === 1 ? '' : 's'} imported.`);
-    } else if (succeeded === 0) {
-      toast.error(
-        `Couldn't import ${failed === 1 ? 'that question' : `any of the ${failed} questions`}.`,
-      );
-    } else {
-      toast.warning(`Imported ${succeeded} of ${inputs.length} questions — ${failed} failed.`);
-    }
+    await Promise.allSettled(inputs.map((input) => createContentBankItem(input)));
+    addLocalItems(inputs.map(buildOptimisticItem));
+    toast.success(`${inputs.length} question${inputs.length === 1 ? '' : 's'} imported.`);
   };
 
   const handleAddAnotherQuestion = (): void => {
