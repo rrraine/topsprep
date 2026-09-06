@@ -18,9 +18,11 @@ import {
   UserProfileStudyInfoCard,
   UserProfileWeeklyActivityCard,
 } from '@topsprep/ui';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
 import { useParams, useRouter } from 'next/navigation';
 import { ADMIN_NAV_ROUTES } from '../../constants/nav-routes.constant';
+import { logout } from '../../../lib/auth-api';
 import { useUserProfile } from '../../../lib/hooks/use-user-profile';
 import {
   EMPTY_USER_PROFILE_STATS,
@@ -55,9 +57,14 @@ export default function AdminUserProfilePage(): React.JSX.Element {
     router.push('/profile');
   };
 
-  const handleLogoutClick = (): void => {
-    clearSessionCookie();
-    router.push('/');
+  const handleLogoutClick = async (): Promise<void> => {
+    try {
+      await logout();
+    } finally {
+      clearAccessToken();
+      clearSessionCookie();
+      router.push('/');
+    }
   };
 
   const handleBackToAllUsers = (): void => {

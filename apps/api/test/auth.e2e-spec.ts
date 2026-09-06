@@ -5,14 +5,18 @@ import { App } from 'supertest/types';
 import { PrismaService } from '../src/prisma/index.js';
 import { AppModule } from './../src/app.module.js';
 
-// Requires a running, Prisma-migrated Postgres reachable via DATABASE_URL
-// (docs/CONVENTIONS.md §8 — integration tests hit a real test DB, not a mock).
+// Requires a running, Prisma-migrated Postgres reachable via DATABASE_URL and a running Redis
+// reachable via REDIS_URL (docs/CONVENTIONS.md §8 — integration tests hit real infra, not a
+// mock; the logout tests below exercise the Redis-backed JWT revocation list).
+// `docker compose -f infra/docker-compose.yml up -d` brings both up.
 describe('AuthController (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   const registeredEmails: string[] = [];
 
   beforeAll(async () => {
+    // Rate limiting is disabled under NODE_ENV=test (see ThrottlerModule config in
+    // app.module.ts), so this suite's many /auth/* calls from one IP don't trip the per-IP caps.
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -144,6 +148,111 @@ describe('AuthController (e2e)', () => {
         .post('/api/v1/auth/login')
         .send({ email: 'not-an-email', password })
         .expect(400);
+    });
+  });
+
+  describe('logout / JWT revocation', () => {
+    const password = 'Sup3rSecret!';
+
+    const registerFreshUser = async (): Promise<string> => {
+      const email = uniqueEmail();
+      registeredEmails.push(email);
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email, password })
+        .expect(201);
+      return res.body.accessToken as string;
+    };
+
+    it('rejects an unauthenticated logout with 401', async () => {
+      await request(app.getHttpServer()).post('/api/v1/auth/logout').expect(401);
+    });
+
+    it('revokes the current access token so it stops working immediately', async () => {
+      const accessToken = await registerFreshUser();
+
+      // The token works right now.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(204);
+
+      // Same token, still within its 1h expiry, is now rejected — it's on the revocation list.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(401);
+    });
+
+    it('clears the refresh-token cookie on logout', async () => {
+      const accessToken = await registerFreshUser();
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(204);
+
+      const cookies = res.get('Set-Cookie') ?? [];
+      expect(
+        cookies.some(
+          (c: string) => c.startsWith('refreshToken=') && /Expires=Thu, 01 Jan 1970/i.test(c),
+        ),
+      ).toBe(true);
+    });
+
+    it('?scope=all ends every session the user holds', async () => {
+      const first = await registerFreshUser();
+
+      // A second session for the same account.
+      const email = registeredEmails[registeredEmails.length - 1];
+      const second = (
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ email, password })
+          .expect(200)
+      ).body.accessToken as string;
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout?scope=all')
+        .set('Authorization', `Bearer ${first}`)
+        .expect(204);
+
+      // Neither the caller's token nor the other session's token works afterward.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${first}`)
+        .expect(401);
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${second}`)
+        .expect(401);
+    });
+
+    it('lets the user obtain a working session again after a scope=all logout', async () => {
+      const token = await registerFreshUser();
+      const email = registeredEmails[registeredEmails.length - 1];
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout?scope=all')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(204);
+
+      // `iat` is whole seconds and the cutoff is "now"; wait past the second boundary so the
+      // replacement token is unambiguously issued *after* the cutoff.
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+
+      const fresh = (
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ email, password })
+          .expect(200)
+      ).body.accessToken as string;
+
+      // The new token was issued after the cutoff, so it is accepted.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${fresh}`)
+        .expect(204);
     });
   });
 });

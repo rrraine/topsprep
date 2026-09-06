@@ -14,6 +14,7 @@ import {
   DEFAULT_ADMIN_NAV_GROUPS,
   NotificationBell,
 } from '@topsprep/ui';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
 import {
@@ -22,6 +23,7 @@ import {
 } from '../constants/dashboard.constant';
 import type { AdminDashboardOverview } from '@topsprep/types';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
+import { logout } from '../../lib/auth-api';
 import { mergeAdminDashboardKpis, mergeAdminDashboardQuickStats } from '../../lib/dashboard-api';
 import { useAdminDashboardOverview } from '../../lib/hooks/use-admin-dashboard-overview';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
@@ -94,9 +96,14 @@ export default function AdminDashboardPage(): React.JSX.Element {
     router.push('/profile');
   };
 
-  const handleLogoutClick = (): void => {
-    clearSessionCookie();
-    router.push('/');
+  const handleLogoutClick = async (): Promise<void> => {
+    try {
+      await logout();
+    } finally {
+      clearAccessToken();
+      clearSessionCookie();
+      router.push('/');
+    }
   };
 
   return (

@@ -14,6 +14,7 @@ import {
   QuestionConfirmationModal,
   SearchIcon,
 } from '@topsprep/ui';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
 import type { ContentBankStatus, CreateContentBankItemInput } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
@@ -23,6 +24,7 @@ import {
   CONTENT_BANK_TOPICS,
 } from '../constants/content-bank.constant';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
+import { logout } from '../../lib/auth-api';
 import { createContentBankItem } from '../../lib/content-bank-api';
 import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
 
@@ -92,9 +94,14 @@ export default function AdminContentBankPage(): React.JSX.Element {
     router.push('/profile');
   };
 
-  const handleLogoutClick = (): void => {
-    clearSessionCookie();
-    router.push('/');
+  const handleLogoutClick = async (): Promise<void> => {
+    try {
+      await logout();
+    } finally {
+      clearAccessToken();
+      clearSessionCookie();
+      router.push('/');
+    }
   };
 
   const handleToggleFilterOption = (groupId: string, value: string): void => {

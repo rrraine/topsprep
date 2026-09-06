@@ -15,10 +15,12 @@ import {
   type SecurityFormValues,
   type SettingsTabValues,
 } from '@topsprep/ui';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie, getSessionIdentity } from '@topsprep/ui/session';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
+import { logout } from '../../lib/auth-api';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { useStudentProfileOverview } from '../../lib/hooks/use-student-profile-overview';
 
@@ -98,6 +100,16 @@ export default function ProfilePage(): React.JSX.Element {
     if (route) router.push(route);
   };
 
+  const handleLogoutClick = async (): Promise<void> => {
+    try {
+      await logout();
+    } finally {
+      clearAccessToken();
+      clearSessionCookie();
+      router.push('/');
+    }
+  };
+
   const fullName =
     identity.firstName || identity.lastName
       ? [identity.firstName, identity.lastName].filter(Boolean).join(' ')
@@ -113,10 +125,7 @@ export default function ProfilePage(): React.JSX.Element {
         activeItemId="profile"
         onNavigate={handleNavigate}
         onProfileClick={() => router.push('/profile')}
-        onLogoutClick={() => {
-          clearSessionCookie();
-          router.push('/');
-        }}
+        onLogoutClick={handleLogoutClick}
         user={{ name: fullName ?? 'Student', subtitle: data.program ?? '', initials }}
       />
 

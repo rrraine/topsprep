@@ -11,8 +11,10 @@ import {
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
+import { logout } from '../../lib/auth-api';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
 
 const ACTIVE_ITEM_ID = 'practice';
@@ -41,6 +43,16 @@ export default function PracticeAreaPage(): React.JSX.Element {
     if (route) router.push(route);
   };
 
+  const handleLogoutClick = async (): Promise<void> => {
+    try {
+      await logout();
+    } finally {
+      clearAccessToken();
+      clearSessionCookie();
+      router.push('/');
+    }
+  };
+
   return (
     <div className="flex min-h-screen w-full">
       <AppSidebar
@@ -49,10 +61,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
         onProfileClick={() => router.push('/profile')}
-        onLogoutClick={() => {
-          clearSessionCookie();
-          router.push('/');
-        }}
+        onLogoutClick={handleLogoutClick}
         user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
       />
 

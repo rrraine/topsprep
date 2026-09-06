@@ -14,10 +14,12 @@ import {
   type ProfileTabId,
   type SecurityPasswordFormState,
 } from '@topsprep/ui';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
+import { logout } from '../../lib/auth-api';
 import { useAdminProfile } from '../../lib/hooks/use-admin-profile';
 import {
   changeAdminPassword,
@@ -89,9 +91,14 @@ export default function AdminProfilePage(): React.JSX.Element {
     router.push('/profile');
   };
 
-  const handleLogoutClick = (): void => {
-    clearSessionCookie();
-    router.push('/');
+  const handleLogoutClick = async (): Promise<void> => {
+    try {
+      await logout();
+    } finally {
+      clearAccessToken();
+      clearSessionCookie();
+      router.push('/');
+    }
   };
 
   const handleEditClick = (): void => {
