@@ -9,10 +9,13 @@ import {
   DEFAULT_ADMIN_NAV_GROUPS,
   DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
   FilterPopover,
+  ImportCsvModal,
   MIN_VISIBLE_CONTENT_BANK_COLUMNS,
   PlusIcon,
   QuestionConfirmationModal,
   SearchIcon,
+  UploadIcon,
+  useToast,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
@@ -40,6 +43,7 @@ const ACTIVE_ITEM_ID = 'content-bank';
  */
 export default function AdminContentBankPage(): React.JSX.Element {
   const router = useRouter();
+  const toast = useToast();
   const { data, isLoading, error, refetch } = useContentBankItems();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -49,6 +53,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
   );
 
   const [isAddQuestionOpen, setIsAddQuestionOpen] = useState(false);
+  const [isImportCsvOpen, setIsImportCsvOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<{
     variant: 'success' | 'error';
     status: ContentBankStatus;
@@ -71,6 +76,29 @@ export default function AdminContentBankPage(): React.JSX.Element {
       setIsAddQuestionOpen(false);
       setPendingRetryValues(input);
       setConfirmation({ variant: 'error', status: input.status });
+    }
+  };
+
+  // `ImportCsvModal` already validated/normalized each row (status included — it's read straight
+  // from the file, defaulting to 'under-review' when absent) — this only submits each one through
+  // the same (currently unimplemented) create endpoint the Add Question modal uses, one at a time
+  // via `Promise.allSettled` so one bad row can't sink the rest, then reports a single summary
+  // toast instead of one per row.
+  const handleImportCsv = async (inputs: CreateContentBankItemInput[]): Promise<void> => {
+    const results = await Promise.allSettled(inputs.map((input) => createContentBankItem(input)));
+    const succeeded = results.filter((result) => result.status === 'fulfilled').length;
+    const failed = results.length - succeeded;
+
+    if (succeeded > 0) refetch();
+
+    if (failed === 0) {
+      toast.success(`${succeeded} question${succeeded === 1 ? '' : 's'} imported.`);
+    } else if (succeeded === 0) {
+      toast.error(
+        `Couldn't import ${failed === 1 ? 'that question' : `any of the ${failed} questions`}.`,
+      );
+    } else {
+      toast.warning(`Imported ${succeeded} of ${inputs.length} questions — ${failed} failed.`);
     }
   };
 
@@ -196,9 +224,10 @@ export default function AdminContentBankPage(): React.JSX.Element {
             </button>
             <button
               type="button"
-              className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg bg-[#f5b731] px-3 text-xs font-medium text-[#101828] hover:brightness-95"
+              onClick={() => setIsImportCsvOpen(true)}
+              className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg border border-[#e5e7eb] px-3 text-xs font-semibold text-[#4a5565] hover:bg-[#f9fafb]"
             >
-              <PlusIcon className="size-3" />
+              <UploadIcon className="size-3.5" />
               Import CSV
             </button>
 
@@ -232,6 +261,12 @@ export default function AdminContentBankPage(): React.JSX.Element {
         onSubmit={handleSubmitQuestion}
         topics={CONTENT_BANK_TOPICS}
         initialValues={pendingRetryValues}
+      />
+
+      <ImportCsvModal
+        open={isImportCsvOpen}
+        onClose={() => setIsImportCsvOpen(false)}
+        onImport={handleImportCsv}
       />
 
       <QuestionConfirmationModal
