@@ -1,4 +1,13 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import type {
   AdminDashboardOverview,
   ContentBankListResponse,
@@ -37,5 +46,18 @@ export class AdminController {
   @Get('users')
   getUsers(@Query() query: ListUsersDto): Promise<UserManagementListResponse> {
     return this.adminService.getUsers(query);
+  }
+
+  // Forced session invalidation (docs/ARCHITECTURE.md §9): ends every session the target user
+  // holds, on every device, e.g. as the response to a compromised account. RolesGuard checks the
+  // caller's role against the JWT JwtAuthGuard already verified — never a client-supplied field
+  // (docs/CONVENTIONS.md §4.2). Returns 204; the target can sign in again immediately, only
+  // their existing tokens are killed.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('users/:id/revoke-sessions')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  revokeUserSessions(@Param('id') id: string): Promise<void> {
+    return this.adminService.revokeUserSessions(id);
   }
 }

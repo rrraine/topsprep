@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -18,9 +19,12 @@ import {
   buildRefreshTokenCookieOptions,
   REFRESH_TOKEN_COOKIE_NAME,
 } from './constants/auth.constant.js';
+import { CurrentUser } from './decorators/current-user.decorator.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { GoogleAuthGuard } from './guards/google-auth.guard.js';
+import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
 
 // Auth has its own controller per this module's scaffold ticket, but
@@ -73,6 +77,30 @@ export class AuthController {
       buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
     );
     return { user, accessToken };
+  }
+
+  // Ends the current session: revokes this access token by its `jti` (Redis revocation list, so
+  // it stops working immediately despite still being in-date) and clears the refresh-token
+  // cookie. Requires a valid access token — a logout request that isn't authenticated has
+  // nothing to revoke. Returns 204. `?scope=all` ends every session this user holds on every
+  // device (docs/ARCHITECTURE.md §9 forced invalidation, self-service form).
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(JwtAuthGuard)
+  async logout(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('scope') scope: string | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    if (scope === 'all') {
+      await this.authService.revokeAllSessions(user.id);
+    } else {
+      await this.authService.logout(user);
+    }
+    res.clearCookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+    );
   }
 
   // Kicks off the redirect to Google's consent screen. GoogleAuthGuard (passport-google-oauth20)

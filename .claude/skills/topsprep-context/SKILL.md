@@ -186,6 +186,8 @@ these all contradict explicit, deliberate decisions already made by the team.
 - `docs/CONVENTIONS.md` — proposed coding/contribution conventions for the stack above.
 - `docs/DEPLOYMENT.md` — environments (`dev`/`prod`), scale targets, hosting choices, per-environment config.
 - `docs/FEATURES.md` — condensed MVP feature reference table.
+- `docs/API-ENDPOINTS.md` — finalized Student/Admin dashboard endpoint contract against schema
+  Phase 1, incl. auth model and the exact schema decisions each deferred endpoint is blocked on.
 
 Other skills for this project (backend/NestJS conventions, frontend/Next.js conventions,
 content-authoring rules) can be split out from this one once the team's actual codebase

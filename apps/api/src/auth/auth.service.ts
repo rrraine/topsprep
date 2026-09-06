@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
   Injectable,
@@ -13,7 +14,9 @@ import { BCRYPT_SALT_ROUNDS, DUMMY_BCRYPT_HASH } from './constants/auth.constant
 import type { LoginDto } from './dto/login.dto.js';
 import { AppConfigService } from '../config/app-config.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
+import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
+import { TokenRevocationService } from './token-revocation.service.js';
 
 interface ModuleStatus {
   module: string;
@@ -56,6 +59,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly appConfig: AppConfigService,
+    private readonly tokenRevocation: TokenRevocationService,
   ) {}
 
   getModuleStatus(): ModuleStatus {
@@ -121,7 +125,11 @@ export class AuthService {
    * @description Trailing-month Student registration counts for the Admin dashboard's User
    * Growth chart, oldest month first. Runs one bounded `count()` per month rather than a single
    * grouped query — simplest correct thing at this project's scale (NFR target: ≥1,000 accounts)
-   * and keeps every query going through Prisma's query builder instead of raw SQL.
+   * and keeps every query going through Prisma's query builder instead of raw SQL. Month
+   * boundaries are computed in UTC (`Date.UTC`/`getUTC*`), not the server process's local
+   * timezone, to match `createdAt`'s `@db.Timestamptz(3)` storage — using local-time getters here
+   * would shift bucket edges relative to the stored instants whenever the API server's `TZ` isn't
+   * UTC.
    * @param monthsBack - How many trailing months to include (e.g. 6).
    */
   async getMonthlyRegistrationCounts(monthsBack: number): Promise<MonthlyRegistrationCount[]> {
@@ -129,8 +137,8 @@ export class AuthService {
     const months = Array.from({ length: monthsBack }, (_, index) => {
       const offset = monthsBack - 1 - index;
       return {
-        monthStart: new Date(now.getFullYear(), now.getMonth() - offset, 1),
-        monthEnd: new Date(now.getFullYear(), now.getMonth() - offset + 1, 1),
+        monthStart: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1)),
+        monthEnd: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset + 1, 1)),
       };
     });
 
@@ -245,6 +253,28 @@ export class AuthService {
   }
 
   /**
+   * @description Ends the single session an access token represents (`POST /auth/logout`): its
+   * `jti` goes on the Redis revocation list, so `JwtStrategy#validate` rejects it from the next
+   * request on — even though the signature is still cryptographically valid — until it would
+   * have expired anyway. Idempotent; a second logout with the same token is a no-op.
+   * @param session - The `jti`/`expiresAt` from `request.user` (see `AuthenticatedUser`).
+   */
+  async logout(session: Pick<AuthenticatedUser, 'jti' | 'expiresAt'>): Promise<void> {
+    await this.tokenRevocation.revokeToken(session.jti, session.expiresAt);
+  }
+
+  /**
+   * @description Ends every session a user currently holds, on every device — the mechanism
+   * behind logout-all and the Admin forced-invalidation endpoint (e.g. responding to a
+   * compromised account, per docs/ARCHITECTURE.md §9). Only tokens issued before this call stop
+   * working; the user can sign in again immediately and the new session is unaffected.
+   * @param userId - The user whose sessions are being invalidated.
+   */
+  async revokeAllSessions(userId: string): Promise<void> {
+    await this.tokenRevocation.revokeAllSessionsForUser(userId);
+  }
+
+  /**
    * @description Strips password (and any other non-safe field) from a raw Prisma User record,
    * for callers that fetched a full row (e.g. to check its password) rather than querying with
    * `userSafeSelect` directly.
@@ -265,14 +295,21 @@ export class AuthService {
    * @param user - The safe (password-excluded) user record to embed in the token payload.
    */
   private issueSession(user: SafeUserRecord): IssuedSession {
-    const payload = { sub: user.id, role: user.role };
+    // `jti` (unique per token) is the handle the Redis revocation list keys on — without it a
+    // single token couldn't be logged out. Access and refresh tokens get distinct ids so each
+    // can be revoked on its own (refresh-token rotation, a later ticket, needs this). The `iat`
+    // and `exp` claims are added by `jsonwebtoken` itself.
+    const basePayload = { sub: user.id, role: user.role };
     // Access token uses JwtModule's configured default secret/expiry (JWT_ACCESS_SECRET).
-    const accessToken = this.jwtService.sign(payload);
+    const accessToken = this.jwtService.sign({ ...basePayload, jti: randomUUID() });
     // Refresh token gets its own secret so it can never be presented as a valid access token.
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: this.appConfig.jwtRefreshSecret,
-      expiresIn: this.appConfig.refreshTokenExpiresIn as JwtSignOptions['expiresIn'],
-    });
+    const refreshToken = this.jwtService.sign(
+      { ...basePayload, jti: randomUUID() },
+      {
+        secret: this.appConfig.jwtRefreshSecret,
+        expiresIn: this.appConfig.refreshTokenExpiresIn as JwtSignOptions['expiresIn'],
+      },
+    );
 
     return { user, accessToken, refreshToken };
   }

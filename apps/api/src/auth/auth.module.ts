@@ -3,9 +3,11 @@ import { JwtModule, type JwtSignOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { TokenRevocationService } from './token-revocation.service.js';
 import { GoogleStrategy } from './strategies/google.strategy.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
 import { AppConfigModule, AppConfigService } from '../config/index.js';
+import { RedisModule } from '../redis/index.js';
 
 @Module({
   imports: [
@@ -17,6 +19,9 @@ import { AppConfigModule, AppConfigService } from '../config/index.js';
     // `session: false` matches the stateless (JWT + Redis) backend — no Passport session state.
     PassportModule.register({ session: false }),
     AppConfigModule,
+    // Backs the JWT revocation list (logout / forced session invalidation) — see
+    // TokenRevocationService and docs/ARCHITECTURE.md §5.
+    RedisModule,
     // Configures the access-token secret/expiry as JwtService's default; the refresh token
     // is signed with a different secret via an explicit `secret` override in AuthService, since
     // a refresh token must never double as a valid access token.
@@ -30,7 +35,13 @@ import { AppConfigModule, AppConfigService } from '../config/index.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, GoogleStrategy, JwtStrategy],
-  exports: [AuthService],
+  providers: [AuthService, TokenRevocationService, GoogleStrategy, JwtStrategy],
+  // TokenRevocationService is exported so AdminModule (which imports AuthModule) can drive the
+  // forced-session-invalidation endpoint through it.
+  // PassportModule must also be re-exported: JwtAuthGuard/GoogleAuthGuard are `AuthGuard(...)`
+  // mixins that depend on AuthModuleOptions, and `@UseGuards(...)` instantiates guards in the
+  // *consuming* module's injector context (e.g. AdminModule, StudentModule) — not AuthModule's —
+  // so that context needs AuthModuleOptions visible via its own import graph.
+  exports: [AuthService, TokenRevocationService, PassportModule],
 })
 export class AuthModule {}

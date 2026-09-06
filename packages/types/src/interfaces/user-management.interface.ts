@@ -30,3 +30,21 @@ export interface UserManagementListResponse {
   total: number;
   stats: UserManagementStats;
 }
+
+/** Which tab of the Add User modal was used — decides which optional fields below apply. */
+export type NewUserRole = 'student' | 'admin';
+
+/**
+ * Payload for creating a new account from the Add User modal. `studentId`/`yearLevel`/`program`
+ * only apply when `role` is `'student'` — the Administrator tab has no equivalent fields.
+ */
+export interface CreateUserInput {
+  role: NewUserRole;
+  fullName: string;
+  email: string;
+  password: string;
+  /** studentId is optional on the form; yearLevel is optional; program is required for students. */
+  studentId?: string;
+  yearLevel?: string;
+  program?: string;
+}

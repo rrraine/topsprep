@@ -13,12 +13,6 @@ interface ModuleStatus {
   ready: boolean;
 }
 
-export interface DomainSummary {
-  code: string;
-  name: string;
-  topicCount: number;
-}
-
 export interface TopicSummary {
   id: string;
   code: string;
@@ -126,19 +120,6 @@ export class ContentBankService {
 
   getModuleStatus(): ModuleStatus {
     return { module: 'content-bank', ready: true };
-  }
-
-  /** The two seeded competency domains, in Study Profile Radar axis order. */
-  async listDomains(): Promise<DomainSummary[]> {
-    const domains = await this.prisma.competencyDomain.findMany({
-      orderBy: { displayOrder: 'asc' },
-      include: { _count: { select: { topics: true } } },
-    });
-    return domains.map((domain) => ({
-      code: domain.code,
-      name: domain.name,
-      topicCount: domain._count.topics,
-    }));
   }
 
   /** Every syllabus topic with its published-item count — safe for both the Admin Content

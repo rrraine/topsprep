@@ -1,4 +1,5 @@
 import type {
+  CreateUserInput,
   UserManagementListResponse,
   UserManagementRow,
   UserManagementStats,
@@ -55,4 +56,24 @@ export async function fetchUserManagementList(
 
   const raw: unknown = await response.json();
   return mapUserManagementListResponse(raw);
+}
+
+/**
+ * @description Submits a newly-created account from the Add User modal. Throws on any non-OK
+ * response — the modal's caller decides what that means for the UI (currently: show it inline as
+ * a submit error and let the admin retry), since `USER_MANAGEMENT_LIST_ENDPOINT` has no POST
+ * handler yet either.
+ */
+export async function createUser(payload: CreateUserInput, signal?: AbortSignal): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}${USER_MANAGEMENT_LIST_ENDPOINT}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to create user: ${response.status}`);
+  }
 }

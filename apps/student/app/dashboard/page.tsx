@@ -12,8 +12,10 @@ import {
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
+import { logout } from '../../lib/auth-api';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
 
 const ACTIVE_ITEM_ID = 'home';
@@ -30,11 +32,25 @@ const ACTIVE_ITEM_ID = 'home';
 export default function StudentDashboardPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = useStudentDashboardOverview();
-  const { data: notifications, markAllRead } = useNotificationsOverview();
+  const {
+    data: notifications,
+    markAllRead,
+    error: notificationsError,
+  } = useNotificationsOverview();
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
     if (route) router.push(route);
+  };
+
+  const handleLogoutClick = async (): Promise<void> => {
+    try {
+      await logout();
+    } finally {
+      clearAccessToken();
+      clearSessionCookie();
+      router.push('/');
+    }
   };
 
   return (
@@ -45,10 +61,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
         onProfileClick={() => router.push('/profile')}
-        onLogoutClick={() => {
-          clearSessionCookie();
-          router.push('/');
-        }}
+        onLogoutClick={handleLogoutClick}
         user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
       />
 
@@ -65,6 +78,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
             daysUntilExam={data.daysUntilExam}
             notificationItems={notifications.items}
             onMarkAllRead={markAllRead}
+            notificationsHaveError={Boolean(notificationsError)}
             goalLevelLabel={data.goal.levelLabel}
             goalCurrentPoints={data.goal.currentPoints}
             goalTargetPoints={data.goal.targetPoints}

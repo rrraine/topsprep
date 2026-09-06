@@ -33,12 +33,16 @@ mechanism but now set from the real role the backend returns, not a hardcoded de
 check — `resolveRoleFromCredentials`/`DEMO_ADMIN_CREDENTIALS` were deleted as dead code once
 nothing called them anymore.
 
-**Still a gap:** a failed login/registration (wrong password, duplicate email, weak password) only
-`console.error`s and leaves the user on the sign-in screen — `SignInScreen`/`SignInForm`/
-`SignUpForm` (`packages/ui`) have no error-display or loading-state slot in their prop contracts,
-and adding one is a separate, more invasive change to a shared component used by both apps.
-Nothing signs the token out on 401/expiry yet either (no sign-out action exists in the UI to hook
-that into).
+**Fixed:** a failed login/registration (wrong password, duplicate email, weak password) now shows
+a user-facing message on the form itself, not just a `console.error`. `SignInForm`/`SignUpForm`
+(`packages/ui`) each take an `errorMessage` prop rendered above their submit button;
+`SignInScreen` threads it through as `signInError`/`signUpError`. Each app's `lib/auth-api.ts`
+throws a typed `AuthApiError` (carries the HTTP status) instead of a bare `Error`, so
+`apps/{admin,student}/app/page.tsx` can map status codes to copy (401 → invalid credentials,
+409 → duplicate email, 400 on sign-up → password complexity) without parsing the error string.
+
+**Still a gap:** nothing signs the token out on 401/expiry yet — no sign-out action exists in the
+UI to hook that into.
 
 ## Admin Dashboard
 
@@ -93,7 +97,13 @@ Returns `ContentBankListResponse`. Merges two tables per D1 (`practice_items` = 
   Needs a real answer once item-authoring defines typed payloads per `ItemType`.
 - `topic` filters by exact `SyllabusTopic.name` match. The filter's placeholder option values
   (`CONTENT_BANK_FILTER_GROUPS`) won't match anything until real topics are seeded with the same
-  names — no topics are seeded yet (`packages/db/src/seed.ts` only seeds the two domains).
+  names — no topics are seeded yet (`packages/db/src/seed.ts` only seeds the two domains). Fix
+  (deferred until topics are seeded, see `docs/TO-RESOLVE.md` #20): expose the existing
+  topic-listing query in `ContentBankService` (currently only called internally, by
+  `AdminService.getDashboardOverview` for the Content Distribution chart) as a real
+  `GET /admin/content-bank/topics` route, and have the Admin frontend's filter dropdown fetch its
+  `topic` options from that endpoint instead of the hardcoded list in `content-bank.constant.ts` —
+  so the value sent can never drift from a real `SyllabusTopic.name`.
 - Merge-and-paginate happens in application code (fetch up to 1000 rows per table, merge-sort,
   slice) rather than one cross-table SQL query — correct at this project's pilot scale (NFR
   target: ≥600 items), not built to scale past it.
@@ -125,25 +135,33 @@ Owning route layer: `StudentController` (`apps/api/src/student/student.controlle
 
 ### `GET /student/dashboard/overview`
 
-Returns `StudentDashboardOverview`
-(`packages/types/src/interfaces/student-dashboard.interface.ts`), the only Student dashboard
-contract this pass defines — nothing else about the Student dashboard is called out anywhere in
-the frontend yet (`apps/student/app/dashboard/page.tsx` is still the placeholder shell from the
-onboarding-flow ticket, with no data-fetching hook of its own).
+Returns `StudentDashboardOverview` (`packages/types/src/interfaces/student-dashboard.interface.ts`)
+— the `goal`/`mission`/`weeklyProgress`/`countdown`/`streak`/`competencyProfile` widget shape the
+Student Home UI (`WelcomeGoalCard`, `TodaysMissionCard`, `WeeklyProgressCard`, `TopcitCountdownCard`,
+`StreakHeatmapCard`, `TopcitProfileCard`) already renders against, per the merge reconciliation in
+`docs/TO-RESOLVE.md` #17. An earlier version of this doc described a different `user`/`domains`/
+`topics`/`roadmapAvailable`/`knowledgeMapAvailable` shape from this branch's own last commit — that
+shape lost the reconciliation and was never shipped; `AuthService.findSafeUserById`, written to
+back it, is now dead code (`docs/TO-RESOLVE.md` #18).
 
-| Field                   | Source                                                                                          |
-| ----------------------- | ----------------------------------------------------------------------------------------------- |
-| `user`                  | The caller's own safe profile (`AuthService.findSafeUserById`, from the verified token's `sub`) |
-| `domains`               | `CompetencyDomain` list with topic counts                                                       |
-| `topics`                | `SyllabusTopic` list with **published-item counts only** (never `ItemDraft` — design rule #3)   |
-| `roadmapAvailable`      | Always `false`                                                                                  |
-| `knowledgeMapAvailable` | Always `false`                                                                                  |
+`StudentService.getDashboardOverview` currently returns the all-empty/zero stub every field
+already defines as its honest empty state (mirrors `EMPTY_STUDENT_DASHBOARD_OVERVIEW` in
+`apps/student/lib/dashboard-api.ts`), since none of `goal`/`mission`/`weeklyProgress`/`streak`/
+`competencyProfile` are derivable without the `MasteryEstimate`/`PracticeSession`/`Roadmap` tables
+(DATA-MODEL.md D3/D4), which Phase 1 hasn't shipped:
 
-This is deliberately the ceiling of what's buildable against the shipped schema right now: a
-student's own identity plus the syllabus taxonomy and how much published content exists per
-topic. `roadmapAvailable`/`knowledgeMapAvailable` are explicit false-until-shipped flags — the
-client should render its own "coming soon" state for either section, the same pattern the Admin
-dashboard already uses per-KPI. See "Deferred" below for what unblocks each.
+| Field               | Value                                                               |
+| ------------------- | ------------------------------------------------------------------- |
+| `daysUntilExam`     | `null`                                                              |
+| `goal`              | `levelLabel: null`, points/progress all `0`                         |
+| `mission`           | `moduleLabel`/`description`/`reasonText: null`, counts `0`          |
+| `weeklyProgress`    | `accuracyPercent: null`, counts `0`, all 7 `days` inactive          |
+| `countdown`         | `examDateLabel`/`goalLevelLabel: null`, `days`/`hours`/`minutes: 0` |
+| `streak`            | `hasData: false`, all-zero heatmap                                  |
+| `competencyProfile` | All 4 modules `percent: null`, `status: 'none'`                     |
+
+Real data for any of these fields is a schema change first — see "Deferred" below for what
+unblocks each.
 
 ## Deferred — not endpoints yet, and why
 

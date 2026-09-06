@@ -10,8 +10,10 @@ import {
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
+import { logout } from '../../lib/auth-api';
 import { useStudyPlanOverview } from '../../lib/hooks/use-study-plan-overview';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
 
 const ACTIVE_ITEM_ID = 'study-plan';
@@ -28,11 +30,25 @@ const ACTIVE_ITEM_ID = 'study-plan';
 export default function StudyPlanPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = useStudyPlanOverview();
-  const { data: notifications, markAllRead } = useNotificationsOverview();
+  const {
+    data: notifications,
+    markAllRead,
+    error: notificationsError,
+  } = useNotificationsOverview();
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
     if (route) router.push(route);
+  };
+
+  const handleLogoutClick = async (): Promise<void> => {
+    try {
+      await logout();
+    } finally {
+      clearAccessToken();
+      clearSessionCookie();
+      router.push('/');
+    }
   };
 
   return (
@@ -43,10 +59,7 @@ export default function StudyPlanPage(): React.JSX.Element {
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
         onProfileClick={() => router.push('/profile')}
-        onLogoutClick={() => {
-          clearSessionCookie();
-          router.push('/');
-        }}
+        onLogoutClick={handleLogoutClick}
         user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
       />
 
@@ -56,6 +69,7 @@ export default function StudyPlanPage(): React.JSX.Element {
           subtitle="Your personalized path to your TOPCIT goal."
           notificationItems={notifications.items}
           onMarkAllRead={markAllRead}
+          notificationsHaveError={Boolean(notificationsError)}
         />
 
         {error ? (

@@ -1,27 +1,30 @@
 'use client';
 
 import type { ContentBankListResponse } from '@topsprep/types';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { fetchContentBankItems } from '../content-bank-api';
 
 export interface UseContentBankItemsResult {
   data: ContentBankListResponse | null;
   isLoading: boolean;
   error: Error | null;
+  /** Re-runs the fetch — used after a successful Add Question submit. */
+  refetch: () => void;
 }
 
 const EMPTY_RESPONSE: ContentBankListResponse = { items: [], total: 0 };
 
 /**
- * @description Loads the Content Bank item list once on mount. Exposes `isLoading` for the
- * table's skeleton and `error` for a network/server failure — in the error case `data` still
- * resolves to an empty response so the table falls back to its own "no data yet" state instead of
- * the page breaking.
+ * @description Loads the Content Bank item list on mount and on demand via `refetch`. Exposes
+ * `isLoading` for the table's skeleton and `error` for a network/server failure — in the error
+ * case `data` still resolves to an empty response so the table falls back to its own "no data yet"
+ * state instead of the page breaking.
  */
 export function useContentBankItems(): UseContentBankItemsResult {
   const [data, setData] = useState<ContentBankListResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -41,7 +44,9 @@ export function useContentBankItems(): UseContentBankItemsResult {
       });
 
     return () => controller.abort();
-  }, []);
+  }, [reloadToken]);
 
-  return { data, isLoading, error };
+  const refetch = useCallback(() => setReloadToken((token) => token + 1), []);
+
+  return { data, isLoading, error, refetch };
 }

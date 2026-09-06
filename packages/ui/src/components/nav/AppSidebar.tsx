@@ -1,11 +1,8 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { useClickOutside } from '../../hooks/useClickOutside';
-import { LogOutIcon } from '../icons/LogOutIcon';
+import { useState } from 'react';
 import { MenuIcon } from '../icons/MenuIcon';
 import { TopsPrepMark } from '../icons/TopsPrepMark';
-import { UserIcon } from '../icons/UserIcon';
 import { XIcon } from '../icons/XIcon';
 import { SidebarHeader } from './SidebarHeader';
 import { SidebarNavGroup, type SidebarNavGroupData } from './SidebarNavGroup';
@@ -21,9 +18,9 @@ export interface AppSidebarProps {
   activeItemId: string;
   onNavigate: (id: string) => void;
   user: SidebarUserFooterData;
-  /** Called when "Profile" is clicked in the user-footer menu. No default — omit to hide navigation (the menu still closes). */
+  /** "Profile" option in the user footer's popover. Omitted entirely when not provided (no-op). */
   onProfileClick?: () => void;
-  /** Called when "Logout" is clicked in the user-footer menu. No default — the host app owns clearing its session and redirecting. */
+  /** "Logout" option in the user footer's popover. Omitted entirely when not provided (no-op). */
   onLogoutClick?: () => void;
   /** Student only — ignored when `role` is "admin", per the wireframes. */
   searchPlaceholder?: string;
@@ -46,8 +43,11 @@ export interface AppSidebarProps {
  * The drawer closes on backdrop click, its own close button, or navigating to an item. A host page
  * needs `pt-14 lg:pt-0` (or equivalent) on its top-level content wrapper so that fixed top bar
  * doesn't cover its own header below `lg`.
- * @param props - Role, nav data, active item, the user-footer menu handlers, and the callbacks
- * the host app wires up.
+ *
+ * This is a scaffold: it renders the shell correctly, supports collapse/expand, and the user
+ * footer's Profile/Logout popover, but doesn't wire in real search behavior or notification
+ * state — those are follow-up work.
+ * @param props - Role, nav data, active item, and the callbacks the host app wires up.
  */
 export function AppSidebar({
   role,
@@ -63,9 +63,6 @@ export function AppSidebar({
 }: Readonly<AppSidebarProps>): React.JSX.Element {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const userMenuRef = useRef<HTMLDivElement>(null);
-  useClickOutside(userMenuRef, () => setUserMenuOpen(false), userMenuOpen);
 
   const handleNavigate = (id: string): void => {
     onNavigate(id);
@@ -141,42 +138,12 @@ export function AppSidebar({
           ))}
         </nav>
 
-        <div ref={userMenuRef} className="relative">
-          {userMenuOpen ? (
-            <div className="absolute bottom-[calc(100%+8px)] left-3 z-10 w-[190px] rounded-xl border border-[#f3f4f6] bg-white p-1.5 shadow-xl">
-              <button
-                type="button"
-                onClick={() => {
-                  setUserMenuOpen(false);
-                  onProfileClick?.();
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-[#364153] hover:bg-[#f9fafb]"
-              >
-                <UserIcon className="size-4" />
-                Profile
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setUserMenuOpen(false);
-                  onLogoutClick?.();
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-[#e7645a] hover:bg-[#fdecea]"
-              >
-                <LogOutIcon className="size-4" />
-                Logout
-              </button>
-            </div>
-          ) : null}
-
-          <div className={userMenuOpen ? 'rounded-lg ring-2 ring-gold/60' : ''}>
-            <SidebarUserFooter
-              user={user}
-              collapsed={collapsed}
-              onClick={() => setUserMenuOpen((previous) => !previous)}
-            />
-          </div>
-        </div>
+        <SidebarUserFooter
+          user={user}
+          collapsed={collapsed}
+          onProfileClick={onProfileClick}
+          onLogoutClick={onLogoutClick}
+        />
       </aside>
     </>
   );

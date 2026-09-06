@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/index.js';
 // (a documented @nestjs/config behavior), which this test's mocked provider doesn't need.
 import { AppConfigService } from '../config/app-config.service.js';
 import { AuthService } from './auth.service.js';
+import { TokenRevocationService } from './token-revocation.service.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
@@ -21,6 +22,10 @@ describe('AuthService', () => {
   };
   let jwt: { sign: ReturnType<typeof vi.fn> };
   let appConfig: { jwtRefreshSecret: string; refreshTokenExpiresIn: string };
+  let tokenRevocation: {
+    revokeToken: ReturnType<typeof vi.fn>;
+    revokeAllSessionsForUser: ReturnType<typeof vi.fn>;
+  };
 
   const dto: RegisterDto = { email: 'student@example.com', password: 'Sup3rSecret!' };
   const safeUser = {
@@ -35,6 +40,7 @@ describe('AuthService', () => {
     prisma = { user: { create: vi.fn(), findUnique: vi.fn() } };
     jwt = { sign: vi.fn().mockReturnValue('signed.jwt.token') };
     appConfig = { jwtRefreshSecret: 'a'.repeat(32), refreshTokenExpiresIn: '7d' };
+    tokenRevocation = { revokeToken: vi.fn(), revokeAllSessionsForUser: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -42,6 +48,7 @@ describe('AuthService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: jwt },
         { provide: AppConfigService, useValue: appConfig },
+        { provide: TokenRevocationService, useValue: tokenRevocation },
       ],
     }).compile();
 
@@ -73,6 +80,15 @@ describe('AuthService', () => {
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(result.refreshToken).toBe('signed.jwt.token');
       expect(jwt.sign).toHaveBeenCalledTimes(2);
+
+      // Both tokens carry a `jti` (the revocation-list handle), and the two ids differ so each
+      // token can be revoked independently.
+      const accessPayload = jwt.sign.mock.calls[0][0];
+      const refreshPayload = jwt.sign.mock.calls[1][0];
+      expect(typeof accessPayload.jti).toBe('string');
+      expect(typeof refreshPayload.jti).toBe('string');
+      expect(accessPayload.jti).not.toBe(refreshPayload.jti);
+      expect(accessPayload).toMatchObject({ sub: safeUser.id, role: Role.STUDENT });
     });
 
     it('never accepts a client-supplied role — always hardcodes Student', async () => {
@@ -236,6 +252,24 @@ describe('AuthService', () => {
       await expect(service.loginOrRegisterWithGoogle(googleProfile)).rejects.toBeInstanceOf(
         ConflictException,
       );
+    });
+  });
+
+  describe('logout', () => {
+    it('revokes the single access token by its jti, bounded by its own expiry', async () => {
+      await service.logout({ jti: 'jti-abc', expiresAt: 1_900_000_000 });
+
+      expect(tokenRevocation.revokeToken).toHaveBeenCalledWith('jti-abc', 1_900_000_000);
+      expect(tokenRevocation.revokeAllSessionsForUser).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('revokeAllSessions', () => {
+    it('delegates to the revocation list to end every session for the user', async () => {
+      await service.revokeAllSessions('user_1');
+
+      expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');
+      expect(tokenRevocation.revokeToken).not.toHaveBeenCalled();
     });
   });
 });

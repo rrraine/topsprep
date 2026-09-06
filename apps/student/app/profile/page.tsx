@@ -6,19 +6,21 @@ import {
   DEFAULT_STUDENT_NAV_GROUPS,
   NotificationBell,
   PreferencesTab,
-  ProfileHeaderCard,
-  ProfileTabs,
+  StudentProfileHeaderCard as ProfileHeaderCard,
+  StudentProfileTabs as ProfileTabs,
   SettingsTab,
   type PersonalInformationFormValues,
   type PreferencesTabValues,
-  type ProfileTabId,
+  type StudentProfileTabId as ProfileTabId,
   type SecurityFormValues,
   type SettingsTabValues,
 } from '@topsprep/ui';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie, getSessionIdentity } from '@topsprep/ui/session';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
+import { logout } from '../../lib/auth-api';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { useStudentProfileOverview } from '../../lib/hooks/use-student-profile-overview';
 
@@ -49,7 +51,11 @@ const EMPTY_SECURITY: SecurityFormValues = { currentPassword: '', newPassword: '
 export default function ProfilePage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = useStudentProfileOverview();
-  const { data: notifications, markAllRead } = useNotificationsOverview();
+  const {
+    data: notifications,
+    markAllRead,
+    error: notificationsError,
+  } = useNotificationsOverview();
   const sessionIdentity = getSessionIdentity();
 
   const identity = {
@@ -94,6 +100,16 @@ export default function ProfilePage(): React.JSX.Element {
     if (route) router.push(route);
   };
 
+  const handleLogoutClick = async (): Promise<void> => {
+    try {
+      await logout();
+    } finally {
+      clearAccessToken();
+      clearSessionCookie();
+      router.push('/');
+    }
+  };
+
   const fullName =
     identity.firstName || identity.lastName
       ? [identity.firstName, identity.lastName].filter(Boolean).join(' ')
@@ -109,16 +125,17 @@ export default function ProfilePage(): React.JSX.Element {
         activeItemId="profile"
         onNavigate={handleNavigate}
         onProfileClick={() => router.push('/profile')}
-        onLogoutClick={() => {
-          clearSessionCookie();
-          router.push('/');
-        }}
+        onLogoutClick={handleLogoutClick}
         user={{ name: fullName ?? 'Student', subtitle: data.program ?? '', initials }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col gap-5 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
         <div className="flex justify-end">
-          <NotificationBell items={notifications.items} onMarkAllRead={markAllRead} />
+          <NotificationBell
+            items={notifications.items}
+            onMarkAllRead={markAllRead}
+            hasError={Boolean(notificationsError)}
+          />
         </div>
 
         {error ? (

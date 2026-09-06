@@ -10,10 +10,12 @@ import {
   StudySessionTopBar,
   type StudySessionQuestion,
 } from '@topsprep/ui';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { STUDENT_NAV_ROUTES } from '../../constants/dashboard.constant';
+import { logout } from '../../../lib/auth-api';
 
 /**
  * Fixed placeholder question set — there's no real item bank connected yet, so this is
@@ -76,6 +78,16 @@ export default function StudySessionPage(): React.JSX.Element {
     if (route) router.push(route);
   };
 
+  const handleLogoutClick = async (): Promise<void> => {
+    try {
+      await logout();
+    } finally {
+      clearAccessToken();
+      clearSessionCookie();
+      router.push('/');
+    }
+  };
+
   function toggleFlagCurrent(): void {
     setFlaggedIndexes((previous) => {
       const next = new Set(previous);
@@ -116,10 +128,7 @@ export default function StudySessionPage(): React.JSX.Element {
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
         onProfileClick={() => router.push('/profile')}
-        onLogoutClick={() => {
-          clearSessionCookie();
-          router.push('/');
-        }}
+        onLogoutClick={handleLogoutClick}
         user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
       />
 

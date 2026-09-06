@@ -79,7 +79,10 @@ export class AdminService {
         },
       ],
       userGrowth: monthlyRegistrations.map((entry) => ({
-        label: entry.monthStart.toLocaleString('en-US', { month: 'short' }),
+        // `timeZone: 'UTC'` matches `monthStart`'s UTC-computed boundary (see
+        // `getMonthlyRegistrationCounts`) — without it, `toLocaleString` labels in the server's
+        // local timezone instead, which can name the wrong month right at a boundary.
+        label: entry.monthStart.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }),
         value: entry.count,
       })),
       weeklySessions: [],
@@ -101,6 +104,16 @@ export class AdminService {
 
   async getContentBankItems(query: ListContentBankItemsDto): Promise<ContentBankListResponse> {
     return this.contentBankService.listItems(query);
+  }
+
+  /**
+   * @description Ends every session the given user holds (Admin forced invalidation). Thin
+   * pass-through to `AuthService.revokeAllSessions` — Auth owns the `users` table and the
+   * revocation list; Admin just exposes the action to the Admin client.
+   * @param userId - The user whose sessions are being invalidated.
+   */
+  async revokeUserSessions(userId: string): Promise<void> {
+    await this.authService.revokeAllSessions(userId);
   }
 
   async getUsers(query: ListUsersDto): Promise<UserManagementListResponse> {

@@ -1,6 +1,18 @@
-import type { NotificationsOverview } from '@topsprep/types';
+import type {
+  NotificationIconKind,
+  NotificationItem,
+  NotificationsOverview,
+} from '@topsprep/types';
 import { NOTIFICATIONS_OVERVIEW_ENDPOINT } from '../app/constants/notifications.constant';
 import { API_BASE_URL } from './env';
+
+const VALID_NOTIFICATION_ICONS = new Set<NotificationIconKind>([
+  'streak',
+  'countdown',
+  'result',
+  'tip',
+  'reminder',
+]);
 
 /**
  * The all-empty overview every page's `NotificationBell` renders before the backend has any
@@ -12,13 +24,36 @@ export const EMPTY_NOTIFICATIONS_OVERVIEW: NotificationsOverview = {
 };
 
 /**
+ * @description Type guard for one `items` entry. `NotificationPanel` looks up `ICON_META[icon]`
+ * with no fallback, so an unrecognized `icon` value would throw on destructure and crash the
+ * header — a malformed entry is dropped from the list entirely rather than partially rendered.
+ * @param value - One element of the raw `items` array.
+ */
+function isValidNotificationItem(value: unknown): value is NotificationItem {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<Record<keyof NotificationItem, unknown>>;
+
+  return (
+    typeof item.id === 'string' &&
+    typeof item.title === 'string' &&
+    typeof item.description === 'string' &&
+    typeof item.timestampLabel === 'string' &&
+    typeof item.isRead === 'boolean' &&
+    typeof item.icon === 'string' &&
+    VALID_NOTIFICATION_ICONS.has(item.icon as NotificationIconKind)
+  );
+}
+
+/**
  * @description Narrows an unknown JSON value to a typed `NotificationsOverview`, defaulting to
  * an empty item list on anything missing/malformed.
  * @param raw - The parsed JSON body of the notifications overview response.
  */
 function mapNotificationsOverviewResponse(raw: unknown): NotificationsOverview {
   const body = (raw ?? {}) as Partial<NotificationsOverview>;
-  return { items: Array.isArray(body.items) ? body.items : [] };
+  return {
+    items: Array.isArray(body.items) ? body.items.filter(isValidNotificationItem) : [],
+  };
 }
 
 /**
