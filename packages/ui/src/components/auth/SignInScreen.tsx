@@ -24,6 +24,10 @@ export interface SignInScreenProps {
   createAccountHeading?: string;
   createAccountSubheading?: string;
   fullNamePlaceholder?: string;
+  /** User-facing sign-in failure message, e.g. "Invalid email or password." */
+  signInError?: string | null;
+  /** User-facing sign-up failure message, e.g. "An account with this email already exists." */
+  signUpError?: string | null;
   onSignIn?: (credentials: SignInCredentials) => void;
   onGoogleSignIn?: () => void;
   onForgotPasswordClick?: () => void;
@@ -48,6 +52,8 @@ export function SignInScreen({
   createAccountHeading = 'Create your account',
   createAccountSubheading = 'Start your personalized TOPCIT preparation',
   fullNamePlaceholder = 'Juan Dela Cruz',
+  signInError,
+  signUpError,
   onSignIn,
   onGoogleSignIn,
   onForgotPasswordClick,
@@ -72,6 +78,7 @@ export function SignInScreen({
               welcomeSubheading={welcomeSubheading}
               emailPlaceholder={emailPlaceholder}
               allowSignUp={allowSignUp}
+              errorMessage={signInError}
               onSignIn={onSignIn}
               onGoogleSignIn={onGoogleSignIn}
               onForgotPasswordClick={onForgotPasswordClick}
@@ -83,6 +90,7 @@ export function SignInScreen({
               welcomeSubheading={createAccountSubheading}
               fullNamePlaceholder={fullNamePlaceholder}
               emailPlaceholder={emailPlaceholder}
+              errorMessage={signUpError}
               onSignUp={onSignUp}
               onSignInLinkClick={() => setActiveTab('sign-in')}
             />

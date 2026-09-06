@@ -30,7 +30,11 @@ const ACTIVE_ITEM_ID = 'practice';
 export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = usePracticeAreaOverview();
-  const { data: notifications, markAllRead } = useNotificationsOverview();
+  const {
+    data: notifications,
+    markAllRead,
+    error: notificationsError,
+  } = useNotificationsOverview();
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
@@ -58,6 +62,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
           subtitle="Choose a mode to get started."
           notificationItems={notifications.items}
           onMarkAllRead={markAllRead}
+          notificationsHaveError={Boolean(notificationsError)}
         />
 
         {error ? (

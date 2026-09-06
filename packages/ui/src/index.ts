@@ -106,6 +106,16 @@ export type {
 } from './components/content-bank/ColumnVisibilityPopover';
 export { ContentBankTable } from './components/content-bank/ContentBankTable';
 export type { ContentBankTableProps } from './components/content-bank/ContentBankTable';
+export { Modal } from './components/Modal';
+export type { ModalProps } from './components/Modal';
+export { AddQuestionModal } from './components/content-bank/AddQuestionModal';
+export type { AddQuestionModalProps } from './components/content-bank/AddQuestionModal';
+export { QuestionConfirmationModal } from './components/content-bank/QuestionConfirmationModal';
+export type { QuestionConfirmationModalProps } from './components/content-bank/QuestionConfirmationModal';
+export { RubricEditor } from './components/content-bank/RubricEditor';
+export type { RubricEditorProps } from './components/content-bank/RubricEditor';
+export { XCircleIcon } from './components/icons/XCircleIcon';
+export { CheckCircleIcon } from './components/icons/CheckCircleIcon';
 export {
   CONTENT_BANK_TOGGLEABLE_COLUMNS,
   DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
@@ -129,6 +139,59 @@ export {
   MIN_VISIBLE_USER_MANAGEMENT_COLUMNS,
 } from './constants/user-management.constant';
 
+export { Toggle } from './components/Toggle';
+export type { ToggleProps } from './components/Toggle';
+export { LockIcon } from './components/icons/LockIcon';
+
+export { ProfileHeaderCard } from './components/profile/ProfileHeaderCard';
+export type { ProfileHeaderCardProps } from './components/profile/ProfileHeaderCard';
+export { ProfileTabs } from './components/profile/ProfileTabs';
+export type { ProfileTabsProps, ProfileTabId } from './components/profile/ProfileTabs';
+export { AccountTabPanel } from './components/profile/AccountTabPanel';
+export type { AccountTabPanelProps } from './components/profile/AccountTabPanel';
+export { SecurityTabPanel } from './components/profile/SecurityTabPanel';
+export type {
+  SecurityTabPanelProps,
+  SecurityPasswordFormState,
+} from './components/profile/SecurityTabPanel';
+export { NotificationsTabPanel } from './components/profile/NotificationsTabPanel';
+export type { NotificationsTabPanelProps } from './components/profile/NotificationsTabPanel';
+export { PASSWORD_REQUIREMENTS, meetsPasswordRequirements } from './constants/security.constant';
+export type { PasswordRequirement } from './constants/security.constant';
+
+export { USER_LEVEL_META } from './constants/user-management.constant';
+
+export { UserProfileHeaderCard } from './components/user-profile/UserProfileHeaderCard';
+export type { UserProfileHeaderCardProps } from './components/user-profile/UserProfileHeaderCard';
+export { UserProfileStatsRow } from './components/user-profile/UserProfileStatsRow';
+export type { UserProfileStatsRowProps } from './components/user-profile/UserProfileStatsRow';
+export { UserProfileActionCard } from './components/user-profile/UserProfileActionCard';
+export type { UserProfileActionCardProps } from './components/user-profile/UserProfileActionCard';
+export { UserProfileRadarCard } from './components/user-profile/UserProfileRadarCard';
+export type { UserProfileRadarCardProps } from './components/user-profile/UserProfileRadarCard';
+export { UserProfileStrengthsCard } from './components/user-profile/UserProfileStrengthsCard';
+export type { UserProfileStrengthsCardProps } from './components/user-profile/UserProfileStrengthsCard';
+export { UserProfileScoreTrajectoryCard } from './components/user-profile/UserProfileScoreTrajectoryCard';
+export type { UserProfileScoreTrajectoryCardProps } from './components/user-profile/UserProfileScoreTrajectoryCard';
+export { UserProfileRoadmapCard } from './components/user-profile/UserProfileRoadmapCard';
+export type { UserProfileRoadmapCardProps } from './components/user-profile/UserProfileRoadmapCard';
+export { UserProfileStudyInfoCard } from './components/user-profile/UserProfileStudyInfoCard';
+export type { UserProfileStudyInfoCardProps } from './components/user-profile/UserProfileStudyInfoCard';
+export { UserProfileRecentSessionsCard } from './components/user-profile/UserProfileRecentSessionsCard';
+export type { UserProfileRecentSessionsCardProps } from './components/user-profile/UserProfileRecentSessionsCard';
+export { UserProfileWeeklyActivityCard } from './components/user-profile/UserProfileWeeklyActivityCard';
+export type { UserProfileWeeklyActivityCardProps } from './components/user-profile/UserProfileWeeklyActivityCard';
+export { ChevronLeftIcon } from './components/icons/ChevronLeftIcon';
+export { EyeIcon } from './components/icons/EyeIcon';
+export { EyeOffIcon } from './components/icons/EyeOffIcon';
+export { UserPlusIcon } from './components/icons/UserPlusIcon';
+export { FieldInput } from './components/FieldInput';
+export type { FieldInputProps } from './components/FieldInput';
+export { FieldSelect } from './components/FieldSelect';
+export type { FieldSelectProps } from './components/FieldSelect';
+export { AddUserModal } from './components/user-management/AddUserModal';
+export type { AddUserModalProps } from './components/user-management/AddUserModal';
+
 export { PageHeader } from './components/nav/PageHeader';
 export type { PageHeaderProps } from './components/nav/PageHeader';
 
@@ -139,17 +202,17 @@ export type {
 } from './components/notifications/NotificationBell';
 
 export {
-  ProfileHeaderCard,
-  ProfileTabs,
+  ProfileHeaderCard as StudentProfileHeaderCard,
+  ProfileTabs as StudentProfileTabs,
   AccountTab,
   PreferencesTab,
   SettingsTab,
   ComingSoonPanel,
 } from './components/profile/StudentProfileCards';
 export type {
-  ProfileHeaderCardProps,
-  ProfileTabsProps,
-  ProfileTabId,
+  ProfileHeaderCardProps as StudentProfileHeaderCardProps,
+  ProfileTabsProps as StudentProfileTabsProps,
+  ProfileTabId as StudentProfileTabId,
   AccountTabProps,
   PreferencesTabProps,
   PreferencesTabValues,

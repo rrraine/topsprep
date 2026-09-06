@@ -14,6 +14,7 @@ import {
   DEFAULT_ADMIN_NAV_GROUPS,
   NotificationBell,
 } from '@topsprep/ui';
+import { clearSessionCookie } from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
 import {
   ADMIN_DASHBOARD_KPI_DEFINITIONS,
@@ -23,7 +24,7 @@ import type { AdminDashboardOverview } from '@topsprep/types';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
 import { mergeAdminDashboardKpis, mergeAdminDashboardQuickStats } from '../../lib/dashboard-api';
 import { useAdminDashboardOverview } from '../../lib/hooks/use-admin-dashboard-overview';
-import { useNotificationsOverview } from '@/lib/hooks/use-notifications-overview';
+import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 
 const ACTIVE_ITEM_ID = 'dashboard';
 
@@ -73,7 +74,11 @@ function RecentActivityContent({ data, isLoading }: DashboardSectionStateProps):
 export default function AdminDashboardPage(): React.JSX.Element {
   const router = useRouter();
   const { data, isLoading, error } = useAdminDashboardOverview();
-  const { data: notifications, markAllRead } = useNotificationsOverview();
+  const {
+    data: notifications,
+    markAllRead,
+    error: notificationsError,
+  } = useNotificationsOverview();
   const kpiCards = mergeAdminDashboardKpis(ADMIN_DASHBOARD_KPI_DEFINITIONS, data?.kpis ?? []);
   const quickStats = mergeAdminDashboardQuickStats(
     ADMIN_DASHBOARD_QUICK_STAT_DEFINITIONS,
@@ -85,6 +90,15 @@ export default function AdminDashboardPage(): React.JSX.Element {
     if (route) router.push(route);
   };
 
+  const handleProfileClick = (): void => {
+    router.push('/profile');
+  };
+
+  const handleLogoutClick = (): void => {
+    clearSessionCookie();
+    router.push('/');
+  };
+
   return (
     <div className="flex min-h-screen w-full">
       <AppSidebar
@@ -92,13 +106,19 @@ export default function AdminDashboardPage(): React.JSX.Element {
         navGroups={DEFAULT_ADMIN_NAV_GROUPS}
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
+        onProfileClick={handleProfileClick}
+        onLogoutClick={handleLogoutClick}
         user={{ name: 'Prof. Ana Perez', subtitle: 'Administrator', initials: 'AP' }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">
         <div className="flex items-center justify-between gap-3 px-4 pt-5 sm:px-6">
           <p className="text-sm font-semibold text-[#f5b731]">Dashboard</p>
-          <NotificationBell items={notifications.items} onMarkAllRead={markAllRead} />
+          <NotificationBell
+            items={notifications.items}
+            onMarkAllRead={markAllRead}
+            hasError={Boolean(notificationsError)}
+          />
         </div>
 
         <div className="flex flex-col gap-5 p-4 sm:p-6">

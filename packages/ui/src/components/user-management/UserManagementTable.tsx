@@ -1,18 +1,12 @@
-import type { UserManagementLevel, UserManagementRow } from '@topsprep/types';
-import { USER_MANAGEMENT_TOGGLEABLE_COLUMNS } from '../../constants/user-management.constant';
+import type { UserManagementRow } from '@topsprep/types';
+import {
+  USER_LEVEL_META,
+  USER_MANAGEMENT_TOGGLEABLE_COLUMNS,
+} from '../../constants/user-management.constant';
 import { DashboardEmptyState } from '../dashboard/DashboardEmptyState';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { EyeIcon } from '../icons/EyeIcon';
 import { PencilIcon } from '../icons/PencilIcon';
-
-const LEVEL_META: Record<UserManagementLevel, { label: string; classes: string }> = {
-  1: { label: 'Level 1', classes: 'bg-[#f3f4f6] text-[#6a7282]' },
-  2: { label: 'Level 2', classes: 'bg-[#fff7ed] text-[#9a3412]' },
-  3: { label: 'Level 3', classes: 'bg-[#fef9c3] text-[#854d0e]' },
-  4: { label: 'Level 4', classes: 'bg-[#eff6ff] text-[#1e40af]' },
-  5: { label: 'Level 5', classes: 'bg-[#ecfdf5] text-[#065f46]' },
-  6: { label: 'Level 6', classes: 'bg-[#f0fdf4] text-[#14532d]' },
-};
 
 /** @description Two-letter initials for the row avatar, e.g. "Angela Reyes" -> "AR". */
 function getInitials(name: string): string {
@@ -32,7 +26,9 @@ export interface UserManagementTableProps {
   visibleColumnIds: string[];
   isLoading: boolean;
   emptyMessage?: string;
+  /** Called when the Edit action is clicked — doesn't fire from a row click, only the pencil icon. */
   onEditUser?: (user: UserManagementRow) => void;
+  /** Called when a row (or its eye icon) is clicked — e.g. navigate to the Single User Profile page. */
   onViewUser?: (user: UserManagementRow) => void;
   onShowMore?: () => void;
   className?: string;
@@ -42,7 +38,8 @@ export interface UserManagementTableProps {
  * @description The User Management table card: a sticky-header table that scrolls both
  * vertically and horizontally within its own bounded region (the page never scrolls from
  * interacting with it) plus a pinned "Showing X of Y" / "Show More" footer. Renders a skeleton
- * while loading and an empty state when `users` is empty.
+ * while loading and an empty state when `users` is empty. Clicking anywhere on a row (not just the
+ * eye icon) fires `onViewUser`, since the row itself has no other purpose once rendered.
  * @param props - The rows to render, the column selection, loading state, and handlers.
  */
 export function UserManagementTable({
@@ -97,10 +94,14 @@ export function UserManagementTable({
               </tr>
             ) : (
               users.map((user) => {
-                const levelMeta = user.level !== null ? LEVEL_META[user.level] : null;
+                const levelMeta = user.level !== null ? USER_LEVEL_META[user.level] : null;
 
                 return (
-                  <tr key={user.id} className="border-b border-[#f9fafb] hover:bg-[#f9fafb]">
+                  <tr
+                    key={user.id}
+                    onClick={() => onViewUser?.(user)}
+                    className="cursor-pointer border-b border-[#f9fafb] hover:bg-[#f9fafb]"
+                  >
                     {visibleColumnIds.includes('name') ? (
                       <td className="px-4 py-3 align-middle whitespace-nowrap">
                         <div className="flex items-center gap-2.5">
@@ -155,7 +156,10 @@ export function UserManagementTable({
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => onEditUser?.(user)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onEditUser?.(user);
+                          }}
                           aria-label={`Edit ${user.name}`}
                           className="flex size-7 items-center justify-center rounded-md text-[#6a7282] hover:bg-[#f3f4f6]"
                         >
@@ -163,7 +167,10 @@ export function UserManagementTable({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onViewUser?.(user)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onViewUser?.(user);
+                          }}
                           aria-label={`View ${user.name}'s account`}
                           className="flex size-7 items-center justify-center rounded-md text-[#6a7282] hover:bg-[#f3f4f6]"
                         >

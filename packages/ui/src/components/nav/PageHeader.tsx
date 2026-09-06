@@ -6,6 +6,8 @@ export interface PageHeaderProps {
   subtitle: string;
   notificationItems: NotificationItem[];
   onMarkAllRead?: () => void;
+  /** Set when the notifications fetch itself failed. See `NotificationBellProps.hasError`. */
+  notificationsHaveError?: boolean;
 }
 
 /**
@@ -22,6 +24,7 @@ export function PageHeader({
   subtitle,
   notificationItems,
   onMarkAllRead,
+  notificationsHaveError = false,
 }: PageHeaderProps): React.JSX.Element {
   return (
     <div className="flex items-start justify-between gap-3">
@@ -30,7 +33,11 @@ export function PageHeader({
         <p className="text-sm text-[#6a7282]">{subtitle}</p>
       </div>
 
-      <NotificationBell items={notificationItems} onMarkAllRead={onMarkAllRead} />
+      <NotificationBell
+        items={notificationItems}
+        onMarkAllRead={onMarkAllRead}
+        hasError={notificationsHaveError}
+      />
     </div>
   );
 }

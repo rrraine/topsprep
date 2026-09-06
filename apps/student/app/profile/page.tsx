@@ -6,12 +6,12 @@ import {
   DEFAULT_STUDENT_NAV_GROUPS,
   NotificationBell,
   PreferencesTab,
-  ProfileHeaderCard,
-  ProfileTabs,
+  StudentProfileHeaderCard as ProfileHeaderCard,
+  StudentProfileTabs as ProfileTabs,
   SettingsTab,
   type PersonalInformationFormValues,
   type PreferencesTabValues,
-  type ProfileTabId,
+  type StudentProfileTabId as ProfileTabId,
   type SecurityFormValues,
   type SettingsTabValues,
 } from '@topsprep/ui';
@@ -49,7 +49,11 @@ const EMPTY_SECURITY: SecurityFormValues = { currentPassword: '', newPassword: '
 export default function ProfilePage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = useStudentProfileOverview();
-  const { data: notifications, markAllRead } = useNotificationsOverview();
+  const {
+    data: notifications,
+    markAllRead,
+    error: notificationsError,
+  } = useNotificationsOverview();
   const sessionIdentity = getSessionIdentity();
 
   const identity = {
@@ -118,7 +122,11 @@ export default function ProfilePage(): React.JSX.Element {
 
       <div className="flex min-w-0 flex-1 flex-col gap-5 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
         <div className="flex justify-end">
-          <NotificationBell items={notifications.items} onMarkAllRead={markAllRead} />
+          <NotificationBell
+            items={notifications.items}
+            onMarkAllRead={markAllRead}
+            hasError={Boolean(notificationsError)}
+          />
         </div>
 
         {error ? (

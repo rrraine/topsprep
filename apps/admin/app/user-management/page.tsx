@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AddUserModal,
   AppSidebar,
   ColumnVisibilityPopover,
   DashboardSkeleton,
@@ -15,11 +16,19 @@ import {
   UserManagementStatCard,
   UserManagementTable,
 } from '@topsprep/ui';
+import { clearSessionCookie } from '@topsprep/ui/session';
+import type { CreateUserInput, UserManagementRow } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
-import { USER_MANAGEMENT_FILTER_GROUPS } from '../constants/user-management.constant';
+import {
+  STUDENT_PROGRAM_OPTIONS,
+  STUDENT_YEAR_LEVEL_OPTIONS,
+  USER_MANAGEMENT_FILTER_GROUPS,
+} from '../constants/user-management.constant';
+import { createUser } from '../../lib/user-management-api';
 import { useUserManagement } from '../../lib/hooks/use-user-management';
+import { saveUserProfilePreview } from '../../lib/user-profile-preview';
 
 const ACTIVE_ITEM_ID = 'user-management';
 
@@ -34,17 +43,38 @@ const ACTIVE_ITEM_ID = 'user-management';
  */
 export default function AdminUserManagementPage(): React.JSX.Element {
   const router = useRouter();
-  const { data, isLoading, error } = useUserManagement();
+  const { data, isLoading, error, refetch } = useUserManagement();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>({});
   const [visibleColumnIds, setVisibleColumnIds] = useState<string[]>(
     DEFAULT_VISIBLE_USER_MANAGEMENT_COLUMNS,
   );
+  const [isAddUserOpen, setIsAddUserOpen] = useState(false);
+
+  const handleSubmitUser = async (input: CreateUserInput): Promise<void> => {
+    await createUser(input);
+    setIsAddUserOpen(false);
+    refetch();
+  };
 
   const handleNavigate = (id: string): void => {
     const route = ADMIN_NAV_ROUTES[id];
     if (route) router.push(route);
+  };
+
+  const handleProfileClick = (): void => {
+    router.push('/profile');
+  };
+
+  const handleViewUser = (user: UserManagementRow): void => {
+    saveUserProfilePreview(user);
+    router.push(`/user-management/${user.id}`);
+  };
+
+  const handleLogoutClick = (): void => {
+    clearSessionCookie();
+    router.push('/');
   };
 
   const handleToggleFilterOption = (groupId: string, value: string): void => {
@@ -85,6 +115,8 @@ export default function AdminUserManagementPage(): React.JSX.Element {
         navGroups={DEFAULT_ADMIN_NAV_GROUPS}
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
+        onProfileClick={handleProfileClick}
+        onLogoutClick={handleLogoutClick}
         user={{ name: 'Prof. Ana Perez', subtitle: 'Administrator', initials: 'AP' }}
       />
 
@@ -151,6 +183,7 @@ export default function AdminUserManagementPage(): React.JSX.Element {
 
             <button
               type="button"
+              onClick={() => setIsAddUserOpen(true)}
               className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg bg-[#f5b731] px-3 text-xs font-medium text-[#101828] hover:brightness-95"
             >
               <PlusIcon className="size-3" />
@@ -172,10 +205,19 @@ export default function AdminUserManagementPage(): React.JSX.Element {
             visibleColumnIds={visibleColumnIds}
             isLoading={isLoading}
             emptyMessage={isFiltering ? 'No users match these filters.' : 'No users enrolled yet.'}
+            onViewUser={handleViewUser}
             className="min-h-0 flex-1"
           />
         </div>
       </div>
+
+      <AddUserModal
+        open={isAddUserOpen}
+        onClose={() => setIsAddUserOpen(false)}
+        onSubmit={handleSubmitUser}
+        programs={STUDENT_PROGRAM_OPTIONS}
+        yearLevels={STUDENT_YEAR_LEVEL_OPTIONS}
+      />
     </div>
   );
 }

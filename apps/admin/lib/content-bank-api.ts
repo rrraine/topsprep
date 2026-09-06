@@ -1,4 +1,8 @@
-import type { ContentBankItem, ContentBankListResponse } from '@topsprep/types';
+import type {
+  ContentBankItem,
+  ContentBankListResponse,
+  CreateContentBankItemInput,
+} from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { CONTENT_BANK_ITEMS_ENDPOINT } from '../app/constants/content-bank.constant';
 import { API_BASE_URL } from './env';
@@ -41,4 +45,27 @@ export async function fetchContentBankItems(
 
   const raw: unknown = await response.json();
   return mapContentBankListResponse(raw);
+}
+
+/**
+ * @description Submits a newly-authored item to the Content Bank list endpoint. Throws on any
+ * non-OK response — the Add Question modal's caller decides what that means for the UI (currently:
+ * show the failure confirmation and let the admin retry), since `content-bank/` has no controller
+ * yet (see `CONTENT_BANK_ITEMS_ENDPOINT`'s doc comment) and every submit will fail until it ships.
+ */
+export async function createContentBankItem(
+  payload: CreateContentBankItemInput,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to create Content Bank item: ${response.status}`);
+  }
 }

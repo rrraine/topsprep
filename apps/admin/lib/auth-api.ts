@@ -7,10 +7,25 @@ export interface LoginCredentials {
 }
 
 /**
+ * @description Thrown by `login` on a non-OK response, carrying the HTTP status so the caller
+ * (`apps/admin/app/page.tsx`) can map it to a user-facing message (401 → invalid credentials)
+ * without parsing the error string.
+ */
+export class AuthApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'AuthApiError';
+  }
+}
+
+/**
  * @description Calls the real backend `POST /auth/login`. `credentials: 'include'` so the
- * browser stores the `Set-Cookie` refresh token the response carries. Throws on invalid
- * credentials (401) or a network failure — the caller (`apps/admin/app/page.tsx`) decides how to
- * handle that; there's no error-display wiring yet (see `docs/API-ENDPOINTS.md`).
+ * browser stores the `Set-Cookie` refresh token the response carries. Throws `AuthApiError` on
+ * invalid credentials (401) or `Error` on a network failure — the caller decides how to handle
+ * that.
  */
 export async function login(credentials: LoginCredentials): Promise<AuthSession> {
   const response = await fetch(`${API_BASE_URL}/auth/login`, {
@@ -21,7 +36,7 @@ export async function login(credentials: LoginCredentials): Promise<AuthSession>
   });
 
   if (!response.ok) {
-    throw new Error(`Login failed: ${response.status}`);
+    throw new AuthApiError(response.status, `Login failed: ${response.status}`);
   }
 
   return (await response.json()) as AuthSession;

@@ -38,6 +38,10 @@ import { RedisModule } from '../redis/index.js';
   providers: [AuthService, TokenRevocationService, GoogleStrategy, JwtStrategy],
   // TokenRevocationService is exported so AdminModule (which imports AuthModule) can drive the
   // forced-session-invalidation endpoint through it.
+  // PassportModule must also be re-exported: JwtAuthGuard/GoogleAuthGuard are `AuthGuard(...)`
+  // mixins that depend on AuthModuleOptions, and `@UseGuards(...)` instantiates guards in the
+  // *consuming* module's injector context (e.g. AdminModule, StudentModule) — not AuthModule's —
+  // so that context needs AuthModuleOptions visible via its own import graph.
   exports: [AuthService, TokenRevocationService, PassportModule],
 })
 export class AuthModule {}

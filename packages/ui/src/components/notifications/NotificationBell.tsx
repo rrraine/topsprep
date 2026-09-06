@@ -24,19 +24,24 @@ const ICON_META: Record<
 export interface NotificationPanelProps {
   items: NotificationItem[];
   onMarkAllRead?: () => void;
+  /** Set when the notifications fetch itself failed — shows a distinct message in place of the
+   *  ordinary empty state, since "no notifications" and "couldn't load notifications" are
+   *  different situations the panel would otherwise render identically. */
+  hasError?: boolean;
 }
 
 /**
  * @description The notification dropdown's content: a "Notifications" header with an unread
- * badge and "Mark all read" button, the list of items (or an empty state), and a
+ * badge and "Mark all read" button, the list of items (or an empty/error state), and a
  * "X of Y notifications read" footer. Pure presentational content with no positioning of its own
  * — `NotificationBell` below anchors and toggles it. Split out separately so it can be reused
  * (e.g. a future full notifications page) without the bell/trigger chrome.
- * @param props - The notification items and the "mark all read" handler.
+ * @param props - The notification items, the "mark all read" handler, and whether the fetch failed.
  */
 export function NotificationPanel({
   items,
   onMarkAllRead,
+  hasError = false,
 }: NotificationPanelProps): React.JSX.Element {
   const unreadCount = items.filter((item) => !item.isRead).length;
   const readCount = items.length - unreadCount;
@@ -62,7 +67,12 @@ export function NotificationPanel({
       </div>
 
       <div className="flex max-h-96 flex-col overflow-y-auto">
-        {items.length === 0 ? (
+        {hasError ? (
+          <div className="flex flex-col items-center gap-1 px-6 py-10 text-center">
+            <p className="text-sm font-semibold text-[#101828]">Couldn&apos;t load notifications</p>
+            <p className="text-xs text-[#99a1af]">Please try again later.</p>
+          </div>
+        ) : items.length === 0 ? (
           <div className="flex flex-col items-center gap-1 px-6 py-10 text-center">
             <p className="text-sm font-semibold text-[#101828]">No notifications yet</p>
             <p className="text-xs text-[#99a1af]">
@@ -114,6 +124,8 @@ export function NotificationPanel({
 export interface NotificationBellProps {
   items: NotificationItem[];
   onMarkAllRead?: () => void;
+  /** Set when the notifications fetch itself failed. See `NotificationPanelProps.hasError`. */
+  hasError?: boolean;
   /**
    * `'default'` (white circle, gray icon, border) fits light page headers — Study Plan,
    * Practice Area, and the Admin dashboard. `'inverted'` (borderless, translucent, lighter icon)
@@ -140,6 +152,7 @@ const TRIGGER_VARIANT_CLASSES: Record<NonNullable<NotificationBellProps['variant
 export function NotificationBell({
   items,
   onMarkAllRead,
+  hasError = false,
   variant = 'default',
 }: NotificationBellProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
@@ -153,11 +166,13 @@ export function NotificationBell({
       <button
         type="button"
         onClick={() => setOpen((previous) => !previous)}
-        aria-label="Notifications"
+        aria-label={hasError ? 'Notifications (failed to load)' : 'Notifications'}
         className={`relative flex size-10 shrink-0 items-center justify-center rounded-full ${TRIGGER_VARIANT_CLASSES[variant]}`}
       >
         <BellIcon className="size-[18px]" />
-        {unreadCount > 0 ? (
+        {hasError ? (
+          <span className="absolute -top-1 -right-1 size-4 rounded-full border-2 border-white bg-[#99a1af]" />
+        ) : unreadCount > 0 ? (
           <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-[#ef4444] text-[10px] font-bold text-white">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
@@ -166,7 +181,7 @@ export function NotificationBell({
 
       {open ? (
         <div className="absolute top-[calc(100%+8px)] right-0 z-30">
-          <NotificationPanel items={items} onMarkAllRead={onMarkAllRead} />
+          <NotificationPanel items={items} onMarkAllRead={onMarkAllRead} hasError={hasError} />
         </div>
       ) : null}
     </div>

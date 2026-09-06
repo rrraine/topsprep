@@ -1,6 +1,6 @@
 import type { IconProps } from './icon-props';
 
-export function LogOutIcon({ className }: IconProps): React.JSX.Element {
+export function LockIcon({ className }: IconProps): React.JSX.Element {
   return (
     <svg
       viewBox="0 0 20 20"
@@ -9,20 +9,22 @@ export function LogOutIcon({ className }: IconProps): React.JSX.Element {
       className={className}
       aria-hidden="true"
     >
+      <rect
+        x="4.25"
+        y="9"
+        width="11.5"
+        height="8"
+        rx="1.75"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
       <path
-        d="M8 3.5H5.5C4.67 3.5 4 4.17 4 5V15C4 15.83 4.67 16.5 5.5 16.5H8"
+        d="M6.75 9V6.5C6.75 4.7 8.2 3.25 10 3.25C11.8 3.25 13.25 4.7 13.25 6.5V9"
         stroke="currentColor"
         strokeWidth="1.5"
         strokeLinecap="round"
-        strokeLinejoin="round"
       />
-      <path
-        d="M13 13.5L16.5 10L13 6.5M16.5 10H8"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <circle cx="10" cy="12.75" r="1.25" fill="currentColor" />
     </svg>
   );
 }

@@ -40,11 +40,15 @@ there's no verification endpoint or email-sending step. `docs/ARCHITECTURE.md`
 - `apps/api/src/auth/auth.service.ts` — `register()`
 - `packages/db/schema.prisma` — `User.emailVerifiedAt`
 
-## 4. [SETUP] No CORS configuration
+## 4. [SETUP] No CORS configuration (fixed)
 
-`main.ts` never calls `app.enableCors(...)`. CORS lockdown is called out
+`main.ts` never called `app.enableCors(...)`. CORS lockdown is called out
 explicitly in `CLAUDE.md` rule 7 as required, not optional hardening, for the
-public `/auth/*` surface.
+public `/auth/*` surface. Fixed: `main.ts` now calls
+`app.enableCors({ origin: config.corsAllowedOrigins, credentials: true })`
+before the global validation pipe, locked to configured client origins rather
+than wildcarded; `credentials: true` is required for the refresh-token cookie
+to be sent cross-origin from the Student/Admin clients.
 
 - `apps/api/src/main.ts`
 
@@ -200,23 +204,18 @@ handling after a successful password change.
 - `apps/api/src/auth/auth.service.ts`
 - `apps/student/app/profile/page.tsx`
 
-## 15. [FE] Recent Sessions list has no cap — unclear whether client or backend should limit it
+## 15. [FE] `student/practice/overview` contract should cap `recentSessions` server-side
 
-`RecentSessionsList` (Practice Area page) renders every entry in
-`data.recentSessions` as-is, with no `.slice()` or pagination, even though the
-page's own doc comment calls it a "Recent Sessions preview" and there's no
-"View all"/full-history page elsewhere in the app to route overflow to. If
-`student/practice/overview` ends up returning a student's entire session
-history rather than a bounded "most recent N," this preview slot would render
-an unbounded list. Needs a decision on whether the endpoint contract caps the
-result server-side (preferred, since `recentSessions` is otherwise unpaginated)
-or the client should defensively slice.
+`RecentSessionsList` now defensively slices to `MAX_VISIBLE_SESSIONS` (5) client-side, so an
+unbounded `recentSessions` payload no longer renders unbounded rows. Still open: whether
+`student/practice/overview` should cap the result server-side once it's implemented (preferred,
+since `recentSessions` is otherwise unpaginated) rather than relying solely on the client's
+defensive slice.
 
-- `apps/student/app/practice/page.tsx` — `RecentSessionsList` usage
 - `apps/student/lib/practice-api.ts` — `PRACTICE_AREA_OVERVIEW_ENDPOINT` contract
-- `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`
+- `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`, `MAX_VISIBLE_SESSIONS`
 
-## 16. [FE] Notification panel can crash on an unrecognized `icon` value — no per-item validation
+## 16. [FE] Notification panel can crash on an unrecognized `icon` value — no per-item validation (fixed)
 
 `mapNotificationsOverviewResponse` in both `apps/student/lib/notifications-api.ts` and
 `apps/admin/lib/notifications-api.ts` only checks that `items` is an array — it never validates
@@ -235,10 +234,10 @@ destructure throws, crashing the render — worse than the other gaps in this li
 misrender a value. `NotificationBell` is mounted in the header of every page in both apps, so one
 malformed notification row would take down the whole page, not just the panel.
 
-Fix: add an `isValidNotificationItem` type guard (mirroring `isValidRecentSession`) to both apps'
-`notifications-api.ts`, checking `id`/`title`/`description`/`timestampLabel` are strings, `isRead`
-is a boolean, and `icon` is one of the 5 valid `NotificationIconKind` values, then `.filter()` it
-into `mapNotificationsOverviewResponse`.
+Fixed by adding an `isValidNotificationItem` type guard (mirroring `isValidRecentSession`) to both
+apps' `notifications-api.ts`, checking `id`/`title`/`description`/`timestampLabel` are strings,
+`isRead` is a boolean, and `icon` is one of the 5 valid `NotificationIconKind` values, then
+`.filter()`-ing it into `mapNotificationsOverviewResponse`.
 
 - `apps/student/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
 - `apps/admin/lib/notifications-api.ts` — `mapNotificationsOverviewResponse`
@@ -305,3 +304,80 @@ in each of the three pages below, matching the Student app's pattern exactly.
 - `apps/admin/app/dashboard/page.tsx`
 - `apps/admin/app/content-bank/page.tsx`
 - `apps/admin/app/user-management/page.tsx`
+
+## 20. [API] Content Bank `topic` filter has no real topic list to draw from — needs a topics endpoint
+
+`ListContentBankItemsDto.topic` filters via `topic: { name: query.topic }`
+(`ContentBankService`, backing `GET /admin/content-bank/items`) — an exact match against
+`SyllabusTopic.name`. The Admin frontend's "Topic" filter dropdown (`CONTENT_BANK_FILTER_GROUPS`
+in `apps/admin/app/constants/content-bank.constant.ts`) does send a name string, not an id/code,
+so that half is fine — but the seven option values are hardcoded in the frontend with no
+connection to real data: `packages/db/src/seed.ts` seeds zero `SyllabusTopic` rows ("the
+authoritative TOPCIT topic list isn't in the repo yet"), and `ContentBankService`'s only
+topic-listing query is called solely by `AdminService.getDashboardOverview` for the dashboard's
+Content Distribution chart — there's no route exposing it. Once real topics exist, any drift
+between the hardcoded label and the seeded `name` (casing, abbreviation, punctuation) silently
+returns zero rows rather than erroring, since the match is exact.
+
+Not implementing now — the database isn't configured/seeded yet, so there's nothing real to wire
+the dropdown against. Fix once topics are seeded: add `GET /admin/content-bank/topics` on
+`AdminController`, backed by `ContentBankService`'s existing topic-listing method, and have
+`apps/admin/lib/content-bank-api.ts` fetch the "Topic" filter's options from it instead of the
+hardcoded `CONTENT_BANK_FILTER_GROUPS` list — same fix for `CONTENT_BANK_TOPICS` (the Add Question
+modal's topic options, currently derived from the same hardcoded list).
+
+- `apps/api/src/admin/admin.controller.ts` — add `GET /admin/content-bank/topics`
+- `apps/api/src/content-bank/content-bank.service.ts` — existing topic-listing query (currently
+  only called by `AdminService.getDashboardOverview`)
+- `apps/admin/app/constants/content-bank.constant.ts` — `CONTENT_BANK_FILTER_GROUPS` topic
+  options, `CONTENT_BANK_TOPICS`
+- `apps/admin/lib/content-bank-api.ts` — needs a fetch for the new endpoint
+- `packages/db/src/seed.ts` — blocked on this seeding real `SyllabusTopic` rows first
+
+## 21. [API] `getMonthlyRegistrationCounts` bucketed by server-local month boundaries, not UTC (fixed)
+
+`AuthService.getMonthlyRegistrationCounts` (backing the Admin dashboard's User Growth chart) built
+its trailing-month boundaries with `new Date(now.getFullYear(), now.getMonth() - offset, 1)` —
+`getFullYear()`/`getMonth()` read the server process's local calendar date, and the `new Date(y, m,
+d)` constructor builds the result in local time too. That's compared against `User.createdAt`, a
+`@db.Timestamptz(3)` column storing real UTC instants (the same UTC-vs-local category as the
+`created_at`/`updated_at` incident in `docs/DATA-MODEL.md` Part 6). If the API server's `TZ` isn't
+UTC, month boundaries shift relative to the stored instants, so a registration near a month
+boundary could land in the wrong bucket depending on deployment timezone. The render site
+compounded it: `entry.monthStart.toLocaleString('en-US', { month: 'short' })` also defaults to
+local time with no `timeZone` option, so the label was at least self-consistent with the (wrong)
+boundary rather than independently wrong.
+
+Low-stakes (a monthly chart, and the mismatch only bites right at a boundary), but worth fixing
+for the same reason the timestamp-column convention exists: don't let bucketing/formatting
+silently depend on wherever the process happens to be deployed.
+
+Fixed by computing both boundaries and the label in UTC: `Date.UTC(now.getUTCFullYear(),
+now.getUTCMonth() - offset, 1)` for `monthStart`/`monthEnd`, and `timeZone: 'UTC'` added to the
+`toLocaleString` call.
+
+- `apps/api/src/auth/auth.service.ts` — `getMonthlyRegistrationCounts`
+- `apps/api/src/admin/admin.service.ts` — `userGrowth` label formatting
+
+## 22. [API] Content Bank `listItems`'s `total` undercounts once a status bucket exceeds `MAX_MERGE_FETCH`
+
+`ContentBankService.listItems` merges `PracticeItem` and `ItemDraft` rows in application code
+(D1's two-table split — see `docs/API-ENDPOINTS.md`'s Content Bank gaps). `fetchPracticeItems`/
+`fetchItemDrafts` each fetch `take: MAX_MERGE_FETCH` (1000) rows per table, then `listItems`
+returns `total: merged.length` — the length of that capped, in-memory-merged array, not
+`prisma.count()` against the actual `where` clause. The existing doc note ("correct at this
+project's pilot scale... not built to scale past it") reads like a performance caveat, but the
+actual effect is sharper than slow: once a status bucket's true row count exceeds 1000, `total`
+silently underreports the real count (wrong last-page number in the Admin table's pagination),
+and rows past the 1000-row fetch window become permanently unreachable — no page will ever
+include them, not just a slower page load.
+
+Low-priority at current volume (NFR target ≥600 items, comfortably under the 1000 cap per table),
+but worth fixing before content volume approaches the cap rather than after a real item goes
+missing from the table. Two ways to close it: run a `prisma.count()` with the same `where` clause
+alongside each `findMany` and sum those for `total` (still doesn't fix the "unreachable past 1000"
+half), or replace the fetch-1000-then-merge-in-memory approach with a real cross-table query once
+volume justifies the complexity.
+
+- `apps/api/src/content-bank/content-bank.service.ts` — `listItems`, `fetchPracticeItems`,
+  `fetchItemDrafts`, `MAX_MERGE_FETCH`
