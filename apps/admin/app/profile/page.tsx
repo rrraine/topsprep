@@ -1,6 +1,11 @@
 'use client';
 
-import type { AdminProfileOverview, UpdateAdminProfileRequest } from '@topsprep/types';
+import type {
+  AdminNotificationPreference,
+  AdminProfileOverview,
+  ChangePasswordRequest,
+  UpdateAdminProfileRequest,
+} from '@topsprep/types';
 import {
   AccountTabPanel,
   AppSidebar,
@@ -11,11 +16,13 @@ import {
   ProfileHeaderCard,
   ProfileTabs,
   SecurityTabPanel,
+  useToast,
   type ProfileTabId,
   type SecurityPasswordFormState,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
+import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
@@ -56,15 +63,23 @@ type Notice = { type: 'success' | 'error'; message: string };
  */
 export default function AdminProfilePage(): React.JSX.Element {
   const router = useRouter();
+  const toast = useToast();
   const { data, isLoading, error } = useAdminProfile();
 
   const [activeTab, setActiveTab] = useState<ProfileTabId>('account');
 
   const [loadedData, setLoadedData] = useState<AdminProfileOverview | null>(null);
   const [profile, setProfile] = useState<AdminProfileOverview | null>(null);
+  // Tracks the last preference set the backend actually accepted, so a failed Save Notifications
+  // call has something correct to roll the toggles back to (toggling happens instantly per-row,
+  // well before Save is ever clicked).
+  const [lastSavedPreferences, setLastSavedPreferences] = useState<
+    AdminNotificationPreference[] | null
+  >(null);
   if (data !== loadedData) {
     setLoadedData(data);
     setProfile(data);
+    setLastSavedPreferences(data?.notificationPreferences ?? null);
   }
 
   const [isEditing, setIsEditing] = useState(false);
@@ -73,13 +88,10 @@ export default function AdminProfilePage(): React.JSX.Element {
     email: '',
     phoneNumber: '',
   });
-  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   const [passwordForm, setPasswordForm] = useState<SecurityPasswordFormState>(EMPTY_PASSWORD_FORM);
   const [passwordNotice, setPasswordNotice] = useState<Notice | null>(null);
-  const [isSubmittingPassword, setIsSubmittingPassword] = useState(false);
 
-  const [isSavingNotifications, setIsSavingNotifications] = useState(false);
   const [notificationNotice, setNotificationNotice] = useState<Notice | null>(null);
 
   const handleNavigate = (id: string): void => {
@@ -115,17 +127,26 @@ export default function AdminProfilePage(): React.JSX.Element {
     setIsEditing(false);
   };
 
+  const editProfileMutation = useMutation({
+    mutationFn: (draft: UpdateAdminProfileRequest) => updateAdminProfile(draft),
+    onMutate: (draft: UpdateAdminProfileRequest) => {
+      const previousProfile = profile;
+      setProfile((prev) => (prev ? { ...prev, account: { ...prev.account, ...draft } } : prev));
+      setIsEditing(false);
+      return { previousProfile };
+    },
+    onError: (_error, _draft, context) => {
+      if (context?.previousProfile) setProfile(context.previousProfile);
+      setIsEditing(true);
+      toast.error("Couldn't save your profile changes. Please try again.");
+    },
+    onSuccess: () => {
+      toast.success('Profile updated.');
+    },
+  });
+
   const handleSaveClick = (): void => {
-    setIsSavingProfile(true);
-    updateAdminProfile(accountDraft)
-      .catch(() => undefined)
-      .finally(() => {
-        setProfile((prev) =>
-          prev ? { ...prev, account: { ...prev.account, ...accountDraft } } : prev,
-        );
-        setIsSavingProfile(false);
-        setIsEditing(false);
-      });
+    editProfileMutation.mutate(accountDraft);
   };
 
   const handlePasswordFieldChange = (
@@ -136,49 +157,85 @@ export default function AdminProfilePage(): React.JSX.Element {
     setPasswordNotice(null);
   };
 
+  const changePasswordMutation = useMutation({
+    mutationFn: (payload: ChangePasswordRequest) => changeAdminPassword(payload),
+    onSuccess: () => {
+      const message = 'Password updated.';
+      setPasswordNotice({ type: 'success', message });
+      toast.success(message);
+      // Only clear the form after a confirmed success — on failure we keep the typed values so
+      // the user can retry without retyping everything.
+      setPasswordForm(EMPTY_PASSWORD_FORM);
+    },
+    onError: () => {
+      const message = "Couldn't update your password. Check your current password and try again.";
+      setPasswordNotice({ type: 'error', message });
+      toast.error(message);
+    },
+  });
+
   const handleSubmitPasswordChange = (): void => {
-    setIsSubmittingPassword(true);
-    changeAdminPassword({
+    changePasswordMutation.mutate({
       currentPassword: passwordForm.currentPassword,
       newPassword: passwordForm.newPassword,
-    })
-      .then(() => setPasswordNotice({ type: 'success', message: 'Password updated.' }))
-      .catch(() =>
-        setPasswordNotice({
-          type: 'error',
-          message: "Couldn't reach the security service — try again later.",
-        }),
-      )
-      .finally(() => {
-        setPasswordForm(EMPTY_PASSWORD_FORM);
-        setIsSubmittingPassword(false);
-      });
+    });
   };
+
+  const twoFactorMutation = useMutation({
+    mutationFn: (nextEnabled: boolean) => updateAdminTwoFactor(nextEnabled),
+    onMutate: (nextEnabled: boolean) => {
+      const previousProfile = profile;
+      setProfile((prev) =>
+        prev ? { ...prev, security: { ...prev.security, twoFactorEnabled: nextEnabled } } : prev,
+      );
+      return { previousProfile };
+    },
+    onError: (_error, nextEnabled, context) => {
+      if (context?.previousProfile) setProfile(context.previousProfile);
+      toast.error(
+        `Couldn't ${nextEnabled ? 'enable' : 'disable'} two-factor authentication. Please try again.`,
+      );
+    },
+    onSuccess: (_data, nextEnabled) => {
+      toast.success(`Two-factor authentication ${nextEnabled ? 'enabled' : 'disabled'}.`);
+    },
+  });
 
   const handleToggleTwoFactor = (): void => {
     if (!profile) return;
-    const nextEnabled = !profile.security.twoFactorEnabled;
-    setProfile((prev) =>
-      prev ? { ...prev, security: { ...prev.security, twoFactorEnabled: nextEnabled } } : prev,
-    );
-    updateAdminTwoFactor(nextEnabled).catch(() => undefined);
+    twoFactorMutation.mutate(!profile.security.twoFactorEnabled);
   };
 
+  const revokeSessionMutation = useMutation({
+    mutationFn: (sessionId: string) => revokeAdminSession(sessionId),
+    onMutate: (sessionId: string) => {
+      const previousProfile = profile;
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              security: {
+                ...prev.security,
+                activeSessions: prev.security.activeSessions.filter(
+                  (session) => session.id !== sessionId,
+                ),
+              },
+            }
+          : prev,
+      );
+      return { previousProfile };
+    },
+    onError: (_error, _sessionId, context) => {
+      if (context?.previousProfile) setProfile(context.previousProfile);
+      toast.error("Couldn't revoke that session. Please try again.");
+    },
+    onSuccess: () => {
+      toast.success('Session revoked.');
+    },
+  });
+
   const handleRevokeSession = (sessionId: string): void => {
-    setProfile((prev) =>
-      prev
-        ? {
-            ...prev,
-            security: {
-              ...prev.security,
-              activeSessions: prev.security.activeSessions.filter(
-                (session) => session.id !== sessionId,
-              ),
-            },
-          }
-        : prev,
-    );
-    revokeAdminSession(sessionId).catch(() => undefined);
+    revokeSessionMutation.mutate(sessionId);
   };
 
   const handleTogglePreference = (id: string): void => {
@@ -195,18 +252,32 @@ export default function AdminProfilePage(): React.JSX.Element {
     setNotificationNotice(null);
   };
 
+  const saveNotificationsMutation = useMutation({
+    mutationFn: (preferences: AdminNotificationPreference[]) =>
+      updateAdminNotificationPreferences(preferences),
+    onSuccess: (_data, savedPreferences) => {
+      setLastSavedPreferences(savedPreferences);
+      const message = 'Notification preferences saved.';
+      setNotificationNotice({ type: 'success', message });
+      toast.success(message);
+    },
+    onError: () => {
+      // Roll every toggle back to the last state the backend actually accepted — toggling is
+      // instant/local, so a failed Save can leave several unsaved toggles that must all revert.
+      setProfile((prev) =>
+        prev && lastSavedPreferences
+          ? { ...prev, notificationPreferences: lastSavedPreferences }
+          : prev,
+      );
+      const message = "Couldn't save your notification settings. Please try again.";
+      setNotificationNotice({ type: 'error', message });
+      toast.error(message);
+    },
+  });
+
   const handleSaveNotifications = (): void => {
     if (!profile) return;
-    setIsSavingNotifications(true);
-    updateAdminNotificationPreferences(profile.notificationPreferences)
-      .then(() => setNotificationNotice({ type: 'success', message: 'Preferences saved.' }))
-      .catch(() =>
-        setNotificationNotice({
-          type: 'error',
-          message: "Couldn't reach the notifications service — try again later.",
-        }),
-      )
-      .finally(() => setIsSavingNotifications(false));
+    saveNotificationsMutation.mutate(profile.notificationPreferences);
   };
 
   const showSkeleton = isLoading || !profile;
@@ -255,7 +326,7 @@ export default function AdminProfilePage(): React.JSX.Element {
                 onEditClick={handleEditClick}
                 onCancelClick={handleCancelClick}
                 onSaveClick={handleSaveClick}
-                isSaving={isSavingProfile}
+                isSaving={editProfileMutation.isPending}
               />
 
               <div className="rounded-xl border border-[#f3f4f6] bg-white">
@@ -278,7 +349,7 @@ export default function AdminProfilePage(): React.JSX.Element {
                     onPasswordFieldChange={handlePasswordFieldChange}
                     onSubmitPasswordChange={handleSubmitPasswordChange}
                     passwordNotice={passwordNotice}
-                    isSubmittingPassword={isSubmittingPassword}
+                    isSubmittingPassword={changePasswordMutation.isPending}
                     onToggleTwoFactor={handleToggleTwoFactor}
                     onRevokeSession={handleRevokeSession}
                   />
@@ -289,7 +360,7 @@ export default function AdminProfilePage(): React.JSX.Element {
                     preferences={profile.notificationPreferences}
                     onTogglePreference={handleTogglePreference}
                     onSave={handleSaveNotifications}
-                    isSaving={isSavingNotifications}
+                    isSaving={saveNotificationsMutation.isPending}
                     saveNotice={notificationNotice}
                   />
                 ) : null}

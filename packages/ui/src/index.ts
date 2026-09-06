@@ -57,6 +57,12 @@ export { DEFAULT_STUDENT_NAV_GROUPS, DEFAULT_ADMIN_NAV_GROUPS } from './constant
 export { BellIcon } from './components/icons/BellIcon';
 export { PlusIcon } from './components/icons/PlusIcon';
 export { SearchIcon } from './components/icons/SearchIcon';
+export { WarningIcon } from './components/icons/WarningIcon';
+
+export { Toast } from './components/toast/Toast';
+export type { ToastData, ToastProps, ToastVariant } from './components/toast/Toast';
+export { ToastProvider, useToast } from './components/toast/ToastProvider';
+export type { ToastApi, ToastOptions } from './components/toast/ToastProvider';
 
 export { DashboardCard } from './components/dashboard/DashboardCard';
 export type { DashboardCardProps } from './components/dashboard/DashboardCard';
