@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
 import { InfoIcon } from '../icons/InfoIcon';
 import { WarningIcon } from '../icons/WarningIcon';
@@ -11,10 +12,20 @@ export interface ToastData {
   variant: ToastVariant;
   title?: string;
   message: string;
+  /** True while the exit animation is playing, just before the toast is removed. */
+  exiting?: boolean;
+  /** True while the auto-dismiss countdown is suspended (toast is hovered or focused). */
+  paused?: boolean;
 }
 
 export interface ToastProps extends ToastData {
+  /** Total ms before this toast auto-dismisses — the single source of truth `ToastProvider`
+   * sizes its timer from, passed down so the bottom bar's animation always matches it exactly
+   * instead of duplicating the duration as a separately hardcoded value. */
+  durationMs: number;
   onDismiss: (id: string) => void;
+  onPause: (id: string) => void;
+  onResume: (id: string) => void;
 }
 
 /** Per Figma 481-132: bg tint, accent-bar/icon color, icon, and default title per variant. */
@@ -61,18 +72,53 @@ const VARIANT_STYLES: Record<
 /**
  * @description A single toast card per the shared Toast component in Figma (node 481:132):
  * tinted background, variant icon + colored accent bar, title/message, and a manual close button.
- * Success toasts auto-dismiss after 10s (per the frame's own copy); error/warning/info toasts stay
- * until the user dismisses them, so this component never hides its own close button.
+ * Every toast auto-dismisses after `durationMs`, with the bottom bar animating from empty to full
+ * width over that exact same window (via the `--toast-duration` custom property, so it can never
+ * drift out of sync with the real timer in `ToastProvider`) — `exiting` (set for both the
+ * auto-dismiss timer and a manual close) plays a fade-out instead of disappearing instantly.
+ *
+ * Hovering or focusing the card pauses both the countdown and the bar (`--toast-play-state`
+ * flips to `paused`, driven by the `paused` prop from `ToastProvider`); it resumes when neither
+ * condition holds any more. Hover and focus are tracked separately and combined locally (`isHeld`)
+ * so, e.g., a mouse leaving while the close button still has keyboard focus doesn't resume the
+ * countdown out from under the user.
  */
-export function Toast({ variant, title, message, onDismiss, id }: ToastProps): React.JSX.Element {
+export function Toast({
+  variant,
+  title,
+  message,
+  onDismiss,
+  onPause,
+  onResume,
+  id,
+  durationMs,
+  exiting,
+  paused,
+}: ToastProps): React.JSX.Element {
   const { background, accentText, accentBg, icon: Icon, defaultTitle } = VARIANT_STYLES[variant];
   const isAssertive = variant === 'error' || variant === 'warning';
+
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const isHeld = isHovered || isFocused;
+  const wasHeld = useRef(false);
+
+  useEffect(() => {
+    if (isHeld === wasHeld.current) return;
+    wasHeld.current = isHeld;
+    if (isHeld) onPause(id);
+    else onResume(id);
+  }, [isHeld, id, onPause, onResume]);
 
   return (
     <div
       role={isAssertive ? 'alert' : 'status'}
       aria-live={isAssertive ? 'assertive' : 'polite'}
-      className={`relative flex w-full max-w-sm flex-col overflow-hidden rounded-xl shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] sm:max-w-md ${background}`}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsFocused(true)}
+      onBlur={() => setIsFocused(false)}
+      className={`relative flex w-full max-w-sm flex-col overflow-hidden rounded-xl shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] sm:max-w-md ${background} ${exiting ? 'toast-fade-out' : ''}`}
     >
       <div className="flex items-start gap-3 p-4">
         <Icon className={`size-6 shrink-0 ${accentText}`} />
@@ -89,7 +135,15 @@ export function Toast({ variant, title, message, onDismiss, id }: ToastProps): R
           <XIcon className="size-4" />
         </button>
       </div>
-      <div className={`h-1 w-full ${accentBg}`} />
+      <div
+        className={`h-1 w-full ${accentBg} ${exiting ? '' : 'toast-progress-bar'}`}
+        style={
+          {
+            '--toast-duration': `${durationMs}ms`,
+            '--toast-play-state': paused ? 'paused' : 'running',
+          } as React.CSSProperties
+        }
+      />
     </div>
   );
 }
