@@ -103,6 +103,16 @@ export class AdminService {
     return this.contentBankService.listItems(query);
   }
 
+  /**
+   * @description Ends every session the given user holds (Admin forced invalidation). Thin
+   * pass-through to `AuthService.revokeAllSessions` — Auth owns the `users` table and the
+   * revocation list; Admin just exposes the action to the Admin client.
+   * @param userId - The user whose sessions are being invalidated.
+   */
+  async revokeUserSessions(userId: string): Promise<void> {
+    await this.authService.revokeAllSessions(userId);
+  }
+
   async getUsers(query: ListUsersDto): Promise<UserManagementListResponse> {
     const [listResult, stats] = await Promise.all([
       this.authService.listStudents(query),
