@@ -18,6 +18,9 @@
     },
     "typecheck": {
       "dependsOn": ["^typecheck", "^build", "generate"]
+    },
+    "test": {
+      "dependsOn": ["^build", "generate"]
     }
   }
 }
