@@ -16,6 +16,7 @@ import {
   UserManagementStatCard,
   UserManagementTable,
 } from '@topsprep/ui';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
 import type { CreateUserInput, UserManagementRow } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
@@ -26,6 +27,7 @@ import {
   STUDENT_YEAR_LEVEL_OPTIONS,
   USER_MANAGEMENT_FILTER_GROUPS,
 } from '../constants/user-management.constant';
+import { logout } from '../../lib/auth-api';
 import { createUser } from '../../lib/user-management-api';
 import { useUserManagement } from '../../lib/hooks/use-user-management';
 import { saveUserProfilePreview } from '../../lib/user-profile-preview';
@@ -72,9 +74,14 @@ export default function AdminUserManagementPage(): React.JSX.Element {
     router.push(`/user-management/${user.id}`);
   };
 
-  const handleLogoutClick = (): void => {
-    clearSessionCookie();
-    router.push('/');
+  const handleLogoutClick = async (): Promise<void> => {
+    try {
+      await logout();
+    } finally {
+      clearAccessToken();
+      clearSessionCookie();
+      router.push('/');
+    }
   };
 
   const handleToggleFilterOption = (groupId: string, value: string): void => {

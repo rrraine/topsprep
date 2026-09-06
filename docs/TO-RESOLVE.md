@@ -286,24 +286,25 @@ than accumulating unused methods.
 
 - `apps/api/src/auth/auth.service.ts` — `findSafeUserById`
 
-## 19. [FE] Admin sidebar Logout does nothing on 3 pages
+## 19. [FE] Logout never called the backend or cleared the access token (fixed)
 
-`AppSidebar`'s user-footer menu gained `onProfileClick`/`onLogoutClick` handlers (replacing the
-older `onUserFooterClick`) as part of the Student Profile/Study Session work on `origin/main`.
-All Student pages that render `AppSidebar` wire `onLogoutClick` to `clearSessionCookie()` +
-redirect; the three Admin pages that render it — `dashboard`, `content-bank`, `user-management`
-— never adopted either handler, on either branch, so clicking "Logout" in the Admin app's
-sidebar currently closes the menu and does nothing else. Predates this merge (neither side had
-wired it), but surfaced while auditing the merge for gaps. `onProfileClick` can stay unset per
-`AppSidebar`'s own doc comment (omitting it hides that menu row) — there's no Admin profile route
-yet.
+All 5 Admin pages and all 5 Student pages that render `AppSidebar` already wired
+`onLogoutClick` — the note previously here claiming 3 Admin pages had no handler at all was
+stale by the time the Redis-backed JWT revocation work (`[AUTH] feat: Add Redis-backed JWT
+revocation for logout and forced invalidation`) landed. The real gap: every wired handler only
+called `clearSessionCookie()` (`packages/ui/src/lib/session.ts`), a plain JS-readable
+route-guard cookie unrelated to the real session — it can't touch the `httpOnly` refresh-token
+cookie, and nothing ever called the new `POST /auth/logout` or `clearAccessToken()`
+(`packages/ui/src/lib/auth-token.ts`, previously unused dead code). Clicking "Logout" redirected
+to `/` without revoking the session or clearing the access token from `sessionStorage`.
 
-Fix: add `onLogoutClick={() => { clearSessionCookie(); router.push('/'); }}` to the `<AppSidebar>`
-in each of the three pages below, matching the Student app's pattern exactly.
+Fixed: both apps' `lib/auth-api.ts` gained a `logout()` function (`POST /auth/logout` with
+`authHeader()`, mirroring the existing `login`/`register` pattern); every `onLogoutClick`
+handler now awaits it, then clears the access token and session cookie and redirects in a
+`finally` so a network failure never leaves the user stuck looking logged in.
 
-- `apps/admin/app/dashboard/page.tsx`
-- `apps/admin/app/content-bank/page.tsx`
-- `apps/admin/app/user-management/page.tsx`
+- `apps/admin/lib/auth-api.ts`, `apps/student/lib/auth-api.ts` — new `logout()`
+- All 10 pages rendering `AppSidebar` in `apps/admin/app/` and `apps/student/app/`
 
 ## 20. [API] Content Bank `topic` filter has no real topic list to draw from — needs a topics endpoint
 
