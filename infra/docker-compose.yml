@@ -1,3 +1,6 @@
+# All credentials below (Postgres, Redis, Judge0 auth token) are dummy values for local dev
+# only. Do not reuse this file or these values as a template for staging/prod — real
+# environments must inject secrets via .env / a secrets manager, never hardcode them here.
 services:
   postgres:
     image: postgres:17-alpine
