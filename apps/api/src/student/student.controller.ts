@@ -1,6 +1,26 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
-import type { CodeExecutionResult, StudentDashboardOverview } from '@topsprep/types';
-import { JwtAuthGuard, Roles, RolesGuard } from '../auth/index.js';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import type {
+  CodeExecutionResult,
+  StudentDashboardOverview,
+  StudentProfileOverview,
+} from '@topsprep/types';
+import {
+  CurrentUser,
+  JwtAuthGuard,
+  Roles,
+  RolesGuard,
+  type AuthenticatedUser,
+} from '../auth/index.js';
+import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { StudentService } from './student.service.js';
 
@@ -16,8 +36,36 @@ export class StudentController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
   @Get('dashboard/overview')
-  getDashboardOverview(): Promise<StudentDashboardOverview> {
-    return this.studentService.getDashboardOverview();
+  getDashboardOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudentDashboardOverview> {
+    return this.studentService.getDashboardOverview(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('profile/overview')
+  getProfileOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudentProfileOverview> {
+    return this.studentService.getProfileOverview(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('practice/sessions')
+  startPracticeSession(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: StartPracticeSessionDto,
+  ): Promise<{ id: string; startedAt: Date }> {
+    return this.studentService.startPracticeSession(user.id, dto.mode, dto.topicId);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('practice/sessions/:id/complete')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  completePracticeSession(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') sessionId: string,
+  ): Promise<void> {
+    return this.studentService.completePracticeSession(user.id, sessionId);
   }
 
   // Demo/stepping-stone for the Execution Service (Judge0). Runs arbitrary source against
