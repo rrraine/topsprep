@@ -19,3 +19,4 @@ export * from './interfaces/admin-profile.interface';
 export * from './interfaces/user-profile.interface';
 export * from './interfaces/code-execution.interface';
 export * from './interfaces/mock-exam.interface';
+export * from './interfaces/practice-session.interface';

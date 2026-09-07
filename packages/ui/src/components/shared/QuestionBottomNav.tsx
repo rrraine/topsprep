@@ -1,7 +1,7 @@
 import { ArrowRightIcon } from '../icons/ArrowRightIcon';
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 
-export interface MockExamBottomNavProps {
+export interface QuestionBottomNavProps {
   readonly currentIndex: number;
   readonly totalQuestions: number;
   readonly onPrevious: () => void;
@@ -9,16 +9,17 @@ export interface MockExamBottomNavProps {
 }
 
 /**
- * @description Previous/Next footer (Figma 520:3573 and equivalents) with a dot-style page
- * indicator between them. Previous disables on the first question; Next disables on the last,
- * since advancing past it is Submit Exam's job, not this component's.
+ * @description Previous/Next footer (Figma 520:3573 and equivalents across Mock Exam and
+ * Practice/Zen) with a dot-style page indicator between them. Previous disables on the first
+ * question; Next disables on the last, since there's nothing further to advance to (Mock Exam's
+ * Submit Exam and Practice/Zen's own session-end both live elsewhere, in the sidebar).
  */
-export function MockExamBottomNav({
+export function QuestionBottomNav({
   currentIndex,
   totalQuestions,
   onPrevious,
   onNext,
-}: MockExamBottomNavProps): React.JSX.Element {
+}: QuestionBottomNavProps): React.JSX.Element {
   const isFirst = currentIndex === 0;
   const isLast = currentIndex === totalQuestions - 1;
 

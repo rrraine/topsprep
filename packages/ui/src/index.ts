@@ -63,6 +63,7 @@ export { Toast } from './components/toast/Toast';
 export type { ToastData, ToastProps, ToastVariant } from './components/toast/Toast';
 export { ToastProvider, useToast } from './components/toast/ToastProvider';
 export type { ToastApi, ToastOptions } from './components/toast/ToastProvider';
+export type { ToastAction } from './components/toast/Toast';
 
 export { DashboardCard } from './components/dashboard/DashboardCard';
 export type { DashboardCardProps } from './components/dashboard/DashboardCard';
@@ -290,8 +291,8 @@ export type {
   MockExamSidebarProps,
   MockExamQuestionNavState,
 } from './components/mock-exam/MockExamSidebar';
-export { MockExamBottomNav } from './components/mock-exam/MockExamBottomNav';
-export type { MockExamBottomNavProps } from './components/mock-exam/MockExamBottomNav';
+export { QuestionBottomNav } from './components/shared/QuestionBottomNav';
+export type { QuestionBottomNavProps } from './components/shared/QuestionBottomNav';
 export { MockExamExitModal, MockExamSubmitModal } from './components/mock-exam/MockExamModals';
 export type {
   MockExamExitModalProps,
@@ -301,8 +302,10 @@ export { MockExamQuestion } from './components/mock-exam/MockExamQuestionPanels'
 export type {
   MockExamQuestionProps,
   MockExamProgrammingRuntimeProps,
-  AnswerSaveState,
 } from './components/mock-exam/MockExamQuestionPanels';
+export { SaveIndicator } from './components/shared/SaveIndicator';
+export type { AnswerSaveState } from './components/shared/SaveIndicator';
+export { SidebarDrawer } from './components/shared/SidebarDrawer';
 export { DiagramCanvasSlot } from './components/mock-exam/DiagramCanvasSlot';
 export type { DiagramCanvasSlotProps } from './components/mock-exam/DiagramCanvasSlot';
 export { CodeExecutionPanelSlot } from './components/mock-exam/CodeExecutionPanelSlot';
@@ -312,3 +315,19 @@ export type {
   CodeExecutionTab,
   CodeRunStatus,
 } from './components/mock-exam/CodeExecutionPanelSlot';
+
+export { ExternalLinkIcon } from './components/icons/ExternalLinkIcon';
+
+export { PracticeZenHeader } from './components/practice-zen/PracticeZenHeader';
+export type { PracticeZenHeaderProps } from './components/practice-zen/PracticeZenHeader';
+export { PracticeZenSessionSidebar } from './components/practice-zen/PracticeZenSessionSidebar';
+export type {
+  PracticeZenSessionSidebarProps,
+  PracticeQuestionNavState,
+} from './components/practice-zen/PracticeZenSessionSidebar';
+export { PracticeZenExitModal } from './components/practice-zen/PracticeZenExitModal';
+export type { PracticeZenExitModalProps } from './components/practice-zen/PracticeZenExitModal';
+export { ShortAnswerPractice } from './components/practice-zen/ShortAnswerPractice';
+export type { ShortAnswerPracticeProps } from './components/practice-zen/ShortAnswerPractice';
+export { McqPractice } from './components/practice-zen/McqPractice';
+export type { McqPracticeProps } from './components/practice-zen/McqPractice';

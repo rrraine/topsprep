@@ -8,11 +8,11 @@ import type {
 import { useEffect, useRef, useState } from 'react';
 import type { CodeEditorTheme, CodeExecutionTab, CodeRunStatus } from './CodeExecutionPanelSlot';
 import { MockExamBanner, MockExamHeader } from './MockExamHeader';
-import { MockExamBottomNav } from './MockExamBottomNav';
 import { MockExamExitModal, MockExamSubmitModal } from './MockExamModals';
 import type { AnswerSaveState } from './MockExamQuestionPanels';
 import { MockExamQuestion } from './MockExamQuestionPanels';
 import { MockExamSidebar } from './MockExamSidebar';
+import { QuestionBottomNav } from '../shared/QuestionBottomNav';
 
 const AUTOSAVE_DEBOUNCE_MS = 600;
 
@@ -158,6 +158,7 @@ export function MockExamShell({
     if (!currentQuestion) return;
     if (debounceHandle.current) clearTimeout(debounceHandle.current);
     debounceHandle.current = setTimeout(() => {
+      debounceHandle.current = null;
       onAnswerChange(currentQuestion.id, value);
     }, AUTOSAVE_DEBOUNCE_MS);
   }
@@ -255,7 +256,7 @@ export function MockExamShell({
                 />
               </div>
 
-              <MockExamBottomNav
+              <QuestionBottomNav
                 currentIndex={currentIndex}
                 totalQuestions={totalQuestions}
                 onPrevious={() => jumpTo(currentIndex - 1)}

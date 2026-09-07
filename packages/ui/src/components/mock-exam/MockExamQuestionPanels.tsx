@@ -12,8 +12,9 @@ import {
   type CodeRunStatus,
 } from './CodeExecutionPanelSlot';
 import { DiagramCanvasSlot } from './DiagramCanvasSlot';
+import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
 
-export type AnswerSaveState = 'idle' | 'saving' | 'saved' | 'error';
+export type { AnswerSaveState };
 
 export interface MockExamProgrammingRuntimeProps {
   readonly language: string;
@@ -97,20 +98,6 @@ function QuestionCard({ children }: { children: React.ReactNode }): React.JSX.El
 function QuestionPrompt({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
     <p className="font-heading text-base font-semibold text-navy sm:text-[17px]">{children}</p>
-  );
-}
-
-function SaveIndicator({ state }: { state: AnswerSaveState }): React.JSX.Element | null {
-  if (state === 'idle') return null;
-  return (
-    <p
-      className={`text-[11px] font-medium transition-opacity duration-150 ${
-        state === 'error' ? 'text-[#c0392b]' : 'text-[#99a1af]'
-      }`}
-      role="status"
-    >
-      {state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : "Couldn't save — retrying…"}
-    </p>
   );
 }
 
