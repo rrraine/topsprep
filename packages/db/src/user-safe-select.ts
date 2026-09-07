@@ -15,6 +15,8 @@ export const userSafeSelect = {
   email: true,
   role: true,
   emailVerifiedAt: true,
+  targetExamDate: true,
+  goalLevel: true,
   createdAt: true,
   updatedAt: true,
 } as const satisfies Prisma.UserSelect;

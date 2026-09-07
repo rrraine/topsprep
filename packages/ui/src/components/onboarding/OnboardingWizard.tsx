@@ -9,7 +9,7 @@ import {
 import { DEFAULT_FOCUS_AREA_OPTIONS } from '../../constants/focus-area.constant';
 import { OnboardingStepDots } from './OnboardingStepDots';
 import { OnboardingTopBar } from './OnboardingTopBar';
-import { ExamDateStep, type ExamDateOption } from './steps/ExamDateStep';
+import { ExamDateStep, UNDECIDED_EXAM_DATE_ID, type ExamDateOption } from './steps/ExamDateStep';
 import { FocusAreaStep, type FocusAreaOption } from './steps/FocusAreaStep';
 import { GoalLevelStep, type GoalLevelOption } from './steps/GoalLevelStep';
 import { StartingPointStep, type PreTestModule } from './steps/StartingPointStep';
@@ -17,6 +17,10 @@ import { StartingPointStep, type PreTestModule } from './steps/StartingPointStep
 export type OnboardingOutcome = {
   examDateId: string;
   goalLevelId: string;
+  /** `null` when `examDateId` is `'undecided'` — resolved from `examDateOptions` otherwise. */
+  targetExamDate: string | null;
+  /** Resolved from `goalLevelOptions` — the numeric level backing `goalLevelId`. */
+  goalLevel: number;
   startedPreTest: boolean;
   /** Only populated when the student skipped the pre-test and picked focus areas manually. */
   focusAreaIds: string[];
@@ -75,9 +79,21 @@ export function OnboardingWizard({
     setStep(nextStep);
   }
 
+  function resolveOutcomeFields(): { targetExamDate: string | null; goalLevel: number } | null {
+    if (!examDateId || !goalLevelId) return null;
+    const goalOption = goalLevelOptions.find((option) => option.id === goalLevelId);
+    if (!goalOption) return null;
+    const targetExamDate =
+      examDateId === UNDECIDED_EXAM_DATE_ID
+        ? null
+        : (examDateOptions.find((option) => option.id === examDateId)?.isoDate ?? null);
+    return { targetExamDate, goalLevel: goalOption.level };
+  }
+
   function handleTakePreTest(): void {
-    if (!examDateId || !goalLevelId) return;
-    onComplete?.({ examDateId, goalLevelId, startedPreTest: true, focusAreaIds: [] });
+    const resolved = resolveOutcomeFields();
+    if (!examDateId || !goalLevelId || !resolved) return;
+    onComplete?.({ examDateId, goalLevelId, ...resolved, startedPreTest: true, focusAreaIds: [] });
   }
 
   function toggleFocusArea(id: string): void {
@@ -87,8 +103,15 @@ export function OnboardingWizard({
   }
 
   function handleCreateRoadmap(): void {
-    if (!examDateId || !goalLevelId) return;
-    onComplete?.({ examDateId, goalLevelId, startedPreTest: false, focusAreaIds });
+    const resolved = resolveOutcomeFields();
+    if (!examDateId || !goalLevelId || !resolved) return;
+    onComplete?.({
+      examDateId,
+      goalLevelId,
+      ...resolved,
+      startedPreTest: false,
+      focusAreaIds,
+    });
   }
 
   const animationClass =

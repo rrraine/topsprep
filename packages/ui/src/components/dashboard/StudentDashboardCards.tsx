@@ -210,6 +210,8 @@ export interface TopcitCountdownCardProps {
   minutes: number;
   examDateLabel: string | null;
   goalLevelLabel: string | null;
+  /** Fires when the student clicks the empty-state prompt — routes into onboarding to set one. */
+  onSetExamDateClick?: () => void;
 }
 
 export function TopcitCountdownCard({
@@ -218,6 +220,7 @@ export function TopcitCountdownCard({
   minutes,
   examDateLabel,
   goalLevelLabel,
+  onSetExamDateClick,
 }: Readonly<TopcitCountdownCardProps>): React.JSX.Element {
   return (
     <DashboardCardShell>
@@ -238,10 +241,20 @@ export function TopcitCountdownCard({
           <p className="text-[10px] text-[#99a1af]">minutes</p>
         </div>
       </div>
-      <p className="mt-3 text-xs text-[#6a7282]">
-        {examDateLabel ?? 'Choose an exam date'}
-        {goalLevelLabel ? ` · Goal ${goalLevelLabel}` : ''}
-      </p>
+      {examDateLabel === null && onSetExamDateClick ? (
+        <button
+          type="button"
+          onClick={onSetExamDateClick}
+          className="mt-3 text-left text-xs text-[#6a7282] underline decoration-[#d1d5dc] underline-offset-2 hover:text-navy"
+        >
+          Choose an exam date
+        </button>
+      ) : (
+        <p className="mt-3 text-xs text-[#6a7282]">
+          {examDateLabel ?? 'Choose an exam date'}
+          {goalLevelLabel ? ` · Goal ${goalLevelLabel}` : ''}
+        </p>
+      )}
     </DashboardCardShell>
   );
 }

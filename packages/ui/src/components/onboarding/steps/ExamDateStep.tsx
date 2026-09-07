@@ -11,6 +11,8 @@ export interface ExamDateOption {
   label: string;
   sublabel: string;
   status: 'Registration Open' | 'Upcoming';
+  /** `YYYY-MM-DD`, calendar date only — no sitting time is modeled. Feeds `User.targetExamDate`. */
+  isoDate: string;
 }
 
 export interface ExamDateStepProps {
@@ -25,7 +27,7 @@ export interface ExamDateStepProps {
   onContinue: () => void;
 }
 
-const UNDECIDED_ID = 'undecided';
+export const UNDECIDED_EXAM_DATE_ID = 'undecided';
 
 /**
  * @description Onboarding step 1: pick an upcoming TOPCIT exam date (or flag as undecided) to
@@ -83,8 +85,8 @@ export function ExamDateStep({
         })}
 
         <OnboardingOptionCard
-          selected={selectedId === UNDECIDED_ID}
-          onClick={() => onSelect(UNDECIDED_ID)}
+          selected={selectedId === UNDECIDED_EXAM_DATE_ID}
+          onClick={() => onSelect(UNDECIDED_EXAM_DATE_ID)}
           title={undecidedLabel}
           subtitleLines={[]}
           leading={

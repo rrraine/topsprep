@@ -440,3 +440,34 @@ at a time as each gets touched.
 
 - `apps/api/src/admin/admin.controller.ts` — `revokeUserSessions`, and any other bare
   `@Param('id') id: string` in the codebase
+
+## 26. [API/FE] TOPCIT Countdown implemented — real exam-date/goal-level persistence, `ExamSchedule` still deferred
+
+The TOPCIT Countdown card (`TopcitCountdownCard`) and `StudentDashboardOverview.countdown`/
+`daysUntilExam`/`goal.levelLabel` were static/stubbed since item #17's reconciliation — the
+onboarding wizard (`OnboardingWizard.tsx`) already collected an exam date and goal level but threw
+them away (`apps/student/app/onboarding/page.tsx` just routed on completion). Closed by adding two
+nullable `User` columns (`targetExamDate` `@db.Date`, `goalLevel` smallint 1-5 CHECK-constrained;
+migration `20260907140106_add_target_exam_date_and_goal_level`), a write route
+(`PATCH /student/profile/exam-goal`), and a pure derivation util
+(`apps/api/src/student/exam-countdown.util.ts`) that treats the exam as starting at 00:00
+`STUDY_DAY_TIME_ZONE` (Asia/Manila) — see `docs/API-ENDPOINTS.md`'s new "TOPCIT Countdown" section
+for the full shape.
+
+Two things deliberately left out of this pass:
+
+- **No editable exam-date field on `/profile`.** Onboarding is the only place a student can set
+  or change `targetExamDate`/`goalLevel` today. Revisit once Profile has a real edit flow.
+- **`DEFAULT_EXAM_DATE_OPTIONS` is still a static, hand-maintained list** in
+  `packages/ui/src/constants/onboarding.constant.ts`, not a real `ExamSchedule` table. The "right"
+  long-term shape is an admin-managed table of official TOPCIT sittings (with a real
+  "Registration Open" status derived from actual registration windows, not hardcoded per option),
+  but that's its own schema-change ticket, not something to bolt onto the countdown work.
+
+- `packages/db/schema.prisma` — `User.targetExamDate`, `User.goalLevel`
+- `apps/api/src/student/exam-countdown.util.ts`, `apps/api/src/student/student.service.ts` —
+  `getDashboardOverview`, `updateExamGoal`
+- `apps/api/src/auth/auth.service.ts` — `updateStudentExamGoal`
+- `packages/types/src/constants/topcit-goal-level.constant.ts` — shared goal-level labels
+- `apps/student/app/onboarding/page.tsx`, `apps/student/lib/onboarding-api.ts`
+- `apps/student/lib/hooks/use-exam-countdown.ts` — local minute-by-minute tick between refetches

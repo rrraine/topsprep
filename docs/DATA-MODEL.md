@@ -764,18 +764,20 @@ have been added to `schema.prisma` yet.
 
 ::: tbl-scroll
 
-| Column                | Type         | Key          | Notes                                                                         |
-| --------------------- | ------------ | ------------ | ----------------------------------------------------------------------------- |
-| id                    | uuid         | [PK]{.k .pk} | Shipped                                                                       |
-| email                 | citext       | [UQ]{.k .uq} | Shipped as `text`; citext avoids case-duplicate accounts                      |
-| password              | text?        |              | bcrypt hash. Nullable — applied via migration `20260830100000_...` [A1]{.ref} |
-| googleId              | text?        | [UQ]{.k .uq} | OAuth subject. Not yet added                                                  |
-| role                  | Role         |              | Shipped. OAuth sign-ups forced to STUDENT                                     |
-| status                | UserStatus   |              | Admin-managed. Members undefined, deferred [A6]{.ref}                         |
-| emailVerifiedAt       | timestamptz? |              | §9 requires verification before an account is fully active. Not yet added     |
-| studyGroup            | enum?        |              | Adaptive vs. control. Deferred [D10]{.ref}                                    |
-| analyticsConsentAt    | timestamptz? |              | Gates inclusion in admin analytics. Deferred [D11]{.ref}                      |
-| createdAt / updatedAt | timestamptz  |              | Shipped. Columns renamed to `created_at`/`updated_at` (Part 6)                |
+| Column                | Type         | Key          | Notes                                                                                                         |
+| --------------------- | ------------ | ------------ | ------------------------------------------------------------------------------------------------------------- |
+| id                    | uuid         | [PK]{.k .pk} | Shipped                                                                                                       |
+| email                 | citext       | [UQ]{.k .uq} | Shipped as `text`; citext avoids case-duplicate accounts                                                      |
+| password              | text?        |              | bcrypt hash. Nullable — applied via migration `20260830100000_...` [A1]{.ref}                                 |
+| googleId              | text?        | [UQ]{.k .uq} | OAuth subject. Not yet added                                                                                  |
+| role                  | Role         |              | Shipped. OAuth sign-ups forced to STUDENT                                                                     |
+| status                | UserStatus   |              | Admin-managed. Members undefined, deferred [A6]{.ref}                                                         |
+| emailVerifiedAt       | timestamptz? |              | §9 requires verification before an account is fully active. Not yet added                                     |
+| targetExamDate        | date?        |              | Onboarding step 1. Shipped — migration `20260907140106_...`. Backs the TOPCIT Countdown card                  |
+| goalLevel             | smallint?    |              | Onboarding step 2, 1-5. Shipped alongside `targetExamDate`. CHECK-constrained (1-5), not a Prisma-native enum |
+| studyGroup            | enum?        |              | Adaptive vs. control. Deferred [D10]{.ref}                                                                    |
+| analyticsConsentAt    | timestamptz? |              | Gates inclusion in admin analytics. Deferred [D11]{.ref}                                                      |
+| createdAt / updatedAt | timestamptz  |              | Shipped. Columns renamed to `created_at`/`updated_at` (Part 6)                                                |
 
 :::
 :::

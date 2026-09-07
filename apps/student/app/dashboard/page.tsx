@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
 import { logout } from '../../lib/auth-api';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
+import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
@@ -32,6 +33,7 @@ const ACTIVE_ITEM_ID = 'home';
 export default function StudentDashboardPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = useStudentDashboardOverview();
+  const countdown = useExamCountdown(data.countdown);
   const {
     data: notifications,
     markAllRead,
@@ -105,11 +107,12 @@ export default function StudentDashboardPage(): React.JSX.Element {
               days={data.weeklyProgress.days}
             />
             <TopcitCountdownCard
-              days={data.countdown.days}
-              hours={data.countdown.hours}
-              minutes={data.countdown.minutes}
-              examDateLabel={data.countdown.examDateLabel}
-              goalLevelLabel={data.countdown.goalLevelLabel}
+              days={countdown.days}
+              hours={countdown.hours}
+              minutes={countdown.minutes}
+              examDateLabel={countdown.examDateLabel}
+              goalLevelLabel={countdown.goalLevelLabel}
+              onSetExamDateClick={() => router.push('/onboarding')}
             />
             <StreakHeatmapCard
               currentStreakDays={data.streak.currentStreakDays}

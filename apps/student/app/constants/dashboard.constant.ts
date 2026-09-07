@@ -7,6 +7,9 @@
  */
 export const STUDENT_DASHBOARD_OVERVIEW_ENDPOINT = '/student/dashboard/overview';
 
+/** `PATCH` this to persist the onboarding exam-date/goal-level pick — see `lib/onboarding-api.ts`. */
+export const STUDENT_EXAM_GOAL_ENDPOINT = '/student/profile/exam-goal';
+
 /**
  * Maps `AppSidebar` nav item ids to their route.
  */
