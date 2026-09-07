@@ -169,15 +169,9 @@ export default function AdminUserManagementPage(): React.JSX.Element {
               onClearAll={() => setSelectedFilters({})}
             />
 
-            <button
-              type="button"
-              className="flex h-[30px] items-center gap-2 rounded-lg border border-[#e5e7eb] px-3 text-xs font-semibold text-[#4a5565] hover:bg-[#f9fafb]"
-            >
-              <DownloadIcon className="size-3.5" />
-              Export CSV
-            </button>
+            <div className="hidden h-0 sm:block sm:flex-1" />
 
-            <div className="relative min-w-[220px] flex-1 sm:max-w-[288px]">
+            <div className="relative min-w-[220px] w-full sm:w-[288px]">
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#99a1af]" />
               <input
                 type="text"
@@ -195,6 +189,14 @@ export default function AdminUserManagementPage(): React.JSX.Element {
             >
               <PlusIcon className="size-3" />
               Add User
+            </button>
+
+            <button
+              type="button"
+              className="flex h-[30px] shrink-0 items-center gap-2 rounded-lg border border-[#e5e7eb] px-3 text-xs font-semibold text-[#4a5565] hover:bg-[#f9fafb]"
+            >
+              <DownloadIcon className="size-3.5" />
+              Export CSV
             </button>
 
             <ColumnVisibilityPopover
