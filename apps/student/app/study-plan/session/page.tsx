@@ -13,9 +13,10 @@ import {
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { STUDENT_NAV_ROUTES } from '../../constants/dashboard.constant';
 import { logout } from '../../../lib/auth-api';
+import { completePracticeSession, startPracticeSession } from '../../../lib/practice-session-api';
 
 /**
  * Fixed placeholder question set — there's no real item bank connected yet, so this is
@@ -73,9 +74,39 @@ export default function StudySessionPage(): React.JSX.Element {
     }, []),
   );
 
+  // Tracks the practice session started for this page visit, for the Study Streak feature.
+  // Best-effort: a failed start/complete call never blocks navigation, it just means this
+  // attempt doesn't count toward the streak (see practice-session-api.ts).
+  const sessionIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    startPracticeSession('STUDY_AREA')
+      .then((session) => {
+        if (!cancelled) sessionIdRef.current = session.id;
+      })
+      .catch(() => {
+        // No item bank/session backend wired up yet in some environments — the placeholder
+        // question flow below still works without a recorded session.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
     if (route) router.push(route);
+  };
+
+  const handleExitSession = (): void => {
+    const sessionId = sessionIdRef.current;
+    if (sessionId) {
+      completePracticeSession(sessionId).catch(() => {
+        // Best-effort — see the comment on the startPracticeSession call above.
+      });
+    }
+    router.push(EXIT_DESTINATION);
   };
 
   const handleLogoutClick = async (): Promise<void> => {
@@ -171,7 +202,7 @@ export default function StudySessionPage(): React.JSX.Element {
           answeredIndexes={answeredIndexes}
           flaggedIndexes={flaggedIndexes}
           onJumpTo={jumpTo}
-          onExit={() => router.push(EXIT_DESTINATION)}
+          onExit={handleExitSession}
         />
       </div>
     </div>

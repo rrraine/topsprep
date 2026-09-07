@@ -53,9 +53,10 @@ export interface StudentDashboardStreak {
   currentStreakDays: number;
   activeDaysThisWeek: number;
   /**
-   * 0–3 activity intensity per cell, one row per weekday (Mon–Sun) and one column per week,
-   * most recent week last. Ignored while `hasData` is `false` — every cell renders in the same
-   * neutral "not tracked yet" gray instead of an intensity scale.
+   * 0–3 activity intensity per cell. Outer array is one entry per week (7 weeks, oldest first,
+   * most recent week last); each inner array is 7 days, Monday first through Sunday last. So
+   * `heatmap[6][0]` is the current week's Monday. Ignored while `hasData` is `false` — every
+   * cell renders in the same neutral "not tracked yet" gray instead of an intensity scale.
    */
   heatmap: number[][];
   /** `false` until the practice-history backend has any session data to report. */

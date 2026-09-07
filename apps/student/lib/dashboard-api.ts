@@ -7,6 +7,7 @@ import type {
   StudentDashboardStreak,
   StudentDashboardWeeklyProgress,
 } from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
 import { STUDENT_DASHBOARD_OVERVIEW_ENDPOINT } from '../app/constants/dashboard.constant';
 import { API_BASE_URL } from './env';
 import { booleanOrDefault, numberOrDefault, numberOrNull, stringOrNull } from './parse-utils';
@@ -164,6 +165,7 @@ export async function fetchStudentDashboardOverview(
 ): Promise<StudentDashboardOverview> {
   const response = await fetch(`${API_BASE_URL}${STUDENT_DASHBOARD_OVERVIEW_ENDPOINT}`, {
     credentials: 'include',
+    headers: { ...authHeader() },
     signal,
   });
 

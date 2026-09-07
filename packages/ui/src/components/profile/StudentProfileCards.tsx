@@ -53,7 +53,10 @@ export function ProfileHeaderCard({
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-[#6a7282]">
             <span>
-              <span className="font-bold text-[#101828]">{studyStreakDays} days</span> Study Streak
+              <span className="font-bold text-[#101828]">
+                {studyStreakDays} {studyStreakDays === 1 ? 'day' : 'days'}
+              </span>{' '}
+              Study Streak
             </span>
             <span>
               <span className="font-bold text-[#101828]">{sessionCount}</span> Sessions

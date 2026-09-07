@@ -8,6 +8,9 @@ import type { StudyPlanModuleSummary, StudyPlanTopic } from '@topsprep/types';
  */
 export const STUDY_PLAN_OVERVIEW_ENDPOINT = '/student/study-plan/overview';
 
+/** Base path for the practice-session start/complete endpoints — see `lib/practice-session-api.ts`. */
+export const PRACTICE_SESSIONS_ENDPOINT = '/student/practice/sessions';
+
 /**
  * The four TOPCIT modules as static syllabus facts (code + display name never change per
  * student) — only `questionsCompleted`/`questionsTotal` are per-student and come from the API,
