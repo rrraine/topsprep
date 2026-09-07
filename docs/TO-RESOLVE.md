@@ -398,3 +398,45 @@ guarded endpoints were added.
 Fixed by adding `headers: { ...authHeader() }` to both `fetch` calls, matching the Admin pattern.
 
 - `apps/student/lib/profile-api.ts`, `apps/student/lib/dashboard-api.ts`
+
+## 24. [API] `PracticeSession` cleanup is a lazy per-`startSession` sweep, not a scheduled job
+
+A review of the Study Streak feature found that most real study sessions never reached
+`status: SUBMITTED` at all: `/study-plan/session` only completed a session from its explicit
+"Exit Session" button — every sidebar link, Logout, the Profile icon, browser back, and tab close
+all navigated away without ever calling `completePracticeSession`, leaving those rows permanently
+`IN_PROGRESS`. Fixed the frontend gap (all in-SPA exit paths now complete the session before
+navigating; a `pagehide` listener with a `keepalive` fetch covers tab close/refresh/back, since
+`sendBeacon` can't carry the `Authorization` header the backend requires).
+
+That still leaves a backstop question: what happens to a session that's abandoned anyway (crash,
+`keepalive` fetch dropped, a Strict-Mode dev artifact)? Rather than a scheduled job — no
+cron/scheduler infrastructure exists in this codebase, and one felt disproportionate for a
+5-person capstone team's pilot scale — `ProgressSyncService.startSession` now lazily flips any of
+the same user's `IN_PROGRESS` sessions older than 6 hours to `ABANDONED` before creating a new
+one. This is self-healing but not exhaustive: a student who never starts another session leaves
+their last abandoned row `IN_PROGRESS` forever, and `getStudyActivitySummary`'s streak/heatmap
+already ignore anything but `SUBMITTED`, so this has no correctness impact today — it's purely
+data hygiene for future Admin analytics that might query `PracticeSession` more broadly (e.g. the
+"Active this week" KPI in `docs/API-ENDPOINTS.md`'s Deferred table). Revisit with a real scheduled
+sweep (or a query that treats stale `IN_PROGRESS` as `ABANDONED` at read time) if Admin ever needs
+an accurate count of currently-abandoned sessions rather than just excluding them from student-
+facing streak math.
+
+- `apps/api/src/progress-sync/progress-sync.service.ts` — `startSession`'s lazy cleanup,
+  `STALE_SESSION_HOURS`
+- `apps/student/app/study-plan/session/page.tsx` — `completeCurrentSession`, the `pagehide`
+  listener
+
+## 25. [API] No UUID validation on `:id` route params is a codebase-wide pattern, not just the new session-complete route
+
+While closing #24, `POST /student/practice/sessions/:id/complete` got a `ParseUUIDPipe` on its
+`:id` param (a non-UUID value previously reached Prisma directly, which would throw a raw
+validation error uncaught by any exception filter). The same gap exists elsewhere — e.g. Admin's
+`revokeUserSessions` (`@Param('id') id: string`, no pipe) — and wasn't fixed there, since this
+pass was scoped to the Study Streak feature. Worth a dedicated sweep adding `ParseUUIDPipe` (or
+equivalent) to every `:id`-shaped route param across `apps/api/src`, rather than fixing them one
+at a time as each gets touched.
+
+- `apps/api/src/admin/admin.controller.ts` — `revokeUserSessions`, and any other bare
+  `@Param('id') id: string` in the codebase
