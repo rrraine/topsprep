@@ -1,0 +1,360 @@
+'use client';
+
+import type {
+  MockExamAnswer,
+  MockExamMeta,
+  MockExamQuestion as MockExamQuestionData,
+} from '@topsprep/types';
+import { useEffect, useRef, useState } from 'react';
+import type { CodeEditorTheme, CodeExecutionTab, CodeRunStatus } from './CodeExecutionPanelSlot';
+import { MockExamBanner, MockExamHeader } from './MockExamHeader';
+import { MockExamBottomNav } from './MockExamBottomNav';
+import { MockExamExitModal, MockExamSubmitModal } from './MockExamModals';
+import type { AnswerSaveState } from './MockExamQuestionPanels';
+import { MockExamQuestion } from './MockExamQuestionPanels';
+import { MockExamSidebar } from './MockExamSidebar';
+
+const AUTOSAVE_DEBOUNCE_MS = 600;
+
+export interface MockExamShellProps {
+  /** Mirrors TanStack Query's `status` for the attempt fetch — the shell renders a matching
+   *  layout-shaped skeleton or an error-plus-retry panel instead of the real content. */
+  readonly status: 'pending' | 'error' | 'success';
+  readonly error?: Error | null;
+  readonly onRetry: () => void;
+
+  readonly meta: MockExamMeta;
+  readonly questions: MockExamQuestionData[];
+  /** Keyed by question id — absent entries are unanswered. */
+  readonly answers: Record<string, MockExamAnswer>;
+  readonly flaggedQuestionIds: readonly string[];
+  readonly remainingSeconds: number;
+
+  /** Fires (already debounced by this shell) whenever the current question's answer settles. */
+  readonly onAnswerChange: (questionId: string, value: string) => void;
+  /** Save status of the question currently being edited — drives the "Saving…/Saved" indicator. */
+  readonly answerSaveState: AnswerSaveState;
+  readonly onToggleFlag: (questionId: string) => void;
+
+  readonly onExitConfirmed: () => void;
+  readonly onSubmitExam: () => void;
+  readonly submitting: boolean;
+
+  /** Stub — TODO wire to the Execution Service. Resolves/rejects a mocked promise for now. */
+  readonly runCode: (questionId: string, language: string, source: string) => Promise<void>;
+  /** Stub — TODO wire to the real coding-item submit flow. */
+  readonly submitCode: (questionId: string, language: string, source: string) => Promise<void>;
+}
+
+interface ProgrammingUiState {
+  language: string;
+  theme: CodeEditorTheme;
+  activeTab: CodeExecutionTab;
+  runStatus: CodeRunStatus;
+}
+
+/**
+ * @description The Mock Exam shared shell (Figma 520:3490/3717/3896/4105 — header, banner,
+ * sidebar, and bottom nav are identical across all four question-type frames; only the center
+ * panel swaps). Owns question-nav state (current index, direction for the panel transition,
+ * sidebar drawer open state, dismissed-banner, exit/submit modal open state) and the debounced
+ * autosave draft for the question currently on screen. Answer persistence, flag persistence, and
+ * submission are all delegated to the caller via props — this component never calls an API
+ * directly.
+ */
+export function MockExamShell({
+  status,
+  error,
+  onRetry,
+  meta,
+  questions,
+  answers,
+  flaggedQuestionIds,
+  remainingSeconds,
+  onAnswerChange,
+  answerSaveState,
+  onToggleFlag,
+  onExitConfirmed,
+  onSubmitExam,
+  submitting,
+  runCode,
+  submitCode,
+}: MockExamShellProps): React.JSX.Element {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [exitModalOpen, setExitModalOpen] = useState(false);
+  const [submitModalOpen, setSubmitModalOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [programmingByQuestion, setProgrammingByQuestion] = useState<
+    Record<string, ProgrammingUiState>
+  >({});
+
+  const debounceHandle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const totalQuestions = questions.length;
+  const currentQuestion = questions[currentIndex] as MockExamQuestionData | undefined;
+
+  // Only actually saves if there's a pending debounced edit — navigating away from a question
+  // nobody touched must not re-save its unchanged value (that would needlessly flip the save
+  // indicator to "Saved" for a question the student never answered).
+  const flushPendingSave = (questionId: string, value: string): void => {
+    if (!debounceHandle.current) return;
+    clearTimeout(debounceHandle.current);
+    debounceHandle.current = null;
+    onAnswerChange(questionId, value);
+  };
+
+  // Re-sync the draft whenever the visible question changes, and flush any not-yet-fired
+  // autosave for the question being left so a fast Next/Previous never drops an edit. Also resets
+  // the displayed save indicator to idle, since `answerSaveState` reflects the parent's mutation
+  // status globally — without this, a previous question's "Saved" would flash on a fresh,
+  // untouched question until this one triggers its own save.
+  const [displaySaveState, setDisplaySaveState] = useState<AnswerSaveState>('idle');
+  useEffect(() => {
+    if (!currentQuestion) return;
+    setDraft(answers[currentQuestion.id]?.value ?? '');
+    setDisplaySaveState('idle');
+    return () => {
+      if (debounceHandle.current) clearTimeout(debounceHandle.current);
+    };
+  }, [currentQuestion?.id]);
+
+  useEffect(() => {
+    setDisplaySaveState(answerSaveState);
+  }, [answerSaveState]);
+
+  if (status === 'pending') return <MockExamShellSkeleton />;
+  if (status === 'error') {
+    return <MockExamShellError error={error ?? null} onRetry={onRetry} />;
+  }
+  if (!currentQuestion) return <MockExamShellSkeleton />;
+
+  const answeredIndexes = new Set(
+    questions.reduce<number[]>((indexes, question, index) => {
+      if ((answers[question.id]?.value ?? '').trim().length > 0) indexes.push(index);
+      return indexes;
+    }, []),
+  );
+  const flaggedIndexes = new Set(
+    questions.reduce<number[]>((indexes, question, index) => {
+      if (flaggedQuestionIds.includes(question.id)) indexes.push(index);
+      return indexes;
+    }, []),
+  );
+  const unansweredCount = totalQuestions - answeredIndexes.size;
+
+  function jumpTo(index: number): void {
+    const clamped = Math.max(0, Math.min(totalQuestions - 1, index));
+    if (clamped === currentIndex || !currentQuestion) return;
+    flushPendingSave(currentQuestion.id, draft);
+    setDirection(clamped > currentIndex ? 'forward' : 'backward');
+    setCurrentIndex(clamped);
+    setDrawerOpen(false);
+  }
+
+  function handleDraftChange(value: string): void {
+    setDraft(value);
+    if (!currentQuestion) return;
+    if (debounceHandle.current) clearTimeout(debounceHandle.current);
+    debounceHandle.current = setTimeout(() => {
+      onAnswerChange(currentQuestion.id, value);
+    }, AUTOSAVE_DEBOUNCE_MS);
+  }
+
+  function handleSubmitConfirmed(): void {
+    if (currentQuestion) flushPendingSave(currentQuestion.id, draft);
+    onSubmitExam();
+  }
+
+  const programmingState: ProgrammingUiState =
+    currentQuestion.type === 'programming'
+      ? (programmingByQuestion[currentQuestion.id] ?? {
+          language: currentQuestion.languages[0] ?? 'python',
+          theme: 'dark',
+          activeTab: 'test-cases',
+          runStatus: 'idle',
+        })
+      : { language: '', theme: 'dark', activeTab: 'test-cases', runStatus: 'idle' };
+
+  function patchProgrammingState(patch: Partial<ProgrammingUiState>): void {
+    if (!currentQuestion) return;
+    const questionId = currentQuestion.id;
+    setProgrammingByQuestion((previous) => ({
+      ...previous,
+      [questionId]: { ...programmingState, ...previous[questionId], ...patch },
+    }));
+  }
+
+  async function handleRunCode(): Promise<void> {
+    if (!currentQuestion || currentQuestion.type !== 'programming') return;
+    patchProgrammingState({ runStatus: 'running' });
+    try {
+      await runCode(currentQuestion.id, programmingState.language, draft);
+      patchProgrammingState({ runStatus: 'ran' });
+    } catch {
+      patchProgrammingState({ runStatus: 'idle' });
+    }
+  }
+
+  async function handleSubmitCode(): Promise<void> {
+    if (!currentQuestion || currentQuestion.type !== 'programming') return;
+    flushPendingSave(currentQuestion.id, draft);
+    try {
+      await submitCode(currentQuestion.id, programmingState.language, draft);
+    } catch {
+      // Best-effort placeholder — real error surfacing lands with the Execution Service wiring.
+    }
+  }
+
+  const panelTransitionClass =
+    direction === 'forward'
+      ? 'motion-safe:animate-[question-panel-in-forward_180ms_ease-out]'
+      : 'motion-safe:animate-[question-panel-in-backward_180ms_ease-out]';
+
+  return (
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-cream">
+      <MockExamHeader
+        currentIndex={currentIndex}
+        totalQuestions={totalQuestions}
+        remainingSeconds={remainingSeconds}
+        flagged={flaggedQuestionIds.includes(currentQuestion.id)}
+        onToggleFlag={() => onToggleFlag(currentQuestion.id)}
+        onExit={() => setExitModalOpen(true)}
+        onOpenQuestionNav={() => setDrawerOpen(true)}
+        answeredCount={answeredIndexes.size}
+      />
+
+      <MockExamBanner dismissed={bannerDismissed} onDismiss={() => setBannerDismissed(true)} />
+
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+          <div className="flex flex-1 justify-center px-4 py-6 sm:px-6 sm:py-8">
+            <div className="flex w-full max-w-[1000px] flex-col">
+              <div key={currentQuestion.id} className={panelTransitionClass}>
+                <MockExamQuestion
+                  question={currentQuestion}
+                  value={draft}
+                  onChange={handleDraftChange}
+                  saveState={displaySaveState}
+                  programming={
+                    currentQuestion.type === 'programming'
+                      ? {
+                          language: programmingState.language,
+                          onLanguageChange: (language) => patchProgrammingState({ language }),
+                          theme: programmingState.theme,
+                          onThemeChange: (theme) => patchProgrammingState({ theme }),
+                          activeTab: programmingState.activeTab,
+                          onTabChange: (activeTab) => patchProgrammingState({ activeTab }),
+                          runStatus: programmingState.runStatus,
+                          onRun: () => void handleRunCode(),
+                          onSubmit: () => void handleSubmitCode(),
+                        }
+                      : undefined
+                  }
+                />
+              </div>
+
+              <MockExamBottomNav
+                currentIndex={currentIndex}
+                totalQuestions={totalQuestions}
+                onPrevious={() => jumpTo(currentIndex - 1)}
+                onNext={() => jumpTo(currentIndex + 1)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <MockExamSidebar
+          examTitle={meta.title}
+          examSubtitle={meta.subtitle}
+          totalQuestions={totalQuestions}
+          answeredCount={answeredIndexes.size}
+          currentIndex={currentIndex}
+          answeredIndexes={answeredIndexes}
+          flaggedIndexes={flaggedIndexes}
+          onJumpTo={jumpTo}
+          onSubmit={() => setSubmitModalOpen(true)}
+          onExit={() => setExitModalOpen(true)}
+          drawerOpen={drawerOpen}
+          onDrawerClose={() => setDrawerOpen(false)}
+        />
+      </div>
+
+      <MockExamExitModal
+        open={exitModalOpen}
+        onClose={() => setExitModalOpen(false)}
+        onConfirm={() => {
+          setExitModalOpen(false);
+          onExitConfirmed();
+        }}
+      />
+
+      <MockExamSubmitModal
+        open={submitModalOpen}
+        onClose={() => setSubmitModalOpen(false)}
+        onConfirm={handleSubmitConfirmed}
+        unansweredCount={unansweredCount}
+        totalQuestions={totalQuestions}
+        submitting={submitting}
+      />
+    </div>
+  );
+}
+
+function MockExamShellSkeleton(): React.JSX.Element {
+  return (
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-cream" aria-busy="true">
+      <div className="flex w-full shrink-0 items-center gap-3 border-b border-[#f3f4f6] bg-white/95 px-4 py-2.5 sm:px-6">
+        <div className="h-1.5 flex-1 animate-pulse rounded-full bg-[#f3f4f6]" />
+        <div className="h-5 w-16 shrink-0 animate-pulse rounded bg-[#f3f4f6]" />
+      </div>
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 justify-center px-4 py-8 sm:px-6">
+          <div className="flex w-full max-w-[1000px] flex-col gap-5">
+            <div className="flex flex-col gap-5 rounded-2xl border border-[#f3f4f6] bg-white p-7">
+              <div className="h-5 w-3/4 animate-pulse rounded bg-[#f3f4f6]" />
+              <div className="flex flex-col gap-3">
+                {[0, 1, 2, 3].map((index) => (
+                  <div key={index} className="h-12 animate-pulse rounded-xl bg-[#f9fafb]" />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="hidden w-[200px] shrink-0 border-l border-[#f3f4f6] bg-white p-4 lg:block">
+          <div className="h-4 w-20 animate-pulse rounded bg-[#f3f4f6]" />
+          <div className="mt-6 grid grid-cols-5 gap-1.5">
+            {Array.from({ length: 10 }, (_, index) => (
+              <div key={index} className="aspect-square animate-pulse rounded-md bg-[#f3f4f6]" />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MockExamShellError({
+  error,
+  onRetry,
+}: {
+  error: Error | null;
+  onRetry: () => void;
+}): React.JSX.Element {
+  return (
+    <div className="flex h-screen w-full flex-col items-center justify-center gap-3 bg-cream px-6 text-center">
+      <p className="text-sm font-semibold text-[#101828]">Couldn&apos;t load this exam</p>
+      <p className="max-w-[360px] text-xs text-[#6a7282]">
+        {error?.message ?? 'Something went wrong while reaching the exam service.'}
+      </p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-1 rounded-xl bg-gold px-5 py-2.5 text-sm font-semibold text-navy transition-colors duration-150 hover:bg-gold/90 active:scale-95"
+      >
+        Retry
+      </button>
+    </div>
+  );
+}

@@ -268,3 +268,47 @@ export type {
   StudySessionNavFooterProps,
   StudySessionSidebarPanelProps,
 } from './components/study-session/StudySessionCards';
+
+export { PlayIcon } from './components/icons/PlayIcon';
+export { SunIcon } from './components/icons/SunIcon';
+export { MoonIcon } from './components/icons/MoonIcon';
+export { ExclamationTriangleIcon } from './components/icons/ExclamationTriangleIcon';
+
+export { MockExamShell } from './components/mock-exam/MockExamShell';
+export type { MockExamShellProps } from './components/mock-exam/MockExamShell';
+export {
+  MockExamHeader,
+  MockExamBanner,
+  formatCountdown,
+} from './components/mock-exam/MockExamHeader';
+export type {
+  MockExamHeaderProps,
+  MockExamBannerProps,
+} from './components/mock-exam/MockExamHeader';
+export { MockExamSidebar } from './components/mock-exam/MockExamSidebar';
+export type {
+  MockExamSidebarProps,
+  MockExamQuestionNavState,
+} from './components/mock-exam/MockExamSidebar';
+export { MockExamBottomNav } from './components/mock-exam/MockExamBottomNav';
+export type { MockExamBottomNavProps } from './components/mock-exam/MockExamBottomNav';
+export { MockExamExitModal, MockExamSubmitModal } from './components/mock-exam/MockExamModals';
+export type {
+  MockExamExitModalProps,
+  MockExamSubmitModalProps,
+} from './components/mock-exam/MockExamModals';
+export { MockExamQuestion } from './components/mock-exam/MockExamQuestionPanels';
+export type {
+  MockExamQuestionProps,
+  MockExamProgrammingRuntimeProps,
+  AnswerSaveState,
+} from './components/mock-exam/MockExamQuestionPanels';
+export { DiagramCanvasSlot } from './components/mock-exam/DiagramCanvasSlot';
+export type { DiagramCanvasSlotProps } from './components/mock-exam/DiagramCanvasSlot';
+export { CodeExecutionPanelSlot } from './components/mock-exam/CodeExecutionPanelSlot';
+export type {
+  CodeExecutionPanelSlotProps,
+  CodeEditorTheme,
+  CodeExecutionTab,
+  CodeRunStatus,
+} from './components/mock-exam/CodeExecutionPanelSlot';
