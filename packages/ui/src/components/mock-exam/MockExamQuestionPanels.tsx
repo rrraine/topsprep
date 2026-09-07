@@ -10,8 +10,8 @@ import {
   type CodeEditorTheme,
   type CodeExecutionTab,
   type CodeRunStatus,
-} from './CodeExecutionPanelSlot';
-import { DiagramCanvasSlot } from './DiagramCanvasSlot';
+} from '../shared/CodeExecutionPanelSlot';
+import { DiagramCanvasSlot } from '../shared/DiagramCanvasSlot';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
 
 export type { AnswerSaveState };

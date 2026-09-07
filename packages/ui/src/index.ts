@@ -306,15 +306,15 @@ export type {
 export { SaveIndicator } from './components/shared/SaveIndicator';
 export type { AnswerSaveState } from './components/shared/SaveIndicator';
 export { SidebarDrawer } from './components/shared/SidebarDrawer';
-export { DiagramCanvasSlot } from './components/mock-exam/DiagramCanvasSlot';
-export type { DiagramCanvasSlotProps } from './components/mock-exam/DiagramCanvasSlot';
-export { CodeExecutionPanelSlot } from './components/mock-exam/CodeExecutionPanelSlot';
+export { DiagramCanvasSlot } from './components/shared/DiagramCanvasSlot';
+export type { DiagramCanvasSlotProps } from './components/shared/DiagramCanvasSlot';
+export { CodeExecutionPanelSlot } from './components/shared/CodeExecutionPanelSlot';
 export type {
   CodeExecutionPanelSlotProps,
   CodeEditorTheme,
   CodeExecutionTab,
   CodeRunStatus,
-} from './components/mock-exam/CodeExecutionPanelSlot';
+} from './components/shared/CodeExecutionPanelSlot';
 
 export { ExternalLinkIcon } from './components/icons/ExternalLinkIcon';
 
@@ -331,3 +331,7 @@ export { ShortAnswerPractice } from './components/practice-zen/ShortAnswerPracti
 export type { ShortAnswerPracticeProps } from './components/practice-zen/ShortAnswerPractice';
 export { McqPractice } from './components/practice-zen/McqPractice';
 export type { McqPracticeProps } from './components/practice-zen/McqPractice';
+export { DiagrammingPractice } from './components/practice-zen/DiagrammingPractice';
+export type { DiagrammingPracticeProps } from './components/practice-zen/DiagrammingPractice';
+export { ProgrammingPractice } from './components/practice-zen/ProgrammingPractice';
+export type { ProgrammingPracticeProps } from './components/practice-zen/ProgrammingPractice';

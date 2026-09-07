@@ -6,7 +6,11 @@ import type {
   MockExamQuestion as MockExamQuestionData,
 } from '@topsprep/types';
 import { useEffect, useRef, useState } from 'react';
-import type { CodeEditorTheme, CodeExecutionTab, CodeRunStatus } from './CodeExecutionPanelSlot';
+import type {
+  CodeEditorTheme,
+  CodeExecutionTab,
+  CodeRunStatus,
+} from '../shared/CodeExecutionPanelSlot';
 import { MockExamBanner, MockExamHeader } from './MockExamHeader';
 import { MockExamExitModal, MockExamSubmitModal } from './MockExamModals';
 import type { AnswerSaveState } from './MockExamQuestionPanels';
@@ -92,6 +96,7 @@ export function MockExamShell({
   >({});
 
   const debounceHandle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const runQueuedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const totalQuestions = questions.length;
   const currentQuestion = questions[currentIndex] as MockExamQuestionData | undefined;
 
@@ -117,6 +122,7 @@ export function MockExamShell({
     setDisplaySaveState('idle');
     return () => {
       if (debounceHandle.current) clearTimeout(debounceHandle.current);
+      if (runQueuedTimer.current) clearTimeout(runQueuedTimer.current);
     };
   }, [currentQuestion?.id]);
 
@@ -190,11 +196,21 @@ export function MockExamShell({
   async function handleRunCode(): Promise<void> {
     if (!currentQuestion || currentQuestion.type !== 'programming') return;
     patchProgrammingState({ runStatus: 'running' });
+    // Judge0 submissions queue past a ~10s wait rather than reject (SRS non-functional
+    // requirement) — surface that instead of leaving the Run button looking hung.
+    runQueuedTimer.current = setTimeout(() => {
+      patchProgrammingState({ runStatus: 'queued' });
+    }, 10_000);
     try {
       await runCode(currentQuestion.id, programmingState.language, draft);
       patchProgrammingState({ runStatus: 'ran' });
     } catch {
       patchProgrammingState({ runStatus: 'idle' });
+    } finally {
+      if (runQueuedTimer.current) {
+        clearTimeout(runQueuedTimer.current);
+        runQueuedTimer.current = null;
+      }
     }
   }
 

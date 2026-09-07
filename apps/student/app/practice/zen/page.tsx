@@ -1,6 +1,12 @@
 'use client';
 
-import { McqPractice, ShortAnswerPractice, type AnswerSaveState } from '@topsprep/ui';
+import {
+  DiagrammingPractice,
+  McqPractice,
+  ProgrammingPractice,
+  ShortAnswerPractice,
+  type AnswerSaveState,
+} from '@topsprep/ui';
 import type { PracticeMcqQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -42,17 +48,17 @@ const EMPTY_MCQ_QUESTION: PracticeMcqQuestion = {
 
 /**
  * Host page for a combined-type Zen Mode session — unlike the single-type demo pages
- * (`/practice/zen/mcq`, `/practice/zen/short-answer`), this mixes MCQ and Short Answer items in
- * one session (as a real Zen session would, per `progress-sync/`'s adaptive routing) and
- * dispatches to the matching template per question, the same way the two single-type pages each
- * wire their own template — just decided per-question here instead of fixed for the whole page.
- * Diagramming/Programming items join the rotation once those templates exist.
+ * (`/practice/zen/mcq`, `/practice/zen/short-answer`, `/practice/zen/diagramming`,
+ * `/practice/zen/programming`), this mixes all four item types in one session (as a real Zen
+ * session would, per `progress-sync/`'s adaptive routing) and dispatches to the matching template
+ * per question, the same way the single-type pages each wire their own template — just decided
+ * per-question here instead of fixed for the whole page.
  *
- * Both templates render their own full shell (header/sidebar/bottom nav), so switching between an
- * MCQ and a Short Answer question remounts that shell rather than cross-fading it — a known,
- * acceptable tradeoff for reusing the two templates as-is rather than extracting a shared shell
- * the way Mock Exam's `<MockExamShell>` does; the shared header/sidebar are visually identical
- * either way, so the remount reads as an instant swap, not a flash of different content.
+ * All four templates render their own full shell (header/sidebar/bottom nav), so switching
+ * between item types remounts that shell rather than cross-fading it — a known, acceptable
+ * tradeoff for reusing the templates as-is rather than extracting a shared shell the way Mock
+ * Exam's `<MockExamShell>` does; the shared header/sidebar are visually identical either way, so
+ * the remount reads as an instant swap, not a flash of different content.
  */
 export default function ZenMixedPracticePage(): React.JSX.Element {
   const router = useRouter();
@@ -61,11 +67,14 @@ export default function ZenMixedPracticePage(): React.JSX.Element {
     saveAnswer,
     answerSaveStatus,
     answerSaveTargetQuestionId,
+    saveDiagram,
     saveNotes,
     notesSaveStatus,
     notesSaveTargetQuestionId,
     toggleFlag,
     setSelfAssessment,
+    runCode,
+    submitCode,
   } = usePracticeZenSession(SESSION_ID);
 
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -137,6 +146,37 @@ export default function ZenMixedPracticePage(): React.JSX.Element {
         answerValue={session?.answers[currentQuestion.id]?.value ?? ''}
         onAnswerChange={(value) => saveAnswer(currentQuestion.id, value)}
         answerSaveState={answerSaveState}
+      />
+    );
+  }
+
+  if (currentQuestion && currentQuestion.type === 'diagramming') {
+    const isDone = session?.answers[currentQuestion.id]?.value === 'done';
+    return (
+      <DiagrammingPractice
+        {...sharedProps}
+        question={currentQuestion}
+        diagramXml={session?.diagrams[currentQuestion.id] ?? null}
+        onDiagramChange={(xml) => saveDiagram(currentQuestion.id, xml)}
+        markedAsDone={isDone}
+        onToggleMarkedAsDone={() => saveAnswer(currentQuestion.id, isDone ? '' : 'done')}
+        markAsDoneSaveState={answerSaveState}
+      />
+    );
+  }
+
+  if (currentQuestion && currentQuestion.type === 'programming') {
+    const defaultStarterCode =
+      currentQuestion.starterCodeByLanguage[currentQuestion.languages[0]] ?? '';
+    return (
+      <ProgrammingPractice
+        {...sharedProps}
+        question={currentQuestion}
+        code={session?.answers[currentQuestion.id]?.value ?? defaultStarterCode}
+        onCodeChange={(value) => saveAnswer(currentQuestion.id, value)}
+        codeSaveState={answerSaveState}
+        runCode={(questionId, language, source) => runCode(questionId, language, source)}
+        submitCode={(questionId, language, source) => submitCode(questionId, language, source)}
       />
     );
   }

@@ -261,9 +261,12 @@ function TestCasesList({
 }
 
 /**
- * Deliberately never renders pass/fail — `execution/` always returns a full verdict, but Mock
- * Exam withholds it until after submission (design rule #5). TODO once Judge0 wiring lands: show
- * raw stdout/stderr here (never per-test verdicts) while a Mock Exam attempt is in progress.
+ * Deliberately never renders pass/fail yet — `execution/` isn't wired up in either caller
+ * (Mock Exam or Practice/Zen), so there's no real verdict to show regardless. TODO once Judge0
+ * wiring lands: show raw stdout/stderr here for both. Per-test verdicts can follow for
+ * Practice/Zen (neither of the three Programming Figma frames mock up a results list, so this
+ * stays a documented stub rather than an invented one) — but Mock Exam must keep withholding
+ * them until after submission (design rule #5) even once this is wired.
  */
 function OutputPane({
   runStatus,
@@ -288,7 +291,7 @@ function OutputPane({
   if (runStatus === 'ran') {
     return (
       <p className={`text-xs ${mutedClass}`}>
-        Run complete. Per-test results are withheld until after you submit the exam.
+        Run complete. Output will appear here once the Execution Service is connected.
       </p>
     );
   }

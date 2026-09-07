@@ -6,9 +6,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PracticeZenSession } from '../practice-zen-api';
 import {
   fetchPracticeZenSession,
+  runCode as runCodeApi,
   saveAnswer as saveAnswerApi,
+  saveDiagram as saveDiagramApi,
   saveNotes as saveNotesApi,
   setSelfAssessment as setSelfAssessmentApi,
+  submitCode as submitCodeApi,
   toggleFlag as toggleFlagApi,
 } from '../practice-zen-api';
 
@@ -29,21 +32,28 @@ export interface UsePracticeZenSessionResult {
    *  last saved under the *other* template. Callers should only trust `answerSaveStatus` when
    *  this matches the question they're rendering, and treat it as idle otherwise. */
   readonly answerSaveTargetQuestionId: string | undefined;
+  readonly saveDiagram: (questionId: string, xml: string) => void;
   readonly saveNotes: (questionId: string, value: string) => void;
   readonly notesSaveStatus: 'idle' | 'pending' | 'error' | 'success';
   /** Same caveat as `answerSaveTargetQuestionId`, for the notes mutation. */
   readonly notesSaveTargetQuestionId: string | undefined;
   readonly toggleFlag: (questionId: string) => void;
   readonly setSelfAssessment: (questionId: string, value: PracticeSelfAssessment) => void;
+  /** Only Programming items call these — exposed directly (not as `useMutation`s) since
+   *  `<ProgrammingPractice />` awaits them itself to drive its own "queued past 10s" timeout. */
+  readonly runCode: (questionId: string, language: string, source: string) => Promise<void>;
+  readonly submitCode: (questionId: string, language: string, source: string) => Promise<void>;
 }
 
 /**
- * @description Wraps the combined-type Zen Mode session fetch and its four mutations (save
- * answer, save notes, toggle flag, self-assessment) in TanStack Query, against the stub functions
- * in `lib/practice-zen-api.ts`. `saveAnswer` is deliberately type-agnostic — the host page decides
- * whether `value` is an MCQ option id or Short Answer free text depending on
- * `question.type`, since this hook (like the API stub underneath it) doesn't need to care.
- * Same toast-with-retry-on-error behavior as the single-type Short Answer/MCQ hooks.
+ * @description Wraps the combined-type Zen Mode session fetch and its mutations (save answer,
+ * save diagram, save notes, toggle flag, self-assessment) in TanStack Query, against the stub
+ * functions in `lib/practice-zen-api.ts`. `saveAnswer` is deliberately type-agnostic — the host
+ * page decides whether `value` is an MCQ option id, Short Answer free text, or a `'done'`
+ * sentinel (Diagramming) depending on `question.type`, since this hook (like the API stub
+ * underneath it) doesn't need to care. `saveDiagram` is separate since it carries XML rather than
+ * the answer map's plain string value. Same toast-with-retry-on-error behavior as the single-type
+ * Short Answer/MCQ/Diagramming hooks.
  */
 export function usePracticeZenSession(sessionId: string): UsePracticeZenSessionResult {
   const queryClient = useQueryClient();
@@ -77,6 +87,26 @@ export function usePracticeZenSession(sessionId: string): UsePracticeZenSessionR
     onError: (_error, variables) => {
       toast.error("Couldn't save your answer.", {
         action: { label: 'Retry', onClick: () => saveAnswerMutation.mutate(variables) },
+      });
+    },
+  });
+
+  const saveDiagramMutation = useMutation({
+    mutationFn: ({ questionId, xml }: { questionId: string; xml: string }) =>
+      saveDiagramApi(sessionId, questionId, xml),
+    onSuccess: (_result, variables) => {
+      queryClient.setQueryData<PracticeZenSession>(queryKey, (previous) =>
+        previous
+          ? {
+              ...previous,
+              diagrams: { ...previous.diagrams, [variables.questionId]: variables.xml },
+            }
+          : previous,
+      );
+    },
+    onError: (_error, variables) => {
+      toast.error("Couldn't save your diagram.", {
+        action: { label: 'Retry', onClick: () => saveDiagramMutation.mutate(variables) },
       });
     },
   });
@@ -158,6 +188,7 @@ export function usePracticeZenSession(sessionId: string): UsePracticeZenSessionR
     saveAnswer: (questionId, value) => saveAnswerMutation.mutate({ questionId, value }),
     answerSaveStatus: saveAnswerMutation.status,
     answerSaveTargetQuestionId: saveAnswerMutation.variables?.questionId,
+    saveDiagram: (questionId, xml) => saveDiagramMutation.mutate({ questionId, xml }),
     saveNotes: (questionId, value) => saveNotesMutation.mutate({ questionId, value }),
     notesSaveStatus: saveNotesMutation.status,
     notesSaveTargetQuestionId: saveNotesMutation.variables?.questionId,
@@ -166,5 +197,8 @@ export function usePracticeZenSession(sessionId: string): UsePracticeZenSessionR
       toggleFlagMutation.mutate({ questionId, flagged: !flagged });
     },
     setSelfAssessment: (questionId, value) => selfAssessmentMutation.mutate({ questionId, value }),
+    runCode: (questionId, language, source) => runCodeApi(sessionId, questionId, language, source),
+    submitCode: (questionId, language, source) =>
+      submitCodeApi(sessionId, questionId, language, source),
   };
 }

@@ -1,3 +1,5 @@
+import type { CodeTestCase } from './code-execution.interface';
+
 export type PracticeQuestionType = 'mcq' | 'short-answer' | 'diagramming' | 'programming';
 
 /** Student's own self-rating for a question — distinct from the knowledge-tracing mastery
@@ -63,8 +65,45 @@ export interface PracticeMcqQuestion extends PracticeQuestionMeta {
 }
 
 /**
- * Any Study Area/Zen Mode question, regardless of type — a real Zen session mixes these (see the
- * "Item types" sidebar legend). Discriminate on `type` to narrow. Diagramming/Programming variants
- * join this union once those templates exist.
+ * A Diagramming item as shown in Study Area/Zen Mode. Self-assessed against
+ * `referenceDiagramUrl`, never auto-graded (design rule) — `rationale` backs the Rationale tab's
+ * explanation of what a well-structured diagram should include, not a pass/fail verdict.
  */
-export type PracticeQuestion = PracticeMcqQuestion | PracticeShortAnswerQuestion;
+export interface PracticeDiagrammingQuestion extends PracticeQuestionMeta {
+  type: 'diagramming';
+  prompt: string;
+  rationale: string;
+  /** Seeds `<DiagramCanvasSlot />`'s eventual "compare to reference" view. */
+  referenceDiagramUrl: string | null;
+}
+
+/**
+ * A Programming item as shown in Study Area/Zen Mode. `rationale` backs the Rationale tab's
+ * explanation (e.g. comparing approaches/complexity), same role as Diagramming's `rationale` —
+ * neither of the three Programming Figma frames mock up a "Correct: ..." structure the way MCQ's
+ * does, since there's no single correct option here. Unlike Mock Exam (design rule #5),
+ * `<CodeExecutionPanelSlot />` may eventually reveal real per-test-case results here once Judge0
+ * wiring lands — none of the three frames mock that state either, so it stays a documented stub
+ * for now rather than an invented result list.
+ */
+export interface PracticeProgrammingQuestion extends PracticeQuestionMeta {
+  type: 'programming';
+  prompt: string;
+  constraints: string[];
+  /** Backend's supported-language keys this item accepts (e.g. `['python', 'java']`). */
+  languages: string[];
+  /** Starter source keyed by language — falls back to an empty editor if a language has none. */
+  starterCodeByLanguage: Record<string, string>;
+  testCases: CodeTestCase[];
+  rationale: string;
+}
+
+/**
+ * Any Study Area/Zen Mode question, regardless of type — a real Zen session mixes these (see the
+ * "Item types" sidebar legend). Discriminate on `type` to narrow.
+ */
+export type PracticeQuestion =
+  | PracticeMcqQuestion
+  | PracticeShortAnswerQuestion
+  | PracticeDiagrammingQuestion
+  | PracticeProgrammingQuestion;
