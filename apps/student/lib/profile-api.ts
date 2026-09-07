@@ -3,6 +3,7 @@ import type {
   StudentProfileOverview,
   StudentProfileStats,
 } from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
 import { STUDENT_PROFILE_OVERVIEW_ENDPOINT } from '../app/constants/profile.constant';
 import { API_BASE_URL } from './env';
 import { numberOrDefault, stringOrNull } from './parse-utils';
@@ -59,6 +60,7 @@ export async function fetchStudentProfileOverview(
 ): Promise<StudentProfileOverview> {
   const response = await fetch(`${API_BASE_URL}${STUDENT_PROFILE_OVERVIEW_ENDPOINT}`, {
     credentials: 'include',
+    headers: { ...authHeader() },
     signal,
   });
 

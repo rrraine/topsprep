@@ -1,0 +1,152 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { vi } from 'vitest';
+import { AuthService } from '../auth/index.js';
+import { ExecutionService } from '../execution/index.js';
+import { ProgressSyncService } from '../progress-sync/index.js';
+import { StudentService } from './student.service.js';
+
+describe('StudentService', () => {
+  let service: StudentService;
+  let authService: {
+    findSafeUserById: ReturnType<typeof vi.fn>;
+    getModuleStatus: ReturnType<typeof vi.fn>;
+  };
+  let progressSyncService: {
+    getStudyActivitySummary: ReturnType<typeof vi.fn>;
+    startSession: ReturnType<typeof vi.fn>;
+    completeSession: ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(async () => {
+    authService = {
+      findSafeUserById: vi.fn(),
+      getModuleStatus: vi.fn().mockReturnValue({ module: 'auth', ready: true }),
+    };
+    progressSyncService = {
+      getStudyActivitySummary: vi.fn(),
+      startSession: vi.fn(),
+      completeSession: vi.fn(),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        StudentService,
+        { provide: AuthService, useValue: authService },
+        { provide: ExecutionService, useValue: {} },
+        { provide: ProgressSyncService, useValue: progressSyncService },
+      ],
+    }).compile();
+
+    service = module.get<StudentService>(StudentService);
+  });
+
+  describe('getProfileOverview', () => {
+    it('formats memberSinceLabel in UTC and leaves unbacked identity fields null', async () => {
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        email: 'student@example.com',
+        role: 'STUDENT',
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+        updatedAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 3,
+        activeDaysThisWeek: 2,
+        completedSessionCount: 5,
+        heatmap: [],
+        hasData: true,
+      });
+
+      const overview = await service.getProfileOverview('user_1');
+
+      expect(overview.identity).toEqual({
+        firstName: null,
+        lastName: null,
+        email: 'student@example.com',
+      });
+      expect(overview.program).toBeNull();
+      expect(overview.university).toBeNull();
+      expect(overview.stats).toEqual({
+        studyStreakDays: 3,
+        sessionCount: 5,
+        memberSinceLabel: 'Sep 2026',
+      });
+    });
+
+    it('formats a label that stays in its UTC month even right at a local-time month boundary', async () => {
+      // 2026-08-31T23:00:00Z would read as September in a timezone ahead of UTC — the UTC label
+      // must still say August.
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        email: 'student@example.com',
+        role: 'STUDENT',
+        createdAt: new Date('2026-08-31T23:00:00Z'),
+        updatedAt: new Date('2026-08-31T23:00:00Z'),
+      });
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+
+      const overview = await service.getProfileOverview('user_1');
+
+      expect(overview.stats.memberSinceLabel).toBe('Aug 2026');
+    });
+  });
+
+  describe('getDashboardOverview', () => {
+    it('threads the real streak summary into the streak widget shape', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 4,
+        activeDaysThisWeek: 3,
+        completedSessionCount: 9,
+        heatmap: [[1, 0, 0, 0, 0, 0, 0]],
+        hasData: true,
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(overview.streak).toEqual({
+        currentStreakDays: 4,
+        activeDaysThisWeek: 3,
+        heatmap: [[1, 0, 0, 0, 0, 0, 0]],
+        hasData: true,
+      });
+    });
+
+    it('derives Weekly Progress from the same activity summary as the streak, so the two never disagree', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 1,
+        activeDaysThisWeek: 2,
+        completedSessionCount: 2,
+        // Two 7-day weeks; the last one is "current" — Monday and Wednesday active.
+        heatmap: [
+          [0, 0, 0, 0, 0, 0, 0],
+          [1, 0, 2, 0, 0, 0, 0],
+        ],
+        hasData: true,
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(overview.weeklyProgress).toEqual({
+        daysStudied: 2,
+        totalDaysInWeek: 7,
+        questionsPracticed: 0,
+        accuracyPercent: null,
+        days: [
+          { label: 'M', active: true },
+          { label: 'T', active: false },
+          { label: 'W', active: true },
+          { label: 'T', active: false },
+          { label: 'F', active: false },
+          { label: 'S', active: false },
+          { label: 'S', active: false },
+        ],
+      });
+    });
+  });
+});

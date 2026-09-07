@@ -1,0 +1,72 @@
+import { authHeader } from '@topsprep/ui/auth-token';
+import { PRACTICE_SESSIONS_ENDPOINT } from '../app/constants/study-plan.constant';
+import { API_BASE_URL } from './env';
+
+export type PracticeSessionMode = 'DIAGNOSTIC' | 'STUDY_AREA' | 'ZEN' | 'MOCK_EXAM';
+
+export interface StartedPracticeSession {
+  id: string;
+  startedAt: string;
+}
+
+/**
+ * @description Starts a practice session for the current student — the write side of the Study
+ * Streak feature (`POST /student/practice/sessions`). Callers should treat this as best-effort:
+ * a failed request shouldn't block the student from starting to study, it just means this
+ * attempt won't count toward the streak.
+ */
+export async function startPracticeSession(
+  mode: PracticeSessionMode,
+  topicId?: string,
+): Promise<StartedPracticeSession> {
+  const response = await fetch(`${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify({ mode, ...(topicId ? { topicId } : {}) }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to start practice session: ${response.status}`);
+  }
+
+  return (await response.json()) as StartedPracticeSession;
+}
+
+/**
+ * @description Marks a practice session completed (`POST /student/practice/sessions/:id/complete`)
+ * — the moment that counts toward the Study Streak. Best-effort, same as `startPracticeSession`.
+ */
+export async function completePracticeSession(sessionId: string): Promise<void> {
+  const response = await fetch(
+    `${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/complete`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { ...authHeader() },
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to complete practice session: ${response.status}`);
+  }
+}
+
+/**
+ * @description Same request as `completePracticeSession`, but for firing from a `pagehide`
+ * listener (tab close, hard refresh, browser back) rather than a React event handler. Uses
+ * `keepalive: true` so the request can outlive page teardown, instead of `navigator.sendBeacon`
+ * — `sendBeacon` can't carry a custom `Authorization` header, and the backend only reads
+ * `fromAuthHeaderAsBearerToken()`. Fire-and-forget: the caller can't await a meaningful response
+ * once the page is unloading, so this never throws.
+ */
+export function completePracticeSessionOnUnload(sessionId: string): void {
+  fetch(`${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/complete`, {
+    method: 'POST',
+    credentials: 'include',
+    keepalive: true,
+    headers: { ...authHeader() },
+  }).catch(() => {
+    // Best-effort — see completePracticeSession's own doc comment.
+  });
+}

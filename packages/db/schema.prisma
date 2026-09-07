@@ -28,9 +28,10 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  authoredItems   PracticeItem[] @relation("PracticeItemAuthor")
-  submittedDrafts ItemDraft[]    @relation("ItemDraftSubmitter")
-  reviewedDrafts  ItemDraft[]    @relation("ItemDraftReviewer")
+  authoredItems    PracticeItem[]     @relation("PracticeItemAuthor")
+  submittedDrafts  ItemDraft[]        @relation("ItemDraftSubmitter")
+  reviewedDrafts   ItemDraft[]        @relation("ItemDraftReviewer")
+  practiceSessions PracticeSession[]
 
   @@map("users")
 }
@@ -60,8 +61,9 @@ model SyllabusTopic {
   referenceUrl String           @map("reference_url")
   displayOrder Int              @map("display_order") @db.SmallInt
 
-  practiceItems PracticeItem[]
-  itemDrafts    ItemDraft[]
+  practiceItems    PracticeItem[]
+  itemDrafts       ItemDraft[]
+  practiceSessions PracticeSession[]
 
   @@map("syllabus_topics")
 }
@@ -163,4 +165,46 @@ model ItemExplanation {
   generatedAt DateTime     @default(now()) @map("generated_at") @db.Timestamptz(3)
 
   @@map("item_explanations")
+}
+
+enum SessionMode {
+  DIAGNOSTIC
+  STUDY_AREA
+  ZEN
+  MOCK_EXAM
+}
+
+enum SessionStatus {
+  IN_PROGRESS
+  SUBMITTED
+  ABANDONED
+}
+
+/// DATA-MODEL.md D4, resolved: one table across all four modes rather than one per mode. The
+/// nullable columns below are the cost of that choice — topicId applies only to Study Area,
+/// timeLimitSeconds/scorePercent only to Mock Exam.
+model PracticeSession {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  mode   SessionMode
+  /// Study Area only — enforced by the app layer (ProgressSyncService.startSession rejects a
+  /// topicId on any other mode) and backstopped by a DB CHECK constraint
+  /// (practice_sessions_topic_id_scoped), same as the Mock Exam fields below.
+  topicId String?        @map("topic_id") @db.Uuid
+  topic   SyllabusTopic? @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  status SessionStatus @default(IN_PROGRESS)
+  /// Mock Exam only.
+  timeLimitSeconds Int?     @map("time_limit_seconds")
+  /// Mock Exam only — percentage-scored per the SRS.
+  scorePercent     Decimal? @map("score_percent") @db.Decimal(5, 2)
+
+  startedAt DateTime @default(now()) @map("started_at") @db.Timestamptz(3)
+  /// Set when status leaves IN_PROGRESS. The Study Streak computation's only input.
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
+
+  @@index([userId, completedAt])
+  @@map("practice_sessions")
 }
