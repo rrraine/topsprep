@@ -51,3 +51,22 @@ export async function completePracticeSession(sessionId: string): Promise<void> 
     throw new Error(`Failed to complete practice session: ${response.status}`);
   }
 }
+
+/**
+ * @description Same request as `completePracticeSession`, but for firing from a `pagehide`
+ * listener (tab close, hard refresh, browser back) rather than a React event handler. Uses
+ * `keepalive: true` so the request can outlive page teardown, instead of `navigator.sendBeacon`
+ * — `sendBeacon` can't carry a custom `Authorization` header, and the backend only reads
+ * `fromAuthHeaderAsBearerToken()`. Fire-and-forget: the caller can't await a meaningful response
+ * once the page is unloading, so this never throws.
+ */
+export function completePracticeSessionOnUnload(sessionId: string): void {
+  fetch(`${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/complete`, {
+    method: 'POST',
+    credentials: 'include',
+    keepalive: true,
+    headers: { ...authHeader() },
+  }).catch(() => {
+    // Best-effort — see completePracticeSession's own doc comment.
+  });
+}

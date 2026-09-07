@@ -16,7 +16,11 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { STUDENT_NAV_ROUTES } from '../../constants/dashboard.constant';
 import { logout } from '../../../lib/auth-api';
-import { completePracticeSession, startPracticeSession } from '../../../lib/practice-session-api';
+import {
+  completePracticeSession,
+  completePracticeSessionOnUnload,
+  startPracticeSession,
+} from '../../../lib/practice-session-api';
 
 /**
  * Fixed placeholder question set — there's no real item bank connected yet, so this is
@@ -94,22 +98,52 @@ export default function StudySessionPage(): React.JSX.Element {
     };
   }, []);
 
+  // Completes the session exactly once, however the student leaves this page. Every exit path
+  // below — the explicit "Exit Session" button, any sidebar link, Logout, and the Profile icon —
+  // calls this before navigating; a hard tab close/refresh/back is covered separately by the
+  // pagehide listener further down, since those never run a React event handler at all.
+  const completeCurrentSession = (): void => {
+    const sessionId = sessionIdRef.current;
+    if (!sessionId) return;
+    sessionIdRef.current = null;
+    completePracticeSession(sessionId).catch(() => {
+      // Best-effort — see the comment on the startPracticeSession call above.
+    });
+  };
+
+  // Covers tab close, hard refresh, and browser back/forward, none of which run the handlers
+  // above. Uses a keepalive fetch rather than the normal completePracticeSession, since a plain
+  // fetch can be cancelled mid-flight once the page starts unloading.
+  useEffect(() => {
+    const handlePageHide = (): void => {
+      const sessionId = sessionIdRef.current;
+      if (!sessionId) return;
+      sessionIdRef.current = null;
+      completePracticeSessionOnUnload(sessionId);
+    };
+    window.addEventListener('pagehide', handlePageHide);
+    return () => window.removeEventListener('pagehide', handlePageHide);
+  }, []);
+
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
-    if (route) router.push(route);
+    if (!route) return;
+    completeCurrentSession();
+    router.push(route);
   };
 
   const handleExitSession = (): void => {
-    const sessionId = sessionIdRef.current;
-    if (sessionId) {
-      completePracticeSession(sessionId).catch(() => {
-        // Best-effort — see the comment on the startPracticeSession call above.
-      });
-    }
+    completeCurrentSession();
     router.push(EXIT_DESTINATION);
   };
 
+  const handleProfileClick = (): void => {
+    completeCurrentSession();
+    router.push('/profile');
+  };
+
   const handleLogoutClick = async (): Promise<void> => {
+    completeCurrentSession();
     try {
       await logout();
     } finally {
@@ -158,7 +192,7 @@ export default function StudySessionPage(): React.JSX.Element {
         navGroups={DEFAULT_STUDENT_NAV_GROUPS}
         activeItemId={ACTIVE_ITEM_ID}
         onNavigate={handleNavigate}
-        onProfileClick={() => router.push('/profile')}
+        onProfileClick={handleProfileClick}
         onLogoutClick={handleLogoutClick}
         user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
       />
