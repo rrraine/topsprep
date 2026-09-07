@@ -102,13 +102,7 @@ export class StudentService {
         activityCount: 0,
         estimatedMinutes: 0,
       },
-      weeklyProgress: {
-        daysStudied: 0,
-        totalDaysInWeek: 7,
-        questionsPracticed: 0,
-        accuracyPercent: null,
-        days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label) => ({ label, active: false })),
-      },
+      weeklyProgress: toWeeklyProgress(activity),
       countdown: {
         days: 0,
         hours: 0,
@@ -137,6 +131,28 @@ function toDashboardStreak(activity: StudyActivitySummary): StudentDashboardOver
     activeDaysThisWeek: activity.activeDaysThisWeek,
     heatmap: activity.heatmap,
     hasData: activity.hasData,
+  };
+}
+
+/** Derives the Weekly Progress card from the same activity summary the Study Streak card uses,
+ * so the two never disagree about which days were active. `heatmap`'s last row is the current
+ * week (Monday-first, per `StudentDashboardStreak.heatmap`'s own doc comment). `questionsPracticed`/
+ * `accuracyPercent` stay honestly `0`/`null` — there's still no `ItemResponse` table to derive
+ * them from. */
+function toWeeklyProgress(
+  activity: StudyActivitySummary,
+): StudentDashboardOverview['weeklyProgress'] {
+  const currentWeek = activity.heatmap[activity.heatmap.length - 1] ?? [];
+
+  return {
+    daysStudied: activity.activeDaysThisWeek,
+    totalDaysInWeek: 7,
+    questionsPracticed: 0,
+    accuracyPercent: null,
+    days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, index) => ({
+      label,
+      active: (currentWeek[index] ?? 0) > 0,
+    })),
   };
 }
 

@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -63,7 +64,7 @@ export class StudentController {
   @HttpCode(HttpStatus.NO_CONTENT)
   completePracticeSession(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') sessionId: string,
+    @Param('id', ParseUUIDPipe) sessionId: string,
   ): Promise<void> {
     return this.studentService.completePracticeSession(user.id, sessionId);
   }

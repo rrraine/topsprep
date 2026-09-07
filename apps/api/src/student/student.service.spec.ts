@@ -116,5 +116,37 @@ describe('StudentService', () => {
         hasData: true,
       });
     });
+
+    it('derives Weekly Progress from the same activity summary as the streak, so the two never disagree', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 1,
+        activeDaysThisWeek: 2,
+        completedSessionCount: 2,
+        // Two 7-day weeks; the last one is "current" — Monday and Wednesday active.
+        heatmap: [
+          [0, 0, 0, 0, 0, 0, 0],
+          [1, 0, 2, 0, 0, 0, 0],
+        ],
+        hasData: true,
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(overview.weeklyProgress).toEqual({
+        daysStudied: 2,
+        totalDaysInWeek: 7,
+        questionsPracticed: 0,
+        accuracyPercent: null,
+        days: [
+          { label: 'M', active: true },
+          { label: 'T', active: false },
+          { label: 'W', active: true },
+          { label: 'T', active: false },
+          { label: 'F', active: false },
+          { label: 'S', active: false },
+          { label: 'S', active: false },
+        ],
+      });
+    });
   });
 });
