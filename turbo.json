@@ -5,6 +5,15 @@
       "cache": false,
       "persistent": true
     },
+    "api#dev": {
+      "cache": false,
+      "persistent": true,
+      "with": ["@topsprep/types#dev"]
+    },
+    "@topsprep/types#dev": {
+      "cache": false,
+      "persistent": true
+    },
     "generate": {
       "inputs": ["schema.prisma", "prisma.config.ts"],
       "outputs": ["generated/**"]

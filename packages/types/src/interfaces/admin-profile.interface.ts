@@ -1,4 +1,4 @@
-import type { Role } from '../types/role.type';
+import type { Role } from '../types/role.type.js';
 
 /** Editable + display identity fields shown in the Account tab and the shared profile header. */
 export interface AdminProfileAccount {
