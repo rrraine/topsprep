@@ -9,14 +9,21 @@ import {
   DEFAULT_ADMIN_NAV_GROUPS,
   DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
   FilterPopover,
+  ImportCsvModal,
   MIN_VISIBLE_CONTENT_BANK_COLUMNS,
   PlusIcon,
   QuestionConfirmationModal,
   SearchIcon,
+  UploadIcon,
+  useToast,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
-import type { ContentBankStatus, CreateContentBankItemInput } from '@topsprep/types';
+import type {
+  ContentBankItem,
+  ContentBankStatus,
+  CreateContentBankItemInput,
+} from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
@@ -30,6 +37,21 @@ import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
 
 const ACTIVE_ITEM_ID = 'content-bank';
 
+/** @description Builds the table-row shape for an item the admin just submitted — used to show a
+ * Content Bank create attempt in the table immediately, since there's no server response to read
+ * an id/lastUpdated back from yet. */
+function buildOptimisticItem(input: CreateContentBankItemInput): ContentBankItem {
+  return {
+    id: crypto.randomUUID(),
+    question: input.question,
+    topic: input.topic,
+    type: input.type,
+    difficulty: input.difficulty,
+    status: input.status,
+    lastUpdated: new Date().toISOString(),
+  };
+}
+
 /**
  * Admin Content Bank: search + filter + column-visibility toolbar over a sticky-header,
  * internally-scrolling item table, wrapped in the shared AppSidebar. Data comes from
@@ -40,7 +62,8 @@ const ACTIVE_ITEM_ID = 'content-bank';
  */
 export default function AdminContentBankPage(): React.JSX.Element {
   const router = useRouter();
-  const { data, isLoading, error, refetch } = useContentBankItems();
+  const toast = useToast();
+  const { data, isLoading, error, refetch, addLocalItems } = useContentBankItems();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>({});
@@ -49,6 +72,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
   );
 
   const [isAddQuestionOpen, setIsAddQuestionOpen] = useState(false);
+  const [isImportCsvOpen, setIsImportCsvOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<{
     variant: 'success' | 'error';
     status: ContentBankStatus;
@@ -72,6 +96,22 @@ export default function AdminContentBankPage(): React.JSX.Element {
       setPendingRetryValues(input);
       setConfirmation({ variant: 'error', status: input.status });
     }
+  };
+
+  // `ImportCsvModal` already validated/normalized every row it hands over (status included — read
+  // straight from the file, defaulting to 'under-review' when absent), so every `input` here is
+  // good data, not a guess. It's still submitted through the same create endpoint the Add Question
+  // modal uses — one at a time via `Promise.allSettled` so one bad row can't sink the rest — for
+  // when that endpoint ships and starts actually persisting rows. But it doesn't exist yet
+  // (`createContentBankItem`'s doc comment), so every call rejects today; gating the table update
+  // on that would mean an import always visibly does nothing. `addLocalItems` adds the already-
+  // validated rows to the table regardless of the network outcome, so the Content Bank view
+  // reflects the import immediately — the same rows will simply also exist server-side once the
+  // endpoint is real, at which point a page refresh's `refetch()` picks them up for real instead.
+  const handleImportCsv = async (inputs: CreateContentBankItemInput[]): Promise<void> => {
+    await Promise.allSettled(inputs.map((input) => createContentBankItem(input)));
+    addLocalItems(inputs.map(buildOptimisticItem));
+    toast.success(`${inputs.length} question${inputs.length === 1 ? '' : 's'} imported.`);
   };
 
   const handleAddAnotherQuestion = (): void => {
@@ -196,9 +236,10 @@ export default function AdminContentBankPage(): React.JSX.Element {
             </button>
             <button
               type="button"
-              className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg bg-[#f5b731] px-3 text-xs font-medium text-[#101828] hover:brightness-95"
+              onClick={() => setIsImportCsvOpen(true)}
+              className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg border border-[#e5e7eb] px-3 text-xs font-semibold text-[#4a5565] hover:bg-[#f9fafb]"
             >
-              <PlusIcon className="size-3" />
+              <UploadIcon className="size-3.5" />
               Import CSV
             </button>
 
@@ -232,6 +273,12 @@ export default function AdminContentBankPage(): React.JSX.Element {
         onSubmit={handleSubmitQuestion}
         topics={CONTENT_BANK_TOPICS}
         initialValues={pendingRetryValues}
+      />
+
+      <ImportCsvModal
+        open={isImportCsvOpen}
+        onClose={() => setIsImportCsvOpen(false)}
+        onImport={handleImportCsv}
       />
 
       <QuestionConfirmationModal

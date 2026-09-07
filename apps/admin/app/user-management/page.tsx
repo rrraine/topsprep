@@ -15,6 +15,7 @@ import {
   USER_MANAGEMENT_TOGGLEABLE_COLUMNS,
   UserManagementStatCard,
   UserManagementTable,
+  useToast,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
@@ -45,6 +46,7 @@ const ACTIVE_ITEM_ID = 'user-management';
  */
 export default function AdminUserManagementPage(): React.JSX.Element {
   const router = useRouter();
+  const toast = useToast();
   const { data, isLoading, error, refetch } = useUserManagement();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,10 +56,15 @@ export default function AdminUserManagementPage(): React.JSX.Element {
   );
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
 
+  // No optimistic row is added here — the table only reflects a new user once `refetch()`
+  // resolves, so a failed `createUser` call has nothing to roll back. `AddUserModal` already
+  // catches the rejection and shows an inline form error, keeping itself open for retry; this
+  // handler only needs to add the success side of the toast so it's symmetric with that failure.
   const handleSubmitUser = async (input: CreateUserInput): Promise<void> => {
     await createUser(input);
     setIsAddUserOpen(false);
     refetch();
+    toast.success('User created.');
   };
 
   const handleNavigate = (id: string): void => {

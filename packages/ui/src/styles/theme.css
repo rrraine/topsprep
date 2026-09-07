@@ -97,3 +97,38 @@
     transform: scale(0.95) translateY(8px);
   }
 }
+
+@keyframes toast-fade-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes toast-progress {
+  0% {
+    width: 0%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+/* Toast animations read their duration/play-state from inline CSS custom properties (set per
+ * instance in Toast.tsx) rather than a fixed Tailwind arbitrary-value class, so the bottom bar's
+ * countdown can never drift from ToastProvider's actual auto-dismiss timer, and pausing on
+ * hover/focus can freeze it via animation-play-state. Gated the same way `motion-safe:` gates
+ * every other animation in this file, just written as a plain media query since these classes
+ * need to stay outside Tailwind's static utility scanning. */
+@media (prefers-reduced-motion: no-preference) {
+  .toast-progress-bar {
+    animation: toast-progress var(--toast-duration, 10000ms) linear forwards;
+    animation-play-state: var(--toast-play-state, running);
+  }
+
+  .toast-fade-out {
+    animation: toast-fade-out 200ms ease-in forwards;
+  }
+}

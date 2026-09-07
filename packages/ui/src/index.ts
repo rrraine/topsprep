@@ -57,6 +57,12 @@ export { DEFAULT_STUDENT_NAV_GROUPS, DEFAULT_ADMIN_NAV_GROUPS } from './constant
 export { BellIcon } from './components/icons/BellIcon';
 export { PlusIcon } from './components/icons/PlusIcon';
 export { SearchIcon } from './components/icons/SearchIcon';
+export { WarningIcon } from './components/icons/WarningIcon';
+
+export { Toast } from './components/toast/Toast';
+export type { ToastData, ToastProps, ToastVariant } from './components/toast/Toast';
+export { ToastProvider, useToast } from './components/toast/ToastProvider';
+export type { ToastApi, ToastOptions } from './components/toast/ToastProvider';
 
 export { DashboardCard } from './components/dashboard/DashboardCard';
 export type { DashboardCardProps } from './components/dashboard/DashboardCard';
@@ -114,8 +120,11 @@ export { QuestionConfirmationModal } from './components/content-bank/QuestionCon
 export type { QuestionConfirmationModalProps } from './components/content-bank/QuestionConfirmationModal';
 export { RubricEditor } from './components/content-bank/RubricEditor';
 export type { RubricEditorProps } from './components/content-bank/RubricEditor';
+export { ImportCsvModal } from './components/content-bank/ImportCsvModal';
+export type { ImportCsvModalProps } from './components/content-bank/ImportCsvModal';
 export { XCircleIcon } from './components/icons/XCircleIcon';
 export { CheckCircleIcon } from './components/icons/CheckCircleIcon';
+export { UploadIcon } from './components/icons/UploadIcon';
 export {
   CONTENT_BANK_TOGGLEABLE_COLUMNS,
   DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
