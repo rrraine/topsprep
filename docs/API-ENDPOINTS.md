@@ -2,10 +2,11 @@
 
 Finalized contract for the endpoints backing the Student dashboard and the Admin dashboard
 (overview, Content Bank list, User Management list). Written 2026-09-03 against schema Phase 1
-(`User`, `CompetencyDomain`, `SyllabusTopic`, `PracticeItem`, `ItemDraft`, `ItemExplanation` —
-see `docs/DATA-MODEL.md`). Four endpoints are implemented against that schema; everything else a
-full dashboard eventually needs is listed under "Deferred" with the exact blocking decision, so
-scope doesn't quietly drift into an assumption.
+(`User`, `CompetencyDomain`, `SyllabusTopic`, `PracticeItem`, `ItemDraft`, `ItemExplanation`),
+updated 2026-09-07 for schema Phase 2 (`PracticeSession`, DATA-MODEL.md D4 resolved — see
+"Study Streak" under Student Dashboard). Seven endpoints are implemented against that schema;
+everything else a full dashboard eventually needs is listed under "Deferred" with the exact
+blocking decision, so scope doesn't quietly drift into an assumption.
 
 ## Auth model
 
@@ -53,18 +54,18 @@ called: `AuthService` (`users` table), `ContentBankService` (`practice_items`/`i
 
 Returns `AdminDashboardOverview` (`packages/types/src/interfaces/admin-dashboard.interface.ts`).
 
-| Field                                                                                | Source                                                                                                     | Notes                                                        |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `kpis[total-users]`                                                                  | `User.count({role: STUDENT})`                                                                              |                                                              |
-| `kpis[total-questions]`                                                              | `PracticeItem.count()`                                                                                     |                                                              |
-| `kpis[awaiting-review]`                                                              | `ItemDraft.count({status: PENDING})`                                                                       |                                                              |
-| `kpis[active-this-week]`                                                             | **omitted**                                                                                                | Needs `PracticeSession` — not shipped (DATA-MODEL.md D4)     |
-| `userGrowth`                                                                         | `User.createdAt` bucketed by trailing 6 months                                                             | Real data — registration timestamps exist today              |
-| `weeklySessions`                                                                     | **empty array**                                                                                            | Needs `PracticeSession` — not shipped (D4)                   |
-| `contentDistribution`                                                                | `SyllabusTopic` × published `PracticeItem` count, topics with 0 items dropped                              | Real data                                                    |
-| `recentActivity`                                                                     | Merge of 5 most-recent registrations + 5 most-recent `ItemDraft` submit/review events, sorted, capped at 8 | Real data                                                    |
-| `quickStats[content-published]`                                                      | `PracticeItem.count()`                                                                                     |                                                              |
-| `quickStats[mock-exam-questions, avg-study-sessions-per-user, active-roadmap-users]` | **omitted**                                                                                                | No item/mock-exam split, no sessions, no `Roadmap` table yet |
+| Field                                                                                | Source                                                                                                     | Notes                                                               |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `kpis[total-users]`                                                                  | `User.count({role: STUDENT})`                                                                              |                                                                     |
+| `kpis[total-questions]`                                                              | `PracticeItem.count()`                                                                                     |                                                                     |
+| `kpis[awaiting-review]`                                                              | `ItemDraft.count({status: PENDING})`                                                                       |                                                                     |
+| `kpis[active-this-week]`                                                             | **omitted**                                                                                                | `PracticeSession` now shipped (D4 resolved) — query not written yet |
+| `userGrowth`                                                                         | `User.createdAt` bucketed by trailing 6 months                                                             | Real data — registration timestamps exist today                     |
+| `weeklySessions`                                                                     | **empty array**                                                                                            | `PracticeSession` now shipped (D4 resolved) — query not written yet |
+| `contentDistribution`                                                                | `SyllabusTopic` × published `PracticeItem` count, topics with 0 items dropped                              | Real data                                                           |
+| `recentActivity`                                                                     | Merge of 5 most-recent registrations + 5 most-recent `ItemDraft` submit/review events, sorted, capped at 8 | Real data                                                           |
+| `quickStats[content-published]`                                                      | `PracticeItem.count()`                                                                                     |                                                                     |
+| `quickStats[mock-exam-questions, avg-study-sessions-per-user, active-roadmap-users]` | **omitted**                                                                                                | No item/mock-exam split, no sessions, no `Roadmap` table yet        |
 
 An omitted `kpis`/`quickStats` id is not an oversight — the frontend already renders a per-id
 empty state for exactly this case (`mergeAdminDashboardKpis`/`mergeAdminDashboardQuickStats` in
@@ -144,11 +145,11 @@ Student Home UI (`WelcomeGoalCard`, `TodaysMissionCard`, `WeeklyProgressCard`, `
 shape lost the reconciliation and was never shipped; `AuthService.findSafeUserById`, written to
 back it, is now dead code (`docs/TO-RESOLVE.md` #18).
 
-`StudentService.getDashboardOverview` currently returns the all-empty/zero stub every field
-already defines as its honest empty state (mirrors `EMPTY_STUDENT_DASHBOARD_OVERVIEW` in
-`apps/student/lib/dashboard-api.ts`), since none of `goal`/`mission`/`weeklyProgress`/`streak`/
-`competencyProfile` are derivable without the `MasteryEstimate`/`PracticeSession`/`Roadmap` tables
-(DATA-MODEL.md D3/D4), which Phase 1 hasn't shipped:
+`StudentService.getDashboardOverview` returns real data for `streak` now (see "Study Streak" below)
+— every other field stays the all-empty/zero stub it already defines as its honest empty state
+(mirrors `EMPTY_STUDENT_DASHBOARD_OVERVIEW` in `apps/student/lib/dashboard-api.ts`), since none of
+`goal`/`mission`/`weeklyProgress`/`competencyProfile` are derivable without the
+`MasteryEstimate`/`Roadmap` tables, which remain unshipped:
 
 | Field               | Value                                                               |
 | ------------------- | ------------------------------------------------------------------- |
@@ -157,28 +158,62 @@ already defines as its honest empty state (mirrors `EMPTY_STUDENT_DASHBOARD_OVER
 | `mission`           | `moduleLabel`/`description`/`reasonText: null`, counts `0`          |
 | `weeklyProgress`    | `accuracyPercent: null`, counts `0`, all 7 `days` inactive          |
 | `countdown`         | `examDateLabel`/`goalLevelLabel: null`, `days`/`hours`/`minutes: 0` |
-| `streak`            | `hasData: false`, all-zero heatmap                                  |
+| `streak`            | Real — see "Study Streak" below                                     |
 | `competencyProfile` | All 4 modules `percent: null`, `status: 'none'`                     |
 
-Real data for any of these fields is a schema change first — see "Deferred" below for what
+Real data for the remaining fields is a schema change first — see "Deferred" below for what
 unblocks each.
+
+### Study Streak (`streak`, and `GET /student/profile/overview`'s `stats`)
+
+`docs/DATA-MODEL.md` D4 (one `PracticeSession` table vs. one per mode) is resolved — option A,
+one table, migration `20260907110931_practice_sessions`. `ProgressSyncService.getStudyActivitySummary`
+computes the streak from it (a calendar day counts if the student completed, i.e.
+`status: SUBMITTED`, at least one session that day — starting one isn't enough) and backs both:
+
+- `StudentDashboardOverview.streak` (`currentStreakDays`/`activeDaysThisWeek`/`heatmap`/`hasData`)
+- `StudentProfileOverview.stats.studyStreakDays` / `.sessionCount`
+
+Calendar-day bucketing uses a fixed `Asia/Manila` timezone constant (the pilot audience), not the
+API server's local `TZ` — see `apps/api/src/progress-sync/study-day.util.ts`.
+
+The write side — two new routes, both `@Roles('STUDENT')`:
+
+| Route                                          | Body                                      | Returns             |
+| ---------------------------------------------- | ----------------------------------------- | ------------------- |
+| `POST /student/practice/sessions`              | `{ mode: SessionMode, topicId?: string }` | `{ id, startedAt }` |
+| `POST /student/practice/sessions/:id/complete` | —                                         | `204`               |
+
+Only `apps/student/app/study-plan/session/page.tsx` (Study Area) calls these so far — it starts a
+session on mount and completes it on "Exit Session", best-effort (a failed call never blocks
+navigation). Zen Mode, Mock Exam, and Diagnostic still route to `/practice/coming-soon` and record
+nothing.
+
+### `GET /student/profile/overview`
+
+Returns `StudentProfileOverview`. `identity.firstName`/`lastName`, `program`, `university` stay
+`null` — still no backing column on `User` (same gap `docs/TO-RESOLVE.md` #18 described).
+`identity.email` and `stats.memberSinceLabel` now come from `AuthService.findSafeUserById`
+(revived — see `docs/TO-RESOLVE.md` #18, closed). `stats.studyStreakDays`/`.sessionCount` are the
+Study Streak data described above.
 
 ## Deferred — not endpoints yet, and why
 
 Each of these is a real Student dashboard need (per `apps/student/app/dashboard/page.tsx`'s own
-comment: "Study Roadmap, Knowledge Map, and review modes") that has no backing table yet. Listed
-so a future ticket doesn't have to rediscover the blocker.
+comment: "Study Roadmap, Knowledge Map, and review modes") that has no backing table yet, or has
+a table but no write path recording it yet. Listed so a future ticket doesn't have to rediscover
+the blocker.
 
-| Feature                                                      | Blocked on                                | DATA-MODEL.md ref                              |
-| ------------------------------------------------------------ | ----------------------------------------- | ---------------------------------------------- |
-| Study Roadmap widget                                         | `Roadmap` / `RoadmapEntry` tables         | D4 (session shape), not yet migrated           |
-| Knowledge Map / Study Profile Radar                          | `MasteryEstimate` table                   | D2 resolved, schema not shipped (Phase 1 note) |
-| Session History Log                                          | `PracticeSession` / `ItemResponse` tables | D4                                             |
-| Review-mode entry points (Study Area/Zen/Mock Exam)          | Same — needs a session to start           | D4                                             |
-| Mock Exam report                                             | `MockExamReport`, plus the above          | D4, A3                                         |
-| "Active This Week" / weekly-sessions KPIs (Admin)            | `PracticeSession`                         | D4                                             |
-| "Avg Study Sessions/User", "Users w/ Active Roadmap" (Admin) | `PracticeSession`, `Roadmap`              | D4                                             |
-| `level` filter on User Management (Admin)                    | `MasteryEstimate` + a level-tier mapping  | D2 (shipped shape), A2 (tier names, deferred)  |
+| Feature                                                      | Blocked on                                              | DATA-MODEL.md ref                               |
+| ------------------------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------- |
+| Study Roadmap widget                                         | `Roadmap` / `RoadmapEntry` tables                       | Not yet migrated                                |
+| Knowledge Map / Study Profile Radar                          | `MasteryEstimate` table                                 | D2 resolved, schema not shipped (Phase 1 note)  |
+| Session History Log                                          | `ItemResponse` table (`PracticeSession` shipped)        | D4 resolved; `ItemResponse` still gated         |
+| Zen Mode / Mock Exam / Diagnostic session recording          | `PracticeSession` write path — Study Area's only so far | D4 resolved; other modes are a follow-up ticket |
+| Mock Exam report                                             | `MockExamReport`, plus the above                        | A3                                              |
+| "Active This Week" / weekly-sessions KPIs (Admin)            | Query against `PracticeSession` — not implemented yet   | D4 resolved; endpoint not written               |
+| "Avg Study Sessions/User", "Users w/ Active Roadmap" (Admin) | `PracticeSession` (query not written) + `Roadmap` table | D4 resolved for the session half                |
+| `level` filter on User Management (Admin)                    | `MasteryEstimate` + a level-tier mapping                | D2 (shipped shape), A2 (tier names, deferred)   |
 
 Building any of these is a schema change first (a new migration under Content Bank/Progress
 Sync/Roadmap ownership per `docs/DATA-MODEL.md` Part 4), not something to approximate against the
@@ -202,3 +237,19 @@ current tables.
 - `apps/admin/lib/auth-api.ts`, `apps/student/lib/auth-api.ts` (new)
 - `apps/admin/lib/dashboard-api.ts`, `content-bank-api.ts`, `user-management-api.ts` — attach
   `Authorization` header
+
+**Added for Study Streak (Phase 2, 2026-09-07):**
+
+- `packages/db/schema.prisma`, migration `20260907110931_practice_sessions` — `PracticeSession`,
+  `SessionMode`, `SessionStatus` (DATA-MODEL.md D4 resolved); `packages/db/src/index.ts` extended
+- `apps/api/src/progress-sync/` — `study-day.util.ts` (new), `progress-sync.service.ts` rewritten
+  with `getStudyActivitySummary`/`startSession`/`completeSession`
+- `apps/api/src/student/` — `student.service.ts`/`student.controller.ts` extended with
+  `getProfileOverview`, `startPracticeSession`, `completePracticeSession`, and real `streak` data;
+  `dto/start-practice-session.dto.ts` (new)
+- `apps/student/lib/profile-api.ts`, `dashboard-api.ts` — **fixed:** both were missing the
+  `Authorization` header entirely, so every guarded Student fetch 401'd silently
+- `apps/student/lib/practice-session-api.ts` (new); `app/constants/study-plan.constant.ts` extended
+- `apps/student/app/study-plan/session/page.tsx` — starts/completes a session around the page visit
+- `packages/ui/src/components/profile/StudentProfileCards.tsx` — pluralize "day"/"days"
+- `packages/types/src/interfaces/student-dashboard.interface.ts` — `heatmap` doc comment clarified

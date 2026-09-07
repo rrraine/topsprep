@@ -8,8 +8,8 @@ TOPSPREP · Official data model
 
 A full entity-relationship reference covering every module in the system —
 Auth, Content Bank, Progress Sync, Roadmap, Review Queue, and the Mock Exam
-reporting path. Four of the twelve decisions that used to gate this document
-are now resolved; the remaining eight are formally deferred, each with an
+reporting path. Five of the twelve decisions that used to gate this document
+are now resolved; the remaining seven are formally deferred, each with an
 explicit trigger for when to revisit it, so "open" never quietly drifts into
 "forgotten."
 
@@ -29,8 +29,9 @@ Currently in the schema
 
 `User`/`Role` (native uuid/citext/timestamptz types, `googleId`,
 `emailVerifiedAt`), `CompetencyDomain`, `SyllabusTopic` (flat, D3 still
-open), `PracticeItem`, `ItemDraft`, `ItemExplanation` — Phase 1 of
-implementation, stopping at Content Bank
+open), `PracticeItem`, `ItemDraft`, `ItemExplanation`, `PracticeSession`
+(D4 resolved) — Phase 2 of implementation, stopping at the Study Streak's
+session-tracking need
 
 </div>
 
@@ -46,7 +47,7 @@ Entities proposed
 
 Status
 
-D1, D2, D5, D6 decided. A1, A3, A4, A5 confirmed. D3, D4, D7–D12 and A2, A6
+D1, D2, D4, D5, D6 decided. A1, A3, A4, A5 confirmed. D3, D7–D12 and A2, A6
 deferred, each with a stated ping trigger. Naming convention (Part 6) is now
 enforced, not aspirational.
 
@@ -101,10 +102,10 @@ Listed as an assumption so it can be rejected rather than absorbed silently.
 
 ## Part 1 · Decisions
 
-Four resolved, eight deferred
+Five resolved, seven deferred
 
 D1 and D2 were the consequential ones — each reshaped several tables and at
-least one module boundary — and both are now decided. The remaining eight are
+least one module boundary — and both are now decided. The remaining seven are
 narrower, and none of them blocks work that isn't already touching the area
 they gate. Each deferred item below carries the exact trigger for revisiting
 it, so a PR touching that area is the moment to come back to this document,
@@ -208,6 +209,24 @@ no new durability responsibility. `RefreshToken` in Part 4 is no longer gated.
 
 ARCHITECTURE.md §5, §9
 
+::: d-head
+[D4]{.d-id}
+
+#### One session table, or one per mode? — **Resolved: one table** {#one-session-table-or-one-per-mode .d-title}
+
+:::
+
+**Verdict: one `practice_sessions` table across Diagnostic, Study Area, Zen
+Mode, and Mock Exam**, with a `mode` enum and nullable mode-specific columns
+(`topicId` for Study Area; `timeLimitSeconds`/`scorePercent` for Mock Exam) —
+option A from this decision's original framing, kept rather than forking four
+near-identical session lifecycles (and `ItemResponse`'s reference target)
+across four tables, for a 5-person team on a capstone timeline. `PracticeSession`
+in Part 4 is no longer gated; `ItemResponse` stays gated pending its own
+follow-through (see Progress Sync's response-log/BKT ticket).
+
+SRS Modules 2–3 · FEATURES.md (Review modes)
+
 ### Deferred
 
 Each item below is intentionally parked. "Deferred" means: don't spend time
@@ -233,29 +252,6 @@ rollup has to pick a level. `SyllabusTopic.parentId` in Part 4 stays modeled
 but gated on this.
 
 PREPCIT.md SO15 · FEATURES.md (Knowledge Map)
-
-::: d-head
-[D4]{.d-id}
-
-#### One session table, or one per mode? — Deferred {#one-session-table-or-one-per-mode .d-title}
-
-:::
-
-**Ping trigger:** revisit before or during any work touching Diagnostic, Study
-Area, Zen Mode, Mock Exam, `PracticeSession`, or `ItemResponse`.
-
-Diagnostic, Study Area, Zen Mode, and Mock Exam share a user, a time window,
-and a set of responses — but diverge meaningfully. Study Area is scoped to one
-topic; Mock Exam carries a time limit, a percentage score, and a generated
-report; the Diagnostic happens once and seeds everything else. A single
-`practice_sessions` table with a mode enum and nullable mode-specific columns
-is one option; separate tables per mode (with `ItemResponse` needing a
-polymorphic reference or several nullable foreign keys) is the other. Part 3
-and Part 4 continue to assume the single-table shape purely so the rest of the
-model can be drawn — that is not a recommendation, and it is unchanged from
-before.
-
-SRS Modules 2–3 · FEATURES.md (Review modes)
 
 ::: d-head
 [D7]{.d-id}
@@ -513,9 +509,9 @@ SRS UC-5.3
 Full entity-relationship view
 
 Attributes are trimmed to keys and defining fields for legibility; the
-complete column list for each entity follows in Part 4. Drawn with D1, D2, D5,
-D6 resolved as above, and D4 still assumed as option A (one session table) —
-that assumption is visible here as `PracticeSession`, unchanged from before.
+complete column list for each entity follows in Part 4. Drawn with D1, D2, D4,
+D5, D6 resolved as above — `PracticeSession` reflects D4's one-session-table
+decision, now shipped rather than assumed.
 
 ::: diagram-shell
 
@@ -607,7 +603,7 @@ erDiagram
         uuid id PK
         uuid user_id FK
         uuid topic_id FK
-        enum mode "D4 deferred"
+        enum mode "D4 resolved"
         timestamptz started_at
     }
     ITEM_RESPONSE {
@@ -1020,29 +1016,33 @@ authoritative copy of everything in this module.
 
 ::: e-head
 [PracticeSession]{.e-model} [practice_sessions]{.e-table} [[]{.dot
-.open}Gated · D4]{.e-status .open}
+.settled}Resolved · D4]{.e-status .settled}
 :::
 
 ::: e-body
-Drawn as one table across all four modes. The nullable columns are the cost
-of that choice and the argument for D4 option B: `topicId` applies only to
+Shipped as one table across all four modes (D4 resolved: option A). The
+nullable columns are the cost of that choice: `topicId` applies only to
 Study Area, `timeLimitSeconds` and `scorePercent` only to Mock Exam. D5 is
 resolved (server-canonical, client cache) and does not change this table's
 shape — it only confirms that this table, not IndexedDB, is authoritative.
+Only the Study Area write path (session start/complete, driving the Study
+Streak) is wired up so far — Diagnostic/Zen/Mock Exam session recording is a
+follow-up ticket, and `ItemResponse` below stays gated pending its own
+follow-through.
 
 ::: tbl-scroll
 
-| Column           | Type          | Key          | Notes                                                        |
-| ---------------- | ------------- | ------------ | ------------------------------------------------------------ |
-| id               | uuid          | [PK]{.k .pk} |                                                              |
-| userId           | uuid          | [FK]{.k .fk} | → User                                                       |
-| mode             | SessionMode   |              | `DIAGNOSTIC` · `STUDY_AREA` · `ZEN` · `MOCK_EXAM` [D4]{.ref} |
-| topicId          | uuid?         | [FK]{.k .fk} | → SyllabusTopic. Study Area only                             |
-| status           | SessionStatus |              | In-progress vs. submitted vs. abandoned                      |
-| timeLimitSeconds | int?          |              | Mock Exam only                                               |
-| scorePercent     | numeric?      |              | Mock Exam only — percentage-scored per the SRS               |
-| startedAt        | timestamptz   |              |                                                              |
-| endedAt          | timestamptz?  |              |                                                              |
+| Column           | Type          | Key          | Notes                                             |
+| ---------------- | ------------- | ------------ | ------------------------------------------------- |
+| id               | uuid          | [PK]{.k .pk} |                                                   |
+| userId           | uuid          | [FK]{.k .fk} | → User                                            |
+| mode             | SessionMode   |              | `DIAGNOSTIC` · `STUDY_AREA` · `ZEN` · `MOCK_EXAM` |
+| topicId          | uuid?         | [FK]{.k .fk} | → SyllabusTopic. Study Area only                  |
+| status           | SessionStatus |              | In-progress vs. submitted vs. abandoned           |
+| timeLimitSeconds | int?          |              | Mock Exam only                                    |
+| scorePercent     | numeric?      |              | Mock Exam only — percentage-scored per the SRS    |
+| startedAt        | timestamptz   |              |                                                   |
+| endedAt          | timestamptz?  |              |                                                   |
 
 :::
 :::
@@ -1398,18 +1398,22 @@ What this model does not contain, and why
   is a future proposal, not something D1's resolution silently introduced.
   :::
 
-Reviewed 2026-08-30. D1, D2, D5, D6 decided; A1, A3, A4, A5 confirmed. D3, D4,
+Reviewed 2026-09-07. D1, D2, D4, D5, D6 decided; A1, A3, A4, A5 confirmed. D3,
 D7–D12, A2, A6 remain deferred, each with the ping trigger stated in Parts 1–2
 — revisit at the point each governs a table actually being built, not before.
 
-Phase 1 implementation (this pass) brings the schema from `User`/`Role` alone
-to `User`, `CompetencyDomain`, `SyllabusTopic` (flat, D3 still open),
-`PracticeItem`, `ItemDraft`, and `ItemExplanation` — deliberately stopping at
-Content Bank rather than building every table this document proposes, since
-most of the rest are gated behind still-open decisions. Applied via
-migrations `20260830100000_user_password_nullable_and_snake_case`,
+Phase 1 implementation brought the schema from `User`/`Role` alone to `User`,
+`CompetencyDomain`, `SyllabusTopic` (flat, D3 still open), `PracticeItem`,
+`ItemDraft`, and `ItemExplanation` — deliberately stopping at Content Bank
+rather than building every table this document proposes, since most of the
+rest were gated behind still-open decisions. Applied via migrations
+`20260830100000_user_password_nullable_and_snake_case`,
 `20260830120000_add_google_id`, `20260830130000_syllabus_taxonomy`, and
-`20260830140000_content_bank_review_queue`. `practice_sessions`,
+`20260830140000_content_bank_review_queue`.
+
+Phase 2 (this pass) resolves D4 (one session table, option A) and ships
+`PracticeSession` — driving the Study Streak widget on the Student dashboard
+and profile header. Applied via migration `20260907110931_practice_sessions`.
 `item_responses`, `mastery_estimates`, the Judge0 and auth-token tables, and
-everything else gated by D3–D4/D7–D12/A6 remain out of scope for this phase.
+everything else gated by D3/D7–D12/A6 remain out of scope for this phase.
 :::

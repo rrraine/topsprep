@@ -273,18 +273,18 @@ time against the shape `origin/main` already committed to.
 - `apps/api/src/student/student.controller.ts` — `getDashboardOverview`
 - `packages/types/src/interfaces/student-dashboard.interface.ts`
 
-## 18. [AUTH] `findSafeUserById` is now dead code
+## 18. [AUTH] `findSafeUserById` is now dead code (fixed)
 
 Added in `[API] feat: Add Student/Admin dashboard endpoints and wire real frontend auth`
 specifically so `StudentService.getDashboardOverview` could fetch the authenticated student's
 safe profile. Item #17's reconciliation rewrote that method to return the FE's all-empty stub
 instead (the new `StudentDashboardOverview` shape has no `user` field), removing its only call
-site. `findSafeUserById` is still defined but nothing references it anywhere in `apps/api`.
-Harmless to leave for now — it's likely to be needed again once #14's profile-update endpoint is
-built — but should be deleted if that ticket ends up not needing it in this exact form, rather
-than accumulating unused methods.
+site. `findSafeUserById` sat unused until the Study Streak ticket revived it exactly as
+predicted: `StudentService.getProfileOverview` (backing the now-implemented
+`GET /student/profile/overview`) calls it for `identity.email` and `stats.memberSinceLabel`.
 
 - `apps/api/src/auth/auth.service.ts` — `findSafeUserById`
+- `apps/api/src/student/student.service.ts` — `getProfileOverview`
 
 ## 19. [FE] Logout never called the backend or cleared the access token (fixed)
 
@@ -382,3 +382,19 @@ volume justifies the complexity.
 
 - `apps/api/src/content-bank/content-bank.service.ts` — `listItems`, `fetchPracticeItems`,
   `fetchItemDrafts`, `MAX_MERGE_FETCH`
+
+## 23. [FE] Student app's `profile-api.ts`/`dashboard-api.ts` never sent an `Authorization` header (fixed)
+
+Both wrappers sent `credentials: 'include'` but no `Authorization: Bearer <token>` header, while
+`JwtStrategy` (`apps/api/src/auth/strategies/jwt.strategy.ts`) only reads
+`ExtractJwt.fromAuthHeaderAsBearerToken()` — there's no cookie-based auth path on these routes.
+Every guarded Student fetch (`GET /student/dashboard/overview`, and the newly-implemented
+`GET /student/profile/overview`) 401'd silently and fell back to the all-empty overview; nothing
+surfaced this because the empty state renders as a plausible "no data yet" page rather than an
+error. The Admin app's three fetch wrappers already attached `authHeader()`
+(`@topsprep/ui/auth-token`) — the Student app just never got the same treatment when its own
+guarded endpoints were added.
+
+Fixed by adding `headers: { ...authHeader() }` to both `fetch` calls, matching the Admin pattern.
+
+- `apps/student/lib/profile-api.ts`, `apps/student/lib/dashboard-api.ts`
