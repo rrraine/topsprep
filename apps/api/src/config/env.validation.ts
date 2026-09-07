@@ -97,6 +97,14 @@ export class EnvironmentVariables {
   @IsUrl({ require_tld: false })
   JUDGE0_BASE_URL!: string;
 
+  // Sent as the `X-Auth-Token` header on every Judge0 call. Optional/empty-by-default so the API
+  // still boots against a Judge0 instance that has authentication disabled; when the instance
+  // requires it, an empty value surfaces as a clear 503 from ExecutionService rather than a
+  // boot failure.
+  @IsOptional()
+  @IsString()
+  JUDGE0_AUTH_TOKEN = '';
+
   // Comma-separated list of allowed client origins — never wildcarded (CONVENTIONS.md §4.8).
   @IsString()
   CORS_ALLOWED_ORIGINS!: string;

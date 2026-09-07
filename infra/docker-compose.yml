@@ -1,3 +1,6 @@
+# All credentials below (Postgres, Redis, Judge0 auth token) are dummy values for local dev
+# only. Do not reuse this file or these values as a template for staging/prod — real
+# environments must inject secrets via .env / a secrets manager, never hardcode them here.
 services:
   postgres:
     image: postgres:17-alpine
@@ -31,5 +34,80 @@ services:
       timeout: 5s
       retries: 5
 
+  # --- Judge0 code-execution engine (Execution Service module) ---------------------------------
+  # Reached only through apps/api's ExecutionService (design rule #6). JUDGE0_AUTH_TOKEN in .env
+  # must equal AUTHN_TOKEN below.
+  #
+  # IMPORTANT: judge0-workers needs an isolate sandbox, which requires a Linux host running
+  # cgroup v1. It will NOT execute code on Docker Desktop / WSL2 (cgroup v2) — submissions come
+  # back as "Internal Error". For local dev on Windows/macOS, point JUDGE0_BASE_URL at a hosted
+  # instance instead. Full explanation and options: docs/instructions/CODE-EXECUTION-JUDGE0.md
+  judge0-server:
+    image: judge0/judge0:1.13.1
+    container_name: topsprep-judge0-server
+    command: ['./scripts/server']
+    ports:
+      - '2358:2358'
+    environment: &judge0-env
+      AUTHN_HEADER: X-Auth-Token
+      AUTHN_TOKEN: topsprep-local-judge0-token
+      POSTGRES_HOST: judge0-db
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0
+      REDIS_HOST: judge0-redis
+      REDIS_PORT: '6379'
+      REDIS_PASSWORD: judge0redis
+    privileged: true
+    restart: unless-stopped
+    depends_on:
+      judge0-db:
+        condition: service_healthy
+      judge0-redis:
+        condition: service_healthy
+
+  judge0-workers:
+    image: judge0/judge0:1.13.1
+    container_name: topsprep-judge0-workers
+    command: ['./scripts/workers']
+    environment: *judge0-env
+    privileged: true
+    cgroup: host
+    restart: unless-stopped
+    depends_on:
+      judge0-db:
+        condition: service_healthy
+      judge0-redis:
+        condition: service_healthy
+
+  judge0-db:
+    image: postgres:16-alpine
+    container_name: topsprep-judge0-db
+    environment:
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0
+    volumes:
+      - topsprep-judge0-db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U judge0 -d judge0']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  judge0-redis:
+    image: redis:7-alpine
+    container_name: topsprep-judge0-redis
+    command: ['redis-server', '--appendonly', 'no', '--requirepass', 'judge0redis']
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'redis-cli', '-a', 'judge0redis', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
 volumes:
   topsprep-postgres-data:
+  topsprep-judge0-db-data:

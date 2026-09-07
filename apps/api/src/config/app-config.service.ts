@@ -51,6 +51,10 @@ export class AppConfigService {
     return this.config.get('JUDGE0_BASE_URL', { infer: true });
   }
 
+  get judge0AuthToken(): string {
+    return this.config.get('JUDGE0_AUTH_TOKEN', { infer: true });
+  }
+
   get aiApiKey(): string {
     return this.config.get('AI_API_KEY', { infer: true });
   }
