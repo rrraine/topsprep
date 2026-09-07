@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { SessionMode, SessionStatus, type PracticeSession } from '@topsprep/db';
 import { PrismaService } from '../prisma/index.js';
 import { studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
@@ -26,6 +26,10 @@ export interface StudyActivitySummary {
 const STREAK_LOOKBACK_DAYS = 400;
 const HEATMAP_WEEKS = 7;
 const DAYS_PER_WEEK = 7;
+
+// Comfortably longer than any realistic single Study Area session, so a lazy sweep (run on the
+// next startSession call, see below) never abandons a session someone is still actively on.
+const STALE_SESSION_HOURS = 6;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -95,13 +99,30 @@ export class ProgressSyncService {
     };
   }
 
-  /** @description Starts a new practice session for `userId`. `topicId` is Study Area-only —
-   * every other mode leaves it `undefined`/`null`. */
+  /**
+   * @description Starts a new practice session for `userId`. `topicId` is Study Area-only —
+   * every other mode leaves it `undefined`/`null`; passing one for any other mode is rejected
+   * rather than silently stored (the DB's `practice_sessions_topic_id_scoped` CHECK constraint
+   * backstops this at the schema level too). Before creating the row, lazily flips any of this
+   * user's stale `IN_PROGRESS` sessions to `ABANDONED` — a cheap self-healing sweep (no
+   * scheduler/cron) that bounds unbounded growth from sessions the student never explicitly
+   * completed (closed tab, browser back, etc.).
+   */
   async startSession(
     userId: string,
     mode: SessionMode,
     topicId?: string,
   ): Promise<PracticeSession> {
+    if (mode !== SessionMode.STUDY_AREA && topicId) {
+      throw new BadRequestException('topicId is only valid for STUDY_AREA sessions');
+    }
+
+    const staleThreshold = new Date(Date.now() - STALE_SESSION_HOURS * 60 * 60 * 1000);
+    await this.prisma.practiceSession.updateMany({
+      where: { userId, status: SessionStatus.IN_PROGRESS, startedAt: { lt: staleThreshold } },
+      data: { status: SessionStatus.ABANDONED },
+    });
+
     return this.prisma.practiceSession.create({
       data: { userId, mode, topicId: topicId ?? null },
     });
@@ -109,12 +130,15 @@ export class ProgressSyncService {
 
   /**
    * @description Marks a practice session completed, scoped to its owner so one student can
-   * never complete another's session. Throws `NotFoundException` (never a raw Prisma error) if
-   * no matching in-progress session exists for this user.
+   * never complete another's session, and to `IN_PROGRESS` so a duplicate/retried complete call
+   * (e.g. a race between two exit paths) can't silently re-arm an already-`SUBMITTED` session and
+   * shift which calendar day it counts toward. Throws `NotFoundException` (never a raw Prisma
+   * error) if no matching in-progress session exists for this user — callers already treat
+   * completion as best-effort, so this is a safe no-op from their perspective.
    */
   async completeSession(userId: string, sessionId: string): Promise<void> {
     const { count } = await this.prisma.practiceSession.updateMany({
-      where: { id: sessionId, userId },
+      where: { id: sessionId, userId, status: SessionStatus.IN_PROGRESS },
       data: { status: SessionStatus.SUBMITTED, completedAt: new Date() },
     });
 

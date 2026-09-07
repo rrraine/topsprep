@@ -189,7 +189,9 @@ model PracticeSession {
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   mode   SessionMode
-  /// Study Area only.
+  /// Study Area only — enforced by the app layer (ProgressSyncService.startSession rejects a
+  /// topicId on any other mode) and backstopped by a DB CHECK constraint
+  /// (practice_sessions_topic_id_scoped), same as the Mock Exam fields below.
   topicId String?        @map("topic_id") @db.Uuid
   topic   SyllabusTopic? @relation(fields: [topicId], references: [id], onDelete: Restrict)
 
