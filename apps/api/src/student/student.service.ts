@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import type { SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
@@ -6,9 +6,17 @@ import type {
   StudentDashboardOverview,
   StudentProfileOverview,
 } from '@topsprep/types';
+import { topcitGoalLevelLabel } from '@topsprep/types';
 import { AuthService } from '../auth/index.js';
 import { ExecutionService } from '../execution/index.js';
-import { ProgressSyncService, type StudyActivitySummary } from '../progress-sync/index.js';
+import {
+  ProgressSyncService,
+  toStudyDayKey,
+  type StudyActivitySummary,
+} from '../progress-sync/index.js';
+import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
+
+const MAX_EXAM_DATE_YEARS_AHEAD = 5;
 
 interface StudentModuleStatus {
   module: string;
@@ -83,13 +91,64 @@ export class StudentService {
     };
   }
 
+  /**
+   * @description Persists the onboarding exam-date/goal-level pick (and any later edit). Both
+   * fields are independently optional — a field left `undefined` in `dto` leaves the existing
+   * value untouched; `targetExamDate: null` explicitly records "haven't decided yet".
+   */
+  async updateExamGoal(
+    userId: string,
+    dto: { targetExamDate?: string | null; goalLevel?: number },
+  ): Promise<void> {
+    const data: { targetExamDate?: Date | null; goalLevel?: number } = {};
+
+    if (dto.targetExamDate !== undefined) {
+      data.targetExamDate =
+        dto.targetExamDate === null ? null : this.parseTargetExamDate(dto.targetExamDate);
+    }
+    if (dto.goalLevel !== undefined) {
+      data.goalLevel = dto.goalLevel;
+    }
+
+    await this.authService.updateStudentExamGoal(userId, data);
+  }
+
+  /** Rejects a date already in the past (per `STUDY_DAY_TIME_ZONE`'s calendar-day bucketing, same
+   * convention the Study Streak uses) or implausibly far in the future — both indicate a client
+   * bug rather than a real exam date. */
+  private parseTargetExamDate(value: string): Date {
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException('targetExamDate must be a valid date');
+    }
+
+    if (toStudyDayKey(parsed) < toStudyDayKey(new Date())) {
+      throw new BadRequestException('targetExamDate cannot be in the past');
+    }
+
+    const maxDate = new Date();
+    maxDate.setUTCFullYear(maxDate.getUTCFullYear() + MAX_EXAM_DATE_YEARS_AHEAD);
+    if (parsed.getTime() > maxDate.getTime()) {
+      throw new BadRequestException(
+        `targetExamDate cannot be more than ${MAX_EXAM_DATE_YEARS_AHEAD} years out`,
+      );
+    }
+
+    return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
+  }
+
   async getDashboardOverview(userId: string): Promise<StudentDashboardOverview> {
-    const activity = await this.progressSyncService.getStudyActivitySummary(userId);
+    const [activity, user] = await Promise.all([
+      this.progressSyncService.getStudyActivitySummary(userId),
+      this.authService.findSafeUserById(userId),
+    ]);
+
+    const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, new Date());
 
     return {
-      daysUntilExam: null,
+      daysUntilExam: daysUntilExamFrom(countdown),
       goal: {
-        levelLabel: null,
+        levelLabel: topcitGoalLevelLabel(user.goalLevel),
         currentPoints: 0,
         targetPoints: 0,
         pointsToNextLevel: 0,
@@ -103,13 +162,7 @@ export class StudentService {
         estimatedMinutes: 0,
       },
       weeklyProgress: toWeeklyProgress(activity),
-      countdown: {
-        days: 0,
-        hours: 0,
-        minutes: 0,
-        examDateLabel: null,
-        goalLevelLabel: null,
-      },
+      countdown,
       streak: toDashboardStreak(activity),
       competencyProfile: {
         modules: [

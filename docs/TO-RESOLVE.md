@@ -440,3 +440,66 @@ at a time as each gets touched.
 
 - `apps/api/src/admin/admin.controller.ts` — `revokeUserSessions`, and any other bare
   `@Param('id') id: string` in the codebase
+
+## 26. [API/FE] TOPCIT Countdown implemented — real exam-date/goal-level persistence, `ExamSchedule` still deferred
+
+The TOPCIT Countdown card (`TopcitCountdownCard`) and `StudentDashboardOverview.countdown`/
+`daysUntilExam`/`goal.levelLabel` were static/stubbed since item #17's reconciliation — the
+onboarding wizard (`OnboardingWizard.tsx`) already collected an exam date and goal level but threw
+them away (`apps/student/app/onboarding/page.tsx` just routed on completion). Closed by adding two
+nullable `User` columns (`targetExamDate` `@db.Date`, `goalLevel` smallint 1-5 CHECK-constrained;
+migration `20260907140106_add_target_exam_date_and_goal_level`), a write route
+(`PATCH /student/profile/exam-goal`), and a pure derivation util
+(`apps/api/src/student/exam-countdown.util.ts`) that treats the exam as starting at 00:00
+`STUDY_DAY_TIME_ZONE` (Asia/Manila) — see `docs/API-ENDPOINTS.md`'s new "TOPCIT Countdown" section
+for the full shape.
+
+Two things deliberately left out of this pass:
+
+- **No editable exam-date field on `/profile`.** Onboarding is the only place a student can set
+  or change `targetExamDate`/`goalLevel` today. Revisit once Profile has a real edit flow.
+- **`DEFAULT_EXAM_DATE_OPTIONS` is still a static, hand-maintained list** in
+  `packages/ui/src/constants/onboarding.constant.ts`, not a real `ExamSchedule` table. The "right"
+  long-term shape is an admin-managed table of official TOPCIT sittings (with a real
+  "Registration Open" status derived from actual registration windows, not hardcoded per option),
+  but that's its own schema-change ticket, not something to bolt onto the countdown work.
+
+- `packages/db/schema.prisma` — `User.targetExamDate`, `User.goalLevel`
+- `apps/api/src/student/exam-countdown.util.ts`, `apps/api/src/student/student.service.ts` —
+  `getDashboardOverview`, `updateExamGoal`
+- `apps/api/src/auth/auth.service.ts` — `updateStudentExamGoal`
+- `packages/types/src/constants/topcit-goal-level.constant.ts` — shared goal-level labels
+- `apps/student/app/onboarding/page.tsx`, `apps/student/lib/onboarding-api.ts`
+- `apps/student/lib/hooks/use-exam-countdown.ts` — local minute-by-minute tick between refetches
+
+## 27. [SETUP] `turbo.json`'s `dev` task has no build-dependency story for internal workspace packages
+
+Investigating why `apps/api`'s `nest start --watch` can't resolve `@topsprep/types` (it ships raw
+`.ts` source with no build step — `main`/`exports` point straight at `./src/index.ts`, which
+Node's real ESM loader can't parse; Next.js apps don't hit this because `transpilePackages` in
+`next.config.ts` lets their bundler transpile it on the fly, but `apps/api` has no bundler in dev
+mode) surfaced a broader, pre-existing gap: `turbo.json`'s `dev` task declares no `dependsOn`/
+`with` at all, unlike `build`/`typecheck`/`test` (all `dependsOn: ["^build", ...]`).
+
+`@topsprep/db` already has a real build step (`tsc -p tsconfig.build.json` → `dist/`) and still
+hits this same gap today — `nest start --watch` only resolves it because `dist/` happens to already
+exist as a side effect of `pnpm typecheck`/`pnpm build`/the Husky pre-commit hook having run first,
+not because the `dev` task ensures it. On a clean checkout with no prior build, `pnpm dev` would
+fail on `@topsprep/db` for the same reason it fails on `@topsprep/types` today. Fixing
+`@topsprep/types`'s missing build step (its own ticket — raw-TS export with no compiled output) is
+necessary but not sufficient: it inherits this same latent gap unless the `dev` task is also
+addressed, plus a live-edit problem (editing a package's source won't be picked up by an already-
+running `nest start --watch` until its `dist` is rebuilt).
+
+The scoped fix (give `@topsprep/types` alone a `tsc --watch` `dev` script, wired via Turborepo's
+`with` task config so `turbo run dev --filter api` starts it alongside) only covers the one package
+this ticket is about. The general fix — every internal package a `dev`-running app depends on gets
+a watch-mode `dev` script plus `with`/`dependsOn` wiring, `@topsprep/db` included — is deferred as
+broader-than-ticket scope. Revisit if a clean-checkout `pnpm dev` is ever reported as failing on an
+unbuilt internal package (starting with `@topsprep/db`, which already has the necessary `build`
+script and just needs a `dev` counterpart), or when adding a third internal package dependency to
+`apps/api` makes the piecemeal fix unsustainable.
+
+- `turbo.json` — `dev` task, no `dependsOn`/`with`
+- `packages/db/package.json` — has `build` but no `dev` (watch) script
+- `packages/types/package.json` — same gap, blocking the ESM resolution fix this was found under

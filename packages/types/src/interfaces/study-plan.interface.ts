@@ -1,4 +1,4 @@
-import type { TopcitModuleCode } from './student-dashboard.interface';
+import type { TopcitModuleCode } from './student-dashboard.interface.js';
 
 /** "Your Priority" card at the top of the Study Plan page. */
 export interface StudyPlanPriority {

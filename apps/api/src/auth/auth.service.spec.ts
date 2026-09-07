@@ -71,6 +71,8 @@ describe('AuthService', () => {
         email: true,
         role: true,
         emailVerifiedAt: true,
+        targetExamDate: true,
+        goalLevel: true,
         createdAt: true,
         updatedAt: true,
       });

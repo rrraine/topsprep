@@ -1,5 +1,5 @@
-import type { DashboardChartPoint } from './admin-dashboard.interface';
-import type { UserManagementLevel } from './user-management.interface';
+import type { DashboardChartPoint } from './admin-dashboard.interface.js';
+import type { UserManagementLevel } from './user-management.interface.js';
 
 export type UserProfileAccountStatus = 'active' | 'suspended';
 
