@@ -2,12 +2,14 @@ import type { ExecutionContext } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ThrottlerException } from '@nestjs/throttler';
 import { vi } from 'vitest';
+import { AppConfigService } from '../../config/index.js';
 import { RedisService } from '../../redis/index.js';
 import { AccountLoginThrottleGuard } from './account-login-throttle.guard.js';
 
 describe('AccountLoginThrottleGuard', () => {
   let guard: AccountLoginThrottleGuard;
   let redis: { incrementWithExpiry: ReturnType<typeof vi.fn> };
+  let appConfig: { isTest: boolean };
 
   // In-memory stand-in for Redis's fixed-window counter, keyed exactly like the guard keys it —
   // lets these tests assert on the *dimension* (account vs. IP) without a real Redis.
@@ -22,9 +24,14 @@ describe('AccountLoginThrottleGuard', () => {
         return { count, ttlMs: 900_000 };
       }),
     };
+    appConfig = { isTest: false };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [AccountLoginThrottleGuard, { provide: RedisService, useValue: redis }],
+      providers: [
+        AccountLoginThrottleGuard,
+        { provide: RedisService, useValue: redis },
+        { provide: AppConfigService, useValue: appConfig },
+      ],
     }).compile();
 
     guard = module.get(AccountLoginThrottleGuard);
@@ -87,5 +94,16 @@ describe('AccountLoginThrottleGuard', () => {
     await expect(guard.canActivate(contextFor('1.1.1.1', 'student@example.com'))).resolves.toBe(
       true,
     );
+  });
+
+  it('skips enforcement entirely under NODE_ENV=test, matching the global ThrottlerModule', async () => {
+    appConfig.isTest = true;
+
+    for (let i = 0; i < 10; i++) {
+      await expect(guard.canActivate(contextFor('1.1.1.1', 'student@example.com'))).resolves.toBe(
+        true,
+      );
+    }
+    expect(redis.incrementWithExpiry).not.toHaveBeenCalled();
   });
 });
