@@ -77,4 +77,17 @@ describe('ThrottlerStorageRedisService', () => {
     });
     expect(redis.incrementWithExpiry).not.toHaveBeenCalled();
   });
+
+  it('fails open (not blocked) when Redis is unavailable', async () => {
+    redis.get.mockRejectedValue(new Error('Connection is closed.'));
+
+    const record = await service.increment('key-1', 60_000, 5, 120_000, 'default');
+
+    expect(record).toEqual({
+      totalHits: 1,
+      timeToExpire: 60,
+      isBlocked: false,
+      timeToBlockExpire: 0,
+    });
+  });
 });

@@ -80,4 +80,12 @@ describe('AccountLoginThrottleGuard', () => {
     await expect(guard.canActivate(contextFor('1.1.1.1', undefined))).resolves.toBe(true);
     expect(redis.incrementWithExpiry).not.toHaveBeenCalled();
   });
+
+  it('fails open when Redis is unavailable', async () => {
+    redis.incrementWithExpiry.mockRejectedValueOnce(new Error('Connection is closed.'));
+
+    await expect(guard.canActivate(contextFor('1.1.1.1', 'student@example.com'))).resolves.toBe(
+      true,
+    );
+  });
 });

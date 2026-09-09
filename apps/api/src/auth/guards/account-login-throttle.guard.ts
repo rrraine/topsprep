@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, Logger } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { RedisService } from '../../redis/index.js';
@@ -16,9 +16,13 @@ const LIMIT = 5;
  * `/auth/login` need. Keys on the submitted email, independent of source IP, using the same
  * Redis fixed-window counter primitive as `ThrottlerStorageRedisService`. Throws the identical
  * `ThrottlerException` the IP dimension throws, so a client can't tell which dimension tripped.
+ * Fails open on a Redis error (logged) — like `ThrottlerStorageRedisService`, this is an
+ * availability control, not a deny-by-default security one, so an outage shouldn't block login.
  */
 @Injectable()
 export class AccountLoginThrottleGuard implements CanActivate {
+  private readonly logger = new Logger(AccountLoginThrottleGuard.name);
+
   constructor(private readonly redis: RedisService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -33,7 +37,16 @@ export class AccountLoginThrottleGuard implements CanActivate {
 
     const normalizedEmail = email.trim().toLowerCase();
     const key = `throttle:account:${context.getHandler().name}:${normalizedEmail}`;
-    const { count } = await this.redis.incrementWithExpiry(key, WINDOW_MS);
+
+    let count: number;
+    try {
+      ({ count } = await this.redis.incrementWithExpiry(key, WINDOW_MS));
+    } catch (error) {
+      this.logger.warn(
+        `Redis unavailable for account throttle (key: ${key}) — failing open: ${(error as Error).message}`,
+      );
+      return true;
+    }
 
     if (count > LIMIT) {
       throw new ThrottlerException();
