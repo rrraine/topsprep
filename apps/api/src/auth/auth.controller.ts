@@ -22,6 +22,7 @@ import {
 import { CurrentUser } from './decorators/current-user.decorator.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { AccountLoginThrottleGuard } from './guards/account-login-throttle.guard.js';
 import { GoogleAuthGuard } from './guards/google-auth.guard.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
@@ -44,8 +45,9 @@ export class AuthController {
   }
 
   // Per-IP throttle tighter than the app-wide default (docs/ARCHITECTURE.md §9 "Registration
-  // abuse"). Per-account limiting and a Redis-backed store are follow-up work — see PR notes.
+  // abuse"), plus the per-account dimension (AccountLoginThrottleGuard) required alongside it.
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @UseGuards(AccountLoginThrottleGuard)
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
   async register(
@@ -61,9 +63,10 @@ export class AuthController {
     return { user, accessToken };
   }
 
-  // Same per-IP throttle rationale as register (docs/ARCHITECTURE.md §9 "Rate limiting
-  // granularity"). Per-account limiting and a Redis-backed store are follow-up work.
+  // Same per-IP + per-account throttle rationale as register (docs/ARCHITECTURE.md §9 "Rate
+  // limiting granularity").
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @UseGuards(AccountLoginThrottleGuard)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
