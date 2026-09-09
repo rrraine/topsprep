@@ -3,33 +3,44 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ThrottlerException } from '@nestjs/throttler';
 import { vi } from 'vitest';
 import { AppConfigService } from '../../config/index.js';
-import { RedisService } from '../../redis/index.js';
+import { RedisRateLimiterService } from '../../redis/index.js';
 import { AccountLoginThrottleGuard } from './account-login-throttle.guard.js';
 
+// The counter/block/fail-open logic itself is tested in redis-rate-limiter.service.spec.ts —
+// these tests only need to prove the guard keys correctly (by account, not by IP) and passes the
+// limiter's namespace/limit/window arguments through as intended.
 describe('AccountLoginThrottleGuard', () => {
   let guard: AccountLoginThrottleGuard;
-  let redis: { incrementWithExpiry: ReturnType<typeof vi.fn> };
+  let rateLimiter: { checkAndIncrement: ReturnType<typeof vi.fn> };
   let appConfig: { isTest: boolean };
 
-  // In-memory stand-in for Redis's fixed-window counter, keyed exactly like the guard keys it —
-  // lets these tests assert on the *dimension* (account vs. IP) without a real Redis.
+  // In-memory stand-in mirroring RedisRateLimiterService's real "blocked once over limit" shape,
+  // keyed exactly like the guard keys it.
   const counters = new Map<string, number>();
+  const LIMIT = 5;
 
   beforeEach(async () => {
     counters.clear();
-    redis = {
-      incrementWithExpiry: vi.fn(async (key: string) => {
-        const count = (counters.get(key) ?? 0) + 1;
-        counters.set(key, count);
-        return { count, ttlMs: 900_000 };
-      }),
+    rateLimiter = {
+      checkAndIncrement: vi.fn(
+        async (_namespace: string, key: string, _windowMs: number, limit: number) => {
+          const count = (counters.get(key) ?? 0) + 1;
+          counters.set(key, count);
+          return {
+            totalHits: count,
+            timeToExpire: 900,
+            isBlocked: count > limit,
+            timeToBlockExpire: count > limit ? 900 : 0,
+          };
+        },
+      ),
     };
     appConfig = { isTest: false };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AccountLoginThrottleGuard,
-        { provide: RedisService, useValue: redis },
+        { provide: RedisRateLimiterService, useValue: rateLimiter },
         { provide: AppConfigService, useValue: appConfig },
       ],
     }).compile();
@@ -46,15 +57,27 @@ describe('AccountLoginThrottleGuard', () => {
     }) as unknown as ExecutionContext;
 
   it('allows requests under the limit', async () => {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < LIMIT; i++) {
       await expect(guard.canActivate(contextFor('1.1.1.1', 'student@example.com'))).resolves.toBe(
         true,
       );
     }
   });
 
+  it('calls the shared rate limiter with the account namespace and the guard-level window/limit', async () => {
+    await guard.canActivate(contextFor('1.1.1.1', 'student@example.com'));
+
+    expect(rateLimiter.checkAndIncrement).toHaveBeenCalledWith(
+      'account',
+      'login:student@example.com',
+      900_000,
+      LIMIT,
+      900_000,
+    );
+  });
+
   it('blocks the same account once its limit is exceeded, even from different IPs', async () => {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < LIMIT; i++) {
       await guard.canActivate(contextFor(`10.0.0.${i}`, 'student@example.com'));
     }
 
@@ -64,7 +87,7 @@ describe('AccountLoginThrottleGuard', () => {
   });
 
   it('does not let one account exhaust the limit for a different account, even from the same IP', async () => {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < LIMIT; i++) {
       await guard.canActivate(contextFor('1.1.1.1', 'attacker@example.com'));
     }
 
@@ -74,7 +97,7 @@ describe('AccountLoginThrottleGuard', () => {
   });
 
   it('treats emails as case/whitespace-insensitive for the same account', async () => {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < LIMIT; i++) {
       await guard.canActivate(contextFor('1.1.1.1', `Student@Example.com`));
     }
 
@@ -85,15 +108,7 @@ describe('AccountLoginThrottleGuard', () => {
 
   it('passes through requests with no email, leaving validation to the route', async () => {
     await expect(guard.canActivate(contextFor('1.1.1.1', undefined))).resolves.toBe(true);
-    expect(redis.incrementWithExpiry).not.toHaveBeenCalled();
-  });
-
-  it('fails open when Redis is unavailable', async () => {
-    redis.incrementWithExpiry.mockRejectedValueOnce(new Error('Connection is closed.'));
-
-    await expect(guard.canActivate(contextFor('1.1.1.1', 'student@example.com'))).resolves.toBe(
-      true,
-    );
+    expect(rateLimiter.checkAndIncrement).not.toHaveBeenCalled();
   });
 
   it('skips enforcement entirely under NODE_ENV=test, matching the global ThrottlerModule', async () => {
@@ -104,6 +119,6 @@ describe('AccountLoginThrottleGuard', () => {
         true,
       );
     }
-    expect(redis.incrementWithExpiry).not.toHaveBeenCalled();
+    expect(rateLimiter.checkAndIncrement).not.toHaveBeenCalled();
   });
 });

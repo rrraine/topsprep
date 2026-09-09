@@ -1,8 +1,8 @@
-import { CanActivate, ExecutionContext, Injectable, Logger } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { AppConfigService } from '../../config/index.js';
-import { RedisService } from '../../redis/index.js';
+import { RedisRateLimiterService } from '../../redis/index.js';
 
 const WINDOW_MS = 900_000; // 15 min — matches the per-IP @Throttle window on the same routes.
 const LIMIT = 5;
@@ -14,21 +14,19 @@ const LIMIT = 5;
  * both are required). Deliberately a standalone guard rather than a second named
  * `@nestjs/throttler` throttler: a named throttler applies to every route unless every other
  * controller opts out, which isn't worth it for a dimension only `/auth/register` and
- * `/auth/login` need. Keys on the submitted email, independent of source IP, using the same
- * Redis fixed-window counter primitive as `ThrottlerStorageRedisService`. Throws the identical
- * `ThrottlerException` the IP dimension throws, so a client can't tell which dimension tripped.
- * Fails open on a Redis error (logged) — like `ThrottlerStorageRedisService`, this is an
- * availability control, not a deny-by-default security one, so an outage shouldn't block login.
- * Also skips entirely under `NODE_ENV=test`, matching `ThrottlerModule`'s `skipIf: () =>
- * config.isTest` (app.module.ts) — otherwise this dimension would trip on any e2e test that
- * retries login/register 6+ times against the same email, while the IP dimension stays disabled.
+ * `/auth/login` need. Keys on the submitted email, independent of source IP, using the shared
+ * `RedisRateLimiterService` — the same counter+block logic `ThrottlerStorageRedisService` (IP
+ * dimension) uses, so both dimensions get identical backoff behavior instead of drifting apart.
+ * Throws the identical `ThrottlerException` the IP dimension throws, so a client can't tell which
+ * dimension tripped. Skips entirely under `NODE_ENV=test`, matching `ThrottlerModule`'s
+ * `skipIf: () => config.isTest` (app.module.ts) — otherwise this dimension would trip on any e2e
+ * test that retries login/register 6+ times against the same email, while the IP dimension stays
+ * disabled.
  */
 @Injectable()
 export class AccountLoginThrottleGuard implements CanActivate {
-  private readonly logger = new Logger(AccountLoginThrottleGuard.name);
-
   constructor(
-    private readonly redis: RedisService,
+    private readonly rateLimiter: RedisRateLimiterService,
     private readonly appConfig: AppConfigService,
   ) {}
 
@@ -47,19 +45,16 @@ export class AccountLoginThrottleGuard implements CanActivate {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const key = `throttle:account:${context.getHandler().name}:${normalizedEmail}`;
+    const key = `${context.getHandler().name}:${normalizedEmail}`;
+    const { isBlocked } = await this.rateLimiter.checkAndIncrement(
+      'account',
+      key,
+      WINDOW_MS,
+      LIMIT,
+      WINDOW_MS,
+    );
 
-    let count: number;
-    try {
-      ({ count } = await this.redis.incrementWithExpiry(key, WINDOW_MS));
-    } catch (error) {
-      this.logger.warn(
-        `Redis unavailable for account throttle (key: ${key}) — failing open: ${(error as Error).message}`,
-      );
-      return true;
-    }
-
-    if (count > LIMIT) {
+    if (isBlocked) {
       throw new ThrottlerException();
     }
 
