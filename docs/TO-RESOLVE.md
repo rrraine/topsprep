@@ -9,16 +9,23 @@ implemented and tested — but they're required pieces of the `/auth/*` surface
 per `CLAUDE.md` rule 7 / `docs/ARCHITECTURE.md` §9, or coverage gaps, and
 aren't covered by any ticket yet.
 
-## 1. [AUTH] Per-account rate limiting + Redis-backed throttle store
+## 1. [AUTH] Per-account rate limiting + Redis-backed throttle store (fixed)
 
-`/auth/register` and `/auth/login` currently throttle per-IP only, via
-`@nestjs/throttler`'s default in-memory store. `CLAUDE.md` rule 7 requires
-rate limiting _per-IP and per-account_. In-memory state also won't survive
-multiple API instances — needs a Redis-backed store per the stack's existing
-Redis usage for session state.
+`/auth/register` and `/auth/login` throttled per-IP only, via `@nestjs/throttler`'s default
+in-memory store. `CLAUDE.md` rule 7 requires rate limiting _per-IP and per-account_, and
+in-memory state won't survive multiple API instances. Fixed in
+`feat/jatayna/rate-limiting-provision` (PR #19): the IP dimension's `ThrottlerModule` now uses
+`ThrottlerStorageRedisService` instead of the in-memory default, and a new standalone
+`AccountLoginThrottleGuard` adds the per-account dimension — keyed on the submitted email via the
+same `RedisRateLimiterService`, applied alongside `@Throttle` on both routes, throwing the same
+`ThrottlerException` so a client can't tell which dimension tripped. Both dimensions fail open on
+Redis errors and skip under `NODE_ENV=test`.
 
-- `apps/api/src/auth/auth.controller.ts` — `@Throttle` decorators on
+- `apps/api/src/auth/auth.controller.ts` — `@Throttle` + `AccountLoginThrottleGuard` on
   `register`/`login`
+- `apps/api/src/auth/guards/account-login-throttle.guard.ts`
+- `apps/api/src/app.module.ts` — `ThrottlerModule.forRootAsync` wired to
+  `ThrottlerStorageRedisService`
 
 ## 2. [AUTH] `/auth/refresh` endpoint is missing
 
@@ -147,7 +154,7 @@ Gaps identified during review of the Student Study Plan and Practice Area pages
 states rather than mock data; the third, a UI-polish pass, reintroduced two
 regressions against that same principle.
 
-## 11. [FE] Zen Mode "Recommended" ribbon hardcoded instead of driven by adaptive-engine data
+## 11. [FE] Zen Mode "Recommended" ribbon hardcoded instead of driven by adaptive-engine data (fixed)
 
 `51fbe16` changed `apps/student/app/practice/page.tsx` from
 `recommended={data.isZenModeRecommended}` to a hardcoded `recommended`, so the
@@ -160,6 +167,10 @@ with no basis — the kind of fabricated assessment-derived data
 `topsprep-context`/`CLAUDE.md` call out to avoid. `isZenModeRecommended` is now
 fetched, typed, and defaulted end-to-end but read by nothing, so a future
 backend implementation of the field would silently have no UI effect.
+
+Fixed: `apps/student/app/practice/page.tsx` now reads `recommended={data.isZenModeRecommended}`
+again, so the ribbon reflects the real (currently always-false, until the adaptive engine ships)
+signal rather than a hardcoded value.
 
 - `apps/student/app/practice/page.tsx` — `recommended` prop on Zen Mode's
   `PracticeModeCard`
@@ -268,6 +279,15 @@ shipped. This drops the real `user`/domain/topic-taxonomy fetch this branch had 
 wasn't used by any current FE code, so no functionality regressed, but it means the "wire real
 frontend auth" commit's dashboard work needs redoing once the mastery/roadmap tables ship, this
 time against the shape `origin/main` already committed to.
+
+**Partially resolved** since this was written: the Study Streak ticket (`bf6a603`/`6093627`) and
+TOPCIT Countdown ticket (`ec7d760`) each replaced one stubbed slice with a real derivation —
+`weeklyProgress` and `streak` now come from `ProgressSyncService.getStudyActivitySummary`, and
+`countdown`/`goal.levelLabel` now come from `exam-countdown.util.ts` against the real
+`User.targetExamDate`/`goalLevel` columns. Still stubbed pending the `MasteryEstimate`/`Roadmap`
+tables and the adaptive engine: `mission` (all fields null/zero — no real "today's mission" logic
+exists yet), `goal.currentPoints`/`targetPoints`/`pointsToNextLevel` (still `0`), and the whole
+`competencyProfile` block (all four modules `percent: null, status: 'none'`).
 
 - `apps/api/src/student/student.service.ts` — `getDashboardOverview`
 - `apps/api/src/student/student.controller.ts` — `getDashboardOverview`
