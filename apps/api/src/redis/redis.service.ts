@@ -5,20 +5,47 @@ import { AppConfigService } from '../config/app-config.service.js';
 declare module 'ioredis' {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- must match RedisCommander's own arity for declaration merging
   interface RedisCommander<Context> {
-    incrementWithExpiry(key: string, windowMs: number): Promise<[count: number, ttlMs: number]>;
+    checkRateLimit(
+      hitsKey: string,
+      blockKey: string,
+      windowMs: number,
+      limit: number,
+      blockDurationMs: number,
+    ): Promise<[count: number, ttlMs: number, isBlocked: 0 | 1, blockTtlMs: number]>;
   }
 }
 
-// INCRs `key` and sets its expiry only on the request that creates it (count === 1), atomically —
-// separate INCR then PEXPIRE calls would let a concurrent request land in between and either
-// reset a counter's window it shouldn't, or leave a key with no expiry at all.
-const INCREMENT_WITH_EXPIRY_SCRIPT = `
-local count = redis.call('INCR', KEYS[1])
-if count == 1 then
-  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+// Fixed-window rate limiter, atomic in one round trip — the block check, the hit increment, and
+// the block write all happen inside one Lua script, so concurrent requests right at the limit
+// boundary can't race between "am I blocked?" and "increment my count" the way two separate
+// commands would let them. Relies on Redis's own TTL tracking (PTTL) rather than timestamps
+// computed in Node, so there's no clock-skew concern between this process and Redis.
+const CHECK_RATE_LIMIT_SCRIPT = `
+local hitsKey = KEYS[1]
+local blockKey = KEYS[2]
+local windowMs = tonumber(ARGV[1])
+local limit = tonumber(ARGV[2])
+local blockDurationMs = tonumber(ARGV[3])
+
+local blockTtl = redis.call('PTTL', blockKey)
+if blockTtl and blockTtl > 0 then
+  local hits = tonumber(redis.call('GET', hitsKey) or -1)
+  if hits == -1 then hits = limit + 1 end
+  return { hits, 0, 1, blockTtl }
 end
-local ttl = redis.call('PTTL', KEYS[1])
-return { count, ttl }
+
+local count = redis.call('INCR', hitsKey)
+if count == 1 then
+  redis.call('PEXPIRE', hitsKey, windowMs)
+end
+local ttl = redis.call('PTTL', hitsKey)
+
+if count > limit then
+  redis.call('SET', blockKey, '1', 'PX', blockDurationMs)
+  return { count, ttl, 1, blockDurationMs }
+end
+
+return { count, ttl, 0, 0 }
 `;
 
 /**
@@ -44,9 +71,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     this.client.on('error', (error: Error) =>
       this.logger.error(`Redis connection error: ${error.message}`),
     );
-    this.client.defineCommand('incrementWithExpiry', {
-      numberOfKeys: 1,
-      lua: INCREMENT_WITH_EXPIRY_SCRIPT,
+    this.client.defineCommand('checkRateLimit', {
+      numberOfKeys: 2,
+      lua: CHECK_RATE_LIMIT_SCRIPT,
     });
   }
 
@@ -87,21 +114,30 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * @description Atomically increments `key` (creating it at `1` if absent) and, only on
-   * creation, sets its expiry to `windowMs` — the fixed-window counter primitive rate limiting
-   * builds on. Concurrent callers never race a lost increment or an unexpiring key.
-   * @param key - Redis key for the counter.
-   * @param windowMs - Window length in milliseconds, applied only when the key is first created.
-   * @returns The counter's new value and its current remaining TTL in milliseconds.
+   * @description Atomic fixed-window rate-limit check: increments `hitsKey` within `windowMs`
+   * and, once `limit` is exceeded, sets `blockKey` for `blockDurationMs` — the primitive
+   * `RedisRateLimiterService` builds on. The whole check-and-increment happens in a single Redis
+   * round trip, so it can't race the way separate `get`/increment/`setWithTtl` calls could.
+   * @param hitsKey - Redis key for the hit counter.
+   * @param blockKey - Redis key marking an active block.
+   * @param windowMs - Counting window in milliseconds, applied when the counter is first created.
+   * @param limit - Hits allowed within the window before blocking.
+   * @param blockDurationMs - How long a block lasts once triggered, in milliseconds.
    */
-  async incrementWithExpiry(
-    key: string,
+  async checkRateLimit(
+    hitsKey: string,
+    blockKey: string,
     windowMs: number,
-  ): Promise<{ count: number; ttlMs: number }> {
-    const [count, ttlMs] = await this.client.incrementWithExpiry(
-      key,
+    limit: number,
+    blockDurationMs: number,
+  ): Promise<{ count: number; ttlMs: number; isBlocked: boolean; blockTtlMs: number }> {
+    const [count, ttlMs, isBlockedFlag, blockTtlMs] = await this.client.checkRateLimit(
+      hitsKey,
+      blockKey,
       Math.max(1, Math.ceil(windowMs)),
+      limit,
+      Math.max(1, Math.ceil(blockDurationMs)),
     );
-    return { count, ttlMs };
+    return { count, ttlMs, isBlocked: isBlockedFlag === 1, blockTtlMs };
   }
 }

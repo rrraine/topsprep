@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { AppConfigService } from '../../config/index.js';
 import { RedisRateLimiterService } from '../../redis/index.js';
 
@@ -46,7 +46,7 @@ export class AccountLoginThrottleGuard implements CanActivate {
 
     const normalizedEmail = email.trim().toLowerCase();
     const key = `${context.getHandler().name}:${normalizedEmail}`;
-    const { isBlocked } = await this.rateLimiter.checkAndIncrement(
+    const { isBlocked, timeToBlockExpire } = await this.rateLimiter.checkAndIncrement(
       'account',
       key,
       WINDOW_MS,
@@ -55,6 +55,12 @@ export class AccountLoginThrottleGuard implements CanActivate {
     );
 
     if (isBlocked) {
+      // The one header a blocked client actually needs — how long to back off — matching the
+      // standard 429 convention `ThrottlerGuard` already follows for the IP dimension.
+      context
+        .switchToHttp()
+        .getResponse<Response>()
+        .header('Retry-After', String(timeToBlockExpire));
       throw new ThrottlerException();
     }
 

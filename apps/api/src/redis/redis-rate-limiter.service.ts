@@ -17,6 +17,9 @@ export interface RateLimitResult {
  * dimension); the two used to duplicate this logic and had drifted out of sync (the account
  * dimension had no block key at all). One implementation now, so they can't drift again.
  *
+ * The check-and-increment itself is a single atomic Redis round trip (`RedisService.checkRateLimit`,
+ * one Lua script), so concurrent callers can't race between the block check and the increment.
+ *
  * A rate limiter is an availability/abuse-prevention control, not a deny-by-default security one
  * — `checkAndIncrement()` never throws: a Redis error is logged and treated as "not blocked"
  * rather than letting a Redis outage cascade into blocking every caller.
@@ -35,7 +38,22 @@ export class RedisRateLimiterService {
     blockDurationMs: number,
   ): Promise<RateLimitResult> {
     try {
-      return await this.checkAndIncrementOrThrow(namespace, key, windowMs, limit, blockDurationMs);
+      const hitsKey = `throttle:hits:${namespace}:${key}`;
+      const blockKey = `throttle:blocked:${namespace}:${key}`;
+      const { count, ttlMs, isBlocked, blockTtlMs } = await this.redis.checkRateLimit(
+        hitsKey,
+        blockKey,
+        windowMs,
+        limit,
+        blockDurationMs,
+      );
+
+      return {
+        totalHits: count,
+        timeToExpire: isBlocked ? 0 : Math.ceil(ttlMs / 1000),
+        isBlocked,
+        timeToBlockExpire: isBlocked ? Math.ceil(blockTtlMs / 1000) : 0,
+      };
     } catch (error) {
       this.logger.warn(
         `Redis unavailable for rate limiter "${namespace}" (key: ${key}) — failing open: ${(error as Error).message}`,
@@ -47,40 +65,5 @@ export class RedisRateLimiterService {
         timeToBlockExpire: 0,
       };
     }
-  }
-
-  private async checkAndIncrementOrThrow(
-    namespace: string,
-    key: string,
-    windowMs: number,
-    limit: number,
-    blockDurationMs: number,
-  ): Promise<RateLimitResult> {
-    const blockKey = `throttle:blocked:${namespace}:${key}`;
-    const blocked = await this.redis.get(blockKey);
-
-    if (blocked !== null) {
-      const hitsKey = `throttle:hits:${namespace}:${key}`;
-      const totalHits = Number((await this.redis.get(hitsKey)) ?? limit + 1);
-      const timeToBlockExpire = Math.max(0, Math.ceil((Number(blocked) - Date.now()) / 1000));
-      return { totalHits, timeToExpire: 0, isBlocked: true, timeToBlockExpire };
-    }
-
-    const hitsKey = `throttle:hits:${namespace}:${key}`;
-    const { count: totalHits, ttlMs } = await this.redis.incrementWithExpiry(hitsKey, windowMs);
-    const timeToExpire = Math.ceil(ttlMs / 1000);
-
-    if (totalHits > limit) {
-      const blockExpiresAtMs = Date.now() + blockDurationMs;
-      await this.redis.setWithTtl(blockKey, String(blockExpiresAtMs), blockDurationMs / 1000);
-      return {
-        totalHits,
-        timeToExpire,
-        isBlocked: true,
-        timeToBlockExpire: Math.ceil(blockDurationMs / 1000),
-      };
-    }
-
-    return { totalHits, timeToExpire, isBlocked: false, timeToBlockExpire: 0 };
   }
 }

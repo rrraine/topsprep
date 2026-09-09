@@ -18,9 +18,11 @@ describe('AccountLoginThrottleGuard', () => {
   // keyed exactly like the guard keys it.
   const counters = new Map<string, number>();
   const LIMIT = 5;
+  const responseHeader = vi.fn();
 
   beforeEach(async () => {
     counters.clear();
+    responseHeader.mockClear();
     rateLimiter = {
       checkAndIncrement: vi.fn(
         async (_namespace: string, key: string, _windowMs: number, limit: number) => {
@@ -52,6 +54,7 @@ describe('AccountLoginThrottleGuard', () => {
     ({
       switchToHttp: () => ({
         getRequest: () => ({ ip, body: { email } }),
+        getResponse: () => ({ header: responseHeader }),
       }),
       getHandler: () => ({ name: 'login' }),
     }) as unknown as ExecutionContext;
@@ -84,6 +87,17 @@ describe('AccountLoginThrottleGuard', () => {
     await expect(
       guard.canActivate(contextFor('99.99.99.99', 'student@example.com')),
     ).rejects.toThrow(ThrottlerException);
+  });
+
+  it('sets a Retry-After header with the block duration once blocked', async () => {
+    for (let i = 0; i < LIMIT; i++) {
+      await guard.canActivate(contextFor('1.1.1.1', 'student@example.com'));
+    }
+
+    await expect(guard.canActivate(contextFor('1.1.1.1', 'student@example.com'))).rejects.toThrow(
+      ThrottlerException,
+    );
+    expect(responseHeader).toHaveBeenCalledWith('Retry-After', '900');
   });
 
   it('does not let one account exhaust the limit for a different account, even from the same IP', async () => {
