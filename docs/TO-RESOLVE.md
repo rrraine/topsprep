@@ -543,23 +543,37 @@ Gaps found in a proactive sweep of the codebase (not tied to a specific ticket/c
 issues not already covered above — auth internals, backend module authorization/validation,
 frontend session/identity handling, and CI/infra enforcement.
 
-## 28. [AUTH] JWT revocation check fails **closed** on a Redis outage — the opposite of the rate limiter's documented fail-open behavior
+## 28. [AUTH] JWT revocation check fails **closed** on a Redis outage — the opposite of the rate limiter's documented fail-open behavior (fixed)
 
 `TokenRevocationService.isTokenRevoked`/`isUserSessionRevoked`
-(`apps/api/src/auth/token-revocation.service.ts`) call `RedisService.exists`/`.get` with no
-try/catch, and `RedisService` itself doesn't catch ioredis errors either. `JwtStrategy.validate`
-(`apps/api/src/auth/strategies/jwt.strategy.ts`) awaits both directly, also uncaught. If Redis is
-unreachable, every guarded request throws inside the Passport strategy; Nest's default filter turns
-this into a 500, not a graceful 401 — a Redis outage locks every logged-in Student/Admin out of
-every protected route site-wide. This is the opposite of `RedisRateLimiterService`/
-`AccountLoginThrottleGuard` (item #1), which explicitly fail **open** on Redis errors. Fail-closed
-may be the right call for auth specifically (vs. fail-open for rate limiting), but it's currently an
-accident of missing error handling, not a documented/tested decision, and it makes Redis a hard
-single point of failure for the entire authenticated surface — not just login/register.
+(`apps/api/src/auth/token-revocation.service.ts`) called `RedisService.exists`/`.get` with no
+try/catch, and `RedisService` itself didn't catch ioredis errors either. `JwtStrategy.validate`
+(`apps/api/src/auth/strategies/jwt.strategy.ts`) awaited both directly, also uncaught. If Redis was
+unreachable, every guarded request threw inside the Passport strategy; Nest's default filter turned
+this into a 500, not a graceful response — a Redis outage locked every logged-in Student/Admin out
+of every protected route site-wide, with no named/documented behavior. This is the opposite of
+`RedisRateLimiterService`/`AccountLoginThrottleGuard` (item #1), which explicitly fail **open** on
+Redis errors. Fail-closed is the right call for auth specifically (a revoked/compromised session
+must never authenticate just because Redis happened to be down) — the gap was that this was an
+accident of missing error handling, not a documented/tested decision.
 
-- `apps/api/src/auth/token-revocation.service.ts` — `isTokenRevoked`, `isUserSessionRevoked`
-- `apps/api/src/redis/redis.service.ts`
-- `apps/api/src/auth/strategies/jwt.strategy.ts` — `validate()`
+Fixed by keeping the fail-closed behavior (deliberately, per the reasoning above) but making it
+graceful and tested: `JwtStrategy.validate` now wraps the revocation checks in a try/catch,
+logs the failure, and throws `ServiceUnavailableException` (503, "try again shortly") instead of
+letting Nest's default filter produce an opaque 500. Deliberately a 503, not a 401 — a 401 would
+misleadingly read as "your session is invalid, log in again" when the real problem is that the
+check itself couldn't run. `TokenRevocationService`/`RedisService` are otherwise unchanged: they
+still let a Redis error propagate uncaught, since `JwtStrategy` — the layer that actually decides
+the HTTP-level response — is the right place for this decision, not every intermediate layer.
+
+New coverage: `jwt.strategy.spec.ts` gained two cases (either revocation check throwing produces a
+`ServiceUnavailableException`); `token-revocation.service.spec.ts` gained two cases confirming a
+Redis failure still propagates rather than being silently swallowed as "not revoked".
+
+- `apps/api/src/auth/strategies/jwt.strategy.ts` — `validate()`, class doc comment documenting the
+  fail-closed decision
+- `apps/api/src/auth/token-revocation.service.ts`, `apps/api/src/redis/redis.service.ts` —
+  unchanged; still propagate errors uncaught by design
 
 ## 29. [AUTH] No check that `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are distinct (fixed)
 

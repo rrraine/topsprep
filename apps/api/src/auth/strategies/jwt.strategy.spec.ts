@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { Role } from '@topsprep/db';
 import { AppConfigService } from '../../config/app-config.service.js';
@@ -68,5 +68,15 @@ describe('JwtStrategy#validate', () => {
     const noType = { ...payload, type: undefined };
     await expect(strategy.validate(noType)).rejects.toBeInstanceOf(UnauthorizedException);
     expect(revocation.isTokenRevoked).not.toHaveBeenCalled();
+  });
+
+  it('fails closed with a 503 when the revocation check itself throws (e.g. a Redis outage)', async () => {
+    revocation.isTokenRevoked.mockRejectedValue(new Error('connect ECONNREFUSED'));
+    await expect(strategy.validate(payload)).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('fails closed with a 503 when only the per-user revocation check throws', async () => {
+    revocation.isUserSessionRevoked.mockRejectedValue(new Error('connect ECONNREFUSED'));
+    await expect(strategy.validate(payload)).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

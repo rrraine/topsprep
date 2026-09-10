@@ -1,4 +1,9 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy, type StrategyOptionsWithoutRequest } from 'passport-jwt';
 import type { Role } from '@topsprep/types';
@@ -30,9 +35,21 @@ interface AccessTokenPayload {
  * in a forced session invalidation. The `AuthenticatedUser` returned here becomes `request.user`,
  * from which `RolesGuard` reads the server-verified `role` (never a client-supplied field —
  * docs/CONVENTIONS.md §4.2).
+ *
+ * Deliberately **fails closed** if the revocation checks themselves can't run (e.g. a Redis
+ * outage) — a signature-valid token is rejected rather than let through unchecked, since a
+ * revoked/compromised session must never authenticate just because Redis happened to be
+ * unreachable at that moment. This is the opposite of `RedisRateLimiterService`/
+ * `AccountLoginThrottleGuard`'s fail-**open** behavior; that asymmetry is intentional — abuse
+ * limiting can afford to briefly let extra traffic through during an outage, session validity
+ * cannot. The failure surfaces as a `ServiceUnavailableException` (503, "try again shortly"), not
+ * an `UnauthorizedException` (401, which would misleadingly read as "your session is invalid, log
+ * in again" when the real problem is the check couldn't run at all).
  */
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
+  private readonly logger = new Logger(JwtStrategy.name);
+
   constructor(
     appConfig: AppConfigService,
     private readonly tokenRevocation: TokenRevocationService,
@@ -58,10 +75,23 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('Token is not an access token; sign in again');
     }
 
-    const [tokenRevoked, userSessionRevoked] = await Promise.all([
-      this.tokenRevocation.isTokenRevoked(payload.jti),
-      this.tokenRevocation.isUserSessionRevoked(payload.sub, payload.iat),
-    ]);
+    let tokenRevoked: boolean;
+    let userSessionRevoked: boolean;
+    try {
+      [tokenRevoked, userSessionRevoked] = await Promise.all([
+        this.tokenRevocation.isTokenRevoked(payload.jti),
+        this.tokenRevocation.isUserSessionRevoked(payload.sub, payload.iat),
+      ]);
+    } catch (error) {
+      // Fail closed (see the class doc comment) — Redis being unreachable must never be treated
+      // as "not revoked". Logged here rather than left to Nest's default 500 handler so an outage
+      // shows up as a named, expected failure mode instead of an opaque unhandled exception.
+      this.logger.error(
+        `Revocation check failed, denying access: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new ServiceUnavailableException('Unable to verify session status; try again shortly');
+    }
+
     if (tokenRevoked || userSessionRevoked) {
       throw new UnauthorizedException('Session has ended; sign in again');
     }
