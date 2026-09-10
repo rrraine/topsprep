@@ -4,6 +4,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
@@ -57,7 +58,7 @@ export class AdminController {
   @Roles('ADMIN')
   @Post('users/:id/revoke-sessions')
   @HttpCode(HttpStatus.NO_CONTENT)
-  revokeUserSessions(@Param('id') id: string): Promise<void> {
+  revokeUserSessions(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     return this.adminService.revokeUserSessions(id);
   }
 }

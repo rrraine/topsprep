@@ -454,7 +454,7 @@ facing streak math.
 - `apps/student/app/study-plan/session/page.tsx` — `completeCurrentSession`, the `pagehide`
   listener
 
-## 25. [API] No UUID validation on `:id` route params is a codebase-wide pattern, not just the new session-complete route
+## 25. [API] No UUID validation on `:id` route params is a codebase-wide pattern, not just the new session-complete route (fixed)
 
 While closing #24, `POST /student/practice/sessions/:id/complete` got a `ParseUUIDPipe` on its
 `:id` param (a non-UUID value previously reached Prisma directly, which would throw a raw
@@ -464,8 +464,16 @@ pass was scoped to the Study Streak feature. Worth a dedicated sweep adding `Par
 equivalent) to every `:id`-shaped route param across `apps/api/src`, rather than fixing them one
 at a time as each gets touched.
 
-- `apps/api/src/admin/admin.controller.ts` — `revokeUserSessions`, and any other bare
-  `@Param('id') id: string` in the codebase
+Fixed. Grepped the whole `apps/api/src` tree for `@Param(` and found the sweep was smaller than
+expected: `admin.controller.ts`'s `revokeUserSessions` was the _only_ remaining bare
+`@Param('id') id: string` — every other `:id`-shaped param already had `ParseUUIDPipe` (e.g.
+`student.controller.ts`'s `completePracticeSession`, the one #24 fixed). Added
+`ParseUUIDPipe` to that one remaining param. Closed together with #31, since both are about the
+same category of gap (an id reaching Prisma without validation) at different layers — this stops
+a malformed id before it reaches Prisma at all; #31's global filter is the backstop for a
+well-formed id that still doesn't correspond to a row.
+
+- `apps/api/src/admin/admin.controller.ts` — `revokeUserSessions`, now `@Param('id', ParseUUIDPipe)`
 
 ## 26. [API/FE] TOPCIT Countdown implemented — real exam-date/goal-level persistence, `ExamSchedule` still deferred
 
@@ -617,26 +625,41 @@ mapping for the OAuth callback route rather than letting framework defaults prod
 
 - `apps/api/src/auth/strategies/google.strategy.ts` — `validate()`
 
-## 31. [API] No global exception filter — a body-supplied foreign key that doesn't exist leaks a raw Prisma error
+## 31. [API] No global exception filter — a body-supplied foreign key that doesn't exist leaks a raw Prisma error (fixed)
 
 `StartPracticeSessionDto.topicId` validates only that the value is UUID-_shaped_ (`@IsUUID()`),
 never that the referenced `SyllabusTopic` row actually exists. `StudentController.startPracticeSession`
 → `StudentService.startPracticeSession` → `ProgressSyncService.startSession` passes it straight
 into `prisma.practiceSession.create()` with no existence check or try/catch. `PracticeSession.topicId`
-has an `onDelete: Restrict` FK to `SyllabusTopic`, so a well-formed-but-nonexistent `topicId` throws
+has an `onDelete: Restrict` FK to `SyllabusTopic`, so a well-formed-but-nonexistent `topicId` threw
 Prisma's raw `P2003` foreign-key-violation error straight through to the client. Grepped the whole
 `apps/api/src` tree for `ExceptionFilter`/`useGlobalFilters`/`PrismaClientKnownRequestError` — the
-only hit is a local try/catch in `auth.service.ts` for the register endpoint's unique-email conflict.
-There is no global exception filter normalizing Prisma errors codebase-wide, so `CLAUDE.md`'s "never
-leak raw Prisma/DB errors to the client" convention is only honored ad-hoc, wherever a service author
-remembered to catch it — not structurally guaranteed. Broader than the already-tracked #25 (missing
-`ParseUUIDPipe` on route `:id` params): this is a syntactically-valid UUID in a request _body_
-referencing a nonexistent row, which #25's fix wouldn't catch.
+only hit was a local try/catch in `auth.service.ts` for the register endpoint's unique-email
+conflict. There was no global exception filter normalizing Prisma errors codebase-wide, so
+`CLAUDE.md`'s "never leak raw Prisma/DB errors to the client" convention was only honored ad-hoc,
+wherever a service author remembered to catch it — not structurally guaranteed. Broader than #25
+(missing `ParseUUIDPipe` on route `:id` params): this is a syntactically-valid UUID in a request
+_body_ referencing a nonexistent row, which #25's fix doesn't catch (a request body isn't a route
+param `ParseUUIDPipe` can attach to).
 
-- `apps/api/src/student/dto/start-practice-session.dto.ts` — `topicId`
-- `apps/api/src/progress-sync/progress-sync.service.ts` — `startSession`
-- `apps/api/src/main.ts` or a new `apps/api/src/common/filters/` — missing global
-  `PrismaClientExceptionFilter`-equivalent
+Fixed with a new `PrismaExceptionFilter` (`@Catch(Prisma.PrismaClientKnownRequestError,
+Prisma.PrismaClientValidationError)`), registered globally via `app.useGlobalFilters()` in
+`main.ts`. Maps the handful of Prisma error codes this schema can actually produce to a clean
+status + generic message — `P2002` (unique conflict) → 409, `P2003` (FK violation, this item's
+exact scenario) → 400, `P2025` (record not found) → 404 — and any other/unmapped code, or a
+`PrismaClientValidationError`, to a generic 400. The raw Prisma message (which can name
+tables/columns/constraints) is logged server-side only, never included in the response body.
+Deliberately doesn't replace `AuthService#register`'s existing local try/catch — that stays, since
+it maps to a more specific, context-aware exception (`ConflictException('An account with this
+email already exists')`); this filter is the fallback for everything that isn't caught closer to
+the call site, including `startPracticeSession`'s `topicId` case, which still has no local
+existence check — the filter is what keeps that gap from leaking raw internals rather than a fix
+to the missing check itself.
+
+- `apps/api/src/common/filters/prisma-exception.filter.ts` — new, plus `index.ts` barrel
+- `apps/api/src/main.ts` — `app.useGlobalFilters(new PrismaExceptionFilter())`
+- `apps/api/src/student/dto/start-practice-session.dto.ts` — `topicId` still has no existence
+  check; unchanged by this fix, now just fails cleanly instead of leaking
 
 ## 32. [API] `run-code` (Judge0 proxy) has no per-account or cost-aware rate limit (fixed)
 
