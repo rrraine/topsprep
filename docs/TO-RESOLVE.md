@@ -620,26 +620,35 @@ every other GET.
 - `apps/api/src/execution/constants/execution.constant.ts` — per-submission resource limits, no
   per-user/session throttle
 
-## 33. [FE] Sidebar header shows a hardcoded fake identity on nearly every authenticated page
+## 33. [FE] Sidebar header shows a hardcoded fake identity on nearly every authenticated page (fixed)
 
 `apps/student/app/dashboard/page.tsx`, `practice/page.tsx`, `study-plan/page.tsx`, and
-`study-plan/session/page.tsx` all pass `user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A',
+`study-plan/session/page.tsx` all passed `user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A',
 initials: 'JD' }}` to `AppSidebar` — a hardcoded literal, not session data. `apps/admin/app/
 content-bank/page.tsx`, `dashboard/page.tsx`, `profile/page.tsx`, `user-management/page.tsx`, and
-`user-management/[userId]/page.tsx` all hardcode `'Prof. Ana Perez'`/`'AP'` the same way. Every real
-signed-in student or admin sees a fabricated stranger's name and initials in the header on every
-page except `/profile`, which is the _only_ page that correctly derives `fullName`/`initials` from
-`getSessionIdentity()` (confirmed: `apps/student/app/profile/page.tsx` imports and calls
-`getSessionIdentity()` from `@topsprep/ui/session` and builds `fullName`/`initials` from it).
-Same category as the already-fixed Zen Mode ribbon (#11) — a hardcoded value masquerading as
-real per-user data, just far more visible since it's in the header of nearly every screen.
+`user-management/[userId]/page.tsx` all hardcoded `'Prof. Ana Perez'`/`'AP'` the same way. Every real
+signed-in student or admin saw a fabricated stranger's name and initials in the header on every
+page except `/profile`, which was the _only_ page that correctly derived `fullName`/`initials` from
+`getSessionIdentity()`. Same category as the already-fixed Zen Mode ribbon (#11) — a hardcoded value
+masquerading as real per-user data, just far more visible since it's in the header of nearly every
+screen.
 
+Fixed by extracting the derivation the Student Profile page already got right into a shared
+`deriveSidebarIdentity(identity, fallbackName)` helper (`packages/ui/src/lib/session.ts`, exported
+via `@topsprep/ui/session`), then calling it from every page listed above with
+`getSessionIdentity()`. Student pages pass `subtitle: ''` (no course/section data exists on those
+pages yet, so — same "no fabricated data" rule as everywhere else — it's left empty rather than
+re-hardcoded); Admin pages pass `subtitle: 'Administrator'`, a role label rather than fabricated
+per-user data, since every Admin app user has the same role. The Admin Profile page additionally
+prefers `profile.account.fullName`/`avatarInitials` (from the not-yet-built `admin/profile`
+endpoint) over the session identity when present, mirroring the Student Profile page's own
+overview-then-session precedence.
+
+- `packages/ui/src/lib/session.ts` — new `deriveSidebarIdentity`
 - `apps/student/app/dashboard/page.tsx`, `practice/page.tsx`, `study-plan/page.tsx`,
-  `study-plan/session/page.tsx` — hardcoded `user` prop on `AppSidebar`
+  `study-plan/session/page.tsx`, `profile/page.tsx` — `user` prop on `AppSidebar`
 - `apps/admin/app/content-bank/page.tsx`, `dashboard/page.tsx`, `profile/page.tsx`,
   `user-management/page.tsx`, `user-management/[userId]/page.tsx` — same
-- `apps/student/app/profile/page.tsx` — the one page already doing this correctly via
-  `getSessionIdentity()`, usable as the fix pattern
 
 ## 34. [FE] No recovery path when the access token expires — a permanent, silent error state instead of a re-login prompt
 
@@ -661,20 +670,30 @@ instead of degrading to a silent empty state indistinguishable from "no data yet
 - `packages/ui/src/lib/auth-token.ts` — token storage, no expiry-aware helper
 - `apps/student/app/dashboard/page.tsx` and other pages' fetch-error handling — no 401-specific path
 
-## 35. [FE] No double-submit guard on sign-in/sign-up forms — can self-trigger the new per-account rate limit
+## 35. [FE] No double-submit guard on sign-in/sign-up forms — can self-trigger the new per-account rate limit (fixed)
 
-`apps/student/app/page.tsx`'s `handleSignIn`/`handleSignUp` pass no submitting/pending state to
-`SignInScreen`, and `packages/ui/src/components/auth/SignInForm.tsx`'s submit button has no
-`disabled` binding anywhere in the chain — no `isSubmitting`/`disabled`/`loading` state exists
+`apps/student/app/page.tsx`'s `handleSignIn`/`handleSignUp` passed no submitting/pending state to
+`SignInScreen`, and `packages/ui/src/components/auth/SignInForm.tsx`'s submit button had no
+`disabled` binding anywhere in the chain — no `isSubmitting`/`disabled`/`loading` state existed
 between the form and the API call. A user double-clicking, or repeatedly hitting Enter on a slow
-connection, fires concurrent `login()`/`register()` calls. Combined with the newly-shipped
+connection, fired concurrent `login()`/`register()` calls. Combined with the newly-shipped
 per-account throttle (#1 — 5 requests/15 min via `AccountLoginThrottleGuard`), a few impatient
-clicks during a slow network response can lock a legitimate user out of their own account for 15
+clicks during a slow network response could lock a legitimate user out of their own account for 15
 minutes — the rate limiter working exactly as designed, but tripped by the frontend's own missing
-guard rather than by abuse.
+guard rather than by abuse. `apps/admin/app/page.tsx`'s sign-in handler had the identical gap and
+is fixed the same way, even though it wasn't called out separately above.
 
+Fixed end-to-end: `SignInForm`/`SignUpForm` gained an `isSubmitting` prop that disables the submit
+button, swaps its label to a pending state ("Signing in…"/"Creating account…"), and short-circuits
+`handleSubmit` even if a disabled button is somehow still triggered (e.g. Enter); `SignInScreen`
+threads `signInSubmitting`/`signUpSubmitting` down to each form. Both apps' `page.tsx` now track an
+`isSigningIn`/`isSigningUp` boolean, set before the `login()`/`register()` call and cleared in
+`.finally()`, with an early-return guard at the top of each handler as a second line of defense.
+
+- `packages/ui/src/components/auth/SignInForm.tsx`, `SignUpForm.tsx` — new `isSubmitting` prop
+- `packages/ui/src/components/auth/SignInScreen.tsx` — new `signInSubmitting`/`signUpSubmitting` props
 - `apps/student/app/page.tsx` — `handleSignIn`, `handleSignUp`
-- `packages/ui/src/components/auth/SignInForm.tsx` — submit button, no `disabled`/pending state
+- `apps/admin/app/page.tsx` — `handleSignIn`
 
 ## 36. [SETUP] CI pipeline never runs the test suite — lint/typecheck/build/format only
 

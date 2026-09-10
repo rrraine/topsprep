@@ -11,7 +11,11 @@ import {
   type StudySessionQuestion,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie } from '@topsprep/ui/session';
+import {
+  clearSessionCookie,
+  deriveSidebarIdentity,
+  getSessionIdentity,
+} from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { STUDENT_NAV_ROUTES } from '../../constants/dashboard.constant';
@@ -63,6 +67,7 @@ const ACTIVE_ITEM_ID = 'practice';
  */
 export default function StudySessionPage(): React.JSX.Element {
   const router = useRouter();
+  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Student');
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedByQuestion, setSelectedByQuestion] = useState<Record<string, string>>({});
@@ -194,7 +199,7 @@ export default function StudySessionPage(): React.JSX.Element {
         onNavigate={handleNavigate}
         onProfileClick={handleProfileClick}
         onLogoutClick={handleLogoutClick}
-        user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
+        user={{ ...sidebarIdentity, subtitle: '' }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col lg:flex-row">

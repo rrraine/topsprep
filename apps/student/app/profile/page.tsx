@@ -16,7 +16,11 @@ import {
   type SettingsTabValues,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, getSessionIdentity } from '@topsprep/ui/session';
+import {
+  clearSessionCookie,
+  deriveSidebarIdentity,
+  getSessionIdentity,
+} from '@topsprep/ui/session';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
@@ -110,12 +114,8 @@ export default function ProfilePage(): React.JSX.Element {
     }
   };
 
-  const fullName =
-    identity.firstName || identity.lastName
-      ? [identity.firstName, identity.lastName].filter(Boolean).join(' ')
-      : null;
-  const initials =
-    [identity.firstName?.[0], identity.lastName?.[0]].filter(Boolean).join('') || '—';
+  const { name: fullNameOrFallback, initials } = deriveSidebarIdentity(identity, 'Student');
+  const fullName = identity.firstName || identity.lastName ? fullNameOrFallback : null;
 
   return (
     <div className="flex min-h-screen w-full">
@@ -126,7 +126,7 @@ export default function ProfilePage(): React.JSX.Element {
         onNavigate={handleNavigate}
         onProfileClick={() => router.push('/profile')}
         onLogoutClick={handleLogoutClick}
-        user={{ name: fullName ?? 'Student', subtitle: data.program ?? '', initials }}
+        user={{ name: fullNameOrFallback, subtitle: data.program ?? '', initials }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col gap-5 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">

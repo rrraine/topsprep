@@ -19,7 +19,11 @@ import {
   UserProfileWeeklyActivityCard,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie } from '@topsprep/ui/session';
+import {
+  clearSessionCookie,
+  deriveSidebarIdentity,
+  getSessionIdentity,
+} from '@topsprep/ui/session';
 import { useParams, useRouter } from 'next/navigation';
 import { ADMIN_NAV_ROUTES } from '../../constants/nav-routes.constant';
 import { logout } from '../../../lib/auth-api';
@@ -42,6 +46,7 @@ const ACTIVE_ITEM_ID = 'user-management';
  */
 export default function AdminUserProfilePage(): React.JSX.Element {
   const router = useRouter();
+  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
   const params = useParams();
   const userId = Array.isArray(params.userId) ? params.userId[0] : (params.userId ?? '');
 
@@ -82,7 +87,7 @@ export default function AdminUserProfilePage(): React.JSX.Element {
         onNavigate={handleNavigate}
         onProfileClick={handleProfileClick}
         onLogoutClick={handleLogoutClick}
-        user={{ name: 'Prof. Ana Perez', subtitle: 'Administrator', initials: 'AP' }}
+        user={{ ...sidebarIdentity, subtitle: 'Administrator' }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">

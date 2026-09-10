@@ -18,7 +18,11 @@ import {
   useToast,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie } from '@topsprep/ui/session';
+import {
+  clearSessionCookie,
+  deriveSidebarIdentity,
+  getSessionIdentity,
+} from '@topsprep/ui/session';
 import type {
   ContentBankItem,
   ContentBankStatus,
@@ -62,6 +66,7 @@ function buildOptimisticItem(input: CreateContentBankItemInput): ContentBankItem
  */
 export default function AdminContentBankPage(): React.JSX.Element {
   const router = useRouter();
+  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
   const toast = useToast();
   const { data, isLoading, error, refetch, addLocalItems } = useContentBankItems();
 
@@ -190,7 +195,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
         onNavigate={handleNavigate}
         onProfileClick={handleProfileClick}
         onLogoutClick={handleLogoutClick}
-        user={{ name: 'Prof. Ana Perez', subtitle: 'Administrator', initials: 'AP' }}
+        user={{ ...sidebarIdentity, subtitle: 'Administrator' }}
       />
 
       <div className="flex h-screen min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">

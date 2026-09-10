@@ -33,8 +33,15 @@ export default function Home(): React.JSX.Element {
   const router = useRouter();
   const [signInError, setSignInError] = useState<string | null>(null);
   const [signUpError, setSignUpError] = useState<string | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [isSigningUp, setIsSigningUp] = useState(false);
 
   function handleSignIn(credentials: SignInCredentials): void {
+    // Guards against a double-click/repeated-Enter firing concurrent login() calls, which could
+    // otherwise self-trigger AccountLoginThrottleGuard's per-account rate limit (see
+    // docs/TO-RESOLVE.md #35) — SignInForm's submit button is disabled while this is true too.
+    if (isSigningIn) return;
+    setIsSigningIn(true);
     setSignInError(null);
     login(credentials)
       .then(({ user, accessToken }) => {
@@ -54,10 +61,13 @@ export default function Home(): React.JSX.Element {
       .catch((error: unknown) => {
         console.error('Sign-in failed', error);
         setSignInError(toAuthErrorMessage(error, 'sign-in'));
-      });
+      })
+      .finally(() => setIsSigningIn(false));
   }
 
   function handleSignUp(details: SignUpDetails): void {
+    if (isSigningUp) return;
+    setIsSigningUp(true);
     setSignUpError(null);
     const nameParts = details.fullName.trim().split(/\s+/).filter(Boolean);
     // Sign-up always creates a Student account — there's no self-service admin registration, and
@@ -75,13 +85,16 @@ export default function Home(): React.JSX.Element {
       .catch((error: unknown) => {
         console.error('Sign-up failed', error);
         setSignUpError(toAuthErrorMessage(error, 'sign-up'));
-      });
+      })
+      .finally(() => setIsSigningUp(false));
   }
 
   return (
     <SignInScreen
       signInError={signInError}
       signUpError={signUpError}
+      signInSubmitting={isSigningIn}
+      signUpSubmitting={isSigningUp}
       onSignIn={handleSignIn}
       onSignUp={handleSignUp}
     />

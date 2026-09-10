@@ -17,6 +17,10 @@ export interface SignUpFormProps {
   /** User-facing message shown above the submit button, e.g. "An account with this email already
    * exists." Unset or `null` renders nothing — the host app owns clearing it between attempts. */
   errorMessage?: string | null;
+  /** True while the host app's `onSignUp` call is in flight. Disables the submit button and
+   * guards `handleSubmit` against a double-click/repeated-Enter firing concurrent requests —
+   * see docs/TO-RESOLVE.md #35 (self-triggering the per-account rate limit). */
+  isSubmitting?: boolean;
   onSignUp?: (details: SignUpDetails) => void;
   onSignInLinkClick?: () => void;
 }
@@ -33,6 +37,7 @@ export function SignUpForm({
   fullNamePlaceholder,
   emailPlaceholder,
   errorMessage,
+  isSubmitting = false,
   onSignUp,
   onSignInLinkClick,
 }: SignUpFormProps): React.JSX.Element {
@@ -43,6 +48,7 @@ export function SignUpForm({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    if (isSubmitting) return;
     onSignUp?.({ fullName, email, password, confirmPassword });
   }
 
@@ -126,9 +132,10 @@ export function SignUpForm({
 
         <button
           type="submit"
-          className="mt-2 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90"
+          disabled={isSubmitting}
+          className="mt-2 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          Create Account
+          {isSubmitting ? 'Creating account…' : 'Create Account'}
         </button>
       </form>
 

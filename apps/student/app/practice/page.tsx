@@ -15,7 +15,11 @@ import { logout } from '../../lib/auth-api';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie } from '@topsprep/ui/session';
+import {
+  clearSessionCookie,
+  deriveSidebarIdentity,
+  getSessionIdentity,
+} from '@topsprep/ui/session';
 
 const ACTIVE_ITEM_ID = 'practice';
 
@@ -37,6 +41,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
     markAllRead,
     error: notificationsError,
   } = useNotificationsOverview();
+  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Student');
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
@@ -62,7 +67,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
         onNavigate={handleNavigate}
         onProfileClick={() => router.push('/profile')}
         onLogoutClick={handleLogoutClick}
-        user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A', initials: 'JD' }}
+        user={{ ...sidebarIdentity, subtitle: '' }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col gap-6 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">

@@ -28,6 +28,12 @@ export interface SignInScreenProps {
   signInError?: string | null;
   /** User-facing sign-up failure message, e.g. "An account with this email already exists." */
   signUpError?: string | null;
+  /** True while the host app's `onSignIn` call is in flight — disables the Sign In form's submit
+   * button. */
+  signInSubmitting?: boolean;
+  /** True while the host app's `onSignUp` call is in flight — disables the Create Account form's
+   * submit button. */
+  signUpSubmitting?: boolean;
   onSignIn?: (credentials: SignInCredentials) => void;
   onGoogleSignIn?: () => void;
   onForgotPasswordClick?: () => void;
@@ -54,6 +60,8 @@ export function SignInScreen({
   fullNamePlaceholder = 'Juan Dela Cruz',
   signInError,
   signUpError,
+  signInSubmitting = false,
+  signUpSubmitting = false,
   onSignIn,
   onGoogleSignIn,
   onForgotPasswordClick,
@@ -79,6 +87,7 @@ export function SignInScreen({
               emailPlaceholder={emailPlaceholder}
               allowSignUp={allowSignUp}
               errorMessage={signInError}
+              isSubmitting={signInSubmitting}
               onSignIn={onSignIn}
               onGoogleSignIn={onGoogleSignIn}
               onForgotPasswordClick={onForgotPasswordClick}
@@ -91,6 +100,7 @@ export function SignInScreen({
               fullNamePlaceholder={fullNamePlaceholder}
               emailPlaceholder={emailPlaceholder}
               errorMessage={signUpError}
+              isSubmitting={signUpSubmitting}
               onSignUp={onSignUp}
               onSignInLinkClick={() => setActiveTab('sign-in')}
             />
