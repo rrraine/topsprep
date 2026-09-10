@@ -695,17 +695,22 @@ threads `signInSubmitting`/`signUpSubmitting` down to each form. Both apps' `pag
 - `apps/student/app/page.tsx` — `handleSignIn`, `handleSignUp`
 - `apps/admin/app/page.tsx` — `handleSignIn`
 
-## 36. [SETUP] CI pipeline never runs the test suite — lint/typecheck/build/format only
+## 36. [SETUP] CI pipeline never runs the test suite — lint/typecheck/build/format only (fixed)
 
-`.github/workflows/ci.yml` runs `pnpm turbo run lint typecheck build` plus `pnpm format:check` on
+`.github/workflows/ci.yml` ran `pnpm turbo run lint typecheck build` plus `pnpm format:check` on
 every PR into `main` and every push to `main` — `pnpm test` (the `test` turbo task, which exists and
-depends on `^build`/`generate` per `turbo.json`) is never invoked. `.husky/pre-commit` runs only
-`lint-staged` and `turbo run typecheck --filter="[HEAD]"` — also no test run. Real test suites exist
-(e.g. `apps/api/test/auth.e2e-spec.ts`, `account-login-throttle.guard.spec.ts`) but nothing in the
-merge path executes them: a PR that breaks the Google OAuth e2e test or an auth guard unit test can
-merge to `main` with a fully green CI. Test enforcement today is effectively "whoever's terminal
-happens to have run `pnpm test` recently," not a gate.
+depends on `^build`/`generate` per `turbo.json`) was never invoked. `.husky/pre-commit` runs only
+`lint-staged` and `turbo run typecheck --filter="[HEAD]"` — also no test run, by design (fast local
+hook). Real test suites existed (e.g. `account-login-throttle.guard.spec.ts`,
+`token-revocation.service.spec.ts`) but nothing in the merge path executed them: a PR that broke an
+auth guard unit test could merge to `main` with a fully green CI. Test enforcement was effectively
+"whoever's terminal happens to have run `pnpm test` recently," not a gate.
 
-- `.github/workflows/ci.yml` — missing a `pnpm turbo run test` (or equivalent) step
-- `.husky/pre-commit` — pre-commit also skips tests, by design (fast local hook), so CI is the only
-  place this could realistically be enforced
+Fixed by adding a `pnpm turbo run test` step to `ci.yml` between the lint/typecheck/build step and
+the format check. Confirmed green locally first (`apps/api` is the only package with a `test`
+script — 12 files, 87 tests, all unit-level via `vitest run` against the default `vitest.config.ts`,
+no real Postgres/Redis required) before wiring it into the gate. `apps/api/test/*.e2e-spec.ts`
+(the separate `test:e2e` script, needing real infra) is intentionally still out of scope for CI —
+that's its own follow-up, not bundled into this fix.
+
+- `.github/workflows/ci.yml` — new `Test` step running `pnpm turbo run test`
