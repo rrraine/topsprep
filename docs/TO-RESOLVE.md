@@ -638,22 +638,39 @@ referencing a nonexistent row, which #25's fix wouldn't catch.
 - `apps/api/src/main.ts` or a new `apps/api/src/common/filters/` — missing global
   `PrismaClientExceptionFilter`-equivalent
 
-## 32. [API] `run-code` (Judge0 proxy) has no per-account or cost-aware rate limit
+## 32. [API] `run-code` (Judge0 proxy) has no per-account or cost-aware rate limit (fixed)
 
-`POST /student/practice/run-code` carries `@UseGuards(JwtAuthGuard, RolesGuard)` but no `@Throttle`,
-so it falls back to `app.module.ts`'s global default (`{ ttl: 60_000, limit: 60 }`, IP-scoped). Each
+`POST /student/practice/run-code` carried `@UseGuards(JwtAuthGuard, RolesGuard)` but no `@Throttle`,
+so it fell back to `app.module.ts`'s global default (`{ ttl: 60_000, limit: 60 }`, IP-scoped). Each
 call can fan out to up to 25 Judge0 submissions (`RunCodeDto.testCases`, `ArrayMaxSize(25)`), each
-burning real CPU/memory on the self-hosted Judge0 sandbox pool. At the global cap that's up to 1,500
-Judge0 submissions/minute from a single IP — no per-account dimension the way `/auth/login`/
-`/auth/register` now have (item #1), and no throttle that accounts for this route's actual
-per-request cost being far higher than a typical API call. Lower severity since this route is itself
-a demo/stepping-stone pending real item-based submission, but it's the only route in the codebase
-that triggers external-service compute per call and currently shares the same generic budget as
-every other GET.
+burning real CPU/memory on the self-hosted Judge0 sandbox pool. At the global cap that was up to
+1,500 Judge0 submissions/minute from a single IP — no per-account dimension the way `/auth/login`/
+`/auth/register` have (item #1), and no throttle accounting for this route's actual per-request
+cost being far higher than a typical API call.
 
-- `apps/api/src/student/student.controller.ts` — `runCode`
-- `apps/api/src/execution/constants/execution.constant.ts` — per-submission resource limits, no
-  per-user/session throttle
+Fixed with a new `RunCodeThrottleGuard`, deliberately **per-account, not per-IP** — unlike login/
+register (unauthenticated, IP is the only signal available), this route already sits behind
+`JwtAuthGuard`, so a known `request.user.id` is always available and is both more precise and
+fairer (a per-IP cap would collaterally throttle a whole shared-network classroom hitting the route
+around the same time). Two independent, sequential checks against the same
+`RedisRateLimiterService` primitive `AccountLoginThrottleGuard` uses:
+
+- **3s/1-call cooldown**, checked first — without it, a student could burn an entire sustained-window
+  budget in the first couple seconds, sending a burst of up to `SUSTAINED_LIMIT * 25` Judge0
+  submissions nearly simultaneously to a finite sandbox pool. Checking cooldown first means a
+  cooldown-blocked call never also consumes sustained budget. No escalation — a trip just re-arms
+  after 3s, it doesn't get longer on repeat offense.
+- **60s/10-call sustained window** — generous for real edit-run-read iteration while cutting the
+  worst case from 1,500 Judge0 submissions/minute-per-IP down to 250/minute-per-account.
+
+Both fail open on Redis errors and skip under `NODE_ENV=test`, matching `AccountLoginThrottleGuard`
+— this is a cost/abuse control, not an auth boundary.
+
+- `apps/api/src/student/guards/run-code-throttle.guard.ts` — new
+- `apps/api/src/student/student.controller.ts` — `@UseGuards(JwtAuthGuard, RolesGuard,
+RunCodeThrottleGuard)` on `runCode`
+- `apps/api/src/execution/constants/execution.constant.ts` — per-submission resource limits
+  (unchanged; this fix bounds call frequency, not per-call cost)
 
 ## 33. [FE] Sidebar header shows a hardcoded fake identity on nearly every authenticated page (fixed)
 
