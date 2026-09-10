@@ -72,14 +72,20 @@ handshake to close.
 - `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
   `googleAuthCallback()`
 
-## 6. [AUTH] No rate limiting on `/auth/google` or `/auth/google/callback`
+## 6. [AUTH] No rate limiting on `/auth/google` or `/auth/google/callback` (fixed)
 
-`/auth/register` and `/auth/login` both carry a per-IP `@Throttle`; the Google
-routes have none, inconsistent with rule 7's blanket rate-limiting requirement
-for the `/auth/*` surface.
+`/auth/register` and `/auth/login` both carried a per-IP `@Throttle`; the Google routes had none,
+inconsistent with rule 7's blanket rate-limiting requirement for the `/auth/*` surface.
 
-- `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
-  `googleAuthCallback()`
+Fixed by adding the same `@Throttle({ default: { limit: 5, ttl: 900_000 } })` config used on
+`register`/`login` to both `googleAuth()` and `googleAuthCallback()`. Deliberately **not** paired
+with `AccountLoginThrottleGuard` (the per-account dimension from #1) — that guard keys on
+`request.body.email`, and both Google routes are `GET`s with no body, so applying it would only
+ever no-op rather than add real protection. Per-account throttling for the OAuth path would need a
+different signal (e.g. the resolved Google account id, known only after `GoogleStrategy.validate`
+runs) — not pursued here since it's out of this item's scope.
+
+- `apps/api/src/auth/auth.controller.ts` — `@Throttle` on `googleAuth()` / `googleAuthCallback()`
 
 ## 7. [AUTH] No CSRF `state` parameter on the Google OAuth flow
 

@@ -106,12 +106,19 @@ export class AuthController {
     );
   }
 
+  // Same per-IP throttle config as register/login (rule 7's blanket rate-limiting requirement
+  // covers the whole /auth/* surface, not just the password routes). No per-account dimension
+  // here — AccountLoginThrottleGuard keys on a submitted email in the request body, which these
+  // GET routes never have, so it would only ever no-op.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
   // Kicks off the redirect to Google's consent screen. GoogleAuthGuard (passport-google-oauth20)
   // handles the redirect itself — this method body never runs.
   @Get('google')
   @UseGuards(GoogleAuthGuard)
   googleAuth(): void {}
 
+  // Same per-IP throttle rationale as googleAuth() above.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
   // Google redirects here with the authorization code; GoogleAuthGuard exchanges it and runs
   // GoogleStrategy#validate before this handler executes, populating req.user.
   @Get('google/callback')
