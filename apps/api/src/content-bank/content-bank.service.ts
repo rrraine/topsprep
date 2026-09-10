@@ -51,6 +51,13 @@ interface ListItemsResult {
   total: number;
 }
 
+interface FetchedItems {
+  items: ContentBankItem[];
+  /** Total rows matching the query's `where` clause in this table — independent of `items.length`,
+   * which is capped at `MAX_MERGE_FETCH`. */
+  count: number;
+}
+
 // Merge-and-paginate in application code (see `listItems`) rather than a single cross-table SQL
 // query — bounded by this at each source table, well past the pilot's ≥600-item scale target.
 const MAX_MERGE_FETCH = 1000;
@@ -179,48 +186,60 @@ export class ContentBankService {
 
     const wantsPublishedOnly = query.status === 'published';
     const wantsDraftOnly = query.status === 'draft' || query.status === 'under-review';
+    const emptyFetch: FetchedItems = { items: [], count: 0 };
 
-    const [practiceItems, itemDrafts] = await Promise.all([
-      wantsDraftOnly ? Promise.resolve([]) : this.fetchPracticeItems(query),
-      wantsPublishedOnly ? Promise.resolve([]) : this.fetchItemDrafts(query),
+    const [practiceResult, draftResult] = await Promise.all([
+      wantsDraftOnly ? Promise.resolve(emptyFetch) : this.fetchPracticeItems(query),
+      wantsPublishedOnly ? Promise.resolve(emptyFetch) : this.fetchItemDrafts(query),
     ]);
 
-    const merged = [...practiceItems, ...itemDrafts].sort(
+    const merged = [...practiceResult.items, ...draftResult.items].sort(
       (a, b) => new Date(b.lastUpdated).getTime() - new Date(a.lastUpdated).getTime(),
     );
 
     const start = (query.page - 1) * query.pageSize;
     return {
       items: merged.slice(start, start + query.pageSize),
-      total: merged.length,
+      // The real count matching the query, independent of the MAX_MERGE_FETCH-capped fetch above
+      // — see FetchedItems. Still doesn't make rows past the cap reachable (see the class doc
+      // comment on `listItems`), only reports the correct total/last-page number.
+      total: practiceResult.count + draftResult.count,
     };
   }
 
-  private async fetchPracticeItems(query: ListItemsQuery): Promise<ContentBankItem[]> {
+  private async fetchPracticeItems(query: ListItemsQuery): Promise<FetchedItems> {
     const mappedType = query.type ? fromContentBankItemType(query.type) : undefined;
-    const items = await this.prisma.practiceItem.findMany({
-      where: {
-        ...(query.topic ? { topic: { name: query.topic } } : {}),
-        ...(mappedType ? { type: mappedType } : {}),
-        ...(query.difficulty ? { difficulty: difficultyBucketRange(query.difficulty) } : {}),
-      },
-      include: { topic: true },
-      orderBy: { updatedAt: 'desc' },
-      take: MAX_MERGE_FETCH,
-    });
+    const where: Prisma.PracticeItemWhereInput = {
+      ...(query.topic ? { topic: { name: query.topic } } : {}),
+      ...(mappedType ? { type: mappedType } : {}),
+      ...(query.difficulty ? { difficulty: difficultyBucketRange(query.difficulty) } : {}),
+    };
 
-    return items.map((item) => ({
-      id: item.id,
-      question: extractQuestionText(item.payload),
-      topic: item.topic.name,
-      type: toContentBankItemType(item.type),
-      difficulty: toContentBankDifficulty(item.difficulty),
-      status: 'published',
-      lastUpdated: item.updatedAt.toISOString(),
-    }));
+    const [items, count] = await Promise.all([
+      this.prisma.practiceItem.findMany({
+        where,
+        include: { topic: true },
+        orderBy: { updatedAt: 'desc' },
+        take: MAX_MERGE_FETCH,
+      }),
+      this.prisma.practiceItem.count({ where }),
+    ]);
+
+    return {
+      items: items.map((item) => ({
+        id: item.id,
+        question: extractQuestionText(item.payload),
+        topic: item.topic.name,
+        type: toContentBankItemType(item.type),
+        difficulty: toContentBankDifficulty(item.difficulty),
+        status: 'published',
+        lastUpdated: item.updatedAt.toISOString(),
+      })),
+      count,
+    };
   }
 
-  private async fetchItemDrafts(query: ListItemsQuery): Promise<ContentBankItem[]> {
+  private async fetchItemDrafts(query: ListItemsQuery): Promise<FetchedItems> {
     const mappedType = query.type ? fromContentBankItemType(query.type) : undefined;
     // APPROVED drafts are excluded by default — they're already promoted and represented as a
     // `PracticeItem` row (via `PracticeItem.draftId`), so including them here would double-list.
@@ -231,26 +250,34 @@ export class ContentBankService {
           ? ReviewStatus.PENDING
           : { not: ReviewStatus.APPROVED };
 
-    const drafts = await this.prisma.itemDraft.findMany({
-      where: {
-        status: statusFilter,
-        ...(query.topic ? { topic: { name: query.topic } } : {}),
-        ...(mappedType ? { type: mappedType } : {}),
-        ...(query.difficulty ? { difficulty: difficultyBucketRange(query.difficulty) } : {}),
-      },
-      include: { topic: true },
-      orderBy: { updatedAt: 'desc' },
-      take: MAX_MERGE_FETCH,
-    });
+    const where: Prisma.ItemDraftWhereInput = {
+      status: statusFilter,
+      ...(query.topic ? { topic: { name: query.topic } } : {}),
+      ...(mappedType ? { type: mappedType } : {}),
+      ...(query.difficulty ? { difficulty: difficultyBucketRange(query.difficulty) } : {}),
+    };
 
-    return drafts.map((draft) => ({
-      id: draft.id,
-      question: extractQuestionText(draft.payload),
-      topic: draft.topic.name,
-      type: toContentBankItemType(draft.type),
-      difficulty: toContentBankDifficulty(draft.difficulty),
-      status: draft.status === ReviewStatus.REJECTED ? 'draft' : 'under-review',
-      lastUpdated: draft.updatedAt.toISOString(),
-    }));
+    const [drafts, count] = await Promise.all([
+      this.prisma.itemDraft.findMany({
+        where,
+        include: { topic: true },
+        orderBy: { updatedAt: 'desc' },
+        take: MAX_MERGE_FETCH,
+      }),
+      this.prisma.itemDraft.count({ where }),
+    ]);
+
+    return {
+      items: drafts.map((draft) => ({
+        id: draft.id,
+        question: extractQuestionText(draft.payload),
+        topic: draft.topic.name,
+        type: toContentBankItemType(draft.type),
+        difficulty: toContentBankDifficulty(draft.difficulty),
+        status: draft.status === ReviewStatus.REJECTED ? 'draft' : 'under-review',
+        lastUpdated: draft.updatedAt.toISOString(),
+      })),
+      count,
+    };
   }
 }

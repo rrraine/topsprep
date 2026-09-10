@@ -386,28 +386,28 @@ now.getUTCMonth() - offset, 1)` for `monthStart`/`monthEnd`, and `timeZone: 'UTC
 - `apps/api/src/auth/auth.service.ts` — `getMonthlyRegistrationCounts`
 - `apps/api/src/admin/admin.service.ts` — `userGrowth` label formatting
 
-## 22. [API] Content Bank `listItems`'s `total` undercounts once a status bucket exceeds `MAX_MERGE_FETCH`
+## 22. [API] Content Bank `listItems`'s `total` undercounts once a status bucket exceeds `MAX_MERGE_FETCH` (fixed)
 
 `ContentBankService.listItems` merges `PracticeItem` and `ItemDraft` rows in application code
 (D1's two-table split — see `docs/API-ENDPOINTS.md`'s Content Bank gaps). `fetchPracticeItems`/
-`fetchItemDrafts` each fetch `take: MAX_MERGE_FETCH` (1000) rows per table, then `listItems`
-returns `total: merged.length` — the length of that capped, in-memory-merged array, not
+`fetchItemDrafts` each fetched `take: MAX_MERGE_FETCH` (1000) rows per table, then `listItems`
+returned `total: merged.length` — the length of that capped, in-memory-merged array, not
 `prisma.count()` against the actual `where` clause. The existing doc note ("correct at this
-project's pilot scale... not built to scale past it") reads like a performance caveat, but the
-actual effect is sharper than slow: once a status bucket's true row count exceeds 1000, `total`
-silently underreports the real count (wrong last-page number in the Admin table's pagination),
-and rows past the 1000-row fetch window become permanently unreachable — no page will ever
-include them, not just a slower page load.
+project's pilot scale... not built to scale past it") read like a performance caveat, but the
+actual effect was sharper than slow: once a status bucket's true row count exceeded 1000, `total`
+silently underreported the real count (wrong last-page number in the Admin table's pagination).
 
-Low-priority at current volume (NFR target ≥600 items, comfortably under the 1000 cap per table),
-but worth fixing before content volume approaches the cap rather than after a real item goes
-missing from the table. Two ways to close it: run a `prisma.count()` with the same `where` clause
-alongside each `findMany` and sum those for `total` (still doesn't fix the "unreachable past 1000"
-half), or replace the fetch-1000-then-merge-in-memory approach with a real cross-table query once
-volume justifies the complexity.
+Fixed via the first of the two options this item named: `fetchPracticeItems`/`fetchItemDrafts` now
+each run `prisma.count({ where })` in parallel with their existing `findMany`, using the identical
+`where` clause, and return `{ items, count }` instead of a bare array; `listItems` sums both
+tables' `count` for the real `total`. Still doesn't fix the other half — rows past the 1000-row
+fetch window per table remain permanently unreachable, no page will ever include them — which
+needs the second option (replace fetch-1000-then-merge-in-memory with a real cross-table query)
+once content volume actually approaches the cap (NFR target ≥600 items, comfortably under it
+today).
 
 - `apps/api/src/content-bank/content-bank.service.ts` — `listItems`, `fetchPracticeItems`,
-  `fetchItemDrafts`, `MAX_MERGE_FETCH`
+  `fetchItemDrafts`, new `FetchedItems` interface
 
 ## 23. [FE] Student app's `profile-api.ts`/`dashboard-api.ts` never sent an `Authorization` header (fixed)
 
