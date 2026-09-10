@@ -314,11 +314,15 @@ export class AuthService {
     // can be revoked on its own (refresh-token rotation, a later ticket, needs this). The `iat`
     // and `exp` claims are added by `jsonwebtoken` itself.
     const basePayload = { sub: user.id, role: user.role };
-    // Access token uses JwtModule's configured default secret/expiry (JWT_ACCESS_SECRET).
-    const accessToken = this.jwtService.sign({ ...basePayload, jti: randomUUID() });
+    // Access token uses JwtModule's configured default secret/expiry (JWT_ACCESS_SECRET). The
+    // `type` claim is defense-in-depth on top of the distinct signing secret below: JwtStrategy
+    // rejects anything but `type: 'access'`, so even a signature that somehow validated against
+    // the wrong secret (e.g. a misconfigured .env setting both secrets equal — see
+    // env.validation.ts) still can't authenticate as an access token.
+    const accessToken = this.jwtService.sign({ ...basePayload, jti: randomUUID(), type: 'access' });
     // Refresh token gets its own secret so it can never be presented as a valid access token.
     const refreshToken = this.jwtService.sign(
-      { ...basePayload, jti: randomUUID() },
+      { ...basePayload, jti: randomUUID(), type: 'refresh' },
       {
         secret: this.appConfig.jwtRefreshSecret,
         expiresIn: this.appConfig.refreshTokenExpiresIn as JwtSignOptions['expiresIn'],

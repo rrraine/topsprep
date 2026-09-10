@@ -561,21 +561,36 @@ single point of failure for the entire authenticated surface — not just login/
 - `apps/api/src/redis/redis.service.ts`
 - `apps/api/src/auth/strategies/jwt.strategy.ts` — `validate()`
 
-## 29. [AUTH] No check that `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are distinct
+## 29. [AUTH] No check that `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are distinct (fixed)
 
-`env.validation.ts` validates each secret's length (`@MinLength(32)`) independently but never
-cross-checks they differ. `AuthService.issueSession`'s own comment states the refresh token "gets
-its own secret so it can never be presented as a valid access token" — but nothing enforces that,
-and confirmed by reading `issueSession`: both tokens are signed from the identical payload shape
-(`{ sub, role, jti }`, no `type`/`aud` discriminator claim), so secret uniqueness is the _only_
-thing keeping a refresh token from validating as an access token. A copy-paste `.env` mistake (both
-vars accidentally set to the same value) would silently defeat this design with no startup error —
-a stolen refresh token could then authenticate as a full access token against `JwtStrategy`, which
-only checks signature + `jti` revocation, not a token-type claim.
+`env.validation.ts` validated each secret's length (`@MinLength(32)`) independently but never
+cross-checked they differ. `AuthService.issueSession`'s own comment stated the refresh token "gets
+its own secret so it can never be presented as a valid access token" — but nothing enforced that:
+both tokens were signed from the identical payload shape (`{ sub, role, jti }`, no `type`/`aud`
+discriminator claim), so secret uniqueness was the _only_ thing keeping a refresh token from
+validating as an access token. A copy-paste `.env` mistake (both vars accidentally set to the same
+value) would have silently defeated this design with no startup error.
 
-- `apps/api/src/config/env.validation.ts` — `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`
+Fixed on both fronts named in the item:
+
+- `env.validation.ts`'s `validate()` now throws at boot if `JWT_ACCESS_SECRET === JWT_REFRESH_SECRET`
+  (checked against both the real `.env` and `.env.example`, which already use distinct values).
+- `AuthService.issueSession` now stamps a `type: 'access' | 'refresh'` claim on each token;
+  `JwtStrategy.validate` rejects anything but `type === 'access'` (including a token minted before
+  this claim existed, same self-healing "sign in again" pattern already used for a missing `jti`).
+  This is genuine defense-in-depth, not just belt-and-suspenders on the secret check: it also
+  covers a scenario the secret check can't (e.g. a future bug that reuses one secret for both
+  purposes some other way).
+
+New coverage: `apps/api/src/config/env.validation.spec.ts` (new file — the secret-equality
+rejection, plus a same-file regression test for the pre-existing production-only checks) and two
+new cases in `jwt.strategy.spec.ts` (refresh-typed token rejected; legacy token with no `type`
+claim rejected). `auth.service.spec.ts` gained an assertion that the two signed payloads carry
+`type: 'access'`/`type: 'refresh'` respectively.
+
+- `apps/api/src/config/env.validation.ts` — `validate()`
 - `apps/api/src/auth/auth.service.ts` — `issueSession`
-- `apps/api/src/auth/strategies/jwt.strategy.ts` — no token-type check as a second line of defense
+- `apps/api/src/auth/strategies/jwt.strategy.ts` — `AccessTokenPayload.type`, `validate()`
 
 ## 30. [AUTH] `GoogleStrategy.validate` throws a plain `Error`, not an `HttpException`, on a missing email
 

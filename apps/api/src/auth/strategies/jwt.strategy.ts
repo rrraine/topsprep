@@ -11,6 +11,11 @@ interface AccessTokenPayload {
   role: Role;
   /** Unique token id (`AuthService.issueSession` sets it) — the revocation-list handle. */
   jti: string;
+  /** `AuthService.issueSession` stamps this per token type. Checked below as defense-in-depth on
+   * top of the distinct access/refresh signing secrets — see env.validation.ts. Optional so a
+   * token minted before this claim existed is still typed here (and then rejected in `validate`,
+   * same self-healing pattern as a missing `jti`). */
+  type?: 'access' | 'refresh';
   /** Standard claims `jsonwebtoken` stamps automatically, epoch seconds. */
   iat: number;
   exp: number;
@@ -44,6 +49,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     // revocation list, so it can't be trusted once revocation is a feature.
     if (!payload.jti) {
       throw new UnauthorizedException('Token is missing a session id; sign in again');
+    }
+
+    // Defense-in-depth beyond the distinct access/refresh signing secrets (see
+    // env.validation.ts): rejects a refresh token presented here, and a pre-this-claim token
+    // (missing `type` entirely) the same way a missing `jti` is rejected — sign in again.
+    if (payload.type !== 'access') {
+      throw new UnauthorizedException('Token is not an access token; sign in again');
     }
 
     const [tokenRevoked, userSessionRevoked] = await Promise.all([

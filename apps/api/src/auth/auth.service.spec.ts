@@ -91,6 +91,11 @@ describe('AuthService', () => {
       expect(typeof refreshPayload.jti).toBe('string');
       expect(accessPayload.jti).not.toBe(refreshPayload.jti);
       expect(accessPayload).toMatchObject({ sub: safeUser.id, role: Role.STUDENT });
+
+      // The `type` claim is the second line of defense (alongside the distinct signing secrets)
+      // keeping a refresh token from validating as an access token — see JwtStrategy#validate.
+      expect(accessPayload.type).toBe('access');
+      expect(refreshPayload.type).toBe('refresh');
     });
 
     it('never accepts a client-supplied role — always hardcodes Student', async () => {

@@ -16,6 +16,7 @@ describe('JwtStrategy#validate', () => {
     sub: 'user_1',
     role: Role.STUDENT,
     jti: 'jti-1',
+    type: 'access' as const,
     iat: 1_700_000_000,
     exp: 1_700_003_600,
   };
@@ -54,6 +55,18 @@ describe('JwtStrategy#validate', () => {
   it('rejects a legacy token that has no jti claim', async () => {
     const noJti = { ...payload, jti: undefined as unknown as string };
     await expect(strategy.validate(noJti)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(revocation.isTokenRevoked).not.toHaveBeenCalled();
+  });
+
+  it('rejects a refresh token presented as an access token', async () => {
+    const refreshTyped = { ...payload, type: 'refresh' as const };
+    await expect(strategy.validate(refreshTyped)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(revocation.isTokenRevoked).not.toHaveBeenCalled();
+  });
+
+  it('rejects a legacy token minted before the type claim existed', async () => {
+    const noType = { ...payload, type: undefined };
+    await expect(strategy.validate(noType)).rejects.toBeInstanceOf(UnauthorizedException);
     expect(revocation.isTokenRevoked).not.toHaveBeenCalled();
   });
 });

@@ -133,6 +133,14 @@ export function validate(config: Record<string, unknown>): EnvironmentVariables 
     throw new Error(`Invalid environment configuration:\n${errors.toString()}`);
   }
 
+  // A refresh token is only kept from validating as an access token by its distinct signing
+  // secret (see the `type` claim in AuthService#issueSession for the second line of defense) — a
+  // copy-paste .env mistake setting both vars to the same value would silently defeat that with
+  // no other signal, so this fails boot outright rather than becoming a runtime vulnerability.
+  if (validated.JWT_ACCESS_SECRET === validated.JWT_REFRESH_SECRET) {
+    throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must not be the same value');
+  }
+
   if (validated.NODE_ENV === NodeEnv.Production) {
     if (validated.COOKIE_SECURE !== 'true') {
       throw new Error('COOKIE_SECURE must be "true" when NODE_ENV=production');
