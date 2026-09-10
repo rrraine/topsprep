@@ -8,9 +8,13 @@
     "api#dev": {
       "cache": false,
       "persistent": true,
-      "with": ["@topsprep/types#dev"]
+      "with": ["@topsprep/types#dev", "@topsprep/db#dev"]
     },
     "@topsprep/types#dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "@topsprep/db#dev": {
       "cache": false,
       "persistent": true
     },
