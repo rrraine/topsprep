@@ -1,125 +1,180 @@
 'use client';
 
-import { useState } from 'react';
-import { ArrowRightIcon } from '../icons/ArrowRightIcon';
-import { CursorArrowIcon } from '../icons/CursorArrowIcon';
-import { DiamondShapeIcon } from '../icons/DiamondShapeIcon';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExpandIcon } from '../icons/ExpandIcon';
-import { GridIcon } from '../icons/GridIcon';
-import { ParallelogramShapeIcon } from '../icons/ParallelogramShapeIcon';
-import { RectangleShapeIcon } from '../icons/RectangleShapeIcon';
-import { TerminalShapeIcon } from '../icons/TerminalShapeIcon';
+import { ExternalLinkIcon } from '../icons/ExternalLinkIcon';
 import { XIcon } from '../icons/XIcon';
 
-/**
- * Integration seam for the eventual draw.io/diagrams.net embed. `<DiagramCanvasSlot />` stubs the
- * body — a real embed should replace it with an `<iframe>` pointed at a self-hosted draw.io
- * instance, driven by the `postMessage` protocol (`configure`/`load`/`autosave` events) to read
- * and write `xmlValue`. Diagramming items are self-assessed against a reference diagram, not
- * auto-graded (design rule), so there is deliberately no pass/fail affordance here — only a link
- * out to the reference once one exists.
- */
+/** Public diagrams.net embed. Swap for a self-hosted instance later by passing `embedUrl` —
+ *  nothing else about the integration changes (same `proto=json` postMessage protocol). */
+const DEFAULT_EMBED_URL = 'https://embed.diagrams.net';
+
+/** Query string for the embed: JSON protocol, minimal chrome, autosave-driven, no Save/Exit
+ *  buttons (the host owns persistence and the expand/collapse control). */
+const EMBED_QUERY =
+  '?embed=1&proto=json&spin=1&libraries=1&noSaveBtn=1&noExitBtn=1&saveAndExit=0&ui=min';
+
+interface DrawioMessage {
+  event?: string;
+  xml?: string;
+}
+
 export interface DiagramCanvasSlotProps {
-  /** draw.io XML for the student's current diagram — `null` until the embed loads a first save. */
+  /** draw.io XML for the student's current diagram — `null` seeds a blank canvas. */
   readonly xmlValue: string | null;
-  /** Fired with the new XML on every draw.io `autosave` postMessage event, once wired up. */
+  /** Fired with the new XML on every draw.io `autosave`/`save` event. */
   readonly onChange: (xml: string) => void;
-  /** URL of the reference diagram the student self-assesses against after submission — not
-   *  rendered during the attempt, per the "no feedback mid-attempt" rule. */
+  /** URL of the reference diagram the student self-assesses against *after* submission — a link
+   *  out only, never rendered inline during the attempt (design rule #5). */
   readonly referenceDiagramUrl?: string;
   readonly className?: string;
+  /** Base origin of the draw.io embed. Defaults to the public `embed.diagrams.net`; point it at
+   *  a self-hosted deployment without touching any other code. */
+  readonly embedUrl?: string;
 }
 
 /**
- * @description Placeholder for the draw.io canvas embed (Figma's "DiagramEditor" — Mock Exam's
- * Diagramming panel and Practice/Zen's `<DiagrammingPractice />` both use this). The toolbar row
- * (Select/Process/Decision/Terminal/I-O/Connect) is a static illustrative mockup of draw.io's own
- * embedded toolbar, not real app-level UI — draw.io ships its own complete toolbar once embedded
- * in iframe mode, so none of these buttons are wired to anything; the whole toolbar+canvas block
- * gets replaced wholesale by the real iframe later (see `DiagramCanvasSlotProps` for the props it
- * should read/write then).
+ * @description Live draw.io / diagrams.net canvas, embedded as an `<iframe>` and driven over the
+ * `proto=json` postMessage protocol (Figma's "DiagramEditor" — Mock Exam's Diagramming panel and
+ * Practice/Zen's `<DiagrammingPractice />` both mount this).
  *
- * Includes an expand affordance (top-right of the toolbar) that presents the same slot full-screen
- * — draw.io canvases need real room to work in, and a fixed-position overlay toggle keeps whatever
- * element eventually holds the real iframe mounted continuously across expand/collapse, rather
- * than swapping between two separately-rendered copies, so no draw.io state is lost.
+ * Flow: the embed posts `{event:'init'}` when ready → we post `{action:'load', xml, autosave:1}`
+ * with the current value → the embed posts `{event:'autosave', xml}` on every edit (and
+ * `{event:'save'}` on Ctrl+S), which we forward to `onChange`. We load exactly once per embed
+ * mount, so our own `onChange` writing back to `xmlValue` never triggers a reload loop.
+ *
+ * The expand control toggles a full-screen overlay by swapping class names on the wrapper only —
+ * the `<iframe>` element itself stays in the same position in the tree across the toggle, so the
+ * editor is never reparented and never reloads (which would lose in-progress work).
+ *
+ * No `sandbox` attribute: draw.io needs scripts, same-origin storage, popups, forms and modal
+ * dialogs to function, and the embed runs on its own separate origin already. Set `embedUrl` to
+ * a self-hosted instance if that trust boundary matters for a deployment.
  */
 export function DiagramCanvasSlot({
+  xmlValue,
+  onChange,
   referenceDiagramUrl,
   className = '',
+  embedUrl = DEFAULT_EMBED_URL,
 }: DiagramCanvasSlotProps): React.JSX.Element {
   const [expanded, setExpanded] = useState(false);
+  const [ready, setReady] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  // Latest value/handler without making the message listener re-subscribe on every keystroke.
+  const xmlRef = useRef<string | null>(xmlValue);
+  const onChangeRef = useRef(onChange);
+  xmlRef.current = xmlValue;
+  onChangeRef.current = onChange;
 
-  const body = (
+  const embedOrigin = safeOrigin(embedUrl);
+
+  const post = useCallback(
+    (message: Record<string, unknown>): void => {
+      iframeRef.current?.contentWindow?.postMessage(JSON.stringify(message), embedOrigin);
+    },
+    [embedOrigin],
+  );
+
+  useEffect(() => {
+    function handleMessage(event: MessageEvent): void {
+      if (event.origin !== embedOrigin || event.source !== iframeRef.current?.contentWindow) {
+        return;
+      }
+      if (typeof event.data !== 'string' || !event.data.startsWith('{')) return;
+
+      let message: DrawioMessage;
+      try {
+        message = JSON.parse(event.data) as DrawioMessage;
+      } catch {
+        return;
+      }
+
+      switch (message.event) {
+        case 'init':
+          post({ action: 'load', xml: xmlRef.current ?? '', autosave: 1 });
+          setReady(true);
+          break;
+        case 'autosave':
+        case 'save':
+          if (typeof message.xml === 'string') onChangeRef.current(message.xml);
+          break;
+        case 'exit':
+          setExpanded(false);
+          break;
+        default:
+          break;
+      }
+    }
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [embedOrigin, post]);
+
+  return (
     <div
-      className={`flex w-full flex-col overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white ${
-        expanded ? 'h-full' : 'min-h-[280px] sm:min-h-[320px]'
-      } ${className}`}
+      className={
+        expanded
+          ? 'fixed inset-0 z-50 flex flex-col bg-black/40 p-4 backdrop-blur-sm motion-safe:animate-[modal-backdrop-in_200ms_ease-out_forwards]'
+          : className
+      }
     >
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#f3f4f6] bg-[#f9fafb]/70 px-3 py-2">
-        <span className="flex shrink-0 items-center gap-1.5 rounded-lg bg-gold px-2.5 py-1.5 text-xs font-semibold text-navy shadow-sm">
-          <CursorArrowIcon className="size-3.5" />
-          Select
-        </span>
-        <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[#e5e7eb]" />
-        <ToolbarShapeButton icon={<RectangleShapeIcon className="size-4" />} label="Process" />
-        <ToolbarShapeButton icon={<DiamondShapeIcon className="size-4" />} label="Decision" />
-        <ToolbarShapeButton icon={<TerminalShapeIcon className="size-4" />} label="Terminal" />
-        <ToolbarShapeButton icon={<ParallelogramShapeIcon className="size-4" />} label="I/O" />
-        <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[#e5e7eb]" />
-        <span className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#e5e7eb] px-2.5 py-1.5 text-xs font-semibold text-[#6a7282]">
-          <ArrowRightIcon className="size-3.5" />
-          Connect
-        </span>
-        <div className="flex flex-1 justify-end">
-          <button
-            type="button"
-            onClick={() => setExpanded((value) => !value)}
-            aria-label={expanded ? 'Exit full-screen' : 'Expand canvas'}
-            className="flex items-center justify-center rounded-lg p-1.5 text-[#6a7282] transition-colors duration-150 hover:bg-[#f3f4f6] active:scale-90"
-          >
-            {expanded ? <XIcon className="size-4" /> : <ExpandIcon className="size-4" />}
-          </button>
+      <div
+        className={
+          expanded
+            ? 'mx-auto flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white motion-safe:animate-[modal-panel-in_220ms_ease-out_forwards]'
+            : 'flex min-h-[320px] w-full flex-1 flex-col overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white'
+        }
+      >
+        <div className="flex items-center gap-2 border-b border-[#f3f4f6] bg-[#f9fafb]/70 px-3 py-2">
+          <span className="text-[11px] font-semibold text-[#6a7282]">Diagram editor</span>
+          {!ready ? (
+            <span className="text-[10px] text-[#99a1af]">Loading…</span>
+          ) : (
+            <span className="text-[10px] text-[#99a1af]">Changes save automatically</span>
+          )}
+          <div className="flex flex-1 justify-end">
+            <button
+              type="button"
+              onClick={() => setExpanded((value) => !value)}
+              aria-label={expanded ? 'Exit full-screen' : 'Expand canvas'}
+              className="flex items-center justify-center rounded-lg p-1.5 text-[#6a7282] transition-colors duration-150 hover:bg-[#f3f4f6] active:scale-90"
+            >
+              {expanded ? <XIcon className="size-4" /> : <ExpandIcon className="size-4" />}
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-white p-6 text-center">
-        <GridIcon className="size-8 text-[#d1d5dc]" />
-        <p className="text-sm font-medium text-[#99a1af]">Select a shape and click to place it</p>
-        <p className="text-xs text-[#d1d5dc]">
-          Double-click a shape to label it · Connect draws arrows
-        </p>
+        <iframe
+          ref={iframeRef}
+          src={`${embedUrl}${EMBED_QUERY}`}
+          title="Diagram editor"
+          className="w-full flex-1 border-0 bg-white"
+          allow="clipboard-read; clipboard-write"
+        />
+
         {referenceDiagramUrl ? (
-          <p className="pt-1 text-[10px] text-[#d1d5dc]">
-            Reference diagram available for comparison after you finish.
-          </p>
+          <a
+            href={referenceDiagramUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 border-t border-[#f3f4f6] px-3 py-2 text-[11px] font-medium text-[#6a7282] transition-colors duration-150 hover:text-navy"
+          >
+            <ExternalLinkIcon className="size-3" />
+            Reference diagram — open to compare after you finish
+          </a>
         ) : null}
       </div>
     </div>
   );
-
-  if (!expanded) return body;
-
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/40 p-4 backdrop-blur-sm motion-safe:animate-[modal-backdrop-in_200ms_ease-out_forwards]">
-      <div className="mx-auto flex w-full max-w-5xl flex-1 motion-safe:animate-[modal-panel-in_220ms_ease-out_forwards]">
-        {body}
-      </div>
-    </div>
-  );
 }
 
-function ToolbarShapeButton({
-  icon,
-  label,
-}: {
-  icon: React.ReactNode;
-  label: string;
-}): React.JSX.Element {
-  return (
-    <span className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#e5e7eb] px-2.5 py-1.5 text-xs font-semibold text-[#6a7282]">
-      {icon}
-      {label}
-    </span>
-  );
+/** `new URL().origin`, but falls back to `'*'` rather than throwing if a caller passes something
+ *  unparseable as `embedUrl` — a bad target just means an unrestricted `postMessage`, not a crash. */
+function safeOrigin(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return '*';
+  }
 }
