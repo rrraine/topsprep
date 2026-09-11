@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import type {
   CodeExecutionResult,
+  MockExamRunResult,
   StudentDashboardOverview,
   StudentProfileOverview,
 } from '@topsprep/types';
@@ -73,11 +74,17 @@ export class StudentController {
   // client-supplied test cases and returns pass/fail per case. The real coding-item submission
   // flow will take an item id and load its hidden test cases from the Content Bank instead of
   // trusting the client — see docs/instructions/CODE-EXECUTION-JUDGE0.md.
+  //
+  // `dto.context === 'mock-exam'` returns a verdict-free `MockExamRunResult` instead (design
+  // rule #5) — the redaction happens in `StudentService`, before the response is serialised.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
   @Post('practice/run-code')
   @HttpCode(HttpStatus.OK)
-  runCode(@Body() dto: RunCodeDto): Promise<CodeExecutionResult> {
-    return this.studentService.runCode(dto);
+  runCode(@Body() dto: RunCodeDto): Promise<CodeExecutionResult | MockExamRunResult> {
+    const { context, ...request } = dto;
+    return context === 'mock-exam'
+      ? this.studentService.runCode(request, 'mock-exam')
+      : this.studentService.runCode(request);
   }
 }

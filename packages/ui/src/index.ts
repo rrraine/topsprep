@@ -314,6 +314,8 @@ export type {
   CodeEditorTheme,
   CodeExecutionTab,
   CodeRunStatus,
+  CodeRunOutput,
+  CodeRunOutputCase,
 } from './components/shared/CodeExecutionPanelSlot';
 
 export { ExternalLinkIcon } from './components/icons/ExternalLinkIcon';

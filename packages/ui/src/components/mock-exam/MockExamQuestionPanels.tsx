@@ -9,6 +9,7 @@ import {
   CodeExecutionPanelSlot,
   type CodeEditorTheme,
   type CodeExecutionTab,
+  type CodeRunOutput,
   type CodeRunStatus,
 } from '../shared/CodeExecutionPanelSlot';
 import { DiagramCanvasSlot } from '../shared/DiagramCanvasSlot';
@@ -24,6 +25,8 @@ export interface MockExamProgrammingRuntimeProps {
   readonly activeTab: CodeExecutionTab;
   readonly onTabChange: (tab: CodeExecutionTab) => void;
   readonly runStatus: CodeRunStatus;
+  /** Last resolved run's output — already verdict-free (design rule #5). */
+  readonly output: CodeRunOutput | null;
   readonly onRun: () => void;
   readonly onSubmit: () => void;
 }
@@ -273,6 +276,7 @@ function MockExamProgrammingPanel({
         activeTab={runtime.activeTab}
         onTabChange={runtime.onTabChange}
         runStatus={runtime.runStatus}
+        output={runtime.output}
         onRun={runtime.onRun}
         onSubmit={runtime.onSubmit}
       />

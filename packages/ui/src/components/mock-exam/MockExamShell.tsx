@@ -4,11 +4,13 @@ import type {
   MockExamAnswer,
   MockExamMeta,
   MockExamQuestion as MockExamQuestionData,
+  MockExamRunResult,
 } from '@topsprep/types';
 import { useEffect, useRef, useState } from 'react';
 import type {
   CodeEditorTheme,
   CodeExecutionTab,
+  CodeRunOutput,
   CodeRunStatus,
 } from '../shared/CodeExecutionPanelSlot';
 import { MockExamBanner, MockExamHeader } from './MockExamHeader';
@@ -44,9 +46,17 @@ export interface MockExamShellProps {
   readonly onSubmitExam: () => void;
   readonly submitting: boolean;
 
-  /** Stub — TODO wire to the Execution Service. Resolves/rejects a mocked promise for now. */
-  readonly runCode: (questionId: string, language: string, source: string) => Promise<void>;
-  /** Stub — TODO wire to the real coding-item submit flow. */
+  /**
+   * Runs the current coding answer through the Execution Service. Resolves with the backend's
+   * already-redacted `MockExamRunResult` (design rule #5 — no verdict), or rejects on a
+   * transport/service failure so the shell can drop the Run button back to idle.
+   */
+  readonly runCode: (
+    questionId: string,
+    language: string,
+    source: string,
+  ) => Promise<MockExamRunResult>;
+  /** Persists the coding answer as the student's final submission for that item (no grading feedback). */
   readonly submitCode: (questionId: string, language: string, source: string) => Promise<void>;
 }
 
@@ -55,6 +65,24 @@ interface ProgrammingUiState {
   theme: CodeEditorTheme;
   activeTab: CodeExecutionTab;
   runStatus: CodeRunStatus;
+  /** Last resolved run's output for this question — verdict-free. */
+  output: CodeRunOutput | null;
+}
+
+/** Maps the backend's redacted run result onto the Output tab's view model. Never produces a verdict. */
+function toRunOutput(result: MockExamRunResult): CodeRunOutput {
+  if (result.queued) return { kind: 'queued' };
+  if (result.compileOutput !== null && !result.ran) {
+    return { kind: 'compile-error', compileOutput: result.compileOutput };
+  }
+  return {
+    kind: 'ran',
+    cases: result.cases.map((runCase) => ({
+      name: runCase.name,
+      stdout: runCase.stdout,
+      stderr: runCase.stderr,
+    })),
+  };
 }
 
 /**
@@ -162,6 +190,11 @@ export function MockExamShell({
   function handleDraftChange(value: string): void {
     setDraft(value);
     if (!currentQuestion) return;
+    // A code edit invalidates the last run's output — clear it so a stale stdout can't be read
+    // as if it reflected the current code.
+    if (currentQuestion.type === 'programming' && programmingState.output) {
+      patchProgrammingState({ output: null, runStatus: 'idle' });
+    }
     if (debounceHandle.current) clearTimeout(debounceHandle.current);
     debounceHandle.current = setTimeout(() => {
       debounceHandle.current = null;
@@ -181,8 +214,9 @@ export function MockExamShell({
           theme: 'dark',
           activeTab: 'test-cases',
           runStatus: 'idle',
+          output: null,
         })
-      : { language: '', theme: 'dark', activeTab: 'test-cases', runStatus: 'idle' };
+      : { language: '', theme: 'dark', activeTab: 'test-cases', runStatus: 'idle', output: null };
 
   function patchProgrammingState(patch: Partial<ProgrammingUiState>): void {
     if (!currentQuestion) return;
@@ -195,15 +229,21 @@ export function MockExamShell({
 
   async function handleRunCode(): Promise<void> {
     if (!currentQuestion || currentQuestion.type !== 'programming') return;
-    patchProgrammingState({ runStatus: 'running' });
+    const questionId = currentQuestion.id;
+    patchProgrammingState({ runStatus: 'running', activeTab: 'output', output: null });
     // Judge0 submissions queue past a ~10s wait rather than reject (SRS non-functional
     // requirement) — surface that instead of leaving the Run button looking hung.
     runQueuedTimer.current = setTimeout(() => {
       patchProgrammingState({ runStatus: 'queued' });
     }, 10_000);
     try {
-      await runCode(currentQuestion.id, programmingState.language, draft);
-      patchProgrammingState({ runStatus: 'ran' });
+      const result = await runCode(questionId, programmingState.language, draft);
+      // The result is already verdict-free — the backend redacts it for Mock Exam (design
+      // rule #5). The shell only ever renders raw stdout/stderr and compile status.
+      patchProgrammingState({
+        runStatus: result.queued ? 'queued' : 'ran',
+        output: toRunOutput(result),
+      });
     } catch {
       patchProgrammingState({ runStatus: 'idle' });
     } finally {
@@ -264,6 +304,7 @@ export function MockExamShell({
                           activeTab: programmingState.activeTab,
                           onTabChange: (activeTab) => patchProgrammingState({ activeTab }),
                           runStatus: programmingState.runStatus,
+                          output: programmingState.output,
                           onRun: () => void handleRunCode(),
                           onSubmit: () => void handleSubmitCode(),
                         }

@@ -1,4 +1,12 @@
-import type { MockExamAttempt, MockExamQuestion } from '@topsprep/types';
+import type {
+  MockExamAttempt,
+  MockExamProgrammingQuestion,
+  MockExamQuestion,
+  MockExamRunCase,
+  MockExamRunResult,
+} from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
+import { API_BASE_URL } from './env';
 
 /**
  * Fixed placeholder question set — there's no real item bank or exam-attempt backend connected
@@ -184,28 +192,79 @@ export async function submitMockExam(attemptId: string): Promise<SubmitMockExamR
   return { submittedAt: new Date().toISOString() };
 }
 
+const RUN_CODE_ENDPOINT = '/student/practice/run-code';
+
 /**
- * @description Stub for the Execution Service's scratch-run call (`execution/`, Judge0-backed) —
- * TODO wire to the real endpoint once `execution/` is reachable from the Student API. `execution/`
- * always returns full pass/fail; the Mock Exam UI never renders it regardless (design rule #5),
- * so this stub doesn't bother returning a fake result shape.
+ * @description Runs the current coding answer through the Execution Service (Judge0), reached via
+ * `POST /student/practice/run-code` with `context: 'mock-exam'`. The backend redacts the verdict
+ * before responding (design rule #5), so what comes back — and all this returns — is a
+ * `MockExamRunResult`: compile status plus raw stdout/stderr per case, never pass/fail.
+ *
+ * The still-mocked part is only the question source: test cases are read from the in-memory
+ * placeholder attempt. Once `GET /student/practice/mock-exam/:attemptId` and a real item bank
+ * exist, the item id alone will drive this and the client will stop passing test cases at all.
  */
 export async function runCode(
   attemptId: string,
   questionId: string,
   language: string,
   sourceCode: string,
-): Promise<void> {
-  void attemptId;
-  void questionId;
-  void language;
-  void sourceCode;
-  await delay(700);
+): Promise<MockExamRunResult> {
+  const question = getOrSeedAttempt(attemptId).questions.find((item) => item.id === questionId);
+  if (!question || question.type !== 'programming') {
+    throw new Error(`runCode called for a non-programming question: ${questionId}`);
+  }
+  const { testCases } = question as MockExamProgrammingQuestion;
+
+  const response = await fetch(`${API_BASE_URL}${RUN_CODE_ENDPOINT}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify({
+      language,
+      sourceCode,
+      testCases: testCases.map((testCase) => ({
+        stdin: testCase.stdin,
+        expectedOutput: testCase.expectedOutput,
+        name: testCase.name,
+      })),
+      context: 'mock-exam',
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Run failed: ${response.status}`);
+  }
+
+  return normalizeRunResult(await response.json());
+}
+
+/** Narrows the run-code response to a `MockExamRunResult`, defaulting anything missing so the
+ *  caller never has to shape-check. Any verdict field the backend might send is ignored here. */
+function normalizeRunResult(raw: unknown): MockExamRunResult {
+  const body = (raw ?? {}) as Partial<MockExamRunResult>;
+  const cases: MockExamRunCase[] = Array.isArray(body.cases)
+    ? body.cases.map((runCase) => ({
+        name: typeof runCase?.name === 'string' ? runCase.name : undefined,
+        stdout: typeof runCase?.stdout === 'string' ? runCase.stdout : '',
+        stderr: typeof runCase?.stderr === 'string' ? runCase.stderr : '',
+        timeSeconds: typeof runCase?.timeSeconds === 'number' ? runCase.timeSeconds : null,
+      }))
+    : [];
+  return {
+    ran: body.ran === true,
+    queued: body.queued === true,
+    compileOutput: typeof body.compileOutput === 'string' ? body.compileOutput : null,
+    cases,
+  };
 }
 
 /**
- * @description Stub for a coding item's final scored submission (distinct from `runCode`'s
- * scratch run) — TODO wire to the real endpoint alongside `runCode`.
+ * @description Records the coding answer as the student's final submission for that item. Inside
+ * a Mock Exam this is purely a save — no grading feedback is returned or shown during the
+ * attempt (design rule #5); scoring happens server-side after the exam is submitted. Currently
+ * persists to the in-memory attempt via `saveAnswer`; swap for the real submit route once it
+ * exists.
  */
 export async function submitCode(
   attemptId: string,

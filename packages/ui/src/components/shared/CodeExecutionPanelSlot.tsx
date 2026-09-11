@@ -12,6 +12,27 @@ export type CodeExecutionTab = 'test-cases' | 'output';
  *  surface this instead of hanging (SRS non-functional requirement). */
 export type CodeRunStatus = 'idle' | 'running' | 'queued' | 'ran';
 
+/** One case's raw streams for the Output tab — no pass/fail verdict, by design. */
+export interface CodeRunOutputCase {
+  name?: string;
+  stdout: string;
+  stderr: string;
+}
+
+/**
+ * A resolved run's displayable output. Deliberately verdict-free — it carries compile status and
+ * raw stdout/stderr only, never which cases passed. Mock Exam supplies this from the backend's
+ * redacted `MockExamRunResult` (design rule #5); Practice/Zen can supply it too, or omit it and
+ * fall back to the plain "run complete" placeholder.
+ */
+export interface CodeRunOutput {
+  kind: 'ran' | 'compile-error' | 'queued';
+  /** Set when `kind` is `'compile-error'`. */
+  compileOutput?: string | null;
+  /** Set when `kind` is `'ran'`; one entry per visible test case, in order. */
+  cases?: CodeRunOutputCase[];
+}
+
 export interface CodeExecutionPanelSlotProps {
   readonly language: string;
   readonly languages: string[];
@@ -25,9 +46,16 @@ export interface CodeExecutionPanelSlotProps {
   readonly onTabChange: (tab: CodeExecutionTab) => void;
   readonly runStatus: CodeRunStatus;
   /**
-   * Stub — TODO wire to the Execution Service (`execution/`, Judge0) once available. The service
-   * always returns full pass/fail per test case; Mock Exam withholds it from render regardless of
-   * what this resolves to (design rule #5), so the Output tab below never renders a verdict.
+   * The last resolved run's output, shown in the Output tab. Verdict-free by contract (see
+   * `CodeRunOutput`) — the Output tab never renders a pass/fail. Omit/`null` to keep the tab on
+   * its idle placeholder.
+   */
+  readonly output?: CodeRunOutput | null;
+  /**
+   * Fires when the student hits Run. The caller executes the code through the Execution Service
+   * (`execution/`, Judge0) and reports the outcome back via `output`/`runStatus`. In Mock Exam
+   * the outcome is already redacted server-side (design rule #5); this component only ever
+   * renders what it is given, and never a verdict.
    */
   readonly onRun: () => void;
   /** Stub — TODO wire to the real coding-item submit flow. Distinct from `onRun`: this is the
@@ -52,8 +80,8 @@ const LANGUAGE_LABELS: Record<string, string> = {
  * dependency is added; every other prop on this component (language, theme, tab, value) maps
  * directly onto Monaco's own API, so the swap shouldn't need prop-shape changes.
  *
- * `onRun`/`onSubmit` are documented stubs (see their prop comments) — this component only owns
- * chrome and local tab/editor state, never the execution call itself.
+ * This component only owns chrome and local tab/editor state — the caller runs the code (via
+ * `onRun`) and feeds the result back through `runStatus` and `output`.
  */
 export function CodeExecutionPanelSlot({
   language,
@@ -67,6 +95,7 @@ export function CodeExecutionPanelSlot({
   activeTab,
   onTabChange,
   runStatus,
+  output,
   onRun,
   onSubmit,
 }: CodeExecutionPanelSlotProps): React.JSX.Element {
@@ -211,7 +240,7 @@ export function CodeExecutionPanelSlot({
           {activeTab === 'test-cases' ? (
             <TestCasesList testCases={testCases} isDark={isDark} />
           ) : (
-            <OutputPane runStatus={runStatus} isDark={isDark} />
+            <OutputPane runStatus={runStatus} output={output ?? null} isDark={isDark} />
           )}
         </div>
       </div>
@@ -261,39 +290,88 @@ function TestCasesList({
 }
 
 /**
- * Deliberately never renders pass/fail yet — `execution/` isn't wired up in either caller
- * (Mock Exam or Practice/Zen), so there's no real verdict to show regardless. TODO once Judge0
- * wiring lands: show raw stdout/stderr here for both. Per-test verdicts can follow for
- * Practice/Zen (neither of the three Programming Figma frames mock up a results list, so this
- * stays a documented stub rather than an invented one) — but Mock Exam must keep withholding
- * them until after submission (design rule #5) even once this is wired.
+ * Renders raw stdout/stderr and compile status only — never a pass/fail verdict. In Mock Exam
+ * the `output` it receives is already redacted server-side (design rule #5); Practice/Zen may
+ * pass a fuller `output` later, but this pane still only shows streams, not outcomes. With no
+ * structured `output` it falls back to plain status text.
  */
 function OutputPane({
   runStatus,
+  output,
   isDark,
 }: {
   runStatus: CodeRunStatus;
+  output: CodeRunOutput | null;
   isDark: boolean;
 }): React.JSX.Element {
   const mutedClass = isDark ? 'text-[#6c7086]' : 'text-[#99a1af]';
 
-  if (runStatus === 'queued') {
-    return (
-      <p className={`text-xs ${mutedClass}`}>
-        Still running — the runner is taking longer than usual. We&apos;ll show your output here
-        once it&apos;s ready.
-      </p>
-    );
-  }
   if (runStatus === 'running') {
     return <p className={`text-xs ${mutedClass}`}>Running your code…</p>;
   }
-  if (runStatus === 'ran') {
+  if (runStatus === 'queued' || output?.kind === 'queued') {
     return (
       <p className={`text-xs ${mutedClass}`}>
-        Run complete. Output will appear here once the Execution Service is connected.
+        Still running — the runner is taking longer than usual. Try Run again in a moment.
       </p>
     );
+  }
+  if (output?.kind === 'compile-error') {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <p className={`text-[11px] font-semibold ${isDark ? 'text-[#f38ba8]' : 'text-[#b91c1c]'}`}>
+          Compilation error
+        </p>
+        <pre
+          className={`overflow-x-auto rounded-md p-2 font-mono text-[11px] whitespace-pre-wrap ${
+            isDark ? 'bg-[#1e1e2e] text-[#f38ba8]' : 'bg-[#fef2f2] text-[#b91c1c]'
+          }`}
+        >
+          {output.compileOutput?.trim() || 'Your code did not compile.'}
+        </pre>
+      </div>
+    );
+  }
+  if (output?.kind === 'ran') {
+    const cases = output.cases ?? [];
+    if (cases.length === 0) {
+      return <p className={`text-xs ${mutedClass}`}>Ran with no output.</p>;
+    }
+    return (
+      <div className="flex flex-col gap-3">
+        {cases.map((runCase, index) => (
+          <div key={index} className="flex flex-col gap-1">
+            <span
+              className={`text-[10px] font-bold tracking-wider uppercase ${
+                isDark ? 'text-[#6c7086]' : 'text-[#99a1af]'
+              }`}
+            >
+              {runCase.name ?? `Case ${index + 1}`}
+            </span>
+            <pre
+              className={`overflow-x-auto rounded-md p-2 font-mono text-[11px] whitespace-pre-wrap ${
+                isDark ? 'bg-[#1e1e2e] text-[#cdd6f4]' : 'bg-[#f9fafb] text-[#26334d]'
+              }`}
+            >
+              {runCase.stdout.trim() || '(no stdout)'}
+            </pre>
+            {runCase.stderr.trim() ? (
+              <pre
+                className={`overflow-x-auto rounded-md p-2 font-mono text-[11px] whitespace-pre-wrap ${
+                  isDark ? 'bg-[#1e1e2e] text-[#f38ba8]' : 'bg-[#fef2f2] text-[#b91c1c]'
+                }`}
+              >
+                {runCase.stderr.trim()}
+              </pre>
+            ) : null}
+          </div>
+        ))}
+        <p className={`text-[10px] ${mutedClass}`}>Raw program output — no pass/fail shown here.</p>
+      </div>
+    );
+  }
+  if (runStatus === 'ran') {
+    return <p className={`text-xs ${mutedClass}`}>Run complete.</p>;
   }
   return <p className={`text-xs ${mutedClass}`}>Run your code to see output here.</p>;
 }

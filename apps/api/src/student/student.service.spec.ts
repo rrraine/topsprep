@@ -16,6 +16,7 @@ describe('StudentService', () => {
     startSession: ReturnType<typeof vi.fn>;
     completeSession: ReturnType<typeof vi.fn>;
   };
+  let executionService: { run: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     authService = {
@@ -27,17 +28,116 @@ describe('StudentService', () => {
       startSession: vi.fn(),
       completeSession: vi.fn(),
     };
+    executionService = { run: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         StudentService,
         { provide: AuthService, useValue: authService },
-        { provide: ExecutionService, useValue: {} },
+        { provide: ExecutionService, useValue: executionService },
         { provide: ProgressSyncService, useValue: progressSyncService },
       ],
     }).compile();
 
     service = module.get<StudentService>(StudentService);
+  });
+
+  describe('runCode', () => {
+    const request = {
+      language: 'python',
+      sourceCode: 'print(input())',
+      testCases: [
+        { stdin: '1', expectedOutput: '1', name: 'Case 1' },
+        { stdin: '2', expectedOutput: '9', name: 'Case 2' },
+      ],
+    };
+
+    const fullResult = {
+      verdict: 'failed' as const,
+      passedCount: 1,
+      totalCount: 2,
+      compileOutput: null,
+      testCaseResults: [
+        {
+          name: 'Case 1',
+          passed: true,
+          status: 'passed' as const,
+          statusLabel: 'Accepted',
+          stdout: '1\n',
+          stderr: '',
+          timeSeconds: 0.01,
+          memoryKb: 3200,
+        },
+        {
+          name: 'Case 2',
+          passed: false,
+          status: 'wrong-output' as const,
+          statusLabel: 'Wrong Answer',
+          stdout: '2\n',
+          stderr: '',
+          timeSeconds: 0.02,
+          memoryKb: 3200,
+        },
+      ],
+    };
+
+    it('returns the full execution result for a practice run', async () => {
+      executionService.run.mockResolvedValue(fullResult);
+
+      await expect(service.runCode(request)).resolves.toBe(fullResult);
+      expect(executionService.run).toHaveBeenCalledWith(request);
+    });
+
+    it('redacts every pass/fail signal for a mock-exam run (design rule #5)', async () => {
+      executionService.run.mockResolvedValue(fullResult);
+
+      const result = await service.runCode(request, 'mock-exam');
+
+      expect(result).toEqual({
+        ran: true,
+        queued: false,
+        compileOutput: null,
+        cases: [
+          { name: 'Case 1', stdout: '1\n', stderr: '', timeSeconds: 0.01 },
+          { name: 'Case 2', stdout: '2\n', stderr: '', timeSeconds: 0.02 },
+        ],
+      });
+      // Nothing in the redacted shape can reveal which cases passed.
+      expect(JSON.stringify(result)).not.toMatch(/passed|verdict|status/i);
+    });
+
+    it('surfaces a compilation error to a mock-exam run without any case output', async () => {
+      executionService.run.mockResolvedValue({
+        verdict: 'compilation-error' as const,
+        passedCount: 0,
+        totalCount: 2,
+        compileOutput: 'SyntaxError: invalid syntax',
+        testCaseResults: [],
+      });
+
+      const result = await service.runCode(request, 'mock-exam');
+
+      expect(result).toEqual({
+        ran: false,
+        queued: false,
+        compileOutput: 'SyntaxError: invalid syntax',
+        cases: [],
+      });
+    });
+
+    it('reports a queued mock-exam run so the client can let the student retry', async () => {
+      executionService.run.mockResolvedValue({
+        verdict: 'queued' as const,
+        passedCount: 0,
+        totalCount: 2,
+        compileOutput: null,
+        testCaseResults: [],
+      });
+
+      const result = await service.runCode(request, 'mock-exam');
+
+      expect(result).toEqual({ ran: false, queued: true, compileOutput: null, cases: [] });
+    });
   });
 
   describe('getProfileOverview', () => {
