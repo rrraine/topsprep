@@ -31,6 +31,7 @@ const EMPTY_PERSONAL_INFO: PersonalInformationFormValues = {
   studentId: '',
   course: '',
   yearSection: '',
+  examDate: '',
 };
 
 const EMPTY_SECURITY: SecurityFormValues = { currentPassword: '', newPassword: '' };
@@ -93,6 +94,7 @@ export default function ProfilePage(): React.JSX.Element {
         firstName: data.identity.firstName ?? personalInfo.firstName,
         lastName: data.identity.lastName ?? personalInfo.lastName,
         email: data.identity.email ?? personalInfo.email,
+        examDate: personalInfo.examDate,
       };
 
   const handleNavigate = (id: string): void => {

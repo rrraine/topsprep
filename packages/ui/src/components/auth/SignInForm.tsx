@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { EyeIcon } from '../icons/EyeIcon';
+import { EyeOffIcon } from '../icons/EyeOffIcon';
 import { GoogleIcon } from '../icons/GoogleIcon';
 
 export interface SignInCredentials {
@@ -41,6 +43,7 @@ export function SignInForm({
 }: SignInFormProps): React.JSX.Element {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -84,14 +87,24 @@ export function SignInForm({
               Forgot password?
             </button>
           </div>
-          <input
-            id="password"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="••••••••"
-            className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
-          />
+          <div className="relative">
+            <input
+              id="password"
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="••••••••"
+              className="h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 pr-11 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+            >
+              {showPassword ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+            </button>
+          </div>
         </div>
 
         {errorMessage ? <p className="pb-2 text-xs text-[#ef4444]">{errorMessage}</p> : null}

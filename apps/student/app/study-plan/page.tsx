@@ -17,6 +17,7 @@ import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
 
 const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const ROADMAP_MODULE_CODES = ['M1', 'M2', 'M3', 'M4'] as const;
 
 function EmptyPanel({ message }: { message: string }): React.JSX.Element {
   return (
@@ -93,6 +94,18 @@ export default function StudyPlanPage(): React.JSX.Element {
   } = useNotificationsOverview();
   const activeTab = searchParams.get('tab') === 'concepts' ? 'concepts' : 'roadmap';
   const activeItemId = 'study-plan';
+  const totalQuestionsCompleted = data.moduleSummaries.reduce(
+    (total, module) => total + module.questionsCompleted,
+    0,
+  );
+  const totalQuestionsAvailable = data.moduleSummaries.reduce(
+    (total, module) => total + module.questionsTotal,
+    0,
+  );
+  const overallProgress =
+    totalQuestionsAvailable > 0
+      ? Math.round((totalQuestionsCompleted / totalQuestionsAvailable) * 100)
+      : 0;
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
@@ -194,35 +207,49 @@ export default function StudyPlanPage(): React.JSX.Element {
                     </p>
                   ) : null}
                 </div>
-                {data.moduleSummaries.length > 0 ? (
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {data.moduleSummaries.map((module) => {
-                      const progress =
-                        module.questionsTotal > 0
-                          ? Math.round((module.questionsCompleted / module.questionsTotal) * 100)
-                          : 0;
-                      return (
-                        <div key={module.code} className="rounded-lg bg-[#f8f8f7] p-3">
-                          <div className="flex justify-between text-[10px] font-semibold text-[#364153]">
-                            <span>{module.code}</span>
-                            <span>{progress}%</span>
-                          </div>
-                          <p className="mt-1 truncate text-xs text-[#6a7282]">{module.name}</p>
-                          <div className="mt-3 h-1 rounded-full bg-[#eceae7]">
-                            <div
-                              className="h-full rounded-full bg-gold"
-                              style={{ width: `${progress}%` }}
-                            />
-                          </div>
+                <div className="mt-4">
+                  <div className="h-2 rounded-full bg-[#eceae7]">
+                    <div
+                      className="h-full rounded-full bg-gold"
+                      style={{ width: `${overallProgress}%` }}
+                    />
+                  </div>
+                  {data.moduleSummaries.length === 0 ? (
+                    <p className="mt-2 text-[10px] text-[#99a1af]">No progress data yet</p>
+                  ) : null}
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  {ROADMAP_MODULE_CODES.map((moduleCode) => {
+                    const moduleSummary = data.moduleSummaries.find(
+                      (summary) => summary.code === moduleCode,
+                    );
+                    const progress =
+                      moduleSummary && moduleSummary.questionsTotal > 0
+                        ? Math.round(
+                            (moduleSummary.questionsCompleted / moduleSummary.questionsTotal) * 100,
+                          )
+                        : 0;
+                    return (
+                      <div key={moduleCode} className="rounded-lg bg-[#f8f8f7] p-3">
+                        <div className="flex justify-between text-[10px] font-semibold text-[#364153]">
+                          <span>{moduleCode}</span>
+                          <span>{moduleSummary ? `${progress}%` : '—'}</span>
                         </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="mt-4">
-                    <EmptyPanel message="Progress will appear after your study data is available." />
-                  </div>
-                )}
+                        {moduleSummary ? (
+                          <p className="mt-1 truncate text-xs text-[#6a7282]">
+                            {moduleSummary.name}
+                          </p>
+                        ) : null}
+                        <div className="mt-3 h-1 rounded-full bg-[#eceae7]">
+                          <div
+                            className="h-full rounded-full bg-gold"
+                            style={{ width: `${progress}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </section>
 
               <section className="rounded-2xl border border-[#e8e4df] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
@@ -325,7 +352,6 @@ export default function StudyPlanPage(): React.JSX.Element {
                 onContinue={() => router.push('/study-plan/session')}
               />
             </div>
-
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <div>
@@ -340,7 +366,6 @@ export default function StudyPlanPage(): React.JSX.Element {
                   {data.totalPoints} pts
                 </span>
               </div>
-
               {data.moduleSummaries.length > 0 ? (
                 <div className="flex flex-col gap-3 sm:flex-row">
                   {data.moduleSummaries.map((module) => (
@@ -357,7 +382,6 @@ export default function StudyPlanPage(): React.JSX.Element {
                 <EmptyPanel message="Syllabus areas will appear when study-plan data is available." />
               )}
             </div>
-
             <TopicList topics={data.topics} />
           </div>
         )}

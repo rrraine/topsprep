@@ -1,6 +1,9 @@
 import type { AdminSecurityInfo } from '@topsprep/types';
+import { useState } from 'react';
 import { PASSWORD_REQUIREMENTS } from '../../constants/security.constant';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
+import { EyeIcon } from '../icons/EyeIcon';
+import { EyeOffIcon } from '../icons/EyeOffIcon';
 import { LockIcon } from '../icons/LockIcon';
 
 export interface SecurityPasswordFormState {
@@ -44,6 +47,9 @@ export function SecurityTabPanel({
   onToggleTwoFactor,
   onRevokeSession,
 }: SecurityTabPanelProps): React.JSX.Element {
+  const [visiblePassword, setVisiblePassword] = useState<'current' | 'new' | 'confirm' | null>(
+    null,
+  );
   const unmetRequirements = PASSWORD_REQUIREMENTS.filter(
     (requirement) => !requirement.test(passwordForm.newPassword),
   );
@@ -67,28 +73,60 @@ export function SecurityTabPanel({
             <label htmlFor="currentPassword" className="text-xs font-semibold text-[#4a5565]">
               Current Password
             </label>
-            <input
-              id="currentPassword"
-              type="password"
-              value={passwordForm.currentPassword}
-              onChange={(event) => onPasswordFieldChange('currentPassword', event.target.value)}
-              placeholder="••••••••"
-              className={INPUT_CLASSES}
-            />
+            <div className="relative">
+              <input
+                id="currentPassword"
+                type={visiblePassword === 'current' ? 'text' : 'password'}
+                value={passwordForm.currentPassword}
+                onChange={(event) => onPasswordFieldChange('currentPassword', event.target.value)}
+                placeholder="••••••••"
+                className={`${INPUT_CLASSES} pr-11`}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setVisiblePassword((current) => (current === 'current' ? null : 'current'))
+                }
+                aria-label={
+                  visiblePassword === 'current' ? 'Hide current password' : 'Show current password'
+                }
+                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+              >
+                {visiblePassword === 'current' ? (
+                  <EyeOffIcon className="size-4" />
+                ) : (
+                  <EyeIcon className="size-4" />
+                )}
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="newPassword" className="text-xs font-semibold text-[#4a5565]">
               New Password
             </label>
-            <input
-              id="newPassword"
-              type="password"
-              value={passwordForm.newPassword}
-              onChange={(event) => onPasswordFieldChange('newPassword', event.target.value)}
-              placeholder="••••••••"
-              className={INPUT_CLASSES}
-            />
+            <div className="relative">
+              <input
+                id="newPassword"
+                type={visiblePassword === 'new' ? 'text' : 'password'}
+                value={passwordForm.newPassword}
+                onChange={(event) => onPasswordFieldChange('newPassword', event.target.value)}
+                placeholder="••••••••"
+                className={`${INPUT_CLASSES} pr-11`}
+              />
+              <button
+                type="button"
+                onClick={() => setVisiblePassword((current) => (current === 'new' ? null : 'new'))}
+                aria-label={visiblePassword === 'new' ? 'Hide new password' : 'Show new password'}
+                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+              >
+                {visiblePassword === 'new' ? (
+                  <EyeOffIcon className="size-4" />
+                ) : (
+                  <EyeIcon className="size-4" />
+                )}
+              </button>
+            </div>
             {hasTypedNewPassword ? (
               <ul className="grid grid-cols-1 gap-1 pt-1 sm:grid-cols-2">
                 {PASSWORD_REQUIREMENTS.map((requirement) => {
@@ -113,14 +151,32 @@ export function SecurityTabPanel({
             <label htmlFor="confirmPassword" className="text-xs font-semibold text-[#4a5565]">
               Confirm New Password
             </label>
-            <input
-              id="confirmPassword"
-              type="password"
-              value={passwordForm.confirmPassword}
-              onChange={(event) => onPasswordFieldChange('confirmPassword', event.target.value)}
-              placeholder="••••••••"
-              className={INPUT_CLASSES}
-            />
+            <div className="relative">
+              <input
+                id="confirmPassword"
+                type={visiblePassword === 'confirm' ? 'text' : 'password'}
+                value={passwordForm.confirmPassword}
+                onChange={(event) => onPasswordFieldChange('confirmPassword', event.target.value)}
+                placeholder="••••••••"
+                className={`${INPUT_CLASSES} pr-11`}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setVisiblePassword((current) => (current === 'confirm' ? null : 'confirm'))
+                }
+                aria-label={
+                  visiblePassword === 'confirm' ? 'Hide confirm password' : 'Show confirm password'
+                }
+                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+              >
+                {visiblePassword === 'confirm' ? (
+                  <EyeOffIcon className="size-4" />
+                ) : (
+                  <EyeIcon className="size-4" />
+                )}
+              </button>
+            </div>
             {confirmMismatch ? (
               <p className="text-[11px] text-[#ef4444]">Passwords do not match.</p>
             ) : null}

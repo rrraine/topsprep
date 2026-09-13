@@ -140,6 +140,7 @@ export interface PersonalInformationFormValues {
   studentId: string;
   course: string;
   yearSection: string;
+  examDate: string;
 }
 
 export interface SecurityFormValues {
@@ -255,6 +256,21 @@ export function AccountTab({
             className={FIELD_INPUT_CLASSES}
           />
         </label>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="examDate" className={FIELD_LABEL_CLASSES}>
+            TOPCIT Exam Date
+          </label>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              id="examDate"
+              type="date"
+              value={personalInfo.examDate}
+              onChange={(event) => updateField('examDate', event.target.value)}
+              className={`${FIELD_INPUT_CLASSES} sm:max-w-xs`}
+            />
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-6">
