@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { PencilIcon } from '../icons/PencilIcon';
+import { EyeIcon } from '../icons/EyeIcon';
+import { EyeOffIcon } from '../icons/EyeOffIcon';
 
 // ---------------------------------------------------------------------------
 // Profile header
@@ -171,6 +174,8 @@ export function AccountTab({
   security,
   onSecurityChange,
 }: AccountTabProps): React.JSX.Element {
+  const [visiblePassword, setVisiblePassword] = useState<'current' | 'new' | null>(null);
+
   function updateField(field: keyof PersonalInformationFormValues, value: string): void {
     onPersonalInfoChange({ ...personalInfo, [field]: value });
   }
@@ -257,24 +262,56 @@ export function AccountTab({
 
         <label className="flex flex-col gap-1.5">
           <span className={FIELD_LABEL_CLASSES}>Current Password</span>
-          <input
-            type="password"
-            value={security.currentPassword}
-            onChange={(event) => updateSecurityField('currentPassword', event.target.value)}
-            placeholder="••••••••"
-            className={FIELD_INPUT_CLASSES}
-          />
+          <span className="relative">
+            <input
+              type={visiblePassword === 'current' ? 'text' : 'password'}
+              value={security.currentPassword}
+              onChange={(event) => updateSecurityField('currentPassword', event.target.value)}
+              placeholder="••••••••"
+              className={`${FIELD_INPUT_CLASSES} pr-11`}
+            />
+            <button
+              type="button"
+              onClick={() =>
+                setVisiblePassword((current) => (current === 'current' ? null : 'current'))
+              }
+              aria-label={
+                visiblePassword === 'current' ? 'Hide current password' : 'Show current password'
+              }
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+            >
+              {visiblePassword === 'current' ? (
+                <EyeOffIcon className="size-4" />
+              ) : (
+                <EyeIcon className="size-4" />
+              )}
+            </button>
+          </span>
         </label>
 
         <label className="flex flex-col gap-1.5">
           <span className={FIELD_LABEL_CLASSES}>New Password</span>
-          <input
-            type="password"
-            value={security.newPassword}
-            onChange={(event) => updateSecurityField('newPassword', event.target.value)}
-            placeholder="••••••••"
-            className={FIELD_INPUT_CLASSES}
-          />
+          <span className="relative">
+            <input
+              type={visiblePassword === 'new' ? 'text' : 'password'}
+              value={security.newPassword}
+              onChange={(event) => updateSecurityField('newPassword', event.target.value)}
+              placeholder="••••••••"
+              className={`${FIELD_INPUT_CLASSES} pr-11`}
+            />
+            <button
+              type="button"
+              onClick={() => setVisiblePassword((current) => (current === 'new' ? null : 'new'))}
+              aria-label={visiblePassword === 'new' ? 'Hide new password' : 'Show new password'}
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+            >
+              {visiblePassword === 'new' ? (
+                <EyeOffIcon className="size-4" />
+              ) : (
+                <EyeIcon className="size-4" />
+              )}
+            </button>
+          </span>
         </label>
       </div>
 

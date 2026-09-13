@@ -15,7 +15,5 @@ export default defineConfig({
     path: 'migrations',
     seed: 'tsx src/seed.ts',
   },
-  datasource: {
-    url: process.env.DIRECT_URL,
-  },
+  datasource: {},
 });
