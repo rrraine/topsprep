@@ -87,18 +87,33 @@ to be sent cross-origin from the Student/Admin clients.
 
 - `apps/api/src/main.ts`
 
-## 5. [AUTH] No e2e coverage for the Google OAuth flow
+## 5. [AUTH] No e2e coverage for the Google OAuth flow (fixed)
 
-`apps/api/test/auth.e2e-spec.ts` covers register and login end-to-end but
-never exercises `/auth/google` or `/auth/google/callback`. Coverage for that
-flow is unit-level only (`GoogleStrategy` construction,
+`apps/api/test/auth.e2e-spec.ts` covered register and login end-to-end but
+never exercised `/auth/google` or `/auth/google/callback`. Coverage for that
+flow was unit-level only (`GoogleStrategy` construction,
 `AuthService.loginOrRegisterWithGoogle`) — the actual route wiring (guard,
-cookie-setting, response shape) is untested end-to-end. Needs a mocked Google
-handshake to close.
+cookie-setting, response shape) was untested end-to-end.
 
-- `apps/api/test/auth.e2e-spec.ts`
-- `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
-  `googleAuthCallback()`
+Fixed with a new `Google OAuth` describe block in `auth.e2e-spec.ts`, mocking
+the real network calls `GoogleStrategy`/`passport-oauth2` make internally
+(the token exchange and userinfo fetch, via `nock`) rather than the strategy
+itself — this exercises the real route/guard/filter wiring end to end instead
+of asserting on mocked collaborators. `GET /auth/google` needs no mocking (it
+never makes a network call; it just mints the CSRF `state` and builds the
+redirect URL), so its test hits the real route directly and the returned
+`state` seeds every callback test. Covers: the initial redirect shape (client
+id, scope, minted state); a new Student registering on first sign-in and
+completing the exchange-code handoff (docs/TO-RESOLVE.md #8), including that
+the code is single-use; an existing Google-linked account logging back in
+without creating a duplicate user; and the `?googleError=<code>` redirect for
+each mapped failure — `account_conflict`, `email_not_verified`,
+`missing_email`, `access_denied` (no mocking needed — Google's own denied-
+consent redirect carries no code/state), and `invalid_state` (a forged
+`state` value, no network call reached either).
+
+- `apps/api/test/auth.e2e-spec.ts` — new `Google OAuth` describe block
+- `apps/api/package.json` — new `nock` dev dependency
 
 ## 6. [AUTH] No rate limiting on `/auth/google` or `/auth/google/callback` (fixed)
 
