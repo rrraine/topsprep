@@ -317,6 +317,11 @@ export type {
   CodeRunOutput,
   CodeRunOutputCase,
 } from './components/shared/CodeExecutionPanelSlot';
+export { AiExplanationPanel } from './components/shared/AiExplanationPanel';
+export type {
+  AiExplanationPanelProps,
+  AiExplanationStatus,
+} from './components/shared/AiExplanationPanel';
 
 export { ExternalLinkIcon } from './components/icons/ExternalLinkIcon';
 

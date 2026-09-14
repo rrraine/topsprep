@@ -4,6 +4,7 @@ import { ProgrammingPractice, type AnswerSaveState } from '@topsprep/ui';
 import type { PracticeProgrammingQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { explainItem } from '../../../../lib/explain-item-api';
 import { usePracticeProgrammingSession } from '../../../../lib/hooks/use-practice-programming';
 
 /**
@@ -122,6 +123,7 @@ export default function ZenProgrammingPage(): React.JSX.Element {
       onSelfAssessmentChange={(value) => {
         if (currentQuestion) setSelfAssessment(currentQuestion.id, value);
       }}
+      onExplainAnswer={explainItem}
       onJumpTo={jumpTo}
       onPrevious={() => jumpTo(currentIndex - 1)}
       onNext={() => jumpTo(currentIndex + 1)}

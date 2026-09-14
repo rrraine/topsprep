@@ -4,6 +4,7 @@ import { McqPractice, type AnswerSaveState } from '@topsprep/ui';
 import type { PracticeMcqQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { explainItem } from '../../../../lib/explain-item-api';
 import { usePracticeMcqSession } from '../../../../lib/hooks/use-practice-mcq';
 
 /**
@@ -115,6 +116,7 @@ export default function ZenMcqPage(): React.JSX.Element {
       onSelfAssessmentChange={(value) => {
         if (currentQuestion) setSelfAssessment(currentQuestion.id, value);
       }}
+      onExplainAnswer={explainItem}
       onJumpTo={jumpTo}
       onPrevious={() => jumpTo(currentIndex - 1)}
       onNext={() => jumpTo(currentIndex + 1)}

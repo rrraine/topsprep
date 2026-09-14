@@ -1,6 +1,8 @@
 'use client';
 
 import type {
+  ExplanationRequest,
+  ExplanationResult,
   PracticeMcqQuestion,
   PracticeQuestionNavItem,
   PracticeSelfAssessment,
@@ -12,6 +14,7 @@ import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { ExternalLinkIcon } from '../icons/ExternalLinkIcon';
 import { InfoIcon } from '../icons/InfoIcon';
 import { XIcon } from '../icons/XIcon';
+import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
 import { QuestionBottomNav } from '../shared/QuestionBottomNav';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
 import { PracticeZenExitModal } from './PracticeZenExitModal';
@@ -62,6 +65,10 @@ export interface McqPracticeProps {
   readonly selfAssessment: PracticeSelfAssessment | null;
   readonly onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
 
+  /** Fetches a short, personalized AI explanation of the correct answer (SP1-86, AI Gateway).
+   *  Called once per question, the first time its answer is revealed. */
+  readonly onExplainAnswer: (request: ExplanationRequest) => Promise<ExplanationResult>;
+
   readonly onJumpTo: (index: number) => void;
   readonly onPrevious: () => void;
   readonly onNext: () => void;
@@ -106,6 +113,7 @@ export function McqPractice({
   onToggleFlag,
   selfAssessment,
   onSelfAssessmentChange,
+  onExplainAnswer,
   onJumpTo,
   onPrevious,
   onNext,
@@ -116,6 +124,8 @@ export function McqPractice({
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [activeTab, setActiveTab] = useState<FeedbackTab>('rationale');
+  const [explainStatus, setExplainStatus] = useState<AiExplanationStatus>('idle');
+  const [explanation, setExplanation] = useState<string | null>(null);
 
   const [notesDraft, setNotesDraft] = useState('');
   const [displayNotesSaveState, setDisplayNotesSaveState] = useState<AnswerSaveState>('idle');
@@ -123,6 +133,10 @@ export function McqPractice({
 
   const notesDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousIndex = useRef(currentIndex);
+  /** Question id already explained (or currently being explained) — a ref rather than state so
+   *  the per-question reset effect below can read it synchronously right after resetting, without
+   *  racing React's batched state updates. */
+  const explainedQuestionId = useRef<string | null>(null);
 
   const totalQuestions = questions.length;
   const answeredSet = new Set(answeredQuestionIds);
@@ -144,6 +158,9 @@ export function McqPractice({
     setDisplayAnswerSaveState('idle');
     setRevealed(selectedOptionId !== null);
     setActiveTab('rationale');
+    setExplainStatus('idle');
+    setExplanation(null);
+    if (selectedOptionId !== null) requestExplanation(selectedOptionId);
     if (previousIndex.current !== currentIndex) {
       setDirection(currentIndex > previousIndex.current ? 'forward' : 'backward');
       previousIndex.current = currentIndex;
@@ -179,6 +196,37 @@ export function McqPractice({
     if (hasAnswered) return;
     setRevealed(true);
     onSelectOption(optionId);
+    requestExplanation(optionId);
+  }
+
+  /** Fetches the AI Gateway explanation once per question (guarded by a ref, not `explainStatus`
+   *  state, since this can run in the same tick as the per-question effect's own state reset —
+   *  see `explainedQuestionId`'s doc comment). No-ops until the student has actually answered. */
+  function requestExplanation(answeredOptionId: string): void {
+    if (explainedQuestionId.current === question.id) return;
+    explainedQuestionId.current = question.id;
+
+    const correctAnswer = question.options.find(
+      (option) => option.id === question.correctOptionId,
+    )?.text;
+    const studentAnswer = question.options.find((option) => option.id === answeredOptionId)?.text;
+
+    setExplainStatus('loading');
+    onExplainAnswer({
+      itemId: question.id,
+      itemType: 'multiple-choice',
+      question: question.prompt,
+      correctAnswer,
+      studentAnswer: studentAnswer ?? '',
+    })
+      .then((result) => {
+        setExplanation(result.explanation);
+        setExplainStatus('loaded');
+      })
+      .catch(() => {
+        setExplanation("We couldn't load an explanation right now. Please try again in a moment.");
+        setExplainStatus('loaded');
+      });
   }
 
   const showColors = revealed || hasAnswered;
@@ -292,7 +340,11 @@ export function McqPractice({
                 <div className="mt-4 flex flex-col">
                   <button
                     type="button"
-                    onClick={() => setRevealed((value) => !value)}
+                    onClick={() => {
+                      const next = !revealed;
+                      setRevealed(next);
+                      if (next && selectedOptionId !== null) requestExplanation(selectedOptionId);
+                    }}
                     className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
                       revealed
                         ? 'border-[rgba(243,196,79,0.4)] bg-[#fff1c9]'
@@ -356,6 +408,8 @@ export function McqPractice({
                             wrongOptions={wrongOptions}
                             selfAssessment={selfAssessment}
                             onSelfAssessmentChange={onSelfAssessmentChange}
+                            explainStatus={explainStatus}
+                            explanation={explanation}
                           />
                         ) : (
                           <NotesTab
@@ -417,12 +471,16 @@ function RationaleTab({
   wrongOptions,
   selfAssessment,
   onSelfAssessmentChange,
+  explainStatus,
+  explanation,
 }: {
   question: PracticeMcqQuestion;
   correctOptionText: string;
   wrongOptions: { id: string; text: string }[];
   selfAssessment: PracticeSelfAssessment | null;
   onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
+  explainStatus: AiExplanationStatus;
+  explanation: string | null;
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4">
@@ -436,6 +494,8 @@ function RationaleTab({
       </div>
 
       <p className="text-sm leading-relaxed text-[#4a5565]">{question.explanation}</p>
+
+      <AiExplanationPanel status={explainStatus} explanation={explanation} />
 
       {wrongOptions.length > 0 ? (
         <div className="overflow-hidden rounded-xl border border-[#f3f4f6]">

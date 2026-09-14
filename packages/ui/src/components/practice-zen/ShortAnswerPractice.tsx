@@ -1,6 +1,8 @@
 'use client';
 
 import type {
+  ExplanationRequest,
+  ExplanationResult,
   PracticeQuestionNavItem,
   PracticeSelfAssessment,
   PracticeShortAnswerQuestion,
@@ -10,6 +12,7 @@ import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { ExternalLinkIcon } from '../icons/ExternalLinkIcon';
 import { InfoIcon } from '../icons/InfoIcon';
+import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
 import { QuestionBottomNav } from '../shared/QuestionBottomNav';
 import { PracticeZenExitModal } from './PracticeZenExitModal';
@@ -57,6 +60,10 @@ export interface ShortAnswerPracticeProps {
   readonly selfAssessment: PracticeSelfAssessment | null;
   readonly onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
 
+  /** Fetches a short, personalized AI explanation of the model answer (SP1-86, AI Gateway).
+   *  Called once per question, the first time its answer is revealed. */
+  readonly onExplainAnswer: (request: ExplanationRequest) => Promise<ExplanationResult>;
+
   readonly onJumpTo: (index: number) => void;
   readonly onPrevious: () => void;
   readonly onNext: () => void;
@@ -98,6 +105,7 @@ export function ShortAnswerPractice({
   onToggleFlag,
   selfAssessment,
   onSelfAssessmentChange,
+  onExplainAnswer,
   onJumpTo,
   onPrevious,
   onNext,
@@ -108,6 +116,8 @@ export function ShortAnswerPractice({
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [activeTab, setActiveTab] = useState<FeedbackTab>('rationale');
+  const [explainStatus, setExplainStatus] = useState<AiExplanationStatus>('idle');
+  const [explanation, setExplanation] = useState<string | null>(null);
 
   const [answerDraft, setAnswerDraft] = useState('');
   const [notesDraft, setNotesDraft] = useState('');
@@ -117,6 +127,9 @@ export function ShortAnswerPractice({
   const answerDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const notesDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousIndex = useRef(currentIndex);
+  /** Question id already explained (or currently being explained) — a ref so re-opening the
+   *  reveal panel doesn't refetch for the same question. */
+  const explainedQuestionId = useRef<string | null>(null);
 
   const totalQuestions = questions.length;
   const answeredSet = new Set(answeredQuestionIds);
@@ -144,6 +157,8 @@ export function ShortAnswerPractice({
     setDisplayNotesSaveState('idle');
     setRevealed(false);
     setActiveTab('rationale');
+    setExplainStatus('idle');
+    setExplanation(null);
     if (previousIndex.current !== currentIndex) {
       setDirection(currentIndex > previousIndex.current ? 'forward' : 'backward');
       previousIndex.current = currentIndex;
@@ -183,6 +198,30 @@ export function ShortAnswerPractice({
       notesDebounce.current = null;
       onNotesChange(value);
     }, AUTOSAVE_DEBOUNCE_MS);
+  }
+
+  /** Fetches the AI Gateway explanation once per question (ref-guarded, not state-guarded, so a
+   *  close/reopen of the reveal panel never double-fetches). */
+  function requestExplanation(): void {
+    if (explainedQuestionId.current === question.id) return;
+    explainedQuestionId.current = question.id;
+
+    setExplainStatus('loading');
+    onExplainAnswer({
+      itemId: question.id,
+      itemType: 'short-answer',
+      question: question.prompt,
+      correctAnswer: question.modelAnswer,
+      studentAnswer: answerDraft,
+    })
+      .then((result) => {
+        setExplanation(result.explanation);
+        setExplainStatus('loaded');
+      })
+      .catch(() => {
+        setExplanation("We couldn't load an explanation right now. Please try again in a moment.");
+        setExplainStatus('loaded');
+      });
   }
 
   const wordCount = answerDraft.trim().length === 0 ? 0 : answerDraft.trim().split(/\s+/).length;
@@ -259,7 +298,11 @@ export function ShortAnswerPractice({
                 <div className="mt-4 flex flex-col">
                   <button
                     type="button"
-                    onClick={() => setRevealed((value) => !value)}
+                    onClick={() => {
+                      const next = !revealed;
+                      setRevealed(next);
+                      if (next) requestExplanation();
+                    }}
                     className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
                       revealed
                         ? 'border-[rgba(243,196,79,0.4)] bg-[#fff1c9]'
@@ -326,6 +369,8 @@ export function ShortAnswerPractice({
                             question={question}
                             selfAssessment={selfAssessment}
                             onSelfAssessmentChange={onSelfAssessmentChange}
+                            explainStatus={explainStatus}
+                            explanation={explanation}
                           />
                         ) : (
                           <NotesTab
@@ -385,10 +430,14 @@ function RationaleTab({
   question,
   selfAssessment,
   onSelfAssessmentChange,
+  explainStatus,
+  explanation,
 }: {
   question: PracticeShortAnswerQuestion;
   selfAssessment: PracticeSelfAssessment | null;
   onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
+  explainStatus: AiExplanationStatus;
+  explanation: string | null;
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4">
@@ -396,6 +445,8 @@ function RationaleTab({
         <p className="text-[10px] font-bold tracking-wider text-navy uppercase">Model Answer</p>
         <p className="mt-2 text-sm leading-relaxed text-[#364153]">{question.modelAnswer}</p>
       </div>
+
+      <AiExplanationPanel status={explainStatus} explanation={explanation} />
 
       {question.keyPoints.length > 0 ? (
         <div>

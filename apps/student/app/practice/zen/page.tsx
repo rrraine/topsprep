@@ -10,6 +10,7 @@ import {
 import type { PracticeMcqQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { explainItem } from '../../../lib/explain-item-api';
 import { usePracticeZenSession } from '../../../lib/hooks/use-practice-zen-session';
 
 /**
@@ -132,6 +133,7 @@ export default function ZenMixedPracticePage(): React.JSX.Element {
     onSelfAssessmentChange: (value: Parameters<typeof setSelfAssessment>[1]) => {
       if (currentQuestion) setSelfAssessment(currentQuestion.id, value);
     },
+    onExplainAnswer: explainItem,
     onJumpTo: jumpTo,
     onPrevious: () => jumpTo(currentIndex - 1),
     onNext: () => jumpTo(currentIndex + 1),

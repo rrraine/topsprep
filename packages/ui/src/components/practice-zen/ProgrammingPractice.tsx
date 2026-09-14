@@ -1,6 +1,8 @@
 'use client';
 
 import type {
+  ExplanationRequest,
+  ExplanationResult,
   PracticeProgrammingQuestion,
   PracticeQuestionNavItem,
   PracticeSelfAssessment,
@@ -10,6 +12,7 @@ import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { ExternalLinkIcon } from '../icons/ExternalLinkIcon';
 import { InfoIcon } from '../icons/InfoIcon';
+import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
 import {
   CodeExecutionPanelSlot,
   type CodeEditorTheme,
@@ -81,6 +84,10 @@ export interface ProgrammingPracticeProps {
   readonly selfAssessment: PracticeSelfAssessment | null;
   readonly onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
 
+  /** Fetches a short, personalized AI explanation of the item's rationale (SP1-86, AI Gateway).
+   *  Called once per question, the first time its answer is revealed. */
+  readonly onExplainAnswer: (request: ExplanationRequest) => Promise<ExplanationResult>;
+
   readonly onJumpTo: (index: number) => void;
   readonly onPrevious: () => void;
   readonly onNext: () => void;
@@ -131,6 +138,7 @@ export function ProgrammingPractice({
   onToggleFlag,
   selfAssessment,
   onSelfAssessmentChange,
+  onExplainAnswer,
   onJumpTo,
   onPrevious,
   onNext,
@@ -143,6 +151,8 @@ export function ProgrammingPractice({
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [activeFeedbackTab, setActiveFeedbackTab] = useState<FeedbackTab>('rationale');
+  const [explainStatus, setExplainStatus] = useState<AiExplanationStatus>('idle');
+  const [explanation, setExplanation] = useState<string | null>(null);
 
   const [codeDraft, setCodeDraft] = useState('');
   const [notesDraft, setNotesDraft] = useState('');
@@ -159,6 +169,9 @@ export function ProgrammingPractice({
   const notesDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queuedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousIndex = useRef(currentIndex);
+  /** Question id already explained (or currently being explained) — a ref so re-opening the
+   *  reveal panel doesn't refetch for the same question. */
+  const explainedQuestionId = useRef<string | null>(null);
 
   const totalQuestions = questions.length;
   const answeredSet = new Set(answeredQuestionIds);
@@ -187,6 +200,8 @@ export function ProgrammingPractice({
     setDisplayNotesSaveState('idle');
     setRevealed(false);
     setActiveFeedbackTab('rationale');
+    setExplainStatus('idle');
+    setExplanation(null);
     setProgrammingState({
       language: question.languages[0] ?? 'python',
       theme: 'dark',
@@ -255,6 +270,31 @@ export function ProgrammingPractice({
         queuedTimer.current = null;
       }
     }
+  }
+
+  /** Fetches the AI Gateway explanation once per question (ref-guarded, not state-guarded, so a
+   *  close/reopen of the reveal panel never double-fetches). No single "correct" source exists
+   *  for a coding item (unlike MCQ), so `correctAnswer` is omitted — the prompt leans on the
+   *  item's own rationale/constraints plus the student's code instead. */
+  function requestExplanation(): void {
+    if (explainedQuestionId.current === question.id) return;
+    explainedQuestionId.current = question.id;
+
+    setExplainStatus('loading');
+    onExplainAnswer({
+      itemId: question.id,
+      itemType: 'coding',
+      question: question.prompt,
+      studentAnswer: codeDraft,
+    })
+      .then((result) => {
+        setExplanation(result.explanation);
+        setExplainStatus('loaded');
+      })
+      .catch(() => {
+        setExplanation("We couldn't load an explanation right now. Please try again in a moment.");
+        setExplainStatus('loaded');
+      });
   }
 
   async function handleSubmitCode(): Promise<void> {
@@ -355,7 +395,11 @@ export function ProgrammingPractice({
                 <div className="mt-4 flex flex-col">
                   <button
                     type="button"
-                    onClick={() => setRevealed((value) => !value)}
+                    onClick={() => {
+                      const next = !revealed;
+                      setRevealed(next);
+                      if (next) requestExplanation();
+                    }}
                     className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
                       revealed
                         ? 'border-[rgba(243,196,79,0.4)] bg-[#fff1c9]'
@@ -420,6 +464,8 @@ export function ProgrammingPractice({
                             question={question}
                             selfAssessment={selfAssessment}
                             onSelfAssessmentChange={onSelfAssessmentChange}
+                            explainStatus={explainStatus}
+                            explanation={explanation}
                           />
                         ) : (
                           <NotesTab
@@ -479,14 +525,20 @@ function RationaleTab({
   question,
   selfAssessment,
   onSelfAssessmentChange,
+  explainStatus,
+  explanation,
 }: {
   question: PracticeProgrammingQuestion;
   selfAssessment: PracticeSelfAssessment | null;
   onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
+  explainStatus: AiExplanationStatus;
+  explanation: string | null;
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm leading-relaxed text-[#4a5565]">{question.rationale}</p>
+
+      <AiExplanationPanel status={explainStatus} explanation={explanation} />
 
       {question.referenceLessonUrl ? (
         <a
