@@ -38,7 +38,10 @@ export const PROGRAMMING_PLACEHOLDER_QUESTIONS: PracticeProgrammingQuestion[] = 
       subtitle: 'Faculty, Software Engineering',
       initials: 'PM',
     },
-    referenceLessonUrl: 'https://www.topcit.or.kr/',
+    // No real per-topic lesson page exists yet, and the placeholder TOPCIT homepage link this
+    // previously pointed at doesn't reliably resolve — omit rather than link out to a dead URL
+    // (referenceLessonUrl is optional for exactly this "none exists yet" case).
+    referenceLessonUrl: null,
   },
   {
     id: 'pg2',
@@ -90,7 +93,10 @@ export const PROGRAMMING_PLACEHOLDER_QUESTIONS: PracticeProgrammingQuestion[] = 
       subtitle: 'Faculty, Software Engineering',
       initials: 'PM',
     },
-    referenceLessonUrl: 'https://www.topcit.or.kr/',
+    // No real per-topic lesson page exists yet, and the placeholder TOPCIT homepage link this
+    // previously pointed at doesn't reliably resolve — omit rather than link out to a dead URL
+    // (referenceLessonUrl is optional for exactly this "none exists yet" case).
+    referenceLessonUrl: null,
   },
 ];
 

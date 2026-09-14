@@ -17,7 +17,10 @@ export const DIAGRAMMING_PLACEHOLDER_QUESTIONS: PracticeDiagrammingQuestion[] = 
     rationale:
       "A well-structured authentication flowchart should use an oval for Start/End terminals, rectangles for processing steps (validating credentials, granting access, showing error), and a diamond for the branching decision. The 'No' branch must loop back, not terminate — infinite login without lockout is a real UX and security pattern to note.",
     reviewer: { name: 'Prof. Ana Lim', subtitle: 'Faculty, IT Infrastructure', initials: 'PA' },
-    referenceLessonUrl: 'https://www.topcit.or.kr/',
+    // No real per-topic lesson page exists yet, and the placeholder TOPCIT homepage link this
+    // previously pointed at doesn't reliably resolve — omit rather than link out to a dead URL
+    // (referenceLessonUrl is optional for exactly this "none exists yet" case).
+    referenceLessonUrl: null,
     referenceDiagramUrl: null,
   },
   {
@@ -31,7 +34,10 @@ export const DIAGRAMMING_PLACEHOLDER_QUESTIONS: PracticeDiagrammingQuestion[] = 
     rationale:
       'A correct ERD shows Book and Member as independent entities, with Loan as an associative entity carrying foreign keys to both (a many-to-many relationship between Book and Member, resolved through Loan). Cardinality notation on each connecting line should reflect "one Member to many Loans" and "one Book to many Loans."',
     reviewer: { name: 'Prof. Ana Lim', subtitle: 'Faculty, IT Infrastructure', initials: 'PA' },
-    referenceLessonUrl: 'https://www.topcit.or.kr/',
+    // No real per-topic lesson page exists yet, and the placeholder TOPCIT homepage link this
+    // previously pointed at doesn't reliably resolve — omit rather than link out to a dead URL
+    // (referenceLessonUrl is optional for exactly this "none exists yet" case).
+    referenceLessonUrl: null,
     referenceDiagramUrl: null,
   },
   {
@@ -59,7 +65,10 @@ export const DIAGRAMMING_PLACEHOLDER_QUESTIONS: PracticeDiagrammingQuestion[] = 
     rationale:
       'A correct state diagram shows a linear happy path (Placed → Paid → Shipped → Delivered) with Cancelled reachable from Placed and Paid, but not from Shipped or Delivered — once an order ships, cancellation is no longer a valid transition in most real systems, which is the key modeling decision this item is testing.',
     reviewer: { name: 'Prof. Ana Lim', subtitle: 'Faculty, IT Infrastructure', initials: 'PA' },
-    referenceLessonUrl: 'https://www.topcit.or.kr/',
+    // No real per-topic lesson page exists yet, and the placeholder TOPCIT homepage link this
+    // previously pointed at doesn't reliably resolve — omit rather than link out to a dead URL
+    // (referenceLessonUrl is optional for exactly this "none exists yet" case).
+    referenceLessonUrl: null,
     referenceDiagramUrl: null,
   },
   {

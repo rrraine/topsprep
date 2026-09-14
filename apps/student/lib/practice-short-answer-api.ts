@@ -25,7 +25,10 @@ export const SHORT_ANSWER_PLACEHOLDER_QUESTIONS: PracticeShortAnswerQuestion[] =
       'Applies to users, services, and processes alike',
     ],
     reviewer: { name: 'Prof. Carlos Reyes', subtitle: 'Faculty, Network Security', initials: 'PC' },
-    referenceLessonUrl: 'https://www.topcit.or.kr/',
+    // No real per-topic lesson page exists yet, and the placeholder TOPCIT homepage link this
+    // previously pointed at doesn't reliably resolve — omit rather than link out to a dead URL
+    // (referenceLessonUrl is optional for exactly this "none exists yet" case).
+    referenceLessonUrl: null,
   },
   {
     id: 'sa2',
@@ -43,7 +46,10 @@ export const SHORT_ANSWER_PLACEHOLDER_QUESTIONS: PracticeShortAnswerQuestion[] =
       'One concrete use case for each (e.g., file encryption vs. TLS handshake)',
     ],
     reviewer: { name: 'Prof. Carlos Reyes', subtitle: 'Faculty, Network Security', initials: 'PC' },
-    referenceLessonUrl: 'https://www.topcit.or.kr/',
+    // No real per-topic lesson page exists yet, and the placeholder TOPCIT homepage link this
+    // previously pointed at doesn't reliably resolve — omit rather than link out to a dead URL
+    // (referenceLessonUrl is optional for exactly this "none exists yet" case).
+    referenceLessonUrl: null,
   },
   {
     id: 'sa3',
@@ -78,7 +84,10 @@ export const SHORT_ANSWER_PLACEHOLDER_QUESTIONS: PracticeShortAnswerQuestion[] =
       'Tradeoff: more joins needed, can cost query performance',
     ],
     reviewer: { name: 'Prof. Carlos Reyes', subtitle: 'Faculty, Network Security', initials: 'PC' },
-    referenceLessonUrl: 'https://www.topcit.or.kr/',
+    // No real per-topic lesson page exists yet, and the placeholder TOPCIT homepage link this
+    // previously pointed at doesn't reliably resolve — omit rather than link out to a dead URL
+    // (referenceLessonUrl is optional for exactly this "none exists yet" case).
+    referenceLessonUrl: null,
   },
   {
     id: 'sa5',

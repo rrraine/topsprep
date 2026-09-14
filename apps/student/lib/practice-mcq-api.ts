@@ -32,7 +32,10 @@ export const MCQ_PLACEHOLDER_QUESTIONS: PracticeMcqQuestion[] = [
       D: 'Does not satisfy the primary requirement of this concept.',
     },
     reviewer: { name: 'Prof. Maria Santos', subtitle: 'Faculty, BSCS Dept.', initials: 'PM' },
-    referenceLessonUrl: 'https://www.topcit.or.kr/',
+    // No real per-topic lesson page exists yet, and the placeholder TOPCIT homepage link this
+    // previously pointed at doesn't reliably resolve — omit rather than link out to a dead URL
+    // (referenceLessonUrl is optional for exactly this "none exists yet" case).
+    referenceLessonUrl: null,
   },
   {
     id: 'mcq2',
@@ -56,7 +59,10 @@ export const MCQ_PLACEHOLDER_QUESTIONS: PracticeMcqQuestion[] = [
       D: '302 Found is a redirect, not a creation response.',
     },
     reviewer: { name: 'Prof. Maria Santos', subtitle: 'Faculty, BSCS Dept.', initials: 'PM' },
-    referenceLessonUrl: 'https://www.topcit.or.kr/',
+    // No real per-topic lesson page exists yet, and the placeholder TOPCIT homepage link this
+    // previously pointed at doesn't reliably resolve — omit rather than link out to a dead URL
+    // (referenceLessonUrl is optional for exactly this "none exists yet" case).
+    referenceLessonUrl: null,
   },
   {
     id: 'mcq3',
@@ -104,7 +110,10 @@ export const MCQ_PLACEHOLDER_QUESTIONS: PracticeMcqQuestion[] = [
       D: 'LIMIT caps the number of rows returned; it doesn’t filter by condition.',
     },
     reviewer: { name: 'Prof. Maria Santos', subtitle: 'Faculty, BSCS Dept.', initials: 'PM' },
-    referenceLessonUrl: 'https://www.topcit.or.kr/',
+    // No real per-topic lesson page exists yet, and the placeholder TOPCIT homepage link this
+    // previously pointed at doesn't reliably resolve — omit rather than link out to a dead URL
+    // (referenceLessonUrl is optional for exactly this "none exists yet" case).
+    referenceLessonUrl: null,
   },
   {
     id: 'mcq5',
