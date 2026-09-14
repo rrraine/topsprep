@@ -14,10 +14,19 @@ export type {
   OnboardingWizardProps,
   OnboardingOutcome,
 } from './components/onboarding/OnboardingWizard';
-export type { ExamDateOption } from './components/onboarding/steps/ExamDateStep';
+export {
+  UNDECIDED_EXAM_DATE_ID,
+  type ExamDateOption,
+} from './components/onboarding/steps/ExamDateStep';
 export type { GoalLevelOption } from './components/onboarding/steps/GoalLevelStep';
 export type { PreTestModule } from './components/onboarding/steps/StartingPointStep';
 export type { FocusAreaOption } from './components/onboarding/steps/FocusAreaStep';
+// The same option lists ExamGoalCard/OnboardingWizard default to — exported so a host page can
+// map a stored `targetExamDate`/`goalLevel` back to the matching option id (docs/TO-RESOLVE.md #26).
+export {
+  DEFAULT_EXAM_DATE_OPTIONS,
+  DEFAULT_GOAL_LEVEL_OPTIONS,
+} from './constants/onboarding.constant';
 
 export { PreAssessmentQuiz } from './components/pre-assessment/PreAssessmentQuiz';
 export type {
@@ -214,6 +223,7 @@ export {
   ProfileHeaderCard as StudentProfileHeaderCard,
   ProfileTabs as StudentProfileTabs,
   AccountTab,
+  ExamGoalCard,
   PreferencesTab,
   SettingsTab,
   ComingSoonPanel,
@@ -223,6 +233,8 @@ export type {
   ProfileTabsProps as StudentProfileTabsProps,
   ProfileTabId as StudentProfileTabId,
   AccountTabProps,
+  ExamGoalCardProps,
+  ExamGoalFormValues,
   PreferencesTabProps,
   PreferencesTabValues,
   StudyMode,

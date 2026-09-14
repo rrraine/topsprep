@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Query,
   Req,
@@ -14,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import type { AuthSession } from '@topsprep/types';
+import type { AuthSession, SafeUser } from '@topsprep/types';
 import { AuthService } from './auth.service.js';
 import { AppConfigService } from '../config/app-config.service.js';
 import {
@@ -22,9 +23,11 @@ import {
   REFRESH_TOKEN_COOKIE_NAME,
 } from './constants/auth.constant.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { ExchangeGoogleCodeDto } from './dto/exchange-google-code.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { GoogleOAuthRedirectFilter } from './filters/google-oauth-redirect.filter.js';
 import { GoogleOAuthExchangeService } from './google-oauth-exchange.service.js';
 import { AccountLoginThrottleGuard } from './guards/account-login-throttle.guard.js';
@@ -143,6 +146,46 @@ export class AuthController {
       REFRESH_TOKEN_COOKIE_NAME,
       buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
     );
+  }
+
+  // Same per-IP throttle rationale as login/register — this route is guarded (a valid access
+  // token is required), but still lightly throttled per rule 7's blanket requirement for the
+  // whole /auth/* surface. No per-account dimension needed on top of that: JwtAuthGuard already
+  // scopes every request to one known account.
+  @Throttle({ default: { limit: 10, ttl: 900_000 } })
+  @UseGuards(JwtAuthGuard)
+  @Patch('profile')
+  @HttpCode(HttpStatus.OK)
+  updateProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateProfileDto,
+  ): Promise<SafeUser> {
+    return this.authService.updateProfile(user.id, dto);
+  }
+
+  // Tighter than updateProfile()'s — this route takes a password guess (currentPassword), so it
+  // gets the same limit login/register use for the same reason: bound brute-force attempts, here
+  // against an already-stolen/leaked access token rather than an unauthenticated credential guess.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @UseGuards(JwtAuthGuard)
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  async changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangePasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthSession> {
+    const {
+      user: updatedUser,
+      accessToken,
+      refreshToken,
+    } = await this.authService.changePassword(user.id, dto);
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+    );
+    return { user: updatedUser, accessToken };
   }
 
   // Same per-IP throttle config as register/login (rule 7's blanket rate-limiting requirement

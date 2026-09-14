@@ -284,7 +284,7 @@ is `null`, rather than substituting placeholder text.
 
 - `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `StudyPriorityCard`
 
-## 14. [AUTH] Student profile and password update endpoint
+## 14. [AUTH] Student profile and password update endpoint (fixed)
 
 The Student Profile page now displays the identity captured by the current frontend session and
 keeps Student ID, Course, Year & Section, and header study stats empty until their backend sources
@@ -293,9 +293,52 @@ password-change endpoint yet. Add this as a TOPS-Auth Sprint 3 story covering an
 profile read/update contract, password verification and hashing, validation, and token/session
 handling after a successful password change.
 
-- `apps/api/src/auth/auth.controller.ts`
-- `apps/api/src/auth/auth.service.ts`
-- `apps/student/app/profile/page.tsx`
+Fixed, together with #26's editable-exam-date sub-item — both extend the same "Profile becomes
+actually editable" surface:
+
+- **`User.firstName`/`lastName`** — new nullable columns (migration
+  `20260915090000_add_user_first_last_name`), added because the ticket's own file list turned out
+  to be too narrow to keep "Save Changes" honest: without real name columns, the button would save
+  email/password but silently discard whatever the student typed into First/Last Name, which is
+  worse than staying disabled. `RegisterDto` also gained optional `firstName`/`lastName` — the
+  sign-up form already splits its single "Full Name" field client-side and was discarding the
+  result; now it persists. `userSafeSelect`/`SafeUser` both updated to carry the two fields end to
+  end.
+- **`PATCH /auth/profile`** (`AuthService#updateProfile`) — updates `firstName`/`lastName`/`email`,
+  each independently optional (omitted = untouched, same convention as `updateStudentExamGoal`).
+  409 on a duplicate email. No session rotation needed: the JWT payload never carries email/name.
+- **`POST /auth/change-password`** (`AuthService#changePassword`) — verifies `currentPassword`
+  against the stored hash, rejects a Google-only account (no password to change) with 400, rehashes
+  and stores `newPassword`, then **revokes every existing session** (`revokeAllSessionsForUser`)
+  and immediately issues a fresh pair — the "token/session handling" half of this ticket. Both
+  routes are `JwtAuthGuard`-only, lightly throttled per rule 7's blanket requirement.
+- **`GET /student/profile/overview`** (`StudentService#getProfileOverview`) — `identity.firstName`/
+  `lastName` now come from the real user record instead of hardcoded `null`; new `examGoal` field
+  (raw `targetExamDate`/`goalLevel`, not the _derived_ dashboard countdown) backs #26's editor.
+- **Frontend** — `AccountTab`'s "Save Changes" is enabled whenever the host page wires `onSave`;
+  the Profile page now calls `updateStudentProfile`/`changeStudentPassword`
+  (`apps/student/lib/profile-api.ts`) and, on a successful password change, immediately stores the
+  rotated `accessToken` (every token issued before that call — including the one that authorized
+  it — is now revoked). One real bug found and fixed during manual browser testing: an incorrect
+  `currentPassword` is a normal 401 validation failure, not an expired session, so
+  `changeStudentPassword` deliberately uses plain `fetch`, not `authorizedFetch` (same reasoning
+  `login`/`register` already used) — `authorizedFetch` was force-logging the student out on a mere
+  password typo.
+- New coverage: 7 unit cases (`auth.service.spec.ts`), 6 e2e cases (`auth.e2e-spec.ts`, run against
+  real Postgres/Redis), plus the full flow (sign-up with a name, edit personal info, change
+  password, re-login with the new password, edit exam goal) manually verified in a real browser.
+
+- `packages/db/schema.prisma`, `packages/db/migrations/20260915090000_add_user_first_last_name/`
+- `packages/db/src/user-safe-select.ts`, `packages/types/src/interfaces/safe-user.interface.ts`
+- `apps/api/src/auth/auth.controller.ts` — new `updateProfile()`, `changePassword()`
+- `apps/api/src/auth/auth.service.ts` — new `updateProfile()`, `changePassword()`
+- `apps/api/src/auth/dto/update-profile.dto.ts`, `change-password.dto.ts` — new
+- `apps/api/src/auth/dto/register.dto.ts` — optional `firstName`/`lastName`
+- `apps/api/src/student/student.service.ts` — `getProfileOverview` real identity + `examGoal`
+- `packages/types/src/interfaces/student-profile.interface.ts` — new `StudentProfileExamGoal`
+- `apps/student/lib/profile-api.ts` — new `updateStudentProfile()`, `changeStudentPassword()`
+- `apps/student/lib/auth-api.ts`, `apps/student/app/page.tsx` — register sends real names
+- `apps/student/app/profile/page.tsx`, `packages/ui/src/components/profile/StudentProfileCards.tsx`
 
 ## 15. [FE] `student/practice/overview` contract should cap `recentSessions` server-side
 
@@ -566,8 +609,13 @@ for the full shape.
 
 Two things deliberately left out of this pass:
 
-- **No editable exam-date field on `/profile`.** Onboarding is the only place a student can set
-  or change `targetExamDate`/`goalLevel` today. Revisit once Profile has a real edit flow.
+- ~~**No editable exam-date field on `/profile`.**~~ **Fixed by #14**: the Profile page's new
+  `ExamGoalCard` (`packages/ui/src/components/profile/StudentProfileCards.tsx`) — two compact
+  `<select>`s (same `DEFAULT_EXAM_DATE_OPTIONS`/`DEFAULT_GOAL_LEVEL_OPTIONS` onboarding uses,
+  reverse-mapped from the raw `targetExamDate`/`goalLevel` `StudentService#getProfileOverview` now
+  returns) calling the same `saveExamGoal`/`PATCH /student/profile/exam-goal` onboarding already
+  used — no backend change needed for this half, since that endpoint already treated both fields as
+  independently optional. Onboarding is no longer the only place a student can set this.
 - **`DEFAULT_EXAM_DATE_OPTIONS` is still a static, hand-maintained list** in
   `packages/ui/src/constants/onboarding.constant.ts`, not a real `ExamSchedule` table. The "right"
   long-term shape is an admin-managed table of official TOPCIT sittings (with a real

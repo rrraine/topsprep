@@ -221,6 +221,113 @@ describe('AuthController (e2e)', () => {
     });
   });
 
+  describe('profile', () => {
+    const password = 'Sup3rSecret!';
+
+    const registerFreshUser = async (): Promise<{ email: string; accessToken: string }> => {
+      const email = uniqueEmail();
+      registeredEmails.push(email);
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email, password, firstName: 'Juan', lastName: 'Dela Cruz' })
+        .expect(201);
+      return { email, accessToken: res.body.accessToken as string };
+    };
+
+    it('rejects an unauthenticated request with 401', async () => {
+      await request(app.getHttpServer())
+        .patch('/api/v1/auth/profile')
+        .send({ firstName: 'Juanito' })
+        .expect(401);
+    });
+
+    it('updates only the fields sent, leaving the rest untouched', async () => {
+      const { accessToken } = await registerFreshUser();
+
+      const res = await request(app.getHttpServer())
+        .patch('/api/v1/auth/profile')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ firstName: 'Juanito' })
+        .expect(200);
+
+      expect(res.body).toMatchObject({ firstName: 'Juanito', lastName: 'Dela Cruz' });
+    });
+
+    it('rejects a duplicate email with 409 Conflict', async () => {
+      const { email: takenEmail } = await registerFreshUser();
+      const { accessToken } = await registerFreshUser();
+
+      await request(app.getHttpServer())
+        .patch('/api/v1/auth/profile')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ email: takenEmail })
+        .expect(409);
+    });
+  });
+
+  describe('change-password', () => {
+    const password = 'Sup3rSecret!';
+
+    const registerFreshUser = async (): Promise<{ email: string; accessToken: string }> => {
+      const email = uniqueEmail();
+      registeredEmails.push(email);
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email, password })
+        .expect(201);
+      return { email, accessToken: res.body.accessToken as string };
+    };
+
+    it('rejects an unauthenticated request with 401', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .send({ currentPassword: password, newPassword: 'NewSup3rSecret!' })
+        .expect(401);
+    });
+
+    it('rejects an incorrect current password without rotating any session', async () => {
+      const { accessToken } = await registerFreshUser();
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ currentPassword: 'WrongPassword1!', newPassword: 'NewSup3rSecret!' })
+        .expect(401);
+
+      // The original token still works — a rejected attempt must not touch existing sessions.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(204);
+    });
+
+    it('changes the password, issues a working new session, and revokes the old one', async () => {
+      const { email, accessToken } = await registerFreshUser();
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ currentPassword: password, newPassword: 'NewSup3rSecret!' })
+        .expect(200);
+
+      expect(typeof res.body.accessToken).toBe('string');
+      expect(res.body.accessToken).not.toBe(accessToken);
+
+      // The old access token was revoked by the password change — the account-wide cutoff hits
+      // every token issued before it, this one included.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(401);
+
+      // The new password actually works for a fresh login.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email, password: 'NewSup3rSecret!' })
+        .expect(200);
+    });
+  });
+
   describe('logout / JWT revocation', () => {
     const password = 'Sup3rSecret!';
 

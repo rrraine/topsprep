@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -13,9 +14,11 @@ import { Prisma, Role, userSafeSelect, type User } from '@topsprep/db';
 import type { AuthSession } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 import { BCRYPT_SALT_ROUNDS, DUMMY_BCRYPT_HASH } from './constants/auth.constant.js';
+import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import { AppConfigService } from '../config/app-config.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
+import type { UpdateProfileDto } from './dto/update-profile.dto.js';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
 import { TokenRevocationService } from './token-revocation.service.js';
@@ -104,6 +107,69 @@ export class AuthService {
     data: { targetExamDate?: Date | null; goalLevel?: number },
   ): Promise<SafeUserRecord> {
     return this.prisma.user.update({ where: { id }, data, select: userSafeSelect });
+  }
+
+  /**
+   * @description Updates the Personal Information fields this schema actually backs
+   * (docs/TO-RESOLVE.md #14) — `firstName`/`lastName`/`email`. Student ID/Course/Year & Section
+   * have no backend field and stay local-only on the frontend. Every field is independently
+   * optional, same "omitted means untouched" convention as `updateStudentExamGoal`. No session
+   * rotation needed — the JWT payload only carries `sub`/`role`, never email or name, so nothing
+   * issued before this call becomes stale.
+   * @param id - The authenticated user's id.
+   * @param dto - Validated `UpdateProfileDto`.
+   */
+  async updateProfile(id: string, dto: UpdateProfileDto): Promise<SafeUserRecord> {
+    try {
+      return await this.prisma.user.update({
+        where: { id },
+        data: { firstName: dto.firstName, lastName: dto.lastName, email: dto.email },
+        select: userSafeSelect,
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('An account with this email already exists');
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * @description Verifies the current password, hashes and stores the new one, then rotates every
+   * session (docs/TO-RESOLVE.md #14's "token/session handling after a successful password change"
+   * — a password change is exactly the moment a stolen/leaked access or refresh token needs to
+   * stop working, on every device). `revokeAllSessionsForUser` records "now" as a cutoff, which
+   * would also invalidate the fresh session `issueSession` mints right after it — but that new
+   * session's `iat` is later than the cutoff instant, so it comes through unaffected; every
+   * *other* token issued before this call is dead.
+   * @param id - The authenticated user's id.
+   * @param dto - Validated `ChangePasswordDto`.
+   */
+  async changePassword(id: string, dto: ChangePasswordDto): Promise<IssuedSession> {
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { password: true } });
+    if (!user) {
+      throw new UnauthorizedException('Account no longer exists; sign in again');
+    }
+    if (!user.password) {
+      throw new BadRequestException(
+        'This account signed in with Google and has no password to change',
+      );
+    }
+
+    const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.password);
+    if (!currentPasswordMatches) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: { password: newPasswordHash },
+      select: userSafeSelect,
+    });
+
+    await this.tokenRevocation.revokeAllSessionsForUser(id);
+    return this.issueSession(updated);
   }
 
   /**
@@ -197,6 +263,8 @@ export class AuthService {
           email: dto.email,
           password: passwordHash,
           role: Role.STUDENT,
+          firstName: dto.firstName,
+          lastName: dto.lastName,
         },
         select: userSafeSelect,
       });
@@ -371,6 +439,8 @@ export class AuthService {
     return {
       id: user.id,
       email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
       targetExamDate: user.targetExamDate,

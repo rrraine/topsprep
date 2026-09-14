@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import {
+  BadRequestException,
   ConflictException,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -22,7 +23,11 @@ import type { GoogleProfile } from './interfaces/google-profile.interface.js';
 describe('AuthService', () => {
   let service: AuthService;
   let prisma: {
-    user: { create: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn> };
+    user: {
+      create: ReturnType<typeof vi.fn>;
+      findUnique: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+    };
   };
   let jwt: { sign: ReturnType<typeof vi.fn>; verifyAsync: ReturnType<typeof vi.fn> };
   let appConfig: { jwtRefreshSecret: string; refreshTokenExpiresIn: string };
@@ -43,7 +48,7 @@ describe('AuthService', () => {
   };
 
   beforeEach(async () => {
-    prisma = { user: { create: vi.fn(), findUnique: vi.fn() } };
+    prisma = { user: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() } };
     jwt = { sign: vi.fn().mockReturnValue('signed.jwt.token'), verifyAsync: vi.fn() };
     appConfig = { jwtRefreshSecret: 'a'.repeat(32), refreshTokenExpiresIn: '7d' };
     tokenRevocation = {
@@ -80,6 +85,8 @@ describe('AuthService', () => {
       expect(createArgs.select).toEqual({
         id: true,
         email: true,
+        firstName: true,
+        lastName: true,
         role: true,
         emailVerifiedAt: true,
         targetExamDate: true,
@@ -369,6 +376,100 @@ describe('AuthService', () => {
         UnauthorizedException,
       );
       expect(tokenRevocation.revokeToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateProfile', () => {
+    it('updates only the fields present in the dto, leaving the rest untouched', async () => {
+      prisma.user.update.mockResolvedValue({ ...safeUser, firstName: 'Juan' });
+
+      await service.updateProfile('user_1', { firstName: 'Juan' });
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: { firstName: 'Juan', lastName: undefined, email: undefined },
+        select: expect.objectContaining({ id: true, email: true }),
+      });
+    });
+
+    it('throws ConflictException on a duplicate email (Prisma P2002)', async () => {
+      prisma.user.update.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+
+      await expect(
+        service.updateProfile('user_1', { email: 'taken@example.com' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('rethrows unexpected errors instead of swallowing them', async () => {
+      const unexpected = new Error('connection refused');
+      prisma.user.update.mockRejectedValue(unexpected);
+
+      await expect(service.updateProfile('user_1', { firstName: 'Juan' })).rejects.toBe(unexpected);
+    });
+  });
+
+  describe('changePassword', () => {
+    const changePasswordDto = { currentPassword: 'OldPassw0rd!', newPassword: 'NewPassw0rd!' };
+    let currentPasswordHash: string;
+
+    beforeAll(async () => {
+      // Low cost factor — this is purely for test speed, not the app's real BCRYPT_SALT_ROUNDS.
+      currentPasswordHash = await bcrypt.hash(changePasswordDto.currentPassword, 4);
+    });
+
+    it('verifies the current password, rehashes, and rotates every session', async () => {
+      prisma.user.findUnique.mockResolvedValue({ password: currentPasswordHash });
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      const result = await service.changePassword('user_1', changePasswordDto);
+
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        select: { password: true },
+      });
+      const updateArgs = prisma.user.update.mock.calls[0][0];
+      expect(updateArgs.where).toEqual({ id: 'user_1' });
+      expect(updateArgs.data.password).not.toBe(changePasswordDto.newPassword);
+      expect(updateArgs.data.password).not.toBe(currentPasswordHash);
+
+      // Every prior session (including, notionally, the one that authorized this very request)
+      // is revoked, and a brand-new pair is issued in the same call.
+      expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');
+      expect(result.accessToken).toBe('signed.jwt.token');
+      expect(result.refreshToken).toBe('signed.jwt.token');
+    });
+
+    it('rejects an incorrect current password without touching the stored hash', async () => {
+      prisma.user.findUnique.mockResolvedValue({ password: currentPasswordHash });
+
+      await expect(
+        service.changePassword('user_1', { ...changePasswordDto, currentPassword: 'WrongOne1!' }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(tokenRevocation.revokeAllSessionsForUser).not.toHaveBeenCalled();
+    });
+
+    it('rejects a Google-only account that has no password to change', async () => {
+      prisma.user.findUnique.mockResolvedValue({ password: null });
+
+      await expect(service.changePassword('user_1', changePasswordDto)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the account no longer exists', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.changePassword('user_1', changePasswordDto)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
   });
 

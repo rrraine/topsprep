@@ -86,7 +86,11 @@ function SignInPage(): React.JSX.Element {
       .then(({ user, accessToken }) => {
         setAccessToken(accessToken);
         const role = user.role === 'ADMIN' ? 'admin' : 'student';
-        setSessionCookie(role, { email: user.email, firstName: null, lastName: null });
+        setSessionCookie(role, {
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+        });
 
         if (role === 'admin') {
           // An Admin account signed in from the Student app — hand off to the Admin app instead
@@ -109,15 +113,19 @@ function SignInPage(): React.JSX.Element {
     setIsSigningUp(true);
     setSignUpError(null);
     const nameParts = details.fullName.trim().split(/\s+/).filter(Boolean);
+    const firstName = nameParts[0];
+    const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : undefined;
     // Sign-up always creates a Student account — there's no self-service admin registration, and
-    // RegisterDto has no role field for the backend to trust even if there were.
-    register({ email: details.email, password: details.password })
+    // RegisterDto has no role field for the backend to trust even if there were. firstName/
+    // lastName are real, persisted columns now (docs/TO-RESOLVE.md #14) — no longer thrown away
+    // after only seeding the local session cookie.
+    register({ email: details.email, password: details.password, firstName, lastName })
       .then(({ accessToken }) => {
         setAccessToken(accessToken);
         setSessionCookie('student', {
           email: details.email,
-          firstName: nameParts[0] ?? null,
-          lastName: nameParts.length > 1 ? nameParts.slice(1).join(' ') : null,
+          firstName: firstName ?? null,
+          lastName: lastName ?? null,
         });
         router.push('/onboarding');
       })

@@ -47,7 +47,11 @@ function GoogleAuthCallbackContent(): React.JSX.Element {
       .then(({ user, accessToken }) => {
         setAccessToken(accessToken);
         const role = user.role === 'ADMIN' ? 'admin' : 'student';
-        setSessionCookie(role, { email: user.email, firstName: null, lastName: null });
+        setSessionCookie(role, {
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+        });
 
         if (role === 'admin') {
           window.location.href = ADMIN_APP_URL;
