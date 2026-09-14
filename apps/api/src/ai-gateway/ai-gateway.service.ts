@@ -82,7 +82,15 @@ export class AiGatewayService {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: AI_GATEWAY_MAX_OUTPUT_TOKENS, temperature: 0.3 },
+          generationConfig: {
+            maxOutputTokens: AI_GATEWAY_MAX_OUTPUT_TOKENS,
+            temperature: 0.3,
+            // Gemini 2.5's "thinking" mode spends part of maxOutputTokens on internal reasoning
+            // before any visible text — for a short, direct explanation like this, that reasoning
+            // isn't needed and was eating nearly the whole budget (finishReason: MAX_TOKENS after
+            // a handful of visible words). Disabling it keeps the full budget for the answer.
+            thinkingConfig: { thinkingBudget: 0 },
+          },
         }),
         signal: AbortSignal.timeout(AI_GATEWAY_TIMEOUT_MS),
       });

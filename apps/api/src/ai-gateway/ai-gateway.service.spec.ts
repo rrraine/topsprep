@@ -125,10 +125,24 @@ describe('AiGatewayService', () => {
 
     const body = JSON.parse(init.body as string) as {
       contents: Array<{ parts: Array<{ text: string }> }>;
+      generationConfig: { thinkingConfig?: { thinkingBudget?: number } };
     };
     const prompt = body.contents[0]?.parts[0]?.text ?? '';
     expect(prompt).toContain(mcqRequest.question);
     expect(prompt).toContain(mcqRequest.correctAnswer as string);
     expect(prompt).toContain(mcqRequest.studentAnswer);
+  });
+
+  it('disables Gemini 2.5\'s "thinking" mode, which otherwise spends the output budget on internal reasoning before any visible text', async () => {
+    service = await build();
+    fetchMock.mockResolvedValueOnce(ok(geminiText('explanation')));
+
+    await service.explainItem(mcqRequest);
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as {
+      generationConfig: { thinkingConfig?: { thinkingBudget?: number } };
+    };
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
   });
 });
