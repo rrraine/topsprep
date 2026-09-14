@@ -90,6 +90,10 @@ pnpm --filter student dev
 pnpm --filter admin dev
 pnpm --filter api dev
 
+# ⚠️ Important: `pnpm --filter api dev` bypasses Turborepo and doesn't start the types watcher.
+# For live-editing of @topsprep/types during development, use instead:
+turbo run dev --filter=api
+
 # Local Postgres (Docker Compose, for day-to-day dev — see docs/DEPLOYMENT.md)
 docker compose -f infra/docker-compose.yml up -d
 

@@ -145,24 +145,58 @@ Student Home UI (`WelcomeGoalCard`, `TodaysMissionCard`, `WeeklyProgressCard`, `
 shape lost the reconciliation and was never shipped; `AuthService.findSafeUserById`, written to
 back it, is now dead code (`docs/TO-RESOLVE.md` #18).
 
-`StudentService.getDashboardOverview` returns real data for `streak` now (see "Study Streak" below)
-— every other field stays the all-empty/zero stub it already defines as its honest empty state
-(mirrors `EMPTY_STUDENT_DASHBOARD_OVERVIEW` in `apps/student/lib/dashboard-api.ts`), since none of
-`goal`/`mission`/`weeklyProgress`/`competencyProfile` are derivable without the
+`StudentService.getDashboardOverview` returns real data for `streak` (see "Study Streak" below),
+`daysUntilExam`/`countdown`, and `goal.levelLabel` (see "TOPCIT Countdown" below) now — the rest
+stays the all-empty/zero stub it already defines as its honest empty state (mirrors
+`EMPTY_STUDENT_DASHBOARD_OVERVIEW` in `apps/student/lib/dashboard-api.ts`), since `mission` and
+the rest of `goal`/`weeklyProgress`/`competencyProfile` aren't derivable without the
 `MasteryEstimate`/`Roadmap` tables, which remain unshipped:
 
-| Field               | Value                                                               |
-| ------------------- | ------------------------------------------------------------------- |
-| `daysUntilExam`     | `null`                                                              |
-| `goal`              | `levelLabel: null`, points/progress all `0`                         |
-| `mission`           | `moduleLabel`/`description`/`reasonText: null`, counts `0`          |
-| `weeklyProgress`    | `accuracyPercent: null`, counts `0`, all 7 `days` inactive          |
-| `countdown`         | `examDateLabel`/`goalLevelLabel: null`, `days`/`hours`/`minutes: 0` |
-| `streak`            | Real — see "Study Streak" below                                     |
-| `competencyProfile` | All 4 modules `percent: null`, `status: 'none'`                     |
+| Field               | Value                                                                     |
+| ------------------- | ------------------------------------------------------------------------- |
+| `daysUntilExam`     | Real — see "TOPCIT Countdown" below                                       |
+| `goal`              | `levelLabel` real (see "TOPCIT Countdown" below), points/progress all `0` |
+| `mission`           | `moduleLabel`/`description`/`reasonText: null`, counts `0`                |
+| `weeklyProgress`    | `accuracyPercent: null`, counts `0`, all 7 `days` inactive                |
+| `countdown`         | Real — see "TOPCIT Countdown" below                                       |
+| `streak`            | Real — see "Study Streak" below                                           |
+| `competencyProfile` | All 4 modules `percent: null`, `status: 'none'`                           |
 
 Real data for the remaining fields is a schema change first — see "Deferred" below for what
 unblocks each.
+
+### TOPCIT Countdown (`countdown`, `daysUntilExam`, `goal.levelLabel`)
+
+`User` gained two nullable columns (migration `20260907140106_add_target_exam_date_and_goal_level`):
+`targetExamDate` (`@db.Date`, onboarding step 1) and `goalLevel` (`smallint` 1–5, CHECK-constrained,
+onboarding step 2). Both are `null` until the student completes onboarding or edits them later.
+
+`apps/api/src/student/exam-countdown.util.ts`'s `toExamCountdown` derives the card from these two
+columns: the exam is treated as starting at 00:00 in `STUDY_DAY_TIME_ZONE` (Asia/Manila, the same
+constant Study Streak uses for calendar-day bucketing) — TOPCIT's real sitting time isn't modeled
+anywhere. `daysUntilExam` is derived from the same countdown (`daysUntilExamFrom`) so the two
+fields can never disagree. A date already in the past clamps to all-zero rather than going
+negative. `goalLevelLabel`/`goal.levelLabel` both come from the shared
+`TOPCIT_GOAL_LEVEL_LABELS` map in `@topsprep/types`, so onboarding's goal-level picker and the
+dashboard can never drift on wording.
+
+Write side: `PATCH /student/profile/exam-goal`, `@Roles('STUDENT')`, body
+`{ targetExamDate?: string | null, goalLevel?: number }`, `204`. Both fields are independently
+optional — an omitted field leaves the existing value untouched; `targetExamDate: null` explicitly
+records "haven't decided yet" (the onboarding wizard's "I haven't decided yet" option). Owned by
+`AuthService.updateStudentExamGoal` (writes `users`), called from `StudentService.updateExamGoal`
+(validates the date isn't in the past or more than 5 years out).
+
+`apps/student/app/onboarding/page.tsx` calls this (via `lib/onboarding-api.ts`'s `saveExamGoal`)
+best-effort when the wizard completes — a failed save doesn't block the exit route, it just means
+the countdown stays empty until the student revisits onboarding. The dashboard ticks the snapshot
+down locally between refetches via `lib/hooks/use-exam-countdown.ts`, so `hours`/`minutes` don't
+go stale between polls.
+
+Deferred, not built here: an editable exam-date field on `/profile` (today only onboarding can set
+it), and a real `ExamSchedule` table for admin-managed official sittings with "Registration Open"
+status — `DEFAULT_EXAM_DATE_OPTIONS` (`packages/ui/src/constants/onboarding.constant.ts`) is still
+a static, hand-maintained list.
 
 ### Study Streak (`streak`, and `GET /student/profile/overview`'s `stats`)
 

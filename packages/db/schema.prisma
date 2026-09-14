@@ -25,6 +25,12 @@ model User {
   role            Role      @default(STUDENT)
   /// ARCHITECTURE.md §9 requires email verification before an account is fully active.
   emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  /// Onboarding step 1. Calendar date only — no sitting time is modeled, so the TOPCIT Countdown
+  /// treats it as 00:00 Asia/Manila (STUDY_DAY_TIME_ZONE). Null means "haven't decided yet".
+  targetExamDate  DateTime? @map("target_exam_date") @db.Date
+  /// Onboarding step 2. 1-5 against TOPCIT's level scale (CHECK added by hand in the migration,
+  /// same discipline as practice_items.difficulty). Null until the student picks a goal.
+  goalLevel       Int?      @map("goal_level") @db.SmallInt
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 

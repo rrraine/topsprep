@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { AuthService } from '../auth/index.js';
 import { ExecutionService } from '../execution/index.js';
@@ -9,6 +10,7 @@ describe('StudentService', () => {
   let service: StudentService;
   let authService: {
     findSafeUserById: ReturnType<typeof vi.fn>;
+    updateStudentExamGoal: ReturnType<typeof vi.fn>;
     getModuleStatus: ReturnType<typeof vi.fn>;
   };
   let progressSyncService: {
@@ -20,7 +22,16 @@ describe('StudentService', () => {
 
   beforeEach(async () => {
     authService = {
-      findSafeUserById: vi.fn(),
+      findSafeUserById: vi.fn().mockResolvedValue({
+        id: 'user_1',
+        email: 'student@example.com',
+        role: 'STUDENT',
+        targetExamDate: null,
+        goalLevel: null,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+        updatedAt: new Date('2026-09-01T00:00:00Z'),
+      }),
+      updateStudentExamGoal: vi.fn(),
       getModuleStatus: vi.fn().mockReturnValue({ module: 'auth', ready: true }),
     };
     progressSyncService = {
@@ -247,6 +258,99 @@ describe('StudentService', () => {
           { label: 'S', active: false },
         ],
       });
+    });
+
+    it('derives daysUntilExam, countdown, and goal.levelLabel from the same user record', async () => {
+      vi.useFakeTimers().setSystemTime(new Date('2026-10-07T16:00:00Z'));
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        email: 'student@example.com',
+        role: 'STUDENT',
+        targetExamDate: new Date('2026-10-10T00:00:00Z'),
+        goalLevel: 3,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+        updatedAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(overview.daysUntilExam).toBe(overview.countdown.days);
+      expect(overview.countdown.examDateLabel).toBe('October 10, 2026');
+      expect(overview.countdown.goalLevelLabel).toBe('Level 3 — Competent');
+      expect(overview.goal.levelLabel).toBe('Level 3 — Competent');
+
+      vi.useRealTimers();
+    });
+
+    it('keeps daysUntilExam null when no exam date is set, even though countdown.days is 0', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(overview.daysUntilExam).toBeNull();
+      expect(overview.countdown.days).toBe(0);
+    });
+  });
+
+  describe('updateExamGoal', () => {
+    it('passes a parsed date and goal level through to AuthService', async () => {
+      vi.useFakeTimers().setSystemTime(new Date('2026-09-10T12:00:00Z'));
+
+      await service.updateExamGoal('user_1', { targetExamDate: '2026-10-10', goalLevel: 4 });
+
+      expect(authService.updateStudentExamGoal).toHaveBeenCalledWith('user_1', {
+        targetExamDate: new Date('2026-10-10T00:00:00.000Z'),
+        goalLevel: 4,
+      });
+
+      vi.useRealTimers();
+    });
+
+    it('passes targetExamDate: null through explicitly to record "undecided"', async () => {
+      await service.updateExamGoal('user_1', { targetExamDate: null });
+
+      expect(authService.updateStudentExamGoal).toHaveBeenCalledWith('user_1', {
+        targetExamDate: null,
+      });
+    });
+
+    it('leaves a field untouched when omitted from the dto', async () => {
+      await service.updateExamGoal('user_1', { goalLevel: 2 });
+
+      expect(authService.updateStudentExamGoal).toHaveBeenCalledWith('user_1', { goalLevel: 2 });
+    });
+
+    it('rejects a date already in the past', async () => {
+      vi.useFakeTimers().setSystemTime(new Date('2026-09-10T12:00:00Z'));
+
+      await expect(
+        service.updateExamGoal('user_1', { targetExamDate: '2026-09-01' }),
+      ).rejects.toThrow(BadRequestException);
+
+      vi.useRealTimers();
+    });
+
+    it('rejects a date implausibly far in the future', async () => {
+      vi.useFakeTimers().setSystemTime(new Date('2026-09-10T12:00:00Z'));
+
+      await expect(
+        service.updateExamGoal('user_1', { targetExamDate: '2099-01-01' }),
+      ).rejects.toThrow(BadRequestException);
+
+      vi.useRealTimers();
     });
   });
 });

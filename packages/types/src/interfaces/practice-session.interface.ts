@@ -1,4 +1,4 @@
-import type { CodeTestCase } from './code-execution.interface';
+import type { CodeTestCase } from './code-execution.interface.js';
 
 export type PracticeQuestionType = 'mcq' | 'short-answer' | 'diagramming' | 'programming';
 

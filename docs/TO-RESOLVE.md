@@ -9,16 +9,23 @@ implemented and tested — but they're required pieces of the `/auth/*` surface
 per `CLAUDE.md` rule 7 / `docs/ARCHITECTURE.md` §9, or coverage gaps, and
 aren't covered by any ticket yet.
 
-## 1. [AUTH] Per-account rate limiting + Redis-backed throttle store
+## 1. [AUTH] Per-account rate limiting + Redis-backed throttle store (fixed)
 
-`/auth/register` and `/auth/login` currently throttle per-IP only, via
-`@nestjs/throttler`'s default in-memory store. `CLAUDE.md` rule 7 requires
-rate limiting _per-IP and per-account_. In-memory state also won't survive
-multiple API instances — needs a Redis-backed store per the stack's existing
-Redis usage for session state.
+`/auth/register` and `/auth/login` throttled per-IP only, via `@nestjs/throttler`'s default
+in-memory store. `CLAUDE.md` rule 7 requires rate limiting _per-IP and per-account_, and
+in-memory state won't survive multiple API instances. Fixed in
+`feat/jatayna/rate-limiting-provision` (PR #19): the IP dimension's `ThrottlerModule` now uses
+`ThrottlerStorageRedisService` instead of the in-memory default, and a new standalone
+`AccountLoginThrottleGuard` adds the per-account dimension — keyed on the submitted email via the
+same `RedisRateLimiterService`, applied alongside `@Throttle` on both routes, throwing the same
+`ThrottlerException` so a client can't tell which dimension tripped. Both dimensions fail open on
+Redis errors and skip under `NODE_ENV=test`.
 
-- `apps/api/src/auth/auth.controller.ts` — `@Throttle` decorators on
+- `apps/api/src/auth/auth.controller.ts` — `@Throttle` + `AccountLoginThrottleGuard` on
   `register`/`login`
+- `apps/api/src/auth/guards/account-login-throttle.guard.ts`
+- `apps/api/src/app.module.ts` — `ThrottlerModule.forRootAsync` wired to
+  `ThrottlerStorageRedisService`
 
 ## 2. [AUTH] `/auth/refresh` endpoint is missing
 
@@ -147,7 +154,7 @@ Gaps identified during review of the Student Study Plan and Practice Area pages
 states rather than mock data; the third, a UI-polish pass, reintroduced two
 regressions against that same principle.
 
-## 11. [FE] Zen Mode "Recommended" ribbon hardcoded instead of driven by adaptive-engine data
+## 11. [FE] Zen Mode "Recommended" ribbon hardcoded instead of driven by adaptive-engine data (fixed)
 
 `51fbe16` changed `apps/student/app/practice/page.tsx` from
 `recommended={data.isZenModeRecommended}` to a hardcoded `recommended`, so the
@@ -160,6 +167,10 @@ with no basis — the kind of fabricated assessment-derived data
 `topsprep-context`/`CLAUDE.md` call out to avoid. `isZenModeRecommended` is now
 fetched, typed, and defaulted end-to-end but read by nothing, so a future
 backend implementation of the field would silently have no UI effect.
+
+Fixed: `apps/student/app/practice/page.tsx` now reads `recommended={data.isZenModeRecommended}`
+again, so the ribbon reflects the real (currently always-false, until the adaptive engine ships)
+signal rather than a hardcoded value.
 
 - `apps/student/app/practice/page.tsx` — `recommended` prop on Zen Mode's
   `PracticeModeCard`
@@ -268,6 +279,15 @@ shipped. This drops the real `user`/domain/topic-taxonomy fetch this branch had 
 wasn't used by any current FE code, so no functionality regressed, but it means the "wire real
 frontend auth" commit's dashboard work needs redoing once the mastery/roadmap tables ship, this
 time against the shape `origin/main` already committed to.
+
+**Partially resolved** since this was written: the Study Streak ticket (`bf6a603`/`6093627`) and
+TOPCIT Countdown ticket (`ec7d760`) each replaced one stubbed slice with a real derivation —
+`weeklyProgress` and `streak` now come from `ProgressSyncService.getStudyActivitySummary`, and
+`countdown`/`goal.levelLabel` now come from `exam-countdown.util.ts` against the real
+`User.targetExamDate`/`goalLevel` columns. Still stubbed pending the `MasteryEstimate`/`Roadmap`
+tables and the adaptive engine: `mission` (all fields null/zero — no real "today's mission" logic
+exists yet), `goal.currentPoints`/`targetPoints`/`pointsToNextLevel` (still `0`), and the whole
+`competencyProfile` block (all four modules `percent: null, status: 'none'`).
 
 - `apps/api/src/student/student.service.ts` — `getDashboardOverview`
 - `apps/api/src/student/student.controller.ts` — `getDashboardOverview`
@@ -440,3 +460,233 @@ at a time as each gets touched.
 
 - `apps/api/src/admin/admin.controller.ts` — `revokeUserSessions`, and any other bare
   `@Param('id') id: string` in the codebase
+
+## 26. [API/FE] TOPCIT Countdown implemented — real exam-date/goal-level persistence, `ExamSchedule` still deferred
+
+The TOPCIT Countdown card (`TopcitCountdownCard`) and `StudentDashboardOverview.countdown`/
+`daysUntilExam`/`goal.levelLabel` were static/stubbed since item #17's reconciliation — the
+onboarding wizard (`OnboardingWizard.tsx`) already collected an exam date and goal level but threw
+them away (`apps/student/app/onboarding/page.tsx` just routed on completion). Closed by adding two
+nullable `User` columns (`targetExamDate` `@db.Date`, `goalLevel` smallint 1-5 CHECK-constrained;
+migration `20260907140106_add_target_exam_date_and_goal_level`), a write route
+(`PATCH /student/profile/exam-goal`), and a pure derivation util
+(`apps/api/src/student/exam-countdown.util.ts`) that treats the exam as starting at 00:00
+`STUDY_DAY_TIME_ZONE` (Asia/Manila) — see `docs/API-ENDPOINTS.md`'s new "TOPCIT Countdown" section
+for the full shape.
+
+Two things deliberately left out of this pass:
+
+- **No editable exam-date field on `/profile`.** Onboarding is the only place a student can set
+  or change `targetExamDate`/`goalLevel` today. Revisit once Profile has a real edit flow.
+- **`DEFAULT_EXAM_DATE_OPTIONS` is still a static, hand-maintained list** in
+  `packages/ui/src/constants/onboarding.constant.ts`, not a real `ExamSchedule` table. The "right"
+  long-term shape is an admin-managed table of official TOPCIT sittings (with a real
+  "Registration Open" status derived from actual registration windows, not hardcoded per option),
+  but that's its own schema-change ticket, not something to bolt onto the countdown work.
+
+- `packages/db/schema.prisma` — `User.targetExamDate`, `User.goalLevel`
+- `apps/api/src/student/exam-countdown.util.ts`, `apps/api/src/student/student.service.ts` —
+  `getDashboardOverview`, `updateExamGoal`
+- `apps/api/src/auth/auth.service.ts` — `updateStudentExamGoal`
+- `packages/types/src/constants/topcit-goal-level.constant.ts` — shared goal-level labels
+- `apps/student/app/onboarding/page.tsx`, `apps/student/lib/onboarding-api.ts`
+- `apps/student/lib/hooks/use-exam-countdown.ts` — local minute-by-minute tick between refetches
+
+## 27. [SETUP] `turbo.json`'s `dev` task has no build-dependency story for internal workspace packages
+
+Investigating why `apps/api`'s `nest start --watch` can't resolve `@topsprep/types` (it ships raw
+`.ts` source with no build step — `main`/`exports` point straight at `./src/index.ts`, which
+Node's real ESM loader can't parse; Next.js apps don't hit this because `transpilePackages` in
+`next.config.ts` lets their bundler transpile it on the fly, but `apps/api` has no bundler in dev
+mode) surfaced a broader, pre-existing gap: `turbo.json`'s `dev` task declares no `dependsOn`/
+`with` at all, unlike `build`/`typecheck`/`test` (all `dependsOn: ["^build", ...]`).
+
+`@topsprep/db` already has a real build step (`tsc -p tsconfig.build.json` → `dist/`) and still
+hits this same gap today — `nest start --watch` only resolves it because `dist/` happens to already
+exist as a side effect of `pnpm typecheck`/`pnpm build`/the Husky pre-commit hook having run first,
+not because the `dev` task ensures it. On a clean checkout with no prior build, `pnpm dev` would
+fail on `@topsprep/db` for the same reason it fails on `@topsprep/types` today. Fixing
+`@topsprep/types`'s missing build step (its own ticket — raw-TS export with no compiled output) is
+necessary but not sufficient: it inherits this same latent gap unless the `dev` task is also
+addressed, plus a live-edit problem (editing a package's source won't be picked up by an already-
+running `nest start --watch` until its `dist` is rebuilt).
+
+The scoped fix (give `@topsprep/types` alone a `tsc --watch` `dev` script, wired via Turborepo's
+`with` task config so `turbo run dev --filter api` starts it alongside) only covers the one package
+this ticket is about. The general fix — every internal package a `dev`-running app depends on gets
+a watch-mode `dev` script plus `with`/`dependsOn` wiring, `@topsprep/db` included — is deferred as
+broader-than-ticket scope. Revisit if a clean-checkout `pnpm dev` is ever reported as failing on an
+unbuilt internal package (starting with `@topsprep/db`, which already has the necessary `build`
+script and just needs a `dev` counterpart), or when adding a third internal package dependency to
+`apps/api` makes the piecemeal fix unsustainable.
+
+**The scoped `@topsprep/types` fix has since shipped:** `packages/types/package.json` now has
+`"dev": "tsc -p tsconfig.build.json --watch"`, and `turbo.json` wires `api#dev` with
+`"with": ["@topsprep/types#dev"]`. Only the general fix's `@topsprep/db` half remains open —
+`packages/db/package.json` still has no `dev` script, so a clean checkout's `pnpm dev` still relies
+on `dist/` existing as a side effect of a prior `typecheck`/`build`/pre-commit run, not on the `dev`
+task itself.
+
+- `turbo.json` — `api#dev`/`@topsprep/types#dev` done; no equivalent for `@topsprep/db` yet
+- `packages/db/package.json` — has `build` but still no `dev` (watch) script
+- `packages/types/package.json` — fixed, now has a `dev` watch script
+
+---
+
+Gaps found in a proactive sweep of the codebase (not tied to a specific ticket/commit) looking for
+issues not already covered above — auth internals, backend module authorization/validation,
+frontend session/identity handling, and CI/infra enforcement.
+
+## 28. [AUTH] JWT revocation check fails **closed** on a Redis outage — the opposite of the rate limiter's documented fail-open behavior
+
+`TokenRevocationService.isTokenRevoked`/`isUserSessionRevoked`
+(`apps/api/src/auth/token-revocation.service.ts`) call `RedisService.exists`/`.get` with no
+try/catch, and `RedisService` itself doesn't catch ioredis errors either. `JwtStrategy.validate`
+(`apps/api/src/auth/strategies/jwt.strategy.ts`) awaits both directly, also uncaught. If Redis is
+unreachable, every guarded request throws inside the Passport strategy; Nest's default filter turns
+this into a 500, not a graceful 401 — a Redis outage locks every logged-in Student/Admin out of
+every protected route site-wide. This is the opposite of `RedisRateLimiterService`/
+`AccountLoginThrottleGuard` (item #1), which explicitly fail **open** on Redis errors. Fail-closed
+may be the right call for auth specifically (vs. fail-open for rate limiting), but it's currently an
+accident of missing error handling, not a documented/tested decision, and it makes Redis a hard
+single point of failure for the entire authenticated surface — not just login/register.
+
+- `apps/api/src/auth/token-revocation.service.ts` — `isTokenRevoked`, `isUserSessionRevoked`
+- `apps/api/src/redis/redis.service.ts`
+- `apps/api/src/auth/strategies/jwt.strategy.ts` — `validate()`
+
+## 29. [AUTH] No check that `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are distinct
+
+`env.validation.ts` validates each secret's length (`@MinLength(32)`) independently but never
+cross-checks they differ. `AuthService.issueSession`'s own comment states the refresh token "gets
+its own secret so it can never be presented as a valid access token" — but nothing enforces that,
+and confirmed by reading `issueSession`: both tokens are signed from the identical payload shape
+(`{ sub, role, jti }`, no `type`/`aud` discriminator claim), so secret uniqueness is the _only_
+thing keeping a refresh token from validating as an access token. A copy-paste `.env` mistake (both
+vars accidentally set to the same value) would silently defeat this design with no startup error —
+a stolen refresh token could then authenticate as a full access token against `JwtStrategy`, which
+only checks signature + `jti` revocation, not a token-type claim.
+
+- `apps/api/src/config/env.validation.ts` — `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`
+- `apps/api/src/auth/auth.service.ts` — `issueSession`
+- `apps/api/src/auth/strategies/jwt.strategy.ts` — no token-type check as a second line of defense
+
+## 30. [AUTH] `GoogleStrategy.validate` throws a plain `Error`, not an `HttpException`, on a missing email
+
+`google.strategy.ts` calls `done(new Error('Google account has no email'))` when a Google profile
+has no email (e.g. a Workspace account with a restricted email scope). Since this isn't an
+`HttpException`, `@nestjs/passport`'s default `handleRequest` rethrows it as-is, and Nest's default
+filter turns it into an opaque 500 instead of a meaningful 4xx. Same root pattern as #8 (Google
+callback error handling) — worth fixing together, since both need a real error→response/redirect
+mapping for the OAuth callback route rather than letting framework defaults produce an unhandled 500.
+
+- `apps/api/src/auth/strategies/google.strategy.ts` — `validate()`
+
+## 31. [API] No global exception filter — a body-supplied foreign key that doesn't exist leaks a raw Prisma error
+
+`StartPracticeSessionDto.topicId` validates only that the value is UUID-_shaped_ (`@IsUUID()`),
+never that the referenced `SyllabusTopic` row actually exists. `StudentController.startPracticeSession`
+→ `StudentService.startPracticeSession` → `ProgressSyncService.startSession` passes it straight
+into `prisma.practiceSession.create()` with no existence check or try/catch. `PracticeSession.topicId`
+has an `onDelete: Restrict` FK to `SyllabusTopic`, so a well-formed-but-nonexistent `topicId` throws
+Prisma's raw `P2003` foreign-key-violation error straight through to the client. Grepped the whole
+`apps/api/src` tree for `ExceptionFilter`/`useGlobalFilters`/`PrismaClientKnownRequestError` — the
+only hit is a local try/catch in `auth.service.ts` for the register endpoint's unique-email conflict.
+There is no global exception filter normalizing Prisma errors codebase-wide, so `CLAUDE.md`'s "never
+leak raw Prisma/DB errors to the client" convention is only honored ad-hoc, wherever a service author
+remembered to catch it — not structurally guaranteed. Broader than the already-tracked #25 (missing
+`ParseUUIDPipe` on route `:id` params): this is a syntactically-valid UUID in a request _body_
+referencing a nonexistent row, which #25's fix wouldn't catch.
+
+- `apps/api/src/student/dto/start-practice-session.dto.ts` — `topicId`
+- `apps/api/src/progress-sync/progress-sync.service.ts` — `startSession`
+- `apps/api/src/main.ts` or a new `apps/api/src/common/filters/` — missing global
+  `PrismaClientExceptionFilter`-equivalent
+
+## 32. [API] `run-code` (Judge0 proxy) has no per-account or cost-aware rate limit
+
+`POST /student/practice/run-code` carries `@UseGuards(JwtAuthGuard, RolesGuard)` but no `@Throttle`,
+so it falls back to `app.module.ts`'s global default (`{ ttl: 60_000, limit: 60 }`, IP-scoped). Each
+call can fan out to up to 25 Judge0 submissions (`RunCodeDto.testCases`, `ArrayMaxSize(25)`), each
+burning real CPU/memory on the self-hosted Judge0 sandbox pool. At the global cap that's up to 1,500
+Judge0 submissions/minute from a single IP — no per-account dimension the way `/auth/login`/
+`/auth/register` now have (item #1), and no throttle that accounts for this route's actual
+per-request cost being far higher than a typical API call. Lower severity since this route is itself
+a demo/stepping-stone pending real item-based submission, but it's the only route in the codebase
+that triggers external-service compute per call and currently shares the same generic budget as
+every other GET.
+
+- `apps/api/src/student/student.controller.ts` — `runCode`
+- `apps/api/src/execution/constants/execution.constant.ts` — per-submission resource limits, no
+  per-user/session throttle
+
+## 33. [FE] Sidebar header shows a hardcoded fake identity on nearly every authenticated page
+
+`apps/student/app/dashboard/page.tsx`, `practice/page.tsx`, `study-plan/page.tsx`, and
+`study-plan/session/page.tsx` all pass `user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A',
+initials: 'JD' }}` to `AppSidebar` — a hardcoded literal, not session data. `apps/admin/app/
+content-bank/page.tsx`, `dashboard/page.tsx`, `profile/page.tsx`, `user-management/page.tsx`, and
+`user-management/[userId]/page.tsx` all hardcode `'Prof. Ana Perez'`/`'AP'` the same way. Every real
+signed-in student or admin sees a fabricated stranger's name and initials in the header on every
+page except `/profile`, which is the _only_ page that correctly derives `fullName`/`initials` from
+`getSessionIdentity()` (confirmed: `apps/student/app/profile/page.tsx` imports and calls
+`getSessionIdentity()` from `@topsprep/ui/session` and builds `fullName`/`initials` from it).
+Same category as the already-fixed Zen Mode ribbon (#11) — a hardcoded value masquerading as
+real per-user data, just far more visible since it's in the header of nearly every screen.
+
+- `apps/student/app/dashboard/page.tsx`, `practice/page.tsx`, `study-plan/page.tsx`,
+  `study-plan/session/page.tsx` — hardcoded `user` prop on `AppSidebar`
+- `apps/admin/app/content-bank/page.tsx`, `dashboard/page.tsx`, `profile/page.tsx`,
+  `user-management/page.tsx`, `user-management/[userId]/page.tsx` — same
+- `apps/student/app/profile/page.tsx` — the one page already doing this correctly via
+  `getSessionIdentity()`, usable as the fix pattern
+
+## 34. [FE] No recovery path when the access token expires — a permanent, silent error state instead of a re-login prompt
+
+The route guard (`apps/student/proxy.ts`, `apps/admin/proxy.ts`) is purely cookie-based
+(`topsprep_session`, 8-hour max-age), while the real JWT access token lives in `sessionStorage`
+(`packages/ui/src/lib/auth-token.ts`, tab-scoped, 1h expiry). If a student closes and reopens the
+tab, or the JWT simply expires while the session cookie is still valid, `proxy.ts` still admits them
+into protected routes, but every fetch now 401s. No fetch wrapper anywhere handles a 401 by clearing
+the stale cookie/redirecting to sign-in — grepping `apps/student/lib` and `apps/admin/lib` for
+`401`/`clearAccessToken`/`clearSessionCookie` only matches the explicit `logout()` call. Concretely,
+`apps/student/app/dashboard/page.tsx` just renders "Couldn't reach the dashboard service — showing
+empty data below." forever on error, leaving the student stuck looking logged-in but unable to load
+any real data, with no path back to sign-in short of manually navigating there themselves. This is
+adjacent to but distinct from #2 (`/auth/refresh` missing) — even once refresh exists, something
+still needs to catch the terminal case (refresh also failed/revoked) and force re-authentication
+instead of degrading to a silent empty state indistinguishable from "no data yet."
+
+- `apps/student/proxy.ts`, `apps/admin/proxy.ts` — cookie-based guard, unaware of JWT expiry
+- `packages/ui/src/lib/auth-token.ts` — token storage, no expiry-aware helper
+- `apps/student/app/dashboard/page.tsx` and other pages' fetch-error handling — no 401-specific path
+
+## 35. [FE] No double-submit guard on sign-in/sign-up forms — can self-trigger the new per-account rate limit
+
+`apps/student/app/page.tsx`'s `handleSignIn`/`handleSignUp` pass no submitting/pending state to
+`SignInScreen`, and `packages/ui/src/components/auth/SignInForm.tsx`'s submit button has no
+`disabled` binding anywhere in the chain — no `isSubmitting`/`disabled`/`loading` state exists
+between the form and the API call. A user double-clicking, or repeatedly hitting Enter on a slow
+connection, fires concurrent `login()`/`register()` calls. Combined with the newly-shipped
+per-account throttle (#1 — 5 requests/15 min via `AccountLoginThrottleGuard`), a few impatient
+clicks during a slow network response can lock a legitimate user out of their own account for 15
+minutes — the rate limiter working exactly as designed, but tripped by the frontend's own missing
+guard rather than by abuse.
+
+- `apps/student/app/page.tsx` — `handleSignIn`, `handleSignUp`
+- `packages/ui/src/components/auth/SignInForm.tsx` — submit button, no `disabled`/pending state
+
+## 36. [SETUP] CI pipeline never runs the test suite — lint/typecheck/build/format only
+
+`.github/workflows/ci.yml` runs `pnpm turbo run lint typecheck build` plus `pnpm format:check` on
+every PR into `main` and every push to `main` — `pnpm test` (the `test` turbo task, which exists and
+depends on `^build`/`generate` per `turbo.json`) is never invoked. `.husky/pre-commit` runs only
+`lint-staged` and `turbo run typecheck --filter="[HEAD]"` — also no test run. Real test suites exist
+(e.g. `apps/api/test/auth.e2e-spec.ts`, `account-login-throttle.guard.spec.ts`) but nothing in the
+merge path executes them: a PR that breaks the Google OAuth e2e test or an auth guard unit test can
+merge to `main` with a fully green CI. Test enforcement today is effectively "whoever's terminal
+happens to have run `pnpm test` recently," not a gate.
+
+- `.github/workflows/ci.yml` — missing a `pnpm turbo run test` (or equivalent) step
+- `.husky/pre-commit` — pre-commit also skips tests, by design (fast local hook), so CI is the only
+  place this could realistically be enforced

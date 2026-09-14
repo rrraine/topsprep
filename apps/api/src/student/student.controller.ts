@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -24,6 +25,7 @@ import {
 } from '../auth/index.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
+import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
 import { StudentService } from './student.service.js';
 
 @Controller('student')
@@ -47,6 +49,17 @@ export class StudentController {
   @Get('profile/overview')
   getProfileOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudentProfileOverview> {
     return this.studentService.getProfileOverview(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Patch('profile/exam-goal')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  updateExamGoal(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateExamGoalDto,
+  ): Promise<void> {
+    return this.studentService.updateExamGoal(user.id, dto);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
+
+describe('toExamCountdown', () => {
+  it('returns the all-zero/null empty state when no exam date is set', () => {
+    const countdown = toExamCountdown(null, null, new Date('2026-09-10T12:00:00Z'));
+
+    expect(countdown).toEqual({
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      examDateLabel: null,
+      goalLevelLabel: null,
+    });
+  });
+
+  it('still surfaces goalLevelLabel when only the goal level is set', () => {
+    const countdown = toExamCountdown(null, 3, new Date('2026-09-10T12:00:00Z'));
+
+    expect(countdown.goalLevelLabel).toBe('Level 3 — Competent');
+    expect(countdown.days).toBe(0);
+  });
+
+  it('counts down to 00:00 Asia/Manila on the exam date (UTC-16:00 the prior day)', () => {
+    // Exam date column round-trips as UTC midnight of the calendar date (@db.Date semantics).
+    const examDate = new Date('2026-10-10T00:00:00Z');
+    // 2026-10-09 16:00 UTC = 2026-10-10 00:00 Asia/Manila (UTC+8) — exactly 2 days before the
+    // exam instant.
+    const now = new Date('2026-10-07T16:00:00Z');
+
+    const countdown = toExamCountdown(examDate, 3, now);
+
+    expect(countdown.days).toBe(2);
+    expect(countdown.hours).toBe(0);
+    expect(countdown.minutes).toBe(0);
+    expect(countdown.examDateLabel).toBe('October 10, 2026');
+    expect(countdown.goalLevelLabel).toBe('Level 3 — Competent');
+  });
+
+  it('splits a partial-day remainder into days/hours/minutes', () => {
+    const examDate = new Date('2026-10-10T00:00:00Z');
+    // Exam instant is 2026-10-09T16:00:00Z. 1 day, 5 hours, 30 minutes before that:
+    const now = new Date('2026-10-08T10:30:00Z');
+
+    const countdown = toExamCountdown(examDate, null, now);
+
+    expect(countdown.days).toBe(1);
+    expect(countdown.hours).toBe(5);
+    expect(countdown.minutes).toBe(30);
+  });
+
+  it('clamps to all-zero once the exam instant has passed, but keeps the date label', () => {
+    const examDate = new Date('2026-10-10T00:00:00Z');
+    const now = new Date('2026-10-15T00:00:00Z');
+
+    const countdown = toExamCountdown(examDate, null, now);
+
+    expect(countdown.days).toBe(0);
+    expect(countdown.hours).toBe(0);
+    expect(countdown.minutes).toBe(0);
+    expect(countdown.examDateLabel).toBe('October 10, 2026');
+  });
+
+  it('clamps to all-zero exactly at the exam instant', () => {
+    const examDate = new Date('2026-10-10T00:00:00Z');
+    const now = new Date('2026-10-09T16:00:00Z');
+
+    const countdown = toExamCountdown(examDate, null, now);
+
+    expect(countdown.days).toBe(0);
+    expect(countdown.hours).toBe(0);
+    expect(countdown.minutes).toBe(0);
+  });
+});
+
+describe('daysUntilExamFrom', () => {
+  it('mirrors countdown.days when an exam date is set', () => {
+    const countdown = toExamCountdown(
+      new Date('2026-10-10T00:00:00Z'),
+      null,
+      new Date('2026-10-07T16:00:00Z'),
+    );
+
+    expect(daysUntilExamFrom(countdown)).toBe(countdown.days);
+  });
+
+  it('is null when no exam date is set, even though countdown.days is 0', () => {
+    const countdown = toExamCountdown(null, null, new Date('2026-09-10T12:00:00Z'));
+
+    expect(daysUntilExamFrom(countdown)).toBeNull();
+  });
+});

@@ -79,6 +79,18 @@ export class AuthService {
   }
 
   /**
+   * @description Persists the onboarding exam-date/goal-level pick (and any later edit to it)
+   * onto `User`. `targetExamDate: null` records "haven't decided yet" — distinct from omitting
+   * the field, which leaves the existing value untouched.
+   */
+  async updateStudentExamGoal(
+    id: string,
+    data: { targetExamDate?: Date | null; goalLevel?: number },
+  ): Promise<SafeUserRecord> {
+    return this.prisma.user.update({ where: { id }, data, select: userSafeSelect });
+  }
+
+  /**
    * @description Lists Student accounts for the Admin User Management table, paginated and
    * optionally filtered by an email substring. Scoped to `Role.STUDENT` only — this is student
    * account management, not a general user list, and Admin accounts are never shown here.
@@ -285,6 +297,8 @@ export class AuthService {
       email: user.email,
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
+      targetExamDate: user.targetExamDate,
+      goalLevel: user.goalLevel,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };
