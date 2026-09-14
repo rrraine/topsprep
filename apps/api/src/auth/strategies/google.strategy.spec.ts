@@ -12,6 +12,7 @@ describe('GoogleStrategy', () => {
       googleOAuthClientId: '',
       googleOAuthClientSecret: '',
       googleOAuthCallbackUrl: 'http://localhost:3333/api/v1/auth/google/callback',
+      jwtAccessSecret: 'a-test-jwt-access-secret-at-least-32-chars',
     } as AppConfigService;
     expect(() => new GoogleStrategy(config)).not.toThrow();
   });

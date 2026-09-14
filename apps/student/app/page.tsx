@@ -15,6 +15,7 @@ const ADMIN_APP_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? 'http://localhost
 // below rather than rendering a raw error slug.
 const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   access_denied: 'Google sign-in was cancelled.',
+  invalid_state: 'That Google sign-in link expired — please try again.',
   missing_email: "That Google account doesn't expose an email address — try a different one.",
   email_not_verified: 'Verify your email with Google before signing in with it here.',
   account_conflict: 'An account with this email already exists. Log in with your password instead.',

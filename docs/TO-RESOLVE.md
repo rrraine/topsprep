@@ -87,7 +87,7 @@ runs) — not pursued here since it's out of this item's scope.
 
 - `apps/api/src/auth/auth.controller.ts` — `@Throttle` on `googleAuth()` / `googleAuthCallback()`
 
-## 7. [AUTH] No CSRF `state` parameter on the Google OAuth flow
+## 7. [AUTH] No CSRF `state` parameter on the Google OAuth flow (fixed)
 
 `passport-oauth2` only verifies a `state` parameter when the strategy is
 constructed with `state: true`; otherwise it falls back to a no-op
@@ -100,7 +100,33 @@ completing it under the victim's session. Likely why no session middleware
 touches `req.session`, so the app "just works" without it, which masks the
 missing protection rather than being a deliberate tradeoff.
 
-- `apps/api/src/auth/strategies/google.strategy.ts` — `super({...})` call
+Fixed with the stateless signed-nonce option this item named, not `state: true` +
+`express-session` — the backend deliberately runs no session middleware
+(docs/ARCHITECTURE.md §5), so adding one just for this one flow would have been a bigger,
+architecturally-inconsistent change than the problem warranted. New
+`StatelessOAuthStateStore` (`apps/api/src/auth/strategies/oauth-state-store.ts`) implements
+`passport-oauth2`'s `store` constructor option (a self-verifying substitute for the session-backed
+default — passing an object there bypasses `state: true`'s session requirement entirely, per that
+library's own `if (options.store && typeof options.store == 'object')` branch): `GET /auth/google`
+mints `<nonce>.<issuedAt>.<hmac>` and hands it to Google as `state`; `GET /auth/google/callback`
+re-derives the HMAC and checks both the signature and `OAUTH_STATE_TTL_MS` (10 minutes) — nothing
+is stored server-side, so there's no new persistence layer, cache, or cross-instance concern. The
+signing key is derived via HKDF from `AppConfigService#jwtAccessSecret` (domain-separated by the
+`OAUTH_STATE_HMAC_INFO` label) rather than a new required env var, since that secret is already
+validated (32+ chars, distinct from the refresh secret) at boot.
+
+A rejected state (missing, malformed, forged, or expired) reaches `GoogleAuthCallbackGuard` in the
+same shape as Google's own denied-consent failure (`err: null, user: false, info: {...}`) —
+distinguished by a sentinel `info.message` (`INVALID_OAUTH_STATE_MESSAGE`) the guard checks for, so
+it maps to its own `?googleError=invalid_state` code (item #8's redirect-based error handling)
+rather than being misreported as "sign-in was cancelled."
+
+- `apps/api/src/auth/strategies/oauth-state-store.ts`, `oauth-state-store.spec.ts` — new
+- `apps/api/src/auth/strategies/google.strategy.ts` — `super({...})` call now passes `store`
+- `apps/api/src/auth/constants/auth.constant.ts` — `invalid_state` error code,
+  `INVALID_OAUTH_STATE_MESSAGE`, `OAUTH_STATE_HMAC_INFO`, `OAUTH_STATE_TTL_MS`
+- `apps/api/src/auth/guards/google-auth-callback.guard.ts` — maps the sentinel to `invalid_state`
+- `apps/student/app/page.tsx` — `GOOGLE_ERROR_MESSAGES['invalid_state']`
 
 ## 8. [AUTH] Google callback returns JSON instead of redirecting to the frontend (fixed)
 

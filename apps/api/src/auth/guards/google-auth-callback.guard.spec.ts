@@ -1,3 +1,4 @@
+import { INVALID_OAUTH_STATE_MESSAGE } from '../constants/auth.constant.js';
 import { GoogleOAuthCallbackException } from '../exceptions/google-oauth-callback.exception.js';
 import { GoogleAuthCallbackGuard } from './google-auth-callback.guard.js';
 
@@ -31,6 +32,19 @@ describe('GoogleAuthCallbackGuard', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(GoogleOAuthCallbackException);
       expect((error as GoogleOAuthCallbackException).errorCode).toBe('access_denied');
+    }
+  });
+
+  // docs/TO-RESOLVE.md #7 — a rejected `state` (StatelessOAuthStateStore#verify) reaches the
+  // guard in the exact same shape as denied consent (no err, no user), distinguished only by the
+  // sentinel `info.message` — must not collapse into the generic access_denied code.
+  it('maps no error + no user + the state-store sentinel message to invalid_state', () => {
+    expect.assertions(2);
+    try {
+      guard.handleRequest(null, false, { message: INVALID_OAUTH_STATE_MESSAGE });
+    } catch (error) {
+      expect(error).toBeInstanceOf(GoogleOAuthCallbackException);
+      expect((error as GoogleOAuthCallbackException).errorCode).toBe('invalid_state');
     }
   });
 
