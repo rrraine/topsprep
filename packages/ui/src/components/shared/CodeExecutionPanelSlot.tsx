@@ -1,10 +1,13 @@
 'use client';
 
+import { useState } from 'react';
 import type { CodeTestCase } from '@topsprep/types';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
+import { ExpandIcon } from '../icons/ExpandIcon';
 import { MoonIcon } from '../icons/MoonIcon';
 import { PlayIcon } from '../icons/PlayIcon';
 import { SunIcon } from '../icons/SunIcon';
+import { XIcon } from '../icons/XIcon';
 
 export type CodeEditorTheme = 'dark' | 'light';
 export type CodeExecutionTab = 'test-cases' | 'output';
@@ -82,6 +85,11 @@ const LANGUAGE_LABELS: Record<string, string> = {
  *
  * This component only owns chrome and local tab/editor state — the caller runs the code (via
  * `onRun`) and feeds the result back through `runStatus` and `output`.
+ *
+ * The expand control mirrors `<DiagramCanvasSlot />`'s: it toggles a full-screen overlay by
+ * swapping class names on the wrapper only, so the editor's own state (draft, scroll position)
+ * never remounts — a student can go full-screen mid-edit without losing anything, and never
+ * needs to leave the page to get more room to work in.
  */
 export function CodeExecutionPanelSlot({
   language,
@@ -99,149 +107,180 @@ export function CodeExecutionPanelSlot({
   onRun,
   onSubmit,
 }: CodeExecutionPanelSlotProps): React.JSX.Element {
+  const [expanded, setExpanded] = useState(false);
   const lineCount = Math.max(value.split('\n').length, 1);
   const isDark = theme === 'dark';
   const running = runStatus === 'running' || runStatus === 'queued';
 
   return (
     <div
-      className={`flex w-full flex-col overflow-hidden rounded-2xl border ${
-        isDark ? 'border-[#e5e7eb] bg-[#1e1e2e]' : 'border-[#e5e7eb] bg-white'
-      }`}
+      className={
+        expanded
+          ? 'fixed inset-0 z-50 flex flex-col bg-black/40 p-4 backdrop-blur-sm motion-safe:animate-[modal-backdrop-in_200ms_ease-out_forwards]'
+          : ''
+      }
     >
-      {/* Toolbar: traffic-light dots, language dropdown, theme toggle */}
       <div
-        className={`flex items-center gap-2 border-b px-4 py-2.5 ${
-          isDark ? 'border-[#313244] bg-[#181825]' : 'border-[#e5e7eb] bg-[#f9fafb]'
+        className={`flex w-full flex-col overflow-hidden rounded-2xl border ${
+          isDark ? 'border-[#e5e7eb] bg-[#1e1e2e]' : 'border-[#e5e7eb] bg-white'
+        } ${
+          expanded
+            ? 'mx-auto h-full max-w-6xl motion-safe:animate-[modal-panel-in_220ms_ease-out_forwards]'
+            : ''
         }`}
       >
-        <div className="flex items-center gap-1.5">
-          <span className="size-3 rounded-full bg-[#fb2c36]/70" />
-          <span className="size-3 rounded-full bg-[#f0b100]/70" />
-          <span className="size-3 rounded-full bg-[#00c950]/70" />
-        </div>
-
-        <div className="relative pl-2">
-          <select
-            value={language}
-            onChange={(event) => onLanguageChange(event.target.value)}
-            className={`appearance-none rounded-lg border py-1.5 pr-7 pl-3 text-xs font-semibold outline-none ${
-              isDark
-                ? 'border-[#313244] bg-[#313244] text-[#cdd6f4]'
-                : 'border-[#e5e7eb] bg-white text-[#26334d]'
-            }`}
-          >
-            {languages.map((lang) => (
-              <option key={lang} value={lang}>
-                {LANGUAGE_LABELS[lang] ?? lang}
-              </option>
-            ))}
-          </select>
-          <ChevronDownIcon
-            className={`pointer-events-none absolute top-1/2 right-2 size-2.5 -translate-y-1/2 ${
-              isDark ? 'text-[#cdd6f4]' : 'text-[#4a5565]'
-            }`}
-          />
-        </div>
-
-        <div className="flex flex-1 justify-end">
-          <button
-            type="button"
-            onClick={() => onThemeChange(isDark ? 'light' : 'dark')}
-            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 active:scale-95 ${
-              isDark
-                ? 'border-[#313244] bg-[#313244] text-[#cdd6f4] hover:bg-[#3b3b52]'
-                : 'border-[#e5e7eb] bg-white text-[#4a5565] hover:bg-[#f3f4f6]'
-            }`}
-          >
-            {isDark ? <MoonIcon className="size-3" /> : <SunIcon className="size-3" />}
-            {isDark ? 'Dark' : 'Light'}
-          </button>
-        </div>
-      </div>
-
-      {/* Editor body — Monaco placeholder */}
-      <div className={`flex ${isDark ? 'bg-[#1e1e2e]' : 'bg-white'}`}>
+        {/* Toolbar: traffic-light dots, language dropdown, theme toggle, expand */}
         <div
-          aria-hidden="true"
-          className={`flex select-none flex-col items-end px-3 py-3 font-mono text-xs leading-[21px] ${
-            isDark ? 'text-[#45475a]' : 'text-[#d1d5dc]'
+          className={`flex items-center gap-2 border-b px-4 py-2.5 ${
+            isDark ? 'border-[#313244] bg-[#181825]' : 'border-[#e5e7eb] bg-[#f9fafb]'
           }`}
         >
-          {Array.from({ length: lineCount }, (_, index) => (
-            <span key={index}>{index + 1}</span>
-          ))}
-        </div>
-        <textarea
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          spellCheck={false}
-          rows={Math.min(Math.max(lineCount, 8), 14)}
-          className={`min-h-[220px] w-full resize-none py-3 pr-4 font-mono text-xs leading-[21px] outline-none ${
-            isDark ? 'bg-[#1e1e2e] text-[#cdd6f4]' : 'bg-white text-[#26334d]'
-          }`}
-        />
-      </div>
+          <div className="flex items-center gap-1.5">
+            <span className="size-3 rounded-full bg-[#fb2c36]/70" />
+            <span className="size-3 rounded-full bg-[#f0b100]/70" />
+            <span className="size-3 rounded-full bg-[#00c950]/70" />
+          </div>
 
-      {/* Test Cases / Output */}
-      <div
-        className={`border-t ${isDark ? 'border-[#313244] bg-[#181825]' : 'border-[#e5e7eb] bg-[#f9fafb]'}`}
-      >
-        <div className="flex items-center gap-2 px-3 py-2">
-          <div className="relative grid grid-cols-2 rounded-lg bg-black/20 p-0.5">
-            <div
-              className="absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-[#313244] transition-transform duration-150 ease-out motion-reduce:transition-none"
-              style={{ transform: activeTab === 'output' ? 'translateX(100%)' : 'translateX(0)' }}
+          <div className="relative pl-2">
+            <select
+              value={language}
+              onChange={(event) => onLanguageChange(event.target.value)}
+              className={`appearance-none rounded-lg border py-1.5 pr-7 pl-3 text-xs font-semibold outline-none ${
+                isDark
+                  ? 'border-[#313244] bg-[#313244] text-[#cdd6f4]'
+                  : 'border-[#e5e7eb] bg-white text-[#26334d]'
+              }`}
+            >
+              {languages.map((lang) => (
+                <option key={lang} value={lang}>
+                  {LANGUAGE_LABELS[lang] ?? lang}
+                </option>
+              ))}
+            </select>
+            <ChevronDownIcon
+              className={`pointer-events-none absolute top-1/2 right-2 size-2.5 -translate-y-1/2 ${
+                isDark ? 'text-[#cdd6f4]' : 'text-[#4a5565]'
+              }`}
             />
-            <button
-              type="button"
-              onClick={() => onTabChange('test-cases')}
-              className={`relative z-10 rounded-md px-2.5 py-1 text-xs font-semibold capitalize transition-colors duration-150 ${
-                activeTab === 'test-cases'
-                  ? 'text-[#cdd6f4]'
-                  : 'text-[#6c7086] hover:text-[#cdd6f4]'
-              }`}
-            >
-              Test Cases
-            </button>
-            <button
-              type="button"
-              onClick={() => onTabChange('output')}
-              className={`relative z-10 rounded-md px-2.5 py-1 text-xs font-semibold capitalize transition-colors duration-150 ${
-                activeTab === 'output' ? 'text-[#cdd6f4]' : 'text-[#6c7086] hover:text-[#cdd6f4]'
-              }`}
-            >
-              Output
-            </button>
           </div>
 
           <div className="flex flex-1 justify-end gap-2">
             <button
               type="button"
-              onClick={onRun}
-              disabled={running}
-              className="flex items-center gap-1.5 rounded-lg border border-[#313244] bg-[#313244] px-3 py-1.5 text-xs font-semibold text-[#cdd6f4] transition-colors duration-150 hover:bg-[#3b3b52] active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={() => onThemeChange(isDark ? 'light' : 'dark')}
+              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 active:scale-95 ${
+                isDark
+                  ? 'border-[#313244] bg-[#313244] text-[#cdd6f4] hover:bg-[#3b3b52]'
+                  : 'border-[#e5e7eb] bg-white text-[#4a5565] hover:bg-[#f3f4f6]'
+              }`}
             >
-              <PlayIcon className="size-2.5" />
-              {runStatus === 'running' ? 'Running…' : runStatus === 'queued' ? 'Queued…' : 'Run'}
+              {isDark ? <MoonIcon className="size-3" /> : <SunIcon className="size-3" />}
+              {isDark ? 'Dark' : 'Light'}
             </button>
             <button
               type="button"
-              onClick={onSubmit}
-              disabled={running}
-              className="rounded-lg bg-gold px-3 py-1.5 text-xs font-bold text-navy transition-colors duration-150 hover:bg-gold/90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={() => setExpanded((current) => !current)}
+              aria-label={expanded ? 'Exit full-screen' : 'Expand editor'}
+              className={`flex items-center justify-center rounded-lg border p-1.5 transition-colors duration-150 active:scale-90 ${
+                isDark
+                  ? 'border-[#313244] bg-[#313244] text-[#cdd6f4] hover:bg-[#3b3b52]'
+                  : 'border-[#e5e7eb] bg-white text-[#4a5565] hover:bg-[#f3f4f6]'
+              }`}
             >
-              Submit
+              {expanded ? <XIcon className="size-3" /> : <ExpandIcon className="size-3" />}
             </button>
           </div>
         </div>
 
-        <div className="max-h-[160px] min-h-[80px] overflow-y-auto px-4 py-3">
-          {activeTab === 'test-cases' ? (
-            <TestCasesList testCases={testCases} isDark={isDark} />
-          ) : (
-            <OutputPane runStatus={runStatus} output={output ?? null} isDark={isDark} />
-          )}
+        {/* Editor body — Monaco placeholder */}
+        <div className={`flex min-h-0 flex-1 ${isDark ? 'bg-[#1e1e2e]' : 'bg-white'}`}>
+          <div
+            aria-hidden="true"
+            className={`flex select-none flex-col items-end px-3 py-3 font-mono text-xs leading-[21px] ${
+              isDark ? 'text-[#45475a]' : 'text-[#d1d5dc]'
+            }`}
+          >
+            {Array.from({ length: lineCount }, (_, index) => (
+              <span key={index}>{index + 1}</span>
+            ))}
+          </div>
+          <textarea
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            spellCheck={false}
+            rows={expanded ? Math.max(lineCount, 28) : Math.min(Math.max(lineCount, 10), 18)}
+            className={`w-full resize-none py-3 pr-4 font-mono text-xs leading-[21px] outline-none ${
+              expanded ? 'h-full' : 'min-h-[280px]'
+            } ${isDark ? 'bg-[#1e1e2e] text-[#cdd6f4]' : 'bg-white text-[#26334d]'}`}
+          />
+        </div>
+
+        {/* Test Cases / Output */}
+        <div
+          className={`border-t ${isDark ? 'border-[#313244] bg-[#181825]' : 'border-[#e5e7eb] bg-[#f9fafb]'}`}
+        >
+          <div className="flex items-center gap-2 px-3 py-2">
+            <div className="relative grid grid-cols-2 rounded-lg bg-black/20 p-0.5">
+              <div
+                className="absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-[#313244] transition-transform duration-150 ease-out motion-reduce:transition-none"
+                style={{
+                  transform: activeTab === 'output' ? 'translateX(100%)' : 'translateX(0)',
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => onTabChange('test-cases')}
+                className={`relative z-10 rounded-md px-2.5 py-1 text-xs font-semibold capitalize transition-colors duration-150 ${
+                  activeTab === 'test-cases'
+                    ? 'text-[#cdd6f4]'
+                    : 'text-[#6c7086] hover:text-[#cdd6f4]'
+                }`}
+              >
+                Test Cases
+              </button>
+              <button
+                type="button"
+                onClick={() => onTabChange('output')}
+                className={`relative z-10 rounded-md px-2.5 py-1 text-xs font-semibold capitalize transition-colors duration-150 ${
+                  activeTab === 'output' ? 'text-[#cdd6f4]' : 'text-[#6c7086] hover:text-[#cdd6f4]'
+                }`}
+              >
+                Output
+              </button>
+            </div>
+
+            <div className="flex flex-1 justify-end gap-2">
+              <button
+                type="button"
+                onClick={onRun}
+                disabled={running}
+                className="flex items-center gap-1.5 rounded-lg border border-[#313244] bg-[#313244] px-3 py-1.5 text-xs font-semibold text-[#cdd6f4] transition-colors duration-150 hover:bg-[#3b3b52] active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <PlayIcon className="size-2.5" />
+                {runStatus === 'running' ? 'Running…' : runStatus === 'queued' ? 'Queued…' : 'Run'}
+              </button>
+              <button
+                type="button"
+                onClick={onSubmit}
+                disabled={running}
+                className="rounded-lg bg-gold px-3 py-1.5 text-xs font-bold text-navy transition-colors duration-150 hover:bg-gold/90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Submit
+              </button>
+            </div>
+          </div>
+
+          <div
+            className={`overflow-y-auto px-4 py-3 ${
+              expanded ? 'max-h-[280px] min-h-[120px]' : 'max-h-[160px] min-h-[80px]'
+            }`}
+          >
+            {activeTab === 'test-cases' ? (
+              <TestCasesList testCases={testCases} isDark={isDark} />
+            ) : (
+              <OutputPane runStatus={runStatus} output={output ?? null} isDark={isDark} />
+            )}
+          </div>
         </div>
       </div>
     </div>

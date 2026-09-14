@@ -123,7 +123,7 @@ export function DiagramCanvasSlot({
         className={
           expanded
             ? 'mx-auto flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white motion-safe:animate-[modal-panel-in_220ms_ease-out_forwards]'
-            : 'flex min-h-[320px] w-full flex-1 flex-col overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white'
+            : 'flex min-h-[480px] w-full flex-1 flex-col overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white'
         }
       >
         <div className="flex items-center gap-2 border-b border-[#f3f4f6] bg-[#f9fafb]/70 px-3 py-2">

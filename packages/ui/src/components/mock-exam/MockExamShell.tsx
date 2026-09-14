@@ -21,6 +21,12 @@ import { MockExamSidebar } from './MockExamSidebar';
 import { QuestionBottomNav } from '../shared/QuestionBottomNav';
 
 const AUTOSAVE_DEBOUNCE_MS = 600;
+/** Programming and Diagramming get the same wider column Practice/Zen's equivalent templates
+ *  use (packages/ui/src/components/practice-zen/{Programming,Diagramming}Practice.tsx) — both
+ *  the code editor and the draw.io canvas need more on-screen room than an MCQ/short-answer
+ *  question does, so the student can work without needing to pop out to a separate window. */
+const STANDARD_CONTENT_MAX_WIDTH = 'max-w-[1000px]';
+const WIDE_CONTENT_MAX_WIDTH = 'max-w-[1160px]';
 
 export interface MockExamShellProps {
   /** Mirrors TanStack Query's `status` for the attempt fetch — the shell renders a matching
@@ -287,7 +293,13 @@ export function MockExamShell({
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           <div className="flex flex-1 justify-center px-4 py-6 sm:px-6 sm:py-8">
-            <div className="flex w-full max-w-[1000px] flex-col">
+            <div
+              className={`flex w-full flex-col ${
+                currentQuestion.type === 'programming' || currentQuestion.type === 'diagramming'
+                  ? WIDE_CONTENT_MAX_WIDTH
+                  : STANDARD_CONTENT_MAX_WIDTH
+              }`}
+            >
               <div key={currentQuestion.id} className={panelTransitionClass}>
                 <MockExamQuestion
                   question={currentQuestion}

@@ -222,7 +222,6 @@ function MockExamDiagrammingPanel({
           xmlValue={value || null}
           onChange={onChange}
           referenceDiagramUrl={question.referenceDiagramUrl}
-          className="min-h-[350px]"
         />
       </div>
     </QuestionCard>
