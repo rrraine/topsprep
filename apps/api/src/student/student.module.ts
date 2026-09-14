@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AiGatewayModule } from '../ai-gateway/index.js';
 import { AuthModule } from '../auth/index.js';
 import { ContentBankModule } from '../content-bank/index.js';
 import { ExecutionModule } from '../execution/index.js';
@@ -8,7 +9,14 @@ import { StudentController } from './student.controller.js';
 import { StudentService } from './student.service.js';
 
 @Module({
-  imports: [AuthModule, ContentBankModule, ExecutionModule, ProgressSyncModule, RoadmapModule],
+  imports: [
+    AiGatewayModule,
+    AuthModule,
+    ContentBankModule,
+    ExecutionModule,
+    ProgressSyncModule,
+    RoadmapModule,
+  ],
   controllers: [StudentController],
   providers: [StudentService],
   exports: [StudentService],

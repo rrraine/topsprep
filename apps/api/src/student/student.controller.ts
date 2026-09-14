@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import type {
   CodeExecutionResult,
+  ExplanationResult,
   MockExamRunResult,
   StudentDashboardOverview,
   StudentProfileOverview,
@@ -24,6 +25,7 @@ import {
   type AuthenticatedUser,
 } from '../auth/index.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
+import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
 import { StudentService } from './student.service.js';
@@ -99,5 +101,16 @@ export class StudentController {
     return context === 'mock-exam'
       ? this.studentService.runCode(request, 'mock-exam')
       : this.studentService.runCode(request);
+  }
+
+  // Demo/stepping-stone for the AI Gateway (SP1-86) — same caveat as runCode: the item's
+  // question/correct-answer text is client-supplied for now rather than loaded from the Content
+  // Bank by itemId. Never blocks/throws on an AI failure — see AiGatewayService.explainItem.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('practice/explain-item')
+  @HttpCode(HttpStatus.OK)
+  explainItem(@Body() dto: ExplainItemDto): Promise<ExplanationResult> {
+    return this.studentService.explainItem(dto);
   }
 }

@@ -3,12 +3,15 @@ import type { SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
   CodeExecutionResult,
+  ExplanationRequest,
+  ExplanationResult,
   MockExamRunResult,
   RunCodeContext,
   StudentDashboardOverview,
   StudentProfileOverview,
 } from '@topsprep/types';
 import { topcitGoalLevelLabel } from '@topsprep/types';
+import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
 import { ExecutionService } from '../execution/index.js';
 import {
@@ -37,6 +40,7 @@ export class StudentService {
     private readonly authService: AuthService,
     private readonly executionService: ExecutionService,
     private readonly progressSyncService: ProgressSyncService,
+    private readonly aiGatewayService: AiGatewayService,
   ) {}
 
   getModuleStatus(): StudentModuleStatus {
@@ -65,6 +69,15 @@ export class StudentService {
   ): Promise<CodeExecutionResult | MockExamRunResult> {
     const result = await this.executionService.run(request);
     return context === 'mock-exam' ? redactRunResultForMockExam(result) : result;
+  }
+
+  /**
+   * @description Thin pass-through to the AI Gateway for a per-item explanation. Same
+   * demo/stepping-stone caveat as `runCode`: the item's question/correct-answer text comes
+   * straight from the client for now rather than a Content Bank lookup by `itemId`.
+   */
+  async explainItem(request: ExplanationRequest): Promise<ExplanationResult> {
+    return this.aiGatewayService.explainItem(request);
   }
 
   async startPracticeSession(
