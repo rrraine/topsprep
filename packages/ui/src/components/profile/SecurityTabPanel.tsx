@@ -1,10 +1,8 @@
 import type { AdminSecurityInfo } from '@topsprep/types';
-import { useState } from 'react';
 import { PASSWORD_REQUIREMENTS } from '../../constants/security.constant';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
-import { EyeIcon } from '../icons/EyeIcon';
-import { EyeOffIcon } from '../icons/EyeOffIcon';
 import { LockIcon } from '../icons/LockIcon';
+import { PasswordField } from '../PasswordField';
 
 export interface SecurityPasswordFormState {
   currentPassword: string;
@@ -47,9 +45,6 @@ export function SecurityTabPanel({
   onToggleTwoFactor,
   onRevokeSession,
 }: SecurityTabPanelProps): React.JSX.Element {
-  const [visiblePassword, setVisiblePassword] = useState<'current' | 'new' | 'confirm' | null>(
-    null,
-  );
   const unmetRequirements = PASSWORD_REQUIREMENTS.filter(
     (requirement) => !requirement.test(passwordForm.newPassword),
   );
@@ -69,64 +64,24 @@ export function SecurityTabPanel({
         <p className="font-heading text-sm font-semibold text-[#101828]">Change Password</p>
 
         <div className="flex max-w-md flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="currentPassword" className="text-xs font-semibold text-[#4a5565]">
-              Current Password
-            </label>
-            <div className="relative">
-              <input
-                id="currentPassword"
-                type={visiblePassword === 'current' ? 'text' : 'password'}
-                value={passwordForm.currentPassword}
-                onChange={(event) => onPasswordFieldChange('currentPassword', event.target.value)}
-                placeholder="••••••••"
-                className={`${INPUT_CLASSES} pr-11`}
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  setVisiblePassword((current) => (current === 'current' ? null : 'current'))
-                }
-                aria-label={
-                  visiblePassword === 'current' ? 'Hide current password' : 'Show current password'
-                }
-                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
-              >
-                {visiblePassword === 'current' ? (
-                  <EyeOffIcon className="size-4" />
-                ) : (
-                  <EyeIcon className="size-4" />
-                )}
-              </button>
-            </div>
-          </div>
+          <PasswordField
+            id="currentPassword"
+            label="Current Password"
+            value={passwordForm.currentPassword}
+            onChange={(value) => onPasswordFieldChange('currentPassword', value)}
+            placeholder="••••••••"
+            inputClassName={INPUT_CLASSES}
+          />
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="newPassword" className="text-xs font-semibold text-[#4a5565]">
-              New Password
-            </label>
-            <div className="relative">
-              <input
-                id="newPassword"
-                type={visiblePassword === 'new' ? 'text' : 'password'}
-                value={passwordForm.newPassword}
-                onChange={(event) => onPasswordFieldChange('newPassword', event.target.value)}
-                placeholder="••••••••"
-                className={`${INPUT_CLASSES} pr-11`}
-              />
-              <button
-                type="button"
-                onClick={() => setVisiblePassword((current) => (current === 'new' ? null : 'new'))}
-                aria-label={visiblePassword === 'new' ? 'Hide new password' : 'Show new password'}
-                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
-              >
-                {visiblePassword === 'new' ? (
-                  <EyeOffIcon className="size-4" />
-                ) : (
-                  <EyeIcon className="size-4" />
-                )}
-              </button>
-            </div>
+            <PasswordField
+              id="newPassword"
+              label="New Password"
+              value={passwordForm.newPassword}
+              onChange={(value) => onPasswordFieldChange('newPassword', value)}
+              placeholder="••••••••"
+              inputClassName={INPUT_CLASSES}
+            />
             {hasTypedNewPassword ? (
               <ul className="grid grid-cols-1 gap-1 pt-1 sm:grid-cols-2">
                 {PASSWORD_REQUIREMENTS.map((requirement) => {
@@ -148,35 +103,14 @@ export function SecurityTabPanel({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="confirmPassword" className="text-xs font-semibold text-[#4a5565]">
-              Confirm New Password
-            </label>
-            <div className="relative">
-              <input
-                id="confirmPassword"
-                type={visiblePassword === 'confirm' ? 'text' : 'password'}
-                value={passwordForm.confirmPassword}
-                onChange={(event) => onPasswordFieldChange('confirmPassword', event.target.value)}
-                placeholder="••••••••"
-                className={`${INPUT_CLASSES} pr-11`}
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  setVisiblePassword((current) => (current === 'confirm' ? null : 'confirm'))
-                }
-                aria-label={
-                  visiblePassword === 'confirm' ? 'Hide confirm password' : 'Show confirm password'
-                }
-                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
-              >
-                {visiblePassword === 'confirm' ? (
-                  <EyeOffIcon className="size-4" />
-                ) : (
-                  <EyeIcon className="size-4" />
-                )}
-              </button>
-            </div>
+            <PasswordField
+              id="confirmPassword"
+              label="Confirm New Password"
+              value={passwordForm.confirmPassword}
+              onChange={(value) => onPasswordFieldChange('confirmPassword', value)}
+              placeholder="••••••••"
+              inputClassName={INPUT_CLASSES}
+            />
             {confirmMismatch ? (
               <p className="text-[11px] text-[#ef4444]">Passwords do not match.</p>
             ) : null}

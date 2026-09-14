@@ -1,5 +1,7 @@
 'use client';
 
+export const dynamic = 'force-dynamic';
+
 import {
   AppSidebar,
   DEFAULT_STUDENT_NAV_GROUPS,
@@ -15,10 +17,9 @@ import { useStudyPlanOverview } from '../../lib/hooks/use-study-plan-overview';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie } from '@topsprep/ui/session';
+import { SYLLABUS_MODULES } from '../constants/study-plan.constant';
 
 const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const ROADMAP_MODULE_CODES = ['M1', 'M2', 'M3', 'M4'] as const;
-
 function EmptyPanel({ message }: { message: string }): React.JSX.Element {
   return (
     <div className="flex min-h-20 items-center justify-center rounded-xl border border-dashed border-[#e5e7eb] bg-white px-4 py-5 text-center text-xs text-[#99a1af]">
@@ -106,6 +107,9 @@ export default function StudyPlanPage(): React.JSX.Element {
     totalQuestionsAvailable > 0
       ? Math.round((totalQuestionsCompleted / totalQuestionsAvailable) * 100)
       : 0;
+  const weakTopics = data.topics.filter(
+    (topic) => topic.status === 'priority' || topic.status === 'developing',
+  );
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
@@ -219,7 +223,7 @@ export default function StudyPlanPage(): React.JSX.Element {
                   ) : null}
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  {ROADMAP_MODULE_CODES.map((moduleCode) => {
+                  {SYLLABUS_MODULES.map(({ code: moduleCode }) => {
                     const moduleSummary = data.moduleSummaries.find(
                       (summary) => summary.code === moduleCode,
                     );
@@ -260,34 +264,30 @@ export default function StudyPlanPage(): React.JSX.Element {
                     </p>
                     <p className="mt-1 text-xs text-[#6a7282]">Study these first</p>
                   </div>
-                  {data.topics.length > 0 ? (
-                    <span className="text-[10px] text-[#99a1af]">{data.topics.length} topics</span>
+                  {weakTopics.length > 0 ? (
+                    <span className="text-[10px] text-[#99a1af]">{weakTopics.length} topics</span>
                   ) : null}
                 </div>
-                {data.topics.length > 0 ? (
+                {weakTopics.length > 0 ? (
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {data.topics
-                      .filter(
-                        (topic) => topic.status === 'priority' || topic.status === 'developing',
-                      )
-                      .map((topic) => (
-                        <div key={topic.id} className="rounded-xl bg-[#eef9fb] px-3 py-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-xs font-semibold text-[#101828]">
-                              {topic.name}
-                            </span>
-                            <span className="text-[10px] font-bold text-[#2a8291]">
-                              {topic.competencyPercent ?? '—'}%
-                            </span>
-                          </div>
-                          <div className="mt-2 h-1 rounded-full bg-white">
-                            <div
-                              className="h-full rounded-full bg-[#22b8cf]"
-                              style={{ width: `${topic.competencyPercent ?? 0}%` }}
-                            />
-                          </div>
+                    {weakTopics.map((topic) => (
+                      <div key={topic.id} className="rounded-xl bg-[#eef9fb] px-3 py-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-semibold text-[#101828]">
+                            {topic.name}
+                          </span>
+                          <span className="text-[10px] font-bold text-[#2a8291]">
+                            {topic.competencyPercent ?? '—'}%
+                          </span>
                         </div>
-                      ))}
+                        <div className="mt-2 h-1 rounded-full bg-white">
+                          <div
+                            className="h-full rounded-full bg-[#22b8cf]"
+                            style={{ width: `${topic.competencyPercent ?? 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 ) : (
                   <EmptyPanel message="Weak areas will appear after the diagnostic assessment." />
@@ -306,7 +306,7 @@ export default function StudyPlanPage(): React.JSX.Element {
                     No week selected
                   </span>
                 </div>
-                <EmptyPanel message="Your weekly study schedule will appear here once a roadmap is generated." />
+                <EmptyPanel message="No study sessions are scheduled yet." />
               </section>
             </div>
 

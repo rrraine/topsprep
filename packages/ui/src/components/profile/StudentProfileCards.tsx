@@ -1,7 +1,5 @@
-import { useState } from 'react';
 import { PencilIcon } from '../icons/PencilIcon';
-import { EyeIcon } from '../icons/EyeIcon';
-import { EyeOffIcon } from '../icons/EyeOffIcon';
+import { PasswordField } from '../PasswordField';
 
 // ---------------------------------------------------------------------------
 // Profile header
@@ -175,8 +173,6 @@ export function AccountTab({
   security,
   onSecurityChange,
 }: AccountTabProps): React.JSX.Element {
-  const [visiblePassword, setVisiblePassword] = useState<'current' | 'new' | null>(null);
-
   function updateField(field: keyof PersonalInformationFormValues, value: string): void {
     onPersonalInfoChange({ ...personalInfo, [field]: value });
   }
@@ -261,6 +257,9 @@ export function AccountTab({
           <label htmlFor="examDate" className={FIELD_LABEL_CLASSES}>
             TOPCIT Exam Date
           </label>
+          <p className="text-xs text-[#99a1af]">
+            Not saved yet - profile persistence is not available.
+          </p>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <input
               id="examDate"
@@ -276,59 +275,26 @@ export function AccountTab({
       <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-6">
         <p className={FIELD_LABEL_CLASSES}>Security</p>
 
-        <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>Current Password</span>
-          <span className="relative">
-            <input
-              type={visiblePassword === 'current' ? 'text' : 'password'}
-              value={security.currentPassword}
-              onChange={(event) => updateSecurityField('currentPassword', event.target.value)}
-              placeholder="••••••••"
-              className={`${FIELD_INPUT_CLASSES} pr-11`}
-            />
-            <button
-              type="button"
-              onClick={() =>
-                setVisiblePassword((current) => (current === 'current' ? null : 'current'))
-              }
-              aria-label={
-                visiblePassword === 'current' ? 'Hide current password' : 'Show current password'
-              }
-              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
-            >
-              {visiblePassword === 'current' ? (
-                <EyeOffIcon className="size-4" />
-              ) : (
-                <EyeIcon className="size-4" />
-              )}
-            </button>
-          </span>
-        </label>
-
-        <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>New Password</span>
-          <span className="relative">
-            <input
-              type={visiblePassword === 'new' ? 'text' : 'password'}
-              value={security.newPassword}
-              onChange={(event) => updateSecurityField('newPassword', event.target.value)}
-              placeholder="••••••••"
-              className={`${FIELD_INPUT_CLASSES} pr-11`}
-            />
-            <button
-              type="button"
-              onClick={() => setVisiblePassword((current) => (current === 'new' ? null : 'new'))}
-              aria-label={visiblePassword === 'new' ? 'Hide new password' : 'Show new password'}
-              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
-            >
-              {visiblePassword === 'new' ? (
-                <EyeOffIcon className="size-4" />
-              ) : (
-                <EyeIcon className="size-4" />
-              )}
-            </button>
-          </span>
-        </label>
+        <PasswordField
+          id="studentCurrentPassword"
+          label="Current Password"
+          value={security.currentPassword}
+          onChange={(value) => updateSecurityField('currentPassword', value)}
+          placeholder="••••••••"
+          labelClassName={FIELD_LABEL_CLASSES}
+          inputClassName={FIELD_INPUT_CLASSES}
+          toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+        />
+        <PasswordField
+          id="studentNewPassword"
+          label="New Password"
+          value={security.newPassword}
+          onChange={(value) => updateSecurityField('newPassword', value)}
+          placeholder="••••••••"
+          labelClassName={FIELD_LABEL_CLASSES}
+          inputClassName={FIELD_INPUT_CLASSES}
+          toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+        />
       </div>
 
       <div className="flex justify-end">
