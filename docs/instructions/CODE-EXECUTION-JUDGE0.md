@@ -18,8 +18,24 @@ through `apps/api/src/execution/` (design rule #6, `docs/ARCHITECTURE.md` §4).
 | `apps/api/src/config/*`                                     | `JUDGE0_AUTH_TOKEN` env var + `AppConfigService.judge0AuthToken`.                      |
 | `infra/docker-compose.yml`                                  | `judge0-server`, `judge0-workers`, `judge0-db`, `judge0-redis`.                        |
 
-`ExecutionModule` is registered in `app.module.ts` but has **no HTTP route** — the Student API
-will call `ExecutionService.run()` on a coding-item submission (that wiring is a separate ticket).
+`ExecutionModule` is registered in `app.module.ts` but has **no HTTP route** — `StudentService`
+calls `ExecutionService.run()` and exposes it at `POST /student/practice/run-code`.
+
+### Mock Exam context (design rule #5)
+
+`POST /student/practice/run-code` accepts an optional `context` field:
+
+| `context`            | response shape        | notes                                                                   |
+| -------------------- | --------------------- | ----------------------------------------------------------------------- |
+| `practice` (default) | `CodeExecutionResult` | full verdict + per-case pass/fail                                       |
+| `mock-exam`          | `MockExamRunResult`   | compile status + raw stdout/stderr per case, **no verdict of any kind** |
+
+The redaction happens in `StudentService.runCode()` (`redactRunResultForMockExam`), before the
+controller serialises the response — a student cannot read pass/fail off the network tab
+mid-attempt. `ExecutionService` stays context-agnostic and always returns the full result; the
+withholding is `student/`'s job, per design rule #5. The Mock Exam UI (`<MockExamShell />` →
+`<CodeExecutionPanelSlot />`) only ever renders stdout/stderr and a compile error, never a
+verdict. Scoring runs server-side after the whole exam is submitted.
 
 ---
 

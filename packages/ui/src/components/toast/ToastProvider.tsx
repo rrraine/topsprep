@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { Toast, type ToastData } from './Toast';
+import { Toast, type ToastAction, type ToastData } from './Toast';
 
 /**
  * Every toast — regardless of variant — auto-dismisses after this long, unless the user dismisses
@@ -16,6 +16,8 @@ const FADE_OUT_MS = 200;
 
 export interface ToastOptions {
   title?: string;
+  /** Optional inline action, e.g. `{ label: 'Retry', onClick: () => mutation.mutate(vars) }`. */
+  action?: ToastAction;
 }
 
 export interface ToastApi {
@@ -106,7 +108,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }): Reac
       const id = `toast-${++nextToastId}`;
       setToasts((prev) => [
         ...prev,
-        { id, variant, message, title: options?.title, paused: false, exiting: false },
+        {
+          id,
+          variant,
+          message,
+          title: options?.title,
+          action: options?.action,
+          paused: false,
+          exiting: false,
+        },
       ]);
       timerStates.current.set(id, {
         remainingMs: AUTO_DISMISS_MS,

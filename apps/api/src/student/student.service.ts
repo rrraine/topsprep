@@ -3,10 +3,15 @@ import type { SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
   CodeExecutionResult,
+  ExplanationRequest,
+  ExplanationResult,
+  MockExamRunResult,
+  RunCodeContext,
   StudentDashboardOverview,
   StudentProfileOverview,
 } from '@topsprep/types';
 import { topcitGoalLevelLabel } from '@topsprep/types';
+import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
 import { ExecutionService } from '../execution/index.js';
 import {
@@ -35,6 +40,7 @@ export class StudentService {
     private readonly authService: AuthService,
     private readonly executionService: ExecutionService,
     private readonly progressSyncService: ProgressSyncService,
+    private readonly aiGatewayService: AiGatewayService,
   ) {}
 
   getModuleStatus(): StudentModuleStatus {
@@ -49,9 +55,29 @@ export class StudentService {
    * @description Runs a coding submission through the Execution Service (Judge0). Thin
    * pass-through for now — a later ticket adds the real flow (resolve the practice item, use its
    * stored hidden test cases, record the attempt in Progress Sync).
+   *
+   * When `context` is `mock-exam`, the full `CodeExecutionResult` from `execution/` is reduced to
+   * a verdict-free `MockExamRunResult` here, before it ever reaches the controller — so a student
+   * cannot read pass/fail off the network response mid-attempt (design rule #5). `execution/`
+   * stays context-agnostic; the withholding is this module's responsibility.
    */
-  async runCode(request: CodeExecutionRequest): Promise<CodeExecutionResult> {
-    return this.executionService.run(request);
+  runCode(request: CodeExecutionRequest, context?: 'practice'): Promise<CodeExecutionResult>;
+  runCode(request: CodeExecutionRequest, context: 'mock-exam'): Promise<MockExamRunResult>;
+  async runCode(
+    request: CodeExecutionRequest,
+    context: RunCodeContext = 'practice',
+  ): Promise<CodeExecutionResult | MockExamRunResult> {
+    const result = await this.executionService.run(request);
+    return context === 'mock-exam' ? redactRunResultForMockExam(result) : result;
+  }
+
+  /**
+   * @description Thin pass-through to the AI Gateway for a per-item explanation. Same
+   * demo/stepping-stone caveat as `runCode`: the item's question/correct-answer text comes
+   * straight from the client for now rather than a Content Bank lookup by `itemId`.
+   */
+  async explainItem(request: ExplanationRequest): Promise<ExplanationResult> {
+    return this.aiGatewayService.explainItem(request);
   }
 
   async startPracticeSession(
@@ -176,6 +202,25 @@ export class StudentService {
       },
     };
   }
+}
+
+/**
+ * Strips every pass/fail signal from a full execution result, leaving only compile status and raw
+ * stdout/stderr per case. This is the design-rule-#5 boundary for the Mock Exam "Run" action —
+ * see `MockExamRunResult`.
+ */
+function redactRunResultForMockExam(result: CodeExecutionResult): MockExamRunResult {
+  return {
+    ran: result.verdict === 'passed' || result.verdict === 'failed',
+    queued: result.verdict === 'queued',
+    compileOutput: result.verdict === 'compilation-error' ? result.compileOutput : null,
+    cases: result.testCaseResults.map((testCase) => ({
+      name: testCase.name,
+      stdout: testCase.stdout,
+      stderr: testCase.stderr,
+      timeSeconds: testCase.timeSeconds,
+    })),
+  };
 }
 
 function toDashboardStreak(activity: StudyActivitySummary): StudentDashboardOverview['streak'] {

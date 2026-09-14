@@ -690,3 +690,31 @@ happens to have run `pnpm test` recently," not a gate.
 - `.github/workflows/ci.yml` — missing a `pnpm turbo run test` (or equivalent) step
 - `.husky/pre-commit` — pre-commit also skips tests, by design (fast local hook), so CI is the only
   place this could realistically be enforced
+
+## 37. [API] `explain-item`/`run-code` trust client-supplied item content instead of resolving `itemId` server-side
+
+`ExplainItemDto` takes `itemId`, `itemType`, `question`, `correctAnswer?`, `studentAnswer` straight
+from the request body — `StudentService.explainItem` passes it through unchanged to
+`AiGatewayService.explainItem`, and `content-bank/` has no `itemId`-lookup logic at all yet
+(grepped: zero hits for `itemId` under `apps/api/src/content-bank/`). `itemId` is accepted but never
+used to look anything up, so a client can currently ask the AI Gateway to "explain" arbitrary
+unrelated text rather than a real item's content — the same client-supplied-content gap
+`RunCodeDto`/`runCode` already had (arbitrary source against arbitrary client-supplied test cases,
+not an item's real hidden test cases). Flagged during PR #20 review
+(github.com/rrraine/topsprep/pull/20#issuecomment-5665471795) and addressed in `2aca8ec`, which fixed
+the other 4 findings from that review (rate limiting, key-in-URL logging, a timeout-specific test,
+and documenting both routes) but correctly left this one as an explicit documented limitation rather
+than a partial/fake fix — there's no real seeded Content Bank item yet to resolve `itemId` against.
+
+Not implementing now — blocked on Content Bank having real seeded items (item #20 has the same root
+blocker: `packages/db/src/seed.ts` seeds no real content yet). Fix once Content Bank ships real data:
+trim `ExplainItemDto` to `itemId` + `studentAnswer`, and have `StudentService` resolve the real
+item's `question`/`correctAnswer` server-side from `content-bank/` before calling the AI Gateway,
+same shape as `run-code`'s eventual fix (load hidden test cases by item id instead of trusting the
+client's).
+
+- `apps/api/src/student/dto/explain-item.dto.ts` — `itemId`, `question`, `correctAnswer` currently
+  client-supplied and unvalidated against any real item
+- `apps/api/src/student/student.service.ts` — `explainItem`, `runCode`
+- `apps/api/src/student/student.controller.ts` — `explainItem`, `runCode` route comments
+- `docs/API-ENDPOINTS.md` — "Demo/stepping-stone routes — client-supplied item content" section

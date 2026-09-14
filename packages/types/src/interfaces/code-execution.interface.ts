@@ -60,3 +60,40 @@ export interface CodeExecutionResult {
   /** Empty when `verdict` is `'compilation-error'` or `'queued'`. */
   testCaseResults: TestCaseResult[];
 }
+
+/**
+ * Where a `POST /student/practice/run-code` request originated. `execution/` itself is
+ * context-agnostic and always returns a full `CodeExecutionResult`; `student/` reads this to
+ * decide whether to redact the verdict before the response leaves the backend.
+ * - `practice` — Study Area / Zen Mode. The full result is returned.
+ * - `mock-exam` — the run happens inside a Mock Exam attempt, so `student/` maps the result to a
+ *   `MockExamRunResult` first (design rule #5: no feedback during the attempt).
+ */
+export type RunCodeContext = 'practice' | 'mock-exam';
+
+/**
+ * The Mock Exam-safe view of a run: compile status plus raw stdout/stderr per case, with every
+ * pass/fail signal removed — no `verdict`, no pass counts, no per-case `passed`/`status`.
+ * `student/` derives this from a full `CodeExecutionResult` whenever a run's context is
+ * `mock-exam`, so a student cannot read test outcomes off the network response mid-attempt
+ * (design rule #5). The withholding is the caller module's job, never `execution/`'s.
+ */
+export interface MockExamRunResult {
+  /** `true` once the program compiled and executed (whatever the test outcomes were). */
+  ran: boolean;
+  /** `true` when Judge0 was still working past the wait budget — the client lets the student retry. */
+  queued: boolean;
+  /** Set only on a compilation error — the program never ran. */
+  compileOutput: string | null;
+  /** Raw streams per case, in test-case order. Empty on a compilation error or a queued run. */
+  cases: MockExamRunCase[];
+}
+
+/** One case's raw output in a `MockExamRunResult` — no verdict, by design. */
+export interface MockExamRunCase {
+  name?: string;
+  stdout: string;
+  stderr: string;
+  /** Wall-clock run time in seconds as reported by the runner, or `null` if it never ran. */
+  timeSeconds: number | null;
+}
