@@ -89,6 +89,38 @@ export class AuthController {
     return { user, accessToken };
   }
 
+  // Per-IP only, same as googleAuth()/googleAuthCallback() — the caller doesn't have a valid
+  // access token by definition (that's the whole point of this route), so there's no email/user
+  // id to key a per-account dimension on the way AccountLoginThrottleGuard does for login/register.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  // Trades the httpOnly refresh-token cookie (path-scoped to exactly this route — see
+  // buildRefreshTokenCookieOptions) for a new access + refresh pair, rotating the old refresh
+  // token out (AuthService#refreshSession revokes it before issuing the new one) rather than just
+  // re-validating and reusing it (docs/TO-RESOLVE.md #2, rule 7's "refresh-token rotation"
+  // requirement). Unblocks the real fix half of docs/TO-RESOLVE.md #34's stopgap: `authorizedFetch`
+  // currently jumps straight to clearing the session on a 401 — a follow-up can now call this
+  // first and only fall back to that redirect if refresh itself fails.
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthSession> {
+    const currentRefreshToken: unknown = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+    if (typeof currentRefreshToken !== 'string' || !currentRefreshToken) {
+      throw new UnauthorizedException('Missing refresh token; sign in again');
+    }
+
+    const { user, accessToken, refreshToken } =
+      await this.authService.refreshSession(currentRefreshToken);
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+    );
+    return { user, accessToken };
+  }
+
   // Ends the current session: revokes this access token by its `jti` (Redis revocation list, so
   // it stops working immediately despite still being in-date) and clears the refresh-token
   // cookie. Requires a valid access token — a logout request that isn't authenticated has

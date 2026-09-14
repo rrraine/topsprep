@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { vi } from 'vitest';
 import * as bcrypt from 'bcrypt';
@@ -20,11 +24,13 @@ describe('AuthService', () => {
   let prisma: {
     user: { create: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn> };
   };
-  let jwt: { sign: ReturnType<typeof vi.fn> };
+  let jwt: { sign: ReturnType<typeof vi.fn>; verifyAsync: ReturnType<typeof vi.fn> };
   let appConfig: { jwtRefreshSecret: string; refreshTokenExpiresIn: string };
   let tokenRevocation: {
     revokeToken: ReturnType<typeof vi.fn>;
     revokeAllSessionsForUser: ReturnType<typeof vi.fn>;
+    isTokenRevoked: ReturnType<typeof vi.fn>;
+    isUserSessionRevoked: ReturnType<typeof vi.fn>;
   };
 
   const dto: RegisterDto = { email: 'student@example.com', password: 'Sup3rSecret!' };
@@ -38,9 +44,14 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     prisma = { user: { create: vi.fn(), findUnique: vi.fn() } };
-    jwt = { sign: vi.fn().mockReturnValue('signed.jwt.token') };
+    jwt = { sign: vi.fn().mockReturnValue('signed.jwt.token'), verifyAsync: vi.fn() };
     appConfig = { jwtRefreshSecret: 'a'.repeat(32), refreshTokenExpiresIn: '7d' };
-    tokenRevocation = { revokeToken: vi.fn(), revokeAllSessionsForUser: vi.fn() };
+    tokenRevocation = {
+      revokeToken: vi.fn(),
+      revokeAllSessionsForUser: vi.fn(),
+      isTokenRevoked: vi.fn().mockResolvedValue(false),
+      isUserSessionRevoked: vi.fn().mockResolvedValue(false),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -259,6 +270,105 @@ describe('AuthService', () => {
       await expect(service.loginOrRegisterWithGoogle(googleProfile)).rejects.toBeInstanceOf(
         ConflictException,
       );
+    });
+  });
+
+  describe('refreshSession', () => {
+    const validPayload = {
+      sub: safeUser.id,
+      jti: 'refresh-jti-1',
+      type: 'refresh' as const,
+      iat: 1_700_000_000,
+      exp: 1_900_000_000,
+    };
+
+    it('verifies, revokes the old refresh token, and issues a brand-new pair', async () => {
+      jwt.verifyAsync.mockResolvedValue(validPayload);
+      prisma.user.findUnique.mockResolvedValue(safeUser);
+
+      const result = await service.refreshSession('raw.refresh.token');
+
+      expect(jwt.verifyAsync).toHaveBeenCalledWith('raw.refresh.token', {
+        secret: appConfig.jwtRefreshSecret,
+      });
+      expect(tokenRevocation.isTokenRevoked).toHaveBeenCalledWith('refresh-jti-1');
+      expect(tokenRevocation.isUserSessionRevoked).toHaveBeenCalledWith(
+        safeUser.id,
+        validPayload.iat,
+      );
+      expect(tokenRevocation.revokeToken).toHaveBeenCalledWith('refresh-jti-1', validPayload.exp);
+      expect(result.accessToken).toBe('signed.jwt.token');
+      expect(result.refreshToken).toBe('signed.jwt.token');
+      expect(result.user).toEqual(safeUser);
+    });
+
+    it('rejects a signature-invalid or expired token without touching revocation/prisma', async () => {
+      jwt.verifyAsync.mockRejectedValue(new Error('jwt expired'));
+
+      await expect(service.refreshSession('bad.token')).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(tokenRevocation.isTokenRevoked).not.toHaveBeenCalled();
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('rejects a token missing jti', async () => {
+      jwt.verifyAsync.mockResolvedValue({ ...validPayload, jti: undefined });
+
+      await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+    });
+
+    it('rejects an access token presented as a refresh token', async () => {
+      jwt.verifyAsync.mockResolvedValue({ ...validPayload, type: 'access' });
+
+      await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+    });
+
+    it('rejects a revoked refresh token without rotating it or issuing a new pair', async () => {
+      jwt.verifyAsync.mockResolvedValue(validPayload);
+      tokenRevocation.isTokenRevoked.mockResolvedValue(true);
+
+      await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(tokenRevocation.revokeToken).not.toHaveBeenCalled();
+      expect(jwt.sign).not.toHaveBeenCalled();
+    });
+
+    it('rejects a token issued before a logout-all cutoff', async () => {
+      jwt.verifyAsync.mockResolvedValue(validPayload);
+      tokenRevocation.isUserSessionRevoked.mockResolvedValue(true);
+
+      await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(tokenRevocation.revokeToken).not.toHaveBeenCalled();
+    });
+
+    // Fail-closed — same posture as JwtStrategy#validate (docs/TO-RESOLVE.md #28): a Redis outage
+    // must deny refresh, never silently treat an unverifiable token as valid.
+    it('fails closed with ServiceUnavailableException when the revocation check itself errors', async () => {
+      jwt.verifyAsync.mockResolvedValue(validPayload);
+      tokenRevocation.isTokenRevoked.mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+      await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(tokenRevocation.revokeToken).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the account no longer exists', async () => {
+      jwt.verifyAsync.mockResolvedValue(validPayload);
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(tokenRevocation.revokeToken).not.toHaveBeenCalled();
     });
   });
 

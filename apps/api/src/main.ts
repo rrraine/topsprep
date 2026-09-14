@@ -1,3 +1,4 @@
+import cookieParser from 'cookie-parser';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module.js';
@@ -12,6 +13,11 @@ async function bootstrap(): Promise<void> {
   // (CONVENTIONS.md §4.8, ARCHITECTURE.md §9). `credentials: true` is required for the
   // refresh-token cookie to be sent cross-origin from the Student/Admin clients.
   app.enableCors({ origin: config.corsAllowedOrigins, credentials: true });
+  // Unsigned — the refresh token itself is already a signed JWT, so a second signature layer on
+  // the cookie wrapper adds nothing. Needed so `POST /auth/refresh` can read the httpOnly
+  // refresh-token cookie via `req.cookies` (docs/TO-RESOLVE.md #2); nothing else in this backend
+  // reads a cookie server-side — every other authenticated route uses `Authorization: Bearer`.
+  app.use(cookieParser());
 
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   // Codebase-wide backstop against leaking raw Prisma errors (docs/TO-RESOLVE.md #31) — doesn't

@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
@@ -25,6 +27,18 @@ interface ModuleStatus {
 
 interface IssuedSession extends AuthSession {
   refreshToken: string;
+}
+
+interface RefreshTokenPayload {
+  sub: string;
+  /** Unique token id — the revocation-list handle `issueSession` mints per token. */
+  jti: string;
+  /** Same defense-in-depth check as `JwtStrategy`'s `AccessTokenPayload.type`: rejects an access
+   * token presented here, and a pre-this-claim token, the same way a missing `jti` is rejected. */
+  type?: 'access' | 'refresh';
+  /** Standard claims `jsonwebtoken` stamps automatically, epoch seconds. */
+  iat: number;
+  exp: number;
 }
 
 type SafeUserRecord = Prisma.UserGetPayload<{ select: typeof userSafeSelect }>;
@@ -55,6 +69,8 @@ interface MonthlyRegistrationCount {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
@@ -211,6 +227,66 @@ export class AuthService {
     }
 
     return this.issueSession(this.toSafeUser(user));
+  }
+
+  /**
+   * @description Rotates a refresh token: verifies it, revokes it immediately, and issues a
+   * brand-new access + refresh pair (docs/TO-RESOLVE.md #2, rule 7's "refresh-token rotation"
+   * requirement). Revoking the presented token *before* returning the new pair means it's
+   * single-use — a captured refresh token (XSS, a proxy log, a stolen device backup) can be
+   * replayed at most once, and only until whichever request gets there first; the legitimate
+   * client and an attacker racing the same token both can't succeed.
+   *
+   * Same fail-closed posture as `JwtStrategy#validate` for the revocation checks: a Redis outage
+   * denies refresh rather than silently treating an unrevoked-but-unverifiable token as valid.
+   * @param refreshToken - The raw JWT read from the `refreshToken` cookie.
+   */
+  async refreshSession(refreshToken: string): Promise<IssuedSession> {
+    let payload: RefreshTokenPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, {
+        secret: this.appConfig.jwtRefreshSecret,
+      });
+    } catch {
+      throw new UnauthorizedException('Invalid or expired refresh token; sign in again');
+    }
+
+    // A token minted before `jti`/`type` existed, or an access token presented here despite the
+    // distinct signing secrets somehow validating — same self-healing "sign in again" pattern as
+    // JwtStrategy#validate.
+    if (!payload.jti || payload.type !== 'refresh') {
+      throw new UnauthorizedException('Token is not a refresh token; sign in again');
+    }
+
+    let tokenRevoked: boolean;
+    let userSessionRevoked: boolean;
+    try {
+      [tokenRevoked, userSessionRevoked] = await Promise.all([
+        this.tokenRevocation.isTokenRevoked(payload.jti),
+        this.tokenRevocation.isUserSessionRevoked(payload.sub, payload.iat),
+      ]);
+    } catch (error) {
+      this.logger.error(
+        `Refresh revocation check failed, denying: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new ServiceUnavailableException('Unable to verify session status; try again shortly');
+    }
+
+    if (tokenRevoked || userSessionRevoked) {
+      throw new UnauthorizedException('Session has ended; sign in again');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: userSafeSelect,
+    });
+    if (!user) {
+      throw new UnauthorizedException('Account no longer exists; sign in again');
+    }
+
+    await this.tokenRevocation.revokeToken(payload.jti, payload.exp);
+
+    return this.issueSession(user);
   }
 
   /**

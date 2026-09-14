@@ -1,3 +1,4 @@
+import cookieParser from 'cookie-parser';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
@@ -24,6 +25,9 @@ describe('AuthController (e2e)', () => {
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     app.setGlobalPrefix('api/v1', { exclude: ['/', 'health'] });
+    // Mirrors main.ts's real bootstrap — needed so /auth/refresh can read the refresh-token
+    // cookie the way it does in production; the test app is built independently of bootstrap().
+    app.use(cookieParser());
     await app.init();
 
     prisma = moduleFixture.get(PrismaService);
@@ -148,6 +152,72 @@ describe('AuthController (e2e)', () => {
         .post('/api/v1/auth/login')
         .send({ email: 'not-an-email', password })
         .expect(400);
+    });
+  });
+
+  describe('refresh', () => {
+    const password = 'Sup3rSecret!';
+
+    const registerFreshUser = async (): Promise<{ email: string; refreshCookie: string }> => {
+      const email = uniqueEmail();
+      registeredEmails.push(email);
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email, password })
+        .expect(201);
+
+      const cookies = res.get('Set-Cookie') ?? [];
+      const cookie = cookies.find((c: string) => c.startsWith('refreshToken='));
+      if (!cookie) throw new Error('register did not set a refresh-token cookie');
+      return { email, refreshCookie: cookie.split(';')[0]! };
+    };
+
+    it('rejects a request with no refresh-token cookie', async () => {
+      await request(app.getHttpServer()).post('/api/v1/auth/refresh').expect(401);
+    });
+
+    it('rejects a malformed cookie value', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', 'refreshToken=not-a-real-jwt')
+        .expect(401);
+    });
+
+    it('rotates the refresh token and issues a working new access token', async () => {
+      const { email, refreshCookie } = await registerFreshUser();
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', refreshCookie)
+        .expect(200);
+
+      expect(res.body.user).toMatchObject({ email, role: 'STUDENT' });
+      expect(typeof res.body.accessToken).toBe('string');
+
+      const cookies = res.get('Set-Cookie') ?? [];
+      const newCookie = cookies.find((c: string) => c.startsWith('refreshToken='));
+      expect(newCookie).toBeDefined();
+      expect(newCookie).not.toEqual(refreshCookie);
+
+      // The new access token actually works against a real guarded route, not just well-formed.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${res.body.accessToken}`)
+        .expect(204);
+    });
+
+    it('rejects the same refresh token a second time — rotation makes it single-use', async () => {
+      const { refreshCookie } = await registerFreshUser();
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', refreshCookie)
+        .expect(200);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', refreshCookie)
+        .expect(401);
     });
   });
 

@@ -27,15 +27,43 @@ Redis errors and skip under `NODE_ENV=test`.
 - `apps/api/src/app.module.ts` — `ThrottlerModule.forRootAsync` wired to
   `ThrottlerStorageRedisService`
 
-## 2. [AUTH] `/auth/refresh` endpoint is missing
+## 2. [AUTH] `/auth/refresh` endpoint is missing (fixed)
 
 `buildRefreshTokenCookieOptions()`'s `path` (`REFRESH_TOKEN_COOKIE_PATH`,
 `/api/v1/auth/refresh`) scopes the refresh cookie to that path, but no route
 serves it yet. Refresh-token rotation (required by rule 7) can't happen until
 this exists.
 
-- `apps/api/src/auth/constants/auth.constant.ts`
-- `apps/api/src/auth/auth.controller.ts`
+Fixed: new `POST /auth/refresh` reads the httpOnly refresh-token cookie (via `cookie-parser`,
+newly wired into `main.ts` — nothing else in this backend reads a cookie server-side, every other
+authenticated route uses `Authorization: Bearer`), and `AuthService#refreshSession` does real
+rotation, not just re-validation: verifies the token's signature/expiry against
+`JWT_REFRESH_SECRET`, checks it against the same fail-closed revocation checks
+`JwtStrategy#validate` uses (`isTokenRevoked`/`isUserSessionRevoked` — a Redis outage denies
+refresh rather than silently treating an unverifiable token as valid, same posture as #28),
+**revokes the presented token immediately** via `TokenRevocationService#revokeToken`, then issues
+a brand-new access + refresh pair. Revoking before returning the new pair makes the old token
+single-use — a captured refresh token can be replayed at most once. Per-IP throttled only, same as
+the Google OAuth routes (no email/user id available to key a per-account dimension on, since the
+whole point of this route is that the caller doesn't have a valid access token).
+
+New unit coverage: 8 cases in `auth.service.spec.ts` (rotation happy path, invalid/expired
+signature, missing `jti`, an access token presented as a refresh token, a revoked token, a
+logout-all cutoff, the Redis-outage fail-closed case, a deleted account) — mirrors
+`jwt.strategy.spec.ts`'s coverage of the same revocation-check shape. New e2e coverage in
+`auth.e2e-spec.ts` (missing cookie, malformed cookie, successful rotation with the new access
+token verified against a real guarded route, and single-use — the same token rejected on a second
+call).
+
+This unblocks the real fix half of #34's stopgap: `authorizedFetch` currently jumps straight to
+clearing the session on a 401 — a follow-up can now attempt this endpoint first and only fall back
+to that redirect if refresh itself fails, per that item's original note.
+
+- `apps/api/src/auth/auth.controller.ts` — new `refresh()`
+- `apps/api/src/auth/auth.service.ts` — new `refreshSession()`, `RefreshTokenPayload`
+- `apps/api/src/main.ts` — `app.use(cookieParser())`
+- `apps/api/package.json` — new `cookie-parser`/`@types/cookie-parser` dependencies
+- `apps/api/src/auth/auth.service.spec.ts`, `apps/api/test/auth.e2e-spec.ts` — new coverage
 
 ## 3. [AUTH] Email verification flow is absent
 
