@@ -8,6 +8,7 @@ import type {
   ChangePasswordRequest,
   UpdateAdminProfileRequest,
 } from '@topsprep/types';
+import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import {
   ADMIN_PROFILE_ENDPOINT,
   ADMIN_PROFILE_NOTIFICATIONS_ENDPOINT,
@@ -86,7 +87,7 @@ function mapProfileOverviewResponse(raw: unknown): AdminProfileOverview {
  * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
  */
 export async function fetchAdminProfile(signal?: AbortSignal): Promise<AdminProfileOverview> {
-  const response = await fetch(`${API_BASE_URL}${ADMIN_PROFILE_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_ENDPOINT}`, {
     credentials: 'include',
     signal,
   });
@@ -134,7 +135,7 @@ export async function updateAdminProfile(
   payload: UpdateAdminProfileRequest,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${ADMIN_PROFILE_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_ENDPOINT}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -152,7 +153,7 @@ export async function changeAdminPassword(
   payload: ChangePasswordRequest,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${ADMIN_PROFILE_PASSWORD_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_PASSWORD_ENDPOINT}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -167,7 +168,7 @@ export async function changeAdminPassword(
 
 /** @description Enables/disables the Authenticator App 2FA method. Throws on any non-OK response. */
 export async function updateAdminTwoFactor(enabled: boolean, signal?: AbortSignal): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${ADMIN_PROFILE_SECURITY_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_SECURITY_ENDPOINT}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -182,11 +183,14 @@ export async function updateAdminTwoFactor(enabled: boolean, signal?: AbortSigna
 
 /** @description Revokes one Active Sessions entry by id. Throws on any non-OK response. */
 export async function revokeAdminSession(sessionId: string, signal?: AbortSignal): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${ADMIN_PROFILE_SESSIONS_ENDPOINT}/${sessionId}`, {
-    method: 'DELETE',
-    credentials: 'include',
-    signal,
-  });
+  const response = await authorizedFetch(
+    `${API_BASE_URL}${ADMIN_PROFILE_SESSIONS_ENDPOINT}/${sessionId}`,
+    {
+      method: 'DELETE',
+      credentials: 'include',
+      signal,
+    },
+  );
 
   if (!response.ok) {
     throw new Error(`Failed to revoke session: ${response.status}`);
@@ -198,7 +202,7 @@ export async function updateAdminNotificationPreferences(
   preferences: AdminNotificationPreference[],
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${ADMIN_PROFILE_NOTIFICATIONS_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_NOTIFICATIONS_ENDPOINT}`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },

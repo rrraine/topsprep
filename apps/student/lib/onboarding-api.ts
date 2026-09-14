@@ -1,4 +1,5 @@
 import { authHeader } from '@topsprep/ui/auth-token';
+import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { STUDENT_EXAM_GOAL_ENDPOINT } from '../app/constants/dashboard.constant';
 import { API_BASE_URL } from './env';
 
@@ -14,7 +15,7 @@ export async function saveExamGoal(
   targetExamDate: string | null,
   goalLevel: number,
 ): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${STUDENT_EXAM_GOAL_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${STUDENT_EXAM_GOAL_ENDPOINT}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...authHeader() },

@@ -4,6 +4,7 @@ import type {
   StudentProfileStats,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
+import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { STUDENT_PROFILE_OVERVIEW_ENDPOINT } from '../app/constants/profile.constant';
 import { API_BASE_URL } from './env';
 import { numberOrDefault, stringOrNull } from './parse-utils';
@@ -58,7 +59,7 @@ function mapProfileOverviewResponse(raw: unknown): StudentProfileOverview {
 export async function fetchStudentProfileOverview(
   signal?: AbortSignal,
 ): Promise<StudentProfileOverview> {
-  const response = await fetch(`${API_BASE_URL}${STUDENT_PROFILE_OVERVIEW_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${STUDENT_PROFILE_OVERVIEW_ENDPOINT}`, {
     credentials: 'include',
     headers: { ...authHeader() },
     signal,

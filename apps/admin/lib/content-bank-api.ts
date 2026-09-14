@@ -4,6 +4,7 @@ import type {
   CreateContentBankItemInput,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
+import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { CONTENT_BANK_ITEMS_ENDPOINT } from '../app/constants/content-bank.constant';
 import { API_BASE_URL } from './env';
 
@@ -33,7 +34,7 @@ function mapContentBankListResponse(raw: unknown): ContentBankListResponse {
 export async function fetchContentBankItems(
   signal?: AbortSignal,
 ): Promise<ContentBankListResponse> {
-  const response = await fetch(`${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}`, {
     credentials: 'include',
     headers: { ...authHeader() },
     signal,
@@ -57,7 +58,7 @@ export async function createContentBankItem(
   payload: CreateContentBankItemInput,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...authHeader() },

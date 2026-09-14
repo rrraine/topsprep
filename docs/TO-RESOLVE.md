@@ -753,7 +753,7 @@ overview-then-session precedence.
 - `apps/admin/app/content-bank/page.tsx`, `dashboard/page.tsx`, `profile/page.tsx`,
   `user-management/page.tsx`, `user-management/[userId]/page.tsx` — same
 
-## 34. [FE] No recovery path when the access token expires — a permanent, silent error state instead of a re-login prompt
+## 34. [FE] No recovery path when the access token expires — a permanent, silent error state instead of a re-login prompt (fixed)
 
 The route guard (`apps/student/proxy.ts`, `apps/admin/proxy.ts`) is purely cookie-based
 (`topsprep_session`, 8-hour max-age), while the real JWT access token lives in `sessionStorage`
@@ -769,9 +769,25 @@ adjacent to but distinct from #2 (`/auth/refresh` missing) — even once refresh
 still needs to catch the terminal case (refresh also failed/revoked) and force re-authentication
 instead of degrading to a silent empty state indistinguishable from "no data yet."
 
-- `apps/student/proxy.ts`, `apps/admin/proxy.ts` — cookie-based guard, unaware of JWT expiry
-- `packages/ui/src/lib/auth-token.ts` — token storage, no expiry-aware helper
-- `apps/student/app/dashboard/page.tsx` and other pages' fetch-error handling — no 401-specific path
+Fixed as the stopgap named above: new shared `authorizedFetch` (`@topsprep/ui/authorized-fetch`) —
+a thin `fetch` wrapper that, on a `401`, calls `clearAccessToken()`/`clearSessionCookie()` and does
+a full-page `window.location.href = '/'` redirect back to the sign-in screen, then still returns the
+response so each call site's existing `if (!response.ok) throw` behaves exactly as before. Every
+guarded (`credentials: 'include'`) read/write call across both apps' `lib/*.ts` now goes through it
+in place of plain `fetch` — dashboard/profile/notifications/practice/study-plan overviews, the
+Practice Session start/complete writes, onboarding's exam-goal save, and every Admin Content
+Bank/Dashboard/Notifications/Profile/User Management/User Profile call. Deliberately left as plain
+`fetch`: `login`/`register`/the Google OAuth code exchange in `auth-api.ts` (a 401 there means wrong
+credentials or an invalid code, not an expired session), `logout()` (its callers already run the
+identical clear-and-redirect sequence in a `finally` block regardless of outcome), and
+`completePracticeSessionOnUnload` (fired from a `pagehide` listener — the page is already tearing
+down, so starting another navigation is meaningless). Group 12 (#2, `/auth/refresh`) is the expected
+follow-up: attempt a silent refresh before falling back to this redirect, once that endpoint exists.
+
+- `packages/ui/src/lib/authorized-fetch.ts` — new; exported via `packages/ui/package.json`'s
+  `./authorized-fetch`
+- `apps/student/lib/{dashboard,notifications,onboarding,practice,practice-session,profile,study-plan}-api.ts`
+- `apps/admin/lib/{content-bank,dashboard,notifications,profile,user-management,user-profile}-api.ts`
 
 ## 35. [FE] No double-submit guard on sign-in/sign-up forms — can self-trigger the new per-account rate limit (fixed)
 
