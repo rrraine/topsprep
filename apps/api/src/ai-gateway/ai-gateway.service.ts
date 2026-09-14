@@ -74,12 +74,14 @@ export class AiGatewayService {
   }
 
   private async generateContent(prompt: string): Promise<string | undefined> {
-    const url = `${GEMINI_API_BASE_URL}/models/${this.model}:generateContent?key=${this.apiKey}`;
+    const url = `${GEMINI_API_BASE_URL}/models/${this.model}:generateContent`;
     let response: Response;
     try {
       response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // The key header, not `?key=` in the URL — Gemini supports both, but a query-string key
+        // risks landing in server/proxy access logs; the header form never does.
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {

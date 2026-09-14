@@ -93,6 +93,19 @@ describe('AiGatewayService', () => {
     expect(result).toEqual({ succeeded: false, explanation: AI_GATEWAY_FALLBACK_EXPLANATION });
   });
 
+  it('falls back without throwing when the request aborts via AbortSignal.timeout', async () => {
+    service = await build();
+    // What `fetch()` actually rejects with once `AbortSignal.timeout(ms)` fires — a `TimeoutError`
+    // DOMException, not a generic `Error` — exercising this exact shape, not just "some rejection".
+    fetchMock.mockRejectedValueOnce(
+      new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+    );
+
+    const result = await service.explainItem(mcqRequest);
+
+    expect(result).toEqual({ succeeded: false, explanation: AI_GATEWAY_FALLBACK_EXPLANATION });
+  });
+
   it('falls back without throwing on an empty Gemini response', async () => {
     service = await build();
     fetchMock.mockResolvedValueOnce(ok({ candidates: [] }));
@@ -111,7 +124,7 @@ describe('AiGatewayService', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('sends the configured model and API key, and includes the item/answers in the prompt', async () => {
+  it('sends the configured model, the API key as a header (never a URL query param), and includes the item/answers in the prompt', async () => {
     service = await build();
     fetchMock.mockResolvedValueOnce(ok(geminiText('explanation')));
 
@@ -119,9 +132,12 @@ describe('AiGatewayService', () => {
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=test-api-key',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
     );
     expect(init.method).toBe('POST');
+    // Never in the URL — a query-string key risks landing in server/proxy access logs.
+    expect(url).not.toContain('key=');
+    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('test-api-key');
 
     const body = JSON.parse(init.body as string) as {
       contents: Array<{ parts: Array<{ text: string }> }>;

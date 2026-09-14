@@ -10,6 +10,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type {
   CodeExecutionResult,
   ExplanationResult,
@@ -17,6 +18,7 @@ import type {
   StudentDashboardOverview,
   StudentProfileOverview,
 } from '@topsprep/types';
+import { AiCallThrottleGuard } from '../ai-gateway/index.js';
 import {
   CurrentUser,
   JwtAuthGuard,
@@ -105,8 +107,15 @@ export class StudentController {
 
   // Demo/stepping-stone for the AI Gateway (SP1-86) — same caveat as runCode: the item's
   // question/correct-answer text is client-supplied for now rather than loaded from the Content
-  // Bank by itemId. Never blocks/throws on an AI failure — see AiGatewayService.explainItem.
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  // Bank by itemId (blocked on Content Bank having real seeded items rather than frontend-only
+  // placeholders — see docs/API-ENDPOINTS.md). Never blocks/throws on an AI failure — see
+  // AiGatewayService.explainItem.
+  //
+  // Tighter per-IP throttle than the app-wide default, plus the per-account dimension
+  // (AiCallThrottleGuard) — each call is a real, billed Gemini request, not just an auth check
+  // away from abuse (same two-dimension rationale as /auth/register and /auth/login).
+  @Throttle({ default: { limit: 30, ttl: 300_000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard, AiCallThrottleGuard)
   @Roles('STUDENT')
   @Post('practice/explain-item')
   @HttpCode(HttpStatus.OK)
