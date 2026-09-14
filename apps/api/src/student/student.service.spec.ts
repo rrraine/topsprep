@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
 import { vi } from 'vitest';
+import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
 import { ExecutionService } from '../execution/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
@@ -17,6 +18,9 @@ describe('StudentService', () => {
     getStudyActivitySummary: ReturnType<typeof vi.fn>;
     startSession: ReturnType<typeof vi.fn>;
     completeSession: ReturnType<typeof vi.fn>;
+  };
+  let aiGatewayService: {
+    explainItem: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
@@ -38,6 +42,9 @@ describe('StudentService', () => {
       startSession: vi.fn(),
       completeSession: vi.fn(),
     };
+    aiGatewayService = {
+      explainItem: vi.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -45,6 +52,7 @@ describe('StudentService', () => {
         { provide: AuthService, useValue: authService },
         { provide: ExecutionService, useValue: {} },
         { provide: ProgressSyncService, useValue: progressSyncService },
+        { provide: AiGatewayService, useValue: aiGatewayService },
       ],
     }).compile();
 
@@ -251,6 +259,23 @@ describe('StudentService', () => {
       ).rejects.toThrow(BadRequestException);
 
       vi.useRealTimers();
+    });
+  });
+
+  describe('explainItem', () => {
+    it('passes the request straight through to the AI Gateway and returns its result', async () => {
+      const request = {
+        itemId: 'item_1',
+        itemType: 'multiple-choice' as const,
+        question: 'Which HTTP status code means "Not Found"?',
+        correctAnswer: '404',
+        studentAnswer: '403',
+      };
+      const result = { succeeded: true, explanation: '404 means the resource was not found.' };
+      aiGatewayService.explainItem.mockResolvedValue(result);
+
+      await expect(service.explainItem(request)).resolves.toEqual(result);
+      expect(aiGatewayService.explainItem).toHaveBeenCalledWith(request);
     });
   });
 });
