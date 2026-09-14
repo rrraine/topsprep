@@ -68,6 +68,45 @@ export async function logout(): Promise<void> {
 }
 
 /**
+ * @description Calls the real backend `POST /auth/google/exchange`, trading the one-time code
+ * `/auth/callback` received on `?code=` for the real `AuthSession`. `googleAuth()` (the "Continue
+ * with Google" button) never calls this directly — it's a full top-level navigation to
+ * `${API_BASE_URL}/auth/google`, not a fetch — this only runs from `apps/student/app/auth/callback`
+ * after Google's redirect lands back on the frontend. Throws `AuthApiError` if the code is
+ * invalid, expired, or already used (401).
+ */
+export async function exchangeGoogleCode(code: string): Promise<AuthSession> {
+  const response = await fetch(`${API_BASE_URL}/auth/google/exchange`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ code }),
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(response.status, `Google sign-in failed: ${response.status}`);
+  }
+
+  return (await response.json()) as AuthSession;
+}
+
+const GOOGLE_SIGN_IN_URL = `${API_BASE_URL}/auth/google`;
+
+/**
+ * @description Starts the Google OAuth flow via a full top-level browser navigation (not a
+ * fetch) to `GET /auth/google`, which redirects to Google's consent screen. Google eventually
+ * redirects back to the backend's `/auth/google/callback`, which redirects again to this app's
+ * `/auth/callback?code=...` (success) or `/?googleError=...` (failure) — see `AuthApiError`'s
+ * sibling `exchangeGoogleCode` and `apps/student/app/auth/callback/page.tsx`.
+ */
+export function startGoogleSignIn(): void {
+  // Must be a real top-level navigation, not client-side routing — GOOGLE_SIGN_IN_URL points at
+  // the backend (a different origin in every env), which then 302s the browser on to Google.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- external origin
+  window.location.href = GOOGLE_SIGN_IN_URL;
+}
+
+/**
  * @description Calls the real backend `POST /auth/register`. Always creates a Student account —
  * `RegisterDto` has no `role` field, so there's nothing client-supplied to trust either way.
  * Throws `AuthApiError` on a duplicate email (409) or a password that fails the backend's

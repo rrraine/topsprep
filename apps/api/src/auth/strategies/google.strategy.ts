@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy, type Profile, type VerifyCallback } from 'passport-google-oauth20';
 import { AppConfigService } from '../../config/index.js';
+import { GoogleOAuthCallbackException } from '../exceptions/google-oauth-callback.exception.js';
 import type { GoogleProfile } from '../interfaces/google-profile.interface.js';
 
 // Raw fields from Google's OAuth2 userinfo response that passport-google-oauth20 doesn't
@@ -33,7 +34,10 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
   ): void {
     const email = profile.emails?.[0]?.value;
     if (!email) {
-      done(new Error('Google account has no email'));
+      // An HttpException (not a plain Error) so it reaches GoogleAuthCallbackGuard/
+      // GoogleOAuthRedirectFilter as a known, mappable failure instead of an opaque 500 —
+      // docs/TO-RESOLVE.md #30.
+      done(new GoogleOAuthCallbackException('missing_email'));
       return;
     }
 

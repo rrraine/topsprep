@@ -1,13 +1,25 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { SignInScreen, type SignInCredentials, type SignUpDetails } from '@topsprep/ui';
 import { setAccessToken } from '@topsprep/ui/auth-token';
 import { setSessionCookie } from '@topsprep/ui/session';
-import { AuthApiError, login, register } from '../lib/auth-api';
+import { AuthApiError, login, register, startGoogleSignIn } from '../lib/auth-api';
 
 const ADMIN_APP_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? 'http://localhost:3001';
+
+// Mirrors the backend's GoogleOAuthErrorCode (apps/api/src/auth/constants/auth.constant.ts) plus
+// this page's own 'missing_code' (the /auth/callback page's own guard, not something the backend
+// ever sends). Anything else — an unrecognized future code — falls back to the generic message
+// below rather than rendering a raw error slug.
+const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
+  access_denied: 'Google sign-in was cancelled.',
+  missing_email: "That Google account doesn't expose an email address — try a different one.",
+  email_not_verified: 'Verify your email with Google before signing in with it here.',
+  account_conflict: 'An account with this email already exists. Log in with your password instead.',
+  missing_code: 'Something went wrong — please try again.',
+};
 
 /**
  * @description Maps an auth failure to copy shown directly on the sign-in/sign-up form. Falls
@@ -29,12 +41,38 @@ function toAuthErrorMessage(error: unknown, context: 'sign-in' | 'sign-up'): str
   return 'Something went wrong — please try again.';
 }
 
+/**
+ * @description Maps `?googleError=<code>` (set by `/auth/google/callback`'s
+ * `GoogleOAuthRedirectFilter`, or by `/auth/callback` itself when the code is missing) to
+ * sign-in-screen copy.
+ * @param code - The raw `googleError` query param value, or `null` if absent.
+ */
+function toGoogleErrorMessage(code: string | null): string | null {
+  if (!code) return null;
+  return GOOGLE_ERROR_MESSAGES[code] ?? 'Something went wrong signing in with Google.';
+}
+
+/**
+ * @description Wraps `SignInPage` in `Suspense` — required by Next.js since `useSearchParams`
+ * (reading `?googleError=` from the Google OAuth redirect handoff) opts the page out of static
+ * rendering unless a Suspense boundary is present.
+ */
 export default function Home(): React.JSX.Element {
+  return (
+    <Suspense fallback={null}>
+      <SignInPage />
+    </Suspense>
+  );
+}
+
+function SignInPage(): React.JSX.Element {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [signInError, setSignInError] = useState<string | null>(null);
   const [signUpError, setSignUpError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isSigningUp, setIsSigningUp] = useState(false);
+  const googleError = toGoogleErrorMessage(searchParams.get('googleError'));
 
   function handleSignIn(credentials: SignInCredentials): void {
     // Guards against a double-click/repeated-Enter firing concurrent login() calls, which could
@@ -91,11 +129,12 @@ export default function Home(): React.JSX.Element {
 
   return (
     <SignInScreen
-      signInError={signInError}
+      signInError={signInError ?? googleError}
       signUpError={signUpError}
       signInSubmitting={isSigningIn}
       signUpSubmitting={isSigningUp}
       onSignIn={handleSignIn}
+      onGoogleSignIn={startGoogleSignIn}
       onSignUp={handleSignUp}
     />
   );

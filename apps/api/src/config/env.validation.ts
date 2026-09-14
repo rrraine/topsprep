@@ -90,6 +90,12 @@ export class EnvironmentVariables {
   @IsUrl({ require_tld: false })
   GOOGLE_OAUTH_CALLBACK_URL = 'http://localhost:3333/api/v1/auth/google/callback';
 
+  // Base URL of the Student PWA — where a browser lands after /auth/google/callback finishes a
+  // top-level navigation. Never carries the access token itself (see
+  // GoogleOAuthExchangeService); only a short-lived one-time exchange code or an error code.
+  @IsUrl({ require_tld: false })
+  FRONTEND_URL = 'http://localhost:3000';
+
   @IsOptional()
   @IsString()
   AI_API_KEY = '';

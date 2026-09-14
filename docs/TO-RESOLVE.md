@@ -102,7 +102,7 @@ missing protection rather than being a deliberate tradeoff.
 
 - `apps/api/src/auth/strategies/google.strategy.ts` — `super({...})` call
 
-## 8. [AUTH] Google callback returns JSON instead of redirecting to the frontend
+## 8. [AUTH] Google callback returns JSON instead of redirecting to the frontend (fixed)
 
 `googleAuthCallback()` returns `AuthSession` as a JSON response body, but the
 browser reaches this route via a full top-level page navigation from Google
@@ -114,7 +114,29 @@ with a short-lived exchange code). `docs/ARCHITECTURE.md` doesn't spec this
 either. Same root cause means a denied-consent/failed-auth case also renders
 a bare 401 JSON instead of redirecting to a login page with an error.
 
-- `apps/api/src/auth/auth.controller.ts` — `googleAuthCallback()`
+Fixed together with #30, since both need the same real error→response/redirect mapping. On
+success, `googleAuthCallback()` now sets the refresh cookie as before, stashes `{ user,
+accessToken }` under a fresh one-time code via the new `GoogleOAuthExchangeService` (Redis,
+`GETDEL`-consumed, 60s TTL), and redirects to `${FRONTEND_URL}/auth/callback?code=<code>` — a new
+Student PWA route (`apps/student/app/auth/callback/page.tsx`) that calls the new
+`POST /auth/google/exchange` to trade the code for the real `AuthSession` over an ordinary fetch,
+then finishes sign-in exactly like the password flow (`setAccessToken`, `setSessionCookie`, route
+by role). On failure, the new `GoogleAuthCallbackGuard` (overriding `AuthGuard('google')`'s
+`handleRequest`) and `GoogleOAuthRedirectFilter` (`@UseFilters`, scoped to this one route) turn
+every failure reachable from this route — denied consent, `GoogleOAuthCallbackException` from the
+strategy/guard, `AuthService#loginOrRegisterWithGoogle`'s `UnauthorizedException`/
+`ConflictException`, anything else — into a redirect to `${FRONTEND_URL}/?googleError=<code>`
+instead of a raw HTTP error response; `apps/student/app/page.tsx` reads that query param and maps
+each code to sign-in-screen copy. `FRONTEND_URL` is a new required env var
+(`AppConfigService#frontendUrl`).
+
+- `apps/api/src/auth/auth.controller.ts` — `googleAuthCallback()`, new `exchangeGoogleCode()`
+- `apps/api/src/auth/google-oauth-exchange.service.ts`, `apps/api/src/auth/guards/google-auth-callback.guard.ts`,
+  `apps/api/src/auth/filters/google-oauth-redirect.filter.ts`, `apps/api/src/auth/exceptions/google-oauth-callback.exception.ts` — all new
+- `apps/api/src/auth/constants/auth.constant.ts` — exchange-code key prefix/TTL, `GoogleOAuthErrorCode`
+- `apps/api/src/config/env.validation.ts`, `app-config.service.ts` — new `FRONTEND_URL`/`frontendUrl`
+- `apps/student/app/auth/callback/page.tsx` — new; `apps/student/app/page.tsx` — `onGoogleSignIn`, `?googleError=` mapping
+- `apps/student/lib/auth-api.ts` — new `startGoogleSignIn()`, `exchangeGoogleCode()`
 
 ## 9. [AUTH] `login()`/`googleAuthCallback()` referenced a deleted constant (fixed)
 
@@ -614,7 +636,7 @@ claim rejected). `auth.service.spec.ts` gained an assertion that the two signed 
 - `apps/api/src/auth/auth.service.ts` — `issueSession`
 - `apps/api/src/auth/strategies/jwt.strategy.ts` — `AccessTokenPayload.type`, `validate()`
 
-## 30. [AUTH] `GoogleStrategy.validate` throws a plain `Error`, not an `HttpException`, on a missing email
+## 30. [AUTH] `GoogleStrategy.validate` throws a plain `Error`, not an `HttpException`, on a missing email (fixed)
 
 `google.strategy.ts` calls `done(new Error('Google account has no email'))` when a Google profile
 has no email (e.g. a Workspace account with a restricted email scope). Since this isn't an
@@ -622,6 +644,12 @@ has no email (e.g. a Workspace account with a restricted email scope). Since thi
 filter turns it into an opaque 500 instead of a meaningful 4xx. Same root pattern as #8 (Google
 callback error handling) — worth fixing together, since both need a real error→response/redirect
 mapping for the OAuth callback route rather than letting framework defaults produce an unhandled 500.
+
+Fixed together with #8 — see that item for the full mapping. `validate()` now calls
+`done(new GoogleOAuthCallbackException('missing_email'))` instead of a plain `Error`; the new
+`GoogleAuthCallbackGuard`/`GoogleOAuthRedirectFilter` recognize it specifically and redirect to
+`${FRONTEND_URL}/?googleError=missing_email` rather than either throwing it raw or falling back to
+a generic `server_error`.
 
 - `apps/api/src/auth/strategies/google.strategy.ts` — `validate()`
 

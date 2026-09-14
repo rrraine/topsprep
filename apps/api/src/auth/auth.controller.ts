@@ -8,6 +8,8 @@ import {
   Query,
   Req,
   Res,
+  UnauthorizedException,
+  UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -20,9 +22,13 @@ import {
   REFRESH_TOKEN_COOKIE_NAME,
 } from './constants/auth.constant.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
+import { ExchangeGoogleCodeDto } from './dto/exchange-google-code.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { GoogleOAuthRedirectFilter } from './filters/google-oauth-redirect.filter.js';
+import { GoogleOAuthExchangeService } from './google-oauth-exchange.service.js';
 import { AccountLoginThrottleGuard } from './guards/account-login-throttle.guard.js';
+import { GoogleAuthCallbackGuard } from './guards/google-auth-callback.guard.js';
 import { GoogleAuthGuard } from './guards/google-auth.guard.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
@@ -37,6 +43,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly appConfig: AppConfigService,
+    private readonly googleOAuthExchange: GoogleOAuthExchangeService,
   ) {}
 
   @Get('status')
@@ -119,14 +126,20 @@ export class AuthController {
 
   // Same per-IP throttle rationale as googleAuth() above.
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
-  // Google redirects here with the authorization code; GoogleAuthGuard exchanges it and runs
-  // GoogleStrategy#validate before this handler executes, populating req.user.
+  // Google redirects here with the authorization code; GoogleAuthCallbackGuard (GoogleAuthGuard,
+  // plus a handleRequest override that normalizes every failure into a GoogleOAuthCallbackException)
+  // exchanges it and runs GoogleStrategy#validate before this handler executes, populating req.user.
+  // The browser reaches this route via a top-level navigation from Google, not a fetch the Student
+  // PWA can read a response body from — so success and failure both end in a redirect, never a
+  // JSON body. Success: sets the refresh cookie as usual, then redirects to
+  // `${FRONTEND_URL}/auth/callback?code=<code>`, a one-time code the frontend immediately exchanges
+  // via POST /auth/google/exchange for the real AuthSession. Failure: GoogleOAuthRedirectFilter
+  // catches it and redirects to `${FRONTEND_URL}/?googleError=<code>` instead (docs/TO-RESOLVE.md
+  // #8/#30).
   @Get('google/callback')
-  @UseGuards(GoogleAuthGuard)
-  async googleAuthCallback(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthSession> {
+  @UseGuards(GoogleAuthCallbackGuard)
+  @UseFilters(GoogleOAuthRedirectFilter)
+  async googleAuthCallback(@Req() req: Request, @Res() res: Response): Promise<void> {
     const { user, accessToken, refreshToken } = await this.authService.loginOrRegisterWithGoogle(
       req.user as GoogleProfile,
     );
@@ -135,6 +148,21 @@ export class AuthController {
       refreshToken,
       buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
     );
-    return { user, accessToken };
+    const code = await this.googleOAuthExchange.createExchangeCode({ user, accessToken });
+    res.redirect(`${this.appConfig.frontendUrl}/auth/callback?code=${code}`);
+  }
+
+  // Same per-IP throttle rationale as googleAuth() above — public, unauthenticated by design
+  // (the whole point is that the caller doesn't have a token yet), and a real fetch this time, so
+  // it returns AuthSession like login()/register() rather than redirecting.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @Post('google/exchange')
+  @HttpCode(HttpStatus.OK)
+  async exchangeGoogleCode(@Body() dto: ExchangeGoogleCodeDto): Promise<AuthSession> {
+    const session = await this.googleOAuthExchange.consumeExchangeCode(dto.code);
+    if (!session) {
+      throw new UnauthorizedException('Invalid or expired code');
+    }
+    return session;
   }
 }
