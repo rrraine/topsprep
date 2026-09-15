@@ -94,10 +94,13 @@ export class StudentService {
   }
 
   /**
-   * @description Assembles the Student profile overview: identity/program/university stay
-   * `null` (no backing column yet — same honest-omission pattern as the dashboard overview) while
-   * `stats` is now real, sourced from `AuthService.findSafeUserById` (member-since) and
-   * `ProgressSyncService.getStudyActivitySummary` (streak/session count).
+   * @description Assembles the Student profile overview: `identity` is now fully real
+   * (`firstName`/`lastName` — docs/TO-RESOLVE.md #14 — and `email`, all from
+   * `AuthService.findSafeUserById`); `program`/`university` stay `null` — no backing column exists
+   * for either. `stats` is sourced from the same call plus
+   * `ProgressSyncService.getStudyActivitySummary` (streak/session count). `examGoal` exposes the
+   * raw `targetExamDate`/`goalLevel` pick so the Profile page's Exam Goal editor can pre-select
+   * the matching option — distinct from the Dashboard's derived `countdown`.
    */
   async getProfileOverview(userId: string): Promise<StudentProfileOverview> {
     const [user, activity] = await Promise.all([
@@ -106,13 +109,17 @@ export class StudentService {
     ]);
 
     return {
-      identity: { firstName: null, lastName: null, email: user.email },
+      identity: { firstName: user.firstName, lastName: user.lastName, email: user.email },
       program: null,
       university: null,
       stats: {
         studyStreakDays: activity.currentStreakDays,
         sessionCount: activity.completedSessionCount,
         memberSinceLabel: formatMemberSinceLabel(user.createdAt),
+      },
+      examGoal: {
+        targetExamDate: user.targetExamDate ? toIsoDateOnly(user.targetExamDate) : null,
+        goalLevel: user.goalLevel,
       },
     };
   }
@@ -260,4 +267,13 @@ function toWeeklyProgress(
  * docs/TO-RESOLVE.md #21). */
 function formatMemberSinceLabel(createdAt: Date): string {
   return createdAt.toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** `targetExamDate` is `@db.Date` — Prisma returns it as a UTC-midnight `Date` with no time-of-day
+ * component, so a plain `toISOString().slice(0, 10)` recovers the calendar date exactly as stored.
+ * Deliberately not `toStudyDayKey` (progress-sync/study-day.util.ts) — that applies
+ * `STUDY_DAY_TIME_ZONE` bucketing to a *timestamp*, which would shift an already-bare calendar
+ * date by a day near the Asia/Manila boundary. */
+function toIsoDateOnly(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }

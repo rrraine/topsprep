@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./theme.css": "./src/styles/theme.css",
     "./session": "./src/lib/session.ts",
-    "./auth-token": "./src/lib/auth-token.ts"
+    "./auth-token": "./src/lib/auth-token.ts",
+    "./authorized-fetch": "./src/lib/authorized-fetch.ts"
   },
   "peerDependencies": {
     "react": "^19.0.0",

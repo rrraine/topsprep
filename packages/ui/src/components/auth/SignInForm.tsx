@@ -16,6 +16,10 @@ export interface SignInFormProps {
   /** User-facing message shown above the submit button, e.g. "Invalid email or password." Unset
    * or `null` renders nothing — the host app owns clearing it between attempts. */
   errorMessage?: string | null;
+  /** True while the host app's `onSignIn` call is in flight. Disables the submit button and
+   * guards `handleSubmit` against a double-click/repeated-Enter firing concurrent requests —
+   * see docs/TO-RESOLVE.md #35 (self-triggering the per-account rate limit). */
+  isSubmitting?: boolean;
   onSignIn?: (credentials: SignInCredentials) => void;
   onGoogleSignIn?: () => void;
   onForgotPasswordClick?: () => void;
@@ -34,6 +38,7 @@ export function SignInForm({
   emailPlaceholder,
   allowSignUp,
   errorMessage,
+  isSubmitting = false,
   onSignIn,
   onGoogleSignIn,
   onForgotPasswordClick,
@@ -44,6 +49,7 @@ export function SignInForm({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    if (isSubmitting) return;
     onSignIn?.({ email, password });
   }
 
@@ -98,9 +104,10 @@ export function SignInForm({
 
         <button
           type="submit"
-          className="mt-2 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90"
+          disabled={isSubmitting}
+          className="mt-2 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          Sign In
+          {isSubmitting ? 'Signing in…' : 'Sign In'}
         </button>
       </form>
 

@@ -72,6 +72,25 @@ export function getSessionIdentity(): SessionIdentity | null {
 }
 
 /**
+ * @description Derives an `AppSidebar` user footer's name + initials from split first/last name
+ * fields, falling back to `fallbackName`/"—" when neither is present. Shared by every host page's
+ * sidebar so a fabricated identity (e.g. a hardcoded "John Dela Cruz") can't silently stand in for
+ * `getSessionIdentity()` on any one page.
+ * @param identity - Real identity fields (`getSessionIdentity()`, or richer overview data), or `null`.
+ * @param fallbackName - Shown when neither `firstName` nor `lastName` is available.
+ */
+export function deriveSidebarIdentity(
+  identity: { firstName: string | null; lastName: string | null } | null,
+  fallbackName: string,
+): { name: string; initials: string } {
+  const firstName = identity?.firstName ?? null;
+  const lastName = identity?.lastName ?? null;
+  const fullName = firstName || lastName ? [firstName, lastName].filter(Boolean).join(' ') : null;
+  const initials = [firstName?.[0], lastName?.[0]].filter(Boolean).join('') || '—';
+  return { name: fullName ?? fallbackName, initials };
+}
+
+/**
  * @description Clears the demo session cookie, e.g. on sign-out. Browser-only.
  */
 export function clearSessionCookie(): void {

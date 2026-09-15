@@ -76,6 +76,15 @@ export class AppConfigService {
   }
 
   /**
+   * @description Base URL of the Student PWA, with any trailing slash stripped so callers can
+   * always concatenate a leading-slash path (e.g. `${frontendUrl}/auth/callback`) without
+   * producing a double slash.
+   */
+  get frontendUrl(): string {
+    return this.config.get('FRONTEND_URL', { infer: true }).replace(/\/+$/, '');
+  }
+
+  /**
    * @description Parsed, trimmed list of allowed client origins from the comma-separated
    * `CORS_ALLOWED_ORIGINS` env var, ready to hand straight to `app.enableCors({ origin })`.
    */

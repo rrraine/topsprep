@@ -90,6 +90,12 @@ export class EnvironmentVariables {
   @IsUrl({ require_tld: false })
   GOOGLE_OAUTH_CALLBACK_URL = 'http://localhost:3333/api/v1/auth/google/callback';
 
+  // Base URL of the Student PWA — where a browser lands after /auth/google/callback finishes a
+  // top-level navigation. Never carries the access token itself (see
+  // GoogleOAuthExchangeService); only a short-lived one-time exchange code or an error code.
+  @IsUrl({ require_tld: false })
+  FRONTEND_URL = 'http://localhost:3000';
+
   @IsOptional()
   @IsString()
   AI_API_KEY = '';
@@ -136,6 +142,14 @@ export function validate(config: Record<string, unknown>): EnvironmentVariables 
   const errors = validateSync(validated, { skipMissingProperties: false });
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration:\n${errors.toString()}`);
+  }
+
+  // A refresh token is only kept from validating as an access token by its distinct signing
+  // secret (see the `type` claim in AuthService#issueSession for the second line of defense) — a
+  // copy-paste .env mistake setting both vars to the same value would silently defeat that with
+  // no other signal, so this fails boot outright rather than becoming a runtime vulnerability.
+  if (validated.JWT_ACCESS_SECRET === validated.JWT_REFRESH_SECRET) {
+    throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must not be the same value');
   }
 
   if (validated.NODE_ENV === NodeEnv.Production) {

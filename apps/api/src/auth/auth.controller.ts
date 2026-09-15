@@ -4,15 +4,18 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Query,
   Req,
   Res,
+  UnauthorizedException,
+  UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import type { AuthSession } from '@topsprep/types';
+import type { AuthSession, SafeUser } from '@topsprep/types';
 import { AuthService } from './auth.service.js';
 import { AppConfigService } from '../config/app-config.service.js';
 import {
@@ -20,9 +23,15 @@ import {
   REFRESH_TOKEN_COOKIE_NAME,
 } from './constants/auth.constant.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { ExchangeGoogleCodeDto } from './dto/exchange-google-code.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import { GoogleOAuthRedirectFilter } from './filters/google-oauth-redirect.filter.js';
+import { GoogleOAuthExchangeService } from './google-oauth-exchange.service.js';
 import { AccountLoginThrottleGuard } from './guards/account-login-throttle.guard.js';
+import { GoogleAuthCallbackGuard } from './guards/google-auth-callback.guard.js';
 import { GoogleAuthGuard } from './guards/google-auth.guard.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
@@ -37,6 +46,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly appConfig: AppConfigService,
+    private readonly googleOAuthExchange: GoogleOAuthExchangeService,
   ) {}
 
   @Get('status')
@@ -82,6 +92,38 @@ export class AuthController {
     return { user, accessToken };
   }
 
+  // Per-IP only, same as googleAuth()/googleAuthCallback() — the caller doesn't have a valid
+  // access token by definition (that's the whole point of this route), so there's no email/user
+  // id to key a per-account dimension on the way AccountLoginThrottleGuard does for login/register.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  // Trades the httpOnly refresh-token cookie (path-scoped to exactly this route — see
+  // buildRefreshTokenCookieOptions) for a new access + refresh pair, rotating the old refresh
+  // token out (AuthService#refreshSession revokes it before issuing the new one) rather than just
+  // re-validating and reusing it (docs/TO-RESOLVE.md #2, rule 7's "refresh-token rotation"
+  // requirement). Unblocks the real fix half of docs/TO-RESOLVE.md #34's stopgap: `authorizedFetch`
+  // currently jumps straight to clearing the session on a 401 — a follow-up can now call this
+  // first and only fall back to that redirect if refresh itself fails.
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthSession> {
+    const currentRefreshToken: unknown = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+    if (typeof currentRefreshToken !== 'string' || !currentRefreshToken) {
+      throw new UnauthorizedException('Missing refresh token; sign in again');
+    }
+
+    const { user, accessToken, refreshToken } =
+      await this.authService.refreshSession(currentRefreshToken);
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+    );
+    return { user, accessToken };
+  }
+
   // Ends the current session: revokes this access token by its `jti` (Redis revocation list, so
   // it stops working immediately despite still being in-date) and clears the refresh-token
   // cookie. Requires a valid access token — a logout request that isn't authenticated has
@@ -106,20 +148,73 @@ export class AuthController {
     );
   }
 
+  // Same per-IP throttle rationale as login/register — this route is guarded (a valid access
+  // token is required), but still lightly throttled per rule 7's blanket requirement for the
+  // whole /auth/* surface. No per-account dimension needed on top of that: JwtAuthGuard already
+  // scopes every request to one known account.
+  @Throttle({ default: { limit: 10, ttl: 900_000 } })
+  @UseGuards(JwtAuthGuard)
+  @Patch('profile')
+  @HttpCode(HttpStatus.OK)
+  updateProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateProfileDto,
+  ): Promise<SafeUser> {
+    return this.authService.updateProfile(user.id, dto);
+  }
+
+  // Tighter than updateProfile()'s — this route takes a password guess (currentPassword), so it
+  // gets the same limit login/register use for the same reason: bound brute-force attempts, here
+  // against an already-stolen/leaked access token rather than an unauthenticated credential guess.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @UseGuards(JwtAuthGuard)
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  async changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangePasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthSession> {
+    const {
+      user: updatedUser,
+      accessToken,
+      refreshToken,
+    } = await this.authService.changePassword(user.id, dto);
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+    );
+    return { user: updatedUser, accessToken };
+  }
+
+  // Same per-IP throttle config as register/login (rule 7's blanket rate-limiting requirement
+  // covers the whole /auth/* surface, not just the password routes). No per-account dimension
+  // here — AccountLoginThrottleGuard keys on a submitted email in the request body, which these
+  // GET routes never have, so it would only ever no-op.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
   // Kicks off the redirect to Google's consent screen. GoogleAuthGuard (passport-google-oauth20)
   // handles the redirect itself — this method body never runs.
   @Get('google')
   @UseGuards(GoogleAuthGuard)
   googleAuth(): void {}
 
-  // Google redirects here with the authorization code; GoogleAuthGuard exchanges it and runs
-  // GoogleStrategy#validate before this handler executes, populating req.user.
+  // Same per-IP throttle rationale as googleAuth() above.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  // Google redirects here with the authorization code; GoogleAuthCallbackGuard (GoogleAuthGuard,
+  // plus a handleRequest override that normalizes every failure into a GoogleOAuthCallbackException)
+  // exchanges it and runs GoogleStrategy#validate before this handler executes, populating req.user.
+  // The browser reaches this route via a top-level navigation from Google, not a fetch the Student
+  // PWA can read a response body from — so success and failure both end in a redirect, never a
+  // JSON body. Success: sets the refresh cookie as usual, then redirects to
+  // `${FRONTEND_URL}/auth/callback?code=<code>`, a one-time code the frontend immediately exchanges
+  // via POST /auth/google/exchange for the real AuthSession. Failure: GoogleOAuthRedirectFilter
+  // catches it and redirects to `${FRONTEND_URL}/?googleError=<code>` instead (docs/TO-RESOLVE.md
+  // #8/#30).
   @Get('google/callback')
-  @UseGuards(GoogleAuthGuard)
-  async googleAuthCallback(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthSession> {
+  @UseGuards(GoogleAuthCallbackGuard)
+  @UseFilters(GoogleOAuthRedirectFilter)
+  async googleAuthCallback(@Req() req: Request, @Res() res: Response): Promise<void> {
     const { user, accessToken, refreshToken } = await this.authService.loginOrRegisterWithGoogle(
       req.user as GoogleProfile,
     );
@@ -128,6 +223,21 @@ export class AuthController {
       refreshToken,
       buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
     );
-    return { user, accessToken };
+    const code = await this.googleOAuthExchange.createExchangeCode({ user, accessToken });
+    res.redirect(`${this.appConfig.frontendUrl}/auth/callback?code=${code}`);
+  }
+
+  // Same per-IP throttle rationale as googleAuth() above — public, unauthenticated by design
+  // (the whole point is that the caller doesn't have a token yet), and a real fetch this time, so
+  // it returns AuthSession like login()/register() rather than redirecting.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @Post('google/exchange')
+  @HttpCode(HttpStatus.OK)
+  async exchangeGoogleCode(@Body() dto: ExchangeGoogleCodeDto): Promise<AuthSession> {
+    const session = await this.googleOAuthExchange.consumeExchangeCode(dto.code);
+    if (!session) {
+      throw new UnauthorizedException('Invalid or expired code');
+    }
+    return session;
   }
 }

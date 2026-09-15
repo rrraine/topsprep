@@ -5,6 +5,7 @@ import type {
   UserManagementStats,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
+import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { USER_MANAGEMENT_LIST_ENDPOINT } from '../app/constants/user-management.constant';
 import { API_BASE_URL } from './env';
 
@@ -44,7 +45,7 @@ function mapUserManagementListResponse(raw: unknown): UserManagementListResponse
 export async function fetchUserManagementList(
   signal?: AbortSignal,
 ): Promise<UserManagementListResponse> {
-  const response = await fetch(`${API_BASE_URL}${USER_MANAGEMENT_LIST_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${USER_MANAGEMENT_LIST_ENDPOINT}`, {
     credentials: 'include',
     headers: { ...authHeader() },
     signal,
@@ -65,7 +66,7 @@ export async function fetchUserManagementList(
  * handler yet either.
  */
 export async function createUser(payload: CreateUserInput, signal?: AbortSignal): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${USER_MANAGEMENT_LIST_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${USER_MANAGEMENT_LIST_ENDPOINT}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },

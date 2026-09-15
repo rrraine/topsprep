@@ -7,6 +7,7 @@ import type {
   DashboardTopicDistribution,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
+import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import {
   ADMIN_DASHBOARD_OVERVIEW_ENDPOINT,
   type AdminDashboardKpiDefinition,
@@ -63,7 +64,7 @@ function mapDashboardOverviewResponse(raw: unknown): AdminDashboardOverview {
 export async function fetchAdminDashboardOverview(
   signal?: AbortSignal,
 ): Promise<AdminDashboardOverview> {
-  const response = await fetch(`${API_BASE_URL}${ADMIN_DASHBOARD_OVERVIEW_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_DASHBOARD_OVERVIEW_ENDPOINT}`, {
     credentials: 'include',
     headers: { ...authHeader() },
     signal,

@@ -3,6 +3,7 @@ import type {
   NotificationItem,
   NotificationsOverview,
 } from '@topsprep/types';
+import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { NOTIFICATIONS_OVERVIEW_ENDPOINT } from '../app/constants/notifications.constant';
 import { API_BASE_URL } from './env';
 
@@ -66,7 +67,7 @@ function mapNotificationsOverviewResponse(raw: unknown): NotificationsOverview {
 export async function fetchNotificationsOverview(
   signal?: AbortSignal,
 ): Promise<NotificationsOverview> {
-  const response = await fetch(`${API_BASE_URL}${NOTIFICATIONS_OVERVIEW_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${NOTIFICATIONS_OVERVIEW_ENDPOINT}`, {
     credentials: 'include',
     signal,
   });

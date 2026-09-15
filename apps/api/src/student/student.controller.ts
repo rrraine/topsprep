@@ -30,6 +30,7 @@ import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
 import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
+import { RunCodeThrottleGuard } from './guards/run-code-throttle.guard.js';
 import { StudentService } from './student.service.js';
 
 @Controller('student')
@@ -91,10 +92,12 @@ export class StudentController {
   // client-supplied test cases and returns pass/fail per case. The real coding-item submission
   // flow will take an item id and load its hidden test cases from the Content Bank instead of
   // trusting the client — see docs/instructions/CODE-EXECUTION-JUDGE0.md.
+  // RunCodeThrottleGuard must run after JwtAuthGuard (it reads request.user.id) — see its doc
+  // comment for the per-account cooldown + sustained-window rationale.
   //
   // `dto.context === 'mock-exam'` returns a verdict-free `MockExamRunResult` instead (design
   // rule #5) — the redaction happens in `StudentService`, before the response is serialised.
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, RunCodeThrottleGuard)
   @Roles('STUDENT')
   @Post('practice/run-code')
   @HttpCode(HttpStatus.OK)

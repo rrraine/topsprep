@@ -60,6 +60,13 @@ describe('TokenRevocationService', () => {
       redis.exists.mockResolvedValue(false);
       await expect(service.isTokenRevoked('jti-1')).resolves.toBe(false);
     });
+
+    // Deliberately propagates rather than swallowing — JwtStrategy is the layer that decides the
+    // fail-closed response (a 503, not a silent "not revoked"). See TO-RESOLVE.md #28.
+    it('propagates a Redis failure instead of masking it as "not revoked"', async () => {
+      redis.exists.mockRejectedValue(new Error('connect ECONNREFUSED'));
+      await expect(service.isTokenRevoked('jti-1')).rejects.toThrow('connect ECONNREFUSED');
+    });
   });
 
   describe('revokeAllSessionsForUser', () => {
@@ -89,6 +96,13 @@ describe('TokenRevocationService', () => {
     it('is false for a token issued after the cutoff (a fresh login still works)', async () => {
       redis.get.mockResolvedValue(String(NOW_S));
       await expect(service.isUserSessionRevoked('user_1', NOW_S + 1)).resolves.toBe(false);
+    });
+
+    it('propagates a Redis failure instead of masking it as "not revoked"', async () => {
+      redis.get.mockRejectedValue(new Error('connect ECONNREFUSED'));
+      await expect(service.isUserSessionRevoked('user_1', NOW_S)).rejects.toThrow(
+        'connect ECONNREFUSED',
+      );
     });
   });
 });

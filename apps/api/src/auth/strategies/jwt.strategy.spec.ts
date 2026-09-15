@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { Role } from '@topsprep/db';
 import { AppConfigService } from '../../config/app-config.service.js';
@@ -16,6 +16,7 @@ describe('JwtStrategy#validate', () => {
     sub: 'user_1',
     role: Role.STUDENT,
     jti: 'jti-1',
+    type: 'access' as const,
     iat: 1_700_000_000,
     exp: 1_700_003_600,
   };
@@ -55,5 +56,27 @@ describe('JwtStrategy#validate', () => {
     const noJti = { ...payload, jti: undefined as unknown as string };
     await expect(strategy.validate(noJti)).rejects.toBeInstanceOf(UnauthorizedException);
     expect(revocation.isTokenRevoked).not.toHaveBeenCalled();
+  });
+
+  it('rejects a refresh token presented as an access token', async () => {
+    const refreshTyped = { ...payload, type: 'refresh' as const };
+    await expect(strategy.validate(refreshTyped)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(revocation.isTokenRevoked).not.toHaveBeenCalled();
+  });
+
+  it('rejects a legacy token minted before the type claim existed', async () => {
+    const noType = { ...payload, type: undefined };
+    await expect(strategy.validate(noType)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(revocation.isTokenRevoked).not.toHaveBeenCalled();
+  });
+
+  it('fails closed with a 503 when the revocation check itself throws (e.g. a Redis outage)', async () => {
+    revocation.isTokenRevoked.mockRejectedValue(new Error('connect ECONNREFUSED'));
+    await expect(strategy.validate(payload)).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('fails closed with a 503 when only the per-user revocation check throws', async () => {
+    revocation.isUserSessionRevoked.mockRejectedValue(new Error('connect ECONNREFUSED'));
+    await expect(strategy.validate(payload)).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

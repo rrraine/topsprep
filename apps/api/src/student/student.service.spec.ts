@@ -29,6 +29,8 @@ describe('StudentService', () => {
       findSafeUserById: vi.fn().mockResolvedValue({
         id: 'user_1',
         email: 'student@example.com',
+        firstName: null,
+        lastName: null,
         role: 'STUDENT',
         targetExamDate: null,
         goalLevel: null,
@@ -160,11 +162,15 @@ describe('StudentService', () => {
   });
 
   describe('getProfileOverview', () => {
-    it('formats memberSinceLabel in UTC and leaves unbacked identity fields null', async () => {
+    it('sources identity from the real user record and leaves program/university null', async () => {
       authService.findSafeUserById.mockResolvedValue({
         id: 'user_1',
         email: 'student@example.com',
+        firstName: 'Juan',
+        lastName: 'Dela Cruz',
         role: 'STUDENT',
+        targetExamDate: null,
+        goalLevel: null,
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
       });
@@ -179,10 +185,11 @@ describe('StudentService', () => {
       const overview = await service.getProfileOverview('user_1');
 
       expect(overview.identity).toEqual({
-        firstName: null,
-        lastName: null,
+        firstName: 'Juan',
+        lastName: 'Dela Cruz',
         email: 'student@example.com',
       });
+      // program/university genuinely have no backend field at all, unlike firstName/lastName.
       expect(overview.program).toBeNull();
       expect(overview.university).toBeNull();
       expect(overview.stats).toEqual({
@@ -190,6 +197,63 @@ describe('StudentService', () => {
         sessionCount: 5,
         memberSinceLabel: 'Sep 2026',
       });
+    });
+
+    it('leaves identity name fields null before the student sets them', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+
+      const overview = await service.getProfileOverview('user_1');
+
+      expect(overview.identity).toEqual({
+        firstName: null,
+        lastName: null,
+        email: 'student@example.com',
+      });
+    });
+
+    it("exposes the raw exam-date/goal-level pick for the Profile page's editor", async () => {
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        email: 'student@example.com',
+        firstName: null,
+        lastName: null,
+        role: 'STUDENT',
+        targetExamDate: new Date('2026-11-15T00:00:00Z'),
+        goalLevel: 4,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+        updatedAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+
+      const overview = await service.getProfileOverview('user_1');
+
+      expect(overview.examGoal).toEqual({ targetExamDate: '2026-11-15', goalLevel: 4 });
+    });
+
+    it('reports a null exam goal before the student picks one', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+
+      const overview = await service.getProfileOverview('user_1');
+
+      expect(overview.examGoal).toEqual({ targetExamDate: null, goalLevel: null });
     });
 
     it('formats a label that stays in its UTC month even right at a local-time month boundary', async () => {

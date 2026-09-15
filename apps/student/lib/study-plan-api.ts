@@ -4,6 +4,7 @@ import type {
   StudyPlanPriority,
   StudyPlanTopic,
 } from '@topsprep/types';
+import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import {
   DEFAULT_SYLLABUS_TOPICS,
   STUDY_PLAN_OVERVIEW_ENDPOINT,
@@ -133,7 +134,7 @@ function mapStudyPlanOverviewResponse(raw: unknown): StudyPlanOverview {
  * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
  */
 export async function fetchStudyPlanOverview(signal?: AbortSignal): Promise<StudyPlanOverview> {
-  const response = await fetch(`${API_BASE_URL}${STUDY_PLAN_OVERVIEW_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${STUDY_PLAN_OVERVIEW_ENDPOINT}`, {
     credentials: 'include',
     signal,
   });
