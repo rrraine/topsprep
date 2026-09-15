@@ -100,6 +100,11 @@ export class EnvironmentVariables {
   @IsString()
   AI_API_KEY = '';
 
+  // Gemini `generateContent` model id (ai-gateway/). Overridable per-env without a code change.
+  @IsOptional()
+  @IsString()
+  AI_MODEL = 'gemini-2.5-flash';
+
   @IsUrl({ require_tld: false })
   JUDGE0_BASE_URL!: string;
 

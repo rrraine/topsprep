@@ -59,6 +59,10 @@ export class AppConfigService {
     return this.config.get('AI_API_KEY', { infer: true });
   }
 
+  get aiModel(): string {
+    return this.config.get('AI_MODEL', { infer: true });
+  }
+
   get googleOAuthClientId(): string {
     return this.config.get('GOOGLE_OAUTH_CLIENT_ID', { infer: true });
   }

@@ -10,11 +10,15 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type {
   CodeExecutionResult,
+  ExplanationResult,
+  MockExamRunResult,
   StudentDashboardOverview,
   StudentProfileOverview,
 } from '@topsprep/types';
+import { AiCallThrottleGuard } from '../ai-gateway/index.js';
 import {
   CurrentUser,
   JwtAuthGuard,
@@ -23,6 +27,7 @@ import {
   type AuthenticatedUser,
 } from '../auth/index.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
+import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
 import { RunCodeThrottleGuard } from './guards/run-code-throttle.guard.js';
@@ -89,11 +94,35 @@ export class StudentController {
   // trusting the client — see docs/instructions/CODE-EXECUTION-JUDGE0.md.
   // RunCodeThrottleGuard must run after JwtAuthGuard (it reads request.user.id) — see its doc
   // comment for the per-account cooldown + sustained-window rationale.
+  //
+  // `dto.context === 'mock-exam'` returns a verdict-free `MockExamRunResult` instead (design
+  // rule #5) — the redaction happens in `StudentService`, before the response is serialised.
   @UseGuards(JwtAuthGuard, RolesGuard, RunCodeThrottleGuard)
   @Roles('STUDENT')
   @Post('practice/run-code')
   @HttpCode(HttpStatus.OK)
-  runCode(@Body() dto: RunCodeDto): Promise<CodeExecutionResult> {
-    return this.studentService.runCode(dto);
+  runCode(@Body() dto: RunCodeDto): Promise<CodeExecutionResult | MockExamRunResult> {
+    const { context, ...request } = dto;
+    return context === 'mock-exam'
+      ? this.studentService.runCode(request, 'mock-exam')
+      : this.studentService.runCode(request);
+  }
+
+  // Demo/stepping-stone for the AI Gateway (SP1-86) — same caveat as runCode: the item's
+  // question/correct-answer text is client-supplied for now rather than loaded from the Content
+  // Bank by itemId (blocked on Content Bank having real seeded items rather than frontend-only
+  // placeholders — see docs/API-ENDPOINTS.md). Never blocks/throws on an AI failure — see
+  // AiGatewayService.explainItem.
+  //
+  // Tighter per-IP throttle than the app-wide default, plus the per-account dimension
+  // (AiCallThrottleGuard) — each call is a real, billed Gemini request, not just an auth check
+  // away from abuse (same two-dimension rationale as /auth/register and /auth/login).
+  @Throttle({ default: { limit: 30, ttl: 300_000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard, AiCallThrottleGuard)
+  @Roles('STUDENT')
+  @Post('practice/explain-item')
+  @HttpCode(HttpStatus.OK)
+  explainItem(@Body() dto: ExplainItemDto): Promise<ExplanationResult> {
+    return this.studentService.explainItem(dto);
   }
 }

@@ -20,3 +20,6 @@ export * from './interfaces/user-management.interface.js';
 export * from './interfaces/admin-profile.interface.js';
 export * from './interfaces/user-profile.interface.js';
 export * from './interfaces/code-execution.interface.js';
+export * from './interfaces/mock-exam.interface.js';
+export * from './interfaces/practice-session.interface.js';
+export * from './interfaces/ai-gateway.interface.js';
