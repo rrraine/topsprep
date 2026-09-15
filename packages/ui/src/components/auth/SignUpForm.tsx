@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { PasswordField } from '../PasswordField';
 
 export interface SignUpDetails {
   fullName: string;
@@ -95,36 +96,28 @@ export function SignUpForm({
         </div>
 
         <div className="flex flex-col pt-4">
-          <label
-            htmlFor="signUpPassword"
-            className="pb-1.5 text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
-          >
-            Password
-          </label>
-          <input
+          <PasswordField
             id="signUpPassword"
-            type="password"
+            label="Password"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={setPassword}
             placeholder="••••••••"
-            className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            labelClassName="text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
+            inputClassName="h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
           />
         </div>
 
         <div className="flex flex-col py-4">
-          <label
-            htmlFor="confirmPassword"
-            className="pb-1.5 text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
-          >
-            Confirm Password
-          </label>
-          <input
+          <PasswordField
             id="confirmPassword"
-            type="password"
+            label="Confirm Password"
             value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
+            onChange={setConfirmPassword}
             placeholder="••••••••"
-            className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            labelClassName="text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
+            inputClassName="h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
           />
         </div>
 

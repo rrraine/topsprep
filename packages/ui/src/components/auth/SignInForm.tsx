@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { GoogleIcon } from '../icons/GoogleIcon';
+import { PasswordField } from '../PasswordField';
 
 export interface SignInCredentials {
   email: string;
@@ -90,13 +91,15 @@ export function SignInForm({
               Forgot password?
             </button>
           </div>
-          <input
+          <PasswordField
             id="password"
-            type="password"
+            label=""
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={setPassword}
             placeholder="••••••••"
-            className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            labelClassName="hidden"
+            inputClassName="h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
           />
         </div>
 

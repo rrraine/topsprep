@@ -5,11 +5,7 @@ import type {
   StudyPlanTopic,
 } from '@topsprep/types';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
-import {
-  DEFAULT_SYLLABUS_TOPICS,
-  STUDY_PLAN_OVERVIEW_ENDPOINT,
-  SYLLABUS_MODULES,
-} from '../app/constants/study-plan.constant';
+import { STUDY_PLAN_OVERVIEW_ENDPOINT } from '../app/constants/study-plan.constant';
 import { API_BASE_URL } from './env';
 import { numberOrDefault, numberOrNull, stringOrNull } from './parse-utils';
 
@@ -64,40 +60,22 @@ const EMPTY_PRIORITY: StudyPlanPriority = {
 };
 
 /**
- * Every static syllabus topic (see `DEFAULT_SYLLABUS_TOPICS`), forced to the empty
- * `'not-started'`/`null` state — never a mix of mock statuses — until the diagnostic assessment
- * has real per-topic results.
- */
-const EMPTY_TOPICS: StudyPlanTopic[] = DEFAULT_SYLLABUS_TOPICS.map((topic) => ({
-  ...topic,
-  status: 'not-started',
-  competencyPercent: null,
-}));
-
-/**
  * The all-empty/zero overview this page renders before the backend has any real data, and the
- * shape backend devs should return from `STUDY_PLAN_OVERVIEW_ENDPOINT` once it exists. Module
- * names/codes and topic names are static syllabus reference data (see `study-plan.constant.ts`)
- * included here as a convenience default — everything per-student (`priority`, topic
- * `status`/`competencyPercent`, `questionsCompleted`) is zeroed/nulled out.
+ * shape backend devs should return from `STUDY_PLAN_OVERVIEW_ENDPOINT` once it exists. It must
+ * not invent syllabus or progress records while the endpoint is unavailable.
  */
 export const EMPTY_STUDY_PLAN_OVERVIEW: StudyPlanOverview = {
   priority: EMPTY_PRIORITY,
-  moduleSummaries: SYLLABUS_MODULES.map((module) => ({
-    ...module,
-    questionsCompleted: 0,
-    questionsTotal: 0,
-  })),
-  topics: EMPTY_TOPICS,
+  moduleSummaries: [],
+  topics: [],
   totalQuestions: 0,
   totalPoints: 0,
 };
 
 /**
  * @description Narrows an unknown JSON value to a typed `StudyPlanOverview`, defaulting any
- * missing/malformed field to its empty equivalent. Falls back to the static syllabus reference
- * topics/modules (rather than an empty array) when the backend doesn't return its own `topics`/
- * `moduleSummaries`, so the page still has something meaningful to render.
+ * missing/malformed field to its empty equivalent. Missing collections remain empty until the
+ * backend owns the study-plan data.
  * @param raw - The parsed JSON body of the study plan overview response.
  */
 function mapStudyPlanOverviewResponse(raw: unknown): StudyPlanOverview {
@@ -118,8 +96,8 @@ function mapStudyPlanOverviewResponse(raw: unknown): StudyPlanOverview {
     },
     moduleSummaries: Array.isArray(body.moduleSummaries)
       ? body.moduleSummaries.filter(isValidModuleSummary)
-      : EMPTY_STUDY_PLAN_OVERVIEW.moduleSummaries,
-    topics: Array.isArray(body.topics) ? body.topics.filter(isValidTopic) : EMPTY_TOPICS,
+      : [],
+    topics: Array.isArray(body.topics) ? body.topics.filter(isValidTopic) : [],
     totalQuestions: numberOrDefault(body.totalQuestions, 0),
     totalPoints: numberOrDefault(body.totalPoints, 0),
   };
@@ -128,8 +106,7 @@ function mapStudyPlanOverviewResponse(raw: unknown): StudyPlanOverview {
 /**
  * @description Fetches the Study Plan overview (priority recommendation, per-module syllabus
  * summaries, and the full topic list) from the backend. Never throws on a missing/malformed
- * payload — callers get a fully-shaped `StudyPlanOverview`, falling back to the static syllabus
- * reference data for `topics`/`moduleSummaries`. Still throws on a network failure or non-OK
+ * payload — callers get a fully-shaped `StudyPlanOverview` with empty collections. Still throws on a network failure or non-OK
  * response (including the expected 404 until `student/study-plan/overview` is implemented).
  * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
  */

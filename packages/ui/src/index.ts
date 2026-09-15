@@ -1,5 +1,7 @@
 export { Button } from './components/Button';
 export type { ButtonProps } from './components/Button';
+export { PasswordField } from './components/PasswordField';
+export type { PasswordFieldProps } from './components/PasswordField';
 
 export { SignInScreen } from './components/auth/SignInScreen';
 export type {

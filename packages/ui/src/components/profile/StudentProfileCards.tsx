@@ -5,6 +5,7 @@ import {
 import { UNDECIDED_EXAM_DATE_ID, type ExamDateOption } from '../onboarding/steps/ExamDateStep';
 import type { GoalLevelOption } from '../onboarding/steps/GoalLevelStep';
 import { PencilIcon } from '../icons/PencilIcon';
+import { PasswordField } from '../PasswordField';
 
 // ---------------------------------------------------------------------------
 // Profile header
@@ -143,6 +144,7 @@ export interface PersonalInformationFormValues {
   studentId: string;
   course: string;
   yearSection: string;
+  examDate: string;
 }
 
 export interface SecurityFormValues {
@@ -270,32 +272,49 @@ export function AccountTab({
             className={FIELD_INPUT_CLASSES}
           />
         </label>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="examDate" className={FIELD_LABEL_CLASSES}>
+            TOPCIT Exam Date
+          </label>
+          <p className="text-xs text-[#99a1af]">
+            Not saved yet - profile persistence is not available.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              id="examDate"
+              type="date"
+              value={personalInfo.examDate}
+              onChange={(event) => updateField('examDate', event.target.value)}
+              className={`${FIELD_INPUT_CLASSES} sm:max-w-xs`}
+            />
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-6">
         <p className={FIELD_LABEL_CLASSES}>Security</p>
 
-        <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>Current Password</span>
-          <input
-            type="password"
-            value={security.currentPassword}
-            onChange={(event) => updateSecurityField('currentPassword', event.target.value)}
-            placeholder="••••••••"
-            className={FIELD_INPUT_CLASSES}
-          />
-        </label>
-
-        <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>New Password</span>
-          <input
-            type="password"
-            value={security.newPassword}
-            onChange={(event) => updateSecurityField('newPassword', event.target.value)}
-            placeholder="••••••••"
-            className={FIELD_INPUT_CLASSES}
-          />
-        </label>
+        <PasswordField
+          id="studentCurrentPassword"
+          label="Current Password"
+          value={security.currentPassword}
+          onChange={(value) => updateSecurityField('currentPassword', value)}
+          placeholder="••••••••"
+          labelClassName={FIELD_LABEL_CLASSES}
+          inputClassName={FIELD_INPUT_CLASSES}
+          toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+        />
+        <PasswordField
+          id="studentNewPassword"
+          label="New Password"
+          value={security.newPassword}
+          onChange={(value) => updateSecurityField('newPassword', value)}
+          placeholder="••••••••"
+          labelClassName={FIELD_LABEL_CLASSES}
+          inputClassName={FIELD_INPUT_CLASSES}
+          toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+        />
       </div>
 
       <div className="flex flex-col items-end gap-2">
