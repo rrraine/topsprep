@@ -1,4 +1,5 @@
 import { authHeader } from '@topsprep/ui/auth-token';
+import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { PRACTICE_SESSIONS_ENDPOINT } from '../app/constants/study-plan.constant';
 import { API_BASE_URL } from './env';
 
@@ -19,7 +20,7 @@ export async function startPracticeSession(
   mode: PracticeSessionMode,
   topicId?: string,
 ): Promise<StartedPracticeSession> {
-  const response = await fetch(`${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...authHeader() },
@@ -38,7 +39,7 @@ export async function startPracticeSession(
  * — the moment that counts toward the Study Streak. Best-effort, same as `startPracticeSession`.
  */
 export async function completePracticeSession(sessionId: string): Promise<void> {
-  const response = await fetch(
+  const response = await authorizedFetch(
     `${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/complete`,
     {
       method: 'POST',

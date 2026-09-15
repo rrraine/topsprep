@@ -1,0 +1,604 @@
+'use client';
+
+import type {
+  ExplanationRequest,
+  ExplanationResult,
+  PracticeQuestionNavItem,
+  PracticeSelfAssessment,
+  PracticeShortAnswerQuestion,
+} from '@topsprep/types';
+import { useEffect, useRef, useState } from 'react';
+import { CircleCheckIcon } from '../icons/CircleCheckIcon';
+import { ChevronDownIcon } from '../icons/ChevronDownIcon';
+import { ExternalLinkIcon } from '../icons/ExternalLinkIcon';
+import { InfoIcon } from '../icons/InfoIcon';
+import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
+import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
+import { QuestionBottomNav } from '../shared/QuestionBottomNav';
+import { PracticeZenExitModal } from './PracticeZenExitModal';
+import { PracticeZenHeader } from './PracticeZenHeader';
+import { PracticeZenSessionSidebar } from './PracticeZenSessionSidebar';
+
+const AUTOSAVE_DEBOUNCE_MS = 600;
+
+const SELF_ASSESSMENT_OPTIONS: { value: PracticeSelfAssessment; label: string }[] = [
+  { value: 'learning', label: 'Learning' },
+  { value: 'reviewing', label: 'Reviewing' },
+  { value: 'mastered', label: 'Mastered' },
+];
+
+type FeedbackTab = 'rationale' | 'notes';
+
+export interface ShortAnswerPracticeProps {
+  /** Mirrors TanStack Query's `status` for the question fetch. */
+  readonly status: 'pending' | 'error' | 'success';
+  readonly error?: Error | null;
+  readonly onRetry: () => void;
+
+  readonly sessionTitle: string;
+  /** e.g. "Zen Mode" or "Study Area". */
+  readonly modeLabel: string;
+  readonly sessionNumber: number;
+  readonly questions: readonly PracticeQuestionNavItem[];
+  readonly currentIndex: number;
+  readonly answeredQuestionIds: readonly string[];
+  readonly flaggedQuestionIds: readonly string[];
+
+  readonly question: PracticeShortAnswerQuestion;
+  readonly answerValue: string;
+  /** Fires (already debounced by this component) whenever the answer draft settles. */
+  readonly onAnswerChange: (value: string) => void;
+  readonly answerSaveState: AnswerSaveState;
+
+  readonly notesValue: string;
+  readonly onNotesChange: (value: string) => void;
+  readonly notesSaveState: AnswerSaveState;
+
+  readonly flagged: boolean;
+  readonly onToggleFlag: () => void;
+
+  readonly selfAssessment: PracticeSelfAssessment | null;
+  readonly onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
+
+  /** Fetches a short, personalized AI explanation of the model answer (SP1-86, AI Gateway).
+   *  Called once per question, the first time its answer is revealed. */
+  readonly onExplainAnswer: (request: ExplanationRequest) => Promise<ExplanationResult>;
+
+  readonly onJumpTo: (index: number) => void;
+  readonly onPrevious: () => void;
+  readonly onNext: () => void;
+  readonly onExitConfirmed: () => void;
+}
+
+/**
+ * @description Study Area/Zen Mode's Short Answer template (Figma 520:21 attempt state, 520:1742
+ * feedback/Rationale state, 520:2017 feedback/Notes state — one screen, not three routes). Owns
+ * the attempt → feedback → notes UI state (reveal open/closed, active tab, direction-aware
+ * transition, exit modal, session-nav drawer) and the debounced autosave draft for both the answer
+ * and the private notes field. Persistence (answer, notes, flag, self-assessment) is delegated to
+ * the caller via props — this component never calls an API directly.
+ *
+ * Unlike Mock Exam, feedback (model answer, key points, teacher review, self-assessment) reveals
+ * per item here — that's the whole point of Study Area/Zen Mode's review loop (SRS §Study
+ * Area/Zen feedback model). `referenceLessonUrl`, when set, links out to the official syllabus
+ * source rather than reproducing excerpt text in-app (design rule #4).
+ */
+export function ShortAnswerPractice({
+  status,
+  error,
+  onRetry,
+  sessionTitle,
+  modeLabel,
+  sessionNumber,
+  questions,
+  currentIndex,
+  answeredQuestionIds,
+  flaggedQuestionIds,
+  question,
+  answerValue,
+  onAnswerChange,
+  answerSaveState,
+  notesValue,
+  onNotesChange,
+  notesSaveState,
+  flagged,
+  onToggleFlag,
+  selfAssessment,
+  onSelfAssessmentChange,
+  onExplainAnswer,
+  onJumpTo,
+  onPrevious,
+  onNext,
+  onExitConfirmed,
+}: ShortAnswerPracticeProps): React.JSX.Element {
+  const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [exitModalOpen, setExitModalOpen] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const [activeTab, setActiveTab] = useState<FeedbackTab>('rationale');
+  const [explainStatus, setExplainStatus] = useState<AiExplanationStatus>('idle');
+  const [explanation, setExplanation] = useState<string | null>(null);
+
+  const [answerDraft, setAnswerDraft] = useState('');
+  const [notesDraft, setNotesDraft] = useState('');
+  const [displayAnswerSaveState, setDisplayAnswerSaveState] = useState<AnswerSaveState>('idle');
+  const [displayNotesSaveState, setDisplayNotesSaveState] = useState<AnswerSaveState>('idle');
+
+  const answerDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const notesDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previousIndex = useRef(currentIndex);
+  /** Question id already explained (or currently being explained) — a ref so re-opening the
+   *  reveal panel doesn't refetch for the same question. */
+  const explainedQuestionId = useRef<string | null>(null);
+
+  const totalQuestions = questions.length;
+  const answeredSet = new Set(answeredQuestionIds);
+  const flaggedSet = new Set(flaggedQuestionIds);
+
+  // Re-sync drafts and reset per-question UI state (reveal/tab) whenever the question changes,
+  // and flush any not-yet-fired autosave for the question being left so a fast Next/Previous
+  // never drops an edit. Only flushes if there's actually a pending debounce — otherwise
+  // navigating away from an untouched question would needlessly re-save its unchanged value and
+  // flash a stale "Saved" indicator on the next question.
+  useEffect(() => {
+    if (answerDebounce.current) {
+      clearTimeout(answerDebounce.current);
+      answerDebounce.current = null;
+      onAnswerChange(answerDraft);
+    }
+    if (notesDebounce.current) {
+      clearTimeout(notesDebounce.current);
+      notesDebounce.current = null;
+      onNotesChange(notesDraft);
+    }
+    setAnswerDraft(answerValue);
+    setNotesDraft(notesValue);
+    setDisplayAnswerSaveState('idle');
+    setDisplayNotesSaveState('idle');
+    setRevealed(false);
+    setActiveTab('rationale');
+    setExplainStatus('idle');
+    setExplanation(null);
+    if (previousIndex.current !== currentIndex) {
+      setDirection(currentIndex > previousIndex.current ? 'forward' : 'backward');
+      previousIndex.current = currentIndex;
+    }
+    return () => {
+      if (answerDebounce.current) clearTimeout(answerDebounce.current);
+      if (notesDebounce.current) clearTimeout(notesDebounce.current);
+    };
+  }, [question.id]);
+
+  useEffect(() => {
+    setDisplayAnswerSaveState(answerSaveState);
+  }, [answerSaveState]);
+
+  useEffect(() => {
+    setDisplayNotesSaveState(notesSaveState);
+  }, [notesSaveState]);
+
+  if (status === 'pending') return <ShortAnswerPracticeSkeleton />;
+  if (status === 'error') {
+    return <ShortAnswerPracticeError error={error ?? null} onRetry={onRetry} />;
+  }
+
+  function handleAnswerDraftChange(value: string): void {
+    setAnswerDraft(value);
+    if (answerDebounce.current) clearTimeout(answerDebounce.current);
+    answerDebounce.current = setTimeout(() => {
+      answerDebounce.current = null;
+      onAnswerChange(value);
+    }, AUTOSAVE_DEBOUNCE_MS);
+  }
+
+  function handleNotesDraftChange(value: string): void {
+    setNotesDraft(value);
+    if (notesDebounce.current) clearTimeout(notesDebounce.current);
+    notesDebounce.current = setTimeout(() => {
+      notesDebounce.current = null;
+      onNotesChange(value);
+    }, AUTOSAVE_DEBOUNCE_MS);
+  }
+
+  /** Fetches the AI Gateway explanation once per question (ref-guarded, not state-guarded, so a
+   *  close/reopen of the reveal panel never double-fetches). */
+  function requestExplanation(): void {
+    if (explainedQuestionId.current === question.id) return;
+    explainedQuestionId.current = question.id;
+
+    setExplainStatus('loading');
+    onExplainAnswer({
+      itemId: question.id,
+      itemType: 'short-answer',
+      question: question.prompt,
+      correctAnswer: question.modelAnswer,
+      studentAnswer: answerDraft,
+    })
+      .then((result) => {
+        setExplanation(result.explanation);
+        setExplainStatus('loaded');
+      })
+      .catch(() => {
+        setExplanation("We couldn't load an explanation right now. Please try again in a moment.");
+        setExplainStatus('loaded');
+      });
+  }
+
+  const wordCount = answerDraft.trim().length === 0 ? 0 : answerDraft.trim().split(/\s+/).length;
+  const panelTransitionClass =
+    direction === 'forward'
+      ? 'motion-safe:animate-[question-panel-in-forward_180ms_ease-out]'
+      : 'motion-safe:animate-[question-panel-in-backward_180ms_ease-out]';
+
+  return (
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-cream">
+      <PracticeZenHeader
+        topicLabel={question.topic}
+        isNewTopic={question.isNewTopic}
+        currentIndex={currentIndex}
+        totalQuestions={totalQuestions}
+        flagged={flagged}
+        onToggleFlag={onToggleFlag}
+        onExit={() => setExitModalOpen(true)}
+        onOpenSessionNav={() => setDrawerOpen(true)}
+        answeredCount={answeredSet.size}
+      />
+
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+          <div className="flex flex-1 justify-center px-4 py-6 sm:px-6 sm:py-8">
+            <div className="flex w-full max-w-[700px] flex-col">
+              <div key={question.id} className={panelTransitionClass}>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-md bg-[#f3f4f6] px-2 py-1 text-[10px] font-semibold text-[#99a1af]">
+                    {question.topic}
+                  </span>
+                  <span className="rounded-md bg-[#f3f4f6] px-2 py-1 text-[10px] font-semibold text-[#99a1af]">
+                    Short Answer
+                  </span>
+                  <div className="flex-1" />
+                  {question.isTeacherReviewed ? (
+                    <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-navy">
+                      <CircleCheckIcon className="size-2.5" />
+                      Teacher-Reviewed
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-col gap-6 rounded-2xl border border-[#f3f4f6] bg-white p-6 mt-4 shadow-[0_1px_1.5px_rgba(0,0,0,0.1),0_1px_1px_rgba(0,0,0,0.1)] sm:p-7">
+                  <p className="font-heading text-base font-semibold text-navy sm:text-[17px]">
+                    {question.prompt}
+                  </p>
+
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor={`answer-${question.id}`}
+                        className="text-xs font-medium text-[#99a1af]"
+                      >
+                        Your answer:
+                      </label>
+                      <SaveIndicator state={displayAnswerSaveState} />
+                    </div>
+                    <textarea
+                      id={`answer-${question.id}`}
+                      value={answerDraft}
+                      onChange={(event) => handleAnswerDraftChange(event.target.value)}
+                      placeholder="Write your answer here..."
+                      rows={6}
+                      className="w-full resize-none rounded-xl border border-[#e5e7eb] px-4 py-3 text-sm text-[#364153] outline-none transition-colors duration-150 placeholder:text-[#d1d5dc] focus:border-gold"
+                    />
+                    <div className="flex items-center justify-between text-[11px] text-[#99a1af]">
+                      <span>{wordCount} words</span>
+                      <span>{answerDraft.length} chars</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex flex-col">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !revealed;
+                      setRevealed(next);
+                      if (next) requestExplanation();
+                    }}
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
+                      revealed
+                        ? 'border-[rgba(243,196,79,0.4)] bg-[#fff1c9]'
+                        : 'border-dashed border-[#e5e7eb] hover:border-[#d1d5dc]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <InfoIcon
+                        className={`size-3.5 ${revealed ? 'text-navy' : 'text-[#99a1af]'}`}
+                      />
+                      <span
+                        className={`text-sm font-medium ${revealed ? 'text-navy' : 'text-[#99a1af]'}`}
+                      >
+                        {revealed ? 'Hide Answer & Explanation' : 'Reveal Answer'}
+                      </span>
+                      {!revealed && question.isNewTopic ? (
+                        <span className="rounded-md bg-[#eff6ff] px-1.5 py-0.5 text-[10px] font-semibold text-[#2b7fff]">
+                          Recommended for new topics
+                        </span>
+                      ) : null}
+                    </span>
+                    <ChevronDownIcon
+                      className={`size-3.5 shrink-0 text-[#99a1af] transition-transform duration-150 ${revealed ? '-rotate-180 text-navy' : ''}`}
+                    />
+                  </button>
+
+                  {revealed ? (
+                    <div className="mt-2 overflow-hidden rounded-xl border border-[rgba(243,196,79,0.3)] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)]">
+                      <div className="relative flex border-b border-[#f3f4f6]">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('rationale')}
+                          className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
+                            activeTab === 'rationale'
+                              ? 'text-navy'
+                              : 'text-[#99a1af] hover:text-navy'
+                          }`}
+                        >
+                          Rationale
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('notes')}
+                          className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
+                            activeTab === 'notes' ? 'text-navy' : 'text-[#99a1af] hover:text-navy'
+                          }`}
+                        >
+                          Notes
+                        </button>
+                        <div
+                          className="absolute bottom-0 left-0 h-[1.75px] w-1/2 bg-gold transition-transform duration-150 ease-out motion-reduce:transition-none"
+                          style={{
+                            transform: activeTab === 'notes' ? 'translateX(100%)' : 'translateX(0)',
+                          }}
+                        />
+                      </div>
+
+                      <div
+                        key={activeTab}
+                        className="p-5 motion-safe:animate-[fade-in_150ms_ease-out]"
+                      >
+                        {activeTab === 'rationale' ? (
+                          <RationaleTab
+                            question={question}
+                            selfAssessment={selfAssessment}
+                            onSelfAssessmentChange={onSelfAssessmentChange}
+                            explainStatus={explainStatus}
+                            explanation={explanation}
+                          />
+                        ) : (
+                          <NotesTab
+                            questionId={question.id}
+                            value={notesDraft}
+                            onChange={handleNotesDraftChange}
+                            saveState={displayNotesSaveState}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              <QuestionBottomNav
+                currentIndex={currentIndex}
+                totalQuestions={totalQuestions}
+                onPrevious={onPrevious}
+                onNext={onNext}
+              />
+            </div>
+          </div>
+        </div>
+
+        <PracticeZenSessionSidebar
+          sessionTitle={sessionTitle}
+          modeLabel={modeLabel}
+          sessionNumber={sessionNumber}
+          questions={questions}
+          currentQuestionId={question.id}
+          answeredQuestionIds={answeredSet}
+          flaggedQuestionIds={flaggedSet}
+          onJumpTo={(questionId) => {
+            const index = questions.findIndex((item) => item.id === questionId);
+            if (index !== -1) onJumpTo(index);
+          }}
+          onExit={() => setExitModalOpen(true)}
+          drawerOpen={drawerOpen}
+          onDrawerClose={() => setDrawerOpen(false)}
+        />
+      </div>
+
+      <PracticeZenExitModal
+        open={exitModalOpen}
+        onClose={() => setExitModalOpen(false)}
+        onConfirm={() => {
+          setExitModalOpen(false);
+          onExitConfirmed();
+        }}
+      />
+    </div>
+  );
+}
+
+function RationaleTab({
+  question,
+  selfAssessment,
+  onSelfAssessmentChange,
+  explainStatus,
+  explanation,
+}: {
+  question: PracticeShortAnswerQuestion;
+  selfAssessment: PracticeSelfAssessment | null;
+  onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
+  explainStatus: AiExplanationStatus;
+  explanation: string | null;
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="rounded-xl border border-[rgba(243,196,79,0.2)] bg-[rgba(255,241,201,0.6)] p-4">
+        <p className="text-[10px] font-bold tracking-wider text-navy uppercase">Model Answer</p>
+        <p className="mt-2 text-sm leading-relaxed text-[#364153]">{question.modelAnswer}</p>
+      </div>
+
+      <AiExplanationPanel status={explainStatus} explanation={explanation} />
+
+      {question.keyPoints.length > 0 ? (
+        <div>
+          <p className="text-[10px] font-bold tracking-wider text-[#99a1af] uppercase">
+            Key Points to Hit
+          </p>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {question.keyPoints.map((point, index) => (
+              <li key={index} className="flex items-start gap-2 text-xs text-[#4a5565]">
+                <CircleCheckIcon className="mt-0.5 size-3 shrink-0 text-gold" />
+                {point}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {question.referenceLessonUrl ? (
+        <a
+          href={question.referenceLessonUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex w-fit items-center gap-1.5 text-xs font-semibold text-[#2b7fff] transition-opacity duration-150 hover:opacity-75"
+        >
+          <ExternalLinkIcon className="size-3" />
+          View reference lesson
+        </a>
+      ) : null}
+
+      {question.isTeacherReviewed && question.reviewer ? (
+        <div className="flex items-center gap-3 rounded-xl border border-[rgba(243,196,79,0.2)] bg-[rgba(255,241,201,0.5)] p-3">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[rgba(243,196,79,0.2)]">
+            <p className="text-xs font-bold text-navy">{question.reviewer.initials}</p>
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-navy">{question.reviewer.name}</p>
+            <p className="text-[10px] text-[#99a1af]">{question.reviewer.subtitle}</p>
+          </div>
+          <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold text-navy">
+            <CircleCheckIcon className="size-3" />
+            Teacher-Reviewed
+          </span>
+        </div>
+      ) : null}
+
+      <div>
+        <p className="text-[10px] font-semibold tracking-wider text-[#99a1af] uppercase">
+          Self-assessment
+        </p>
+        <div className="mt-2 flex gap-1.5">
+          {SELF_ASSESSMENT_OPTIONS.map((option) => {
+            const selected = selfAssessment === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => onSelfAssessmentChange(option.value)}
+                aria-pressed={selected}
+                className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
+                  selected ? 'bg-gold text-white' : 'bg-[#f3f4f6] text-[#99a1af] hover:bg-[#e5e7eb]'
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NotesTab({
+  questionId,
+  value,
+  onChange,
+  saveState,
+}: {
+  questionId: string;
+  value: string;
+  onChange: (value: string) => void;
+  saveState: AnswerSaveState;
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <label htmlFor={`notes-${questionId}`} className="text-xs text-[#99a1af]">
+          Your private notes for this question:
+        </label>
+        <SaveIndicator state={saveState} />
+      </div>
+      <textarea
+        id={`notes-${questionId}`}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Add a personal note..."
+        rows={4}
+        className="w-full resize-none rounded-xl border border-[#e5e7eb] px-4 py-3 text-sm text-[#364153] outline-none transition-colors duration-150 placeholder:text-[#d1d5dc] focus:border-gold"
+      />
+    </div>
+  );
+}
+
+function ShortAnswerPracticeSkeleton(): React.JSX.Element {
+  return (
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-cream" aria-busy="true">
+      <div className="flex w-full shrink-0 items-center gap-3 border-b border-[#f3f4f6] bg-white/95 px-4 py-2.5 sm:px-6">
+        <div className="h-6 w-32 shrink-0 animate-pulse rounded bg-[#f3f4f6]" />
+        <div className="h-1.5 flex-1 animate-pulse rounded-full bg-[#f3f4f6]" />
+      </div>
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 justify-center px-4 py-8 sm:px-6">
+          <div className="flex w-full max-w-[700px] flex-col gap-5">
+            <div className="flex flex-col gap-5 rounded-2xl border border-[#f3f4f6] bg-white p-7">
+              <div className="h-5 w-3/4 animate-pulse rounded bg-[#f3f4f6]" />
+              <div className="h-36 animate-pulse rounded-xl bg-[#f9fafb]" />
+            </div>
+          </div>
+        </div>
+        <div className="hidden w-[200px] shrink-0 border-l border-[#f3f4f6] bg-white p-4 lg:block">
+          <div className="h-4 w-20 animate-pulse rounded bg-[#f3f4f6]" />
+          <div className="mt-6 grid grid-cols-5 gap-1.5">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div key={index} className="aspect-square animate-pulse rounded-md bg-[#f3f4f6]" />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ShortAnswerPracticeError({
+  error,
+  onRetry,
+}: {
+  error: Error | null;
+  onRetry: () => void;
+}): React.JSX.Element {
+  return (
+    <div className="flex h-screen w-full flex-col items-center justify-center gap-3 bg-cream px-6 text-center">
+      <p className="text-sm font-semibold text-[#101828]">Couldn&apos;t load this question</p>
+      <p className="max-w-[360px] text-xs text-[#6a7282]">
+        {error?.message ?? 'Something went wrong while reaching the practice service.'}
+      </p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-1 rounded-xl bg-gold px-5 py-2.5 text-sm font-semibold text-navy transition-colors duration-150 hover:bg-gold/90 active:scale-95"
+      >
+        Retry
+      </button>
+    </div>
+  );
+}

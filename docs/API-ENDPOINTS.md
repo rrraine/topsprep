@@ -223,6 +223,29 @@ session on mount and completes it on "Exit Session", best-effort (a failed call 
 navigation). Zen Mode, Mock Exam, and Diagnostic still route to `/practice/coming-soon` and record
 nothing.
 
+### Demo/stepping-stone routes — client-supplied item content
+
+Two more `@Roles('STUDENT')` routes exist, both explicitly **not** the finalized contract — each
+trusts item content the client sends instead of resolving it from `content-bank/` by id, because
+there's no real seeded Content Bank yet (frontend-only placeholders). Don't treat either as safe
+against a client sending arbitrary/unrelated content until the Content Bank blocker below clears.
+
+| Route                                 | Body                                                                               | Returns                                       | Blocked on                                  |
+| ------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------- |
+| `POST /student/practice/run-code`     | `{ language, sourceCode, testCases, context? }`                                    | `CodeExecutionResult \| MockExamRunResult`    | Content Bank — hidden test cases per item   |
+| `POST /student/practice/explain-item` | `{ itemId, itemType, question, correctAnswer?, studentAnswer }` (`ExplainItemDto`) | `{ succeeded: boolean, explanation: string }` | Content Bank — real item lookup by `itemId` |
+
+`run-code` executes arbitrary client-supplied source against client-supplied test cases (Judge0,
+via `execution/`) rather than an item's real hidden test cases. `explain-item` calls the AI
+Gateway (`ai-gateway/`, Gemini) with the client-supplied `question`/`correctAnswer` text rather
+than the item's real content, so a client can currently ask it to "explain" arbitrary unrelated
+text — the fix is trimming the DTO to `itemId` + `studentAnswer` and having `StudentService`
+resolve the real item server-side, once Content Bank has real data to resolve against.
+`explain-item` never throws on an AI failure (`AiGatewayService.explainItem` always resolves,
+falling back to a static message) and carries its own per-account rate limit
+(`AiCallThrottleGuard`, 20 calls/5 min) plus a tighter per-IP `@Throttle` than the app-wide
+default, since each call is a real, billed Gemini request.
+
 ### `GET /student/profile/overview`
 
 Returns `StudentProfileOverview`. `identity.firstName`/`lastName`, `program`, `university` stay

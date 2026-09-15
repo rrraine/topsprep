@@ -27,15 +27,43 @@ Redis errors and skip under `NODE_ENV=test`.
 - `apps/api/src/app.module.ts` — `ThrottlerModule.forRootAsync` wired to
   `ThrottlerStorageRedisService`
 
-## 2. [AUTH] `/auth/refresh` endpoint is missing
+## 2. [AUTH] `/auth/refresh` endpoint is missing (fixed)
 
 `buildRefreshTokenCookieOptions()`'s `path` (`REFRESH_TOKEN_COOKIE_PATH`,
 `/api/v1/auth/refresh`) scopes the refresh cookie to that path, but no route
 serves it yet. Refresh-token rotation (required by rule 7) can't happen until
 this exists.
 
-- `apps/api/src/auth/constants/auth.constant.ts`
-- `apps/api/src/auth/auth.controller.ts`
+Fixed: new `POST /auth/refresh` reads the httpOnly refresh-token cookie (via `cookie-parser`,
+newly wired into `main.ts` — nothing else in this backend reads a cookie server-side, every other
+authenticated route uses `Authorization: Bearer`), and `AuthService#refreshSession` does real
+rotation, not just re-validation: verifies the token's signature/expiry against
+`JWT_REFRESH_SECRET`, checks it against the same fail-closed revocation checks
+`JwtStrategy#validate` uses (`isTokenRevoked`/`isUserSessionRevoked` — a Redis outage denies
+refresh rather than silently treating an unverifiable token as valid, same posture as #28),
+**revokes the presented token immediately** via `TokenRevocationService#revokeToken`, then issues
+a brand-new access + refresh pair. Revoking before returning the new pair makes the old token
+single-use — a captured refresh token can be replayed at most once. Per-IP throttled only, same as
+the Google OAuth routes (no email/user id available to key a per-account dimension on, since the
+whole point of this route is that the caller doesn't have a valid access token).
+
+New unit coverage: 8 cases in `auth.service.spec.ts` (rotation happy path, invalid/expired
+signature, missing `jti`, an access token presented as a refresh token, a revoked token, a
+logout-all cutoff, the Redis-outage fail-closed case, a deleted account) — mirrors
+`jwt.strategy.spec.ts`'s coverage of the same revocation-check shape. New e2e coverage in
+`auth.e2e-spec.ts` (missing cookie, malformed cookie, successful rotation with the new access
+token verified against a real guarded route, and single-use — the same token rejected on a second
+call).
+
+This unblocks the real fix half of #34's stopgap: `authorizedFetch` currently jumps straight to
+clearing the session on a 401 — a follow-up can now attempt this endpoint first and only fall back
+to that redirect if refresh itself fails, per that item's original note.
+
+- `apps/api/src/auth/auth.controller.ts` — new `refresh()`
+- `apps/api/src/auth/auth.service.ts` — new `refreshSession()`, `RefreshTokenPayload`
+- `apps/api/src/main.ts` — `app.use(cookieParser())`
+- `apps/api/package.json` — new `cookie-parser`/`@types/cookie-parser` dependencies
+- `apps/api/src/auth/auth.service.spec.ts`, `apps/api/test/auth.e2e-spec.ts` — new coverage
 
 ## 3. [AUTH] Email verification flow is absent
 
@@ -59,29 +87,50 @@ to be sent cross-origin from the Student/Admin clients.
 
 - `apps/api/src/main.ts`
 
-## 5. [AUTH] No e2e coverage for the Google OAuth flow
+## 5. [AUTH] No e2e coverage for the Google OAuth flow (fixed)
 
-`apps/api/test/auth.e2e-spec.ts` covers register and login end-to-end but
-never exercises `/auth/google` or `/auth/google/callback`. Coverage for that
-flow is unit-level only (`GoogleStrategy` construction,
+`apps/api/test/auth.e2e-spec.ts` covered register and login end-to-end but
+never exercised `/auth/google` or `/auth/google/callback`. Coverage for that
+flow was unit-level only (`GoogleStrategy` construction,
 `AuthService.loginOrRegisterWithGoogle`) — the actual route wiring (guard,
-cookie-setting, response shape) is untested end-to-end. Needs a mocked Google
-handshake to close.
+cookie-setting, response shape) was untested end-to-end.
 
-- `apps/api/test/auth.e2e-spec.ts`
-- `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
-  `googleAuthCallback()`
+Fixed with a new `Google OAuth` describe block in `auth.e2e-spec.ts`, mocking
+the real network calls `GoogleStrategy`/`passport-oauth2` make internally
+(the token exchange and userinfo fetch, via `nock`) rather than the strategy
+itself — this exercises the real route/guard/filter wiring end to end instead
+of asserting on mocked collaborators. `GET /auth/google` needs no mocking (it
+never makes a network call; it just mints the CSRF `state` and builds the
+redirect URL), so its test hits the real route directly and the returned
+`state` seeds every callback test. Covers: the initial redirect shape (client
+id, scope, minted state); a new Student registering on first sign-in and
+completing the exchange-code handoff (docs/TO-RESOLVE.md #8), including that
+the code is single-use; an existing Google-linked account logging back in
+without creating a duplicate user; and the `?googleError=<code>` redirect for
+each mapped failure — `account_conflict`, `email_not_verified`,
+`missing_email`, `access_denied` (no mocking needed — Google's own denied-
+consent redirect carries no code/state), and `invalid_state` (a forged
+`state` value, no network call reached either).
 
-## 6. [AUTH] No rate limiting on `/auth/google` or `/auth/google/callback`
+- `apps/api/test/auth.e2e-spec.ts` — new `Google OAuth` describe block
+- `apps/api/package.json` — new `nock` dev dependency
 
-`/auth/register` and `/auth/login` both carry a per-IP `@Throttle`; the Google
-routes have none, inconsistent with rule 7's blanket rate-limiting requirement
-for the `/auth/*` surface.
+## 6. [AUTH] No rate limiting on `/auth/google` or `/auth/google/callback` (fixed)
 
-- `apps/api/src/auth/auth.controller.ts` — `googleAuth()` /
-  `googleAuthCallback()`
+`/auth/register` and `/auth/login` both carried a per-IP `@Throttle`; the Google routes had none,
+inconsistent with rule 7's blanket rate-limiting requirement for the `/auth/*` surface.
 
-## 7. [AUTH] No CSRF `state` parameter on the Google OAuth flow
+Fixed by adding the same `@Throttle({ default: { limit: 5, ttl: 900_000 } })` config used on
+`register`/`login` to both `googleAuth()` and `googleAuthCallback()`. Deliberately **not** paired
+with `AccountLoginThrottleGuard` (the per-account dimension from #1) — that guard keys on
+`request.body.email`, and both Google routes are `GET`s with no body, so applying it would only
+ever no-op rather than add real protection. Per-account throttling for the OAuth path would need a
+different signal (e.g. the resolved Google account id, known only after `GoogleStrategy.validate`
+runs) — not pursued here since it's out of this item's scope.
+
+- `apps/api/src/auth/auth.controller.ts` — `@Throttle` on `googleAuth()` / `googleAuthCallback()`
+
+## 7. [AUTH] No CSRF `state` parameter on the Google OAuth flow (fixed)
 
 `passport-oauth2` only verifies a `state` parameter when the strategy is
 constructed with `state: true`; otherwise it falls back to a no-op
@@ -94,9 +143,35 @@ completing it under the victim's session. Likely why no session middleware
 touches `req.session`, so the app "just works" without it, which masks the
 missing protection rather than being a deliberate tradeoff.
 
-- `apps/api/src/auth/strategies/google.strategy.ts` — `super({...})` call
+Fixed with the stateless signed-nonce option this item named, not `state: true` +
+`express-session` — the backend deliberately runs no session middleware
+(docs/ARCHITECTURE.md §5), so adding one just for this one flow would have been a bigger,
+architecturally-inconsistent change than the problem warranted. New
+`StatelessOAuthStateStore` (`apps/api/src/auth/strategies/oauth-state-store.ts`) implements
+`passport-oauth2`'s `store` constructor option (a self-verifying substitute for the session-backed
+default — passing an object there bypasses `state: true`'s session requirement entirely, per that
+library's own `if (options.store && typeof options.store == 'object')` branch): `GET /auth/google`
+mints `<nonce>.<issuedAt>.<hmac>` and hands it to Google as `state`; `GET /auth/google/callback`
+re-derives the HMAC and checks both the signature and `OAUTH_STATE_TTL_MS` (10 minutes) — nothing
+is stored server-side, so there's no new persistence layer, cache, or cross-instance concern. The
+signing key is derived via HKDF from `AppConfigService#jwtAccessSecret` (domain-separated by the
+`OAUTH_STATE_HMAC_INFO` label) rather than a new required env var, since that secret is already
+validated (32+ chars, distinct from the refresh secret) at boot.
 
-## 8. [AUTH] Google callback returns JSON instead of redirecting to the frontend
+A rejected state (missing, malformed, forged, or expired) reaches `GoogleAuthCallbackGuard` in the
+same shape as Google's own denied-consent failure (`err: null, user: false, info: {...}`) —
+distinguished by a sentinel `info.message` (`INVALID_OAUTH_STATE_MESSAGE`) the guard checks for, so
+it maps to its own `?googleError=invalid_state` code (item #8's redirect-based error handling)
+rather than being misreported as "sign-in was cancelled."
+
+- `apps/api/src/auth/strategies/oauth-state-store.ts`, `oauth-state-store.spec.ts` — new
+- `apps/api/src/auth/strategies/google.strategy.ts` — `super({...})` call now passes `store`
+- `apps/api/src/auth/constants/auth.constant.ts` — `invalid_state` error code,
+  `INVALID_OAUTH_STATE_MESSAGE`, `OAUTH_STATE_HMAC_INFO`, `OAUTH_STATE_TTL_MS`
+- `apps/api/src/auth/guards/google-auth-callback.guard.ts` — maps the sentinel to `invalid_state`
+- `apps/student/app/page.tsx` — `GOOGLE_ERROR_MESSAGES['invalid_state']`
+
+## 8. [AUTH] Google callback returns JSON instead of redirecting to the frontend (fixed)
 
 `googleAuthCallback()` returns `AuthSession` as a JSON response body, but the
 browser reaches this route via a full top-level page navigation from Google
@@ -108,7 +183,29 @@ with a short-lived exchange code). `docs/ARCHITECTURE.md` doesn't spec this
 either. Same root cause means a denied-consent/failed-auth case also renders
 a bare 401 JSON instead of redirecting to a login page with an error.
 
-- `apps/api/src/auth/auth.controller.ts` — `googleAuthCallback()`
+Fixed together with #30, since both need the same real error→response/redirect mapping. On
+success, `googleAuthCallback()` now sets the refresh cookie as before, stashes `{ user,
+accessToken }` under a fresh one-time code via the new `GoogleOAuthExchangeService` (Redis,
+`GETDEL`-consumed, 60s TTL), and redirects to `${FRONTEND_URL}/auth/callback?code=<code>` — a new
+Student PWA route (`apps/student/app/auth/callback/page.tsx`) that calls the new
+`POST /auth/google/exchange` to trade the code for the real `AuthSession` over an ordinary fetch,
+then finishes sign-in exactly like the password flow (`setAccessToken`, `setSessionCookie`, route
+by role). On failure, the new `GoogleAuthCallbackGuard` (overriding `AuthGuard('google')`'s
+`handleRequest`) and `GoogleOAuthRedirectFilter` (`@UseFilters`, scoped to this one route) turn
+every failure reachable from this route — denied consent, `GoogleOAuthCallbackException` from the
+strategy/guard, `AuthService#loginOrRegisterWithGoogle`'s `UnauthorizedException`/
+`ConflictException`, anything else — into a redirect to `${FRONTEND_URL}/?googleError=<code>`
+instead of a raw HTTP error response; `apps/student/app/page.tsx` reads that query param and maps
+each code to sign-in-screen copy. `FRONTEND_URL` is a new required env var
+(`AppConfigService#frontendUrl`).
+
+- `apps/api/src/auth/auth.controller.ts` — `googleAuthCallback()`, new `exchangeGoogleCode()`
+- `apps/api/src/auth/google-oauth-exchange.service.ts`, `apps/api/src/auth/guards/google-auth-callback.guard.ts`,
+  `apps/api/src/auth/filters/google-oauth-redirect.filter.ts`, `apps/api/src/auth/exceptions/google-oauth-callback.exception.ts` — all new
+- `apps/api/src/auth/constants/auth.constant.ts` — exchange-code key prefix/TTL, `GoogleOAuthErrorCode`
+- `apps/api/src/config/env.validation.ts`, `app-config.service.ts` — new `FRONTEND_URL`/`frontendUrl`
+- `apps/student/app/auth/callback/page.tsx` — new; `apps/student/app/page.tsx` — `onGoogleSignIn`, `?googleError=` mapping
+- `apps/student/lib/auth-api.ts` — new `startGoogleSignIn()`, `exchangeGoogleCode()`
 
 ## 9. [AUTH] `login()`/`googleAuthCallback()` referenced a deleted constant (fixed)
 
@@ -202,7 +299,7 @@ is `null`, rather than substituting placeholder text.
 
 - `packages/ui/src/components/study-plan/StudyPlanCards.tsx` — `StudyPriorityCard`
 
-## 14. [AUTH] Student profile and password update endpoint
+## 14. [AUTH] Student profile and password update endpoint (fixed)
 
 The Student Profile page now displays the identity captured by the current frontend session and
 keeps Student ID, Course, Year & Section, and header study stats empty until their backend sources
@@ -211,9 +308,52 @@ password-change endpoint yet. Add this as a TOPS-Auth Sprint 3 story covering an
 profile read/update contract, password verification and hashing, validation, and token/session
 handling after a successful password change.
 
-- `apps/api/src/auth/auth.controller.ts`
-- `apps/api/src/auth/auth.service.ts`
-- `apps/student/app/profile/page.tsx`
+Fixed, together with #26's editable-exam-date sub-item — both extend the same "Profile becomes
+actually editable" surface:
+
+- **`User.firstName`/`lastName`** — new nullable columns (migration
+  `20260915090000_add_user_first_last_name`), added because the ticket's own file list turned out
+  to be too narrow to keep "Save Changes" honest: without real name columns, the button would save
+  email/password but silently discard whatever the student typed into First/Last Name, which is
+  worse than staying disabled. `RegisterDto` also gained optional `firstName`/`lastName` — the
+  sign-up form already splits its single "Full Name" field client-side and was discarding the
+  result; now it persists. `userSafeSelect`/`SafeUser` both updated to carry the two fields end to
+  end.
+- **`PATCH /auth/profile`** (`AuthService#updateProfile`) — updates `firstName`/`lastName`/`email`,
+  each independently optional (omitted = untouched, same convention as `updateStudentExamGoal`).
+  409 on a duplicate email. No session rotation needed: the JWT payload never carries email/name.
+- **`POST /auth/change-password`** (`AuthService#changePassword`) — verifies `currentPassword`
+  against the stored hash, rejects a Google-only account (no password to change) with 400, rehashes
+  and stores `newPassword`, then **revokes every existing session** (`revokeAllSessionsForUser`)
+  and immediately issues a fresh pair — the "token/session handling" half of this ticket. Both
+  routes are `JwtAuthGuard`-only, lightly throttled per rule 7's blanket requirement.
+- **`GET /student/profile/overview`** (`StudentService#getProfileOverview`) — `identity.firstName`/
+  `lastName` now come from the real user record instead of hardcoded `null`; new `examGoal` field
+  (raw `targetExamDate`/`goalLevel`, not the _derived_ dashboard countdown) backs #26's editor.
+- **Frontend** — `AccountTab`'s "Save Changes" is enabled whenever the host page wires `onSave`;
+  the Profile page now calls `updateStudentProfile`/`changeStudentPassword`
+  (`apps/student/lib/profile-api.ts`) and, on a successful password change, immediately stores the
+  rotated `accessToken` (every token issued before that call — including the one that authorized
+  it — is now revoked). One real bug found and fixed during manual browser testing: an incorrect
+  `currentPassword` is a normal 401 validation failure, not an expired session, so
+  `changeStudentPassword` deliberately uses plain `fetch`, not `authorizedFetch` (same reasoning
+  `login`/`register` already used) — `authorizedFetch` was force-logging the student out on a mere
+  password typo.
+- New coverage: 7 unit cases (`auth.service.spec.ts`), 6 e2e cases (`auth.e2e-spec.ts`, run against
+  real Postgres/Redis), plus the full flow (sign-up with a name, edit personal info, change
+  password, re-login with the new password, edit exam goal) manually verified in a real browser.
+
+- `packages/db/schema.prisma`, `packages/db/migrations/20260915090000_add_user_first_last_name/`
+- `packages/db/src/user-safe-select.ts`, `packages/types/src/interfaces/safe-user.interface.ts`
+- `apps/api/src/auth/auth.controller.ts` — new `updateProfile()`, `changePassword()`
+- `apps/api/src/auth/auth.service.ts` — new `updateProfile()`, `changePassword()`
+- `apps/api/src/auth/dto/update-profile.dto.ts`, `change-password.dto.ts` — new
+- `apps/api/src/auth/dto/register.dto.ts` — optional `firstName`/`lastName`
+- `apps/api/src/student/student.service.ts` — `getProfileOverview` real identity + `examGoal`
+- `packages/types/src/interfaces/student-profile.interface.ts` — new `StudentProfileExamGoal`
+- `apps/student/lib/profile-api.ts` — new `updateStudentProfile()`, `changeStudentPassword()`
+- `apps/student/lib/auth-api.ts`, `apps/student/app/page.tsx` — register sends real names
+- `apps/student/app/profile/page.tsx`, `packages/ui/src/components/profile/StudentProfileCards.tsx`
 
 ## 15. [FE] `student/practice/overview` contract should cap `recentSessions` server-side
 
@@ -380,28 +520,28 @@ now.getUTCMonth() - offset, 1)` for `monthStart`/`monthEnd`, and `timeZone: 'UTC
 - `apps/api/src/auth/auth.service.ts` — `getMonthlyRegistrationCounts`
 - `apps/api/src/admin/admin.service.ts` — `userGrowth` label formatting
 
-## 22. [API] Content Bank `listItems`'s `total` undercounts once a status bucket exceeds `MAX_MERGE_FETCH`
+## 22. [API] Content Bank `listItems`'s `total` undercounts once a status bucket exceeds `MAX_MERGE_FETCH` (fixed)
 
 `ContentBankService.listItems` merges `PracticeItem` and `ItemDraft` rows in application code
 (D1's two-table split — see `docs/API-ENDPOINTS.md`'s Content Bank gaps). `fetchPracticeItems`/
-`fetchItemDrafts` each fetch `take: MAX_MERGE_FETCH` (1000) rows per table, then `listItems`
-returns `total: merged.length` — the length of that capped, in-memory-merged array, not
+`fetchItemDrafts` each fetched `take: MAX_MERGE_FETCH` (1000) rows per table, then `listItems`
+returned `total: merged.length` — the length of that capped, in-memory-merged array, not
 `prisma.count()` against the actual `where` clause. The existing doc note ("correct at this
-project's pilot scale... not built to scale past it") reads like a performance caveat, but the
-actual effect is sharper than slow: once a status bucket's true row count exceeds 1000, `total`
-silently underreports the real count (wrong last-page number in the Admin table's pagination),
-and rows past the 1000-row fetch window become permanently unreachable — no page will ever
-include them, not just a slower page load.
+project's pilot scale... not built to scale past it") read like a performance caveat, but the
+actual effect was sharper than slow: once a status bucket's true row count exceeded 1000, `total`
+silently underreported the real count (wrong last-page number in the Admin table's pagination).
 
-Low-priority at current volume (NFR target ≥600 items, comfortably under the 1000 cap per table),
-but worth fixing before content volume approaches the cap rather than after a real item goes
-missing from the table. Two ways to close it: run a `prisma.count()` with the same `where` clause
-alongside each `findMany` and sum those for `total` (still doesn't fix the "unreachable past 1000"
-half), or replace the fetch-1000-then-merge-in-memory approach with a real cross-table query once
-volume justifies the complexity.
+Fixed via the first of the two options this item named: `fetchPracticeItems`/`fetchItemDrafts` now
+each run `prisma.count({ where })` in parallel with their existing `findMany`, using the identical
+`where` clause, and return `{ items, count }` instead of a bare array; `listItems` sums both
+tables' `count` for the real `total`. Still doesn't fix the other half — rows past the 1000-row
+fetch window per table remain permanently unreachable, no page will ever include them — which
+needs the second option (replace fetch-1000-then-merge-in-memory with a real cross-table query)
+once content volume actually approaches the cap (NFR target ≥600 items, comfortably under it
+today).
 
 - `apps/api/src/content-bank/content-bank.service.ts` — `listItems`, `fetchPracticeItems`,
-  `fetchItemDrafts`, `MAX_MERGE_FETCH`
+  `fetchItemDrafts`, new `FetchedItems` interface
 
 ## 23. [FE] Student app's `profile-api.ts`/`dashboard-api.ts` never sent an `Authorization` header (fixed)
 
@@ -448,7 +588,7 @@ facing streak math.
 - `apps/student/app/study-plan/session/page.tsx` — `completeCurrentSession`, the `pagehide`
   listener
 
-## 25. [API] No UUID validation on `:id` route params is a codebase-wide pattern, not just the new session-complete route
+## 25. [API] No UUID validation on `:id` route params is a codebase-wide pattern, not just the new session-complete route (fixed)
 
 While closing #24, `POST /student/practice/sessions/:id/complete` got a `ParseUUIDPipe` on its
 `:id` param (a non-UUID value previously reached Prisma directly, which would throw a raw
@@ -458,8 +598,16 @@ pass was scoped to the Study Streak feature. Worth a dedicated sweep adding `Par
 equivalent) to every `:id`-shaped route param across `apps/api/src`, rather than fixing them one
 at a time as each gets touched.
 
-- `apps/api/src/admin/admin.controller.ts` — `revokeUserSessions`, and any other bare
-  `@Param('id') id: string` in the codebase
+Fixed. Grepped the whole `apps/api/src` tree for `@Param(` and found the sweep was smaller than
+expected: `admin.controller.ts`'s `revokeUserSessions` was the _only_ remaining bare
+`@Param('id') id: string` — every other `:id`-shaped param already had `ParseUUIDPipe` (e.g.
+`student.controller.ts`'s `completePracticeSession`, the one #24 fixed). Added
+`ParseUUIDPipe` to that one remaining param. Closed together with #31, since both are about the
+same category of gap (an id reaching Prisma without validation) at different layers — this stops
+a malformed id before it reaches Prisma at all; #31's global filter is the backstop for a
+well-formed id that still doesn't correspond to a row.
+
+- `apps/api/src/admin/admin.controller.ts` — `revokeUserSessions`, now `@Param('id', ParseUUIDPipe)`
 
 ## 26. [API/FE] TOPCIT Countdown implemented — real exam-date/goal-level persistence, `ExamSchedule` still deferred
 
@@ -476,8 +624,13 @@ for the full shape.
 
 Two things deliberately left out of this pass:
 
-- **No editable exam-date field on `/profile`.** Onboarding is the only place a student can set
-  or change `targetExamDate`/`goalLevel` today. Revisit once Profile has a real edit flow.
+- ~~**No editable exam-date field on `/profile`.**~~ **Fixed by #14**: the Profile page's new
+  `ExamGoalCard` (`packages/ui/src/components/profile/StudentProfileCards.tsx`) — two compact
+  `<select>`s (same `DEFAULT_EXAM_DATE_OPTIONS`/`DEFAULT_GOAL_LEVEL_OPTIONS` onboarding uses,
+  reverse-mapped from the raw `targetExamDate`/`goalLevel` `StudentService#getProfileOverview` now
+  returns) calling the same `saveExamGoal`/`PATCH /student/profile/exam-goal` onboarding already
+  used — no backend change needed for this half, since that endpoint already treated both fields as
+  independently optional. Onboarding is no longer the only place a student can set this.
 - **`DEFAULT_EXAM_DATE_OPTIONS` is still a static, hand-maintained list** in
   `packages/ui/src/constants/onboarding.constant.ts`, not a real `ExamSchedule` table. The "right"
   long-term shape is an admin-managed table of official TOPCIT sittings (with a real
@@ -537,41 +690,70 @@ Gaps found in a proactive sweep of the codebase (not tied to a specific ticket/c
 issues not already covered above — auth internals, backend module authorization/validation,
 frontend session/identity handling, and CI/infra enforcement.
 
-## 28. [AUTH] JWT revocation check fails **closed** on a Redis outage — the opposite of the rate limiter's documented fail-open behavior
+## 28. [AUTH] JWT revocation check fails **closed** on a Redis outage — the opposite of the rate limiter's documented fail-open behavior (fixed)
 
 `TokenRevocationService.isTokenRevoked`/`isUserSessionRevoked`
-(`apps/api/src/auth/token-revocation.service.ts`) call `RedisService.exists`/`.get` with no
-try/catch, and `RedisService` itself doesn't catch ioredis errors either. `JwtStrategy.validate`
-(`apps/api/src/auth/strategies/jwt.strategy.ts`) awaits both directly, also uncaught. If Redis is
-unreachable, every guarded request throws inside the Passport strategy; Nest's default filter turns
-this into a 500, not a graceful 401 — a Redis outage locks every logged-in Student/Admin out of
-every protected route site-wide. This is the opposite of `RedisRateLimiterService`/
-`AccountLoginThrottleGuard` (item #1), which explicitly fail **open** on Redis errors. Fail-closed
-may be the right call for auth specifically (vs. fail-open for rate limiting), but it's currently an
-accident of missing error handling, not a documented/tested decision, and it makes Redis a hard
-single point of failure for the entire authenticated surface — not just login/register.
+(`apps/api/src/auth/token-revocation.service.ts`) called `RedisService.exists`/`.get` with no
+try/catch, and `RedisService` itself didn't catch ioredis errors either. `JwtStrategy.validate`
+(`apps/api/src/auth/strategies/jwt.strategy.ts`) awaited both directly, also uncaught. If Redis was
+unreachable, every guarded request threw inside the Passport strategy; Nest's default filter turned
+this into a 500, not a graceful response — a Redis outage locked every logged-in Student/Admin out
+of every protected route site-wide, with no named/documented behavior. This is the opposite of
+`RedisRateLimiterService`/`AccountLoginThrottleGuard` (item #1), which explicitly fail **open** on
+Redis errors. Fail-closed is the right call for auth specifically (a revoked/compromised session
+must never authenticate just because Redis happened to be down) — the gap was that this was an
+accident of missing error handling, not a documented/tested decision.
 
-- `apps/api/src/auth/token-revocation.service.ts` — `isTokenRevoked`, `isUserSessionRevoked`
-- `apps/api/src/redis/redis.service.ts`
-- `apps/api/src/auth/strategies/jwt.strategy.ts` — `validate()`
+Fixed by keeping the fail-closed behavior (deliberately, per the reasoning above) but making it
+graceful and tested: `JwtStrategy.validate` now wraps the revocation checks in a try/catch,
+logs the failure, and throws `ServiceUnavailableException` (503, "try again shortly") instead of
+letting Nest's default filter produce an opaque 500. Deliberately a 503, not a 401 — a 401 would
+misleadingly read as "your session is invalid, log in again" when the real problem is that the
+check itself couldn't run. `TokenRevocationService`/`RedisService` are otherwise unchanged: they
+still let a Redis error propagate uncaught, since `JwtStrategy` — the layer that actually decides
+the HTTP-level response — is the right place for this decision, not every intermediate layer.
 
-## 29. [AUTH] No check that `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are distinct
+New coverage: `jwt.strategy.spec.ts` gained two cases (either revocation check throwing produces a
+`ServiceUnavailableException`); `token-revocation.service.spec.ts` gained two cases confirming a
+Redis failure still propagates rather than being silently swallowed as "not revoked".
 
-`env.validation.ts` validates each secret's length (`@MinLength(32)`) independently but never
-cross-checks they differ. `AuthService.issueSession`'s own comment states the refresh token "gets
-its own secret so it can never be presented as a valid access token" — but nothing enforces that,
-and confirmed by reading `issueSession`: both tokens are signed from the identical payload shape
-(`{ sub, role, jti }`, no `type`/`aud` discriminator claim), so secret uniqueness is the _only_
-thing keeping a refresh token from validating as an access token. A copy-paste `.env` mistake (both
-vars accidentally set to the same value) would silently defeat this design with no startup error —
-a stolen refresh token could then authenticate as a full access token against `JwtStrategy`, which
-only checks signature + `jti` revocation, not a token-type claim.
+- `apps/api/src/auth/strategies/jwt.strategy.ts` — `validate()`, class doc comment documenting the
+  fail-closed decision
+- `apps/api/src/auth/token-revocation.service.ts`, `apps/api/src/redis/redis.service.ts` —
+  unchanged; still propagate errors uncaught by design
 
-- `apps/api/src/config/env.validation.ts` — `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`
+## 29. [AUTH] No check that `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are distinct (fixed)
+
+`env.validation.ts` validated each secret's length (`@MinLength(32)`) independently but never
+cross-checked they differ. `AuthService.issueSession`'s own comment stated the refresh token "gets
+its own secret so it can never be presented as a valid access token" — but nothing enforced that:
+both tokens were signed from the identical payload shape (`{ sub, role, jti }`, no `type`/`aud`
+discriminator claim), so secret uniqueness was the _only_ thing keeping a refresh token from
+validating as an access token. A copy-paste `.env` mistake (both vars accidentally set to the same
+value) would have silently defeated this design with no startup error.
+
+Fixed on both fronts named in the item:
+
+- `env.validation.ts`'s `validate()` now throws at boot if `JWT_ACCESS_SECRET === JWT_REFRESH_SECRET`
+  (checked against both the real `.env` and `.env.example`, which already use distinct values).
+- `AuthService.issueSession` now stamps a `type: 'access' | 'refresh'` claim on each token;
+  `JwtStrategy.validate` rejects anything but `type === 'access'` (including a token minted before
+  this claim existed, same self-healing "sign in again" pattern already used for a missing `jti`).
+  This is genuine defense-in-depth, not just belt-and-suspenders on the secret check: it also
+  covers a scenario the secret check can't (e.g. a future bug that reuses one secret for both
+  purposes some other way).
+
+New coverage: `apps/api/src/config/env.validation.spec.ts` (new file — the secret-equality
+rejection, plus a same-file regression test for the pre-existing production-only checks) and two
+new cases in `jwt.strategy.spec.ts` (refresh-typed token rejected; legacy token with no `type`
+claim rejected). `auth.service.spec.ts` gained an assertion that the two signed payloads carry
+`type: 'access'`/`type: 'refresh'` respectively.
+
+- `apps/api/src/config/env.validation.ts` — `validate()`
 - `apps/api/src/auth/auth.service.ts` — `issueSession`
-- `apps/api/src/auth/strategies/jwt.strategy.ts` — no token-type check as a second line of defense
+- `apps/api/src/auth/strategies/jwt.strategy.ts` — `AccessTokenPayload.type`, `validate()`
 
-## 30. [AUTH] `GoogleStrategy.validate` throws a plain `Error`, not an `HttpException`, on a missing email
+## 30. [AUTH] `GoogleStrategy.validate` throws a plain `Error`, not an `HttpException`, on a missing email (fixed)
 
 `google.strategy.ts` calls `done(new Error('Google account has no email'))` when a Google profile
 has no email (e.g. a Workspace account with a restricted email scope). Since this isn't an
@@ -580,68 +762,115 @@ filter turns it into an opaque 500 instead of a meaningful 4xx. Same root patter
 callback error handling) — worth fixing together, since both need a real error→response/redirect
 mapping for the OAuth callback route rather than letting framework defaults produce an unhandled 500.
 
+Fixed together with #8 — see that item for the full mapping. `validate()` now calls
+`done(new GoogleOAuthCallbackException('missing_email'))` instead of a plain `Error`; the new
+`GoogleAuthCallbackGuard`/`GoogleOAuthRedirectFilter` recognize it specifically and redirect to
+`${FRONTEND_URL}/?googleError=missing_email` rather than either throwing it raw or falling back to
+a generic `server_error`.
+
 - `apps/api/src/auth/strategies/google.strategy.ts` — `validate()`
 
-## 31. [API] No global exception filter — a body-supplied foreign key that doesn't exist leaks a raw Prisma error
+## 31. [API] No global exception filter — a body-supplied foreign key that doesn't exist leaks a raw Prisma error (fixed)
 
 `StartPracticeSessionDto.topicId` validates only that the value is UUID-_shaped_ (`@IsUUID()`),
 never that the referenced `SyllabusTopic` row actually exists. `StudentController.startPracticeSession`
 → `StudentService.startPracticeSession` → `ProgressSyncService.startSession` passes it straight
 into `prisma.practiceSession.create()` with no existence check or try/catch. `PracticeSession.topicId`
-has an `onDelete: Restrict` FK to `SyllabusTopic`, so a well-formed-but-nonexistent `topicId` throws
+has an `onDelete: Restrict` FK to `SyllabusTopic`, so a well-formed-but-nonexistent `topicId` threw
 Prisma's raw `P2003` foreign-key-violation error straight through to the client. Grepped the whole
 `apps/api/src` tree for `ExceptionFilter`/`useGlobalFilters`/`PrismaClientKnownRequestError` — the
-only hit is a local try/catch in `auth.service.ts` for the register endpoint's unique-email conflict.
-There is no global exception filter normalizing Prisma errors codebase-wide, so `CLAUDE.md`'s "never
-leak raw Prisma/DB errors to the client" convention is only honored ad-hoc, wherever a service author
-remembered to catch it — not structurally guaranteed. Broader than the already-tracked #25 (missing
-`ParseUUIDPipe` on route `:id` params): this is a syntactically-valid UUID in a request _body_
-referencing a nonexistent row, which #25's fix wouldn't catch.
+only hit was a local try/catch in `auth.service.ts` for the register endpoint's unique-email
+conflict. There was no global exception filter normalizing Prisma errors codebase-wide, so
+`CLAUDE.md`'s "never leak raw Prisma/DB errors to the client" convention was only honored ad-hoc,
+wherever a service author remembered to catch it — not structurally guaranteed. Broader than #25
+(missing `ParseUUIDPipe` on route `:id` params): this is a syntactically-valid UUID in a request
+_body_ referencing a nonexistent row, which #25's fix doesn't catch (a request body isn't a route
+param `ParseUUIDPipe` can attach to).
 
-- `apps/api/src/student/dto/start-practice-session.dto.ts` — `topicId`
-- `apps/api/src/progress-sync/progress-sync.service.ts` — `startSession`
-- `apps/api/src/main.ts` or a new `apps/api/src/common/filters/` — missing global
-  `PrismaClientExceptionFilter`-equivalent
+Fixed with a new `PrismaExceptionFilter` (`@Catch(Prisma.PrismaClientKnownRequestError,
+Prisma.PrismaClientValidationError)`), registered globally via `app.useGlobalFilters()` in
+`main.ts`. Maps the handful of Prisma error codes this schema can actually produce to a clean
+status + generic message — `P2002` (unique conflict) → 409, `P2003` (FK violation, this item's
+exact scenario) → 400, `P2025` (record not found) → 404 — and any other/unmapped code, or a
+`PrismaClientValidationError`, to a generic 400. The raw Prisma message (which can name
+tables/columns/constraints) is logged server-side only, never included in the response body.
+Deliberately doesn't replace `AuthService#register`'s existing local try/catch — that stays, since
+it maps to a more specific, context-aware exception (`ConflictException('An account with this
+email already exists')`); this filter is the fallback for everything that isn't caught closer to
+the call site, including `startPracticeSession`'s `topicId` case, which still has no local
+existence check — the filter is what keeps that gap from leaking raw internals rather than a fix
+to the missing check itself.
 
-## 32. [API] `run-code` (Judge0 proxy) has no per-account or cost-aware rate limit
+- `apps/api/src/common/filters/prisma-exception.filter.ts` — new, plus `index.ts` barrel
+- `apps/api/src/main.ts` — `app.useGlobalFilters(new PrismaExceptionFilter())`
+- `apps/api/src/student/dto/start-practice-session.dto.ts` — `topicId` still has no existence
+  check; unchanged by this fix, now just fails cleanly instead of leaking
 
-`POST /student/practice/run-code` carries `@UseGuards(JwtAuthGuard, RolesGuard)` but no `@Throttle`,
-so it falls back to `app.module.ts`'s global default (`{ ttl: 60_000, limit: 60 }`, IP-scoped). Each
+## 32. [API] `run-code` (Judge0 proxy) has no per-account or cost-aware rate limit (fixed)
+
+`POST /student/practice/run-code` carried `@UseGuards(JwtAuthGuard, RolesGuard)` but no `@Throttle`,
+so it fell back to `app.module.ts`'s global default (`{ ttl: 60_000, limit: 60 }`, IP-scoped). Each
 call can fan out to up to 25 Judge0 submissions (`RunCodeDto.testCases`, `ArrayMaxSize(25)`), each
-burning real CPU/memory on the self-hosted Judge0 sandbox pool. At the global cap that's up to 1,500
-Judge0 submissions/minute from a single IP — no per-account dimension the way `/auth/login`/
-`/auth/register` now have (item #1), and no throttle that accounts for this route's actual
-per-request cost being far higher than a typical API call. Lower severity since this route is itself
-a demo/stepping-stone pending real item-based submission, but it's the only route in the codebase
-that triggers external-service compute per call and currently shares the same generic budget as
-every other GET.
+burning real CPU/memory on the self-hosted Judge0 sandbox pool. At the global cap that was up to
+1,500 Judge0 submissions/minute from a single IP — no per-account dimension the way `/auth/login`/
+`/auth/register` have (item #1), and no throttle accounting for this route's actual per-request
+cost being far higher than a typical API call.
 
-- `apps/api/src/student/student.controller.ts` — `runCode`
-- `apps/api/src/execution/constants/execution.constant.ts` — per-submission resource limits, no
-  per-user/session throttle
+Fixed with a new `RunCodeThrottleGuard`, deliberately **per-account, not per-IP** — unlike login/
+register (unauthenticated, IP is the only signal available), this route already sits behind
+`JwtAuthGuard`, so a known `request.user.id` is always available and is both more precise and
+fairer (a per-IP cap would collaterally throttle a whole shared-network classroom hitting the route
+around the same time). Two independent, sequential checks against the same
+`RedisRateLimiterService` primitive `AccountLoginThrottleGuard` uses:
 
-## 33. [FE] Sidebar header shows a hardcoded fake identity on nearly every authenticated page
+- **3s/1-call cooldown**, checked first — without it, a student could burn an entire sustained-window
+  budget in the first couple seconds, sending a burst of up to `SUSTAINED_LIMIT * 25` Judge0
+  submissions nearly simultaneously to a finite sandbox pool. Checking cooldown first means a
+  cooldown-blocked call never also consumes sustained budget. No escalation — a trip just re-arms
+  after 3s, it doesn't get longer on repeat offense.
+- **60s/10-call sustained window** — generous for real edit-run-read iteration while cutting the
+  worst case from 1,500 Judge0 submissions/minute-per-IP down to 250/minute-per-account.
+
+Both fail open on Redis errors and skip under `NODE_ENV=test`, matching `AccountLoginThrottleGuard`
+— this is a cost/abuse control, not an auth boundary.
+
+- `apps/api/src/student/guards/run-code-throttle.guard.ts` — new
+- `apps/api/src/student/student.controller.ts` — `@UseGuards(JwtAuthGuard, RolesGuard,
+RunCodeThrottleGuard)` on `runCode`
+- `apps/api/src/execution/constants/execution.constant.ts` — per-submission resource limits
+  (unchanged; this fix bounds call frequency, not per-call cost)
+
+## 33. [FE] Sidebar header shows a hardcoded fake identity on nearly every authenticated page (fixed)
 
 `apps/student/app/dashboard/page.tsx`, `practice/page.tsx`, `study-plan/page.tsx`, and
-`study-plan/session/page.tsx` all pass `user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A',
+`study-plan/session/page.tsx` all passed `user={{ name: 'John Dela Cruz', subtitle: 'BSCS 3-A',
 initials: 'JD' }}` to `AppSidebar` — a hardcoded literal, not session data. `apps/admin/app/
 content-bank/page.tsx`, `dashboard/page.tsx`, `profile/page.tsx`, `user-management/page.tsx`, and
-`user-management/[userId]/page.tsx` all hardcode `'Prof. Ana Perez'`/`'AP'` the same way. Every real
-signed-in student or admin sees a fabricated stranger's name and initials in the header on every
-page except `/profile`, which is the _only_ page that correctly derives `fullName`/`initials` from
-`getSessionIdentity()` (confirmed: `apps/student/app/profile/page.tsx` imports and calls
-`getSessionIdentity()` from `@topsprep/ui/session` and builds `fullName`/`initials` from it).
-Same category as the already-fixed Zen Mode ribbon (#11) — a hardcoded value masquerading as
-real per-user data, just far more visible since it's in the header of nearly every screen.
+`user-management/[userId]/page.tsx` all hardcoded `'Prof. Ana Perez'`/`'AP'` the same way. Every real
+signed-in student or admin saw a fabricated stranger's name and initials in the header on every
+page except `/profile`, which was the _only_ page that correctly derived `fullName`/`initials` from
+`getSessionIdentity()`. Same category as the already-fixed Zen Mode ribbon (#11) — a hardcoded value
+masquerading as real per-user data, just far more visible since it's in the header of nearly every
+screen.
 
+Fixed by extracting the derivation the Student Profile page already got right into a shared
+`deriveSidebarIdentity(identity, fallbackName)` helper (`packages/ui/src/lib/session.ts`, exported
+via `@topsprep/ui/session`), then calling it from every page listed above with
+`getSessionIdentity()`. Student pages pass `subtitle: ''` (no course/section data exists on those
+pages yet, so — same "no fabricated data" rule as everywhere else — it's left empty rather than
+re-hardcoded); Admin pages pass `subtitle: 'Administrator'`, a role label rather than fabricated
+per-user data, since every Admin app user has the same role. The Admin Profile page additionally
+prefers `profile.account.fullName`/`avatarInitials` (from the not-yet-built `admin/profile`
+endpoint) over the session identity when present, mirroring the Student Profile page's own
+overview-then-session precedence.
+
+- `packages/ui/src/lib/session.ts` — new `deriveSidebarIdentity`
 - `apps/student/app/dashboard/page.tsx`, `practice/page.tsx`, `study-plan/page.tsx`,
-  `study-plan/session/page.tsx` — hardcoded `user` prop on `AppSidebar`
+  `study-plan/session/page.tsx`, `profile/page.tsx` — `user` prop on `AppSidebar`
 - `apps/admin/app/content-bank/page.tsx`, `dashboard/page.tsx`, `profile/page.tsx`,
   `user-management/page.tsx`, `user-management/[userId]/page.tsx` — same
-- `apps/student/app/profile/page.tsx` — the one page already doing this correctly via
-  `getSessionIdentity()`, usable as the fix pattern
 
-## 34. [FE] No recovery path when the access token expires — a permanent, silent error state instead of a re-login prompt
+## 34. [FE] No recovery path when the access token expires — a permanent, silent error state instead of a re-login prompt (fixed)
 
 The route guard (`apps/student/proxy.ts`, `apps/admin/proxy.ts`) is purely cookie-based
 (`topsprep_session`, 8-hour max-age), while the real JWT access token lives in `sessionStorage`
@@ -657,36 +886,95 @@ adjacent to but distinct from #2 (`/auth/refresh` missing) — even once refresh
 still needs to catch the terminal case (refresh also failed/revoked) and force re-authentication
 instead of degrading to a silent empty state indistinguishable from "no data yet."
 
-- `apps/student/proxy.ts`, `apps/admin/proxy.ts` — cookie-based guard, unaware of JWT expiry
-- `packages/ui/src/lib/auth-token.ts` — token storage, no expiry-aware helper
-- `apps/student/app/dashboard/page.tsx` and other pages' fetch-error handling — no 401-specific path
+Fixed as the stopgap named above: new shared `authorizedFetch` (`@topsprep/ui/authorized-fetch`) —
+a thin `fetch` wrapper that, on a `401`, calls `clearAccessToken()`/`clearSessionCookie()` and does
+a full-page `window.location.href = '/'` redirect back to the sign-in screen, then still returns the
+response so each call site's existing `if (!response.ok) throw` behaves exactly as before. Every
+guarded (`credentials: 'include'`) read/write call across both apps' `lib/*.ts` now goes through it
+in place of plain `fetch` — dashboard/profile/notifications/practice/study-plan overviews, the
+Practice Session start/complete writes, onboarding's exam-goal save, and every Admin Content
+Bank/Dashboard/Notifications/Profile/User Management/User Profile call. Deliberately left as plain
+`fetch`: `login`/`register`/the Google OAuth code exchange in `auth-api.ts` (a 401 there means wrong
+credentials or an invalid code, not an expired session), `logout()` (its callers already run the
+identical clear-and-redirect sequence in a `finally` block regardless of outcome), and
+`completePracticeSessionOnUnload` (fired from a `pagehide` listener — the page is already tearing
+down, so starting another navigation is meaningless). Group 12 (#2, `/auth/refresh`) is the expected
+follow-up: attempt a silent refresh before falling back to this redirect, once that endpoint exists.
 
-## 35. [FE] No double-submit guard on sign-in/sign-up forms — can self-trigger the new per-account rate limit
+- `packages/ui/src/lib/authorized-fetch.ts` — new; exported via `packages/ui/package.json`'s
+  `./authorized-fetch`
+- `apps/student/lib/{dashboard,notifications,onboarding,practice,practice-session,profile,study-plan}-api.ts`
+- `apps/admin/lib/{content-bank,dashboard,notifications,profile,user-management,user-profile}-api.ts`
 
-`apps/student/app/page.tsx`'s `handleSignIn`/`handleSignUp` pass no submitting/pending state to
-`SignInScreen`, and `packages/ui/src/components/auth/SignInForm.tsx`'s submit button has no
-`disabled` binding anywhere in the chain — no `isSubmitting`/`disabled`/`loading` state exists
+## 35. [FE] No double-submit guard on sign-in/sign-up forms — can self-trigger the new per-account rate limit (fixed)
+
+`apps/student/app/page.tsx`'s `handleSignIn`/`handleSignUp` passed no submitting/pending state to
+`SignInScreen`, and `packages/ui/src/components/auth/SignInForm.tsx`'s submit button had no
+`disabled` binding anywhere in the chain — no `isSubmitting`/`disabled`/`loading` state existed
 between the form and the API call. A user double-clicking, or repeatedly hitting Enter on a slow
-connection, fires concurrent `login()`/`register()` calls. Combined with the newly-shipped
+connection, fired concurrent `login()`/`register()` calls. Combined with the newly-shipped
 per-account throttle (#1 — 5 requests/15 min via `AccountLoginThrottleGuard`), a few impatient
-clicks during a slow network response can lock a legitimate user out of their own account for 15
+clicks during a slow network response could lock a legitimate user out of their own account for 15
 minutes — the rate limiter working exactly as designed, but tripped by the frontend's own missing
-guard rather than by abuse.
+guard rather than by abuse. `apps/admin/app/page.tsx`'s sign-in handler had the identical gap and
+is fixed the same way, even though it wasn't called out separately above.
 
+Fixed end-to-end: `SignInForm`/`SignUpForm` gained an `isSubmitting` prop that disables the submit
+button, swaps its label to a pending state ("Signing in…"/"Creating account…"), and short-circuits
+`handleSubmit` even if a disabled button is somehow still triggered (e.g. Enter); `SignInScreen`
+threads `signInSubmitting`/`signUpSubmitting` down to each form. Both apps' `page.tsx` now track an
+`isSigningIn`/`isSigningUp` boolean, set before the `login()`/`register()` call and cleared in
+`.finally()`, with an early-return guard at the top of each handler as a second line of defense.
+
+- `packages/ui/src/components/auth/SignInForm.tsx`, `SignUpForm.tsx` — new `isSubmitting` prop
+- `packages/ui/src/components/auth/SignInScreen.tsx` — new `signInSubmitting`/`signUpSubmitting` props
 - `apps/student/app/page.tsx` — `handleSignIn`, `handleSignUp`
-- `packages/ui/src/components/auth/SignInForm.tsx` — submit button, no `disabled`/pending state
+- `apps/admin/app/page.tsx` — `handleSignIn`
 
-## 36. [SETUP] CI pipeline never runs the test suite — lint/typecheck/build/format only
+## 36. [SETUP] CI pipeline never runs the test suite — lint/typecheck/build/format only (fixed)
 
-`.github/workflows/ci.yml` runs `pnpm turbo run lint typecheck build` plus `pnpm format:check` on
+`.github/workflows/ci.yml` ran `pnpm turbo run lint typecheck build` plus `pnpm format:check` on
 every PR into `main` and every push to `main` — `pnpm test` (the `test` turbo task, which exists and
-depends on `^build`/`generate` per `turbo.json`) is never invoked. `.husky/pre-commit` runs only
-`lint-staged` and `turbo run typecheck --filter="[HEAD]"` — also no test run. Real test suites exist
-(e.g. `apps/api/test/auth.e2e-spec.ts`, `account-login-throttle.guard.spec.ts`) but nothing in the
-merge path executes them: a PR that breaks the Google OAuth e2e test or an auth guard unit test can
-merge to `main` with a fully green CI. Test enforcement today is effectively "whoever's terminal
-happens to have run `pnpm test` recently," not a gate.
+depends on `^build`/`generate` per `turbo.json`) was never invoked. `.husky/pre-commit` runs only
+`lint-staged` and `turbo run typecheck --filter="[HEAD]"` — also no test run, by design (fast local
+hook). Real test suites existed (e.g. `account-login-throttle.guard.spec.ts`,
+`token-revocation.service.spec.ts`) but nothing in the merge path executed them: a PR that broke an
+auth guard unit test could merge to `main` with a fully green CI. Test enforcement was effectively
+"whoever's terminal happens to have run `pnpm test` recently," not a gate.
 
-- `.github/workflows/ci.yml` — missing a `pnpm turbo run test` (or equivalent) step
-- `.husky/pre-commit` — pre-commit also skips tests, by design (fast local hook), so CI is the only
-  place this could realistically be enforced
+Fixed by adding a `pnpm turbo run test` step to `ci.yml` between the lint/typecheck/build step and
+the format check. Confirmed green locally first (`apps/api` is the only package with a `test`
+script — 12 files, 87 tests, all unit-level via `vitest run` against the default `vitest.config.ts`,
+no real Postgres/Redis required) before wiring it into the gate. `apps/api/test/*.e2e-spec.ts`
+(the separate `test:e2e` script, needing real infra) is intentionally still out of scope for CI —
+that's its own follow-up, not bundled into this fix.
+
+- `.github/workflows/ci.yml` — new `Test` step running `pnpm turbo run test`
+
+## 37. [API] `explain-item`/`run-code` trust client-supplied item content instead of resolving `itemId` server-side
+
+`ExplainItemDto` takes `itemId`, `itemType`, `question`, `correctAnswer?`, `studentAnswer` straight
+from the request body — `StudentService.explainItem` passes it through unchanged to
+`AiGatewayService.explainItem`, and `content-bank/` has no `itemId`-lookup logic at all yet
+(grepped: zero hits for `itemId` under `apps/api/src/content-bank/`). `itemId` is accepted but never
+used to look anything up, so a client can currently ask the AI Gateway to "explain" arbitrary
+unrelated text rather than a real item's content — the same client-supplied-content gap
+`RunCodeDto`/`runCode` already had (arbitrary source against arbitrary client-supplied test cases,
+not an item's real hidden test cases). Flagged during PR #20 review
+(github.com/rrraine/topsprep/pull/20#issuecomment-5665471795) and addressed in `2aca8ec`, which fixed
+the other 4 findings from that review (rate limiting, key-in-URL logging, a timeout-specific test,
+and documenting both routes) but correctly left this one as an explicit documented limitation rather
+than a partial/fake fix — there's no real seeded Content Bank item yet to resolve `itemId` against.
+
+Not implementing now — blocked on Content Bank having real seeded items (item #20 has the same root
+blocker: `packages/db/src/seed.ts` seeds no real content yet). Fix once Content Bank ships real data:
+trim `ExplainItemDto` to `itemId` + `studentAnswer`, and have `StudentService` resolve the real
+item's `question`/`correctAnswer` server-side from `content-bank/` before calling the AI Gateway,
+same shape as `run-code`'s eventual fix (load hidden test cases by item id instead of trusting the
+client's).
+
+- `apps/api/src/student/dto/explain-item.dto.ts` — `itemId`, `question`, `correctAnswer` currently
+  client-supplied and unvalidated against any real item
+- `apps/api/src/student/student.service.ts` — `explainItem`, `runCode`
+- `apps/api/src/student/student.controller.ts` — `explainItem`, `runCode` route comments
+- `docs/API-ENDPOINTS.md` — "Demo/stepping-stone routes — client-supplied item content" section

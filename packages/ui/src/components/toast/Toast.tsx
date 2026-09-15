@@ -7,11 +7,19 @@ import { XIcon } from '../icons/XIcon';
 
 export type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface ToastData {
   id: string;
   variant: ToastVariant;
   title?: string;
   message: string;
+  /** Optional inline action button, e.g. "Retry" on a failed-save error toast. Clicking it does
+   *  not dismiss the toast on its own — the caller's `onClick` decides whether to. */
+  action?: ToastAction;
   /** True while the exit animation is playing, just before the toast is removed. */
   exiting?: boolean;
   /** True while the auto-dismiss countdown is suspended (toast is hovered or focused). */
@@ -87,6 +95,7 @@ export function Toast({
   variant,
   title,
   message,
+  action,
   onDismiss,
   onPause,
   onResume,
@@ -125,6 +134,15 @@ export function Toast({
         <div className="min-w-0 flex-1 pt-0.5">
           <p className="text-sm font-semibold text-[#101828]">{title ?? defaultTitle}</p>
           <p className="pt-0.5 text-xs text-[#4a5565]">{message}</p>
+          {action ? (
+            <button
+              type="button"
+              onClick={action.onClick}
+              className={`mt-1.5 text-xs font-semibold underline underline-offset-2 transition-opacity duration-150 hover:opacity-70 ${accentText}`}
+            >
+              {action.label}
+            </button>
+          ) : null}
         </div>
         <button
           type="button"

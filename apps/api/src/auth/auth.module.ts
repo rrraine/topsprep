@@ -3,6 +3,8 @@ import { JwtModule, type JwtSignOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { GoogleOAuthRedirectFilter } from './filters/google-oauth-redirect.filter.js';
+import { GoogleOAuthExchangeService } from './google-oauth-exchange.service.js';
 import { TokenRevocationService } from './token-revocation.service.js';
 import { GoogleStrategy } from './strategies/google.strategy.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
@@ -35,7 +37,14 @@ import { RedisModule } from '../redis/index.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, TokenRevocationService, GoogleStrategy, JwtStrategy],
+  providers: [
+    AuthService,
+    TokenRevocationService,
+    GoogleStrategy,
+    JwtStrategy,
+    GoogleOAuthExchangeService,
+    GoogleOAuthRedirectFilter,
+  ],
   // TokenRevocationService is exported so AdminModule (which imports AuthModule) can drive the
   // forced-session-invalidation endpoint through it.
   // PassportModule must also be re-exported: JwtAuthGuard/GoogleAuthGuard are `AuthGuard(...)`

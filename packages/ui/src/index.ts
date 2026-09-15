@@ -16,10 +16,19 @@ export type {
   OnboardingWizardProps,
   OnboardingOutcome,
 } from './components/onboarding/OnboardingWizard';
-export type { ExamDateOption } from './components/onboarding/steps/ExamDateStep';
+export {
+  UNDECIDED_EXAM_DATE_ID,
+  type ExamDateOption,
+} from './components/onboarding/steps/ExamDateStep';
 export type { GoalLevelOption } from './components/onboarding/steps/GoalLevelStep';
 export type { PreTestModule } from './components/onboarding/steps/StartingPointStep';
 export type { FocusAreaOption } from './components/onboarding/steps/FocusAreaStep';
+// The same option lists ExamGoalCard/OnboardingWizard default to — exported so a host page can
+// map a stored `targetExamDate`/`goalLevel` back to the matching option id (docs/TO-RESOLVE.md #26).
+export {
+  DEFAULT_EXAM_DATE_OPTIONS,
+  DEFAULT_GOAL_LEVEL_OPTIONS,
+} from './constants/onboarding.constant';
 
 export { PreAssessmentQuiz } from './components/pre-assessment/PreAssessmentQuiz';
 export type {
@@ -65,6 +74,7 @@ export { Toast } from './components/toast/Toast';
 export type { ToastData, ToastProps, ToastVariant } from './components/toast/Toast';
 export { ToastProvider, useToast } from './components/toast/ToastProvider';
 export type { ToastApi, ToastOptions } from './components/toast/ToastProvider';
+export type { ToastAction } from './components/toast/Toast';
 
 export { DashboardCard } from './components/dashboard/DashboardCard';
 export type { DashboardCardProps } from './components/dashboard/DashboardCard';
@@ -216,6 +226,7 @@ export {
   ProfileHeaderCard as StudentProfileHeaderCard,
   ProfileTabs as StudentProfileTabs,
   AccountTab,
+  ExamGoalCard,
   PreferencesTab,
   SettingsTab,
   ComingSoonPanel,
@@ -225,6 +236,8 @@ export type {
   ProfileTabsProps as StudentProfileTabsProps,
   ProfileTabId as StudentProfileTabId,
   AccountTabProps,
+  ExamGoalCardProps,
+  ExamGoalFormValues,
   PreferencesTabProps,
   PreferencesTabValues,
   StudyMode,
@@ -270,3 +283,76 @@ export type {
   StudySessionNavFooterProps,
   StudySessionSidebarPanelProps,
 } from './components/study-session/StudySessionCards';
+
+export { PlayIcon } from './components/icons/PlayIcon';
+export { SunIcon } from './components/icons/SunIcon';
+export { MoonIcon } from './components/icons/MoonIcon';
+export { ExclamationTriangleIcon } from './components/icons/ExclamationTriangleIcon';
+
+export { MockExamShell } from './components/mock-exam/MockExamShell';
+export type { MockExamShellProps } from './components/mock-exam/MockExamShell';
+export {
+  MockExamHeader,
+  MockExamBanner,
+  formatCountdown,
+} from './components/mock-exam/MockExamHeader';
+export type {
+  MockExamHeaderProps,
+  MockExamBannerProps,
+} from './components/mock-exam/MockExamHeader';
+export { MockExamSidebar } from './components/mock-exam/MockExamSidebar';
+export type {
+  MockExamSidebarProps,
+  MockExamQuestionNavState,
+} from './components/mock-exam/MockExamSidebar';
+export { QuestionBottomNav } from './components/shared/QuestionBottomNav';
+export type { QuestionBottomNavProps } from './components/shared/QuestionBottomNav';
+export { MockExamExitModal, MockExamSubmitModal } from './components/mock-exam/MockExamModals';
+export type {
+  MockExamExitModalProps,
+  MockExamSubmitModalProps,
+} from './components/mock-exam/MockExamModals';
+export { MockExamQuestion } from './components/mock-exam/MockExamQuestionPanels';
+export type {
+  MockExamQuestionProps,
+  MockExamProgrammingRuntimeProps,
+} from './components/mock-exam/MockExamQuestionPanels';
+export { SaveIndicator } from './components/shared/SaveIndicator';
+export type { AnswerSaveState } from './components/shared/SaveIndicator';
+export { SidebarDrawer } from './components/shared/SidebarDrawer';
+export { DiagramCanvasSlot } from './components/shared/DiagramCanvasSlot';
+export type { DiagramCanvasSlotProps } from './components/shared/DiagramCanvasSlot';
+export { CodeExecutionPanelSlot } from './components/shared/CodeExecutionPanelSlot';
+export type {
+  CodeExecutionPanelSlotProps,
+  CodeEditorTheme,
+  CodeExecutionTab,
+  CodeRunStatus,
+  CodeRunOutput,
+  CodeRunOutputCase,
+} from './components/shared/CodeExecutionPanelSlot';
+export { AiExplanationPanel } from './components/shared/AiExplanationPanel';
+export type {
+  AiExplanationPanelProps,
+  AiExplanationStatus,
+} from './components/shared/AiExplanationPanel';
+
+export { ExternalLinkIcon } from './components/icons/ExternalLinkIcon';
+
+export { PracticeZenHeader } from './components/practice-zen/PracticeZenHeader';
+export type { PracticeZenHeaderProps } from './components/practice-zen/PracticeZenHeader';
+export { PracticeZenSessionSidebar } from './components/practice-zen/PracticeZenSessionSidebar';
+export type {
+  PracticeZenSessionSidebarProps,
+  PracticeQuestionNavState,
+} from './components/practice-zen/PracticeZenSessionSidebar';
+export { PracticeZenExitModal } from './components/practice-zen/PracticeZenExitModal';
+export type { PracticeZenExitModalProps } from './components/practice-zen/PracticeZenExitModal';
+export { ShortAnswerPractice } from './components/practice-zen/ShortAnswerPractice';
+export type { ShortAnswerPracticeProps } from './components/practice-zen/ShortAnswerPractice';
+export { McqPractice } from './components/practice-zen/McqPractice';
+export type { McqPracticeProps } from './components/practice-zen/McqPractice';
+export { DiagrammingPractice } from './components/practice-zen/DiagrammingPractice';
+export type { DiagrammingPracticeProps } from './components/practice-zen/DiagrammingPractice';
+export { ProgrammingPractice } from './components/practice-zen/ProgrammingPractice';
+export type { ProgrammingPracticeProps } from './components/practice-zen/ProgrammingPractice';

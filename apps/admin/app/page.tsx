@@ -26,8 +26,14 @@ function toSignInErrorMessage(error: unknown): string {
 export default function Home(): React.JSX.Element {
   const router = useRouter();
   const [signInError, setSignInError] = useState<string | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState(false);
 
   function handleSignIn(credentials: SignInCredentials): void {
+    // Guards against a double-click/repeated-Enter firing concurrent login() calls, which could
+    // otherwise self-trigger AccountLoginThrottleGuard's per-account rate limit (see
+    // docs/TO-RESOLVE.md #35) — SignInForm's submit button is disabled while this is true too.
+    if (isSigningIn) return;
+    setIsSigningIn(true);
     setSignInError(null);
     login(credentials)
       .then(({ user, accessToken }) => {
@@ -47,7 +53,8 @@ export default function Home(): React.JSX.Element {
       .catch((error: unknown) => {
         console.error('Sign-in failed', error);
         setSignInError(toSignInErrorMessage(error));
-      });
+      })
+      .finally(() => setIsSigningIn(false));
   }
 
   return (
@@ -59,6 +66,7 @@ export default function Home(): React.JSX.Element {
       welcomeSubheading="Sign in to manage TOPSPREP content and students"
       allowSignUp={false}
       signInError={signInError}
+      signInSubmitting={isSigningIn}
       onSignIn={handleSignIn}
     />
   );

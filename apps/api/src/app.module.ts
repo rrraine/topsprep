@@ -4,6 +4,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppConfigModule, AppConfigService } from './config/index.js';
 import { RedisModule, ThrottlerStorageRedisService } from './redis/index.js';
+import { AiGatewayModule } from './ai-gateway/index.js';
 import { AuthModule } from './auth/index.js';
 import { AdminModule } from './admin/index.js';
 import { ContentBankModule } from './content-bank/index.js';
@@ -35,6 +36,7 @@ import { StudentModule } from './student/index.js';
       }),
     }),
     PrismaModule,
+    AiGatewayModule,
     AuthModule,
     ContentBankModule,
     ExecutionModule,

@@ -15,7 +15,11 @@ import {
   NotificationBell,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie } from '@topsprep/ui/session';
+import {
+  clearSessionCookie,
+  deriveSidebarIdentity,
+  getSessionIdentity,
+} from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
 import {
   ADMIN_DASHBOARD_KPI_DEFINITIONS,
@@ -75,6 +79,7 @@ function RecentActivityContent({ data, isLoading }: DashboardSectionStateProps):
  */
 export default function AdminDashboardPage(): React.JSX.Element {
   const router = useRouter();
+  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
   const { data, isLoading, error } = useAdminDashboardOverview();
   const {
     data: notifications,
@@ -115,7 +120,7 @@ export default function AdminDashboardPage(): React.JSX.Element {
         onNavigate={handleNavigate}
         onProfileClick={handleProfileClick}
         onLogoutClick={handleLogoutClick}
-        user={{ name: 'Prof. Ana Perez', subtitle: 'Administrator', initials: 'AP' }}
+        user={{ ...sidebarIdentity, subtitle: 'Administrator' }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">

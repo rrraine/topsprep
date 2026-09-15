@@ -59,6 +59,10 @@ export class AppConfigService {
     return this.config.get('AI_API_KEY', { infer: true });
   }
 
+  get aiModel(): string {
+    return this.config.get('AI_MODEL', { infer: true });
+  }
+
   get googleOAuthClientId(): string {
     return this.config.get('GOOGLE_OAUTH_CLIENT_ID', { infer: true });
   }
@@ -69,6 +73,15 @@ export class AppConfigService {
 
   get googleOAuthCallbackUrl(): string {
     return this.config.get('GOOGLE_OAUTH_CALLBACK_URL', { infer: true });
+  }
+
+  /**
+   * @description Base URL of the Student PWA, with any trailing slash stripped so callers can
+   * always concatenate a leading-slash path (e.g. `${frontendUrl}/auth/callback`) without
+   * producing a double slash.
+   */
+  get frontendUrl(): string {
+    return this.config.get('FRONTEND_URL', { infer: true }).replace(/\/+$/, '');
   }
 
   /**

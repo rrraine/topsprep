@@ -9,9 +9,11 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+import type { RunCodeContext } from '@topsprep/types';
 import { SUPPORTED_LANGUAGES } from '../../execution/index.js';
 
 const SUPPORTED_LANGUAGE_SLUGS = Object.keys(SUPPORTED_LANGUAGES);
+const RUN_CODE_CONTEXTS: RunCodeContext[] = ['practice', 'mock-exam'];
 
 class RunCodeTestCaseDto {
   @IsString()
@@ -47,4 +49,13 @@ export class RunCodeDto {
   @ValidateNested({ each: true })
   @Type(() => RunCodeTestCaseDto)
   testCases!: RunCodeTestCaseDto[];
+
+  /**
+   * Where the run originated. Defaults to `practice` (full result returned). `mock-exam` makes
+   * the endpoint return a verdict-free `MockExamRunResult` instead (design rule #5) — the
+   * redaction happens in `student/`, not `execution/`.
+   */
+  @IsOptional()
+  @IsIn(RUN_CODE_CONTEXTS)
+  context?: RunCodeContext;
 }

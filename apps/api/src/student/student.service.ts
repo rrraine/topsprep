@@ -3,10 +3,15 @@ import type { SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
   CodeExecutionResult,
+  ExplanationRequest,
+  ExplanationResult,
+  MockExamRunResult,
+  RunCodeContext,
   StudentDashboardOverview,
   StudentProfileOverview,
 } from '@topsprep/types';
 import { topcitGoalLevelLabel } from '@topsprep/types';
+import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
 import { ExecutionService } from '../execution/index.js';
 import {
@@ -35,6 +40,7 @@ export class StudentService {
     private readonly authService: AuthService,
     private readonly executionService: ExecutionService,
     private readonly progressSyncService: ProgressSyncService,
+    private readonly aiGatewayService: AiGatewayService,
   ) {}
 
   getModuleStatus(): StudentModuleStatus {
@@ -49,9 +55,29 @@ export class StudentService {
    * @description Runs a coding submission through the Execution Service (Judge0). Thin
    * pass-through for now — a later ticket adds the real flow (resolve the practice item, use its
    * stored hidden test cases, record the attempt in Progress Sync).
+   *
+   * When `context` is `mock-exam`, the full `CodeExecutionResult` from `execution/` is reduced to
+   * a verdict-free `MockExamRunResult` here, before it ever reaches the controller — so a student
+   * cannot read pass/fail off the network response mid-attempt (design rule #5). `execution/`
+   * stays context-agnostic; the withholding is this module's responsibility.
    */
-  async runCode(request: CodeExecutionRequest): Promise<CodeExecutionResult> {
-    return this.executionService.run(request);
+  runCode(request: CodeExecutionRequest, context?: 'practice'): Promise<CodeExecutionResult>;
+  runCode(request: CodeExecutionRequest, context: 'mock-exam'): Promise<MockExamRunResult>;
+  async runCode(
+    request: CodeExecutionRequest,
+    context: RunCodeContext = 'practice',
+  ): Promise<CodeExecutionResult | MockExamRunResult> {
+    const result = await this.executionService.run(request);
+    return context === 'mock-exam' ? redactRunResultForMockExam(result) : result;
+  }
+
+  /**
+   * @description Thin pass-through to the AI Gateway for a per-item explanation. Same
+   * demo/stepping-stone caveat as `runCode`: the item's question/correct-answer text comes
+   * straight from the client for now rather than a Content Bank lookup by `itemId`.
+   */
+  async explainItem(request: ExplanationRequest): Promise<ExplanationResult> {
+    return this.aiGatewayService.explainItem(request);
   }
 
   async startPracticeSession(
@@ -68,10 +94,13 @@ export class StudentService {
   }
 
   /**
-   * @description Assembles the Student profile overview: identity/program/university stay
-   * `null` (no backing column yet — same honest-omission pattern as the dashboard overview) while
-   * `stats` is now real, sourced from `AuthService.findSafeUserById` (member-since) and
-   * `ProgressSyncService.getStudyActivitySummary` (streak/session count).
+   * @description Assembles the Student profile overview: `identity` is now fully real
+   * (`firstName`/`lastName` — docs/TO-RESOLVE.md #14 — and `email`, all from
+   * `AuthService.findSafeUserById`); `program`/`university` stay `null` — no backing column exists
+   * for either. `stats` is sourced from the same call plus
+   * `ProgressSyncService.getStudyActivitySummary` (streak/session count). `examGoal` exposes the
+   * raw `targetExamDate`/`goalLevel` pick so the Profile page's Exam Goal editor can pre-select
+   * the matching option — distinct from the Dashboard's derived `countdown`.
    */
   async getProfileOverview(userId: string): Promise<StudentProfileOverview> {
     const [user, activity] = await Promise.all([
@@ -80,13 +109,17 @@ export class StudentService {
     ]);
 
     return {
-      identity: { firstName: null, lastName: null, email: user.email },
+      identity: { firstName: user.firstName, lastName: user.lastName, email: user.email },
       program: null,
       university: null,
       stats: {
         studyStreakDays: activity.currentStreakDays,
         sessionCount: activity.completedSessionCount,
         memberSinceLabel: formatMemberSinceLabel(user.createdAt),
+      },
+      examGoal: {
+        targetExamDate: user.targetExamDate ? toIsoDateOnly(user.targetExamDate) : null,
+        goalLevel: user.goalLevel,
       },
     };
   }
@@ -178,6 +211,25 @@ export class StudentService {
   }
 }
 
+/**
+ * Strips every pass/fail signal from a full execution result, leaving only compile status and raw
+ * stdout/stderr per case. This is the design-rule-#5 boundary for the Mock Exam "Run" action —
+ * see `MockExamRunResult`.
+ */
+function redactRunResultForMockExam(result: CodeExecutionResult): MockExamRunResult {
+  return {
+    ran: result.verdict === 'passed' || result.verdict === 'failed',
+    queued: result.verdict === 'queued',
+    compileOutput: result.verdict === 'compilation-error' ? result.compileOutput : null,
+    cases: result.testCaseResults.map((testCase) => ({
+      name: testCase.name,
+      stdout: testCase.stdout,
+      stderr: testCase.stderr,
+      timeSeconds: testCase.timeSeconds,
+    })),
+  };
+}
+
 function toDashboardStreak(activity: StudyActivitySummary): StudentDashboardOverview['streak'] {
   return {
     currentStreakDays: activity.currentStreakDays,
@@ -215,4 +267,13 @@ function toWeeklyProgress(
  * docs/TO-RESOLVE.md #21). */
 function formatMemberSinceLabel(createdAt: Date): string {
   return createdAt.toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** `targetExamDate` is `@db.Date` — Prisma returns it as a UTC-midnight `Date` with no time-of-day
+ * component, so a plain `toISOString().slice(0, 10)` recovers the calendar date exactly as stored.
+ * Deliberately not `toStudyDayKey` (progress-sync/study-day.util.ts) — that applies
+ * `STUDY_DAY_TIME_ZONE` bucketing to a *timestamp*, which would shift an already-bare calendar
+ * date by a day near the Asia/Manila boundary. */
+function toIsoDateOnly(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }

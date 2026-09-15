@@ -1,7 +1,10 @@
+import cookieParser from 'cookie-parser';
+import nock from 'nock';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { AppConfigService } from '../src/config/app-config.service.js';
 import { PrismaService } from '../src/prisma/index.js';
 import { AppModule } from './../src/app.module.js';
 
@@ -12,6 +15,7 @@ import { AppModule } from './../src/app.module.js';
 describe('AuthController (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let appConfig: AppConfigService;
   const registeredEmails: string[] = [];
 
   beforeAll(async () => {
@@ -24,9 +28,13 @@ describe('AuthController (e2e)', () => {
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     app.setGlobalPrefix('api/v1', { exclude: ['/', 'health'] });
+    // Mirrors main.ts's real bootstrap — needed so /auth/refresh can read the refresh-token
+    // cookie the way it does in production; the test app is built independently of bootstrap().
+    app.use(cookieParser());
     await app.init();
 
     prisma = moduleFixture.get(PrismaService);
+    appConfig = moduleFixture.get(AppConfigService);
   });
 
   afterAll(async () => {
@@ -151,6 +159,179 @@ describe('AuthController (e2e)', () => {
     });
   });
 
+  describe('refresh', () => {
+    const password = 'Sup3rSecret!';
+
+    const registerFreshUser = async (): Promise<{ email: string; refreshCookie: string }> => {
+      const email = uniqueEmail();
+      registeredEmails.push(email);
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email, password })
+        .expect(201);
+
+      const cookies = res.get('Set-Cookie') ?? [];
+      const cookie = cookies.find((c: string) => c.startsWith('refreshToken='));
+      if (!cookie) throw new Error('register did not set a refresh-token cookie');
+      return { email, refreshCookie: cookie.split(';')[0]! };
+    };
+
+    it('rejects a request with no refresh-token cookie', async () => {
+      await request(app.getHttpServer()).post('/api/v1/auth/refresh').expect(401);
+    });
+
+    it('rejects a malformed cookie value', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', 'refreshToken=not-a-real-jwt')
+        .expect(401);
+    });
+
+    it('rotates the refresh token and issues a working new access token', async () => {
+      const { email, refreshCookie } = await registerFreshUser();
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', refreshCookie)
+        .expect(200);
+
+      expect(res.body.user).toMatchObject({ email, role: 'STUDENT' });
+      expect(typeof res.body.accessToken).toBe('string');
+
+      const cookies = res.get('Set-Cookie') ?? [];
+      const newCookie = cookies.find((c: string) => c.startsWith('refreshToken='));
+      expect(newCookie).toBeDefined();
+      expect(newCookie).not.toEqual(refreshCookie);
+
+      // The new access token actually works against a real guarded route, not just well-formed.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${res.body.accessToken}`)
+        .expect(204);
+    });
+
+    it('rejects the same refresh token a second time — rotation makes it single-use', async () => {
+      const { refreshCookie } = await registerFreshUser();
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', refreshCookie)
+        .expect(200);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', refreshCookie)
+        .expect(401);
+    });
+  });
+
+  describe('profile', () => {
+    const password = 'Sup3rSecret!';
+
+    const registerFreshUser = async (): Promise<{ email: string; accessToken: string }> => {
+      const email = uniqueEmail();
+      registeredEmails.push(email);
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email, password, firstName: 'Juan', lastName: 'Dela Cruz' })
+        .expect(201);
+      return { email, accessToken: res.body.accessToken as string };
+    };
+
+    it('rejects an unauthenticated request with 401', async () => {
+      await request(app.getHttpServer())
+        .patch('/api/v1/auth/profile')
+        .send({ firstName: 'Juanito' })
+        .expect(401);
+    });
+
+    it('updates only the fields sent, leaving the rest untouched', async () => {
+      const { accessToken } = await registerFreshUser();
+
+      const res = await request(app.getHttpServer())
+        .patch('/api/v1/auth/profile')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ firstName: 'Juanito' })
+        .expect(200);
+
+      expect(res.body).toMatchObject({ firstName: 'Juanito', lastName: 'Dela Cruz' });
+    });
+
+    it('rejects a duplicate email with 409 Conflict', async () => {
+      const { email: takenEmail } = await registerFreshUser();
+      const { accessToken } = await registerFreshUser();
+
+      await request(app.getHttpServer())
+        .patch('/api/v1/auth/profile')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ email: takenEmail })
+        .expect(409);
+    });
+  });
+
+  describe('change-password', () => {
+    const password = 'Sup3rSecret!';
+
+    const registerFreshUser = async (): Promise<{ email: string; accessToken: string }> => {
+      const email = uniqueEmail();
+      registeredEmails.push(email);
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email, password })
+        .expect(201);
+      return { email, accessToken: res.body.accessToken as string };
+    };
+
+    it('rejects an unauthenticated request with 401', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .send({ currentPassword: password, newPassword: 'NewSup3rSecret!' })
+        .expect(401);
+    });
+
+    it('rejects an incorrect current password without rotating any session', async () => {
+      const { accessToken } = await registerFreshUser();
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ currentPassword: 'WrongPassword1!', newPassword: 'NewSup3rSecret!' })
+        .expect(401);
+
+      // The original token still works — a rejected attempt must not touch existing sessions.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(204);
+    });
+
+    it('changes the password, issues a working new session, and revokes the old one', async () => {
+      const { email, accessToken } = await registerFreshUser();
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ currentPassword: password, newPassword: 'NewSup3rSecret!' })
+        .expect(200);
+
+      expect(typeof res.body.accessToken).toBe('string');
+      expect(res.body.accessToken).not.toBe(accessToken);
+
+      // The old access token was revoked by the password change — the account-wide cutoff hits
+      // every token issued before it, this one included.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(401);
+
+      // The new password actually works for a fresh login.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email, password: 'NewSup3rSecret!' })
+        .expect(200);
+    });
+  });
+
   describe('logout / JWT revocation', () => {
     const password = 'Sup3rSecret!';
 
@@ -253,6 +434,211 @@ describe('AuthController (e2e)', () => {
         .post('/api/v1/auth/logout')
         .set('Authorization', `Bearer ${fresh}`)
         .expect(204);
+    });
+  });
+
+  // Mocks Google's token/userinfo endpoints (the real network calls GoogleStrategy/passport-
+  // oauth2 make internally) via nock, rather than the strategy itself — this exercises the real
+  // route wiring end to end (guard, CSRF state, cookie-setting, redirect/response shape,
+  // AuthService#loginOrRegisterWithGoogle) instead of just asserting on mocked collaborators.
+  // docs/TO-RESOLVE.md #5.
+  describe('Google OAuth', () => {
+    const GOOGLE_TOKEN_HOST = 'https://www.googleapis.com';
+    const GOOGLE_TOKEN_PATH = '/oauth2/v4/token';
+    const GOOGLE_USERINFO_PATH = '/oauth2/v3/userinfo';
+
+    beforeAll(() => {
+      // supertest's requests to the in-process Nest app also go through the http module nock
+      // patches, so localhost must stay allowed — this only blocks real calls reaching Google's
+      // endpoints; anything not explicitly mocked below throws instead of hitting the network.
+      nock.disableNetConnect();
+      nock.enableNetConnect('127.0.0.1');
+    });
+
+    afterEach(() => {
+      nock.cleanAll();
+    });
+
+    afterAll(() => {
+      nock.enableNetConnect();
+    });
+
+    // GET /auth/google never makes a network call itself — it just builds the authorization
+    // redirect URL — so this exercises the real route/guard without any nock mocking.
+    const startGoogleAuth = async (): Promise<{ state: string; location: URL }> => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/auth/google')
+        .redirects(0)
+        .expect(302);
+      const location = new URL(res.headers.location as string);
+      const state = location.searchParams.get('state');
+      if (!state) throw new Error('GET /auth/google did not mint a state param');
+      return { state, location };
+    };
+
+    const mockGoogleHandshake = (profile: {
+      sub: string;
+      email?: string;
+      email_verified?: boolean;
+    }): void => {
+      nock(GOOGLE_TOKEN_HOST)
+        .post(GOOGLE_TOKEN_PATH)
+        .reply(200, { access_token: 'mock-access-token', token_type: 'Bearer', expires_in: 3600 });
+      nock(GOOGLE_TOKEN_HOST).get(GOOGLE_USERINFO_PATH).query(true).reply(200, profile);
+    };
+
+    const uniqueGoogleProfile = (): { sub: string; email: string } => ({
+      sub: `google-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      email: uniqueEmail(),
+    });
+
+    it('redirects to Google with a client id, callback, and a minted CSRF state', async () => {
+      const { location } = await startGoogleAuth();
+
+      expect(location.hostname).toBe('accounts.google.com');
+      expect(location.searchParams.get('client_id')).toBeTruthy();
+      expect(location.searchParams.get('scope')).toContain('email');
+      expect(location.searchParams.get('state')).toBeTruthy();
+    });
+
+    it('registers a new Student on first sign-in and hands off via the exchange code', async () => {
+      const { state } = await startGoogleAuth();
+      const profile = uniqueGoogleProfile();
+      registeredEmails.push(profile.email);
+      mockGoogleHandshake({ sub: profile.sub, email: profile.email, email_verified: true });
+
+      const callbackRes = await request(app.getHttpServer())
+        .get(`/api/v1/auth/google/callback?code=mock-auth-code&state=${state}`)
+        .redirects(0)
+        .expect(302);
+
+      const redirectUrl = new URL(callbackRes.headers.location as string);
+      expect(redirectUrl.origin + redirectUrl.pathname).toBe(
+        `${appConfig.frontendUrl}/auth/callback`,
+      );
+      const code = redirectUrl.searchParams.get('code');
+      expect(code).toBeTruthy();
+
+      const cookies = callbackRes.get('Set-Cookie') ?? [];
+      expect(
+        cookies.some((c: string) => c.startsWith('refreshToken=') && /HttpOnly/i.test(c)),
+      ).toBe(true);
+
+      const exchangeRes = await request(app.getHttpServer())
+        .post('/api/v1/auth/google/exchange')
+        .send({ code })
+        .expect(200);
+
+      expect(exchangeRes.body.user).toMatchObject({ email: profile.email, role: 'STUDENT' });
+      expect(typeof exchangeRes.body.accessToken).toBe('string');
+
+      // The exchange code is single-use.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/google/exchange')
+        .send({ code })
+        .expect(401);
+    });
+
+    it('logs an existing Google-linked account back in without creating a duplicate', async () => {
+      const profile = uniqueGoogleProfile();
+      registeredEmails.push(profile.email);
+
+      const firstLogin = await startGoogleAuth();
+      mockGoogleHandshake({ sub: profile.sub, email: profile.email, email_verified: true });
+      const firstCallback = await request(app.getHttpServer())
+        .get(`/api/v1/auth/google/callback?code=mock-auth-code&state=${firstLogin.state}`)
+        .redirects(0)
+        .expect(302);
+      const firstCode = new URL(firstCallback.headers.location as string).searchParams.get('code');
+      const firstUserId = (
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/google/exchange')
+          .send({ code: firstCode })
+          .expect(200)
+      ).body.user.id as string;
+
+      const secondLogin = await startGoogleAuth();
+      mockGoogleHandshake({ sub: profile.sub, email: profile.email, email_verified: true });
+      const secondCallback = await request(app.getHttpServer())
+        .get(`/api/v1/auth/google/callback?code=mock-auth-code&state=${secondLogin.state}`)
+        .redirects(0)
+        .expect(302);
+      const secondCode = new URL(secondCallback.headers.location as string).searchParams.get(
+        'code',
+      );
+      const secondUser = (
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/google/exchange')
+          .send({ code: secondCode })
+          .expect(200)
+      ).body.user;
+
+      expect(secondUser.id).toBe(firstUserId);
+      expect(secondUser.email).toBe(profile.email);
+    });
+
+    it('redirects with ?googleError=account_conflict when the email is already a password account', async () => {
+      const email = uniqueEmail();
+      registeredEmails.push(email);
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email, password: 'Sup3rSecret!' })
+        .expect(201);
+
+      const { state } = await startGoogleAuth();
+      mockGoogleHandshake({ sub: `google-${Date.now()}`, email, email_verified: true });
+
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/auth/google/callback?code=mock-auth-code&state=${state}`)
+        .redirects(0)
+        .expect(302);
+
+      expect(res.headers.location).toBe(`${appConfig.frontendUrl}/?googleError=account_conflict`);
+    });
+
+    it('redirects with ?googleError=email_not_verified when Google reports an unverified email', async () => {
+      const { state } = await startGoogleAuth();
+      const profile = uniqueGoogleProfile();
+      mockGoogleHandshake({ sub: profile.sub, email: profile.email, email_verified: false });
+
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/auth/google/callback?code=mock-auth-code&state=${state}`)
+        .redirects(0)
+        .expect(302);
+
+      expect(res.headers.location).toBe(`${appConfig.frontendUrl}/?googleError=email_not_verified`);
+    });
+
+    it('redirects with ?googleError=missing_email when the Google profile has no email', async () => {
+      const { state } = await startGoogleAuth();
+      mockGoogleHandshake({ sub: `google-${Date.now()}` });
+
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/auth/google/callback?code=mock-auth-code&state=${state}`)
+        .redirects(0)
+        .expect(302);
+
+      expect(res.headers.location).toBe(`${appConfig.frontendUrl}/?googleError=missing_email`);
+    });
+
+    it('redirects with ?googleError=access_denied when the user cancels consent', async () => {
+      // Google itself redirects back with ?error=access_denied (no code/state) when the user
+      // declines on the consent screen — no handshake mocking needed for this path.
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/auth/google/callback?error=access_denied')
+        .redirects(0)
+        .expect(302);
+
+      expect(res.headers.location).toBe(`${appConfig.frontendUrl}/?googleError=access_denied`);
+    });
+
+    it('redirects with ?googleError=invalid_state on a missing, forged, or expired state', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/auth/google/callback?code=mock-auth-code&state=forged.state.value')
+        .redirects(0)
+        .expect(302);
+
+      expect(res.headers.location).toBe(`${appConfig.frontendUrl}/?googleError=invalid_state`);
     });
   });
 });

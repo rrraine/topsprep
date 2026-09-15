@@ -114,6 +114,15 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * @description Atomically reads and deletes `key` (Redis `GETDEL`), returning its value or
+   * `null` if it was already unset/expired. For one-time-use tokens (e.g. an OAuth exchange
+   * code) — a second call for the same key always returns `null`, so a code can't be replayed.
+   */
+  async takeOnce(key: string): Promise<string | null> {
+    return this.client.getdel(key);
+  }
+
+  /**
    * @description Atomic fixed-window rate-limit check: increments `hitsKey` within `windowMs`
    * and, once `limit` is exceeded, sets `blockKey` for `blockDurationMs` — the primitive
    * `RedisRateLimiterService` builds on. The whole check-and-increment happens in a single Redis

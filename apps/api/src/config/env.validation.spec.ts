@@ -1,0 +1,35 @@
+import 'reflect-metadata';
+import { NodeEnv, validate } from './env.validation.js';
+
+// Minimal set of required-with-no-default variables (see EnvironmentVariables) plus distinct
+// JWT secrets — everything else falls back to its class field default.
+function baseConfig(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    REDIS_URL: 'redis://localhost:6379',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    JUDGE0_BASE_URL: 'http://localhost:2358',
+    CORS_ALLOWED_ORIGINS: 'http://localhost:3000',
+    ...overrides,
+  };
+}
+
+describe('validate', () => {
+  it('accepts a config with distinct JWT access/refresh secrets', () => {
+    expect(() => validate(baseConfig())).not.toThrow();
+  });
+
+  it('rejects JWT_ACCESS_SECRET and JWT_REFRESH_SECRET being the same value', () => {
+    const sameSecret = 'c'.repeat(32);
+    expect(() =>
+      validate(baseConfig({ JWT_ACCESS_SECRET: sameSecret, JWT_REFRESH_SECRET: sameSecret })),
+    ).toThrow('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must not be the same value');
+  });
+
+  it('still enforces the production-only cross-field rules after the secret check passes', () => {
+    expect(() =>
+      validate(baseConfig({ NODE_ENV: NodeEnv.Production, COOKIE_SECURE: 'false' })),
+    ).toThrow('COOKIE_SECURE must be "true" when NODE_ENV=production');
+  });
+});

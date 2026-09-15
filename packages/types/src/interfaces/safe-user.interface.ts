@@ -4,6 +4,9 @@ import type { Role } from '../types/role.type.js';
 export interface SafeUser {
   id: string;
   email: string;
+  /** Null until set — captured at sign-up (optional) or via the Profile page. */
+  firstName: string | null;
+  lastName: string | null;
   role: Role;
   createdAt: Date;
   updatedAt: Date;

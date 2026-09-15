@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
 import { vi } from 'vitest';
+import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
 import { ExecutionService } from '../execution/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
@@ -18,12 +19,18 @@ describe('StudentService', () => {
     startSession: ReturnType<typeof vi.fn>;
     completeSession: ReturnType<typeof vi.fn>;
   };
+  let executionService: { run: ReturnType<typeof vi.fn> };
+  let aiGatewayService: {
+    explainItem: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
     authService = {
       findSafeUserById: vi.fn().mockResolvedValue({
         id: 'user_1',
         email: 'student@example.com',
+        firstName: null,
+        lastName: null,
         role: 'STUDENT',
         targetExamDate: null,
         goalLevel: null,
@@ -38,25 +45,132 @@ describe('StudentService', () => {
       startSession: vi.fn(),
       completeSession: vi.fn(),
     };
+    executionService = { run: vi.fn() };
+    aiGatewayService = {
+      explainItem: vi.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         StudentService,
         { provide: AuthService, useValue: authService },
-        { provide: ExecutionService, useValue: {} },
+        { provide: ExecutionService, useValue: executionService },
         { provide: ProgressSyncService, useValue: progressSyncService },
+        { provide: AiGatewayService, useValue: aiGatewayService },
       ],
     }).compile();
 
     service = module.get<StudentService>(StudentService);
   });
 
+  describe('runCode', () => {
+    const request = {
+      language: 'python',
+      sourceCode: 'print(input())',
+      testCases: [
+        { stdin: '1', expectedOutput: '1', name: 'Case 1' },
+        { stdin: '2', expectedOutput: '9', name: 'Case 2' },
+      ],
+    };
+
+    const fullResult = {
+      verdict: 'failed' as const,
+      passedCount: 1,
+      totalCount: 2,
+      compileOutput: null,
+      testCaseResults: [
+        {
+          name: 'Case 1',
+          passed: true,
+          status: 'passed' as const,
+          statusLabel: 'Accepted',
+          stdout: '1\n',
+          stderr: '',
+          timeSeconds: 0.01,
+          memoryKb: 3200,
+        },
+        {
+          name: 'Case 2',
+          passed: false,
+          status: 'wrong-output' as const,
+          statusLabel: 'Wrong Answer',
+          stdout: '2\n',
+          stderr: '',
+          timeSeconds: 0.02,
+          memoryKb: 3200,
+        },
+      ],
+    };
+
+    it('returns the full execution result for a practice run', async () => {
+      executionService.run.mockResolvedValue(fullResult);
+
+      await expect(service.runCode(request)).resolves.toBe(fullResult);
+      expect(executionService.run).toHaveBeenCalledWith(request);
+    });
+
+    it('redacts every pass/fail signal for a mock-exam run (design rule #5)', async () => {
+      executionService.run.mockResolvedValue(fullResult);
+
+      const result = await service.runCode(request, 'mock-exam');
+
+      expect(result).toEqual({
+        ran: true,
+        queued: false,
+        compileOutput: null,
+        cases: [
+          { name: 'Case 1', stdout: '1\n', stderr: '', timeSeconds: 0.01 },
+          { name: 'Case 2', stdout: '2\n', stderr: '', timeSeconds: 0.02 },
+        ],
+      });
+      // Nothing in the redacted shape can reveal which cases passed.
+      expect(JSON.stringify(result)).not.toMatch(/passed|verdict|status/i);
+    });
+
+    it('surfaces a compilation error to a mock-exam run without any case output', async () => {
+      executionService.run.mockResolvedValue({
+        verdict: 'compilation-error' as const,
+        passedCount: 0,
+        totalCount: 2,
+        compileOutput: 'SyntaxError: invalid syntax',
+        testCaseResults: [],
+      });
+
+      const result = await service.runCode(request, 'mock-exam');
+
+      expect(result).toEqual({
+        ran: false,
+        queued: false,
+        compileOutput: 'SyntaxError: invalid syntax',
+        cases: [],
+      });
+    });
+
+    it('reports a queued mock-exam run so the client can let the student retry', async () => {
+      executionService.run.mockResolvedValue({
+        verdict: 'queued' as const,
+        passedCount: 0,
+        totalCount: 2,
+        compileOutput: null,
+        testCaseResults: [],
+      });
+
+      const result = await service.runCode(request, 'mock-exam');
+
+      expect(result).toEqual({ ran: false, queued: true, compileOutput: null, cases: [] });
+    });
+  });
+
   describe('getProfileOverview', () => {
-    it('formats memberSinceLabel in UTC and leaves unbacked identity fields null', async () => {
+    it('sources identity from the real user record and leaves program/university null', async () => {
       authService.findSafeUserById.mockResolvedValue({
         id: 'user_1',
         email: 'student@example.com',
+        firstName: 'Juan',
+        lastName: 'Dela Cruz',
         role: 'STUDENT',
+        targetExamDate: null,
+        goalLevel: null,
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
       });
@@ -71,10 +185,11 @@ describe('StudentService', () => {
       const overview = await service.getProfileOverview('user_1');
 
       expect(overview.identity).toEqual({
-        firstName: null,
-        lastName: null,
+        firstName: 'Juan',
+        lastName: 'Dela Cruz',
         email: 'student@example.com',
       });
+      // program/university genuinely have no backend field at all, unlike firstName/lastName.
       expect(overview.program).toBeNull();
       expect(overview.university).toBeNull();
       expect(overview.stats).toEqual({
@@ -82,6 +197,63 @@ describe('StudentService', () => {
         sessionCount: 5,
         memberSinceLabel: 'Sep 2026',
       });
+    });
+
+    it('leaves identity name fields null before the student sets them', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+
+      const overview = await service.getProfileOverview('user_1');
+
+      expect(overview.identity).toEqual({
+        firstName: null,
+        lastName: null,
+        email: 'student@example.com',
+      });
+    });
+
+    it("exposes the raw exam-date/goal-level pick for the Profile page's editor", async () => {
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        email: 'student@example.com',
+        firstName: null,
+        lastName: null,
+        role: 'STUDENT',
+        targetExamDate: new Date('2026-11-15T00:00:00Z'),
+        goalLevel: 4,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+        updatedAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+
+      const overview = await service.getProfileOverview('user_1');
+
+      expect(overview.examGoal).toEqual({ targetExamDate: '2026-11-15', goalLevel: 4 });
+    });
+
+    it('reports a null exam goal before the student picks one', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+
+      const overview = await service.getProfileOverview('user_1');
+
+      expect(overview.examGoal).toEqual({ targetExamDate: null, goalLevel: null });
     });
 
     it('formats a label that stays in its UTC month even right at a local-time month boundary', async () => {
@@ -251,6 +423,23 @@ describe('StudentService', () => {
       ).rejects.toThrow(BadRequestException);
 
       vi.useRealTimers();
+    });
+  });
+
+  describe('explainItem', () => {
+    it('passes the request straight through to the AI Gateway and returns its result', async () => {
+      const request = {
+        itemId: 'item_1',
+        itemType: 'multiple-choice' as const,
+        question: 'Which HTTP status code means "Not Found"?',
+        correctAnswer: '404',
+        studentAnswer: '403',
+      };
+      const result = { succeeded: true, explanation: '404 means the resource was not found.' };
+      aiGatewayService.explainItem.mockResolvedValue(result);
+
+      await expect(service.explainItem(request)).resolves.toEqual(result);
+      expect(aiGatewayService.explainItem).toHaveBeenCalledWith(request);
     });
   });
 });
