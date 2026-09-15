@@ -68,10 +68,15 @@ describe('Password reset (e2e)', () => {
     return email;
   };
 
-  /** Reads the reset link (and its token) `AuthService#requestPasswordReset` handed to `MailService`. */
-  const latestToken = (): string => {
-    const call = sendPasswordResetEmail.mock.calls.at(-1) as [string, string, number] | undefined;
-    if (!call) throw new Error('MailService.sendPasswordResetEmail was not called');
+  // AuthService#requestPasswordReset deliberately doesn't wait on the token mint / email send
+  // (fire-and-forget, to keep response timing identical for known vs. unknown emails — see that
+  // method's doc comment), so the POST response can land before MailService is actually called.
+  // Poll for the expected call count rather than asserting immediately after the request.
+  const waitForResetEmailCall = async (expectedCallCount: number): Promise<string> => {
+    await vi.waitFor(() => {
+      expect(sendPasswordResetEmail).toHaveBeenCalledTimes(expectedCallCount);
+    });
+    const call = sendPasswordResetEmail.mock.calls.at(-1) as [string, string, number];
     const token = new URL(call[1]).searchParams.get('token');
     if (!token) throw new Error(`No token query param on reset link: ${call[1]}`);
     return token;
@@ -84,7 +89,7 @@ describe('Password reset (e2e)', () => {
       .post('/api/v1/auth/forgot-password')
       .send({ email })
       .expect(200);
-    expect(sendPasswordResetEmail).toHaveBeenCalledTimes(1);
+    await waitForResetEmailCall(1);
 
     const unknown = await request(app.getHttpServer())
       .post('/api/v1/auth/forgot-password')
@@ -92,7 +97,7 @@ describe('Password reset (e2e)', () => {
       .expect(200);
 
     expect(known.body).toEqual(unknown.body);
-    // No account matched, so no email was ever queued for it — the second call count stays at 1.
+    // No account matched, so no email was ever queued for it — the call count stays at 1.
     expect(sendPasswordResetEmail).toHaveBeenCalledTimes(1);
   });
 
@@ -103,12 +108,12 @@ describe('Password reset (e2e)', () => {
       .post('/api/v1/auth/forgot-password')
       .send({ email })
       .expect(200);
+    const token = await waitForResetEmailCall(1);
     expect(sendPasswordResetEmail).toHaveBeenCalledWith(
       email,
       expect.stringContaining('/reset-password?token='),
       expect.any(Number),
     );
-    const token = latestToken();
 
     const resetRes = await request(app.getHttpServer())
       .post('/api/v1/auth/reset-password')
@@ -136,7 +141,7 @@ describe('Password reset (e2e)', () => {
       .post('/api/v1/auth/forgot-password')
       .send({ email })
       .expect(200);
-    const token = latestToken();
+    const token = await waitForResetEmailCall(1);
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/reset-password')
@@ -163,7 +168,7 @@ describe('Password reset (e2e)', () => {
       .post('/api/v1/auth/forgot-password')
       .send({ email })
       .expect(200);
-    const token = latestToken();
+    const token = await waitForResetEmailCall(1);
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/reset-password')
@@ -178,13 +183,13 @@ describe('Password reset (e2e)', () => {
       .post('/api/v1/auth/forgot-password')
       .send({ email })
       .expect(200);
-    const firstToken = latestToken();
+    const firstToken = await waitForResetEmailCall(1);
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/forgot-password')
       .send({ email })
       .expect(200);
-    const secondToken = latestToken();
+    const secondToken = await waitForResetEmailCall(2);
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/reset-password')

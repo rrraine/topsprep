@@ -183,6 +183,12 @@ export function validate(config: Record<string, unknown>): EnvironmentVariables 
     if (!validated.CORS_ALLOWED_ORIGINS.trim()) {
       throw new Error('CORS_ALLOWED_ORIGINS is required when NODE_ENV=production');
     }
+    // Without this, MailService silently no-ops every send (a logged warning, easy to miss) —
+    // forgot-password would return its normal 200 and appear to work while never actually
+    // delivering a reset link. Fail boot loudly instead of letting that ship unnoticed.
+    if (!validated.RESEND_API_KEY.trim()) {
+      throw new Error('RESEND_API_KEY is required when NODE_ENV=production');
+    }
   }
 
   return validated;

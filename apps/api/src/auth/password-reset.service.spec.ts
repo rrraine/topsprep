@@ -7,7 +7,7 @@ import { PasswordResetService } from './password-reset.service.js';
 describe('PasswordResetService', () => {
   let service: PasswordResetService;
   let redis: {
-    get: ReturnType<typeof vi.fn>;
+    setAndGetPrevious: ReturnType<typeof vi.fn>;
     setWithTtl: ReturnType<typeof vi.fn>;
     takeOnce: ReturnType<typeof vi.fn>;
   };
@@ -16,7 +16,11 @@ describe('PasswordResetService', () => {
   const userId = 'user_1';
 
   beforeEach(async () => {
-    redis = { get: vi.fn().mockResolvedValue(null), setWithTtl: vi.fn(), takeOnce: vi.fn() };
+    redis = {
+      setAndGetPrevious: vi.fn().mockResolvedValue(null),
+      setWithTtl: vi.fn(),
+      takeOnce: vi.fn(),
+    };
     appConfig = { passwordResetTokenTtlMinutes: 30 };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -31,22 +35,22 @@ describe('PasswordResetService', () => {
   });
 
   describe('createResetToken', () => {
-    it('stores the hashed token (never the raw token) with a 1800s TTL and returns the raw token', async () => {
+    it('atomically swaps the active-token pointer and stores the hashed token with a 1800s TTL', async () => {
       const token = await service.createResetToken(userId);
 
       expect(token).toEqual(expect.any(String));
-      expect(redis.setWithTtl).toHaveBeenCalledTimes(2);
+      expect(redis.setAndGetPrevious).toHaveBeenCalledWith(
+        `password-reset:active:${userId}`,
+        expect.stringMatching(/^[0-9a-f]{64}$/),
+        1800,
+      );
 
+      expect(redis.setWithTtl).toHaveBeenCalledTimes(1);
       const [tokenKey, tokenValue, tokenTtl] = redis.setWithTtl.mock.calls[0];
       expect(tokenKey).toMatch(/^password-reset:token:[0-9a-f]{64}$/);
       expect(tokenKey).not.toContain(token);
       expect(tokenValue).toBe(userId);
       expect(tokenTtl).toBe(1800);
-
-      const [activeKey, activeValue, activeTtl] = redis.setWithTtl.mock.calls[1];
-      expect(activeKey).toBe(`password-reset:active:${userId}`);
-      expect(activeValue).toMatch(/^[0-9a-f]{64}$/);
-      expect(activeTtl).toBe(1800);
     });
 
     it('generates a different token on every call', async () => {
@@ -55,17 +59,16 @@ describe('PasswordResetService', () => {
       expect(first).not.toEqual(second);
     });
 
-    it('invalidates an earlier unused token for the same user before issuing a new one', async () => {
-      redis.get.mockResolvedValue('previous-hash');
+    it('invalidates the token the atomic swap reports as previously active', async () => {
+      redis.setAndGetPrevious.mockResolvedValue('previous-hash');
 
       await service.createResetToken(userId);
 
-      expect(redis.get).toHaveBeenCalledWith(`password-reset:active:${userId}`);
       expect(redis.takeOnce).toHaveBeenCalledWith('password-reset:token:previous-hash');
     });
 
-    it('does not attempt to invalidate anything when there is no earlier active token', async () => {
-      redis.get.mockResolvedValue(null);
+    it('does not attempt to invalidate anything when there was no earlier active token', async () => {
+      redis.setAndGetPrevious.mockResolvedValue(null);
 
       await service.createResetToken(userId);
 
@@ -74,23 +77,21 @@ describe('PasswordResetService', () => {
   });
 
   describe('consumeResetToken', () => {
-    it('returns the user id for a valid token and cleans up the active pointer', async () => {
-      redis.takeOnce.mockResolvedValueOnce(userId);
+    it('returns the user id for a valid token, via a one-time atomic take', async () => {
+      redis.takeOnce.mockResolvedValue(userId);
 
       await expect(service.consumeResetToken('some-token')).resolves.toBe(userId);
 
-      expect(redis.takeOnce).toHaveBeenNthCalledWith(
-        1,
+      expect(redis.takeOnce).toHaveBeenCalledTimes(1);
+      expect(redis.takeOnce).toHaveBeenCalledWith(
         expect.stringMatching(/^password-reset:token:[0-9a-f]{64}$/),
       );
-      expect(redis.takeOnce).toHaveBeenNthCalledWith(2, `password-reset:active:${userId}`);
     });
 
-    it('returns null for an unknown, expired, or already-used token without touching the active pointer', async () => {
-      redis.takeOnce.mockResolvedValueOnce(null);
+    it('returns null for an unknown, expired, or already-used token', async () => {
+      redis.takeOnce.mockResolvedValue(null);
 
       await expect(service.consumeResetToken('bad-token')).resolves.toBeNull();
-      expect(redis.takeOnce).toHaveBeenCalledTimes(1);
     });
   });
 });

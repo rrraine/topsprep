@@ -2,6 +2,15 @@ import type { CookieOptions } from 'express';
 
 export const BCRYPT_SALT_ROUNDS = 10;
 
+// Shared password-complexity rule — used by RegisterDto.password, ChangePasswordDto.newPassword,
+// and ResetPasswordDto.newPassword, so the three DTOs can't quietly drift out of sync with each
+// other the way three separate copy-pasted @Matches/@MaxLength decorators could.
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 72; // bcrypt silently truncates/ignores input beyond 72 bytes
+export const PASSWORD_COMPLEXITY_PATTERN = /(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/;
+export const PASSWORD_COMPLEXITY_MESSAGE =
+  'must contain an uppercase letter, a lowercase letter, and a number';
+
 // Never a real credential — bcrypt.compare is run against this on login when the email
 // doesn't exist or the account is Google-only (no password), so response time can't be
 // used to enumerate which emails have accounts.

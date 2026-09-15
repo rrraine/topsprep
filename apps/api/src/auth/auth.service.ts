@@ -181,10 +181,15 @@ export class AuthService {
    * @description Starts the forgot-password flow (flow: forgot password → login, not forgot
    * password → auto sign-in). If `email` matches an account that has a password set (i.e. not
    * Google-only), mints a single-use reset token (`PasswordResetService`) and emails a reset link.
-   * Always resolves the same way whether or not the email matched or the account is Google-only —
-   * same anti-enumeration discipline `login()` applies via its dummy-hash bcrypt compare, here
-   * applied to a void-returning flow instead of a timing-sensitive one. The controller returns an
-   * identical generic response regardless of what this method actually did.
+   *
+   * Resolves as soon as the initial lookup is done, for *both* branches — the token mint + email
+   * send for a matched account happen after this method has already returned (`sendResetEmail`,
+   * deliberately not awaited). Awaiting them here would make a known-email request measurably
+   * slower than an unknown-email one (two extra Redis round trips plus a real outbound HTTPS call
+   * to Resend), which is a far larger, easily-measurable timing signal than the one `login()`
+   * already guards against with its dummy-hash bcrypt compare — defeating the anti-enumeration
+   * point of this method returning the same generic response either way. The controller doesn't
+   * wait on this method for anything beyond that generic response.
    * @param email - The email address submitted on the "forgot password" form.
    */
   async requestPasswordReset(email: string): Promise<void> {
@@ -193,13 +198,29 @@ export class AuthService {
       return;
     }
 
-    const token = await this.passwordReset.createResetToken(user.id);
-    const resetLink = `${this.appConfig.frontendUrl}/reset-password?token=${token}`;
-    await this.mail.sendPasswordResetEmail(
-      user.email,
-      resetLink,
-      this.appConfig.passwordResetTokenTtlMinutes,
-    );
+    void this.sendResetEmail(user.id, user.email);
+  }
+
+  /**
+   * @description The token-mint + email-send half of `requestPasswordReset`, run without being
+   * awaited by it (see that method's doc comment for why). Never throws — `MailService` already
+   * never throws, and `PasswordResetService`/Prisma failures here are logged rather than
+   * propagated, since there is no caller left listening by the time this runs.
+   */
+  private async sendResetEmail(userId: string, email: string): Promise<void> {
+    try {
+      const token = await this.passwordReset.createResetToken(userId);
+      const resetLink = `${this.appConfig.frontendUrl}/reset-password?token=${token}`;
+      await this.mail.sendPasswordResetEmail(
+        email,
+        resetLink,
+        this.appConfig.passwordResetTokenTtlMinutes,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to prepare/send password reset email: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   /**

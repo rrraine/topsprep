@@ -499,17 +499,21 @@ describe('AuthService', () => {
   });
 
   describe('requestPasswordReset', () => {
-    it('mints a reset token and emails the link for a known password account', async () => {
+    it('resolves before the token mint / email send complete, then mints and emails the link', async () => {
       prisma.user.findUnique.mockResolvedValue({ ...safeUser, password: 'some-hash' });
 
       await service.requestPasswordReset(safeUser.email);
 
+      // The whole point (anti-enumeration timing) is that this method doesn't wait on the
+      // background work — so right after it resolves, the mail call hasn't necessarily fired yet.
+      await vi.waitFor(() => {
+        expect(mail.sendPasswordResetEmail).toHaveBeenCalledWith(
+          safeUser.email,
+          'https://app.topsprep.io/reset-password?token=raw-reset-token',
+          30,
+        );
+      });
       expect(passwordReset.createResetToken).toHaveBeenCalledWith(safeUser.id);
-      expect(mail.sendPasswordResetEmail).toHaveBeenCalledWith(
-        safeUser.email,
-        'https://app.topsprep.io/reset-password?token=raw-reset-token',
-        30,
-      );
     });
 
     it('is a silent no-op for an unknown email (anti-enumeration)', async () => {
@@ -525,6 +529,17 @@ describe('AuthService', () => {
 
       await expect(service.requestPasswordReset(safeUser.email)).resolves.toBeUndefined();
       expect(passwordReset.createResetToken).not.toHaveBeenCalled();
+      expect(mail.sendPasswordResetEmail).not.toHaveBeenCalled();
+    });
+
+    it('logs rather than throws when the background token mint fails', async () => {
+      prisma.user.findUnique.mockResolvedValue({ ...safeUser, password: 'some-hash' });
+      passwordReset.createResetToken.mockRejectedValueOnce(new Error('redis down'));
+
+      await expect(service.requestPasswordReset(safeUser.email)).resolves.toBeUndefined();
+      await vi.waitFor(() => {
+        expect(passwordReset.createResetToken).toHaveBeenCalled();
+      });
       expect(mail.sendPasswordResetEmail).not.toHaveBeenCalled();
     });
   });
