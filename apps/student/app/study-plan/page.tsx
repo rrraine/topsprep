@@ -2,6 +2,7 @@
 
 export const dynamic = 'force-dynamic';
 
+import { Suspense } from 'react';
 import {
   AppSidebar,
   DEFAULT_STUDENT_NAV_GROUPS,
@@ -88,7 +89,7 @@ function CalendarPanel(): React.JSX.Element {
   );
 }
 
-export default function StudyPlanPage(): React.JSX.Element {
+function StudyPlanContent(): React.JSX.Element {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data, error } = useStudyPlanOverview();
@@ -392,5 +393,13 @@ export default function StudyPlanPage(): React.JSX.Element {
         )}
       </div>
     </div>
+  );
+}
+
+export default function StudyPlanPage(): React.JSX.Element {
+  return (
+    <Suspense fallback={null}>
+      <StudyPlanContent />
+    </Suspense>
   );
 }
