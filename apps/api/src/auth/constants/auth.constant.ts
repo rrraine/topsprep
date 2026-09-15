@@ -51,6 +51,15 @@ export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 export const REVOKED_TOKEN_KEY_PREFIX = 'revoked:jti:';
 export const REVOKED_USER_KEY_PREFIX = 'revoked:user:';
 
+// Redis key prefixes for the forgot-password flow (PasswordResetService). `:token:` maps a
+// SHA-256 hash of the raw reset token (never the raw token itself — see
+// PasswordResetService#hash) to the user id it was issued for; `:active:` maps a user id to their
+// current token's hash, so requesting a new reset link can find and invalidate an earlier unused
+// one (docs/ARCHITECTURE.md §9: reset tokens get "the same handling as refresh tokens" — single
+// use, short expiry, invalidated on use/superseded).
+export const PASSWORD_RESET_TOKEN_KEY_PREFIX = 'password-reset:token:';
+export const PASSWORD_RESET_ACTIVE_KEY_PREFIX = 'password-reset:active:';
+
 /**
  * @description Converts a `jsonwebtoken`-style duration string (`'1h'`, `'30m'`, `'7d'`, `'45s'`,
  * or a bare number of seconds) to whole seconds. Used to bound how long a revocation entry needs

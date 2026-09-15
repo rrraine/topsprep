@@ -14,10 +14,13 @@ import { PrismaService } from '../prisma/index.js';
 // AppConfigModule, whose ConfigModule.forRoot({ validate }) call runs eagerly on import
 // (a documented @nestjs/config behavior), which this test's mocked provider doesn't need.
 import { AppConfigService } from '../config/app-config.service.js';
+import { MailService } from '../mail/index.js';
 import { AuthService } from './auth.service.js';
+import { PasswordResetService } from './password-reset.service.js';
 import { TokenRevocationService } from './token-revocation.service.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
+import type { ResetPasswordDto } from './dto/reset-password.dto.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
 
 describe('AuthService', () => {
@@ -30,13 +33,23 @@ describe('AuthService', () => {
     };
   };
   let jwt: { sign: ReturnType<typeof vi.fn>; verifyAsync: ReturnType<typeof vi.fn> };
-  let appConfig: { jwtRefreshSecret: string; refreshTokenExpiresIn: string };
+  let appConfig: {
+    jwtRefreshSecret: string;
+    refreshTokenExpiresIn: string;
+    frontendUrl: string;
+    passwordResetTokenTtlMinutes: number;
+  };
   let tokenRevocation: {
     revokeToken: ReturnType<typeof vi.fn>;
     revokeAllSessionsForUser: ReturnType<typeof vi.fn>;
     isTokenRevoked: ReturnType<typeof vi.fn>;
     isUserSessionRevoked: ReturnType<typeof vi.fn>;
   };
+  let passwordReset: {
+    createResetToken: ReturnType<typeof vi.fn>;
+    consumeResetToken: ReturnType<typeof vi.fn>;
+  };
+  let mail: { sendPasswordResetEmail: ReturnType<typeof vi.fn> };
 
   const dto: RegisterDto = { email: 'student@example.com', password: 'Sup3rSecret!' };
   const safeUser = {
@@ -50,13 +63,23 @@ describe('AuthService', () => {
   beforeEach(async () => {
     prisma = { user: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() } };
     jwt = { sign: vi.fn().mockReturnValue('signed.jwt.token'), verifyAsync: vi.fn() };
-    appConfig = { jwtRefreshSecret: 'a'.repeat(32), refreshTokenExpiresIn: '7d' };
+    appConfig = {
+      jwtRefreshSecret: 'a'.repeat(32),
+      refreshTokenExpiresIn: '7d',
+      frontendUrl: 'https://app.topsprep.io',
+      passwordResetTokenTtlMinutes: 30,
+    };
     tokenRevocation = {
       revokeToken: vi.fn(),
       revokeAllSessionsForUser: vi.fn(),
       isTokenRevoked: vi.fn().mockResolvedValue(false),
       isUserSessionRevoked: vi.fn().mockResolvedValue(false),
     };
+    passwordReset = {
+      createResetToken: vi.fn().mockResolvedValue('raw-reset-token'),
+      consumeResetToken: vi.fn(),
+    };
+    mail = { sendPasswordResetEmail: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -65,6 +88,8 @@ describe('AuthService', () => {
         { provide: JwtService, useValue: jwt },
         { provide: AppConfigService, useValue: appConfig },
         { provide: TokenRevocationService, useValue: tokenRevocation },
+        { provide: PasswordResetService, useValue: passwordReset },
+        { provide: MailService, useValue: mail },
       ],
     }).compile();
 
@@ -469,6 +494,82 @@ describe('AuthService', () => {
       await expect(service.changePassword('user_1', changePasswordDto)).rejects.toBeInstanceOf(
         UnauthorizedException,
       );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('requestPasswordReset', () => {
+    it('mints a reset token and emails the link for a known password account', async () => {
+      prisma.user.findUnique.mockResolvedValue({ ...safeUser, password: 'some-hash' });
+
+      await service.requestPasswordReset(safeUser.email);
+
+      expect(passwordReset.createResetToken).toHaveBeenCalledWith(safeUser.id);
+      expect(mail.sendPasswordResetEmail).toHaveBeenCalledWith(
+        safeUser.email,
+        'https://app.topsprep.io/reset-password?token=raw-reset-token',
+        30,
+      );
+    });
+
+    it('is a silent no-op for an unknown email (anti-enumeration)', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.requestPasswordReset('nobody@example.com')).resolves.toBeUndefined();
+      expect(passwordReset.createResetToken).not.toHaveBeenCalled();
+      expect(mail.sendPasswordResetEmail).not.toHaveBeenCalled();
+    });
+
+    it('is a silent no-op for a Google-only account with no password', async () => {
+      prisma.user.findUnique.mockResolvedValue({ ...safeUser, password: null });
+
+      await expect(service.requestPasswordReset(safeUser.email)).resolves.toBeUndefined();
+      expect(passwordReset.createResetToken).not.toHaveBeenCalled();
+      expect(mail.sendPasswordResetEmail).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resetPassword', () => {
+    const resetDto: ResetPasswordDto = { token: 'raw-reset-token', newPassword: 'NewPassw0rd!' };
+
+    it('consumes the token, rehashes the password, and revokes every session', async () => {
+      passwordReset.consumeResetToken.mockResolvedValue('user_1');
+      prisma.user.findUnique.mockResolvedValue({ ...safeUser, id: 'user_1', password: 'old-hash' });
+      prisma.user.update.mockResolvedValue({ ...safeUser, id: 'user_1' });
+
+      await service.resetPassword(resetDto);
+
+      expect(passwordReset.consumeResetToken).toHaveBeenCalledWith(resetDto.token);
+      const updateArgs = prisma.user.update.mock.calls[0][0];
+      expect(updateArgs.where).toEqual({ id: 'user_1' });
+      expect(updateArgs.data.password).not.toBe(resetDto.newPassword);
+      expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');
+    });
+
+    it('does not issue a new session — the flow is reset then a fresh login', async () => {
+      passwordReset.consumeResetToken.mockResolvedValue('user_1');
+      prisma.user.findUnique.mockResolvedValue({ ...safeUser, id: 'user_1', password: 'old-hash' });
+      prisma.user.update.mockResolvedValue({ ...safeUser, id: 'user_1' });
+
+      const result = await service.resetPassword(resetDto);
+
+      expect(result).toBeUndefined();
+      expect(jwt.sign).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid, expired, or already-used token', async () => {
+      passwordReset.consumeResetToken.mockResolvedValue(null);
+
+      await expect(service.resetPassword(resetDto)).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(tokenRevocation.revokeAllSessionsForUser).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the token is valid but the account no longer exists', async () => {
+      passwordReset.consumeResetToken.mockResolvedValue('user_1');
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.resetPassword(resetDto)).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
   });

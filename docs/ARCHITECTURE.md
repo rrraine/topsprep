@@ -111,7 +111,8 @@ Both clients communicate with the backend only over HTTPS/REST.
 
 Three modules are reachable from outside the backend — not two:
 
-- **Auth API** — `/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/google`. Public,
+- **Auth API** — `/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/google`,
+  `/auth/forgot-password`, `/auth/reset-password`. Public,
   unauthenticated by design (you can't require a JWT to obtain a JWT). Owned by neither Student
   nor Admin, since role isn't known yet at login. Delegates to the Auth **service** internally for
   the actual credential check / token issuance — see §4 and §9 (Security requirements).
@@ -218,8 +219,16 @@ this doc. Decide these explicitly before implementation, not during it:
 - **Registration abuse.** `/auth/register` being public makes it a target for automated account
   creation. Require email verification before an account is fully active, and consider a
   bot-check (e.g., CAPTCHA) on the endpoint given it's unauthenticated by design.
-- **Password reset flow.** Not yet scoped anywhere. If/when built, reset tokens need the same
-  care as refresh tokens: single-use, short expiry, invalidate on use.
+- **Password reset flow.** Built (2026-09-15): `POST /auth/forgot-password` (email in, always the
+  same generic response, per-IP + per-account throttled via `AccountLoginThrottleGuard`) mints a
+  single-use, 30-minute (`PASSWORD_RESET_TOKEN_TTL_MINUTES`) token via `PasswordResetService` —
+  Redis-only (`setWithTtl`/`takeOnce`, same shape as the Google OAuth exchange code), never a
+  Prisma row — and emails a reset link through the new `mail/` module (Resend, the sole choke
+  point to that external API, mirroring `ai-gateway/`/`execution/`). Requesting a new link
+  invalidates any earlier unused one. `POST /auth/reset-password` (token + new password in,
+  per-IP throttled) consumes the token, rehashes the password, and revokes every existing session
+  — same as `changePassword`. Flow is reset → login, not reset → auto sign-in: no session is
+  issued on success.
 - **CORS.** Lock the Auth API's CORS policy to the known client origins (Student PWA, Admin
   Panel) — a public auth endpoint with an open CORS policy is an easy target.
 

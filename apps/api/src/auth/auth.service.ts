@@ -13,14 +13,17 @@ import * as bcrypt from 'bcrypt';
 import { Prisma, Role, userSafeSelect, type User } from '@topsprep/db';
 import type { AuthSession } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
+import { MailService } from '../mail/index.js';
 import { BCRYPT_SALT_ROUNDS, DUMMY_BCRYPT_HASH } from './constants/auth.constant.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import { AppConfigService } from '../config/app-config.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
+import type { ResetPasswordDto } from './dto/reset-password.dto.js';
 import type { UpdateProfileDto } from './dto/update-profile.dto.js';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
+import { PasswordResetService } from './password-reset.service.js';
 import { TokenRevocationService } from './token-revocation.service.js';
 
 interface ModuleStatus {
@@ -79,6 +82,8 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly appConfig: AppConfigService,
     private readonly tokenRevocation: TokenRevocationService,
+    private readonly passwordReset: PasswordResetService,
+    private readonly mail: MailService,
   ) {}
 
   getModuleStatus(): ModuleStatus {
@@ -170,6 +175,56 @@ export class AuthService {
 
     await this.tokenRevocation.revokeAllSessionsForUser(id);
     return this.issueSession(updated);
+  }
+
+  /**
+   * @description Starts the forgot-password flow (flow: forgot password → login, not forgot
+   * password → auto sign-in). If `email` matches an account that has a password set (i.e. not
+   * Google-only), mints a single-use reset token (`PasswordResetService`) and emails a reset link.
+   * Always resolves the same way whether or not the email matched or the account is Google-only —
+   * same anti-enumeration discipline `login()` applies via its dummy-hash bcrypt compare, here
+   * applied to a void-returning flow instead of a timing-sensitive one. The controller returns an
+   * identical generic response regardless of what this method actually did.
+   * @param email - The email address submitted on the "forgot password" form.
+   */
+  async requestPasswordReset(email: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user || !user.password) {
+      return;
+    }
+
+    const token = await this.passwordReset.createResetToken(user.id);
+    const resetLink = `${this.appConfig.frontendUrl}/reset-password?token=${token}`;
+    await this.mail.sendPasswordResetEmail(
+      user.email,
+      resetLink,
+      this.appConfig.passwordResetTokenTtlMinutes,
+    );
+  }
+
+  /**
+   * @description Completes the forgot-password flow: consumes the single-use reset token, sets
+   * the new password, and revokes every existing session — same "why" as `changePassword`, a
+   * password reset is exactly the moment any earlier session (possibly the attacker's, if this
+   * account was actually compromised) needs to stop working. Deliberately does not issue a new
+   * session: the ticket's flow is reset → login, so the frontend sends the user to the login page
+   * rather than this method minting a fresh access token to skip it.
+   * @param dto - Validated reset token + new password.
+   */
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    const userId = await this.passwordReset.consumeResetToken(dto.token);
+    if (!userId) {
+      throw new BadRequestException('This reset link is invalid or has expired');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new BadRequestException('This reset link is invalid or has expired');
+    }
+
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);
+    await this.prisma.user.update({ where: { id: userId }, data: { password: newPasswordHash } });
+    await this.tokenRevocation.revokeAllSessionsForUser(userId);
   }
 
   /**
