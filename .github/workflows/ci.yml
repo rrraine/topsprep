@@ -36,6 +36,18 @@ jobs:
 
       - name: Test
         run: pnpm turbo run test
+        env:
+          # apps/api's unit tests mock Prisma/Redis and never touch real infra, but
+          # AppConfigModule (env.validation.ts) still validates every required var at Nest
+          # bootstrap — these are placeholder values satisfying that shape check, not real infra.
+          # Locally this is a non-issue since contributors have a real (gitignored) .env at the
+          # repo root that ConfigModule falls back to.
+          DATABASE_URL: postgresql://test:test@localhost:5432/test
+          REDIS_URL: redis://localhost:6379
+          JWT_ACCESS_SECRET: ci-test-access-secret-at-least-32-chars
+          JWT_REFRESH_SECRET: ci-test-refresh-secret-at-least-32-chars
+          JUDGE0_BASE_URL: http://localhost:2358
+          CORS_ALLOWED_ORIGINS: http://localhost:3000
 
       - name: Format check
         run: pnpm format:check
