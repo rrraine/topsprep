@@ -114,6 +114,22 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * @description Atomically sets `key` to `value` (with TTL) and returns whatever value was
+   * there immediately before, in one round trip (Redis `SET key value EX ttl GET`, Redis ≥ 6.2).
+   * The read-and-swap primitive a caller needs when two concurrent writers must not both observe
+   * "nothing to invalidate" the way a separate `get()` then `setWithTtl()` pair could race —
+   * Redis serializes every command, so whichever `SET ... GET` reaches it second is guaranteed to
+   * see the first one's write. Used by `PasswordResetService` to invalidate a superseded reset
+   * token without a TOCTOU gap between reading the previous token and writing the new one.
+   * @param key - Redis key.
+   * @param value - String value to store.
+   * @param ttlSeconds - Time to live in seconds; the key is gone once it elapses.
+   */
+  async setAndGetPrevious(key: string, value: string, ttlSeconds: number): Promise<string | null> {
+    return this.client.set(key, value, 'EX', Math.max(1, Math.ceil(ttlSeconds)), 'GET');
+  }
+
+  /**
    * @description Atomically reads and deletes `key` (Redis `GETDEL`), returning its value or
    * `null` if it was already unset/expired. For one-time-use tokens (e.g. an OAuth exchange
    * code) — a second call for the same key always returns `null`, so a code can't be replayed.

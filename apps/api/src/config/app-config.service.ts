@@ -103,4 +103,20 @@ export class AppConfigService {
   get cookieDomain(): string | undefined {
     return this.config.get('COOKIE_DOMAIN', { infer: true });
   }
+
+  get resendApiKey(): string {
+    return this.config.get('RESEND_API_KEY', { infer: true });
+  }
+
+  get mailFromAddress(): string {
+    return this.config.get('MAIL_FROM_ADDRESS', { infer: true });
+  }
+
+  get mailFromName(): string {
+    return this.config.get('MAIL_FROM_NAME', { infer: true });
+  }
+
+  get passwordResetTokenTtlMinutes(): number {
+    return this.config.get('PASSWORD_RESET_TOKEN_TTL_MINUTES', { infer: true });
+  }
 }

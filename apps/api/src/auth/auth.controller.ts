@@ -27,6 +27,8 @@ import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { ExchangeGoogleCodeDto } from './dto/exchange-google-code.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { RequestPasswordResetDto } from './dto/request-password-reset.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { GoogleOAuthRedirectFilter } from './filters/google-oauth-redirect.filter.js';
 import { GoogleOAuthExchangeService } from './google-oauth-exchange.service.js';
@@ -186,6 +188,34 @@ export class AuthController {
       buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
     );
     return { user: updatedUser, accessToken };
+  }
+
+  // Same per-IP + per-account throttle rationale as register/login (docs/ARCHITECTURE.md §9
+  // "Rate limiting granularity"). Reusing AccountLoginThrottleGuard here rather than a bespoke
+  // guard: it keys on `context.getHandler().name` + the submitted email, so this route gets its
+  // own independent counter/bucket from login/register for free, without duplicating the rate
+  // limiter primitive. Flow is forgot-password → login, not forgot-password → auto sign-in, so
+  // this route never issues a session — it always returns the same generic message, whether or
+  // not `email` matched an account (anti-enumeration, same rationale as login()).
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @UseGuards(AccountLoginThrottleGuard)
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  async forgotPassword(@Body() dto: RequestPasswordResetDto): Promise<{ message: string }> {
+    await this.authService.requestPasswordReset(dto.email);
+    return { message: 'If an account exists for that email, a reset link has been sent.' };
+  }
+
+  // Per-IP only, same reasoning as googleAuth()/googleAuthCallback(): the request body carries a
+  // reset token, not an email, so AccountLoginThrottleGuard's email-keyed dimension would only
+  // ever no-op here. The 256-bit random token is itself the account-identifying credential; this
+  // limit is defense-in-depth against brute-forcing it, not an anti-enumeration measure.
+  @Throttle({ default: { limit: 10, ttl: 900_000 } })
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(@Body() dto: ResetPasswordDto): Promise<{ message: string }> {
+    await this.authService.resetPassword(dto);
+    return { message: 'Password updated. Please log in.' };
   }
 
   // Same per-IP throttle config as register/login (rule 7's blanket rate-limiting requirement

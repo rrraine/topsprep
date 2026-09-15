@@ -32,4 +32,24 @@ describe('validate', () => {
       validate(baseConfig({ NODE_ENV: NodeEnv.Production, COOKIE_SECURE: 'false' })),
     ).toThrow('COOKIE_SECURE must be "true" when NODE_ENV=production');
   });
+
+  it('rejects a missing RESEND_API_KEY when NODE_ENV=production', () => {
+    expect(() =>
+      validate(
+        baseConfig({ NODE_ENV: NodeEnv.Production, COOKIE_SECURE: 'true', RESEND_API_KEY: '' }),
+      ),
+    ).toThrow('RESEND_API_KEY is required when NODE_ENV=production');
+  });
+
+  it('accepts a production config with RESEND_API_KEY set', () => {
+    expect(() =>
+      validate(
+        baseConfig({
+          NODE_ENV: NodeEnv.Production,
+          COOKIE_SECURE: 'true',
+          RESEND_API_KEY: 're_test_key',
+        }),
+      ),
+    ).not.toThrow();
+  });
 });

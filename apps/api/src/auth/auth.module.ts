@@ -5,10 +5,12 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { GoogleOAuthRedirectFilter } from './filters/google-oauth-redirect.filter.js';
 import { GoogleOAuthExchangeService } from './google-oauth-exchange.service.js';
+import { PasswordResetService } from './password-reset.service.js';
 import { TokenRevocationService } from './token-revocation.service.js';
 import { GoogleStrategy } from './strategies/google.strategy.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
 import { AppConfigModule, AppConfigService } from '../config/index.js';
+import { MailModule } from '../mail/index.js';
 import { RedisModule } from '../redis/index.js';
 
 @Module({
@@ -21,9 +23,13 @@ import { RedisModule } from '../redis/index.js';
     // `session: false` matches the stateless (JWT + Redis) backend — no Passport session state.
     PassportModule.register({ session: false }),
     AppConfigModule,
-    // Backs the JWT revocation list (logout / forced session invalidation) — see
-    // TokenRevocationService and docs/ARCHITECTURE.md §5.
+    // Backs the JWT revocation list (logout / forced session invalidation) and the forgot-password
+    // reset-token handoff — see TokenRevocationService/PasswordResetService and
+    // docs/ARCHITECTURE.md §5/§9.
     RedisModule,
+    // Sole path to the external email-sending API — PasswordResetService's token is Redis-only,
+    // but AuthService#requestPasswordReset needs MailService to actually deliver the reset link.
+    MailModule,
     // Configures the access-token secret/expiry as JwtService's default; the refresh token
     // is signed with a different secret via an explicit `secret` override in AuthService, since
     // a refresh token must never double as a valid access token.
@@ -40,6 +46,7 @@ import { RedisModule } from '../redis/index.js';
   providers: [
     AuthService,
     TokenRevocationService,
+    PasswordResetService,
     GoogleStrategy,
     JwtStrategy,
     GoogleOAuthExchangeService,

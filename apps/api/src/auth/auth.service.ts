@@ -13,14 +13,17 @@ import * as bcrypt from 'bcrypt';
 import { Prisma, Role, userSafeSelect, type User } from '@topsprep/db';
 import type { AuthSession } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
+import { MailService } from '../mail/index.js';
 import { BCRYPT_SALT_ROUNDS, DUMMY_BCRYPT_HASH } from './constants/auth.constant.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import { AppConfigService } from '../config/app-config.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
+import type { ResetPasswordDto } from './dto/reset-password.dto.js';
 import type { UpdateProfileDto } from './dto/update-profile.dto.js';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
+import { PasswordResetService } from './password-reset.service.js';
 import { TokenRevocationService } from './token-revocation.service.js';
 
 interface ModuleStatus {
@@ -79,6 +82,8 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly appConfig: AppConfigService,
     private readonly tokenRevocation: TokenRevocationService,
+    private readonly passwordReset: PasswordResetService,
+    private readonly mail: MailService,
   ) {}
 
   getModuleStatus(): ModuleStatus {
@@ -170,6 +175,77 @@ export class AuthService {
 
     await this.tokenRevocation.revokeAllSessionsForUser(id);
     return this.issueSession(updated);
+  }
+
+  /**
+   * @description Starts the forgot-password flow (flow: forgot password → login, not forgot
+   * password → auto sign-in). If `email` matches an account that has a password set (i.e. not
+   * Google-only), mints a single-use reset token (`PasswordResetService`) and emails a reset link.
+   *
+   * Resolves as soon as the initial lookup is done, for *both* branches — the token mint + email
+   * send for a matched account happen after this method has already returned (`sendResetEmail`,
+   * deliberately not awaited). Awaiting them here would make a known-email request measurably
+   * slower than an unknown-email one (two extra Redis round trips plus a real outbound HTTPS call
+   * to Resend), which is a far larger, easily-measurable timing signal than the one `login()`
+   * already guards against with its dummy-hash bcrypt compare — defeating the anti-enumeration
+   * point of this method returning the same generic response either way. The controller doesn't
+   * wait on this method for anything beyond that generic response.
+   * @param email - The email address submitted on the "forgot password" form.
+   */
+  async requestPasswordReset(email: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user || !user.password) {
+      return;
+    }
+
+    void this.sendResetEmail(user.id, user.email);
+  }
+
+  /**
+   * @description The token-mint + email-send half of `requestPasswordReset`, run without being
+   * awaited by it (see that method's doc comment for why). Never throws — `MailService` already
+   * never throws, and `PasswordResetService`/Prisma failures here are logged rather than
+   * propagated, since there is no caller left listening by the time this runs.
+   */
+  private async sendResetEmail(userId: string, email: string): Promise<void> {
+    try {
+      const token = await this.passwordReset.createResetToken(userId);
+      const resetLink = `${this.appConfig.frontendUrl}/reset-password?token=${token}`;
+      await this.mail.sendPasswordResetEmail(
+        email,
+        resetLink,
+        this.appConfig.passwordResetTokenTtlMinutes,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to prepare/send password reset email: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * @description Completes the forgot-password flow: consumes the single-use reset token, sets
+   * the new password, and revokes every existing session — same "why" as `changePassword`, a
+   * password reset is exactly the moment any earlier session (possibly the attacker's, if this
+   * account was actually compromised) needs to stop working. Deliberately does not issue a new
+   * session: the ticket's flow is reset → login, so the frontend sends the user to the login page
+   * rather than this method minting a fresh access token to skip it.
+   * @param dto - Validated reset token + new password.
+   */
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    const userId = await this.passwordReset.consumeResetToken(dto.token);
+    if (!userId) {
+      throw new BadRequestException('This reset link is invalid or has expired');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new BadRequestException('This reset link is invalid or has expired');
+    }
+
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);
+    await this.prisma.user.update({ where: { id: userId }, data: { password: newPasswordHash } });
+    await this.tokenRevocation.revokeAllSessionsForUser(userId);
   }
 
   /**
