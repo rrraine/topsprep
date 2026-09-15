@@ -24,7 +24,8 @@
     },
     "build": {
       "dependsOn": ["^build", "generate"],
-      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
+      "env": ["NEXT_PUBLIC_API_URL"]
     },
     "lint": {
       "dependsOn": ["^lint", "generate"]
@@ -33,7 +34,15 @@
       "dependsOn": ["^typecheck", "^build", "generate"]
     },
     "test": {
-      "dependsOn": ["^build", "generate"]
+      "dependsOn": ["^build", "generate"],
+      "env": [
+        "DATABASE_URL",
+        "REDIS_URL",
+        "JWT_ACCESS_SECRET",
+        "JWT_REFRESH_SECRET",
+        "JUDGE0_BASE_URL",
+        "CORS_ALLOWED_ORIGINS"
+      ]
     }
   }
 }
