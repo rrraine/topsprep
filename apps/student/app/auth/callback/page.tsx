@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { FullPageOwlLoader } from '@topsprep/ui';
 import { setAccessToken } from '@topsprep/ui/auth-token';
 import { setSessionCookie } from '@topsprep/ui/session';
 import { exchangeGoogleCode } from '../../../lib/auth-api';
@@ -70,9 +71,9 @@ function GoogleAuthCallbackContent(): React.JSX.Element {
 }
 
 function CallbackFallback(): React.JSX.Element {
-  return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-cream">
-      <p className="text-sm text-neutral-500">Finishing sign-in…</p>
-    </div>
-  );
+  // No `progress` — an OAuth code exchange has no real completion percentage to drive a
+  // determinate bar, and no `complete`/`onDone` — this page always finishes by navigating away
+  // (`router.replace`/`window.location.href`), never by revealing content in place, so there's
+  // nothing for a `success` beat to lead into.
+  return <FullPageOwlLoader />;
 }

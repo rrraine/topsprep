@@ -336,6 +336,17 @@ export type {
   AiExplanationPanelProps,
   AiExplanationStatus,
 } from './components/shared/AiExplanationPanel';
+export { OwlLoaderV2 } from './components/shared/OwlLoaderV2';
+export type { OwlLoaderV2Props, OwlLoaderState } from './components/shared/OwlLoaderV2';
+export { ProgressBar } from './components/shared/ProgressBar';
+export type { ProgressBarProps } from './components/shared/ProgressBar';
+export { FullPageOwlLoader } from './components/shared/FullPageOwlLoader';
+export type { FullPageOwlLoaderProps } from './components/shared/FullPageOwlLoader';
+export { OwlActionOverlay } from './components/shared/OwlActionOverlay';
+export type {
+  OwlActionOverlayProps,
+  OwlActionOverlayState,
+} from './components/shared/OwlActionOverlay';
 
 export { ExternalLinkIcon } from './components/icons/ExternalLinkIcon';
 

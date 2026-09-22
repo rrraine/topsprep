@@ -1,3 +1,6 @@
+import { OwlLoaderV2 } from './OwlLoaderV2';
+import { ProgressBar } from './ProgressBar';
+
 export type AiExplanationStatus = 'idle' | 'loading' | 'loaded';
 
 export interface AiExplanationPanelProps {
@@ -26,9 +29,21 @@ export function AiExplanationPanel({
         AI Explanation
       </p>
       {status === 'loading' ? (
-        <div className="flex flex-col gap-1.5" aria-busy="true">
-          <div className="h-3 w-full animate-pulse rounded bg-[#dbeafe]" />
-          <div className="h-3 w-4/5 animate-pulse rounded bg-[#dbeafe]" />
+        <div className="flex min-h-16 items-center gap-3">
+          {/* OwlLoaderV2's default cream/gold pair assumes a dark host — invisible against this
+              panel's pale blue. Swap to a navy-dark line color and a darker amber pupil so it
+              actually reads here. */}
+          <OwlLoaderV2
+            state="processing"
+            size={48}
+            lineColor="var(--color-navy-dark)"
+            accent="#DBA018"
+          />
+          <ProgressBar
+            variant="indeterminate"
+            aria-label="Generating AI explanation"
+            className="flex-1"
+          />
         </div>
       ) : (
         <p className="text-xs leading-relaxed text-[#1e3a8a]">{explanation}</p>
