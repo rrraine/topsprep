@@ -1,10 +1,12 @@
 'use client';
 
 import { useState } from 'react';
+import { PASSWORD_REQUIREMENTS } from '../../constants/security.constant';
 import { PasswordField } from '../PasswordField';
 
 export interface SignUpDetails {
-  fullName: string;
+  firstName: string;
+  lastName: string;
   email: string;
   password: string;
   confirmPassword: string;
@@ -13,7 +15,8 @@ export interface SignUpDetails {
 export interface SignUpFormProps {
   welcomeHeading: string;
   welcomeSubheading: string;
-  fullNamePlaceholder: string;
+  firstNamePlaceholder: string;
+  lastNamePlaceholder: string;
   emailPlaceholder: string;
   /** User-facing message shown above the submit button, e.g. "An account with this email already
    * exists." Unset or `null` renders nothing — the host app owns clearing it between attempts. */
@@ -27,7 +30,7 @@ export interface SignUpFormProps {
 }
 
 /**
- * @description Create-account form body: full name, email, password, and confirm-password
+ * @description Create-account form body: first name, last name, email, password, and confirm-password
  * fields, plus a handoff link back to the Sign In tab. Purely presentational — the host app
  * owns actual registration via the `onSignUp` callback.
  * @param props - Copy and event callbacks.
@@ -35,22 +38,56 @@ export interface SignUpFormProps {
 export function SignUpForm({
   welcomeHeading,
   welcomeSubheading,
-  fullNamePlaceholder,
+  firstNamePlaceholder,
+  lastNamePlaceholder,
   emailPlaceholder,
   errorMessage,
   isSubmitting = false,
   onSignUp,
   onSignInLinkClick,
 }: SignUpFormProps): React.JSX.Element {
-  const [fullName, setFullName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const passwordRequirementsMet = PASSWORD_REQUIREMENTS.every((requirement) =>
+    requirement.test(password),
+  );
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (isSubmitting) return;
-    onSignUp?.({ fullName, email, password, confirmPassword });
+    if (!firstName.trim()) {
+      setFormError('First name is required.');
+      return;
+    }
+    if (!lastName.trim()) {
+      setFormError('Last name is required.');
+      return;
+    }
+    if (!email.trim()) {
+      setFormError('Email address is required.');
+      return;
+    }
+    if (!passwordRequirementsMet) {
+      setFormError('Password does not meet all requirements.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setFormError('Passwords do not match.');
+      return;
+    }
+    setFormError(null);
+    onSignUp?.({
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      email,
+      password,
+      confirmPassword,
+    });
   }
 
   return (
@@ -61,21 +98,41 @@ export function SignUpForm({
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col pt-6">
-        <div className="flex flex-col">
-          <label
-            htmlFor="fullName"
-            className="pb-1.5 text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
-          >
-            Full Name
-          </label>
-          <input
-            id="fullName"
-            type="text"
-            value={fullName}
-            onChange={(event) => setFullName(event.target.value)}
-            placeholder={fullNamePlaceholder}
-            className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
-          />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="flex flex-col">
+            <label
+              htmlFor="firstName"
+              className="pb-1.5 text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
+            >
+              First Name
+            </label>
+            <input
+              id="firstName"
+              type="text"
+              required
+              value={firstName}
+              onChange={(event) => setFirstName(event.target.value)}
+              placeholder={firstNamePlaceholder}
+              className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            />
+          </div>
+          <div className="flex flex-col">
+            <label
+              htmlFor="lastName"
+              className="pb-1.5 text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
+            >
+              Last Name
+            </label>
+            <input
+              id="lastName"
+              type="text"
+              required
+              value={lastName}
+              onChange={(event) => setLastName(event.target.value)}
+              placeholder={lastNamePlaceholder}
+              className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            />
+          </div>
         </div>
 
         <div className="flex flex-col pt-4">
@@ -88,6 +145,7 @@ export function SignUpForm({
           <input
             id="signUpEmail"
             type="email"
+            required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder={emailPlaceholder}
@@ -98,6 +156,7 @@ export function SignUpForm({
         <div className="flex flex-col pt-4">
           <PasswordField
             id="signUpPassword"
+            required
             label="Password"
             value={password}
             onChange={setPassword}
@@ -106,11 +165,34 @@ export function SignUpForm({
             inputClassName="h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
             toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
           />
+          <ul
+            className="grid grid-cols-1 gap-1 pt-2 sm:grid-cols-2"
+            aria-label="Password requirements"
+          >
+            {PASSWORD_REQUIREMENTS.map((requirement) => {
+              const isMet = requirement.test(password);
+              return (
+                <li
+                  key={requirement.id}
+                  className={`flex items-center gap-1.5 text-[11px] ${isMet ? 'text-[#16a34a]' : 'text-[#99a1af]'}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-3.5 items-center justify-center rounded border border-current text-[10px]"
+                  >
+                    {isMet ? 'x' : ''}
+                  </span>
+                  {requirement.label}
+                </li>
+              );
+            })}
+          </ul>
         </div>
 
         <div className="flex flex-col py-4">
           <PasswordField
             id="confirmPassword"
+            required
             label="Confirm Password"
             value={confirmPassword}
             onChange={setConfirmPassword}
@@ -121,7 +203,11 @@ export function SignUpForm({
           />
         </div>
 
-        {errorMessage ? <p className="pb-2 text-xs text-[#ef4444]">{errorMessage}</p> : null}
+        {formError || errorMessage ? (
+          <p role="alert" className="pb-2 text-xs text-[#ef4444]">
+            {formError ?? errorMessage}
+          </p>
+        ) : null}
 
         <button
           type="submit"

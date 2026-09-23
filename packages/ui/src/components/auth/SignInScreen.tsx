@@ -23,7 +23,8 @@ export interface SignInScreenProps {
   allowSignUp?: boolean;
   createAccountHeading?: string;
   createAccountSubheading?: string;
-  fullNamePlaceholder?: string;
+  firstNamePlaceholder?: string;
+  lastNamePlaceholder?: string;
   /** User-facing sign-in failure message, e.g. "Invalid email or password." */
   signInError?: string | null;
   /** User-facing sign-up failure message, e.g. "An account with this email already exists." */
@@ -57,7 +58,8 @@ export function SignInScreen({
   allowSignUp = true,
   createAccountHeading = 'Create your account',
   createAccountSubheading = 'Start your personalized TOPCIT preparation',
-  fullNamePlaceholder = 'Juan Dela Cruz',
+  firstNamePlaceholder = 'Juan',
+  lastNamePlaceholder = 'Dela Cruz',
   signInError,
   signUpError,
   signInSubmitting = false,
@@ -97,7 +99,8 @@ export function SignInScreen({
             <SignUpForm
               welcomeHeading={createAccountHeading}
               welcomeSubheading={createAccountSubheading}
-              fullNamePlaceholder={fullNamePlaceholder}
+              firstNamePlaceholder={firstNamePlaceholder}
+              lastNamePlaceholder={lastNamePlaceholder}
               emailPlaceholder={emailPlaceholder}
               errorMessage={signUpError}
               isSubmitting={signUpSubmitting}
