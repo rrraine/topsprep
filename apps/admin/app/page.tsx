@@ -65,6 +65,7 @@ export default function Home(): React.JSX.Element {
       features={ADMIN_SIGN_IN_FEATURES}
       welcomeSubheading="Sign in to manage TOPSPREP content and students"
       allowSignUp={false}
+      registrationHref="/register"
       signInError={signInError}
       signInSubmitting={isSigningIn}
       onSignIn={handleSignIn}

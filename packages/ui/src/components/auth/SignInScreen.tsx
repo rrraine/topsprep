@@ -18,6 +18,7 @@ export interface SignInScreenProps {
   welcomeHeading?: string;
   welcomeSubheading?: string;
   emailPlaceholder?: string;
+  registrationHref?: string;
   /** Offers the Create Account tab and its form. Defaults to true; set false for account
    * surfaces (e.g. Admin) where accounts are provisioned out-of-band, not self-registered. */
   allowSignUp?: boolean;
@@ -55,6 +56,7 @@ export function SignInScreen({
   welcomeHeading = 'Welcome back',
   welcomeSubheading = 'Sign in to continue your TOPCIT preparation',
   emailPlaceholder = 'you@university.edu.ph',
+  registrationHref,
   allowSignUp = true,
   createAccountHeading = 'Create your account',
   createAccountSubheading = 'Start your personalized TOPCIT preparation',
@@ -88,6 +90,7 @@ export function SignInScreen({
               welcomeSubheading={welcomeSubheading}
               emailPlaceholder={emailPlaceholder}
               allowSignUp={allowSignUp}
+              registrationHref={registrationHref}
               errorMessage={signInError}
               isSubmitting={signInSubmitting}
               onSignIn={onSignIn}
