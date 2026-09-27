@@ -181,15 +181,65 @@ export interface SubmitMockExamResult {
   submittedAt: string;
 }
 
+export interface MockExamCompetencyResult {
+  area: 'Technology' | 'Business & Strategy' | 'Integration';
+  name: string;
+  scorePercent: number;
+}
+
+export interface MockExamResult {
+  attemptId: string;
+  title: string;
+  submittedAt: string;
+  elapsedSeconds: number;
+  scorePercent: number;
+  readinessLevel: number;
+  readinessLabel: string;
+  answeredCount: number;
+  totalCount: number;
+  competencies: MockExamCompetencyResult[];
+}
+
+const resultStore = new Map<string, MockExamResult>();
+
 /**
  * @description Stub for `POST /student/practice/mock-exam/:attemptId/submit` — TODO swap for a
- * real `fetch()` call. The real endpoint is where the AI performance report generation kicks off
- * (per-domain breakdown + readiness estimate); this stub only marks the attempt submitted.
+ * real `fetch()` call. The demo report is illustrative until the backend scoring and performance
+ * report endpoint is available.
  */
 export async function submitMockExam(attemptId: string): Promise<SubmitMockExamResult> {
   await delay(800);
-  void attemptId;
-  return { submittedAt: new Date().toISOString() };
+  const submittedAt = new Date().toISOString();
+  const attempt = getOrSeedAttempt(attemptId);
+  const result: MockExamResult = {
+    attemptId,
+    title: attempt.meta.title,
+    submittedAt,
+    elapsedSeconds: 52 * 60 + 18,
+    scorePercent: 74,
+    readinessLevel: 3,
+    readinessLabel: 'Developing',
+    answeredCount: Object.values(attempt.answers).filter((answer) => answer.value.trim()).length,
+    totalCount: attempt.questions.length,
+    competencies: [
+      { area: 'Technology', name: 'Software Engineering', scorePercent: 82 },
+      { area: 'Technology', name: 'Data Management', scorePercent: 64 },
+      { area: 'Technology', name: 'Systems & Infrastructure', scorePercent: 77 },
+      { area: 'Technology', name: 'Information Security', scorePercent: 61 },
+      { area: 'Business & Strategy', name: 'IT Business & Ethics', scorePercent: 71 },
+      { area: 'Business & Strategy', name: 'IT Project Management', scorePercent: 68 },
+      { area: 'Integration', name: 'Integrated Problem Solving', scorePercent: 79 },
+    ],
+  };
+  resultStore.set(attemptId, result);
+  return { submittedAt };
+}
+
+/** @description Loads the in-memory demo report created when this attempt was submitted. */
+export async function fetchMockExamResult(attemptId: string): Promise<MockExamResult | null> {
+  await delay(250);
+  const result = resultStore.get(attemptId);
+  return result ? structuredClone(result) : null;
 }
 
 const RUN_CODE_ENDPOINT = '/student/practice/run-code';

@@ -105,7 +105,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
             description="Practice with an exam-like set of questions."
             helperText="Simulate the actual TOPCIT exam experience with timed, full-length practice tests. One Mock Exam per week."
             ctaLabel="Start Mock Exam"
-            onStart={() => router.push('/practice/coming-soon')}
+            onStart={() => router.push('/practice/mock-exam')}
           />
         </div>
 
