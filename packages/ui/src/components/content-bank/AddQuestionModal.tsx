@@ -3,7 +3,6 @@
 import type {
   ContentBankDifficulty,
   ContentBankItemType,
-  ContentBankRubricCriterion,
   ContentBankStatus,
   CreateContentBankItemInput,
 } from '@topsprep/types';
@@ -11,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { FieldSelect } from '../FieldSelect';
 import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
-import { createBlankCriterion, RubricEditor } from './RubricEditor';
+import { getRubricCriteria, RubricEditor } from './RubricEditor';
 
 const TYPE_OPTIONS: { value: ContentBankItemType; label: string }[] = [
   { value: 'multiple-choice', label: 'Multiple Choice' },
@@ -41,6 +40,8 @@ const USES_RUBRIC: Record<ContentBankItemType, boolean> = {
 
 interface FormState {
   question: string;
+  context: string;
+  description: string;
   topic: string;
   type: ContentBankItemType;
   difficulty: ContentBankDifficulty;
@@ -51,8 +52,6 @@ interface FormState {
   maxPoints: number;
   modelAnswer: string;
   gradingLevel: 'lenient' | 'standard' | 'strict';
-  rubricMaxPoints: number;
-  criteria: ContentBankRubricCriterion[];
 }
 
 function buildDefaultFormState(
@@ -61,6 +60,8 @@ function buildDefaultFormState(
 ): FormState {
   return {
     question: initialValues?.question ?? '',
+    context: initialValues?.context ?? '',
+    description: initialValues?.description ?? '',
     topic: initialValues?.topic ?? topics[0] ?? '',
     type: initialValues?.type ?? 'multiple-choice',
     difficulty: initialValues?.difficulty ?? 'medium',
@@ -71,14 +72,14 @@ function buildDefaultFormState(
     maxPoints: initialValues?.maxPoints ?? 10,
     modelAnswer: initialValues?.modelAnswer ?? '',
     gradingLevel: initialValues?.rubric?.gradingLevel ?? 'standard',
-    rubricMaxPoints: initialValues?.rubric?.maxPoints ?? 10,
-    criteria: initialValues?.rubric?.criteria ?? [createBlankCriterion(), createBlankCriterion()],
   };
 }
 
 function toCreateInput(form: FormState): CreateContentBankItemInput {
   const base: CreateContentBankItemInput = {
     question: form.question.trim(),
+    context: form.context.trim(),
+    description: form.description.trim(),
     topic: form.topic,
     type: form.type,
     difficulty: form.difficulty,
@@ -103,8 +104,8 @@ function toCreateInput(form: FormState): CreateContentBankItemInput {
     modelAnswer: form.modelAnswer.trim(),
     rubric: {
       gradingLevel: form.gradingLevel,
-      maxPoints: form.rubricMaxPoints,
-      criteria: form.criteria,
+      maxPoints: 10,
+      criteria: getRubricCriteria(form.type),
     },
   };
 }
@@ -115,13 +116,13 @@ function FieldTextarea({
   onChange,
   placeholder,
   rows = 3,
-}: {
+}: Readonly<{
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   rows?: number;
-}): React.JSX.Element {
+}>): React.JSX.Element {
   return (
     <label className="flex w-full flex-col gap-1.5">
       <span className="text-xs font-semibold text-[#4a5565]">{label}</span>
@@ -137,12 +138,12 @@ function FieldTextarea({
 }
 
 export interface AddQuestionModalProps {
-  open: boolean;
-  onClose: () => void;
-  onSubmit: (input: CreateContentBankItemInput) => Promise<void>;
-  topics: string[];
+  readonly open: boolean;
+  readonly onClose: () => void;
+  readonly onSubmit: (input: CreateContentBankItemInput) => Promise<void>;
+  readonly topics: string[];
   /** Pre-fills the form — used to restore a failed attempt when the admin retries. */
-  initialValues?: CreateContentBankItemInput;
+  readonly initialValues?: CreateContentBankItemInput;
 }
 
 /**
@@ -217,6 +218,13 @@ export function AddQuestionModal({
           placeholder="Type the question prompt…"
         />
 
+        <FieldTextarea
+          label="Context / Scenario"
+          value={form.context}
+          onChange={(value) => updateForm('context', value)}
+          placeholder="Add any background or scenario needed to answer the question…"
+        />
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FieldSelect
             label="Topic"
@@ -259,6 +267,12 @@ export function AddQuestionModal({
               onChange={(value) => updateForm('correctAnswer', value)}
             />
             <FieldTextarea
+              label="Description"
+              value={form.description}
+              onChange={(value) => updateForm('description', value)}
+              placeholder="Optional description for this question…"
+            />
+            <FieldTextarea
               label="Explanation"
               value={form.explanation}
               onChange={(value) => updateForm('explanation', value)}
@@ -285,6 +299,12 @@ export function AddQuestionModal({
         ) : (
           <>
             <FieldTextarea
+              label="Description"
+              value={form.description}
+              onChange={(value) => updateForm('description', value)}
+              placeholder="Optional description for this question…"
+            />
+            <FieldTextarea
               label="Model Answer"
               value={form.modelAnswer}
               onChange={(value) => updateForm('modelAnswer', value)}
@@ -295,12 +315,9 @@ export function AddQuestionModal({
               onChange={(value) => updateForm('explanation', value)}
             />
             <RubricEditor
+              type={form.type}
               gradingLevel={form.gradingLevel}
-              maxPoints={form.rubricMaxPoints}
-              criteria={form.criteria}
               onGradingLevelChange={(value) => updateForm('gradingLevel', value)}
-              onMaxPointsChange={(value) => updateForm('rubricMaxPoints', value)}
-              onCriteriaChange={(value) => updateForm('criteria', value)}
             />
           </>
         )}
