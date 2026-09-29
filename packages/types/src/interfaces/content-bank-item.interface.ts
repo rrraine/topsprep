@@ -1,7 +1,9 @@
+import type { DescriptionContentData } from './description-item.interface.js';
 import type { PracticeMcqOption } from './practice-session.interface.js';
 import type { ShortAnswerContentData } from './short-answer-item.interface.js';
 
-export type ContentBankItemType = 'multiple-choice' | 'coding' | 'short-answer' | 'diagramming';
+export type ContentBankItemType =
+  'multiple-choice' | 'short-answer' | 'description' | 'coding' | 'diagramming';
 
 export type ContentBankDifficulty = 'easy' | 'medium' | 'hard';
 
@@ -41,8 +43,8 @@ export interface ContentBankRubricCriterion {
   incorrect: string;
 }
 
-/** Grading rubric for coding/diagramming items (not used by multiple-choice or short-answer, which
- *  have their own dedicated scoring — binary and concept/alias matching, respectively). */
+/** Grading rubric for coding/diagramming items (not used by multiple-choice, short-answer, or
+ *  description, which each have their own dedicated scoring). */
 export interface ContentBankRubric {
   gradingLevel: ContentBankGradingLevel;
   maxPoints: number;
@@ -53,7 +55,8 @@ export interface ContentBankRubric {
  * Payload for authoring a new Content Bank item. `question`/`explanation` are common to every
  * item type (dedicated `PracticeItem`/`ItemDraft` columns); everything else is type-specific,
  * matching `PracticeItem.contentData`/`ItemDraft.contentData`: `options`/`correctAnswer` for
- * multiple-choice, `shortAnswer` for short-answer, `modelAnswer`/`rubric` for coding/diagramming.
+ * multiple-choice, `shortAnswer` for short-answer, `description` for description, `modelAnswer`/
+ * `rubric` for coding/diagramming.
  */
 export interface CreateContentBankItemInput {
   question: string;
@@ -61,6 +64,8 @@ export interface CreateContentBankItemInput {
   type: ContentBankItemType;
   difficulty: ContentBankDifficulty;
   status: ContentBankStatus;
+  /** For description items, this doubles as the model answer the (not-yet-built) AI grading
+   * pipeline compares a student's answer against. */
   explanation: string;
   /** multiple-choice only — up to 6 entries, matches `PracticeMcqOption`'s `{ id, text }` shape. */
   options?: PracticeMcqOption[];
@@ -72,6 +77,9 @@ export interface CreateContentBankItemInput {
    * requiredCount/alias/concept matching rather than this flat amount — see
    * `ShortAnswerContentData`). */
   shortAnswer?: ShortAnswerContentData;
+  /** description only — worth a fixed 30 points, weight-scored by AI against `explanation`
+   * (used as the model answer) at the chosen leniency level. See `DescriptionContentData`. */
+  description?: DescriptionContentData;
   /** coding / diagramming only. */
   modelAnswer?: string;
   /** coding / diagramming only. */

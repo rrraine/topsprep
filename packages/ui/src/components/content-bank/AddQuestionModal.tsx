@@ -7,6 +7,7 @@ import type {
   ContentBankStatus,
   CreateContentBankItemInput,
   IdentificationContentData,
+  LeniencyLevel,
   PracticeMcqOption,
   ShortAnswerSubtype,
   WrittenContentData,
@@ -33,8 +34,9 @@ function createBlankOption(index: number): PracticeMcqOption {
 
 const TYPE_OPTIONS: { value: ContentBankItemType; label: string }[] = [
   { value: 'multiple-choice', label: 'Multiple Choice' },
-  { value: 'coding', label: 'Coding' },
   { value: 'short-answer', label: 'Short Answer' },
+  { value: 'description', label: 'Description' },
+  { value: 'coding', label: 'Coding' },
   { value: 'diagramming', label: 'Diagramming' },
 ];
 
@@ -55,13 +57,20 @@ const SHORT_ANSWER_TYPE_OPTIONS: { value: ShortAnswerSubtype; label: string }[] 
   { value: 'WRITTEN', label: 'Short Written Response' },
 ];
 
-// Panel widens for anything besides Multiple Choice's compact Options list — Short Answer's
-// Written form (concepts/reasons/misconceptions) needs the room at least as much as the Rubric
-// table does.
+const LENIENCY_OPTIONS: { value: LeniencyLevel; label: string }[] = [
+  { value: 'lenient', label: 'Lenient' },
+  { value: 'standard', label: 'Standard' },
+  { value: 'strict', label: 'Strict' },
+];
+
+// Panel widens for anything besides Multiple Choice's/Description's compact forms — Short
+// Answer's Written form (concepts/reasons/misconceptions) needs the room at least as much as the
+// Rubric table does.
 const WIDE_TYPES: Record<ContentBankItemType, boolean> = {
   'multiple-choice': false,
-  coding: true,
   'short-answer': true,
+  description: false,
+  coding: true,
   diagramming: true,
 };
 
@@ -77,6 +86,8 @@ interface FormState {
   shortAnswerSubtype: ShortAnswerSubtype;
   identification: IdentificationContentData;
   written: WrittenContentData;
+  scenario: string;
+  leniencyLevel: LeniencyLevel;
   modelAnswer: string;
   gradingLevel: 'lenient' | 'standard' | 'strict';
   rubricMaxPoints: number;
@@ -101,6 +112,8 @@ function buildDefaultFormState(
     identification:
       shortAnswer?.subtype === 'IDENTIFICATION' ? shortAnswer : createBlankIdentification(),
     written: shortAnswer?.subtype === 'WRITTEN' ? shortAnswer : createBlankWritten(),
+    scenario: initialValues?.description?.scenario ?? '',
+    leniencyLevel: initialValues?.description?.leniencyLevel ?? 'standard',
     modelAnswer: initialValues?.modelAnswer ?? '',
     gradingLevel: initialValues?.rubric?.gradingLevel ?? 'standard',
     rubricMaxPoints: initialValues?.rubric?.maxPoints ?? 10,
@@ -136,6 +149,16 @@ function toCreateInput(form: FormState): CreateContentBankItemInput {
     };
   }
 
+  if (form.type === 'description') {
+    return {
+      ...base,
+      description: {
+        scenario: form.scenario.trim().length > 0 ? form.scenario.trim() : null,
+        leniencyLevel: form.leniencyLevel,
+      },
+    };
+  }
+
   return {
     ...base,
     modelAnswer: form.modelAnswer.trim(),
@@ -164,6 +187,13 @@ function isShortAnswerSectionValid(form: FormState): boolean {
   return form.shortAnswerSubtype === 'IDENTIFICATION'
     ? isIdentificationValid(form.identification)
     : isWrittenValid(form.written);
+}
+
+/** Description's `explanation` doubles as the AI grading pipeline's model answer — unlike other
+ *  types, where it's supplementary feedback, an empty one would leave nothing to grade against. */
+function isDescriptionSectionValid(form: FormState): boolean {
+  if (form.type !== 'description') return true;
+  return form.explanation.trim().length > 0;
 }
 
 function FieldTextarea({
@@ -278,9 +308,10 @@ export interface AddQuestionModalProps {
  * @description The Content Bank item editor modal. One Type dropdown drives which body renders:
  * Multiple Choice gets Options + Correct Answer (binary auto-scoring); Short Answer gets its own
  * Identification/Written sub-type picker and dedicated form (deterministic alias/concept
- * matching); Coding and Diagramming share a Model Answer + Explanation + self-assessment Rubric
- * body. Submission itself (success/failure) is the caller's responsibility — this component only
- * collects and validates the form.
+ * matching); Description gets a Scenario + Leniency Level picker (AI-graded against Explanation
+ * as the model answer — grading itself isn't wired up yet); Coding and Diagramming share a Model
+ * Answer + Explanation + self-assessment Rubric body. Submission itself (success/failure) is the
+ * caller's responsibility — this component only collects and validates the form.
  * @param props - Open state, close/submit handlers, the topic list, and optional pre-fill values.
  */
 export function AddQuestionModal({
@@ -306,7 +337,8 @@ export function AddQuestionModal({
     form.question.trim().length > 0 &&
     form.topic.trim().length > 0 &&
     isMcqSectionValid(form) &&
-    isShortAnswerSectionValid(form);
+    isShortAnswerSectionValid(form) &&
+    isDescriptionSectionValid(form);
 
   function updateForm<Key extends keyof FormState>(key: Key, value: FormState[Key]): void {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -468,6 +500,33 @@ export function AddQuestionModal({
                 {form.shortAnswerSubtype === 'IDENTIFICATION'
                   ? 'Deterministic, no AI — (10 / requiredCount) × matched model answers.'
                   : 'Deterministic concept matching, escalating unclear cases — min(10, (10 / requiredCount) × matched concepts) minus misconception penalties.'}
+              </p>
+            </div>
+          </>
+        ) : form.type === 'description' ? (
+          <>
+            <FieldTextarea
+              label="Scenario (optional context shown above the question)"
+              value={form.scenario}
+              onChange={(value) => updateForm('scenario', value)}
+            />
+            <FieldTextarea
+              label="Explanation (used as the model answer for AI grading)"
+              value={form.explanation}
+              onChange={(value) => updateForm('explanation', value)}
+            />
+            <FieldSelect
+              label="Leniency Level"
+              value={form.leniencyLevel}
+              options={LENIENCY_OPTIONS}
+              onChange={(value) => updateForm('leniencyLevel', value)}
+            />
+            <div className="border-t border-[#f3f4f6] pt-5">
+              <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
+              <p className="pt-0.5 text-xs text-[#99a1af]">
+                Weight-based on the chosen leniency level, scored entirely by AI against the
+                Explanation above — worth a fixed 30 points. The grading pipeline itself isn&apos;t
+                wired up yet; this only saves the question for when it is.
               </p>
             </div>
           </>

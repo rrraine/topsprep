@@ -14,6 +14,7 @@ const TYPE_META: Record<ContentBankItemType, { code: string; label: string }> = 
   'multiple-choice': { code: 'MC', label: 'Multiple Choice' },
   coding: { code: '{ }', label: 'Coding' },
   'short-answer': { code: 'SA', label: 'Short Answer' },
+  description: { code: 'DE', label: 'Description' },
   diagramming: { code: '∿', label: 'Diagramming' },
 };
 

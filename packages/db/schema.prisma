@@ -81,8 +81,21 @@ model SyllabusTopic {
 enum ItemType {
   MCQ
   SHORT_ANSWER
+  DESCRIPTION
   CODING
   DIAGRAM
+}
+
+/// Singleton — expected to hold exactly one row. The rubric is static system-wide policy (not
+/// admin-editable per question); an admin authoring a DESCRIPTION item only picks which of the
+/// three named bands inside `bands` applies (`contentData.leniencyLevel`), not the cutoffs
+/// themselves. `bands` shape: `Record<'lenient' | 'standard' | 'strict', { level, min, max }[]>` —
+/// see `DescriptionGradingBands` in @topsprep/types.
+model DescriptionGradingConfig {
+  id    Int  @id @default(autoincrement())
+  bands Json
+
+  @@map("description_grading_configs")
 }
 
 enum ItemOrigin {
@@ -118,9 +131,11 @@ model PracticeItem {
   /// `aiExplanation` (ItemExplanation), the AI Gateway's separately-cached, on-demand explanation.
   explanation        String
   /// Type-specific body only (MCQ: `{ options: [{id, text}], answer: id }`; short-answer:
-  /// `ShortAnswerContentData`, discriminated by `subtype` (Identification/Written); coding:
-  /// prompt/language; diagram: reference). `question`/`explanation` used to live in here too —
-  /// pulled out to their own columns since every item type has both.
+  /// `ShortAnswerContentData`, discriminated by `subtype` (Identification/Written); description:
+  /// `DescriptionContentData` (`scenario`, `leniencyLevel`) — `explanation` doubles as the model
+  /// answer AI grading compares against; coding: prompt/language; diagram: reference).
+  /// `question`/`explanation` used to live in here too — pulled out to their own columns since
+  /// every item type has both.
   contentData        Json       @map("content_data")
   /// Makes design rule #3 (AI-drafted items always route through review) auditable.
   origin             ItemOrigin

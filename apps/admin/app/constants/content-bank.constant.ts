@@ -33,8 +33,9 @@ export const CONTENT_BANK_FILTER_GROUPS: FilterGroup[] = [
     label: 'Type',
     options: [
       { value: 'multiple-choice', label: 'Multiple Choice' },
-      { value: 'coding', label: 'Coding' },
       { value: 'short-answer', label: 'Short Answer' },
+      { value: 'description', label: 'Description' },
+      { value: 'coding', label: 'Coding' },
       { value: 'diagramming', label: 'Diagramming' },
     ],
   },

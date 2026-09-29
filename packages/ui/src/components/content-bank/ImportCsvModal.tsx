@@ -5,6 +5,7 @@ import type {
   ContentBankItemType,
   ContentBankStatus,
   CreateContentBankItemInput,
+  LeniencyLevel,
   PracticeMcqOption,
 } from '@topsprep/types';
 import { useRef, useState } from 'react';
@@ -21,13 +22,16 @@ import { useToast } from '../toast/ToastProvider';
 
 const VALID_TYPES: ContentBankItemType[] = [
   'multiple-choice',
-  'coding',
   'short-answer',
+  'description',
+  'coding',
   'diagramming',
 ];
 const VALID_DIFFICULTIES: ContentBankDifficulty[] = ['easy', 'medium', 'hard'];
 const VALID_STATUSES: ContentBankStatus[] = ['draft', 'under-review', 'published'];
 const DEFAULT_STATUS: ContentBankStatus = 'under-review';
+const VALID_LENIENCY_LEVELS: LeniencyLevel[] = ['lenient', 'standard', 'strict'];
+const DEFAULT_LENIENCY_LEVEL: LeniencyLevel = 'standard';
 
 const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
   published: 'bg-[#eff6ff] text-[#1e40af]',
@@ -39,9 +43,10 @@ const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
 const OPTION_SEPARATOR = '|';
 
 const TEMPLATE_CSV = [
-  'question,topic,type,difficulty,status,options,correctAnswer,modelAnswer,explanation',
-  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,easy,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order."',
-  '"Write a function that reverses a string in place.","SW Development",coding,medium,under-review,,,"Iterate from both ends of the string toward the middle, swapping characters.","Also accept a solution using a stack or built-in reverse, if justified."',
+  'question,topic,type,difficulty,status,options,correctAnswer,modelAnswer,explanation,scenario,leniencyLevel',
+  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,easy,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,',
+  '"Write a function that reverses a string in place.","SW Development",coding,medium,under-review,,,"Iterate from both ends of the string toward the middle, swapping characters.","Also accept a solution using a stack or built-in reverse, if justified.",,',
+  '"Explain how you would design a rate limiter for a public API.","Software Engineering",description,hard,under-review,,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A public API is receiving abusive traffic from a small number of clients.",standard',
 ].join('\n');
 
 /** @description Maps a raw `status` cell to a `ContentBankStatus`, tolerating spaces/underscores in place of the hyphen (`"Under Review"`, `under_review`); falls back to `DEFAULT_STATUS` when blank or unrecognized. */
@@ -93,7 +98,7 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
     : null;
   if (!type) {
     errors.push(
-      `Invalid type "${raw.type ?? ''}" — expected multiple-choice, coding, short-answer, or diagramming`,
+      `Invalid type "${raw.type ?? ''}" — expected multiple-choice, short-answer, description, coding, or diagramming`,
     );
   }
 
@@ -126,6 +131,18 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
     // Identification/Written's nested structure (model answers + aliases, or concepts/reasons/
     // misconceptions) doesn't fit a flat CSV row — author these through Add Question instead.
     errors.push('Short Answer isn’t importable via CSV yet — use Add Question instead');
+  } else if (type === 'description') {
+    // `explanation` doubles as the model answer here, unlike other types where it's optional
+    // supplementary feedback — an empty one would leave nothing for grading to compare against.
+    if (!(raw.explanation ?? '').trim())
+      errors.push('Missing explanation (used as the model answer)');
+    const leniencyRaw = (raw.leniencylevel ?? '').trim().toLowerCase();
+    const leniencyLevel = VALID_LENIENCY_LEVELS.includes(leniencyRaw as LeniencyLevel)
+      ? (leniencyRaw as LeniencyLevel)
+      : DEFAULT_LENIENCY_LEVEL;
+    typeSpecific = {
+      description: { scenario: raw.scenario?.trim() || null, leniencyLevel },
+    };
   } else if (type) {
     const modelAnswer = raw.modelanswer ?? '';
     if (!modelAnswer) errors.push('Missing model answer');
@@ -335,8 +352,8 @@ export function ImportCsvModal({
               <ul className="mt-2 list-disc space-y-1 pl-5">
                 <li>
                   <span className="font-semibold">question, topic, type, difficulty</span> — all
-                  required (type: multiple-choice / coding / short-answer / diagramming; difficulty:
-                  easy / medium / hard)
+                  required (type: multiple-choice / short-answer / description / coding /
+                  diagramming; difficulty: easy / medium / hard)
                 </li>
                 <li>
                   Multiple choice also needs <span className="font-semibold">options</span>{' '}
@@ -353,11 +370,19 @@ export function ImportCsvModal({
                   Question instead
                 </li>
                 <li>
+                  <span className="font-semibold">description</span> needs{' '}
+                  <span className="font-semibold">explanation</span> (used as the model answer) and
+                  optionally <span className="font-semibold">scenario</span> and{' '}
+                  <span className="font-semibold">leniencyLevel</span> (lenient / standard / strict
+                  — defaults to standard)
+                </li>
+                <li>
                   <span className="font-semibold">status</span> is optional (draft / under-review /
                   published) — blank or unrecognized values default to Under Review
                 </li>
                 <li>
                   <span className="font-semibold">explanation</span> is optional for every type
+                  except description, where it doubles as the model answer
                 </li>
               </ul>
               <button

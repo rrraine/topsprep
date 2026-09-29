@@ -83,6 +83,8 @@ function fromContentBankItemType(type: ContentBankItemType): ItemType {
       return ItemType.MCQ;
     case 'short-answer':
       return ItemType.SHORT_ANSWER;
+    case 'description':
+      return ItemType.DESCRIPTION;
     case 'coding':
       return ItemType.CODING;
     case 'diagramming':
@@ -96,6 +98,8 @@ function toContentBankItemType(type: ItemType): ContentBankItemType {
       return 'multiple-choice';
     case ItemType.SHORT_ANSWER:
       return 'short-answer';
+    case ItemType.DESCRIPTION:
+      return 'description';
     case ItemType.CODING:
       return 'coding';
     case ItemType.DIAGRAM:

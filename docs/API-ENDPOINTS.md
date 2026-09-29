@@ -74,7 +74,7 @@ empty state for exactly this case (`mergeAdminDashboardKpis`/`mergeAdminDashboar
 ### `GET /admin/content-bank/items`
 
 Query: `page` (default 1), `pageSize` (default 20, max 100), `topic`, `type`
-(`multiple-choice|coding|short-answer|diagramming`), `difficulty` (`easy|medium|hard`), `status`
+(`multiple-choice|short-answer|description|coding|diagramming`), `difficulty` (`easy|medium|hard`), `status`
 (`published|draft|under-review`) — all optional, matching `CONTENT_BANK_FILTER_GROUPS`
 (`apps/admin/app/constants/content-bank.constant.ts`).
 
