@@ -45,7 +45,7 @@ const OPTION_SEPARATOR = '|';
 const TEMPLATE_CSV = [
   'question,topic,type,difficulty,status,options,correctAnswer,modelAnswer,explanation,scenario,leniencyLevel',
   '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,easy,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,',
-  '"Write a function that reverses a string in place.","SW Development",coding,medium,under-review,,,"Iterate from both ends of the string toward the middle, swapping characters.","Also accept a solution using a stack or built-in reverse, if justified.",,',
+  '"Explain a well-structured ER diagram for a blog with posts and comments.","Database Design",diagramming,medium,under-review,,,"Look for a one-to-many relationship modeled with a foreign key, not a repeated post title.",,',
   '"Explain how you would design a rate limiter for a public API.","Software Engineering",description,hard,under-review,,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A public API is receiving abusive traffic from a small number of clients.",standard',
 ].join('\n');
 
@@ -143,6 +143,10 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
     typeSpecific = {
       description: { scenario: raw.scenario?.trim() || null, leniencyLevel },
     };
+  } else if (type === 'coding') {
+    // Test cases are a 25-entry JSON file upload in the Add Question form, not a flat CSV cell —
+    // author these through Add Question instead.
+    errors.push('Coding isn’t importable via CSV yet — use Add Question instead');
   } else if (type) {
     const modelAnswer = raw.modelanswer ?? '';
     if (!modelAnswer) errors.push('Missing model answer');
@@ -361,13 +365,14 @@ export function ImportCsvModal({
                   <span className="font-semibold">correctAnswer</span>
                 </li>
                 <li>
-                  Coding and diagramming need a <span className="font-semibold">modelAnswer</span> —
-                  rubric criteria aren&apos;t importable yet, so add those after import
+                  Diagramming needs a <span className="font-semibold">modelAnswer</span> — rubric
+                  criteria aren&apos;t importable yet, so add those after import
                 </li>
                 <li>
-                  <span className="font-semibold">short-answer</span> isn&apos;t importable via CSV
-                  yet (model answers/aliases or concepts don&apos;t fit a flat row) — use Add
-                  Question instead
+                  <span className="font-semibold">short-answer</span> and{' '}
+                  <span className="font-semibold">coding</span> aren&apos;t importable via CSV yet
+                  (nested model answers/concepts, or a 25-case test JSON upload, don&apos;t fit a
+                  flat row) — use Add Question instead
                 </li>
                 <li>
                   <span className="font-semibold">description</span> needs{' '}

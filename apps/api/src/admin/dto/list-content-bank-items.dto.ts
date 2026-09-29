@@ -1,7 +1,16 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import type { ContentBankItemType } from '@topsprep/types';
 
-const ITEM_TYPES = ['multiple-choice', 'coding', 'short-answer', 'diagramming'] as const;
+// `satisfies` catches a typo/stale value here; it can't catch a *missing* one if
+// ContentBankItemType grows a new member — keep this in sync by hand when it does.
+const ITEM_TYPES = [
+  'multiple-choice',
+  'short-answer',
+  'description',
+  'coding',
+  'diagramming',
+] as const satisfies readonly ContentBankItemType[];
 const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
 const STATUSES = ['published', 'draft', 'under-review'] as const;
 

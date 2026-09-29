@@ -1,6 +1,7 @@
 'use client';
 
 import type {
+  CodeTestCase,
   ContentBankDifficulty,
   ContentBankItemType,
   ContentBankRubricCriterion,
@@ -11,6 +12,11 @@ import type {
   PracticeMcqOption,
   ShortAnswerSubtype,
   WrittenContentData,
+} from '@topsprep/types';
+import {
+  CODING_TEST_CASE_COUNT,
+  MAX_CODING_TOTAL_SCORE,
+  MIN_CODING_TOTAL_SCORE,
 } from '@topsprep/types';
 import { useEffect, useState } from 'react';
 import { FieldSelect } from '../FieldSelect';
@@ -27,6 +33,7 @@ import {
   isWrittenValid,
   WrittenEditor,
 } from './ShortAnswerEditor';
+import { TestCasesUpload } from './TestCasesUpload';
 
 function createBlankOption(index: number): PracticeMcqOption {
   return { id: optionLetterAt(index), text: '' };
@@ -88,6 +95,8 @@ interface FormState {
   written: WrittenContentData;
   scenario: string;
   leniencyLevel: LeniencyLevel;
+  testCases: CodeTestCase[];
+  totalScore: number;
   modelAnswer: string;
   gradingLevel: 'lenient' | 'standard' | 'strict';
   rubricMaxPoints: number;
@@ -112,8 +121,10 @@ function buildDefaultFormState(
     identification:
       shortAnswer?.subtype === 'IDENTIFICATION' ? shortAnswer : createBlankIdentification(),
     written: shortAnswer?.subtype === 'WRITTEN' ? shortAnswer : createBlankWritten(),
-    scenario: initialValues?.description?.scenario ?? '',
+    scenario: initialValues?.description?.scenario ?? initialValues?.coding?.scenario ?? '',
     leniencyLevel: initialValues?.description?.leniencyLevel ?? 'standard',
+    testCases: initialValues?.coding?.testCases ?? [],
+    totalScore: initialValues?.coding?.totalScore ?? MIN_CODING_TOTAL_SCORE,
     modelAnswer: initialValues?.modelAnswer ?? '',
     gradingLevel: initialValues?.rubric?.gradingLevel ?? 'standard',
     rubricMaxPoints: initialValues?.rubric?.maxPoints ?? 10,
@@ -159,6 +170,17 @@ function toCreateInput(form: FormState): CreateContentBankItemInput {
     };
   }
 
+  if (form.type === 'coding') {
+    return {
+      ...base,
+      coding: {
+        scenario: form.scenario.trim().length > 0 ? form.scenario.trim() : null,
+        testCases: form.testCases,
+        totalScore: form.totalScore,
+      },
+    };
+  }
+
   return {
     ...base,
     modelAnswer: form.modelAnswer.trim(),
@@ -194,6 +216,18 @@ function isShortAnswerSectionValid(form: FormState): boolean {
 function isDescriptionSectionValid(form: FormState): boolean {
   if (form.type !== 'description') return true;
   return form.explanation.trim().length > 0;
+}
+
+/** A Coding form needs its full, checker-validated set of test cases (the upload either succeeds
+ *  with exactly that many or leaves `testCases` empty — see `TestCasesUpload`) and a total score
+ *  within the admin-settable 40–100 range. */
+function isCodingSectionValid(form: FormState): boolean {
+  if (form.type !== 'coding') return true;
+  return (
+    form.testCases.length === CODING_TEST_CASE_COUNT &&
+    form.totalScore >= MIN_CODING_TOTAL_SCORE &&
+    form.totalScore <= MAX_CODING_TOTAL_SCORE
+  );
 }
 
 function FieldTextarea({
@@ -309,9 +343,12 @@ export interface AddQuestionModalProps {
  * Multiple Choice gets Options + Correct Answer (binary auto-scoring); Short Answer gets its own
  * Identification/Written sub-type picker and dedicated form (deterministic alias/concept
  * matching); Description gets a Scenario + Leniency Level picker (AI-graded against Explanation
- * as the model answer — grading itself isn't wired up yet); Coding and Diagramming share a Model
- * Answer + Explanation + self-assessment Rubric body. Submission itself (success/failure) is the
- * caller's responsibility — this component only collects and validates the form.
+ * as the model answer); Coding gets a Scenario + Judge0 test-case JSON upload + admin-set Total
+ * Score (40-100), graded 40% Judge0 correctness / 60% AI quality review; Diagramming keeps the
+ * original Model Answer + Explanation + self-assessment Rubric body. Every AI/Judge0 grading
+ * pipeline described above is authoring-only for now — none of them are wired up yet. Submission
+ * itself (success/failure) is the caller's responsibility — this component only collects and
+ * validates the form.
  * @param props - Open state, close/submit handlers, the topic list, and optional pre-fill values.
  */
 export function AddQuestionModal({
@@ -338,7 +375,8 @@ export function AddQuestionModal({
     form.topic.trim().length > 0 &&
     isMcqSectionValid(form) &&
     isShortAnswerSectionValid(form) &&
-    isDescriptionSectionValid(form);
+    isDescriptionSectionValid(form) &&
+    isCodingSectionValid(form);
 
   function updateForm<Key extends keyof FormState>(key: Key, value: FormState[Key]): void {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -527,6 +565,46 @@ export function AddQuestionModal({
                 Weight-based on the chosen leniency level, scored entirely by AI against the
                 Explanation above — worth a fixed 30 points. The grading pipeline itself isn&apos;t
                 wired up yet; this only saves the question for when it is.
+              </p>
+            </div>
+          </>
+        ) : form.type === 'coding' ? (
+          <>
+            <FieldTextarea
+              label="Scenario (optional context shown above the question)"
+              value={form.scenario}
+              onChange={(value) => updateForm('scenario', value)}
+            />
+            <FieldTextarea
+              label="Explanation"
+              value={form.explanation}
+              onChange={(value) => updateForm('explanation', value)}
+            />
+            <TestCasesUpload
+              testCases={form.testCases}
+              onChange={(testCases) => updateForm('testCases', testCases)}
+            />
+            <label className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-[#4a5565]">
+                Total Score ({MIN_CODING_TOTAL_SCORE}–{MAX_CODING_TOTAL_SCORE})
+              </span>
+              <input
+                type="number"
+                min={MIN_CODING_TOTAL_SCORE}
+                max={MAX_CODING_TOTAL_SCORE}
+                value={form.totalScore}
+                onChange={(event) =>
+                  updateForm('totalScore', Number(event.target.value) || MIN_CODING_TOTAL_SCORE)
+                }
+                className="h-[29px] w-16 rounded-lg border border-[#e5e7eb] px-2 text-center text-sm text-[#111827] focus:outline-none"
+              />
+            </label>
+            <div className="border-t border-[#f3f4f6] pt-5">
+              <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
+              <p className="pt-0.5 text-xs text-[#99a1af]">
+                40% correctness (Judge0 pass rate) + 60% quality (AI review) × Total Score. The
+                Judge0/AI pipeline itself isn&apos;t wired up yet; this only saves the question and
+                its test cases for when it is.
               </p>
             </div>
           </>

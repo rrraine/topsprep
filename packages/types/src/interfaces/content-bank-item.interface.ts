@@ -1,3 +1,4 @@
+import type { CodingContentData } from './coding-item.interface.js';
 import type { DescriptionContentData } from './description-item.interface.js';
 import type { PracticeMcqOption } from './practice-session.interface.js';
 import type { ShortAnswerContentData } from './short-answer-item.interface.js';
@@ -43,8 +44,8 @@ export interface ContentBankRubricCriterion {
   incorrect: string;
 }
 
-/** Grading rubric for coding/diagramming items (not used by multiple-choice, short-answer, or
- *  description, which each have their own dedicated scoring). */
+/** Grading rubric for diagramming items only — every other type has its own dedicated scoring
+ *  (binary, alias/concept matching, leniency bands, or Judge0 + weighted quality review). */
 export interface ContentBankRubric {
   gradingLevel: ContentBankGradingLevel;
   maxPoints: number;
@@ -55,8 +56,8 @@ export interface ContentBankRubric {
  * Payload for authoring a new Content Bank item. `question`/`explanation` are common to every
  * item type (dedicated `PracticeItem`/`ItemDraft` columns); everything else is type-specific,
  * matching `PracticeItem.contentData`/`ItemDraft.contentData`: `options`/`correctAnswer` for
- * multiple-choice, `shortAnswer` for short-answer, `description` for description, `modelAnswer`/
- * `rubric` for coding/diagramming.
+ * multiple-choice, `shortAnswer` for short-answer, `description` for description, `coding` for
+ * coding, `modelAnswer`/`rubric` for diagramming.
  */
 export interface CreateContentBankItemInput {
   question: string;
@@ -65,7 +66,7 @@ export interface CreateContentBankItemInput {
   difficulty: ContentBankDifficulty;
   status: ContentBankStatus;
   /** For description items, this doubles as the model answer the (not-yet-built) AI grading
-   * pipeline compares a student's answer against. */
+   * pipeline compares a student's answer against. Supplementary context for every other type. */
   explanation: string;
   /** multiple-choice only — up to 6 entries, matches `PracticeMcqOption`'s `{ id, text }` shape. */
   options?: PracticeMcqOption[];
@@ -80,8 +81,11 @@ export interface CreateContentBankItemInput {
   /** description only — worth a fixed 30 points, weight-scored by AI against `explanation`
    * (used as the model answer) at the chosen leniency level. See `DescriptionContentData`. */
   description?: DescriptionContentData;
-  /** coding / diagramming only. */
+  /** coding only — Judge0 test cases + a (not-yet-built) weighted AI quality review, worth an
+   * admin-set 40–100 points per item rather than a fixed amount. See `CodingContentData`. */
+  coding?: CodingContentData;
+  /** diagramming only. */
   modelAnswer?: string;
-  /** coding / diagramming only. */
+  /** diagramming only. */
   rubric?: ContentBankRubric;
 }
