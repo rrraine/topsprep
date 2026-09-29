@@ -122,6 +122,10 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
     if (!correctAnswerText) errors.push('Missing correct answer');
     else if (!correctOption) errors.push('Correct answer must match one of the options exactly');
     typeSpecific = { options, correctAnswer: correctOption?.id ?? '' };
+  } else if (type === 'short-answer') {
+    // Identification/Written's nested structure (model answers + aliases, or concepts/reasons/
+    // misconceptions) doesn't fit a flat CSV row — author these through Add Question instead.
+    errors.push('Short Answer isn’t importable via CSV yet — use Add Question instead');
   } else if (type) {
     const modelAnswer = raw.modelanswer ?? '';
     if (!modelAnswer) errors.push('Missing model answer');
@@ -340,8 +344,13 @@ export function ImportCsvModal({
                   <span className="font-semibold">correctAnswer</span>
                 </li>
                 <li>
-                  Everything else needs a <span className="font-semibold">modelAnswer</span> —
+                  Coding and diagramming need a <span className="font-semibold">modelAnswer</span> —
                   rubric criteria aren&apos;t importable yet, so add those after import
+                </li>
+                <li>
+                  <span className="font-semibold">short-answer</span> isn&apos;t importable via CSV
+                  yet (model answers/aliases or concepts don&apos;t fit a flat row) — use Add
+                  Question instead
                 </li>
                 <li>
                   <span className="font-semibold">status</span> is optional (draft / under-review /

@@ -77,19 +77,16 @@ function difficultyBucketRange(bucket: ContentBankDifficulty): { gte: number; lt
   return { gte: 4, lte: 5 };
 }
 
-// Schema's `ItemType` (MCQ/CODING/DIAGRAM) has no `short-answer` member, but the frontend's
-// `ContentBankItemType` does — a real mismatch between the Content Bank filter options and the
-// shipped schema, not something to paper over here. `undefined` means "no schema type matches".
-function fromContentBankItemType(type: ContentBankItemType): ItemType | undefined {
+function fromContentBankItemType(type: ContentBankItemType): ItemType {
   switch (type) {
     case 'multiple-choice':
       return ItemType.MCQ;
+    case 'short-answer':
+      return ItemType.SHORT_ANSWER;
     case 'coding':
       return ItemType.CODING;
     case 'diagramming':
       return ItemType.DIAGRAM;
-    case 'short-answer':
-      return undefined;
   }
 }
 
@@ -97,6 +94,8 @@ function toContentBankItemType(type: ItemType): ContentBankItemType {
   switch (type) {
     case ItemType.MCQ:
       return 'multiple-choice';
+    case ItemType.SHORT_ANSWER:
+      return 'short-answer';
     case ItemType.CODING:
       return 'coding';
     case ItemType.DIAGRAM:
@@ -163,10 +162,6 @@ export class ContentBankService {
    * revisit if the content bank grows well past that.
    */
   async listItems(query: ListItemsQuery): Promise<ListItemsResult> {
-    // Requested a type with no schema equivalent (see `fromContentBankItemType`) — nothing can
-    // ever match, so skip both queries rather than silently ignoring the filter.
-    if (query.type === 'short-answer') return { items: [], total: 0 };
-
     const wantsPublishedOnly = query.status === 'published';
     const wantsDraftOnly = query.status === 'draft' || query.status === 'under-review';
     const emptyFetch: FetchedItems = { items: [], count: 0 };

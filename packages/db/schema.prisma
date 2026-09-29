@@ -80,6 +80,7 @@ model SyllabusTopic {
 
 enum ItemType {
   MCQ
+  SHORT_ANSWER
   CODING
   DIAGRAM
 }
@@ -116,9 +117,10 @@ model PracticeItem {
   /// Author-written rationale shown after answering — common to every item type. Distinct from
   /// `aiExplanation` (ItemExplanation), the AI Gateway's separately-cached, on-demand explanation.
   explanation        String
-  /// Type-specific body only (MCQ: `{ options: [{id, text}], answer: id }`; coding: prompt/language;
-  /// diagram: reference). `question`/`explanation` used to live in here too — pulled out to their own
-  /// columns since every item type has both.
+  /// Type-specific body only (MCQ: `{ options: [{id, text}], answer: id }`; short-answer:
+  /// `ShortAnswerContentData`, discriminated by `subtype` (Identification/Written); coding:
+  /// prompt/language; diagram: reference). `question`/`explanation` used to live in here too —
+  /// pulled out to their own columns since every item type has both.
   contentData        Json       @map("content_data")
   /// Makes design rule #3 (AI-drafted items always route through review) auditable.
   origin             ItemOrigin

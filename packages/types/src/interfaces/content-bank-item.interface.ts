@@ -1,4 +1,5 @@
 import type { PracticeMcqOption } from './practice-session.interface.js';
+import type { ShortAnswerContentData } from './short-answer-item.interface.js';
 
 export type ContentBankItemType = 'multiple-choice' | 'coding' | 'short-answer' | 'diagramming';
 
@@ -40,7 +41,8 @@ export interface ContentBankRubricCriterion {
   incorrect: string;
 }
 
-/** Grading rubric for coding/short-answer/diagramming items (not used by multiple-choice). */
+/** Grading rubric for coding/diagramming items (not used by multiple-choice or short-answer, which
+ *  have their own dedicated scoring — binary and concept/alias matching, respectively). */
 export interface ContentBankRubric {
   gradingLevel: ContentBankGradingLevel;
   maxPoints: number;
@@ -51,7 +53,7 @@ export interface ContentBankRubric {
  * Payload for authoring a new Content Bank item. `question`/`explanation` are common to every
  * item type (dedicated `PracticeItem`/`ItemDraft` columns); everything else is type-specific,
  * matching `PracticeItem.contentData`/`ItemDraft.contentData`: `options`/`correctAnswer` for
- * multiple-choice, `modelAnswer`/`rubric` for coding/short-answer/diagramming.
+ * multiple-choice, `shortAnswer` for short-answer, `modelAnswer`/`rubric` for coding/diagramming.
  */
 export interface CreateContentBankItemInput {
   question: string;
@@ -66,8 +68,12 @@ export interface CreateContentBankItemInput {
    * answer earns the item's full points only on an exact match, otherwise zero (no partial
    * credit). Always worth a fixed 5 points — there is no per-item override. */
   correctAnswer?: string;
-  /** coding / short-answer / diagramming only. */
+  /** short-answer only — Identification or Written, worth a fixed 10 points either way (scored by
+   * requiredCount/alias/concept matching rather than this flat amount — see
+   * `ShortAnswerContentData`). */
+  shortAnswer?: ShortAnswerContentData;
+  /** coding / diagramming only. */
   modelAnswer?: string;
-  /** coding / short-answer / diagramming only. */
+  /** coding / diagramming only. */
   rubric?: ContentBankRubric;
 }

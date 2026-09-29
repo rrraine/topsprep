@@ -6,7 +6,10 @@ import type {
   ContentBankRubricCriterion,
   ContentBankStatus,
   CreateContentBankItemInput,
+  IdentificationContentData,
   PracticeMcqOption,
+  ShortAnswerSubtype,
+  WrittenContentData,
 } from '@topsprep/types';
 import { useEffect, useState } from 'react';
 import { FieldSelect } from '../FieldSelect';
@@ -15,6 +18,14 @@ import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
 import { MAX_OPTIONS, MIN_OPTIONS, optionLetterAt } from './mcq-options.constant';
 import { createBlankCriterion, RubricEditor } from './RubricEditor';
+import {
+  createBlankIdentification,
+  createBlankWritten,
+  IdentificationEditor,
+  isIdentificationValid,
+  isWrittenValid,
+  WrittenEditor,
+} from './ShortAnswerEditor';
 
 function createBlankOption(index: number): PracticeMcqOption {
   return { id: optionLetterAt(index), text: '' };
@@ -39,7 +50,15 @@ const STATUS_OPTIONS: { value: ContentBankStatus; label: string }[] = [
   { value: 'published', label: 'Published' },
 ];
 
-const USES_RUBRIC: Record<ContentBankItemType, boolean> = {
+const SHORT_ANSWER_TYPE_OPTIONS: { value: ShortAnswerSubtype; label: string }[] = [
+  { value: 'IDENTIFICATION', label: 'Identification' },
+  { value: 'WRITTEN', label: 'Short Written Response' },
+];
+
+// Panel widens for anything besides Multiple Choice's compact Options list — Short Answer's
+// Written form (concepts/reasons/misconceptions) needs the room at least as much as the Rubric
+// table does.
+const WIDE_TYPES: Record<ContentBankItemType, boolean> = {
   'multiple-choice': false,
   coding: true,
   'short-answer': true,
@@ -55,6 +74,9 @@ interface FormState {
   options: PracticeMcqOption[];
   correctOptionId: string;
   explanation: string;
+  shortAnswerSubtype: ShortAnswerSubtype;
+  identification: IdentificationContentData;
+  written: WrittenContentData;
   modelAnswer: string;
   gradingLevel: 'lenient' | 'standard' | 'strict';
   rubricMaxPoints: number;
@@ -65,6 +87,7 @@ function buildDefaultFormState(
   topics: string[],
   initialValues?: CreateContentBankItemInput,
 ): FormState {
+  const shortAnswer = initialValues?.shortAnswer;
   return {
     question: initialValues?.question ?? '',
     topic: initialValues?.topic ?? topics[0] ?? '',
@@ -74,6 +97,10 @@ function buildDefaultFormState(
     options: initialValues?.options ?? [createBlankOption(0), createBlankOption(1)],
     correctOptionId: initialValues?.correctAnswer ?? '',
     explanation: initialValues?.explanation ?? '',
+    shortAnswerSubtype: shortAnswer?.subtype ?? 'IDENTIFICATION',
+    identification:
+      shortAnswer?.subtype === 'IDENTIFICATION' ? shortAnswer : createBlankIdentification(),
+    written: shortAnswer?.subtype === 'WRITTEN' ? shortAnswer : createBlankWritten(),
     modelAnswer: initialValues?.modelAnswer ?? '',
     gradingLevel: initialValues?.rubric?.gradingLevel ?? 'standard',
     rubricMaxPoints: initialValues?.rubric?.maxPoints ?? 10,
@@ -101,6 +128,14 @@ function toCreateInput(form: FormState): CreateContentBankItemInput {
     };
   }
 
+  if (form.type === 'short-answer') {
+    return {
+      ...base,
+      shortAnswer:
+        form.shortAnswerSubtype === 'IDENTIFICATION' ? form.identification : form.written,
+    };
+  }
+
   return {
     ...base,
     modelAnswer: form.modelAnswer.trim(),
@@ -122,6 +157,13 @@ function isMcqSectionValid(form: FormState): boolean {
     filledOptions.length >= MIN_OPTIONS &&
     filledOptions.some((option) => option.id === form.correctOptionId)
   );
+}
+
+function isShortAnswerSectionValid(form: FormState): boolean {
+  if (form.type !== 'short-answer') return true;
+  return form.shortAnswerSubtype === 'IDENTIFICATION'
+    ? isIdentificationValid(form.identification)
+    : isWrittenValid(form.written);
 }
 
 function FieldTextarea({
@@ -234,10 +276,11 @@ export interface AddQuestionModalProps {
 
 /**
  * @description The Content Bank item editor modal. One Type dropdown drives which body renders:
- * Multiple Choice gets Options + Correct Answer + auto-scoring; Coding, Short Answer, and
- * Diagramming share a Model Answer + Explanation + self-assessment Rubric body, since none of
- * them are auto-graded. Submission itself (success/failure) is the caller's responsibility —
- * this component only collects and validates the form.
+ * Multiple Choice gets Options + Correct Answer (binary auto-scoring); Short Answer gets its own
+ * Identification/Written sub-type picker and dedicated form (deterministic alias/concept
+ * matching); Coding and Diagramming share a Model Answer + Explanation + self-assessment Rubric
+ * body. Submission itself (success/failure) is the caller's responsibility — this component only
+ * collects and validates the form.
  * @param props - Open state, close/submit handlers, the topic list, and optional pre-fill values.
  */
 export function AddQuestionModal({
@@ -259,9 +302,11 @@ export function AddQuestionModal({
     }
   }, [open]);
 
-  const usesRubric = USES_RUBRIC[form.type];
   const isValid =
-    form.question.trim().length > 0 && form.topic.trim().length > 0 && isMcqSectionValid(form);
+    form.question.trim().length > 0 &&
+    form.topic.trim().length > 0 &&
+    isMcqSectionValid(form) &&
+    isShortAnswerSectionValid(form);
 
   function updateForm<Key extends keyof FormState>(key: Key, value: FormState[Key]): void {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -320,7 +365,7 @@ export function AddQuestionModal({
       open={open}
       onClose={onClose}
       panelClassName={`flex max-h-[85vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${
-        usesRubric ? 'max-w-[1024px]' : 'max-w-[672px]'
+        WIDE_TYPES[form.type] ? 'max-w-[1024px]' : 'max-w-[672px]'
       }`}
     >
       <div className="flex shrink-0 items-center justify-between border-b border-[#f3f4f6] px-6 py-4">
@@ -390,6 +435,39 @@ export function AddQuestionModal({
               <p className="pt-0.5 text-xs text-[#99a1af]">
                 Binary, all-or-nothing — an exact match on the correct option earns the full 5
                 points, otherwise 0.
+              </p>
+            </div>
+          </>
+        ) : form.type === 'short-answer' ? (
+          <>
+            <FieldSelect
+              label="Short Answer Type"
+              value={form.shortAnswerSubtype}
+              options={SHORT_ANSWER_TYPE_OPTIONS}
+              onChange={(value) => updateForm('shortAnswerSubtype', value)}
+            />
+            {form.shortAnswerSubtype === 'IDENTIFICATION' ? (
+              <IdentificationEditor
+                value={form.identification}
+                onChange={(identification) => updateForm('identification', identification)}
+              />
+            ) : (
+              <WrittenEditor
+                value={form.written}
+                onChange={(written) => updateForm('written', written)}
+              />
+            )}
+            <FieldTextarea
+              label="Explanation"
+              value={form.explanation}
+              onChange={(value) => updateForm('explanation', value)}
+            />
+            <div className="border-t border-[#f3f4f6] pt-5">
+              <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
+              <p className="pt-0.5 text-xs text-[#99a1af]">
+                {form.shortAnswerSubtype === 'IDENTIFICATION'
+                  ? 'Deterministic, no AI — (10 / requiredCount) × matched model answers.'
+                  : 'Deterministic concept matching, escalating unclear cases — min(10, (10 / requiredCount) × matched concepts) minus misconception penalties.'}
               </p>
             </div>
           </>
