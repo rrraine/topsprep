@@ -18,12 +18,14 @@ export interface SignInScreenProps {
   welcomeHeading?: string;
   welcomeSubheading?: string;
   emailPlaceholder?: string;
+  registrationHref?: string;
   /** Offers the Create Account tab and its form. Defaults to true; set false for account
    * surfaces (e.g. Admin) where accounts are provisioned out-of-band, not self-registered. */
   allowSignUp?: boolean;
   createAccountHeading?: string;
   createAccountSubheading?: string;
-  fullNamePlaceholder?: string;
+  firstNamePlaceholder?: string;
+  lastNamePlaceholder?: string;
   /** User-facing sign-in failure message, e.g. "Invalid email or password." */
   signInError?: string | null;
   /** User-facing sign-up failure message, e.g. "An account with this email already exists." */
@@ -54,10 +56,12 @@ export function SignInScreen({
   welcomeHeading = 'Welcome back',
   welcomeSubheading = 'Sign in to continue your TOPCIT preparation',
   emailPlaceholder = 'you@university.edu.ph',
+  registrationHref,
   allowSignUp = true,
   createAccountHeading = 'Create your account',
   createAccountSubheading = 'Start your personalized TOPCIT preparation',
-  fullNamePlaceholder = 'Juan Dela Cruz',
+  firstNamePlaceholder = 'Juan',
+  lastNamePlaceholder = 'Dela Cruz',
   signInError,
   signUpError,
   signInSubmitting = false,
@@ -86,6 +90,7 @@ export function SignInScreen({
               welcomeSubheading={welcomeSubheading}
               emailPlaceholder={emailPlaceholder}
               allowSignUp={allowSignUp}
+              registrationHref={registrationHref}
               errorMessage={signInError}
               isSubmitting={signInSubmitting}
               onSignIn={onSignIn}
@@ -97,7 +102,8 @@ export function SignInScreen({
             <SignUpForm
               welcomeHeading={createAccountHeading}
               welcomeSubheading={createAccountSubheading}
-              fullNamePlaceholder={fullNamePlaceholder}
+              firstNamePlaceholder={firstNamePlaceholder}
+              lastNamePlaceholder={lastNamePlaceholder}
               emailPlaceholder={emailPlaceholder}
               errorMessage={signUpError}
               isSubmitting={signUpSubmitting}

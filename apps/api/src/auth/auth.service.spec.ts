@@ -51,7 +51,12 @@ describe('AuthService', () => {
   };
   let mail: { sendPasswordResetEmail: ReturnType<typeof vi.fn> };
 
-  const dto: RegisterDto = { email: 'student@example.com', password: 'Sup3rSecret!' };
+  const dto: RegisterDto = {
+    email: 'student@example.com',
+    password: 'Sup3rSecret!',
+    firstName: 'Juan',
+    lastName: 'Dela Cruz',
+  };
   const safeUser = {
     id: 'user_1',
     email: dto.email,
