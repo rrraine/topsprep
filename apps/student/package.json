@@ -10,12 +10,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "next": "16.3.3",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
     "@tanstack/react-query": "^5.90.0",
     "@topsprep/types": "workspace:*",
-    "@topsprep/ui": "workspace:*"
+    "@topsprep/ui": "workspace:*",
+    "jspdf": "^4.2.1",
+    "next": "16.3.3",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
