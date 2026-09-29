@@ -30,10 +30,16 @@ const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
  * @param context - Which flow failed, to pick the right 401/409 wording.
  */
 function toAuthErrorMessage(error: unknown, context: 'sign-in' | 'sign-up'): string {
+  if (error instanceof TypeError && error.message === 'Failed to fetch') {
+    return 'Unable to connect to TOPSPREP right now. Please check that the server is running and try again.';
+  }
+
   if (error instanceof AuthApiError) {
-    if (context === 'sign-in' && error.status === 401) return 'Invalid email or password.';
-    if (context === 'sign-up' && error.status === 409) {
-      return 'An account with this email already exists.';
+    if (context === 'sign-in') {
+      if (error.status === 400) return 'Please enter a valid email address and password.';
+      if (error.status === 401) return 'The email or password is incorrect.';
+      if (error.status === 429)
+        return 'Too many sign-in attempts. Please wait a few minutes and try again.';
     }
     if (context === 'sign-up' && error.status === 400) {
       return 'Please check your email address and password, then try again.';
@@ -41,8 +47,13 @@ function toAuthErrorMessage(error: unknown, context: 'sign-in' | 'sign-up'): str
     if (error.status === 429) {
       return 'Too many attempts — please wait a few minutes and try again.';
     }
+
+    if (error.status >= 500)
+      return 'TOPSPREP is temporarily unavailable. Please try again shortly.';
   }
-  return 'Something went wrong — please try again.';
+  return context === 'sign-in'
+    ? 'We could not sign you in. Please check your details and try again.'
+    : 'We could not create your account. Please check your details and try again.';
 }
 
 /**
@@ -102,7 +113,7 @@ function SignInPage(): React.JSX.Element {
           return;
         }
 
-        router.push('/onboarding');
+        router.push(user.goalLevel === null ? '/onboarding' : '/dashboard');
       })
       .catch((error: unknown) => {
         console.error('Sign-in failed', error);
@@ -115,20 +126,22 @@ function SignInPage(): React.JSX.Element {
     if (isSigningUp) return;
     setIsSigningUp(true);
     setSignUpError(null);
-    const nameParts = details.fullName.trim().split(/\s+/).filter(Boolean);
-    const firstName = nameParts[0];
-    const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : undefined;
     // Sign-up always creates a Student account — there's no self-service admin registration, and
     // RegisterDto has no role field for the backend to trust even if there were. firstName/
     // lastName are real, persisted columns now (docs/TO-RESOLVE.md #14) — no longer thrown away
     // after only seeding the local session cookie.
-    register({ email: details.email, password: details.password, firstName, lastName })
+    register({
+      email: details.email,
+      password: details.password,
+      firstName: details.firstName,
+      lastName: details.lastName,
+    })
       .then(({ accessToken }) => {
         setAccessToken(accessToken);
         setSessionCookie('student', {
           email: details.email,
-          firstName: firstName ?? null,
-          lastName: lastName ?? null,
+          firstName: details.firstName,
+          lastName: details.lastName,
         });
         router.push('/onboarding');
       })

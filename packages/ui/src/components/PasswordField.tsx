@@ -7,6 +7,7 @@ export interface PasswordFieldProps {
   label: ReactNode;
   value: string;
   onChange: (value: string) => void;
+  required?: boolean;
   placeholder?: string;
   labelClassName?: string;
   inputClassName?: string;
@@ -18,6 +19,7 @@ export function PasswordField({
   label,
   value,
   onChange,
+  required = false,
   placeholder,
   labelClassName = 'text-xs font-semibold text-[#4a5565]',
   inputClassName = 'h-[38px] w-full rounded-lg border border-[#e5e7eb] px-3 text-sm text-[#101828] outline-none focus:border-navy',
@@ -34,6 +36,7 @@ export function PasswordField({
           type={visible ? 'text' : 'password'}
           value={value}
           onChange={(event) => onChange(event.target.value)}
+          required={required}
           placeholder={placeholder}
           className={`${inputClassName} pr-11`}
         />

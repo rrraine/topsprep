@@ -23,3 +23,4 @@ export * from './interfaces/code-execution.interface.js';
 export * from './interfaces/mock-exam.interface.js';
 export * from './interfaces/practice-session.interface.js';
 export * from './interfaces/ai-gateway.interface.js';
+export * from './interfaces/knowledge-map.interface.js';

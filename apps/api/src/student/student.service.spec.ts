@@ -18,6 +18,7 @@ describe('StudentService', () => {
     getStudyActivitySummary: ReturnType<typeof vi.fn>;
     startSession: ReturnType<typeof vi.fn>;
     completeSession: ReturnType<typeof vi.fn>;
+    recordDiagnosticResponses: ReturnType<typeof vi.fn>;
   };
   let executionService: { run: ReturnType<typeof vi.fn> };
   let aiGatewayService: {
@@ -44,6 +45,7 @@ describe('StudentService', () => {
       getStudyActivitySummary: vi.fn(),
       startSession: vi.fn(),
       completeSession: vi.fn(),
+      recordDiagnosticResponses: vi.fn(),
     };
     executionService = { run: vi.fn() };
     aiGatewayService = {
@@ -423,6 +425,42 @@ describe('StudentService', () => {
       ).rejects.toThrow(BadRequestException);
 
       vi.useRealTimers();
+    });
+  });
+
+  describe('submitDiagnosticResponses', () => {
+    it('maps ProgressSyncService results into the public DiagnosticBaselineResult shape', async () => {
+      progressSyncService.recordDiagnosticResponses.mockResolvedValue([
+        {
+          topicId: 'topic_a',
+          topicCode: 'TA',
+          topicName: 'Topic A',
+          domainCode: 'TECHNOLOGY',
+          estimate: 0.62,
+          observationCount: 3,
+        },
+      ]);
+      const responses = [{ itemId: 'item_1', isCorrect: true }];
+
+      const result = await service.submitDiagnosticResponses('user_1', 'session_1', responses);
+
+      expect(progressSyncService.recordDiagnosticResponses).toHaveBeenCalledWith(
+        'user_1',
+        'session_1',
+        responses,
+      );
+      expect(result).toEqual({
+        topics: [
+          {
+            topicId: 'topic_a',
+            topicCode: 'TA',
+            topicName: 'Topic A',
+            domainCode: 'TECHNOLOGY',
+            estimate: 0.62,
+            observationCount: 3,
+          },
+        ],
+      });
     });
   });
 

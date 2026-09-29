@@ -14,6 +14,7 @@ export interface SignInFormProps {
   welcomeSubheading: string;
   emailPlaceholder: string;
   allowSignUp: boolean;
+  registrationHref?: string;
   /** User-facing message shown above the submit button, e.g. "Invalid email or password." Unset
    * or `null` renders nothing — the host app owns clearing it between attempts. */
   errorMessage?: string | null;
@@ -38,6 +39,7 @@ export function SignInForm({
   welcomeSubheading,
   emailPlaceholder,
   allowSignUp,
+  registrationHref,
   errorMessage,
   isSubmitting = false,
   onSignIn,
@@ -141,6 +143,14 @@ export function SignInForm({
           </button>
         </p>
       )}
+      {!allowSignUp && registrationHref ? (
+        <p className="pt-6 text-center text-xs text-[#99a1af]">
+          {'Need admin access? '}
+          <a href={registrationHref} className="font-medium text-navy hover:underline">
+            Registration details
+          </a>
+        </p>
+      ) : null}
     </>
   );
 }

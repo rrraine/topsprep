@@ -53,6 +53,10 @@ export interface ContentBankRubric {
  */
 export interface CreateContentBankItemInput {
   question: string;
+  /** Optional scenario or background shared by all item types. */
+  context?: string;
+  /** Optional admin-authored description distinct from the student-facing explanation. */
+  description?: string;
   topic: string;
   type: ContentBankItemType;
   difficulty: ContentBankDifficulty;
