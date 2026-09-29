@@ -36,7 +36,8 @@ practice. Full spec: `PREPCIT.md` (Software Proposal) and `PREPCIT-SRS.md` (SRS)
 
 `auth/`, `student/`, and `admin/` are the three publicly-reachable API modules (route layer).
 `auth/` is a special case: it fronts public `/auth/login`, `/auth/register`, `/auth/refresh`,
-`/auth/google` routes (unauthenticated by design — a user's role isn't known yet at login), _and_
+`/auth/google`, `/auth/forgot-password`, `/auth/reset-password` routes (unauthenticated by design
+— a user's role isn't known yet at login), _and_
 exposes an internal service that `student/`/`admin/` call to verify JWTs and enforce role guards.
 Don't nest Auth's public routes under `/student` or `/admin`, and don't model Auth as internal-only
 — both are wrong for the same reason (see `docs/ARCHITECTURE.md` §3). Everything else below is

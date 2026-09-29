@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
@@ -10,12 +13,17 @@ import * as bcrypt from 'bcrypt';
 import { Prisma, Role, userSafeSelect, type User } from '@topsprep/db';
 import type { AuthSession } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
+import { MailService } from '../mail/index.js';
 import { BCRYPT_SALT_ROUNDS, DUMMY_BCRYPT_HASH } from './constants/auth.constant.js';
+import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import { AppConfigService } from '../config/app-config.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
+import type { ResetPasswordDto } from './dto/reset-password.dto.js';
+import type { UpdateProfileDto } from './dto/update-profile.dto.js';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
+import { PasswordResetService } from './password-reset.service.js';
 import { TokenRevocationService } from './token-revocation.service.js';
 
 interface ModuleStatus {
@@ -25,6 +33,18 @@ interface ModuleStatus {
 
 interface IssuedSession extends AuthSession {
   refreshToken: string;
+}
+
+interface RefreshTokenPayload {
+  sub: string;
+  /** Unique token id — the revocation-list handle `issueSession` mints per token. */
+  jti: string;
+  /** Same defense-in-depth check as `JwtStrategy`'s `AccessTokenPayload.type`: rejects an access
+   * token presented here, and a pre-this-claim token, the same way a missing `jti` is rejected. */
+  type?: 'access' | 'refresh';
+  /** Standard claims `jsonwebtoken` stamps automatically, epoch seconds. */
+  iat: number;
+  exp: number;
 }
 
 type SafeUserRecord = Prisma.UserGetPayload<{ select: typeof userSafeSelect }>;
@@ -55,11 +75,15 @@ interface MonthlyRegistrationCount {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly appConfig: AppConfigService,
     private readonly tokenRevocation: TokenRevocationService,
+    private readonly passwordReset: PasswordResetService,
+    private readonly mail: MailService,
   ) {}
 
   getModuleStatus(): ModuleStatus {
@@ -88,6 +112,140 @@ export class AuthService {
     data: { targetExamDate?: Date | null; goalLevel?: number },
   ): Promise<SafeUserRecord> {
     return this.prisma.user.update({ where: { id }, data, select: userSafeSelect });
+  }
+
+  /**
+   * @description Updates the Personal Information fields this schema actually backs
+   * (docs/TO-RESOLVE.md #14) — `firstName`/`lastName`/`email`. Student ID/Course/Year & Section
+   * have no backend field and stay local-only on the frontend. Every field is independently
+   * optional, same "omitted means untouched" convention as `updateStudentExamGoal`. No session
+   * rotation needed — the JWT payload only carries `sub`/`role`, never email or name, so nothing
+   * issued before this call becomes stale.
+   * @param id - The authenticated user's id.
+   * @param dto - Validated `UpdateProfileDto`.
+   */
+  async updateProfile(id: string, dto: UpdateProfileDto): Promise<SafeUserRecord> {
+    try {
+      return await this.prisma.user.update({
+        where: { id },
+        data: { firstName: dto.firstName, lastName: dto.lastName, email: dto.email },
+        select: userSafeSelect,
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('An account with this email already exists');
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * @description Verifies the current password, hashes and stores the new one, then rotates every
+   * session (docs/TO-RESOLVE.md #14's "token/session handling after a successful password change"
+   * — a password change is exactly the moment a stolen/leaked access or refresh token needs to
+   * stop working, on every device). `revokeAllSessionsForUser` records "now" as a cutoff, which
+   * would also invalidate the fresh session `issueSession` mints right after it — but that new
+   * session's `iat` is later than the cutoff instant, so it comes through unaffected; every
+   * *other* token issued before this call is dead.
+   * @param id - The authenticated user's id.
+   * @param dto - Validated `ChangePasswordDto`.
+   */
+  async changePassword(id: string, dto: ChangePasswordDto): Promise<IssuedSession> {
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { password: true } });
+    if (!user) {
+      throw new UnauthorizedException('Account no longer exists; sign in again');
+    }
+    if (!user.password) {
+      throw new BadRequestException(
+        'This account signed in with Google and has no password to change',
+      );
+    }
+
+    const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.password);
+    if (!currentPasswordMatches) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: { password: newPasswordHash },
+      select: userSafeSelect,
+    });
+
+    await this.tokenRevocation.revokeAllSessionsForUser(id);
+    return this.issueSession(updated);
+  }
+
+  /**
+   * @description Starts the forgot-password flow (flow: forgot password → login, not forgot
+   * password → auto sign-in). If `email` matches an account that has a password set (i.e. not
+   * Google-only), mints a single-use reset token (`PasswordResetService`) and emails a reset link.
+   *
+   * Resolves as soon as the initial lookup is done, for *both* branches — the token mint + email
+   * send for a matched account happen after this method has already returned (`sendResetEmail`,
+   * deliberately not awaited). Awaiting them here would make a known-email request measurably
+   * slower than an unknown-email one (two extra Redis round trips plus a real outbound HTTPS call
+   * to Resend), which is a far larger, easily-measurable timing signal than the one `login()`
+   * already guards against with its dummy-hash bcrypt compare — defeating the anti-enumeration
+   * point of this method returning the same generic response either way. The controller doesn't
+   * wait on this method for anything beyond that generic response.
+   * @param email - The email address submitted on the "forgot password" form.
+   */
+  async requestPasswordReset(email: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user || !user.password) {
+      return;
+    }
+
+    void this.sendResetEmail(user.id, user.email);
+  }
+
+  /**
+   * @description The token-mint + email-send half of `requestPasswordReset`, run without being
+   * awaited by it (see that method's doc comment for why). Never throws — `MailService` already
+   * never throws, and `PasswordResetService`/Prisma failures here are logged rather than
+   * propagated, since there is no caller left listening by the time this runs.
+   */
+  private async sendResetEmail(userId: string, email: string): Promise<void> {
+    try {
+      const token = await this.passwordReset.createResetToken(userId);
+      const resetLink = `${this.appConfig.frontendUrl}/reset-password?token=${token}`;
+      await this.mail.sendPasswordResetEmail(
+        email,
+        resetLink,
+        this.appConfig.passwordResetTokenTtlMinutes,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to prepare/send password reset email: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * @description Completes the forgot-password flow: consumes the single-use reset token, sets
+   * the new password, and revokes every existing session — same "why" as `changePassword`, a
+   * password reset is exactly the moment any earlier session (possibly the attacker's, if this
+   * account was actually compromised) needs to stop working. Deliberately does not issue a new
+   * session: the ticket's flow is reset → login, so the frontend sends the user to the login page
+   * rather than this method minting a fresh access token to skip it.
+   * @param dto - Validated reset token + new password.
+   */
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    const userId = await this.passwordReset.consumeResetToken(dto.token);
+    if (!userId) {
+      throw new BadRequestException('This reset link is invalid or has expired');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new BadRequestException('This reset link is invalid or has expired');
+    }
+
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);
+    await this.prisma.user.update({ where: { id: userId }, data: { password: newPasswordHash } });
+    await this.tokenRevocation.revokeAllSessionsForUser(userId);
   }
 
   /**
@@ -181,6 +339,8 @@ export class AuthService {
           email: dto.email,
           password: passwordHash,
           role: Role.STUDENT,
+          firstName: dto.firstName,
+          lastName: dto.lastName,
         },
         select: userSafeSelect,
       });
@@ -211,6 +371,66 @@ export class AuthService {
     }
 
     return this.issueSession(this.toSafeUser(user));
+  }
+
+  /**
+   * @description Rotates a refresh token: verifies it, revokes it immediately, and issues a
+   * brand-new access + refresh pair (docs/TO-RESOLVE.md #2, rule 7's "refresh-token rotation"
+   * requirement). Revoking the presented token *before* returning the new pair means it's
+   * single-use — a captured refresh token (XSS, a proxy log, a stolen device backup) can be
+   * replayed at most once, and only until whichever request gets there first; the legitimate
+   * client and an attacker racing the same token both can't succeed.
+   *
+   * Same fail-closed posture as `JwtStrategy#validate` for the revocation checks: a Redis outage
+   * denies refresh rather than silently treating an unrevoked-but-unverifiable token as valid.
+   * @param refreshToken - The raw JWT read from the `refreshToken` cookie.
+   */
+  async refreshSession(refreshToken: string): Promise<IssuedSession> {
+    let payload: RefreshTokenPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, {
+        secret: this.appConfig.jwtRefreshSecret,
+      });
+    } catch {
+      throw new UnauthorizedException('Invalid or expired refresh token; sign in again');
+    }
+
+    // A token minted before `jti`/`type` existed, or an access token presented here despite the
+    // distinct signing secrets somehow validating — same self-healing "sign in again" pattern as
+    // JwtStrategy#validate.
+    if (!payload.jti || payload.type !== 'refresh') {
+      throw new UnauthorizedException('Token is not a refresh token; sign in again');
+    }
+
+    let tokenRevoked: boolean;
+    let userSessionRevoked: boolean;
+    try {
+      [tokenRevoked, userSessionRevoked] = await Promise.all([
+        this.tokenRevocation.isTokenRevoked(payload.jti),
+        this.tokenRevocation.isUserSessionRevoked(payload.sub, payload.iat),
+      ]);
+    } catch (error) {
+      this.logger.error(
+        `Refresh revocation check failed, denying: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new ServiceUnavailableException('Unable to verify session status; try again shortly');
+    }
+
+    if (tokenRevoked || userSessionRevoked) {
+      throw new UnauthorizedException('Session has ended; sign in again');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: userSafeSelect,
+    });
+    if (!user) {
+      throw new UnauthorizedException('Account no longer exists; sign in again');
+    }
+
+    await this.tokenRevocation.revokeToken(payload.jti, payload.exp);
+
+    return this.issueSession(user);
   }
 
   /**
@@ -295,6 +515,8 @@ export class AuthService {
     return {
       id: user.id,
       email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
       targetExamDate: user.targetExamDate,
@@ -314,11 +536,15 @@ export class AuthService {
     // can be revoked on its own (refresh-token rotation, a later ticket, needs this). The `iat`
     // and `exp` claims are added by `jsonwebtoken` itself.
     const basePayload = { sub: user.id, role: user.role };
-    // Access token uses JwtModule's configured default secret/expiry (JWT_ACCESS_SECRET).
-    const accessToken = this.jwtService.sign({ ...basePayload, jti: randomUUID() });
+    // Access token uses JwtModule's configured default secret/expiry (JWT_ACCESS_SECRET). The
+    // `type` claim is defense-in-depth on top of the distinct signing secret below: JwtStrategy
+    // rejects anything but `type: 'access'`, so even a signature that somehow validated against
+    // the wrong secret (e.g. a misconfigured .env setting both secrets equal — see
+    // env.validation.ts) still can't authenticate as an access token.
+    const accessToken = this.jwtService.sign({ ...basePayload, jti: randomUUID(), type: 'access' });
     // Refresh token gets its own secret so it can never be presented as a valid access token.
     const refreshToken = this.jwtService.sign(
-      { ...basePayload, jti: randomUUID() },
+      { ...basePayload, jti: randomUUID(), type: 'refresh' },
       {
         secret: this.appConfig.jwtRefreshSecret,
         expiresIn: this.appConfig.refreshTokenExpiresIn as JwtSignOptions['expiresIn'],

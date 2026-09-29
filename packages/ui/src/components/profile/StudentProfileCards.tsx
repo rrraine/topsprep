@@ -1,4 +1,11 @@
+import {
+  DEFAULT_EXAM_DATE_OPTIONS,
+  DEFAULT_GOAL_LEVEL_OPTIONS,
+} from '../../constants/onboarding.constant';
+import { UNDECIDED_EXAM_DATE_ID, type ExamDateOption } from '../onboarding/steps/ExamDateStep';
+import type { GoalLevelOption } from '../onboarding/steps/GoalLevelStep';
 import { PencilIcon } from '../icons/PencilIcon';
+import { PasswordField } from '../PasswordField';
 
 // ---------------------------------------------------------------------------
 // Profile header
@@ -137,6 +144,7 @@ export interface PersonalInformationFormValues {
   studentId: string;
   course: string;
   yearSection: string;
+  examDate: string;
 }
 
 export interface SecurityFormValues {
@@ -149,6 +157,16 @@ export interface AccountTabProps {
   onPersonalInfoChange: (values: PersonalInformationFormValues) => void;
   security: SecurityFormValues;
   onSecurityChange: (values: SecurityFormValues) => void;
+  /** Fires on "Save Changes". Omit (or leave `undefined`) to keep the button disabled — e.g.
+   * before the host app has wired a real backend call. */
+  onSave?: () => void;
+  /** Disables the button and swaps its label to a pending state while a save is in flight. */
+  isSaving?: boolean;
+  /** Shown above the button on a failed save, e.g. "That email is already in use." */
+  errorMessage?: string | null;
+  /** Shown above the button after a successful save, e.g. "Changes saved." Cleared by the host
+   * app on the next edit. */
+  successMessage?: string | null;
 }
 
 const FIELD_LABEL_CLASSES = 'text-xs font-semibold tracking-[0.3px] text-[#99a1af] uppercase';
@@ -159,17 +177,21 @@ const FIELD_INPUT_CLASSES =
  * @description The Account tab: a "Personal Information" form (First/Last Name, Email, Student
  * ID, Course, Year & Section) and a "Security" password-change form, ending in a "Save Changes"
  * button. First/Last Name and Email pre-fill from whatever Auth has captured so far (`null` →
- * empty, editable); Student ID/Course/Year & Section have no backend source at all yet, so they
- * start empty and are purely local form state. "Save Changes" is always disabled — there is no
- * profile/password-update endpoint to call yet (see the ticket's own note about filing this as a
- * new Auth backend story).
- * @param props - Current field values and their change handlers.
+ * empty, editable) and are real, persisted fields (docs/TO-RESOLVE.md #14); Student ID/Course/
+ * Year & Section still have no backend source at all, so they stay purely local form state. "Save
+ * Changes" is disabled only while `onSave` is unset or a save is already in flight (`isSaving`) —
+ * the host app owns the actual submit call and decides what "changed" means for its own diffing.
+ * @param props - Current field values, their change handlers, and the save state.
  */
 export function AccountTab({
   personalInfo,
   onPersonalInfoChange,
   security,
   onSecurityChange,
+  onSave,
+  isSaving = false,
+  errorMessage,
+  successMessage,
 }: AccountTabProps): React.JSX.Element {
   function updateField(field: keyof PersonalInformationFormValues, value: string): void {
     onPersonalInfoChange({ ...personalInfo, [field]: value });
@@ -250,42 +272,165 @@ export function AccountTab({
             className={FIELD_INPUT_CLASSES}
           />
         </label>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="examDate" className={FIELD_LABEL_CLASSES}>
+            TOPCIT Exam Date
+          </label>
+          <p className="text-xs text-[#99a1af]">
+            Not saved yet - profile persistence is not available.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              id="examDate"
+              type="date"
+              value={personalInfo.examDate}
+              onChange={(event) => updateField('examDate', event.target.value)}
+              className={`${FIELD_INPUT_CLASSES} sm:max-w-xs`}
+            />
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-6">
         <p className={FIELD_LABEL_CLASSES}>Security</p>
 
+        <PasswordField
+          id="studentCurrentPassword"
+          label="Current Password"
+          value={security.currentPassword}
+          onChange={(value) => updateSecurityField('currentPassword', value)}
+          placeholder="••••••••"
+          labelClassName={FIELD_LABEL_CLASSES}
+          inputClassName={FIELD_INPUT_CLASSES}
+          toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+        />
+        <PasswordField
+          id="studentNewPassword"
+          label="New Password"
+          value={security.newPassword}
+          onChange={(value) => updateSecurityField('newPassword', value)}
+          placeholder="••••••••"
+          labelClassName={FIELD_LABEL_CLASSES}
+          inputClassName={FIELD_INPUT_CLASSES}
+          toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+        />
+      </div>
+
+      <div className="flex flex-col items-end gap-2">
+        {errorMessage ? <p className="text-xs text-[#ef4444]">{errorMessage}</p> : null}
+        {successMessage ? <p className="text-xs text-[#059669]">{successMessage}</p> : null}
+        <button
+          type="button"
+          onClick={onSave}
+          disabled={!onSave || isSaving}
+          title={
+            !onSave ? "Profile/password updates aren't supported by the backend yet" : undefined
+          }
+          className="flex h-11 items-center justify-center rounded-full bg-gold px-6 text-sm font-semibold text-[#101828] transition-colors hover:bg-gold/90 disabled:cursor-not-allowed disabled:bg-gold/40 disabled:text-[#101828]/40 disabled:hover:bg-gold/40"
+        >
+          {isSaving ? 'Saving…' : 'Save Changes'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Exam Goal card (docs/TO-RESOLVE.md #26's editable-exam-date sub-item)
+// ---------------------------------------------------------------------------
+
+export interface ExamGoalFormValues {
+  /** An `examDateOptions` id, `UNDECIDED_EXAM_DATE_ID`, or `null` (nothing picked yet). */
+  examDateId: string | null;
+  /** A `goalLevelOptions` id, or `null` (nothing picked yet). */
+  goalLevelId: string | null;
+}
+
+export interface ExamGoalCardProps {
+  examDateOptions?: ExamDateOption[];
+  goalLevelOptions?: GoalLevelOption[];
+  value: ExamGoalFormValues;
+  onChange: (values: ExamGoalFormValues) => void;
+  /** Fires on "Save Exam Goal". Omit to keep the button disabled. */
+  onSave?: () => void;
+  isSaving?: boolean;
+  errorMessage?: string | null;
+  successMessage?: string | null;
+}
+
+/**
+ * @description Compact, settings-form-styled counterpart to onboarding's full-screen
+ * `ExamDateStep`/`GoalLevelStep` wizard cards — same option data (`examDateOptions`/
+ * `goalLevelOptions`, defaulting to the same `DEFAULT_EXAM_DATE_OPTIONS`/
+ * `DEFAULT_GOAL_LEVEL_OPTIONS`), rendered as two `<select>`s so a student can revisit the pick
+ * they made during onboarding without leaving the Profile page (docs/TO-RESOLVE.md #26 — onboarding
+ * was previously the *only* place this could be set).
+ * @param props - Current selection, its change handler, and the save state.
+ */
+export function ExamGoalCard({
+  examDateOptions = DEFAULT_EXAM_DATE_OPTIONS,
+  goalLevelOptions = DEFAULT_GOAL_LEVEL_OPTIONS,
+  value,
+  onChange,
+  onSave,
+  isSaving = false,
+  errorMessage,
+  successMessage,
+}: ExamGoalCardProps): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-6">
+      <p className={FIELD_LABEL_CLASSES}>Exam Goal</p>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>Current Password</span>
-          <input
-            type="password"
-            value={security.currentPassword}
-            onChange={(event) => updateSecurityField('currentPassword', event.target.value)}
-            placeholder="••••••••"
+          <span className={FIELD_LABEL_CLASSES}>Exam Date</span>
+          <select
+            value={value.examDateId ?? ''}
+            onChange={(event) => onChange({ ...value, examDateId: event.target.value || null })}
             className={FIELD_INPUT_CLASSES}
-          />
+          >
+            <option value="" disabled>
+              Select an exam date
+            </option>
+            {examDateOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+            <option value={UNDECIDED_EXAM_DATE_ID}>I haven&apos;t decided yet</option>
+          </select>
         </label>
 
         <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>New Password</span>
-          <input
-            type="password"
-            value={security.newPassword}
-            onChange={(event) => updateSecurityField('newPassword', event.target.value)}
-            placeholder="••••••••"
+          <span className={FIELD_LABEL_CLASSES}>Target Level</span>
+          <select
+            value={value.goalLevelId ?? ''}
+            onChange={(event) => onChange({ ...value, goalLevelId: event.target.value || null })}
             className={FIELD_INPUT_CLASSES}
-          />
+          >
+            <option value="" disabled>
+              Select a target level
+            </option>
+            {goalLevelOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+          </select>
         </label>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex flex-col items-end gap-2">
+        {errorMessage ? <p className="text-xs text-[#ef4444]">{errorMessage}</p> : null}
+        {successMessage ? <p className="text-xs text-[#059669]">{successMessage}</p> : null}
         <button
           type="button"
-          disabled
-          title="Profile/password updates aren't supported by the backend yet"
-          className="flex h-11 items-center justify-center rounded-full bg-gold/40 px-6 text-sm font-semibold text-[#101828]/40"
+          onClick={onSave}
+          disabled={!onSave || isSaving}
+          className="flex h-11 items-center justify-center rounded-full bg-gold px-6 text-sm font-semibold text-[#101828] transition-colors hover:bg-gold/90 disabled:cursor-not-allowed disabled:bg-gold/40 disabled:text-[#101828]/40 disabled:hover:bg-gold/40"
         >
-          Save Changes
+          {isSaving ? 'Saving…' : 'Save Exam Goal'}
         </button>
       </div>
     </div>

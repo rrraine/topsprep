@@ -90,6 +90,12 @@ export class EnvironmentVariables {
   @IsUrl({ require_tld: false })
   GOOGLE_OAUTH_CALLBACK_URL = 'http://localhost:3333/api/v1/auth/google/callback';
 
+  // Base URL of the Student PWA — where a browser lands after /auth/google/callback finishes a
+  // top-level navigation. Never carries the access token itself (see
+  // GoogleOAuthExchangeService); only a short-lived one-time exchange code or an error code.
+  @IsUrl({ require_tld: false })
+  FRONTEND_URL = 'http://localhost:3000';
+
   @IsOptional()
   @IsString()
   AI_API_KEY = '';
@@ -120,6 +126,30 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   COOKIE_DOMAIN?: string;
+
+  // Mail module: sole path to the external email-sending API (Resend). Optional/empty-by-default
+  // so the API still boots without it — MailService just logs and no-ops a send, same posture as
+  // AI_API_KEY/JUDGE0_AUTH_TOKEN for their own external dependencies.
+  @IsOptional()
+  @IsString()
+  RESEND_API_KEY = '';
+
+  // Sender address; needs a Resend-verified domain (SPF/DKIM) before this can actually deliver in
+  // production — see docs/DEPLOYMENT.md.
+  @IsOptional()
+  @IsString()
+  MAIL_FROM_ADDRESS = 'no-reply@topsprep.app';
+
+  @IsOptional()
+  @IsString()
+  MAIL_FROM_NAME = 'TOPSPREP';
+
+  // How long a forgot-password reset link stays valid (PasswordResetService). Same "short expiry,
+  // single-use" requirement docs/ARCHITECTURE.md §9 states for refresh tokens.
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  PASSWORD_RESET_TOKEN_TTL_MINUTES = 30;
 }
 
 /**
@@ -138,12 +168,26 @@ export function validate(config: Record<string, unknown>): EnvironmentVariables 
     throw new Error(`Invalid environment configuration:\n${errors.toString()}`);
   }
 
+  // A refresh token is only kept from validating as an access token by its distinct signing
+  // secret (see the `type` claim in AuthService#issueSession for the second line of defense) — a
+  // copy-paste .env mistake setting both vars to the same value would silently defeat that with
+  // no other signal, so this fails boot outright rather than becoming a runtime vulnerability.
+  if (validated.JWT_ACCESS_SECRET === validated.JWT_REFRESH_SECRET) {
+    throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must not be the same value');
+  }
+
   if (validated.NODE_ENV === NodeEnv.Production) {
     if (validated.COOKIE_SECURE !== 'true') {
       throw new Error('COOKIE_SECURE must be "true" when NODE_ENV=production');
     }
     if (!validated.CORS_ALLOWED_ORIGINS.trim()) {
       throw new Error('CORS_ALLOWED_ORIGINS is required when NODE_ENV=production');
+    }
+    // Without this, MailService silently no-ops every send (a logged warning, easy to miss) —
+    // forgot-password would return its normal 200 and appear to work while never actually
+    // delivering a reset link. Fail boot loudly instead of letting that ship unnoticed.
+    if (!validated.RESEND_API_KEY.trim()) {
+      throw new Error('RESEND_API_KEY is required when NODE_ENV=production');
     }
   }
 

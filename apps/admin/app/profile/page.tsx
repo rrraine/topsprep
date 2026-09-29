@@ -21,7 +21,11 @@ import {
   type SecurityPasswordFormState,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie } from '@topsprep/ui/session';
+import {
+  clearSessionCookie,
+  deriveSidebarIdentity,
+  getSessionIdentity,
+} from '@topsprep/ui/session';
 import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -282,6 +286,15 @@ export default function AdminProfilePage(): React.JSX.Element {
 
   const showSkeleton = isLoading || !profile;
 
+  // Prefer the fetched overview's real identity once `admin/profile` is implemented; until then
+  // `profile.account.fullName`/`avatarInitials` are empty strings, so this falls back to the
+  // session identity captured at login (same precedence as the Student Profile page).
+  const sessionSidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
+  const sidebarIdentity = {
+    name: profile?.account.fullName || sessionSidebarIdentity.name,
+    initials: profile?.account.avatarInitials || sessionSidebarIdentity.initials,
+  };
+
   return (
     <div className="flex min-h-screen w-full">
       <AppSidebar
@@ -291,7 +304,7 @@ export default function AdminProfilePage(): React.JSX.Element {
         onNavigate={handleNavigate}
         onProfileClick={handleProfileMenuClick}
         onLogoutClick={handleLogoutClick}
-        user={{ name: 'Prof. Ana Perez', subtitle: 'Administrator', initials: 'AP' }}
+        user={{ ...sidebarIdentity, subtitle: 'Administrator' }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">

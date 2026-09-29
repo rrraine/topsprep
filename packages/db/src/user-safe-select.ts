@@ -13,6 +13,8 @@ import type { Prisma } from '../generated/prisma/client.js';
 export const userSafeSelect = {
   id: true,
   email: true,
+  firstName: true,
+  lastName: true,
   role: true,
   emailVerifiedAt: true,
   targetExamDate: true,

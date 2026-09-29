@@ -76,6 +76,15 @@ export class AppConfigService {
   }
 
   /**
+   * @description Base URL of the Student PWA, with any trailing slash stripped so callers can
+   * always concatenate a leading-slash path (e.g. `${frontendUrl}/auth/callback`) without
+   * producing a double slash.
+   */
+  get frontendUrl(): string {
+    return this.config.get('FRONTEND_URL', { infer: true }).replace(/\/+$/, '');
+  }
+
+  /**
    * @description Parsed, trimmed list of allowed client origins from the comma-separated
    * `CORS_ALLOWED_ORIGINS` env var, ready to hand straight to `app.enableCors({ origin })`.
    */
@@ -93,5 +102,21 @@ export class AppConfigService {
 
   get cookieDomain(): string | undefined {
     return this.config.get('COOKIE_DOMAIN', { infer: true });
+  }
+
+  get resendApiKey(): string {
+    return this.config.get('RESEND_API_KEY', { infer: true });
+  }
+
+  get mailFromAddress(): string {
+    return this.config.get('MAIL_FROM_ADDRESS', { infer: true });
+  }
+
+  get mailFromName(): string {
+    return this.config.get('MAIL_FROM_NAME', { infer: true });
+  }
+
+  get passwordResetTokenTtlMinutes(): number {
+    return this.config.get('PASSWORD_RESET_TOKEN_TTL_MINUTES', { infer: true });
   }
 }

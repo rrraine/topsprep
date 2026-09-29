@@ -12,6 +12,7 @@ export * from './interfaces/notification.interface.js';
 export type {
   StudentProfileIdentity,
   StudentProfileStats,
+  StudentProfileExamGoal,
   StudentProfileOverview,
 } from './interfaces/student-profile.interface.js';
 export * from './interfaces/content-bank-item.interface.js';

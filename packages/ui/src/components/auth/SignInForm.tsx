@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { GoogleIcon } from '../icons/GoogleIcon';
+import { PasswordField } from '../PasswordField';
 
 export interface SignInCredentials {
   email: string;
@@ -16,6 +17,10 @@ export interface SignInFormProps {
   /** User-facing message shown above the submit button, e.g. "Invalid email or password." Unset
    * or `null` renders nothing — the host app owns clearing it between attempts. */
   errorMessage?: string | null;
+  /** True while the host app's `onSignIn` call is in flight. Disables the submit button and
+   * guards `handleSubmit` against a double-click/repeated-Enter firing concurrent requests —
+   * see docs/TO-RESOLVE.md #35 (self-triggering the per-account rate limit). */
+  isSubmitting?: boolean;
   onSignIn?: (credentials: SignInCredentials) => void;
   onGoogleSignIn?: () => void;
   onForgotPasswordClick?: () => void;
@@ -34,6 +39,7 @@ export function SignInForm({
   emailPlaceholder,
   allowSignUp,
   errorMessage,
+  isSubmitting = false,
   onSignIn,
   onGoogleSignIn,
   onForgotPasswordClick,
@@ -44,6 +50,7 @@ export function SignInForm({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    if (isSubmitting) return;
     onSignIn?.({ email, password });
   }
 
@@ -84,13 +91,15 @@ export function SignInForm({
               Forgot password?
             </button>
           </div>
-          <input
+          <PasswordField
             id="password"
-            type="password"
+            label=""
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={setPassword}
             placeholder="••••••••"
-            className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            labelClassName="hidden"
+            inputClassName="h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
           />
         </div>
 
@@ -98,9 +107,10 @@ export function SignInForm({
 
         <button
           type="submit"
-          className="mt-2 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90"
+          disabled={isSubmitting}
+          className="mt-2 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          Sign In
+          {isSubmitting ? 'Signing in…' : 'Sign In'}
         </button>
       </form>
 

@@ -2,6 +2,7 @@ import type { AdminSecurityInfo } from '@topsprep/types';
 import { PASSWORD_REQUIREMENTS } from '../../constants/security.constant';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
 import { LockIcon } from '../icons/LockIcon';
+import { PasswordField } from '../PasswordField';
 
 export interface SecurityPasswordFormState {
   currentPassword: string;
@@ -63,31 +64,23 @@ export function SecurityTabPanel({
         <p className="font-heading text-sm font-semibold text-[#101828]">Change Password</p>
 
         <div className="flex max-w-md flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="currentPassword" className="text-xs font-semibold text-[#4a5565]">
-              Current Password
-            </label>
-            <input
-              id="currentPassword"
-              type="password"
-              value={passwordForm.currentPassword}
-              onChange={(event) => onPasswordFieldChange('currentPassword', event.target.value)}
-              placeholder="••••••••"
-              className={INPUT_CLASSES}
-            />
-          </div>
+          <PasswordField
+            id="currentPassword"
+            label="Current Password"
+            value={passwordForm.currentPassword}
+            onChange={(value) => onPasswordFieldChange('currentPassword', value)}
+            placeholder="••••••••"
+            inputClassName={INPUT_CLASSES}
+          />
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="newPassword" className="text-xs font-semibold text-[#4a5565]">
-              New Password
-            </label>
-            <input
+            <PasswordField
               id="newPassword"
-              type="password"
+              label="New Password"
               value={passwordForm.newPassword}
-              onChange={(event) => onPasswordFieldChange('newPassword', event.target.value)}
+              onChange={(value) => onPasswordFieldChange('newPassword', value)}
               placeholder="••••••••"
-              className={INPUT_CLASSES}
+              inputClassName={INPUT_CLASSES}
             />
             {hasTypedNewPassword ? (
               <ul className="grid grid-cols-1 gap-1 pt-1 sm:grid-cols-2">
@@ -110,16 +103,13 @@ export function SecurityTabPanel({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="confirmPassword" className="text-xs font-semibold text-[#4a5565]">
-              Confirm New Password
-            </label>
-            <input
+            <PasswordField
               id="confirmPassword"
-              type="password"
+              label="Confirm New Password"
               value={passwordForm.confirmPassword}
-              onChange={(event) => onPasswordFieldChange('confirmPassword', event.target.value)}
+              onChange={(value) => onPasswordFieldChange('confirmPassword', value)}
               placeholder="••••••••"
-              className={INPUT_CLASSES}
+              inputClassName={INPUT_CLASSES}
             />
             {confirmMismatch ? (
               <p className="text-[11px] text-[#ef4444]">Passwords do not match.</p>

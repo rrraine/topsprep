@@ -179,12 +179,16 @@ Applies whenever a change touches `auth/` or anything that consumes its guard.
    one dimension.
 6. **Registration**: require email verification before an account is fully active; bot-check
    (e.g., CAPTCHA) on `/auth/register` since it's an unauthenticated public endpoint by design.
-7. **Password reset** (once built): single-use, short-expiry tokens, same handling as refresh
-   tokens.
+7. **Password reset**: single-use, short-expiry tokens, same handling as refresh tokens —
+   `PasswordResetService` (Redis `setWithTtl`/`takeOnce`, never a Prisma row), 30-minute default
+   TTL. `POST /auth/forgot-password` always returns the same generic response regardless of
+   whether the email matched an account. `POST /auth/reset-password` revokes every existing
+   session on success and never issues a new one (flow is reset → login).
 8. **CORS**: Auth API's CORS policy is locked to known client origins only — never wildcarded.
 9. **Public vs. internal split**: Auth API (public controller: `/auth/login`, `/auth/register`,
-   `/auth/refresh`, `/auth/google`) and the Auth service (internal, used as a route guard by
-   Student API / Admin API) are two faces of the same module — implement both, don't collapse one
+   `/auth/refresh`, `/auth/google`, `/auth/forgot-password`, `/auth/reset-password`) and the Auth
+   service (internal, used as a route guard by Student API / Admin API) are two faces of the same
+   module — implement both, don't collapse one
    into the other. If a future module needs this same public+internal shape, follow this pattern
    rather than improvising a new one.
 

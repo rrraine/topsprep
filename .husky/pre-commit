@@ -3,14 +3,13 @@
 [ -f "$HOME/.huskyrc" ] && . "$HOME/.huskyrc"
 
 # Prefer the .cmd wrapper on Windows. GUI git clients (GitHub Desktop confirmed) can spawn
-# hooks in a context where MSYS bash can't exec the bare `npx` shebang script even though
-# it's on PATH — the .cmd wrapper is launched natively by Windows, sidestepping that
-# entirely. Branch on `uname` (a real binary, not a shebang script) rather than `command -v`,
+# hooks in a context where MSYS bash can't exec the bare `pnpm` script even though it's on
+# PATH. Branch on `uname` (a real binary, not a shebang script) rather than `command -v`,
 # which was unreliable in that same broken context.
-NPX=npx
+PNPM=pnpm
 case "$(uname -s 2>/dev/null)" in
-  MINGW* | MSYS* | CYGWIN*) NPX=npx.cmd ;;
+  MINGW* | MSYS* | CYGWIN*) PNPM=pnpm.cmd ;;
 esac
 
-"$NPX" lint-staged
-"$NPX" turbo run typecheck --filter="[HEAD]"
+"$PNPM" exec lint-staged
+"$PNPM" exec turbo run typecheck --filter="[HEAD]"

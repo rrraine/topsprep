@@ -1,10 +1,5 @@
-/**
- * Fields Auth is expected to eventually own. `email` can source from `SafeUser.email` once a
- * real "current user" fetch exists on the frontend; `firstName`/`lastName` currently have NO
- * backend field at all — `SafeUser` (packages/types/interfaces/safe-user.interface.ts) only has
- * `id`/`email`/`role`/timestamps, no name. All three stay `null` until that's addressed — see the
- * README note filed against this ticket for the Auth team.
- */
+// `firstName`/`lastName`/`email` all source from `SafeUser` (docs/TO-RESOLVE.md #14 — Auth owns
+// the `users` table; `firstName`/`lastName` are real, editable columns as of that fix).
 export interface StudentProfileIdentity {
   firstName: string | null;
   lastName: string | null;
@@ -20,15 +15,26 @@ export interface StudentProfileStats {
 }
 
 /**
+ * The raw exam-date/goal-level pick, for the Profile page's Exam Goal editor to pre-select the
+ * matching option — distinct from `StudentDashboardCountdown`, which only exposes the *derived*
+ * countdown (days/hours/minutes, pre-formatted labels), not values a `<select>` can match against.
+ * `targetExamDate` is `YYYY-MM-DD` (calendar date only, matching `ExamDateOption.isoDate`).
+ */
+export interface StudentProfileExamGoal {
+  targetExamDate: string | null;
+  goalLevel: number | null;
+}
+
+/**
  * Full payload for the Student profile overview endpoint. `program`/`university` (e.g.
- * "BSCS 3-A" / "University of Santo Tomas") have no backend field yet either — same story as
- * `firstName`/`lastName`. Student ID, Course, and Year & Section are intentionally NOT part of
- * this contract: per the ticket, those fields have no backend source at all right now and are
- * purely local, user-editable form state on the page itself.
+ * "BSCS 3-A" / "University of Santo Tomas") have no backend field yet. Student ID, Course, and
+ * Year & Section are intentionally NOT part of this contract: those fields have no backend source
+ * at all and are purely local, user-editable form state on the page itself.
  */
 export interface StudentProfileOverview {
   identity: StudentProfileIdentity;
   program: string | null;
   university: string | null;
   stats: StudentProfileStats;
+  examGoal: StudentProfileExamGoal;
 }

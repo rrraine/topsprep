@@ -9,6 +9,7 @@ import type {
   UserProfileStudyInfo,
   UserProfileWeeklyActivity,
 } from '@topsprep/types';
+import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { userProfileDetailEndpoint } from '../app/constants/user-management.constant';
 import { API_BASE_URL } from './env';
 
@@ -128,7 +129,7 @@ export async function fetchUserProfileDetail(
   userId: string,
   signal?: AbortSignal,
 ): Promise<UserProfileDetail> {
-  const response = await fetch(`${API_BASE_URL}${userProfileDetailEndpoint(userId)}`, {
+  const response = await authorizedFetch(`${API_BASE_URL}${userProfileDetailEndpoint(userId)}`, {
     credentials: 'include',
     signal,
   });

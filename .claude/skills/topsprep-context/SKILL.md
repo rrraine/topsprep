@@ -84,7 +84,8 @@ else is internal-only, called module-to-module: Content Bank, Progress Sync, Roa
 Service, Review Queue, AI Gateway.
 
 **Auth is a special case, deliberately.** It's both a public controller (`/auth/login`,
-`/auth/register`, `/auth/refresh`, `/auth/google` — unauthenticated by design, since you can't
+`/auth/register`, `/auth/refresh`, `/auth/google`, `/auth/forgot-password`,
+`/auth/reset-password` — unauthenticated by design, since you can't
 require a JWT to obtain one) _and_ an internal service that Student API/Admin API call to verify
 JWTs and enforce role guards on protected routes. Don't nest Auth's public routes under
 `/student` or `/admin` — a user's role isn't known yet at the point of login, which is exactly why

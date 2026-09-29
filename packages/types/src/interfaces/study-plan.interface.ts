@@ -27,7 +27,7 @@ export type StudyPlanTopicStatus = 'not-started' | 'developing' | 'strong' | 'pr
 /** One row in the expandable topic list. */
 export interface StudyPlanTopic {
   id: string;
-  /** e.g. "Networking Fundamentals". Static syllabus reference data — see `DEFAULT_SYLLABUS_TOPICS`. */
+  /** e.g. "Networking Fundamentals". Static syllabus reference data. */
   name: string;
   moduleCode: TopcitModuleCode;
   /** Always `'not-started'` until the knowledge-tracing engine has assessment data for the student. */
@@ -38,8 +38,7 @@ export interface StudyPlanTopic {
 
 /**
  * Full payload for the Study Plan overview endpoint. Topic *names* and module summaries are
- * largely static syllabus/content-bank facts (see `DEFAULT_SYLLABUS_TOPICS` in
- * `apps/student/app/constants/study-plan.constant.ts`), but every per-student figure — the
+ * largely static syllabus/content-bank facts, but every per-student figure — the
  * priority recommendation, competency percentages, questions-completed counts, and topic
  * statuses — defaults to null/zero/"not-started" (see `EMPTY_STUDY_PLAN_OVERVIEW` in
  * `apps/student/lib/study-plan-api.ts`) until the diagnostic assessment and adaptive engine
