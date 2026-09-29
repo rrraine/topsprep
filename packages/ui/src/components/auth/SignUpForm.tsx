@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { PASSWORD_REQUIREMENTS } from '../../constants/security.constant';
+import { CheckCircleIcon } from '../icons/CheckCircleIcon';
 import { PasswordField } from '../PasswordField';
 
 export interface SignUpDetails {
@@ -47,9 +49,20 @@ export function SignUpForm({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
+  const unmetRequirements = PASSWORD_REQUIREMENTS.filter(
+    (requirement) => !requirement.test(password),
+  );
+  const hasTypedPassword = password.length > 0;
+  const confirmMismatch = confirmPassword.length > 0 && confirmPassword !== password;
+  const canSubmit =
+    email.length > 0 &&
+    unmetRequirements.length === 0 &&
+    confirmPassword.length > 0 &&
+    !confirmMismatch;
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || !canSubmit) return;
     onSignUp?.({ fullName, email, password, confirmPassword });
   }
 
@@ -106,6 +119,24 @@ export function SignUpForm({
             inputClassName="h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
             toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
           />
+          {hasTypedPassword ? (
+            <ul className="grid grid-cols-1 gap-1 pt-1.5 sm:grid-cols-2">
+              {PASSWORD_REQUIREMENTS.map((requirement) => {
+                const isMet = requirement.test(password);
+                return (
+                  <li
+                    key={requirement.id}
+                    className={`flex items-center gap-1.5 text-[11px] ${
+                      isMet ? 'text-[#16a34a]' : 'text-[#99a1af]'
+                    }`}
+                  >
+                    <CheckCircleIcon className="size-3.5 shrink-0" />
+                    {requirement.label}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
         </div>
 
         <div className="flex flex-col py-4">
@@ -125,7 +156,7 @@ export function SignUpForm({
 
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || !canSubmit}
           className="mt-2 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting ? 'Creating account…' : 'Create Account'}

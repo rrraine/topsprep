@@ -36,7 +36,10 @@ function toAuthErrorMessage(error: unknown, context: 'sign-in' | 'sign-up'): str
       return 'An account with this email already exists.';
     }
     if (context === 'sign-up' && error.status === 400) {
-      return "That password doesn't meet the requirements — please try a different one.";
+      return 'Please check your email address and password, then try again.';
+    }
+    if (error.status === 429) {
+      return 'Too many attempts — please wait a few minutes and try again.';
     }
   }
   return 'Something went wrong — please try again.';
