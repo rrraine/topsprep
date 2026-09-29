@@ -111,8 +111,15 @@ model PracticeItem {
   type               ItemType
   /// 1–5, deferred tier naming (A2). CHECK (difficulty BETWEEN 1 AND 5) added by hand in the migration.
   difficulty         Int        @db.SmallInt
-  /// Type-specific body (MCQ options/correct index, coding prompt/language, diagram reference).
-  payload            Json
+  /// Prompt text shown to the student — common to every item type.
+  question           String
+  /// Author-written rationale shown after answering — common to every item type. Distinct from
+  /// `aiExplanation` (ItemExplanation), the AI Gateway's separately-cached, on-demand explanation.
+  explanation        String
+  /// Type-specific body only (MCQ: `{ options: [{id, text}], answer: id }`; coding: prompt/language;
+  /// diagram: reference). `question`/`explanation` used to live in here too — pulled out to their own
+  /// columns since every item type has both.
+  contentData        Json       @map("content_data")
   /// Makes design rule #3 (AI-drafted items always route through review) auditable.
   origin             ItemOrigin
   /// Per-item override of the topic's referenceUrl.
@@ -121,7 +128,7 @@ model PracticeItem {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  explanation ItemExplanation?
+  aiExplanation ItemExplanation?
 
   @@index([topicId])
   @@index([type, difficulty])
@@ -138,8 +145,12 @@ model ItemDraft {
   type               ItemType
   /// 1–5, deferred tier naming (A2).
   difficulty         Int        @db.SmallInt
-  /// Same shape as PracticeItem.payload.
-  payload            Json
+  /// Same shape as PracticeItem.question.
+  question           String
+  /// Same shape as PracticeItem.explanation.
+  explanation        String
+  /// Same shape as PracticeItem.contentData.
+  contentData        Json       @map("content_data")
   origin             ItemOrigin
   referenceLessonUrl String?    @map("reference_lesson_url")
 

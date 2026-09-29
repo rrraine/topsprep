@@ -1,3 +1,5 @@
+import type { PracticeMcqOption } from './practice-session.interface.js';
+
 export type ContentBankItemType = 'multiple-choice' | 'coding' | 'short-answer' | 'diagramming';
 
 export type ContentBankDifficulty = 'easy' | 'medium' | 'hard';
@@ -46,10 +48,10 @@ export interface ContentBankRubric {
 }
 
 /**
- * Payload for authoring a new Content Bank item. Shaped to match the JSONB `items` table the
- * `content-bank/` module owns — fields are a superset across item types; which ones apply depends
- * on `type`: `options`/`correctAnswer`/`maxPoints` for multiple-choice, `modelAnswer`/`rubric` for
- * coding/short-answer/diagramming.
+ * Payload for authoring a new Content Bank item. `question`/`explanation` are common to every
+ * item type (dedicated `PracticeItem`/`ItemDraft` columns); everything else is type-specific,
+ * matching `PracticeItem.contentData`/`ItemDraft.contentData`: `options`/`correctAnswer` for
+ * multiple-choice, `modelAnswer`/`rubric` for coding/short-answer/diagramming.
  */
 export interface CreateContentBankItemInput {
   question: string;
@@ -58,12 +60,12 @@ export interface CreateContentBankItemInput {
   difficulty: ContentBankDifficulty;
   status: ContentBankStatus;
   explanation: string;
-  /** multiple-choice only — one option per entry. */
-  options?: string[];
-  /** multiple-choice only. */
+  /** multiple-choice only — up to 6 entries, matches `PracticeMcqOption`'s `{ id, text }` shape. */
+  options?: PracticeMcqOption[];
+  /** multiple-choice only — the id of the correct entry in `options`. Binary scoring: a submitted
+   * answer earns the item's full points only on an exact match, otherwise zero (no partial
+   * credit). Always worth a fixed 5 points — there is no per-item override. */
   correctAnswer?: string;
-  /** multiple-choice only — points awarded automatically for the correct answer. */
-  maxPoints?: number;
   /** coding / short-answer / diagramming only. */
   modelAnswer?: string;
   /** coding / short-answer / diagramming only. */

@@ -62,23 +62,6 @@ interface FetchedItems {
 // query — bounded by this at each source table, well past the pilot's ≥600-item scale target.
 const MAX_MERGE_FETCH = 1000;
 
-// Item-authoring hasn't settled on a formal JSON schema for `PracticeItem.payload` /
-// `ItemDraft.payload` yet — DATA-MODEL.md only describes it informally ("MCQ options/correct
-// index, coding prompt/language, diagram reference"). This reads the first plausible
-// display-text key it finds rather than assuming one; revisit once a typed payload shape exists.
-const QUESTION_TEXT_KEYS = ['question', 'prompt', 'stem', 'title'] as const;
-
-function extractQuestionText(payload: Prisma.JsonValue): string {
-  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-    const record = payload as Record<string, unknown>;
-    for (const key of QUESTION_TEXT_KEYS) {
-      const value = record[key];
-      if (typeof value === 'string' && value.trim().length > 0) return value;
-    }
-  }
-  return '(no question text set)';
-}
-
 // A2 (item difficulty tier naming) is deferred in DATA-MODEL.md — `difficulty` stays a bare 1-5
 // integer with no agreed tier names. This bucketing into the frontend's three-tier
 // `ContentBankDifficulty` is provisional until A2 is resolved.
@@ -228,7 +211,7 @@ export class ContentBankService {
     return {
       items: items.map((item) => ({
         id: item.id,
-        question: extractQuestionText(item.payload),
+        question: item.question,
         topic: item.topic.name,
         type: toContentBankItemType(item.type),
         difficulty: toContentBankDifficulty(item.difficulty),
@@ -270,7 +253,7 @@ export class ContentBankService {
     return {
       items: drafts.map((draft) => ({
         id: draft.id,
-        question: extractQuestionText(draft.payload),
+        question: draft.question,
         topic: draft.topic.name,
         type: toContentBankItemType(draft.type),
         difficulty: toContentBankDifficulty(draft.difficulty),

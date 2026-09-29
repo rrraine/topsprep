@@ -5,6 +5,7 @@ import type {
   ContentBankItemType,
   ContentBankStatus,
   CreateContentBankItemInput,
+  PracticeMcqOption,
 } from '@topsprep/types';
 import { useRef, useState } from 'react';
 import { parseCsvRecords } from '../../lib/csv';
@@ -15,6 +16,7 @@ import { WarningIcon } from '../icons/WarningIcon';
 import { XCircleIcon } from '../icons/XCircleIcon';
 import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
+import { MAX_OPTIONS, optionLetterAt } from './mcq-options.constant';
 import { useToast } from '../toast/ToastProvider';
 
 const VALID_TYPES: ContentBankItemType[] = [
@@ -37,9 +39,9 @@ const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
 const OPTION_SEPARATOR = '|';
 
 const TEMPLATE_CSV = [
-  'question,topic,type,difficulty,status,options,correctAnswer,maxPoints,modelAnswer,explanation',
-  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,easy,published,"Stack|Queue|Tree|Graph",Queue,10,,"A queue processes elements in first-in, first-out order."',
-  '"Write a function that reverses a string in place.","SW Development",coding,medium,under-review,,,,"Iterate from both ends of the string toward the middle, swapping characters.","Also accept a solution using a stack or built-in reverse, if justified."',
+  'question,topic,type,difficulty,status,options,correctAnswer,modelAnswer,explanation',
+  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,easy,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order."',
+  '"Write a function that reverses a string in place.","SW Development",coding,medium,under-review,,,"Iterate from both ends of the string toward the middle, swapping characters.","Also accept a solution using a stack or built-in reverse, if justified."',
 ].join('\n');
 
 /** @description Maps a raw `status` cell to a `ContentBankStatus`, tolerating spaces/underscores in place of the hyphen (`"Under Review"`, `under_review`); falls back to `DEFAULT_STATUS` when blank or unrecognized. */
@@ -104,15 +106,22 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
 
   let typeSpecific: Partial<CreateContentBankItemInput> = {};
   if (type === 'multiple-choice') {
-    const options = (raw.options ?? '')
+    const optionTexts = (raw.options ?? '')
       .split(OPTION_SEPARATOR)
       .map((option) => option.trim())
-      .filter((option) => option.length > 0);
-    const correctAnswer = raw.correctanswer ?? '';
+      .filter((option) => option.length > 0)
+      .slice(0, MAX_OPTIONS);
+    const options: PracticeMcqOption[] = optionTexts.map((text, index) => ({
+      id: optionLetterAt(index),
+      text,
+    }));
+    const correctAnswerText = (raw.correctanswer ?? '').trim();
+    const correctOption = options.find((option) => option.text === correctAnswerText);
     if (options.length < 2)
       errors.push(`Needs at least 2 options (separate with "${OPTION_SEPARATOR}")`);
-    if (!correctAnswer) errors.push('Missing correct answer');
-    typeSpecific = { options, correctAnswer, maxPoints: Number(raw.maxpoints) || 10 };
+    if (!correctAnswerText) errors.push('Missing correct answer');
+    else if (!correctOption) errors.push('Correct answer must match one of the options exactly');
+    typeSpecific = { options, correctAnswer: correctOption?.id ?? '' };
   } else if (type) {
     const modelAnswer = raw.modelanswer ?? '';
     if (!modelAnswer) errors.push('Missing model answer');

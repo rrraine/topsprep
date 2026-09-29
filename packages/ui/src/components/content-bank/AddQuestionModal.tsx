@@ -6,12 +6,19 @@ import type {
   ContentBankRubricCriterion,
   ContentBankStatus,
   CreateContentBankItemInput,
+  PracticeMcqOption,
 } from '@topsprep/types';
 import { useEffect, useState } from 'react';
 import { FieldSelect } from '../FieldSelect';
+import { PlusIcon } from '../icons/PlusIcon';
 import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
+import { MAX_OPTIONS, MIN_OPTIONS, optionLetterAt } from './mcq-options.constant';
 import { createBlankCriterion, RubricEditor } from './RubricEditor';
+
+function createBlankOption(index: number): PracticeMcqOption {
+  return { id: optionLetterAt(index), text: '' };
+}
 
 const TYPE_OPTIONS: { value: ContentBankItemType; label: string }[] = [
   { value: 'multiple-choice', label: 'Multiple Choice' },
@@ -45,10 +52,9 @@ interface FormState {
   type: ContentBankItemType;
   difficulty: ContentBankDifficulty;
   status: ContentBankStatus;
-  optionsText: string;
-  correctAnswer: string;
+  options: PracticeMcqOption[];
+  correctOptionId: string;
   explanation: string;
-  maxPoints: number;
   modelAnswer: string;
   gradingLevel: 'lenient' | 'standard' | 'strict';
   rubricMaxPoints: number;
@@ -65,10 +71,9 @@ function buildDefaultFormState(
     type: initialValues?.type ?? 'multiple-choice',
     difficulty: initialValues?.difficulty ?? 'medium',
     status: initialValues?.status ?? 'draft',
-    optionsText: initialValues?.options?.join('\n') ?? '',
-    correctAnswer: initialValues?.correctAnswer ?? '',
+    options: initialValues?.options ?? [createBlankOption(0), createBlankOption(1)],
+    correctOptionId: initialValues?.correctAnswer ?? '',
     explanation: initialValues?.explanation ?? '',
-    maxPoints: initialValues?.maxPoints ?? 10,
     modelAnswer: initialValues?.modelAnswer ?? '',
     gradingLevel: initialValues?.rubric?.gradingLevel ?? 'standard',
     rubricMaxPoints: initialValues?.rubric?.maxPoints ?? 10,
@@ -89,12 +94,10 @@ function toCreateInput(form: FormState): CreateContentBankItemInput {
   if (form.type === 'multiple-choice') {
     return {
       ...base,
-      options: form.optionsText
-        .split('\n')
-        .map((option) => option.trim())
-        .filter((option) => option.length > 0),
-      correctAnswer: form.correctAnswer.trim(),
-      maxPoints: form.maxPoints,
+      options: form.options
+        .filter((option) => option.text.trim().length > 0)
+        .map((option) => ({ ...option, text: option.text.trim() })),
+      correctAnswer: form.correctOptionId,
     };
   }
 
@@ -107,6 +110,18 @@ function toCreateInput(form: FormState): CreateContentBankItemInput {
       criteria: form.criteria,
     },
   };
+}
+
+/** An MCQ form is valid once it has at least `MIN_OPTIONS` non-empty options and the selected
+ *  correct answer is one of them — matches the binary, no-partial-credit grading pipeline, which
+ *  needs exactly one unambiguous correct option id to compare against. */
+function isMcqSectionValid(form: FormState): boolean {
+  if (form.type !== 'multiple-choice') return true;
+  const filledOptions = form.options.filter((option) => option.text.trim().length > 0);
+  return (
+    filledOptions.length >= MIN_OPTIONS &&
+    filledOptions.some((option) => option.id === form.correctOptionId)
+  );
 }
 
 function FieldTextarea({
@@ -133,6 +148,78 @@ function FieldTextarea({
         className="w-full resize-none rounded-lg border border-[#e5e7eb] px-3 py-2 text-sm text-[#111827] placeholder:text-[#111827]/40 focus:outline-none"
       />
     </label>
+  );
+}
+
+/**
+ * @description Up-to-6-option editor for a multiple-choice item's `contentData.options`. Each row
+ * is a radio (marks the correct option) plus its text; ids are positional letters, so adding or
+ * removing a row is the only thing allowed to change them (never a manual re-letter).
+ */
+function McqOptionsEditor({
+  options,
+  correctOptionId,
+  onOptionTextChange,
+  onCorrectOptionChange,
+  onAddOption,
+  onRemoveOption,
+}: {
+  options: PracticeMcqOption[];
+  correctOptionId: string;
+  onOptionTextChange: (id: string, text: string) => void;
+  onCorrectOptionChange: (id: string) => void;
+  onAddOption: () => void;
+  onRemoveOption: (id: string) => void;
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-[#4a5565]">Options</span>
+        <span className="text-[10px] text-[#99a1af]">Select the radio for the correct answer</span>
+      </div>
+      <div className="flex flex-col gap-2">
+        {options.map((option) => (
+          <div key={option.id} className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="correct-option"
+              aria-label={`Mark option ${option.id} as correct`}
+              checked={option.id === correctOptionId}
+              onChange={() => onCorrectOptionChange(option.id)}
+              className="size-4 shrink-0 accent-[#f5b731]"
+            />
+            <span className="w-5 shrink-0 text-center text-xs font-semibold text-[#99a1af]">
+              {option.id}
+            </span>
+            <input
+              type="text"
+              value={option.text}
+              onChange={(event) => onOptionTextChange(option.id, event.target.value)}
+              placeholder={`Option ${option.id}`}
+              className="h-[35px] flex-1 rounded-lg border border-[#e5e7eb] px-3 text-sm text-[#111827] placeholder:text-[#111827]/40 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => onRemoveOption(option.id)}
+              disabled={options.length <= MIN_OPTIONS}
+              aria-label={`Remove option ${option.id}`}
+              className="flex size-6 shrink-0 items-center justify-center rounded text-[#99a1af] hover:bg-[#f3f4f6] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={onAddOption}
+        disabled={options.length >= MAX_OPTIONS}
+        className="flex w-fit items-center gap-1.5 rounded-lg px-1 py-1 text-xs font-semibold text-[#4a5565] hover:bg-[#f3f4f6] disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <PlusIcon className="size-3" />
+        Add option
+      </button>
+    </div>
   );
 }
 
@@ -173,10 +260,49 @@ export function AddQuestionModal({
   }, [open]);
 
   const usesRubric = USES_RUBRIC[form.type];
-  const isValid = form.question.trim().length > 0 && form.topic.trim().length > 0;
+  const isValid =
+    form.question.trim().length > 0 && form.topic.trim().length > 0 && isMcqSectionValid(form);
 
   function updateForm<Key extends keyof FormState>(key: Key, value: FormState[Key]): void {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function updateOptionText(id: string, text: string): void {
+    setForm((prev) => ({
+      ...prev,
+      options: prev.options.map((option) => (option.id === id ? { ...option, text } : option)),
+    }));
+  }
+
+  function addOption(): void {
+    setForm((prev) =>
+      prev.options.length >= MAX_OPTIONS
+        ? prev
+        : { ...prev, options: [...prev.options, createBlankOption(prev.options.length)] },
+    );
+  }
+
+  // Ids are positional letters (A, B, C, …), so removing one shifts every later option's id —
+  // `correctOptionId` has to follow the surviving option's *identity* through that reindex, not
+  // just keep its old letter (which may now point at a different option, or none at all).
+  function removeOption(id: string): void {
+    setForm((prev) => {
+      if (prev.options.length <= MIN_OPTIONS) return prev;
+      const correctIndex = prev.options.findIndex((option) => option.id === prev.correctOptionId);
+      const removedIndex = prev.options.findIndex((option) => option.id === id);
+      const reindexed = prev.options
+        .filter((option) => option.id !== id)
+        .map((option, index) => ({ ...option, id: optionLetterAt(index) }));
+
+      let correctOptionId = prev.correctOptionId;
+      if (removedIndex === correctIndex) {
+        correctOptionId = '';
+      } else if (correctIndex > removedIndex) {
+        correctOptionId = optionLetterAt(correctIndex - 1);
+      }
+
+      return { ...prev, options: reindexed, correctOptionId };
+    });
   }
 
   async function handleSubmit(): Promise<void> {
@@ -246,40 +372,25 @@ export function AddQuestionModal({
 
         {form.type === 'multiple-choice' ? (
           <>
-            <FieldTextarea
-              label="Options (one per line)"
-              value={form.optionsText}
-              onChange={(value) => updateForm('optionsText', value)}
-              placeholder={'Option A\nOption B\nOption C\nOption D'}
-              rows={4}
-            />
-            <FieldTextarea
-              label="Correct Answer"
-              value={form.correctAnswer}
-              onChange={(value) => updateForm('correctAnswer', value)}
+            <McqOptionsEditor
+              options={form.options}
+              correctOptionId={form.correctOptionId}
+              onOptionTextChange={updateOptionText}
+              onCorrectOptionChange={(id) => updateForm('correctOptionId', id)}
+              onAddOption={addOption}
+              onRemoveOption={removeOption}
             />
             <FieldTextarea
               label="Explanation"
               value={form.explanation}
               onChange={(value) => updateForm('explanation', value)}
             />
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#f3f4f6] pt-5">
-              <div>
-                <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
-                <p className="pt-0.5 text-xs text-[#99a1af]">
-                  Correct answer earns full points automatically.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-[#6a7282]">Max pts</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.maxPoints}
-                  onChange={(event) => updateForm('maxPoints', Number(event.target.value) || 0)}
-                  className="h-[29px] w-14 rounded-lg border border-[#e5e7eb] px-2 text-center text-sm text-[#111827] focus:outline-none"
-                />
-              </div>
+            <div className="border-t border-[#f3f4f6] pt-5">
+              <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
+              <p className="pt-0.5 text-xs text-[#99a1af]">
+                Binary, all-or-nothing — an exact match on the correct option earns the full 5
+                points, otherwise 0.
+              </p>
             </div>
           </>
         ) : (
