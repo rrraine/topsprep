@@ -40,14 +40,17 @@ export function PasswordField({
           placeholder={placeholder}
           className={`${inputClassName} pr-11`}
         />
-        <button
-          type="button"
-          onClick={() => setVisible((current) => !current)}
-          aria-label={visible ? 'Hide password' : 'Show password'}
-          className={toggleClassName}
-        >
-          {visible ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
-        </button>
+        {/* Show/hide toggle only appears once there's something to reveal. */}
+        {value.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setVisible((current) => !current)}
+            aria-label={visible ? 'Hide password' : 'Show password'}
+            className={toggleClassName}
+          >
+            {visible ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+          </button>
+        ) : null}
       </span>
     </label>
   );

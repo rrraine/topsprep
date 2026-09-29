@@ -89,7 +89,11 @@ export function SignInForm({
             >
               Password
             </label>
-            <button type="button" onClick={onForgotPasswordClick} className="text-xs text-navy">
+            <button
+              type="button"
+              onClick={onForgotPasswordClick}
+              className="text-xs font-medium text-navy hover:underline"
+            >
               Forgot password?
             </button>
           </div>
