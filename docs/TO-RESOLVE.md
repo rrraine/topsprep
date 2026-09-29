@@ -718,3 +718,68 @@ client's).
 - `apps/api/src/student/student.service.ts` — `explainItem`, `runCode`
 - `apps/api/src/student/student.controller.ts` — `explainItem`, `runCode` route comments
 - `docs/API-ENDPOINTS.md` — "Demo/stepping-stone routes — client-supplied item content" section
+
+## 38. [API] Diagnostic response grading (`isCorrect`) is client-supplied, not server-graded
+
+`POST /student/practice/sessions/:id/diagnostic-responses` (the Initial Knowledge Graph
+Calculation — `ProgressSyncService.recordDiagnosticResponses`) takes `isCorrect` straight from
+`SubmitDiagnosticResponsesDto` rather than grading the student's actual answer against the item's
+stored correct answer. Same root cause, and same precedent, as #37: `PracticeItem.payload` has no
+typed schema yet (`content-bank.service.ts`'s own `QUESTION_TEXT_KEYS` comment says as much — "MCQ
+options/correct index" is informally described in `docs/DATA-MODEL.md`, never formalized), so there
+is no server-side "correct answer" to grade an MCQ response against. The BKT math itself
+(`bkt.util.ts`) is correct and fully tested against whatever `isCorrect` it's handed — this gap is
+strictly about who decides that boolean, not the mastery calculation built on top of it.
+
+Not implementing now — blocked on the same typed-payload-schema work #37 is blocked on. Fix once
+`PracticeItem.payload` has a real MCQ shape (e.g. `{ options: [...], correctOptionId }`): trim
+`DiagnosticResponseDto` to just `itemId` + the student's selected option, and have
+`ProgressSyncService` resolve correctness server-side from the Content Bank before it ever reaches
+the BKT fold.
+
+Same ticket also left three other DATA-MODEL.md-documented `ItemResponse` columns off the shipped
+table for the same "no real data source yet" reason, not silently dropped: `clientResponseId`
+(A5's confirmed offline-replay idempotency key — meaningless for this endpoint's single-shot online
+submission; relevant once an offline-capable Study Area/Zen client exists), `answeredAt` (the
+client-clock timestamp D5's offline-reconciliation design depends on — no client exists to source
+it from yet), and `timeSpentMs` (no client-side timer exists yet). `recordedAt` (server clock) is
+the only timestamp on `item_responses` today. Add all three columns, non-nullable where the
+document specifies, once a real client exists to populate them — don't backfill with fabricated
+values in the meantime.
+
+- `apps/api/src/student/dto/submit-diagnostic-responses.dto.ts` — `isCorrect` currently
+  client-supplied
+- `apps/api/src/progress-sync/progress-sync.service.ts` — `recordDiagnosticResponses`
+- `packages/db/schema.prisma` — `ItemResponse` (`clientResponseId`/`answeredAt`/`timeSpentMs` not
+  yet columns)
+
+## 39. [DASHBOARD] Student dashboard's `competencyProfile` (M1–M4) still isn't wired to real `MasteryEstimate` data
+
+This ticket ("Implement Initial Knowledge Graph Calculation") shipped the calculation engine —
+`ItemResponse`/`MasteryEstimate`/`MasterySnapshot` tables, the BKT fold, and
+`POST .../diagnostic-responses` — but deliberately did not wire
+`StudentService.getDashboardOverview`'s `competencyProfile` card to the real numbers. Two blockers,
+both pre-existing:
+
+1. `StudentDashboardCompetencyProfile.modules` is hardcoded to exactly 4 TOPCIT modules (`M1`
+   Software Dev, `M2` Data Management, `M3` Systems & Security, `M4` IT Business —
+   `TopcitModuleCode` in `student-dashboard.interface.ts`), but the schema's `CompetencyDomain`
+   table (per `docs/DATA-MODEL.md` D2) has exactly 2 seeded rows (`TECHNOLOGY`,
+   `BUSINESS_STRATEGY` — `packages/db/src/seed.ts`). Mapping 4 dashboard modules onto a 2-domain
+   schema means picking an answer to D3 ("is a competency node the same as a syllabus topic, or is
+   there a division/topic hierarchy?") — explicitly deferred in `DATA-MODEL.md`, not this ticket's
+   call to make.
+2. `SyllabusTopic` has zero seeded rows (`seed.ts`'s own comment: "the authoritative TOPCIT topic
+   list isn't in the repo yet"), so even a correctly-scoped card would have no real topic to point
+   at yet.
+
+Not implementing now — blocked on D3's resolution plus a real `SyllabusTopic` seed list. Fix once
+both land: resolve each `MasteryEstimate` row's domain aggregate (D2: "domain-level mastery is
+calculated from the topic scores on read") into whatever shape D3 settles on, and replace
+`getDashboardOverview`'s hardcoded `competencyProfile.modules` array with a real query.
+
+- `apps/api/src/student/student.service.ts` — `getDashboardOverview`'s `competencyProfile` literal
+- `packages/types/src/interfaces/student-dashboard.interface.ts` — `TopcitModuleCode`,
+  `StudentDashboardCompetencyProfile`
+- `packages/db/src/seed.ts` — `CompetencyDomain`/`SyllabusTopic` seeding
+- `docs/DATA-MODEL.md` — D3 (deferred)

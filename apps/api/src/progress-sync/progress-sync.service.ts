@@ -1,11 +1,30 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { SessionMode, SessionStatus, type PracticeSession } from '@topsprep/db';
 import { PrismaService } from '../prisma/index.js';
+import { computeInitialMasteryEstimate } from './bkt.util.js';
 import { studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 
 interface ModuleStatus {
   module: string;
   ready: boolean;
+}
+
+/** One client-reported answer to a diagnostic item. `isCorrect` is client-supplied for now —
+ * see the doc comment on `recordDiagnosticResponses` for why. */
+export interface DiagnosticResponseInput {
+  itemId: string;
+  isCorrect: boolean;
+}
+
+/** The Initial Knowledge Graph Calculation's per-topic result: the BKT-computed mastery estimate
+ * that now seeds the Knowledge Map for one syllabus topic. */
+export interface TopicMasteryResult {
+  topicId: string;
+  topicCode: string;
+  topicName: string;
+  domainCode: string;
+  estimate: number;
+  observationCount: number;
 }
 
 /** "7 Day Streak" widget data — shared by the Student dashboard's `StreakHeatmapCard` and the
@@ -145,6 +164,148 @@ export class ProgressSyncService {
     if (count === 0) {
       throw new NotFoundException('Practice session not found');
     }
+  }
+
+  /**
+   * @description The Initial Knowledge Graph Calculation: records a Diagnostic Placement
+   * Assessment's answers as `ItemResponse` rows, then computes and persists the per-topic
+   * `MasteryEstimate` baseline (plus an `isBaseline` `MasterySnapshot`) that seeds the Knowledge
+   * Map and Study Roadmap, per SRS UC-2.1. Submitting the diagnostic *is* completing it — there's
+   * no separate `completeSession` call for this mode.
+   *
+   * `isCorrect` is client-supplied for now, same interim trust boundary already accepted for
+   * `runCode`/`explainItem` (`docs/TO-RESOLVE.md`) — `PracticeItem.payload` has no typed schema
+   * yet to grade an MCQ answer against server-side. `clientResponseId`/`answeredAt`/`timeSpentMs`
+   * (documented on `ItemResponse` in DATA-MODEL.md) are omitted for the same reason: no real
+   * client exists yet to source them from — see `docs/TO-RESOLVE.md`.
+   *
+   * Each topic's estimate is recomputed from that topic's *entire* `ItemResponse` history, not
+   * just this batch — matches D5 ("Progress Sync always recomputes mastery from the server-side
+   * response log as canonical, never trusting a client-calculated number"). Costs nothing extra
+   * today since the diagnostic is the only response source that exists yet.
+   */
+  async recordDiagnosticResponses(
+    userId: string,
+    sessionId: string,
+    responses: DiagnosticResponseInput[],
+  ): Promise<TopicMasteryResult[]> {
+    if (responses.length === 0) {
+      throw new BadRequestException('responses must not be empty');
+    }
+
+    const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+    if (session.mode !== SessionMode.DIAGNOSTIC) {
+      throw new BadRequestException('Session is not a diagnostic assessment');
+    }
+    if (session.status !== SessionStatus.IN_PROGRESS) {
+      throw new BadRequestException('Session is not in progress');
+    }
+
+    const itemIds = [...new Set(responses.map((response) => response.itemId))];
+    const items = await this.prisma.practiceItem.findMany({
+      where: { id: { in: itemIds } },
+      select: { id: true, topicId: true },
+    });
+    const topicIdByItemId = new Map(items.map((item) => [item.id, item.topicId]));
+    if (topicIdByItemId.size !== itemIds.length) {
+      throw new BadRequestException('One or more itemIds do not exist');
+    }
+
+    const touchedTopicIds = [...new Set(itemIds.map((itemId) => topicIdByItemId.get(itemId)!))];
+
+    return this.prisma.$transaction(async (tx) => {
+      const now = Date.now();
+      // Stamped `now + index` ms apart: a batch insert would otherwise land every row at the same
+      // instant, and the later per-topic fold needs a stable `recordedAt` order to reconstruct the
+      // sequence the student actually answered in.
+      await tx.itemResponse.createMany({
+        data: responses.map((response, index) => ({
+          sessionId,
+          userId,
+          itemId: response.itemId,
+          isCorrect: response.isCorrect,
+          // Every diagnostic item is MCQ, which does count toward the mastery model — unlike the
+          // coding/diagram responses this column exists to exclude (see the schema doc comment).
+          countsTowardMastery: true,
+          recordedAt: new Date(now + index),
+        })),
+      });
+
+      const { count } = await tx.practiceSession.updateMany({
+        where: { id: sessionId, userId, status: SessionStatus.IN_PROGRESS },
+        data: { status: SessionStatus.SUBMITTED, completedAt: new Date(now) },
+      });
+      if (count === 0) {
+        // Lost a race against a concurrent submit/complete of the same session.
+        throw new BadRequestException('Session is not in progress');
+      }
+
+      // No topicId column on ItemResponse (matches the documented schema) — resolve each
+      // response's topic via its item, scoped to the touched topics through PracticeItem's own
+      // topicId rather than filtering ItemResponse directly.
+      const allResponses = await tx.itemResponse.findMany({
+        where: { userId, item: { topicId: { in: touchedTopicIds } }, countsTowardMastery: true },
+        orderBy: { recordedAt: 'asc' },
+        select: { isCorrect: true, item: { select: { topicId: true } } },
+      });
+
+      const responsesByTopicId = new Map<string, boolean[]>();
+      for (const response of allResponses) {
+        if (response.isCorrect === null) continue; // ungraded (e.g. a future diagram response)
+        const bucket = responsesByTopicId.get(response.item.topicId) ?? [];
+        bucket.push(response.isCorrect);
+        responsesByTopicId.set(response.item.topicId, bucket);
+      }
+
+      const topics = await tx.syllabusTopic.findMany({
+        where: { id: { in: touchedTopicIds } },
+        include: { domain: true },
+      });
+
+      const results: TopicMasteryResult[] = [];
+      for (const topic of topics) {
+        const orderedIsCorrect = responsesByTopicId.get(topic.id) ?? [];
+        const estimate = computeInitialMasteryEstimate(orderedIsCorrect);
+        const observationCount = orderedIsCorrect.length;
+        const computedAt = new Date(now);
+
+        await tx.masteryEstimate.upsert({
+          where: { userId_topicId: { userId, topicId: topic.id } },
+          create: {
+            userId,
+            topicId: topic.id,
+            estimate,
+            observationCount,
+            lastComputedAt: computedAt,
+          },
+          update: { estimate, observationCount, lastComputedAt: computedAt },
+        });
+        await tx.masterySnapshot.create({
+          data: {
+            userId,
+            sessionId,
+            topicId: topic.id,
+            estimate,
+            isBaseline: true,
+            recordedAt: computedAt,
+          },
+        });
+
+        results.push({
+          topicId: topic.id,
+          topicCode: topic.code,
+          topicName: topic.name,
+          domainCode: topic.domain.code,
+          estimate,
+          observationCount,
+        });
+      }
+
+      return results;
+    });
   }
 }
 

@@ -3,6 +3,7 @@ import type { SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
   CodeExecutionResult,
+  DiagnosticBaselineResult,
   ExplanationRequest,
   ExplanationResult,
   MockExamRunResult,
@@ -17,7 +18,9 @@ import { ExecutionService } from '../execution/index.js';
 import {
   ProgressSyncService,
   toStudyDayKey,
+  type DiagnosticResponseInput,
   type StudyActivitySummary,
+  type TopicMasteryResult,
 } from '../progress-sync/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 
@@ -91,6 +94,25 @@ export class StudentService {
 
   async completePracticeSession(userId: string, sessionId: string): Promise<void> {
     await this.progressSyncService.completeSession(userId, sessionId);
+  }
+
+  /**
+   * @description Thin pass-through to `ProgressSyncService.recordDiagnosticResponses` — the
+   * Initial Knowledge Graph Calculation. Maps its internal `TopicMasteryResult[]` shape to the
+   * public `DiagnosticBaselineResult` API response, same pattern as `toDashboardStreak`/
+   * `toWeeklyProgress` below.
+   */
+  async submitDiagnosticResponses(
+    userId: string,
+    sessionId: string,
+    responses: DiagnosticResponseInput[],
+  ): Promise<DiagnosticBaselineResult> {
+    const topics = await this.progressSyncService.recordDiagnosticResponses(
+      userId,
+      sessionId,
+      responses,
+    );
+    return { topics: topics.map(toTopicMasteryEstimate) };
   }
 
   /**
@@ -220,6 +242,19 @@ function redactRunResultForMockExam(result: CodeExecutionResult): MockExamRunRes
       stderr: testCase.stderr,
       timeSeconds: testCase.timeSeconds,
     })),
+  };
+}
+
+function toTopicMasteryEstimate(
+  topic: TopicMasteryResult,
+): DiagnosticBaselineResult['topics'][number] {
+  return {
+    topicId: topic.topicId,
+    topicCode: topic.topicCode,
+    topicName: topic.topicName,
+    domainCode: topic.domainCode,
+    estimate: topic.estimate,
+    observationCount: topic.observationCount,
   };
 }
 
