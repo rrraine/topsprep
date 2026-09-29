@@ -41,11 +41,21 @@ function toAuthErrorMessage(error: unknown, context: 'sign-in' | 'sign-up'): str
       if (error.status === 429)
         return 'Too many sign-in attempts. Please wait a few minutes and try again.';
     }
-    if (context === 'sign-up' && error.status === 400) {
-      return 'Please check your email address and password, then try again.';
-    }
-    if (error.status === 429) {
-      return 'Too many attempts — please wait a few minutes and try again.';
+
+    if (context === 'sign-up') {
+      if (error.status === 409)
+        return 'An account with this email already exists. Try signing in instead.';
+      if (error.status === 429)
+        return 'Too many registration attempts. Please wait a few minutes and try again.';
+      if (error.status === 400) {
+        const message = error.message.toLowerCase();
+        if (message.includes('password')) {
+          return 'Your password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a number.';
+        }
+        if (message.includes('email')) return 'Please enter a valid email address.';
+        if (message.includes('firstname')) return 'Please enter your first name.';
+        if (message.includes('lastname')) return 'Please enter your last name.';
+      }
     }
 
     if (error.status >= 500)
