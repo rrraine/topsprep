@@ -9,20 +9,58 @@ describe('ProgressSyncService', () => {
   let prisma: {
     practiceSession: {
       findMany: ReturnType<typeof vi.fn>;
+      findUnique: ReturnType<typeof vi.fn>;
       count: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
     };
+    practiceItem: {
+      findMany: ReturnType<typeof vi.fn>;
+    };
+    itemResponse: {
+      createMany: ReturnType<typeof vi.fn>;
+      findMany: ReturnType<typeof vi.fn>;
+    };
+    syllabusTopic: {
+      findMany: ReturnType<typeof vi.fn>;
+    };
+    masteryEstimate: {
+      upsert: ReturnType<typeof vi.fn>;
+    };
+    masterySnapshot: {
+      create: ReturnType<typeof vi.fn>;
+    };
+    $transaction: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
     prisma = {
       practiceSession: {
         findMany: vi.fn(),
+        findUnique: vi.fn(),
         count: vi.fn(),
         create: vi.fn(),
         updateMany: vi.fn(),
       },
+      practiceItem: {
+        findMany: vi.fn(),
+      },
+      itemResponse: {
+        createMany: vi.fn(),
+        findMany: vi.fn(),
+      },
+      syllabusTopic: {
+        findMany: vi.fn(),
+      },
+      masteryEstimate: {
+        upsert: vi.fn(),
+      },
+      masterySnapshot: {
+        create: vi.fn(),
+      },
+      // Interactive transactions run against the same mocked client — every model method above
+      // is reachable through `tx` exactly as it is through `prisma`.
+      $transaction: vi.fn((callback: (tx: typeof prisma) => unknown) => callback(prisma)),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -213,6 +251,155 @@ describe('ProgressSyncService', () => {
         },
         data: { status: 'ABANDONED' },
       });
+    });
+  });
+
+  describe('recordDiagnosticResponses', () => {
+    const diagnosticSession = {
+      id: 'session_1',
+      userId: 'user_1',
+      mode: 'DIAGNOSTIC',
+      status: 'IN_PROGRESS',
+    };
+
+    beforeEach(() => {
+      prisma.practiceSession.findUnique.mockResolvedValue(diagnosticSession);
+      prisma.practiceSession.updateMany.mockResolvedValue({ count: 1 });
+      prisma.itemResponse.createMany.mockResolvedValue({ count: 0 });
+      prisma.masteryEstimate.upsert.mockResolvedValue({});
+      prisma.masterySnapshot.create.mockResolvedValue({});
+    });
+
+    it('rejects an empty responses array without touching the database', async () => {
+      await expect(service.recordDiagnosticResponses('user_1', 'session_1', [])).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.practiceSession.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException for a session that does not belong to this user', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue({
+        ...diagnosticSession,
+        userId: 'someone_else',
+      });
+
+      await expect(
+        service.recordDiagnosticResponses('user_1', 'session_1', [
+          { itemId: 'item_1', isCorrect: true },
+        ]),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('rejects a non-DIAGNOSTIC session', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue({
+        ...diagnosticSession,
+        mode: 'STUDY_AREA',
+      });
+
+      await expect(
+        service.recordDiagnosticResponses('user_1', 'session_1', [
+          { itemId: 'item_1', isCorrect: true },
+        ]),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects a session that is no longer IN_PROGRESS', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue({
+        ...diagnosticSession,
+        status: 'SUBMITTED',
+      });
+
+      await expect(
+        service.recordDiagnosticResponses('user_1', 'session_1', [
+          { itemId: 'item_1', isCorrect: true },
+        ]),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects an itemId that does not resolve to a real PracticeItem', async () => {
+      prisma.practiceItem.findMany.mockResolvedValue([]);
+
+      await expect(
+        service.recordDiagnosticResponses('user_1', 'session_1', [
+          { itemId: 'item_missing', isCorrect: true },
+        ]),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('groups responses by topic, computes a BKT estimate per topic, and persists both tables', async () => {
+      vi.useFakeTimers().setSystemTime(NOW);
+      prisma.practiceItem.findMany.mockResolvedValue([
+        { id: 'item_1', topicId: 'topic_a' },
+        { id: 'item_2', topicId: 'topic_a' },
+        { id: 'item_3', topicId: 'topic_b' },
+      ]);
+      prisma.itemResponse.findMany.mockResolvedValue([
+        { isCorrect: true, item: { topicId: 'topic_a' } },
+        { isCorrect: true, item: { topicId: 'topic_a' } },
+        { isCorrect: false, item: { topicId: 'topic_b' } },
+      ]);
+      prisma.syllabusTopic.findMany.mockResolvedValue([
+        { id: 'topic_a', code: 'TA', name: 'Topic A', domain: { code: 'TECHNOLOGY' } },
+        { id: 'topic_b', code: 'TB', name: 'Topic B', domain: { code: 'BUSINESS_STRATEGY' } },
+      ]);
+
+      const result = await service.recordDiagnosticResponses('user_1', 'session_1', [
+        { itemId: 'item_1', isCorrect: true },
+        { itemId: 'item_2', isCorrect: true },
+        { itemId: 'item_3', isCorrect: false },
+      ]);
+
+      expect(prisma.itemResponse.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            itemId: 'item_1',
+            isCorrect: true,
+            countsTowardMastery: true,
+          }),
+          expect.objectContaining({
+            itemId: 'item_2',
+            isCorrect: true,
+            countsTowardMastery: true,
+          }),
+          expect.objectContaining({
+            itemId: 'item_3',
+            isCorrect: false,
+            countsTowardMastery: true,
+          }),
+        ],
+      });
+      expect(prisma.practiceSession.updateMany).toHaveBeenCalledWith({
+        where: { id: 'session_1', userId: 'user_1', status: 'IN_PROGRESS' },
+        data: expect.objectContaining({ status: 'SUBMITTED' }),
+      });
+      expect(prisma.masteryEstimate.upsert).toHaveBeenCalledTimes(2);
+      expect(prisma.masterySnapshot.create).toHaveBeenCalledTimes(2);
+
+      const byTopic = new Map(result.map((topic) => [topic.topicId, topic]));
+      expect(byTopic.get('topic_a')).toMatchObject({
+        topicCode: 'TA',
+        domainCode: 'TECHNOLOGY',
+        observationCount: 2,
+      });
+      expect(byTopic.get('topic_a')!.estimate).toBeGreaterThan(0.3); // two correct responses
+      expect(byTopic.get('topic_b')).toMatchObject({
+        topicCode: 'TB',
+        domainCode: 'BUSINESS_STRATEGY',
+        observationCount: 1,
+      });
+      expect(byTopic.get('topic_b')!.estimate).toBeLessThan(0.3); // one incorrect response
+    });
+
+    it('rejects when a concurrent call already completed the session (transaction race)', async () => {
+      prisma.practiceItem.findMany.mockResolvedValue([{ id: 'item_1', topicId: 'topic_a' }]);
+      prisma.practiceSession.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.recordDiagnosticResponses('user_1', 'session_1', [
+          { itemId: 'item_1', isCorrect: true },
+        ]),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

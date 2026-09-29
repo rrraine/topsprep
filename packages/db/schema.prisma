@@ -42,6 +42,9 @@ model User {
   submittedDrafts  ItemDraft[]        @relation("ItemDraftSubmitter")
   reviewedDrafts   ItemDraft[]        @relation("ItemDraftReviewer")
   practiceSessions PracticeSession[]
+  itemResponses    ItemResponse[]
+  masteryEstimates MasteryEstimate[]
+  masterySnapshots MasterySnapshot[]
 
   @@map("users")
 }
@@ -74,6 +77,8 @@ model SyllabusTopic {
   practiceItems    PracticeItem[]
   itemDrafts       ItemDraft[]
   practiceSessions PracticeSession[]
+  masteryEstimates MasteryEstimate[]
+  masterySnapshots MasterySnapshot[]
 
   @@map("syllabus_topics")
 }
@@ -122,6 +127,7 @@ model PracticeItem {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   explanation ItemExplanation?
+  responses   ItemResponse[]
 
   @@index([topicId])
   @@index([type, difficulty])
@@ -215,6 +221,91 @@ model PracticeSession {
   /// Set when status leaves IN_PROGRESS. The Study Streak computation's only input.
   completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
 
+  itemResponses    ItemResponse[]
+  masterySnapshots MasterySnapshot[]
+
   @@index([userId, completedAt])
   @@map("practice_sessions")
+}
+
+/// DATA-MODEL.md Part 4 ("Documented"), previously gated pending this ticket (Progress Sync's
+/// response-log/BKT ticket, referenced from D4). One row per submitted answer, any session mode
+/// (matches PracticeSession's D4 "one table across modes" choice), though only the Diagnostic
+/// flow writes to it for now. No `topicId` column here (unlike MasteryEstimate/MasterySnapshot) —
+/// deliberately matches the documented shape: a response's topic is `item.topicId`, resolved via
+/// join, not denormalized. `clientResponseId` (A5's offline-replay idempotency key),
+/// `responsePayload` (gated on D9), `timeSpentMs`, and a client-clock `answeredAt` are all in the
+/// documented shape but omitted here — none has a real data source yet (no offline-capable client
+/// exists), see docs/TO-RESOLVE.md.
+model ItemResponse {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  sessionId String          @map("session_id") @db.Uuid
+  session   PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId    String          @map("user_id") @db.Uuid
+  /// Denormalized off sessionId — mastery recompute scans by user, not session (matches
+  /// DATA-MODEL.md's own note on this column). Restrict, not Cascade: same "a user with history
+  /// can't be deleted out from under it" deliberateness as User → PracticeSession.
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  itemId String       @map("item_id") @db.Uuid
+  item   PracticeItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  /// Nullable — diagram items are self-assessed, not graded. Client-supplied for now on the MCQ
+  /// diagnostic path — docs/TO-RESOLVE.md documents why (no typed PracticeItem.payload schema yet
+  /// to grade an MCQ answer against server-side).
+  isCorrect Boolean? @map("is_correct")
+  /// False for coding/diagram responses — explicitly out of the MVP mastery model. Always true
+  /// for the (MCQ-only) diagnostic path.
+  countsTowardMastery Boolean @map("counts_toward_mastery")
+
+  /// Server clock — authoritative. Stamped `now + arrayIndex` ms on batch insert so ordering
+  /// survives a same-instant batch — see ProgressSyncService.recordDiagnosticResponses.
+  recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
+
+  @@index([userId, itemId])
+  @@index([sessionId])
+  @@map("item_responses")
+}
+
+/// DATA-MODEL.md D2, resolved. Current state only — one row per (userId, topicId). Domain-level
+/// mastery is never stored here; it's aggregated from these rows on read.
+model MasteryEstimate {
+  id      String        @id @default(uuid(7)) @db.Uuid
+  userId  String        @map("user_id") @db.Uuid
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topicId String        @map("topic_id") @db.Uuid
+  topic   SyllabusTopic @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  /// 0-1 probability. Never accepted from a client — always server-recomputed. CHECK (estimate
+  /// BETWEEN 0 AND 1) added by hand in the migration, same discipline as practice_items.difficulty.
+  estimate         Float
+  /// Responses behind the estimate — drives confidence display.
+  observationCount Int      @default(0) @map("observation_count")
+  lastComputedAt   DateTime @default(now()) @map("last_computed_at") @db.Timestamptz(3)
+
+  @@unique([userId, topicId])
+  @@map("mastery_estimates")
+}
+
+/// DATA-MODEL.md Part 4 ("Inferred", not yet formally "Resolved" — included here because SRS
+/// UC-2.1's postcondition explicitly requires a stored diagnostic baseline, and the Study Profile
+/// Radar's own precondition needs at least two data points to compare). History of MasteryEstimate
+/// values over time; `isBaseline` marks the diagnostic-seeded row.
+model MasterySnapshot {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Null for a non-session-scoped snapshot. Diagnostic baselines always set this.
+  sessionId String?          @map("session_id") @db.Uuid
+  session   PracticeSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  topicId   String           @map("topic_id") @db.Uuid
+  topic     SyllabusTopic    @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  /// Value at snapshot time. CHECK (estimate BETWEEN 0 AND 1) added by hand in the migration.
+  estimate   Float
+  /// Marks the diagnostic-seeded row the Radar compares against.
+  isBaseline Boolean  @default(false) @map("is_baseline")
+  recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
+
+  @@index([userId, topicId])
+  @@map("mastery_snapshots")
 }

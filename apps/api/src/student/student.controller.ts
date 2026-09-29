@@ -13,6 +13,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type {
   CodeExecutionResult,
+  DiagnosticBaselineResult,
   ExplanationResult,
   MockExamRunResult,
   StudentDashboardOverview,
@@ -27,6 +28,7 @@ import {
   type AuthenticatedUser,
 } from '../auth/index.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
+import { SubmitDiagnosticResponsesDto } from './dto/submit-diagnostic-responses.dto.js';
 import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
@@ -86,6 +88,23 @@ export class StudentController {
     @Param('id', ParseUUIDPipe) sessionId: string,
   ): Promise<void> {
     return this.studentService.completePracticeSession(user.id, sessionId);
+  }
+
+  // The Initial Knowledge Graph Calculation (SRS UC-2.1): submitting a Diagnostic Placement
+  // Assessment's answers computes and persists the per-topic mastery baseline that seeds the
+  // Knowledge Map/Study Roadmap. This *is* the diagnostic session's completion — no separate
+  // `.../complete` call for this mode. `isCorrect` is client-supplied for now (see
+  // SubmitDiagnosticResponsesDto's doc comment / docs/TO-RESOLVE.md).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('practice/sessions/:id/diagnostic-responses')
+  @HttpCode(HttpStatus.OK)
+  submitDiagnosticResponses(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+    @Body() dto: SubmitDiagnosticResponsesDto,
+  ): Promise<DiagnosticBaselineResult> {
+    return this.studentService.submitDiagnosticResponses(user.id, sessionId, dto.responses);
   }
 
   // Demo/stepping-stone for the Execution Service (Judge0). Runs arbitrary source against
