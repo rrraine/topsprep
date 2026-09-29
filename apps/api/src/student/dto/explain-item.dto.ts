@@ -1,15 +1,5 @@
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
-import type { ContentBankItemType } from '@topsprep/types';
-
-// `satisfies` catches a typo/stale value here; it can't catch a *missing* one if
-// ContentBankItemType grows a new member — keep this in sync by hand when it does.
-const ITEM_TYPES = [
-  'multiple-choice',
-  'short-answer',
-  'description',
-  'coding',
-  'diagramming',
-] as const satisfies readonly ContentBankItemType[];
+import { CONTENT_BANK_ITEM_TYPES, type ContentBankItemType } from '@topsprep/types';
 
 /**
  * Payload for `POST /student/practice/explain-item`. This is a demo/stepping-stone endpoint —
@@ -21,7 +11,7 @@ export class ExplainItemDto {
   @MaxLength(120)
   itemId!: string;
 
-  @IsIn(ITEM_TYPES)
+  @IsIn(CONTENT_BANK_ITEM_TYPES)
   itemType!: ContentBankItemType;
 
   @IsString()

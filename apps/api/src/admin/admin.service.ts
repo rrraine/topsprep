@@ -9,6 +9,7 @@ import type {
 } from '@topsprep/types';
 import { AuthService } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
+import type { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import type { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import type { ListUsersDto } from './dto/list-users.dto.js';
 
@@ -104,6 +105,10 @@ export class AdminService {
 
   async getContentBankItems(query: ListContentBankItemsDto): Promise<ContentBankListResponse> {
     return this.contentBankService.listItems(query);
+  }
+
+  async createContentBankItem(input: CreateContentBankItemDto, authorId: string): Promise<void> {
+    await this.contentBankService.createItem(input, authorId);
   }
 
   /**

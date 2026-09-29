@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import { ItemType, ReviewStatus, type Prisma } from '@topsprep/db';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ItemOrigin, ItemType, ReviewStatus, type Prisma } from '@topsprep/db';
 import type {
   ContentBankDifficulty,
   ContentBankItem,
   ContentBankItemType,
   ContentBankStatus,
+  CreateContentBankItemInput,
+  ShortAnswerContentData,
 } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 
@@ -77,6 +79,57 @@ function difficultyBucketRange(bucket: ContentBankDifficulty): { gte: number; lt
   return { gte: 4, lte: 5 };
 }
 
+// A2 (item difficulty tier naming) is deferred — same caveat as `toContentBankDifficulty`. Picks
+// one representative int per bucket, chosen to fall inside that bucket's own
+// `difficultyBucketRange` so a freshly-created item round-trips through the Content Bank filter.
+function fromContentBankDifficulty(bucket: ContentBankDifficulty): number {
+  if (bucket === 'easy') return 2;
+  if (bucket === 'medium') return 3;
+  return 4;
+}
+
+/**
+ * Hand-rolled runtime check for `shortAnswer` — see `CreateContentBankItemDto`'s doc comment for
+ * why this isn't a class-validator nested DTO tree. Deliberately structural/shallow (right shape,
+ * right primitive types) rather than re-deriving every authoring rule (e.g. alias uniqueness) the
+ * Admin UI already enforces — this exists to reject garbage, not to re-validate a trusted admin's
+ * already-checked form.
+ */
+function assertValidShortAnswerContentData(
+  value: unknown,
+): asserts value is ShortAnswerContentData {
+  const invalid = (): never => {
+    throw new BadRequestException('Invalid shortAnswer content');
+  };
+  if (!value || typeof value !== 'object') invalid();
+  const record = value as Record<string, unknown>;
+  if (typeof record.requiredCount !== 'number') invalid();
+
+  if (record.subtype === 'IDENTIFICATION') {
+    if (!Array.isArray(record.answers) || record.answers.length === 0) invalid();
+    for (const answer of record.answers as unknown[]) {
+      if (!answer || typeof answer !== 'object') invalid();
+      const a = answer as Record<string, unknown>;
+      if (typeof a.id !== 'number' || typeof a.text !== 'string' || !Array.isArray(a.aliases)) {
+        invalid();
+      }
+    }
+    return;
+  }
+
+  if (record.subtype === 'WRITTEN') {
+    if (typeof record.referenceAnswer !== 'string') invalid();
+    if (!Array.isArray(record.concepts) || record.concepts.length === 0) invalid();
+    if (!record.aliasMap || typeof record.aliasMap !== 'object') invalid();
+    if (!Array.isArray(record.neutral)) invalid();
+    if (!Array.isArray(record.reasons)) invalid();
+    if (!Array.isArray(record.misconceptions)) invalid();
+    return;
+  }
+
+  invalid();
+}
+
 function fromContentBankItemType(type: ContentBankItemType): ItemType {
   switch (type) {
     case 'multiple-choice':
@@ -107,12 +160,98 @@ function toContentBankItemType(type: ItemType): ContentBankItemType {
   }
 }
 
+/** Builds `PracticeItem`/`ItemDraft.contentData` from the type-specific fields on a create
+ *  request — mirrors exactly what each `AddQuestionModal` branch sends, per `schema.prisma`'s
+ *  `contentData` doc comment. Throws `BadRequestException` on a missing/malformed payload for the
+ *  chosen `type` rather than silently persisting an incomplete item. Returns `unknown`, cast to
+ *  `Prisma.InputJsonValue` at the single Prisma call site — Prisma's JSON input type requires an
+ *  index signature that plain typed interfaces don't have, the standard escape hatch for this. */
+function buildContentData(input: CreateContentBankItemInput): unknown {
+  switch (input.type) {
+    case 'multiple-choice': {
+      if (!input.options || input.options.length < 2 || !input.correctAnswer) {
+        throw new BadRequestException(
+          'Multiple-choice items need at least 2 options and a correctAnswer',
+        );
+      }
+      return { options: input.options, answer: input.correctAnswer };
+    }
+    case 'short-answer': {
+      if (!input.shortAnswer) {
+        throw new BadRequestException('Short-answer items need shortAnswer content');
+      }
+      assertValidShortAnswerContentData(input.shortAnswer);
+      return input.shortAnswer;
+    }
+    case 'description': {
+      if (!input.description) {
+        throw new BadRequestException('Description items need description content');
+      }
+      return {
+        scenario: input.description.scenario,
+        leniencyLevel: input.description.leniencyLevel,
+      };
+    }
+    case 'coding': {
+      if (!input.coding) {
+        throw new BadRequestException('Coding items need coding content');
+      }
+      return {
+        scenario: input.coding.scenario,
+        testCases: input.coding.testCases,
+        totalScore: input.coding.totalScore,
+      };
+    }
+    case 'diagramming': {
+      return { modelAnswer: input.modelAnswer ?? '', rubric: input.rubric ?? null };
+    }
+  }
+}
+
 @Injectable()
 export class ContentBankService {
   constructor(private readonly prisma: PrismaService) {}
 
   getModuleStatus(): ModuleStatus {
     return { module: 'content-bank', ready: true };
+  }
+
+  /**
+   * @description Authors a new Content Bank item directly (human-authored, never through
+   * `review-queue/` — design rule #3 only applies to AI-drafted items). `status: 'published'`
+   * writes a `PracticeItem` row immediately (D1: approved by construction); `'draft'`/
+   * `'under-review'` write an `ItemDraft` row instead, matching `listItems`'s reverse mapping
+   * (REJECTED ↔ draft, PENDING ↔ under-review).
+   * @param input - The authored item, shaped like the Admin `AddQuestionModal` form.
+   * @param authorId - The authenticated admin creating the item (`PracticeItem.authorId` /
+   * `ItemDraft.submittedById`).
+   */
+  async createItem(input: CreateContentBankItemInput, authorId: string): Promise<void> {
+    const topic = await this.prisma.syllabusTopic.findFirst({ where: { name: input.topic } });
+    if (!topic) throw new NotFoundException(`No syllabus topic named "${input.topic}"`);
+
+    const shared = {
+      topicId: topic.id,
+      type: fromContentBankItemType(input.type),
+      difficulty: fromContentBankDifficulty(input.difficulty),
+      question: input.question,
+      explanation: input.explanation,
+      contentData: buildContentData(input) as Prisma.InputJsonValue,
+      origin: ItemOrigin.HUMAN_AUTHORED,
+    };
+
+    if (input.status === 'published') {
+      await this.prisma.practiceItem.create({ data: { ...shared, authorId } });
+      return;
+    }
+
+    await this.prisma.itemDraft.create({
+      data: {
+        ...shared,
+        status: input.status === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED,
+        submittedById: authorId,
+      },
+    });
   }
 
   /** Every syllabus topic with its published-item count — safe for both the Admin Content

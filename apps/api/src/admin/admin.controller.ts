@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -14,8 +15,15 @@ import type {
   ContentBankListResponse,
   UserManagementListResponse,
 } from '@topsprep/types';
-import { JwtAuthGuard, Roles, RolesGuard } from '../auth/index.js';
+import {
+  CurrentUser,
+  JwtAuthGuard,
+  Roles,
+  RolesGuard,
+  type AuthenticatedUser,
+} from '../auth/index.js';
 import { AdminService } from './admin.service.js';
+import { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import { ListUsersDto } from './dto/list-users.dto.js';
 
@@ -40,6 +48,17 @@ export class AdminController {
   @Get('content-bank/items')
   getContentBankItems(@Query() query: ListContentBankItemsDto): Promise<ContentBankListResponse> {
     return this.adminService.getContentBankItems(query);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('content-bank/items')
+  @HttpCode(HttpStatus.CREATED)
+  createContentBankItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateContentBankItemDto,
+  ): Promise<void> {
+    return this.adminService.createContentBankItem(dto, user.id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

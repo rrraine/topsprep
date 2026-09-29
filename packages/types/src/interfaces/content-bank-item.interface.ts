@@ -3,12 +3,25 @@ import type { DescriptionContentData } from './description-item.interface.js';
 import type { PracticeMcqOption } from './practice-session.interface.js';
 import type { ShortAnswerContentData } from './short-answer-item.interface.js';
 
-export type ContentBankItemType =
-  'multiple-choice' | 'short-answer' | 'description' | 'coding' | 'diagramming';
+// Single source of truth for the valid `type`/`difficulty`/`status` values — every backend DTO
+// that validates one of these against a literal list (`@IsIn`) imports the array itself rather
+// than hardcoding its own copy. A hardcoded copy has already drifted out of sync once (a new
+// `ContentBankItemType` member silently couldn't be filtered/requested on two admin/student
+// routes) — importing the array can't drift, though it still needs a new member added by hand.
+export const CONTENT_BANK_ITEM_TYPES = [
+  'multiple-choice',
+  'short-answer',
+  'description',
+  'coding',
+  'diagramming',
+] as const;
+export type ContentBankItemType = (typeof CONTENT_BANK_ITEM_TYPES)[number];
 
-export type ContentBankDifficulty = 'easy' | 'medium' | 'hard';
+export const CONTENT_BANK_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export type ContentBankDifficulty = (typeof CONTENT_BANK_DIFFICULTIES)[number];
 
-export type ContentBankStatus = 'published' | 'draft' | 'under-review';
+export const CONTENT_BANK_STATUSES = ['published', 'draft', 'under-review'] as const;
+export type ContentBankStatus = (typeof CONTENT_BANK_STATUSES)[number];
 
 /** One row of the Content Bank table — an authored practice item awaiting/under management. */
 export interface ContentBankItem {
