@@ -2,6 +2,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
 import { PrismaClient, PrismaPg } from './index.js';
+import syllabusTaxonomy from './syllabus-taxonomy.json' with { type: 'json' };
 
 // See prisma.config.ts — the monorepo root .env is the single source of truth. Note the extra
 // '../' versus prisma.config.ts: this file lives one directory deeper, under src/.
@@ -12,54 +13,48 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL }),
 });
 
-// PROVISIONAL — the authoritative TOPCIT syllabus/topic list isn't in the repo yet
-// (docs/TO-RESOLVE.md #20). These are the same 7 placeholder names the Admin frontend has always
-// hardcoded (CONTENT_BANK_TOPICS / CONTENT_BANK_FILTER_GROUPS), now backed by real rows so
-// `ContentBankService.createItem`'s topic lookup actually resolves — seeded only to unblock real
-// question authoring today. `referenceUrl` is an obvious, deliberately-fake placeholder (design
-// rule #4 forbids reproducing syllabus excerpts, and there's no real official URL to link yet) —
-// replace every one of these with the real TOPCIT topic codes/names/reference URLs once available,
-// via `prisma migrate` + a data migration, not a silent edit here.
+// Real TOPCIT Area/Section/Subsection/Topic/Subtopic names and codes, extracted from
+// docs/question_bank/TOPSPREP_Question_Bank.xlsx (4 Areas, 24 Sections, 62 Subsections, 391
+// Topics, 1370 Subtopics — one row with a corrupted Area cell was dropped during extraction).
+// `referenceUrl` is still a deliberate placeholder (design rule #4 forbids reproducing syllabus
+// excerpts, and no real official per-topic URL exists yet) — replace once available, via
+// `prisma migrate` + a data migration, not a silent edit here. Deliberately NOT seeding
+// PracticeItem/ItemDraft rows here — importing the question bank's actual items is a separate,
+// deferred step.
+interface TaxonomySubtopic {
+  code: string;
+  name: string;
+}
+interface TaxonomyTopic {
+  code: string;
+  name: string;
+  subtopics: TaxonomySubtopic[];
+}
+interface TaxonomySubsection {
+  code: string;
+  name: string;
+  topics: TaxonomyTopic[];
+}
+interface TaxonomySection {
+  code: string;
+  name: string;
+  subsections: TaxonomySubsection[];
+}
+interface TaxonomyArea {
+  code: string;
+  name: string;
+  domainCode: 'TECHNOLOGY' | 'BUSINESS_STRATEGY';
+  sections: TaxonomySection[];
+}
+
+const SYLLABUS_TAXONOMY = syllabusTaxonomy as TaxonomyArea[];
 const PLACEHOLDER_REFERENCE_URL = 'https://example.com/topcit-syllabus-placeholder';
-const SYLLABUS_TOPICS = [
-  { code: 'SW_DEVELOPMENT', name: 'SW Development', domainCode: 'TECHNOLOGY', displayOrder: 1 },
-  {
-    code: 'DATA_STRUCTURES_ALGO',
-    name: 'Data Structures & Algo',
-    domainCode: 'TECHNOLOGY',
-    displayOrder: 2,
-  },
-  { code: 'DATABASE_DESIGN', name: 'Database Design', domainCode: 'TECHNOLOGY', displayOrder: 3 },
-  {
-    code: 'NETWORK_SECURITY',
-    name: 'Network & Security',
-    domainCode: 'TECHNOLOGY',
-    displayOrder: 4,
-  },
-  {
-    code: 'SOFTWARE_ENGINEERING',
-    name: 'Software Engineering',
-    domainCode: 'TECHNOLOGY',
-    displayOrder: 5,
-  },
-  {
-    code: 'AI_MACHINE_LEARNING',
-    name: 'AI & Machine Learning',
-    domainCode: 'TECHNOLOGY',
-    displayOrder: 6,
-  },
-  {
-    code: 'MATH_FOR_COMPUTING',
-    name: 'Math for Computing',
-    domainCode: 'BUSINESS_STRATEGY',
-    displayOrder: 1,
-  },
-] as const;
 
 /**
- * Seeds the two competency domains (DATA-MODEL.md Part 4), the singleton
- * `DescriptionGradingConfig` row, and (provisionally — see `SYLLABUS_TOPICS`) syllabus topics.
- * Idempotent via upsert so re-running is safe.
+ * Seeds the two competency domains (DATA-MODEL.md Part 4), the full real Area → Section →
+ * Subsection → Topic → Subtopic taxonomy, and the singleton `DescriptionGradingConfig` row.
+ * Idempotent via upsert so re-running is safe. Upserts fan out with `Promise.all` once a parent
+ * row exists — safe because siblings share a resolved parent id, never each other.
  */
 async function main(): Promise<void> {
   await prisma.competencyDomain.upsert({
@@ -74,18 +69,78 @@ async function main(): Promise<void> {
     create: { code: 'BUSINESS_STRATEGY', name: 'Business/Strategy', displayOrder: 2 },
   });
 
-  for (const topic of SYLLABUS_TOPICS) {
-    await prisma.syllabusTopic.upsert({
-      where: { code: topic.code },
-      update: {},
+  for (const [areaIndex, areaData] of SYLLABUS_TAXONOMY.entries()) {
+    const area = await prisma.area.upsert({
+      where: { code: areaData.code },
+      update: { name: areaData.name },
       create: {
-        code: topic.code,
-        name: topic.name,
-        referenceUrl: PLACEHOLDER_REFERENCE_URL,
-        displayOrder: topic.displayOrder,
-        domain: { connect: { code: topic.domainCode } },
+        code: areaData.code,
+        name: areaData.name,
+        displayOrder: areaIndex + 1,
+        domain: { connect: { code: areaData.domainCode } },
       },
     });
+
+    await Promise.all(
+      areaData.sections.map(async (sectionData, sectionIndex) => {
+        const section = await prisma.section.upsert({
+          where: { code: sectionData.code },
+          update: { name: sectionData.name },
+          create: {
+            code: sectionData.code,
+            name: sectionData.name,
+            displayOrder: sectionIndex + 1,
+            area: { connect: { id: area.id } },
+          },
+        });
+
+        await Promise.all(
+          sectionData.subsections.map(async (subsectionData, subsectionIndex) => {
+            const subsection = await prisma.subsection.upsert({
+              where: { code: subsectionData.code },
+              update: { name: subsectionData.name },
+              create: {
+                code: subsectionData.code,
+                name: subsectionData.name,
+                displayOrder: subsectionIndex + 1,
+                section: { connect: { id: section.id } },
+              },
+            });
+
+            await Promise.all(
+              subsectionData.topics.map(async (topicData, topicIndex) => {
+                const topic = await prisma.topic.upsert({
+                  where: { code: topicData.code },
+                  update: { name: topicData.name },
+                  create: {
+                    code: topicData.code,
+                    name: topicData.name,
+                    referenceUrl: PLACEHOLDER_REFERENCE_URL,
+                    displayOrder: topicIndex + 1,
+                    subsection: { connect: { id: subsection.id } },
+                  },
+                });
+
+                await Promise.all(
+                  topicData.subtopics.map((subtopicData, subtopicIndex) =>
+                    prisma.subtopic.upsert({
+                      where: { code: subtopicData.code },
+                      update: { name: subtopicData.name },
+                      create: {
+                        code: subtopicData.code,
+                        name: subtopicData.name,
+                        displayOrder: subtopicIndex + 1,
+                        topic: { connect: { id: topic.id } },
+                      },
+                    }),
+                  ),
+                );
+              }),
+            );
+          }),
+        );
+      }),
+    );
   }
 
   // The static rubric an admin picks a leniency level from when authoring a DESCRIPTION item —

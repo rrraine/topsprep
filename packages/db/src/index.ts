@@ -12,7 +12,11 @@ export {
 export type {
   User,
   CompetencyDomain,
-  SyllabusTopic,
+  Area,
+  Section,
+  Subsection,
+  Topic,
+  Subtopic,
   PracticeItem,
   ItemDraft,
   ItemExplanation,

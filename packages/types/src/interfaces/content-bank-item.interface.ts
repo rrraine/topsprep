@@ -1,5 +1,5 @@
-import type { CodingContentData } from './coding-item.interface.js';
 import type { DescriptionContentData } from './description-item.interface.js';
+import type { PerformanceContentData, PerformanceSubtype } from './performance-item.interface.js';
 import type { PracticeMcqOption } from './practice-session.interface.js';
 import type { ShortAnswerContentData } from './short-answer-item.interface.js';
 
@@ -8,12 +8,14 @@ import type { ShortAnswerContentData } from './short-answer-item.interface.js';
 // than hardcoding its own copy. A hardcoded copy has already drifted out of sync once (a new
 // `ContentBankItemType` member silently couldn't be filtered/requested on two admin/student
 // routes) — importing the array can't drift, though it still needs a new member added by hand.
+// Matches the official TOPCIT question bank's four Question Type values exactly — `coding` and
+// `diagramming` used to be separate flat types here; both are `performance` subtypes now (see
+// `PerformanceSubtype`).
 export const CONTENT_BANK_ITEM_TYPES = [
   'multiple-choice',
   'short-answer',
   'description',
-  'coding',
-  'diagramming',
+  'performance',
 ] as const;
 export type ContentBankItemType = (typeof CONTENT_BANK_ITEM_TYPES)[number];
 
@@ -29,6 +31,8 @@ export interface ContentBankItem {
   question: string;
   topic: string;
   type: ContentBankItemType;
+  /** `type === 'performance'` only — which of Coding/UML-Diagram/Case-Analysis this item is. */
+  performanceSubtype?: PerformanceSubtype;
   difficulty: ContentBankDifficulty;
   status: ContentBankStatus;
   /** ISO 8601 timestamp of the item's last edit. */
@@ -42,39 +46,27 @@ export interface ContentBankListResponse {
   total: number;
 }
 
-/** Self-assessment strictness the AI applies when grading against a rubric. */
-export type ContentBankGradingLevel = 'lenient' | 'standard' | 'strict';
-
-/** One row of a rubric — a criterion scored across five performance levels. */
-export interface ContentBankRubricCriterion {
-  id: string;
-  label: string;
-  points: number;
-  excellent: string;
-  satisfactory: string;
-  unsatisfactory: string;
-  poor: string;
-  incorrect: string;
-}
-
-/** Grading rubric for diagramming items only — every other type has its own dedicated scoring
- *  (binary, alias/concept matching, leniency bands, or Judge0 + weighted quality review). */
-export interface ContentBankRubric {
-  gradingLevel: ContentBankGradingLevel;
-  maxPoints: number;
-  criteria: ContentBankRubricCriterion[];
-}
-
 /**
  * Payload for authoring a new Content Bank item. `question`/`explanation` are common to every
  * item type (dedicated `PracticeItem`/`ItemDraft` columns); everything else is type-specific,
  * matching `PracticeItem.contentData`/`ItemDraft.contentData`: `options`/`correctAnswer` for
- * multiple-choice, `shortAnswer` for short-answer, `description` for description, `coding` for
- * coding, `modelAnswer`/`rubric` for diagramming.
+ * multiple-choice, `shortAnswer` for short-answer, `description` for description, `performance`
+ * for performance (discriminated by `performance.subtype` — Coding, UML/Diagram, Case Analysis).
  */
 export interface CreateContentBankItemInput {
   question: string;
+  /** Display name of the chosen Topic — always sent (used for the Admin table's optimistic row
+   *  and as the CSV importer's only way to specify a topic, since a flat CSV row has no id to
+   *  reference). Resolved by exact name match server-side unless `topicId` is also given. */
   topic: string;
+  /** The chosen Topic's real id, from the Area → Section → Subsection → Topic cascading
+   *  selector — set by the Add Question modal, not by CSV import. Preferred over `topic` for
+   *  resolution server-side: a couple of Topic names repeat across different Subsections (e.g.
+   *  "Requirements Management"), so name-matching alone is ambiguous for those. */
+  topicId?: string;
+  /** The chosen Subtopic's id, if any — descriptive only (see `PracticeItem.subtopicId`'s doc
+   *  comment in schema.prisma). Not resolved by name; CSV import can't set this. */
+  subtopicId?: string;
   type: ContentBankItemType;
   difficulty: ContentBankDifficulty;
   status: ContentBankStatus;
@@ -94,11 +86,8 @@ export interface CreateContentBankItemInput {
   /** description only — worth a fixed 30 points, weight-scored by AI against `explanation`
    * (used as the model answer) at the chosen leniency level. See `DescriptionContentData`. */
   description?: DescriptionContentData;
-  /** coding only — Judge0 test cases + a (not-yet-built) weighted AI quality review, worth an
-   * admin-set 40–100 points per item rather than a fixed amount. See `CodingContentData`. */
-  coding?: CodingContentData;
-  /** diagramming only. */
-  modelAnswer?: string;
-  /** diagramming only. */
-  rubric?: ContentBankRubric;
+  /** performance only — Coding (Judge0 test cases + a not-yet-built weighted AI quality review,
+   * worth an admin-set 40–100 points) or UML/Diagram or Case Analysis (rubric-graded). See
+   * `PerformanceContentData`. */
+  performance?: PerformanceContentData;
 }

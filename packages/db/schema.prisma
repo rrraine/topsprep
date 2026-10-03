@@ -38,52 +38,122 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  authoredItems    PracticeItem[]     @relation("PracticeItemAuthor")
-  submittedDrafts  ItemDraft[]        @relation("ItemDraftSubmitter")
-  reviewedDrafts   ItemDraft[]        @relation("ItemDraftReviewer")
+  authoredItems    PracticeItem[]    @relation("PracticeItemAuthor")
+  submittedDrafts  ItemDraft[]       @relation("ItemDraftSubmitter")
+  reviewedDrafts   ItemDraft[]       @relation("ItemDraftReviewer")
   practiceSessions PracticeSession[]
 
   @@map("users")
 }
 
 model CompetencyDomain {
-  id           String          @id @default(uuid(7)) @db.Uuid
+  id           String @id @default(uuid(7)) @db.Uuid
   /// `TECHNOLOGY` · `BUSINESS_STRATEGY` — exactly two rows, seeded.
-  code         String          @unique
+  code         String @unique
   name         String
   /// Fixes Study Profile Radar axis order.
-  displayOrder Int             @map("display_order") @db.SmallInt
-  topics       SyllabusTopic[]
+  displayOrder Int    @map("display_order") @db.SmallInt
+  areas        Area[]
 
   @@map("competency_domains")
 }
 
-/// Flat shape is provisional pending D3 (DATA-MODEL.md): if D3 resolves to a
-/// division/topic hierarchy, this gains a self-referencing `parentId`.
-model SyllabusTopic {
+/// D3 (DATA-MODEL.md) resolved: a syllabus division is a 5-level named chain, not one flat
+/// table or a generic self-referencing node — Area → Section → Subsection → Topic → Subtopic,
+/// matching the official TOPCIT syllabus breakdown exactly (and the question bank's own
+/// Area/Section/Subsection/Topic/Subtopic columns). `PracticeItem`/`ItemDraft`/`PracticeSession`
+/// attach at `Topic` (not the finer-grained `Subtopic`) — same grain the old flat `SyllabusTopic`
+/// served, so their `topicId`/`topic` fields are unchanged by this split.
+model Area {
   id           String           @id @default(uuid(7)) @db.Uuid
   domainId     String           @map("domain_id") @db.Uuid
   domain       CompetencyDomain @relation(fields: [domainId], references: [id], onDelete: Restrict)
-  /// Official syllabus division code.
+  /// Official syllabus area code, e.g. `M1`.
   code         String           @unique
   name         String
-  /// Links out to the official syllabus — design rule #4 forbids reproducing excerpts in-app.
-  referenceUrl String           @map("reference_url")
   displayOrder Int              @map("display_order") @db.SmallInt
+  sections     Section[]
+
+  @@map("areas")
+}
+
+model Section {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  areaId       String       @map("area_id") @db.Uuid
+  area         Area         @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  /// Official syllabus section code, e.g. `1.2`.
+  code         String       @unique
+  name         String
+  displayOrder Int          @map("display_order") @db.SmallInt
+  subsections  Subsection[]
+
+  @@map("sections")
+}
+
+model Subsection {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  sectionId    String  @map("section_id") @db.Uuid
+  section      Section @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  /// Official syllabus subsection code, e.g. `1.2.1`.
+  code         String  @unique
+  name         String
+  displayOrder Int     @map("display_order") @db.SmallInt
+  topics       Topic[]
+
+  @@map("subsections")
+}
+
+/// The grain `PracticeItem`/`ItemDraft`/`PracticeSession` attach to — same role the old flat
+/// `SyllabusTopic` played (Knowledge Map node, Roadmap entry target, item category, D2's
+/// `MasteryEstimate` scope). `referenceUrl` lives here (not on `Subtopic`): it's a per-lesson
+/// link-out (design rule #4), and `Subtopic` is too fine-grained (near one-per-item) for that to
+/// mean anything.
+model Topic {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  subsectionId String     @map("subsection_id") @db.Uuid
+  subsection   Subsection @relation(fields: [subsectionId], references: [id], onDelete: Restrict)
+  /// Official syllabus competency/topic code, e.g. `1.2.1.1`.
+  code         String     @unique
+  name         String
+  /// Links out to the official syllabus — design rule #4 forbids reproducing excerpts in-app.
+  referenceUrl String     @map("reference_url")
+  displayOrder Int        @map("display_order") @db.SmallInt
+  subtopics    Subtopic[]
 
   practiceItems    PracticeItem[]
   itemDrafts       ItemDraft[]
   practiceSessions PracticeSession[]
 
-  @@map("syllabus_topics")
+  @@map("topics")
 }
 
+/// Finer-grained than `Topic` — descriptive categorization only, no items attach here directly
+/// (see `Topic`'s doc comment). Near item-level granularity in the question bank, so not a
+/// sensible scope for mastery rollups or a reference-lesson link of its own.
+model Subtopic {
+  id           String @id @default(uuid(7)) @db.Uuid
+  topicId      String @map("topic_id") @db.Uuid
+  topic        Topic  @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  code         String @unique
+  name         String
+  displayOrder Int    @map("display_order") @db.SmallInt
+
+  /// Descriptive label only — see `PracticeItem.subtopicId`'s doc comment.
+  practiceItems PracticeItem[]
+  itemDrafts    ItemDraft[]
+
+  @@map("subtopics")
+}
+
+/// Matches the official TOPCIT question bank's four Question Type values exactly. `CODING` and
+/// `DIAGRAM` used to be separate flat values here — both are `PERFORMANCE` subtypes now
+/// (`contentData.subtype`: `CODING` | `UML_DIAGRAM` | `CASE_ANALYSIS`), same pattern
+/// `SHORT_ANSWER` already uses for Identification/Written.
 enum ItemType {
   MCQ
   SHORT_ANSWER
   DESCRIPTION
-  CODING
-  DIAGRAM
+  PERFORMANCE
 }
 
 /// Singleton — expected to hold exactly one row. The rubric is static system-wide policy (not
@@ -112,15 +182,25 @@ enum ReviewStatus {
 /// No `status` column: design rule #3 / D1 mean a row here is approved by
 /// construction — unapproved content lives in ItemDraft until promoted.
 model PracticeItem {
-  id       String        @id @default(uuid(7)) @db.Uuid
-  topicId  String        @map("topic_id") @db.Uuid
-  topic    SyllabusTopic @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  id           String     @id @default(uuid(7)) @db.Uuid
+  /// The official TOPCIT question bank's stable "Question ID" (e.g. `M3-3.3.1.1-001`) — only set
+  /// for items sourced from that bank; an admin authoring a new item by hand has no such code.
+  /// Deliberately separate from `id`: every model in this schema keys on `uuid(7)`, and nothing
+  /// else references this column, so there's no reason to break that convention.
+  questionCode String?    @unique @map("question_code")
+  topicId      String     @map("topic_id") @db.Uuid
+  topic        Topic      @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  /// Descriptive only — narrower than `topicId` but not itself the Study Area/mastery-rollup
+  /// scope (that stays `Topic`, same grain the old flat `SyllabusTopic` used). `SetNull`, not
+  /// `Restrict`: reorganizing/removing a Subtopic must never block deleting or orphan an item.
+  subtopicId   String?    @map("subtopic_id") @db.Uuid
+  subtopic     Subtopic?  @relation(fields: [subtopicId], references: [id], onDelete: SetNull)
   /// Nullable: the human author or approving admin may later leave (Set null, not a content delete).
-  authorId String?       @map("author_id") @db.Uuid
-  author   User?         @relation("PracticeItemAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  authorId     String?    @map("author_id") @db.Uuid
+  author       User?      @relation("PracticeItemAuthor", fields: [authorId], references: [id], onDelete: SetNull)
   /// Null for items authored directly, not via the review queue.
-  draftId  String?       @unique @map("draft_id") @db.Uuid
-  draft    ItemDraft?    @relation(fields: [draftId], references: [id], onDelete: SetNull)
+  draftId      String?    @unique @map("draft_id") @db.Uuid
+  draft        ItemDraft? @relation(fields: [draftId], references: [id], onDelete: SetNull)
 
   type               ItemType
   /// 1–5, deferred tier naming (A2). CHECK (difficulty BETWEEN 1 AND 5) added by hand in the migration.
@@ -133,9 +213,10 @@ model PracticeItem {
   /// Type-specific body only (MCQ: `{ options: [{id, text}], answer: id }`; short-answer:
   /// `ShortAnswerContentData`, discriminated by `subtype` (Identification/Written); description:
   /// `DescriptionContentData` (`scenario`, `leniencyLevel`) — `explanation` doubles as the model
-  /// answer AI grading compares against; coding: `CodingContentData` (`scenario`, 25 Judge0 test
-  /// cases, an admin-set 40–100 `totalScore`); diagram: reference). `question`/`explanation` used
-  /// to live in here too — pulled out to their own columns since every item type has both.
+  /// answer AI grading compares against; performance: `PerformanceContentData`, discriminated by
+  /// `subtype` — `CODING` (`scenario`, 25 Judge0 test cases, an admin-set 40–100 `totalScore`) or
+  /// `UML_DIAGRAM`/`CASE_ANALYSIS` (`scenario`, `modelAnswer`, rubric)). `question`/`explanation`
+  /// used to live in here too — pulled out to their own columns since every item type has both.
   contentData        Json       @map("content_data")
   /// Makes design rule #3 (AI-drafted items always route through review) auditable.
   origin             ItemOrigin
@@ -155,9 +236,14 @@ model PracticeItem {
 /// Introduced by D1's resolution: the review workflow is the draft's own
 /// lifecycle rather than a status column shared with PracticeItem.
 model ItemDraft {
-  id      String        @id @default(uuid(7)) @db.Uuid
-  topicId String        @map("topic_id") @db.Uuid
-  topic   SyllabusTopic @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  id           String    @id @default(uuid(7)) @db.Uuid
+  /// Same shape as PracticeItem.questionCode.
+  questionCode String?   @unique @map("question_code")
+  topicId      String    @map("topic_id") @db.Uuid
+  topic        Topic     @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  /// Same shape as PracticeItem.subtopicId.
+  subtopicId   String?   @map("subtopic_id") @db.Uuid
+  subtopic     Subtopic? @relation(fields: [subtopicId], references: [id], onDelete: SetNull)
 
   type               ItemType
   /// 1–5, deferred tier naming (A2).
@@ -226,20 +312,20 @@ model PracticeSession {
   userId String @map("user_id") @db.Uuid
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
 
-  mode   SessionMode
+  mode    SessionMode
   /// Study Area only — enforced by the app layer (ProgressSyncService.startSession rejects a
   /// topicId on any other mode) and backstopped by a DB CHECK constraint
   /// (practice_sessions_topic_id_scoped), same as the Mock Exam fields below.
-  topicId String?        @map("topic_id") @db.Uuid
-  topic   SyllabusTopic? @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  topicId String?     @map("topic_id") @db.Uuid
+  topic   Topic?      @relation(fields: [topicId], references: [id], onDelete: Restrict)
 
-  status SessionStatus @default(IN_PROGRESS)
+  status           SessionStatus @default(IN_PROGRESS)
   /// Mock Exam only.
-  timeLimitSeconds Int?     @map("time_limit_seconds")
+  timeLimitSeconds Int?          @map("time_limit_seconds")
   /// Mock Exam only — percentage-scored per the SRS.
-  scorePercent     Decimal? @map("score_percent") @db.Decimal(5, 2)
+  scorePercent     Decimal?      @map("score_percent") @db.Decimal(5, 2)
 
-  startedAt DateTime @default(now()) @map("started_at") @db.Timestamptz(3)
+  startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
   /// Set when status leaves IN_PROGRESS. The Study Streak computation's only input.
   completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
 

@@ -1,12 +1,18 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ItemOrigin, ItemType, ReviewStatus, type Prisma } from '@topsprep/db';
-import type {
-  ContentBankDifficulty,
-  ContentBankItem,
-  ContentBankItemType,
-  ContentBankStatus,
-  CreateContentBankItemInput,
-  ShortAnswerContentData,
+import {
+  CODING_TEST_CASE_COUNT,
+  MAX_CODING_TOTAL_SCORE,
+  MIN_CODING_TOTAL_SCORE,
+  type ContentBankDifficulty,
+  type ContentBankItem,
+  type ContentBankItemType,
+  type ContentBankStatus,
+  type CreateContentBankItemInput,
+  type PerformanceContentData,
+  type PerformanceSubtype,
+  type ShortAnswerContentData,
+  type SyllabusTaxonomyArea,
 } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 
@@ -130,6 +136,49 @@ function assertValidShortAnswerContentData(
   invalid();
 }
 
+/**
+ * Hand-rolled runtime check for `performance` — same reasoning as
+ * `assertValidShortAnswerContentData`: Coding's 25-test-case array and the rubric-graded
+ * subtypes' open-ended criteria don't map cleanly onto a class-validator nested DTO tree.
+ */
+function assertValidPerformanceContentData(
+  value: unknown,
+): asserts value is PerformanceContentData {
+  const invalid = (): never => {
+    throw new BadRequestException('Invalid performance content');
+  };
+  if (!value || typeof value !== 'object') invalid();
+  const record = value as Record<string, unknown>;
+  if (record.scenario !== null && typeof record.scenario !== 'string') invalid();
+
+  if (record.subtype === 'CODING') {
+    if (!Array.isArray(record.testCases) || record.testCases.length !== CODING_TEST_CASE_COUNT) {
+      invalid();
+    }
+    for (const testCase of record.testCases as unknown[]) {
+      if (!testCase || typeof testCase !== 'object') invalid();
+      const t = testCase as Record<string, unknown>;
+      if (typeof t.stdin !== 'string' || typeof t.expectedOutput !== 'string') invalid();
+    }
+    if (
+      typeof record.totalScore !== 'number' ||
+      record.totalScore < MIN_CODING_TOTAL_SCORE ||
+      record.totalScore > MAX_CODING_TOTAL_SCORE
+    ) {
+      invalid();
+    }
+    return;
+  }
+
+  if (record.subtype === 'UML_DIAGRAM' || record.subtype === 'CASE_ANALYSIS') {
+    if (typeof record.modelAnswer !== 'string' || !record.modelAnswer) invalid();
+    if (!record.rubric || typeof record.rubric !== 'object') invalid();
+    return;
+  }
+
+  invalid();
+}
+
 function fromContentBankItemType(type: ContentBankItemType): ItemType {
   switch (type) {
     case 'multiple-choice':
@@ -138,10 +187,8 @@ function fromContentBankItemType(type: ContentBankItemType): ItemType {
       return ItemType.SHORT_ANSWER;
     case 'description':
       return ItemType.DESCRIPTION;
-    case 'coding':
-      return ItemType.CODING;
-    case 'diagramming':
-      return ItemType.DIAGRAM;
+    case 'performance':
+      return ItemType.PERFORMANCE;
   }
 }
 
@@ -153,11 +200,19 @@ function toContentBankItemType(type: ItemType): ContentBankItemType {
       return 'short-answer';
     case ItemType.DESCRIPTION:
       return 'description';
-    case ItemType.CODING:
-      return 'coding';
-    case ItemType.DIAGRAM:
-      return 'diagramming';
+    case ItemType.PERFORMANCE:
+      return 'performance';
   }
+}
+
+/** `type === ItemType.PERFORMANCE` only — reads `contentData.subtype` back out for the Content
+ *  Bank list's `performanceSubtype` column. Trusts the stored shape (written by `buildContentData`
+ *  via `assertValidPerformanceContentData`) rather than re-validating it on every read. */
+function toPerformanceSubtype(contentData: unknown): PerformanceSubtype | undefined {
+  const subtype = (contentData as Record<string, unknown> | null)?.subtype;
+  return subtype === 'CODING' || subtype === 'UML_DIAGRAM' || subtype === 'CASE_ANALYSIS'
+    ? subtype
+    : undefined;
 }
 
 /** Builds `PracticeItem`/`ItemDraft.contentData` from the type-specific fields on a create
@@ -192,18 +247,12 @@ function buildContentData(input: CreateContentBankItemInput): unknown {
         leniencyLevel: input.description.leniencyLevel,
       };
     }
-    case 'coding': {
-      if (!input.coding) {
-        throw new BadRequestException('Coding items need coding content');
+    case 'performance': {
+      if (!input.performance) {
+        throw new BadRequestException('Performance items need performance content');
       }
-      return {
-        scenario: input.coding.scenario,
-        testCases: input.coding.testCases,
-        totalScore: input.coding.totalScore,
-      };
-    }
-    case 'diagramming': {
-      return { modelAnswer: input.modelAnswer ?? '', rubric: input.rubric ?? null };
+      assertValidPerformanceContentData(input.performance);
+      return input.performance;
     }
   }
 }
@@ -227,11 +276,25 @@ export class ContentBankService {
    * `ItemDraft.submittedById`).
    */
   async createItem(input: CreateContentBankItemInput, authorId: string): Promise<void> {
-    const topic = await this.prisma.syllabusTopic.findFirst({ where: { name: input.topic } });
+    // `topicId` (from the Add Question modal's Area → Section → Subsection → Topic selector) is
+    // unambiguous and preferred; `topic` (a name, CSV import's only option) is a fallback — a
+    // couple of real Topic names repeat across different Subsections, so name-matching alone
+    // can't always tell which row is meant.
+    const topic = input.topicId
+      ? await this.prisma.topic.findUnique({ where: { id: input.topicId } })
+      : await this.prisma.topic.findFirst({ where: { name: input.topic } });
     if (!topic) throw new NotFoundException(`No syllabus topic named "${input.topic}"`);
+
+    if (input.subtopicId) {
+      const subtopic = await this.prisma.subtopic.findUnique({ where: { id: input.subtopicId } });
+      if (!subtopic || subtopic.topicId !== topic.id) {
+        throw new BadRequestException('subtopicId must belong to the chosen topic');
+      }
+    }
 
     const shared = {
       topicId: topic.id,
+      subtopicId: input.subtopicId ?? null,
       type: fromContentBankItemType(input.type),
       difficulty: fromContentBankDifficulty(input.difficulty),
       question: input.question,
@@ -255,19 +318,70 @@ export class ContentBankService {
   }
 
   /** Every syllabus topic with its published-item count — safe for both the Admin Content
-   * Distribution chart and the Student dashboard's available-topics list. */
+   * Distribution chart and the Student dashboard's available-topics list. `domainCode`/
+   * `domainName` require walking up the Area → Section → Subsection → Topic chain (the domain
+   * is only recorded once, on `Area`) rather than a direct relation. */
   async listTopicsWithItemCounts(): Promise<TopicSummary[]> {
-    const topics = await this.prisma.syllabusTopic.findMany({
+    const topics = await this.prisma.topic.findMany({
       orderBy: { displayOrder: 'asc' },
-      include: { domain: true, _count: { select: { practiceItems: true } } },
+      include: {
+        subsection: { include: { section: { include: { area: { include: { domain: true } } } } } },
+        _count: { select: { practiceItems: true } },
+      },
     });
     return topics.map((topic) => ({
       id: topic.id,
       code: topic.code,
       name: topic.name,
-      domainCode: topic.domain.code,
-      domainName: topic.domain.name,
+      domainCode: topic.subsection.section.area.domain.code,
+      domainName: topic.subsection.section.area.domain.name,
       itemCount: topic._count.practiceItems,
+    }));
+  }
+
+  /** The full Area → Section → Subsection → Topic → Subtopic tree, for the Admin Content Bank's
+   *  cascading selector (see `SyllabusTaxonomyArea`'s doc comment — an item only ever stores a
+   *  `topicId`/`subtopicId`, Area/Section/Subsection exist here purely to narrow down to that). */
+  async listSyllabusTaxonomy(): Promise<SyllabusTaxonomyArea[]> {
+    const areas = await this.prisma.area.findMany({
+      orderBy: { displayOrder: 'asc' },
+      include: {
+        sections: {
+          orderBy: { displayOrder: 'asc' },
+          include: {
+            subsections: {
+              orderBy: { displayOrder: 'asc' },
+              include: {
+                topics: {
+                  orderBy: { displayOrder: 'asc' },
+                  include: { subtopics: { orderBy: { displayOrder: 'asc' } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return areas.map((area) => ({
+      id: area.id,
+      name: area.name,
+      sections: area.sections.map((section) => ({
+        id: section.id,
+        name: section.name,
+        subsections: section.subsections.map((subsection) => ({
+          id: subsection.id,
+          name: subsection.name,
+          topics: subsection.topics.map((topic) => ({
+            id: topic.id,
+            name: topic.name,
+            subtopics: topic.subtopics.map((subtopic) => ({
+              id: subtopic.id,
+              name: subtopic.name,
+            })),
+          })),
+        })),
+      })),
     }));
   }
 
@@ -352,6 +466,8 @@ export class ContentBankService {
         question: item.question,
         topic: item.topic.name,
         type: toContentBankItemType(item.type),
+        performanceSubtype:
+          item.type === ItemType.PERFORMANCE ? toPerformanceSubtype(item.contentData) : undefined,
         difficulty: toContentBankDifficulty(item.difficulty),
         status: 'published',
         lastUpdated: item.updatedAt.toISOString(),
@@ -394,6 +510,8 @@ export class ContentBankService {
         question: draft.question,
         topic: draft.topic.name,
         type: toContentBankItemType(draft.type),
+        performanceSubtype:
+          draft.type === ItemType.PERFORMANCE ? toPerformanceSubtype(draft.contentData) : undefined,
         difficulty: toContentBankDifficulty(draft.difficulty),
         status: draft.status === ReviewStatus.REJECTED ? 'draft' : 'under-review',
         lastUpdated: draft.updatedAt.toISOString(),

@@ -1,34 +1,26 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
   IsIn,
-  IsInt,
   IsObject,
   IsOptional,
   IsString,
-  Max,
+  IsUUID,
   MaxLength,
-  Min,
   ValidateNested,
 } from 'class-validator';
 import {
-  CODING_TEST_CASE_COUNT,
   CONTENT_BANK_DIFFICULTIES,
   CONTENT_BANK_ITEM_TYPES,
   CONTENT_BANK_STATUSES,
-  MAX_CODING_TOTAL_SCORE,
-  MIN_CODING_TOTAL_SCORE,
-  type CodeTestCase,
-  type CodingContentData,
   type ContentBankDifficulty,
   type ContentBankItemType,
-  type ContentBankRubric,
   type ContentBankStatus,
   type CreateContentBankItemInput,
   type DescriptionContentData,
   type LeniencyLevel,
+  type PerformanceContentData,
   type PracticeMcqOption,
   type ShortAnswerContentData,
 } from '@topsprep/types';
@@ -62,48 +54,16 @@ class DescriptionContentDataDto implements DescriptionContentData {
   leniencyLevel!: LeniencyLevel;
 }
 
-class CodingTestCaseDto implements CodeTestCase {
-  @IsString()
-  @MaxLength(10_000)
-  stdin!: string;
-
-  @IsString()
-  @MaxLength(10_000)
-  expectedOutput!: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  name?: string;
-}
-
-class CodingContentDataDto implements CodingContentData {
-  @IsOptional()
-  @IsString()
-  @MaxLength(4_000)
-  scenario!: string | null;
-
-  @IsArray()
-  @ArrayMinSize(CODING_TEST_CASE_COUNT)
-  @ArrayMaxSize(CODING_TEST_CASE_COUNT)
-  @ValidateNested({ each: true })
-  @Type(() => CodingTestCaseDto)
-  testCases!: CodingTestCaseDto[];
-
-  @IsInt()
-  @Min(MIN_CODING_TOTAL_SCORE)
-  @Max(MAX_CODING_TOTAL_SCORE)
-  totalScore!: number;
-}
-
 /**
  * Payload for `POST /admin/content-bank/items`. `shortAnswer` (Identification | Written) and
- * `rubric` aren't decorator-validated field-by-field — Short Answer's two subtypes' shapes
- * (pair/anyPair term matches, alias maps, reasons, misconceptions) don't map cleanly onto
- * class-validator's nested-DTO model, and the rubric's criteria are open-ended free text.
- * `ContentBankService.createItem` runtime-checks `shortAnswer` by hand before persisting (see
- * `assertValidShortAnswerContentData`) — same trust boundary either way, since this route already
- * requires the ADMIN role (a trusted-caller surface, not a public one).
+ * `performance` (Coding | UML/Diagram | Case Analysis) aren't decorator-validated field-by-field
+ * — Short Answer's two subtypes' shapes (pair/anyPair term matches, alias maps, reasons,
+ * misconceptions), Coding's 25-test-case array, and the rubric-graded subtypes' open-ended
+ * criteria don't map cleanly onto class-validator's nested-DTO model.
+ * `ContentBankService.createItem` runtime-checks both by hand before persisting (see
+ * `assertValidShortAnswerContentData`/`assertValidPerformanceContentData`) — same trust boundary
+ * either way, since this route already requires the ADMIN role (a trusted-caller surface, not a
+ * public one).
  */
 export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @IsString()
@@ -113,6 +73,14 @@ export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @IsString()
   @MaxLength(200)
   topic!: string;
+
+  @IsOptional()
+  @IsUUID()
+  topicId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  subtopicId?: string;
 
   @IsIn(CONTENT_BANK_ITEM_TYPES)
   type!: ContentBankItemType;
@@ -151,19 +119,8 @@ export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @Type(() => DescriptionContentDataDto)
   description?: DescriptionContentDataDto;
 
-  // --- coding ---
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => CodingContentDataDto)
-  coding?: CodingContentDataDto;
-
-  // --- diagramming ---
-  @IsOptional()
-  @IsString()
-  @MaxLength(10_000)
-  modelAnswer?: string;
-
+  // --- performance (Coding | UML/Diagram | Case Analysis — see class doc comment) ---
   @IsOptional()
   @IsObject()
-  rubric?: ContentBankRubric;
+  performance?: PerformanceContentData;
 }

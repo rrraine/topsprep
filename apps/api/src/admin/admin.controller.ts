@@ -13,6 +13,7 @@ import {
 import type {
   AdminDashboardOverview,
   ContentBankListResponse,
+  SyllabusTaxonomyArea,
   UserManagementListResponse,
 } from '@topsprep/types';
 import {
@@ -59,6 +60,13 @@ export class AdminController {
     @Body() dto: CreateContentBankItemDto,
   ): Promise<void> {
     return this.adminService.createContentBankItem(dto, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('content-bank/taxonomy')
+  getSyllabusTaxonomy(): Promise<SyllabusTaxonomyArea[]> {
+    return this.adminService.getSyllabusTaxonomy();
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
