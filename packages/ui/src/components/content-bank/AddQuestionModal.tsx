@@ -9,8 +9,14 @@ import type {
   CreateContentBankItemInput,
   IdentificationContentData,
   LeniencyLevel,
+  PerformanceSubtype,
   PracticeMcqOption,
   ShortAnswerSubtype,
+  SyllabusTaxonomyArea,
+  SyllabusTaxonomySection,
+  SyllabusTaxonomySubsection,
+  SyllabusTaxonomySubtopic,
+  SyllabusTaxonomyTopic,
   WrittenContentData,
 } from '@topsprep/types';
 import {
@@ -39,12 +45,108 @@ function createBlankOption(index: number): PracticeMcqOption {
   return { id: optionLetterAt(index), text: '' };
 }
 
+/**
+ * @description Area → Section → Subsection → Topic → Subtopic lookup helpers for the cascading
+ * selector below — each one walks down from `taxonomy` using the ids picked at every level above
+ * it, so a dropdown's options are always scoped to its parent's current selection.
+ */
+function sectionsFor(taxonomy: SyllabusTaxonomyArea[], areaId: string): SyllabusTaxonomySection[] {
+  return taxonomy.find((area) => area.id === areaId)?.sections ?? [];
+}
+function subsectionsFor(
+  taxonomy: SyllabusTaxonomyArea[],
+  areaId: string,
+  sectionId: string,
+): SyllabusTaxonomySubsection[] {
+  return (
+    sectionsFor(taxonomy, areaId).find((section) => section.id === sectionId)?.subsections ?? []
+  );
+}
+function topicsFor(
+  taxonomy: SyllabusTaxonomyArea[],
+  areaId: string,
+  sectionId: string,
+  subsectionId: string,
+): SyllabusTaxonomyTopic[] {
+  return (
+    subsectionsFor(taxonomy, areaId, sectionId).find((subsection) => subsection.id === subsectionId)
+      ?.topics ?? []
+  );
+}
+function subtopicsFor(
+  taxonomy: SyllabusTaxonomyArea[],
+  areaId: string,
+  sectionId: string,
+  subsectionId: string,
+  topicId: string,
+): SyllabusTaxonomySubtopic[] {
+  return (
+    topicsFor(taxonomy, areaId, sectionId, subsectionId).find((topic) => topic.id === topicId)
+      ?.subtopics ?? []
+  );
+}
+
+interface TaxonomyLocation {
+  areaId: string;
+  sectionId: string;
+  subsectionId: string;
+  topicId: string;
+}
+
+/** @description Finds which Area/Section/Subsection a given `topicId` (or, failing that, a topic
+ *  name) lives under — used to restore the full cascade when pre-filling from `initialValues`,
+ *  since the form only ever persists the leaf selection, not the path to it. */
+function locateTopic(
+  taxonomy: SyllabusTaxonomyArea[],
+  topicId: string | undefined,
+  topicName: string | undefined,
+): TaxonomyLocation | null {
+  for (const area of taxonomy) {
+    for (const section of area.sections) {
+      for (const subsection of section.subsections) {
+        const topic = subsection.topics.find(
+          (candidate) => candidate.id === topicId || candidate.name === topicName,
+        );
+        if (topic) {
+          return {
+            areaId: area.id,
+            sectionId: section.id,
+            subsectionId: subsection.id,
+            topicId: topic.id,
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** @description The first available id at each level, following the taxonomy's own
+ *  (`displayOrder`-sorted) order — the cascade's default when nothing is pre-filled. */
+function firstTaxonomyLocation(taxonomy: SyllabusTaxonomyArea[]): TaxonomyLocation {
+  const area = taxonomy[0];
+  const section = area?.sections[0];
+  const subsection = section?.subsections[0];
+  const topic = subsection?.topics[0];
+  return {
+    areaId: area?.id ?? '',
+    sectionId: section?.id ?? '',
+    subsectionId: subsection?.id ?? '',
+    topicId: topic?.id ?? '',
+  };
+}
+
 const TYPE_OPTIONS: { value: ContentBankItemType; label: string }[] = [
-  { value: 'multiple-choice', label: 'Multiple Choice' },
+  { value: 'multiple-choice', label: 'MCQ' },
   { value: 'short-answer', label: 'Short Answer' },
   { value: 'description', label: 'Description' },
-  { value: 'coding', label: 'Coding' },
-  { value: 'diagramming', label: 'Diagramming' },
+  { value: 'performance', label: 'Performance' },
+];
+
+const PERFORMANCE_SUBTYPE_OPTIONS: { value: PerformanceSubtype; label: string }[] = [
+  { value: 'CODING', label: 'Coding' },
+  { value: 'UML_DIAGRAM', label: 'UML/Diagram' },
+  { value: 'CASE_ANALYSIS', label: 'Case Analysis' },
 ];
 
 const DIFFICULTY_OPTIONS: { value: ContentBankDifficulty; label: string }[] = [
@@ -77,13 +179,17 @@ const WIDE_TYPES: Record<ContentBankItemType, boolean> = {
   'multiple-choice': false,
   'short-answer': true,
   description: false,
-  coding: true,
-  diagramming: true,
+  performance: true,
 };
 
 interface FormState {
   question: string;
-  topic: string;
+  areaId: string;
+  sectionId: string;
+  subsectionId: string;
+  topicId: string;
+  /** Empty string = no Subtopic chosen — valid, since it's descriptive only. */
+  subtopicId: string;
   type: ContentBankItemType;
   difficulty: ContentBankDifficulty;
   status: ContentBankStatus;
@@ -95,6 +201,7 @@ interface FormState {
   written: WrittenContentData;
   scenario: string;
   leniencyLevel: LeniencyLevel;
+  performanceSubtype: PerformanceSubtype;
   testCases: CodeTestCase[];
   totalScore: number;
   modelAnswer: string;
@@ -104,13 +211,21 @@ interface FormState {
 }
 
 function buildDefaultFormState(
-  topics: string[],
+  taxonomy: SyllabusTaxonomyArea[],
   initialValues?: CreateContentBankItemInput,
 ): FormState {
   const shortAnswer = initialValues?.shortAnswer;
+  const performance = initialValues?.performance;
+  const location =
+    locateTopic(taxonomy, initialValues?.topicId, initialValues?.topic) ??
+    firstTaxonomyLocation(taxonomy);
   return {
     question: initialValues?.question ?? '',
-    topic: initialValues?.topic ?? topics[0] ?? '',
+    areaId: location.areaId,
+    sectionId: location.sectionId,
+    subsectionId: location.subsectionId,
+    topicId: location.topicId,
+    subtopicId: initialValues?.subtopicId ?? '',
     type: initialValues?.type ?? 'multiple-choice',
     difficulty: initialValues?.difficulty ?? 'medium',
     status: initialValues?.status ?? 'draft',
@@ -121,21 +236,39 @@ function buildDefaultFormState(
     identification:
       shortAnswer?.subtype === 'IDENTIFICATION' ? shortAnswer : createBlankIdentification(),
     written: shortAnswer?.subtype === 'WRITTEN' ? shortAnswer : createBlankWritten(),
-    scenario: initialValues?.description?.scenario ?? initialValues?.coding?.scenario ?? '',
+    scenario: initialValues?.description?.scenario ?? performance?.scenario ?? '',
     leniencyLevel: initialValues?.description?.leniencyLevel ?? 'standard',
-    testCases: initialValues?.coding?.testCases ?? [],
-    totalScore: initialValues?.coding?.totalScore ?? MIN_CODING_TOTAL_SCORE,
-    modelAnswer: initialValues?.modelAnswer ?? '',
-    gradingLevel: initialValues?.rubric?.gradingLevel ?? 'standard',
-    rubricMaxPoints: initialValues?.rubric?.maxPoints ?? 10,
-    criteria: initialValues?.rubric?.criteria ?? [createBlankCriterion(), createBlankCriterion()],
+    performanceSubtype: performance?.subtype ?? 'CODING',
+    testCases: performance?.subtype === 'CODING' ? performance.testCases : [],
+    totalScore: performance?.subtype === 'CODING' ? performance.totalScore : MIN_CODING_TOTAL_SCORE,
+    modelAnswer: performance && performance.subtype !== 'CODING' ? performance.modelAnswer : '',
+    gradingLevel:
+      (performance && performance.subtype !== 'CODING'
+        ? performance.rubric.gradingLevel
+        : undefined) ?? 'standard',
+    rubricMaxPoints:
+      performance && performance.subtype !== 'CODING' ? performance.rubric.maxPoints : 10,
+    criteria:
+      performance && performance.subtype !== 'CODING'
+        ? performance.rubric.criteria
+        : [createBlankCriterion(), createBlankCriterion()],
   };
 }
 
-function toCreateInput(form: FormState): CreateContentBankItemInput {
+function toCreateInput(
+  form: FormState,
+  taxonomy: SyllabusTaxonomyArea[],
+): CreateContentBankItemInput {
+  const topic = topicsFor(taxonomy, form.areaId, form.sectionId, form.subsectionId).find(
+    (candidate) => candidate.id === form.topicId,
+  );
   const base: CreateContentBankItemInput = {
     question: form.question.trim(),
-    topic: form.topic,
+    // `topic` (name) is still sent alongside `topicId` — the Admin table's optimistic row has no
+    // other way to show a topic name before the next refetch.
+    topic: topic?.name ?? '',
+    topicId: form.topicId,
+    subtopicId: form.subtopicId || undefined,
     type: form.type,
     difficulty: form.difficulty,
     status: form.status,
@@ -170,11 +303,13 @@ function toCreateInput(form: FormState): CreateContentBankItemInput {
     };
   }
 
-  if (form.type === 'coding') {
+  const scenario = form.scenario.trim().length > 0 ? form.scenario.trim() : null;
+  if (form.performanceSubtype === 'CODING') {
     return {
       ...base,
-      coding: {
-        scenario: form.scenario.trim().length > 0 ? form.scenario.trim() : null,
+      performance: {
+        subtype: 'CODING',
+        scenario,
         testCases: form.testCases,
         totalScore: form.totalScore,
       },
@@ -183,13 +318,23 @@ function toCreateInput(form: FormState): CreateContentBankItemInput {
 
   return {
     ...base,
-    modelAnswer: form.modelAnswer.trim(),
-    rubric: {
-      gradingLevel: form.gradingLevel,
-      maxPoints: form.rubricMaxPoints,
-      criteria: form.criteria,
+    performance: {
+      subtype: form.performanceSubtype,
+      scenario,
+      modelAnswer: form.modelAnswer.trim(),
+      rubric: {
+        gradingLevel: form.gradingLevel,
+        maxPoints: form.rubricMaxPoints,
+        criteria: form.criteria,
+      },
     },
   };
+}
+
+/** A Topic must actually resolve against the current taxonomy — empty only while the taxonomy
+ *  is still loading (an empty `taxonomy` prop) or genuinely has no data. */
+function isTaxonomySectionValid(form: FormState): boolean {
+  return form.topicId.trim().length > 0;
 }
 
 /** An MCQ form is valid once it has at least `MIN_OPTIONS` non-empty options and the selected
@@ -218,16 +363,20 @@ function isDescriptionSectionValid(form: FormState): boolean {
   return form.explanation.trim().length > 0;
 }
 
-/** A Coding form needs its full, checker-validated set of test cases (the upload either succeeds
- *  with exactly that many or leaves `testCases` empty — see `TestCasesUpload`) and a total score
- *  within the admin-settable 40–100 range. */
-function isCodingSectionValid(form: FormState): boolean {
-  if (form.type !== 'coding') return true;
-  return (
-    form.testCases.length === CODING_TEST_CASE_COUNT &&
-    form.totalScore >= MIN_CODING_TOTAL_SCORE &&
-    form.totalScore <= MAX_CODING_TOTAL_SCORE
-  );
+/** Coding needs its full, checker-validated set of test cases (the upload either succeeds with
+ *  exactly that many or leaves `testCases` empty — see `TestCasesUpload`) and a total score
+ *  within the admin-settable 40–100 range. UML/Diagram and Case Analysis are rubric-graded
+ *  instead — they just need a non-empty model answer for the AI pipeline to compare against. */
+function isPerformanceSectionValid(form: FormState): boolean {
+  if (form.type !== 'performance') return true;
+  if (form.performanceSubtype === 'CODING') {
+    return (
+      form.testCases.length === CODING_TEST_CASE_COUNT &&
+      form.totalScore >= MIN_CODING_TOTAL_SCORE &&
+      form.totalScore <= MAX_CODING_TOTAL_SCORE
+    );
+  }
+  return form.modelAnswer.trim().length > 0;
 }
 
 function FieldTextarea({
@@ -333,7 +482,9 @@ export interface AddQuestionModalProps {
   open: boolean;
   onClose: () => void;
   onSubmit: (input: CreateContentBankItemInput) => Promise<void>;
-  topics: string[];
+  /** The full Area → Section → Subsection → Topic → Subtopic tree backing the cascading
+   *  selector — an empty array (e.g. still loading) disables submission until it arrives. */
+  taxonomy: SyllabusTaxonomyArea[];
   /** Pre-fills the form — used to restore a failed attempt when the admin retries. */
   initialValues?: CreateContentBankItemInput;
 }
@@ -343,9 +494,10 @@ export interface AddQuestionModalProps {
  * Multiple Choice gets Options + Correct Answer (binary auto-scoring); Short Answer gets its own
  * Identification/Written sub-type picker and dedicated form (deterministic alias/concept
  * matching); Description gets a Scenario + Leniency Level picker (AI-graded against Explanation
- * as the model answer); Coding gets a Scenario + Judge0 test-case JSON upload + admin-set Total
- * Score (40-100), graded 40% Judge0 correctness / 60% AI quality review; Diagramming keeps the
- * original Model Answer + Explanation + self-assessment Rubric body. Every AI/Judge0 grading
+ * as the model answer); Performance gets its own Coding/UML-Diagram/Case-Analysis sub-type picker
+ * — Coding gets a Scenario + Judge0 test-case JSON upload + admin-set Total Score (40-100),
+ * graded 40% Judge0 correctness / 60% AI quality review; UML/Diagram and Case Analysis share a
+ * Scenario + Model Answer + Explanation + self-assessment Rubric body. Every AI/Judge0 grading
  * pipeline described above is authoring-only for now — none of them are wired up yet. Submission
  * itself (success/failure) is the caller's responsibility — this component only collects and
  * validates the form.
@@ -355,31 +507,56 @@ export function AddQuestionModal({
   open,
   onClose,
   onSubmit,
-  topics,
+  taxonomy,
   initialValues,
 }: AddQuestionModalProps): React.JSX.Element {
-  const [form, setForm] = useState<FormState>(() => buildDefaultFormState(topics, initialValues));
+  const [form, setForm] = useState<FormState>(() => buildDefaultFormState(taxonomy, initialValues));
   const [submitting, setSubmitting] = useState(false);
 
-  // Only reset when the modal transitions open — not on every keystroke re-render, so `topics`
+  // Only reset when the modal transitions open — not on every keystroke re-render, so `taxonomy`
   // and `initialValues` are deliberately left out of the dependency list.
   useEffect(() => {
     if (open) {
-      setForm(buildDefaultFormState(topics, initialValues));
+      setForm(buildDefaultFormState(taxonomy, initialValues));
       setSubmitting(false);
     }
   }, [open]);
 
   const isValid =
     form.question.trim().length > 0 &&
-    form.topic.trim().length > 0 &&
+    isTaxonomySectionValid(form) &&
     isMcqSectionValid(form) &&
     isShortAnswerSectionValid(form) &&
     isDescriptionSectionValid(form) &&
-    isCodingSectionValid(form);
+    isPerformanceSectionValid(form);
 
   function updateForm<Key extends keyof FormState>(key: Key, value: FormState[Key]): void {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  // Each cascade level resets everything below it to that level's own first option — picking a
+  // new Area makes the old Section/Subsection/Topic/Subtopic selections meaningless.
+  function selectArea(areaId: string): void {
+    const sectionId = sectionsFor(taxonomy, areaId)[0]?.id ?? '';
+    const subsectionId = subsectionsFor(taxonomy, areaId, sectionId)[0]?.id ?? '';
+    const topicId = topicsFor(taxonomy, areaId, sectionId, subsectionId)[0]?.id ?? '';
+    setForm((prev) => ({ ...prev, areaId, sectionId, subsectionId, topicId, subtopicId: '' }));
+  }
+  function selectSection(sectionId: string): void {
+    setForm((prev) => {
+      const subsectionId = subsectionsFor(taxonomy, prev.areaId, sectionId)[0]?.id ?? '';
+      const topicId = topicsFor(taxonomy, prev.areaId, sectionId, subsectionId)[0]?.id ?? '';
+      return { ...prev, sectionId, subsectionId, topicId, subtopicId: '' };
+    });
+  }
+  function selectSubsection(subsectionId: string): void {
+    setForm((prev) => {
+      const topicId = topicsFor(taxonomy, prev.areaId, prev.sectionId, subsectionId)[0]?.id ?? '';
+      return { ...prev, subsectionId, topicId, subtopicId: '' };
+    });
+  }
+  function selectTopic(topicId: string): void {
+    setForm((prev) => ({ ...prev, topicId, subtopicId: '' }));
   }
 
   function updateOptionText(id: string, text: string): void {
@@ -424,7 +601,7 @@ export function AddQuestionModal({
     if (!isValid || submitting) return;
     setSubmitting(true);
     try {
-      await onSubmit(toCreateInput(form));
+      await onSubmit(toCreateInput(form, taxonomy));
     } finally {
       setSubmitting(false);
     }
@@ -458,15 +635,62 @@ export function AddQuestionModal({
           placeholder="Type the question prompt…"
         />
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-semibold text-[#4a5565]">Syllabus Location</span>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FieldSelect
+              label="Area"
+              value={form.areaId}
+              options={taxonomy.map((area) => ({ value: area.id, label: area.name }))}
+              onChange={selectArea}
+            />
+            <FieldSelect
+              label="Section"
+              value={form.sectionId}
+              options={sectionsFor(taxonomy, form.areaId).map((section) => ({
+                value: section.id,
+                label: section.name,
+              }))}
+              onChange={selectSection}
+            />
+            <FieldSelect
+              label="Subsection"
+              value={form.subsectionId}
+              options={subsectionsFor(taxonomy, form.areaId, form.sectionId).map((subsection) => ({
+                value: subsection.id,
+                label: subsection.name,
+              }))}
+              onChange={selectSubsection}
+            />
+            <FieldSelect
+              label="Topic"
+              value={form.topicId}
+              options={topicsFor(taxonomy, form.areaId, form.sectionId, form.subsectionId).map(
+                (topic) => ({ value: topic.id, label: topic.name }),
+              )}
+              onChange={selectTopic}
+            />
+            <FieldSelect
+              label="Subtopic (optional, descriptive only)"
+              value={form.subtopicId}
+              options={[
+                { value: '', label: '— None —' },
+                ...subtopicsFor(
+                  taxonomy,
+                  form.areaId,
+                  form.sectionId,
+                  form.subsectionId,
+                  form.topicId,
+                ).map((subtopic) => ({ value: subtopic.id, label: subtopic.name })),
+              ]}
+              onChange={(value) => updateForm('subtopicId', value)}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <FieldSelect
-            label="Topic"
-            value={form.topic}
-            options={topics.map((topic) => ({ value: topic, label: topic }))}
-            onChange={(value) => updateForm('topic', value)}
-          />
-          <FieldSelect
-            label="Type"
+            label="Question Type"
             value={form.type}
             options={TYPE_OPTIONS}
             onChange={(value) => updateForm('type', value)}
@@ -568,66 +792,76 @@ export function AddQuestionModal({
               </p>
             </div>
           </>
-        ) : form.type === 'coding' ? (
+        ) : (
           <>
+            <FieldSelect
+              label="Performance Type"
+              value={form.performanceSubtype}
+              options={PERFORMANCE_SUBTYPE_OPTIONS}
+              onChange={(value) => updateForm('performanceSubtype', value)}
+            />
             <FieldTextarea
               label="Scenario (optional context shown above the question)"
               value={form.scenario}
               onChange={(value) => updateForm('scenario', value)}
             />
-            <FieldTextarea
-              label="Explanation"
-              value={form.explanation}
-              onChange={(value) => updateForm('explanation', value)}
-            />
-            <TestCasesUpload
-              testCases={form.testCases}
-              onChange={(testCases) => updateForm('testCases', testCases)}
-            />
-            <label className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#4a5565]">
-                Total Score ({MIN_CODING_TOTAL_SCORE}–{MAX_CODING_TOTAL_SCORE})
-              </span>
-              <input
-                type="number"
-                min={MIN_CODING_TOTAL_SCORE}
-                max={MAX_CODING_TOTAL_SCORE}
-                value={form.totalScore}
-                onChange={(event) =>
-                  updateForm('totalScore', Number(event.target.value) || MIN_CODING_TOTAL_SCORE)
-                }
-                className="h-[29px] w-16 rounded-lg border border-[#e5e7eb] px-2 text-center text-sm text-[#111827] focus:outline-none"
-              />
-            </label>
-            <div className="border-t border-[#f3f4f6] pt-5">
-              <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
-              <p className="pt-0.5 text-xs text-[#99a1af]">
-                40% correctness (Judge0 pass rate) + 60% quality (AI review) × Total Score. The
-                Judge0/AI pipeline itself isn&apos;t wired up yet; this only saves the question and
-                its test cases for when it is.
-              </p>
-            </div>
-          </>
-        ) : (
-          <>
-            <FieldTextarea
-              label="Model Answer"
-              value={form.modelAnswer}
-              onChange={(value) => updateForm('modelAnswer', value)}
-            />
-            <FieldTextarea
-              label="Explanation"
-              value={form.explanation}
-              onChange={(value) => updateForm('explanation', value)}
-            />
-            <RubricEditor
-              gradingLevel={form.gradingLevel}
-              maxPoints={form.rubricMaxPoints}
-              criteria={form.criteria}
-              onGradingLevelChange={(value) => updateForm('gradingLevel', value)}
-              onMaxPointsChange={(value) => updateForm('rubricMaxPoints', value)}
-              onCriteriaChange={(value) => updateForm('criteria', value)}
-            />
+            {form.performanceSubtype === 'CODING' ? (
+              <>
+                <FieldTextarea
+                  label="Explanation"
+                  value={form.explanation}
+                  onChange={(value) => updateForm('explanation', value)}
+                />
+                <TestCasesUpload
+                  testCases={form.testCases}
+                  onChange={(testCases) => updateForm('testCases', testCases)}
+                />
+                <label className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-[#4a5565]">
+                    Total Score ({MIN_CODING_TOTAL_SCORE}–{MAX_CODING_TOTAL_SCORE})
+                  </span>
+                  <input
+                    type="number"
+                    min={MIN_CODING_TOTAL_SCORE}
+                    max={MAX_CODING_TOTAL_SCORE}
+                    value={form.totalScore}
+                    onChange={(event) =>
+                      updateForm('totalScore', Number(event.target.value) || MIN_CODING_TOTAL_SCORE)
+                    }
+                    className="h-[29px] w-16 rounded-lg border border-[#e5e7eb] px-2 text-center text-sm text-[#111827] focus:outline-none"
+                  />
+                </label>
+                <div className="border-t border-[#f3f4f6] pt-5">
+                  <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
+                  <p className="pt-0.5 text-xs text-[#99a1af]">
+                    40% correctness (Judge0 pass rate) + 60% quality (AI review) × Total Score. The
+                    Judge0/AI pipeline itself isn&apos;t wired up yet; this only saves the question
+                    and its test cases for when it is.
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <FieldTextarea
+                  label="Model Answer"
+                  value={form.modelAnswer}
+                  onChange={(value) => updateForm('modelAnswer', value)}
+                />
+                <FieldTextarea
+                  label="Explanation"
+                  value={form.explanation}
+                  onChange={(value) => updateForm('explanation', value)}
+                />
+                <RubricEditor
+                  gradingLevel={form.gradingLevel}
+                  maxPoints={form.rubricMaxPoints}
+                  criteria={form.criteria}
+                  onGradingLevelChange={(value) => updateForm('gradingLevel', value)}
+                  onMaxPointsChange={(value) => updateForm('rubricMaxPoints', value)}
+                  onCriteriaChange={(value) => updateForm('criteria', value)}
+                />
+              </>
+            )}
           </>
         )}
       </div>

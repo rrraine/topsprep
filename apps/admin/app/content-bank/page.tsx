@@ -27,16 +27,17 @@ import type {
   ContentBankItem,
   ContentBankStatus,
   CreateContentBankItemInput,
+  SyllabusTaxonomyArea,
 } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  buildTopicFilterGroup,
   CONTENT_BANK_FILTER_GROUPS,
-  CONTENT_BANK_TOPICS,
 } from '../constants/content-bank.constant';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
 import { logout } from '../../lib/auth-api';
-import { createContentBankItem } from '../../lib/content-bank-api';
+import { createContentBankItem, fetchSyllabusTaxonomy } from '../../lib/content-bank-api';
 import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
 
 const ACTIVE_ITEM_ID = 'content-bank';
@@ -78,6 +79,22 @@ export default function AdminContentBankPage(): React.JSX.Element {
 
   const [isAddQuestionOpen, setIsAddQuestionOpen] = useState(false);
   const [isImportCsvOpen, setIsImportCsvOpen] = useState(false);
+  const [taxonomy, setTaxonomy] = useState<SyllabusTaxonomyArea[]>([]);
+
+  // Fetched once, not re-fetched per modal open — the taxonomy is reference data, not something
+  // that changes while an admin is mid-session authoring questions.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchSyllabusTaxonomy(controller.signal).then(setTaxonomy);
+    return () => controller.abort();
+  }, []);
+
+  // The Topic filter group is built from the real taxonomy (391 Topics), not a static list —
+  // see `buildTopicFilterGroup`'s doc comment.
+  const filterGroups = useMemo(
+    () => [buildTopicFilterGroup(taxonomy), ...CONTENT_BANK_FILTER_GROUPS],
+    [taxonomy],
+  );
   const [confirmation, setConfirmation] = useState<{
     variant: 'success' | 'error';
     status: ContentBankStatus;
@@ -212,7 +229,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <FilterPopover
-              groups={CONTENT_BANK_FILTER_GROUPS}
+              groups={filterGroups}
               selected={selectedFilters}
               onToggleOption={handleToggleFilterOption}
               onClearAll={() => setSelectedFilters({})}
@@ -276,7 +293,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
         open={isAddQuestionOpen}
         onClose={() => setIsAddQuestionOpen(false)}
         onSubmit={handleSubmitQuestion}
-        topics={CONTENT_BANK_TOPICS}
+        taxonomy={taxonomy}
         initialValues={pendingRetryValues}
       />
 

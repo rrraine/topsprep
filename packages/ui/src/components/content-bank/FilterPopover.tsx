@@ -33,6 +33,11 @@ export interface FilterPopoverProps {
  * reports toggles/clears.
  * @param props - The filter groups to render, the current selection, and change callbacks.
  */
+// Below this many options, a search box is just extra clutter for a group an admin can scan at a
+// glance (Type, Difficulty, Status); above it (Topic, with hundreds of real syllabus topics),
+// scrolling a flat checkbox list to find one is impractical without narrowing it first.
+const SEARCHABLE_OPTION_THRESHOLD = 8;
+
 export function FilterPopover({
   groups,
   selected,
@@ -41,6 +46,7 @@ export function FilterPopover({
 }: FilterPopoverProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [expandedGroupIds, setExpandedGroupIds] = useState<string[]>([]);
+  const [searchByGroupId, setSearchByGroupId] = useState<Record<string, string>>({});
   const rootRef = useRef<HTMLDivElement>(null);
   useClickOutside(rootRef, () => setOpen(false), open);
 
@@ -86,6 +92,12 @@ export function FilterPopover({
             {groups.map((group) => {
               const expanded = expandedGroupIds.includes(group.id);
               const groupSelectedCount = selected[group.id]?.length ?? 0;
+              const isSearchable = group.options.length > SEARCHABLE_OPTION_THRESHOLD;
+              const search = searchByGroupId[group.id]?.trim().toLowerCase() ?? '';
+              const visibleOptions =
+                isSearchable && search
+                  ? group.options.filter((option) => option.label.toLowerCase().includes(search))
+                  : group.options;
 
               return (
                 <div key={group.id} className="border-b border-[#f3f4f6] last:border-b-0">
@@ -112,14 +124,34 @@ export function FilterPopover({
 
                   {expanded ? (
                     <div className="flex flex-col gap-2.5 px-5 pb-4">
-                      {group.options.map((option) => (
-                        <Checkbox
-                          key={option.value}
-                          checked={selected[group.id]?.includes(option.value) ?? false}
-                          onChange={() => onToggleOption(group.id, option.value)}
-                          label={option.label}
+                      {isSearchable ? (
+                        <input
+                          type="text"
+                          value={searchByGroupId[group.id] ?? ''}
+                          onChange={(event) =>
+                            setSearchByGroupId((prev) => ({
+                              ...prev,
+                              [group.id]: event.target.value,
+                            }))
+                          }
+                          placeholder={`Search ${group.label.toLowerCase()}…`}
+                          className="h-[30px] w-full rounded-lg border border-[#e5e7eb] px-2.5 text-xs text-[#111827] placeholder:text-[#111827]/40 focus:outline-none"
                         />
-                      ))}
+                      ) : null}
+                      <div className="flex max-h-56 flex-col gap-2.5 overflow-y-auto">
+                        {visibleOptions.length > 0 ? (
+                          visibleOptions.map((option) => (
+                            <Checkbox
+                              key={option.value}
+                              checked={selected[group.id]?.includes(option.value) ?? false}
+                              onChange={() => onToggleOption(group.id, option.value)}
+                              label={option.label}
+                            />
+                          ))
+                        ) : (
+                          <p className="py-1 text-xs text-[#99a1af]">No matches.</p>
+                        )}
+                      </div>
                     </div>
                   ) : null}
                 </div>

@@ -1,4 +1,5 @@
 import type { FilterGroup } from '@topsprep/ui';
+import type { SyllabusTaxonomyArea } from '@topsprep/types';
 
 /**
  * Path of the Content Bank list endpoint, relative to `API_BASE_URL`. `content-bank/` stays
@@ -10,33 +11,21 @@ import type { FilterGroup } from '@topsprep/ui';
 export const CONTENT_BANK_ITEMS_ENDPOINT = '/admin/content-bank/items';
 
 /**
- * Filter groups for the "Filter by" popover. Topic mirrors the dashboard's Content Distribution
- * breakdown (same seven competency-domain topics); Type/Difficulty/Status mirror
+ * Filter groups for the "Filter by" popover, minus Topic — Type/Difficulty/Status mirror
  * `ContentBankItemType` / `ContentBankDifficulty` / `ContentBankStatus` from `@topsprep/types`.
+ * Topic isn't a fixed list (391 real syllabus Topics, fetched from the backend, same taxonomy the
+ * Add Question modal's cascading selector uses) — `buildTopicFilterGroup` builds it dynamically
+ * and the Content Bank page prepends it to this array before handing it to `FilterPopover`.
  */
 export const CONTENT_BANK_FILTER_GROUPS: FilterGroup[] = [
   {
-    id: 'topic',
-    label: 'Topic',
-    options: [
-      { value: 'SW Development', label: 'SW Development' },
-      { value: 'Data Structures & Algo', label: 'Data Structures & Algo' },
-      { value: 'Database Design', label: 'Database Design' },
-      { value: 'Network & Security', label: 'Network & Security' },
-      { value: 'Software Engineering', label: 'Software Engineering' },
-      { value: 'Math for Computing', label: 'Math for Computing' },
-      { value: 'AI & Machine Learning', label: 'AI & Machine Learning' },
-    ],
-  },
-  {
     id: 'type',
-    label: 'Type',
+    label: 'Question Type',
     options: [
-      { value: 'multiple-choice', label: 'Multiple Choice' },
+      { value: 'multiple-choice', label: 'MCQ' },
       { value: 'short-answer', label: 'Short Answer' },
       { value: 'description', label: 'Description' },
-      { value: 'coding', label: 'Coding' },
-      { value: 'diagramming', label: 'Diagramming' },
+      { value: 'performance', label: 'Performance' },
     ],
   },
   {
@@ -59,8 +48,30 @@ export const CONTENT_BANK_FILTER_GROUPS: FilterGroup[] = [
   },
 ];
 
-/** Topic options for the Add Question modal — the same seven competency domains as the filter. */
-export const CONTENT_BANK_TOPICS: string[] =
-  CONTENT_BANK_FILTER_GROUPS.find((group) => group.id === 'topic')?.options.map(
-    (option) => option.value,
-  ) ?? [];
+/**
+ * @description Flattens the Area → Section → Subsection → Topic tree down to one Topic-filter
+ * option per distinct Topic *name*, sorted alphabetically — filtering happens by `item.topic`
+ * (a name string on the Content Bank row, see `ContentBankItem`), not by id, so the couple of
+ * names that repeat across different Subsections (e.g. "Requirements Management") collapse into
+ * one option here; selecting it matches every item under either real Topic row.
+ * @param taxonomy - The tree `fetchSyllabusTaxonomy` returns — pass `[]` while it's still loading.
+ */
+export function buildTopicFilterGroup(taxonomy: SyllabusTaxonomyArea[]): FilterGroup {
+  const names = new Set<string>();
+  for (const area of taxonomy) {
+    for (const section of area.sections) {
+      for (const subsection of section.subsections) {
+        for (const topic of subsection.topics) {
+          names.add(topic.name);
+        }
+      }
+    }
+  }
+  const options = [...names]
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => ({
+      value: name,
+      label: name,
+    }));
+  return { id: 'topic', label: 'Topic', options };
+}

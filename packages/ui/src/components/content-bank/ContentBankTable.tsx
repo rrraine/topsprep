@@ -1,8 +1,8 @@
 import type {
   ContentBankDifficulty,
   ContentBankItem,
-  ContentBankItemType,
   ContentBankStatus,
+  PerformanceSubtype,
 } from '@topsprep/types';
 import { CONTENT_BANK_TOGGLEABLE_COLUMNS } from '../../constants/content-bank.constant';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
@@ -10,13 +10,31 @@ import { PencilIcon } from '../icons/PencilIcon';
 import { TrashIcon } from '../icons/TrashIcon';
 import { DashboardEmptyState } from '../dashboard/DashboardEmptyState';
 
-const TYPE_META: Record<ContentBankItemType, { code: string; label: string }> = {
-  'multiple-choice': { code: 'MC', label: 'Multiple Choice' },
-  coding: { code: '{ }', label: 'Coding' },
+type TypeMeta = { code: string; label: string };
+
+const TYPE_META: Record<'multiple-choice' | 'short-answer' | 'description', TypeMeta> = {
+  'multiple-choice': { code: 'MC', label: 'MCQ' },
   'short-answer': { code: 'SA', label: 'Short Answer' },
   description: { code: 'DE', label: 'Description' },
-  diagramming: { code: '∿', label: 'Diagramming' },
 };
+
+// Performance's three sub-formats keep distinct badges, same as before the Coding/Diagramming
+// flat types were merged into one Performance `ItemType` — see `PerformanceSubtype`.
+const PERFORMANCE_SUBTYPE_META: Record<PerformanceSubtype, TypeMeta> = {
+  CODING: { code: '{ }', label: 'Coding' },
+  UML_DIAGRAM: { code: '∿', label: 'UML/Diagram' },
+  CASE_ANALYSIS: { code: 'CA', label: 'Case Analysis' },
+};
+const PERFORMANCE_FALLBACK_META: TypeMeta = { code: 'PF', label: 'Performance' };
+
+function typeMetaFor(item: ContentBankItem): TypeMeta {
+  if (item.type === 'performance') {
+    return item.performanceSubtype
+      ? PERFORMANCE_SUBTYPE_META[item.performanceSubtype]
+      : PERFORMANCE_FALLBACK_META;
+  }
+  return TYPE_META[item.type];
+}
 
 const DIFFICULTY_META: Record<ContentBankDifficulty, { label: string; classes: string }> = {
   easy: { label: 'Easy', classes: 'bg-[#fef9eb] text-[#c9940a]' },
@@ -113,7 +131,7 @@ export function ContentBankTable({
               </tr>
             ) : (
               items.map((item) => {
-                const typeMeta = TYPE_META[item.type];
+                const typeMeta = typeMetaFor(item);
                 const difficultyMeta = DIFFICULTY_META[item.difficulty];
                 const statusMeta = STATUS_META[item.status];
 
