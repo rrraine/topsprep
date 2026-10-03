@@ -41,8 +41,8 @@ interface EyeSpec {
 const LEFT_EYE: EyeSpec = {
   cx: 21,
   cy: 38,
-  r: 8,
-  pupilR: 3,
+  r: 9.5,
+  pupilR: 3.5,
   wakeDelayMs: 0,
   bounceDelay: '0s',
   errorBlinkDelayMs: 0,
@@ -58,11 +58,11 @@ const RIGHT_EYE: EyeSpec = {
 };
 
 const LEFT_BROW_D = {
-  normal: 'M9 40 A13 13 0 0 1 31 30',
-  droop: 'M9 45 A20 20 0 0 1 31 41',
+  normal: 'M6 42 C8 27 22 22 31 32',
+  droop: 'M6 45 A20 20 0 0 1 31 41',
 };
 const RIGHT_BROW_D = {
-  normal: 'M31 30 A17 17 0 0 1 57 26',
+  normal: 'M31 30 A17 20 0 0 1 57 26',
   droop: 'M31 41 A24 24 0 0 1 57 38',
 };
 

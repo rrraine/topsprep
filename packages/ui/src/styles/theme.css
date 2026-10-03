@@ -186,8 +186,8 @@
  * `-max(0, sin(wt+phase))^1.5` hop: a quick rise-and-fall over the first half of the 1.1s cycle,
  * flat for the second half. The right eye/brow reuse the same keyframe with a `-0.55s` (half-
  * period) animation-delay to land in the opposite half of the cycle, producing the alternation
- * without a second keyframe. Brow amplitude is 30% of eye amplitude, matching the original
- * `lBrow = lEye * 0.3`. */
+ * without a second keyframe. Brows move with their eyes so the brow curve doesn't slide across
+ * the eye outline at the top of a bounce. */
 @keyframes owl-eye-bounce {
   0%,
   50%,
@@ -206,7 +206,7 @@
     transform: translateY(0);
   }
   25% {
-    transform: translateY(-1.8px);
+    transform: translateY(-6px);
   }
 }
 
@@ -278,14 +278,14 @@
  * that don't just snap through the stops, which still renders correctly. */
 @keyframes owl-brow-droop-left {
   0% {
-    d: path('M9 40 A13 13 0 0 1 31 30');
+    d: path('M6 40 A13 13 0 0 1 31 30');
   }
   20% {
-    d: path('M9 36 A11 11 0 0 1 31 27');
+    d: path('M6 36 A11 11 0 0 1 31 27');
   }
   55%,
   100% {
-    d: path('M9 45 A20 20 0 0 1 31 41');
+    d: path('M6 45 A20 20 0 0 1 31 41');
   }
 }
 
