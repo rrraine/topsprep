@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { PASSWORD_REQUIREMENTS } from '../../constants/security.constant';
+import { CheckCircleIcon } from '../icons/CheckCircleIcon';
 import { PasswordField } from '../PasswordField';
 
 export interface SignUpDetails {
@@ -52,6 +53,9 @@ export function SignUpForm({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  // Checklist stays hidden until the Password field is first focused, then stays visible so it
+  // doesn't jump away while the student moves on to Confirm Password with rules still unmet.
+  const [hasFocusedPassword, setHasFocusedPassword] = useState(false);
 
   const passwordRequirementsMet = PASSWORD_REQUIREMENTS.every((requirement) =>
     requirement.test(password),
@@ -153,7 +157,7 @@ export function SignUpForm({
           />
         </div>
 
-        <div className="flex flex-col pt-4">
+        <div className="flex flex-col pt-4" onFocus={() => setHasFocusedPassword(true)}>
           <PasswordField
             id="signUpPassword"
             required
@@ -165,28 +169,25 @@ export function SignUpForm({
             inputClassName="h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
             toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
           />
-          <ul
-            className="grid grid-cols-1 gap-1 pt-2 sm:grid-cols-2"
-            aria-label="Password requirements"
-          >
-            {PASSWORD_REQUIREMENTS.map((requirement) => {
-              const isMet = requirement.test(password);
-              return (
-                <li
-                  key={requirement.id}
-                  className={`flex items-center gap-1.5 text-[11px] ${isMet ? 'text-[#16a34a]' : 'text-[#99a1af]'}`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex size-3.5 items-center justify-center rounded border border-current text-[10px]"
+          {hasFocusedPassword ? (
+            <ul
+              className="grid grid-cols-1 gap-1 pt-2 sm:grid-cols-2"
+              aria-label="Password requirements"
+            >
+              {PASSWORD_REQUIREMENTS.map((requirement) => {
+                const isMet = requirement.test(password);
+                return (
+                  <li
+                    key={requirement.id}
+                    className={`flex items-center gap-1.5 text-[11px] ${isMet ? 'text-[#16a34a]' : 'text-[#99a1af]'}`}
                   >
-                    {isMet ? 'x' : ''}
-                  </span>
-                  {requirement.label}
-                </li>
-              );
-            })}
-          </ul>
+                    <CheckCircleIcon className="size-3.5 shrink-0" />
+                    {requirement.label}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
         </div>
 
         <div className="flex flex-col py-4">
