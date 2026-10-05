@@ -1,5 +1,6 @@
 'use client';
 
+import { useSyncExternalStore } from 'react';
 import {
   AppSidebar,
   DEFAULT_STUDENT_NAV_GROUPS,
@@ -21,9 +22,20 @@ import {
   clearSessionCookie,
   deriveSidebarIdentity,
   getSessionIdentity,
+  AUTH_IDENTITY_COOKIE_NAME,
 } from '@topsprep/ui/session';
 
 const ACTIVE_ITEM_ID = 'home';
+const EMPTY_SIDEBAR_IDENTITY = deriveSidebarIdentity(null, 'Student');
+const NOOP_SUBSCRIBE = (): (() => void) => () => {};
+
+function hasIdentityCookie(): boolean {
+  return document.cookie.includes(`${AUTH_IDENTITY_COOKIE_NAME}=`);
+}
+
+function hasNoIdentityCookie(): boolean {
+  return false;
+}
 
 /**
  * Student Home dashboard: the welcome/goal hero, Today's Mission, Weekly Progress, TOPCIT
@@ -36,6 +48,14 @@ const ACTIVE_ITEM_ID = 'home';
  */
 export default function StudentDashboardPage(): React.JSX.Element {
   const router = useRouter();
+  const identityCookiePresent = useSyncExternalStore(
+    NOOP_SUBSCRIBE,
+    hasIdentityCookie,
+    hasNoIdentityCookie,
+  );
+  const sidebarIdentity = identityCookiePresent
+    ? deriveSidebarIdentity(getSessionIdentity(), 'Student')
+    : EMPTY_SIDEBAR_IDENTITY;
   const { data, error } = useStudentDashboardOverview();
   const countdown = useExamCountdown(data.countdown);
   const {
@@ -43,8 +63,6 @@ export default function StudentDashboardPage(): React.JSX.Element {
     markAllRead,
     error: notificationsError,
   } = useNotificationsOverview();
-  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Student');
-
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
     if (route) router.push(route);

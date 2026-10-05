@@ -8,6 +8,8 @@ export interface SafeUser {
   firstName: string | null;
   lastName: string | null;
   role: Role;
+  targetExamDate: Date | null;
+  goalLevel: number | null;
   createdAt: Date;
   updatedAt: Date;
 }

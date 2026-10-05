@@ -222,8 +222,10 @@ Mode, and Mock Exam**, with a `mode` enum and nullable mode-specific columns
 option A from this decision's original framing, kept rather than forking four
 near-identical session lifecycles (and `ItemResponse`'s reference target)
 across four tables, for a 5-person team on a capstone timeline. `PracticeSession`
-in Part 4 is no longer gated; `ItemResponse` stays gated pending its own
-follow-through (see Progress Sync's response-log/BKT ticket).
+in Part 4 is no longer gated; `ItemResponse` shipped via Progress Sync's
+response-log/BKT ticket ("Initial Knowledge Graph Calculation") — see
+`docs/TO-RESOLVE.md` #38 for what's still deferred on it (`clientResponseId`/
+`answeredAt`/`timeSpentMs`, and server-side `isCorrect` grading).
 
 SRS Modules 2–3 · FEATURES.md (Review modes)
 
@@ -1028,9 +1030,10 @@ Study Area, `timeLimitSeconds` and `scorePercent` only to Mock Exam. D5 is
 resolved (server-canonical, client cache) and does not change this table's
 shape — it only confirms that this table, not IndexedDB, is authoritative.
 Only the Study Area write path (session start/complete, driving the Study
-Streak) is wired up so far — Diagnostic/Zen/Mock Exam session recording is a
-follow-up ticket, and `ItemResponse` below stays gated pending its own
-follow-through.
+Streak) and the Diagnostic write path (submit-and-complete in one call, via
+`recordDiagnosticResponses`) are wired up so far — Zen/Mock Exam session
+recording is a follow-up ticket. `ItemResponse` below has shipped (see
+`docs/TO-RESOLVE.md` #38 for what's still deferred on it).
 
 ::: tbl-scroll
 
@@ -1078,6 +1081,12 @@ received it. Ordering by the wrong one corrupts knowledge tracing.
 | recordedAt          | timestamptz |              | Server clock — authoritative                                                               |
 
 :::
+
+Shipped shape (Progress Sync's response-log/BKT ticket) is a subset of the above: `id`,
+`sessionId`, `userId`, `itemId`, `isCorrect`, `countsTowardMastery`, `recordedAt`.
+`clientResponseId`/`responsePayload`/`timeSpentMs`/`answeredAt` aren't columns yet — no real
+client exists to source them from (`responsePayload` was already gated on D9 regardless). See
+`docs/TO-RESOLVE.md` #38.
 :::
 
 ::: e-head

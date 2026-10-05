@@ -21,6 +21,9 @@ export type {
   ItemDraft,
   ItemExplanation,
   PracticeSession,
+  ItemResponse,
+  MasteryEstimate,
+  MasterySnapshot,
 } from '../generated/prisma/client.js';
 export { PrismaPg } from '@prisma/adapter-pg';
 export { userSafeSelect } from './user-safe-select.js';

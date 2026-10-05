@@ -29,6 +29,17 @@ export class AuthApiError extends Error {
   }
 }
 
+async function readApiErrorMessage(response: Response, operation: string): Promise<string> {
+  try {
+    const body = (await response.json()) as { message?: string | string[] };
+    if (Array.isArray(body.message)) return body.message.join(' ');
+    if (body.message) return body.message;
+  } catch {
+    // Keep the status-based fallback when the server does not return JSON.
+  }
+  return `${operation} failed: ${response.status}`;
+}
+
 /**
  * @description Calls the real backend `POST /auth/login`. `credentials: 'include'` so the
  * browser stores the `Set-Cookie` refresh token the response carries. Throws `AuthApiError` on
@@ -44,7 +55,7 @@ export async function login(credentials: LoginCredentials): Promise<AuthSession>
   });
 
   if (!response.ok) {
-    throw new AuthApiError(response.status, `Login failed: ${response.status}`);
+    throw new AuthApiError(response.status, await readApiErrorMessage(response, 'Login'));
   }
 
   return (await response.json()) as AuthSession;
@@ -123,7 +134,7 @@ export async function register(details: RegisterDetails): Promise<AuthSession> {
   });
 
   if (!response.ok) {
-    throw new AuthApiError(response.status, `Registration failed: ${response.status}`);
+    throw new AuthApiError(response.status, await readApiErrorMessage(response, 'Registration'));
   }
 
   return (await response.json()) as AuthSession;
