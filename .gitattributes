@@ -1,0 +1,4 @@
+# Shell scripts run on the Linux deploy VM — a CRLF checkout (core.autocrlf=true on Windows)
+# would break them with "bad interpreter" errors.
+*.sh text eol=lf
+Caddyfile text eol=lf
