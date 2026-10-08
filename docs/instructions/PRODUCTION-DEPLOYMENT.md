@@ -1,5 +1,11 @@
 # Production Deployment — runbook
 
+> **🧪 TRIAL — NOT YET VERIFIED.** This stack (including the AWS EC2 `t3.small` path) has not
+> been deployed end-to-end yet. In particular, Judge0 running on AWS EC2 (cgroup v1 on Ubuntu
+> 22.04, 2 GB RAM + swap) is untested. Treat every step as a first trial run: note anything that
+> fails or differs, and update this runbook. Remove this banner only after a successful deploy
+> where the step 7 Judge0 check returns `Accepted`.
+
 Step-by-step for standing up `prod` (docs/DEPLOYMENT.md has the _why_; this is the _how_).
 Everything here also works for an always-on `dev` stack — use separate resources and secrets.
 

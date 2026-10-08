@@ -1,4 +1,5 @@
 # Production stack for the backend VM: NestJS API + self-hosted Judge0 + Caddy (HTTPS).
+# 🧪 TRIAL — not yet verified end-to-end (incl. Judge0 on AWS EC2). See the runbook's banner.
 # Postgres is NOT here — it's Neon (docs/DEPLOYMENT.md §3). Frontends are on Vercel.
 #
 # Runbook: docs/instructions/PRODUCTION-DEPLOYMENT.md. From the repo root on the VM:

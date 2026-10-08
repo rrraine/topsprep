@@ -54,7 +54,7 @@ service instead (cold starts are acceptable there — see §1's uptime-bar row).
 > but not Judge0, and Oracle's free x86 shape (1 GB RAM) is too small for it. The backend+Judge0
 > VM must be **x86_64 Ubuntu 22.04** (cgroup v1) — e.g. a ~$6–12/mo VPS, AWS `t3.small`, or
 > student-credit Azure/DigitalOcean. Step-by-step setup:
-> `docs/instructions/PRODUCTION-DEPLOYMENT.md`.
+> `docs/instructions/PRODUCTION-DEPLOYMENT.md` (**🧪 trial — not yet verified on AWS**).
 
 **Known friction points, so nobody's surprised mid-setup:**
 
