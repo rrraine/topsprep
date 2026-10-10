@@ -87,7 +87,9 @@ export type GradingMethod =
   | 'concept-match'
   | 'ai-concept-check'
   | 'ai-rubric'
-  | 'test-cases';
+  | 'test-cases'
+  /** Revealed before answering — recorded as a miss (reveal-as-miss), never graded. */
+  | 'revealed';
 
 /** One rubric row's outcome: the AI's match percentage, mapped through the item's leniency to a
  *  quality level, then to points. */
@@ -141,4 +143,25 @@ export interface PracticeResponseResult {
   explanation: string;
   /** The topic's updated estimate, or `null` when this response doesn't count toward mastery. */
   mastery: TopicMasteryEstimate | null;
+}
+
+/** `GET /student/practice/sessions/:id` — the session header and resume state. */
+export interface PracticeSessionSummary {
+  id: string;
+  mode: 'DIAGNOSTIC' | 'STUDY_AREA' | 'ZEN' | 'MOCK_EXAM';
+  status: 'IN_PROGRESS' | 'SUBMITTED' | 'ABANDONED';
+  /** Study Area only. */
+  topicId: string | null;
+  topicName: string | null;
+  /** 1-based ordinal among the student's sessions of this mode, e.g. "Session 4". */
+  sessionNumber: number;
+  /** Items already answered in this session, in answer order. */
+  answeredItemIds: string[];
+}
+
+/** `POST /student/practice/sessions/:id/next-items` — the next adaptively routed items. */
+export interface NextPracticeItemsResult {
+  items: StudentPracticeItem[];
+  /** Every item in scope has now been served this session — stop asking for more. */
+  exhausted: boolean;
 }
