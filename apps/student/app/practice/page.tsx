@@ -35,6 +35,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
   const {
     data: notifications,
     markAllRead,
+    openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
   const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Student');
@@ -72,6 +73,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
           subtitle="Choose a mode to get started."
           notificationItems={notifications.items}
           onMarkAllRead={markAllRead}
+          onNotificationClick={openNotification}
           notificationsHaveError={Boolean(notificationsError)}
         />
 

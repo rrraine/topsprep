@@ -82,6 +82,7 @@ function ProgressContent(): React.JSX.Element {
   const {
     data: notifications,
     markAllRead,
+    openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
 
@@ -145,6 +146,7 @@ function ProgressContent(): React.JSX.Element {
           subtitle="Where you stand across the TOPCIT syllabus — measured against your own goal."
           notificationItems={notifications.items}
           onMarkAllRead={markAllRead}
+          onNotificationClick={openNotification}
           notificationsHaveError={Boolean(notificationsError)}
         />
 

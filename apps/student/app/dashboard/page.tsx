@@ -61,6 +61,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
   const {
     data: notifications,
     markAllRead,
+    openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
   const handleNavigate = (id: string): void => {
@@ -103,6 +104,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
             daysUntilExam={data.daysUntilExam}
             notificationItems={notifications.items}
             onMarkAllRead={markAllRead}
+            onNotificationClick={openNotification}
             notificationsHaveError={Boolean(notificationsError)}
             goalLevelLabel={data.goal.levelLabel}
             goalCurrentPoints={data.goal.currentPoints}

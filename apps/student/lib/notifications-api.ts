@@ -5,7 +5,11 @@ import type {
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
-import { NOTIFICATIONS_OVERVIEW_ENDPOINT } from '../app/constants/notifications.constant';
+import {
+  NOTIFICATIONS_OVERVIEW_ENDPOINT,
+  NOTIFICATIONS_READ_ALL_ENDPOINT,
+  notificationReadEndpoint,
+} from '../app/constants/notifications.constant';
 import { API_BASE_URL } from './env';
 
 const VALID_NOTIFICATION_ICONS = new Set<NotificationIconKind>([
@@ -14,21 +18,24 @@ const VALID_NOTIFICATION_ICONS = new Set<NotificationIconKind>([
   'result',
   'tip',
   'reminder',
+  'content',
+  'account',
+  'alert',
 ]);
 
 /**
- * The all-empty overview every page's `NotificationBell` renders before the backend has any
- * notifications to report, and the shape backend devs should return from
- * `NOTIFICATIONS_OVERVIEW_ENDPOINT` once it exists.
+ * The all-empty overview every page's `NotificationBell` renders before the first fetch resolves
+ * (or when it fails).
  */
 export const EMPTY_NOTIFICATIONS_OVERVIEW: NotificationsOverview = {
   items: [],
 };
 
 /**
- * @description Type guard for one `items` entry. `NotificationPanel` looks up `ICON_META[icon]`
- * with no fallback, so an unrecognized `icon` value would throw on destructure and crash the
- * header — a malformed entry is dropped from the list entirely rather than partially rendered.
+ * @description Type guard for one `items` entry. `NotificationPanel` looks up `ICON_META[icon]`,
+ * so an unrecognized `icon` value is dropped here rather than rendered — a malformed entry is
+ * removed from the list entirely. `href` must be an in-app path (leading `/`), never an external
+ * URL.
  * @param value - One element of the raw `items` array.
  */
 function isValidNotificationItem(value: unknown): value is NotificationItem {
@@ -42,7 +49,9 @@ function isValidNotificationItem(value: unknown): value is NotificationItem {
     typeof item.timestampLabel === 'string' &&
     typeof item.isRead === 'boolean' &&
     typeof item.icon === 'string' &&
-    VALID_NOTIFICATION_ICONS.has(item.icon as NotificationIconKind)
+    VALID_NOTIFICATION_ICONS.has(item.icon as NotificationIconKind) &&
+    (item.href === null || (typeof item.href === 'string' && item.href.startsWith('/'))) &&
+    typeof item.occurredAt === 'string'
   );
 }
 
@@ -59,10 +68,10 @@ function mapNotificationsOverviewResponse(raw: unknown): NotificationsOverview {
 }
 
 /**
- * @description Fetches the student's notifications from the backend. Never throws on a
- * missing/malformed payload — callers get a fully-shaped, empty `NotificationsOverview` instead,
- * so `NotificationBell` can render its empty state. Still throws on a network failure or non-OK
- * response (including the expected 404 until `student/notifications/overview` is implemented).
+ * @description Fetches the student's notifications (`GET /student/notifications/overview`). The
+ * backend refreshes them from current data on read, at most once a minute. Never throws on a
+ * malformed payload — callers get a fully-shaped `NotificationsOverview` — but does throw on a
+ * network failure or non-OK response.
  * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
  */
 export async function fetchNotificationsOverview(
@@ -80,4 +89,23 @@ export async function fetchNotificationsOverview(
 
   const raw: unknown = await response.json();
   return mapNotificationsOverviewResponse(raw);
+}
+
+/** @description Marks one notification read (`PATCH …/notifications/:id/read`). */
+export async function markNotificationRead(notificationId: string): Promise<void> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}${notificationReadEndpoint(notificationId)}`,
+    { method: 'PATCH', credentials: 'include', headers: { ...authHeader() } },
+  );
+  if (!response.ok) throw new Error(`Failed to mark notification read: ${response.status}`);
+}
+
+/** @description Marks every notification read (`POST …/notifications/read-all`). */
+export async function markAllNotificationsRead(): Promise<void> {
+  const response = await authorizedFetch(`${API_BASE_URL}${NOTIFICATIONS_READ_ALL_ENDPOINT}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { ...authHeader() },
+  });
+  if (!response.ok) throw new Error(`Failed to mark notifications read: ${response.status}`);
 }
