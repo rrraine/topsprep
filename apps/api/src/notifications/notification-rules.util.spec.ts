@@ -178,7 +178,6 @@ describe('topicsReachingGoal', () => {
 describe('planAdminNotifications', () => {
   const admin = (overrides: Partial<AdminNotificationSignals> = {}): AdminNotificationSignals => ({
     now: NOW,
-    accountCreatedAt: daysAgo(90),
     itemsAdded: [],
     registrations: [],
     mockExamReports: [],
@@ -215,12 +214,9 @@ describe('planAdminNotifications', () => {
     ]);
   });
 
-  it("ignores events from before the admin's account existed", () => {
+  it('ignores events older than the lookback window', () => {
     const plan = planAdminNotifications(
-      admin({
-        accountCreatedAt: daysAgo(1),
-        registrations: [{ createdAt: daysAgo(3), displayName: 'Ana Cruz' }],
-      }),
+      admin({ registrations: [{ createdAt: daysAgo(8), displayName: 'Ana Cruz' }] }),
     );
     expect(keys(plan)).toEqual([]);
   });

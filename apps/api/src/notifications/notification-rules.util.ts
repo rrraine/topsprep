@@ -286,7 +286,6 @@ function examCountdownDraft(targetExamDate: Date | null, now: Date): Notificatio
  *  pilot contexts (SRS security NFR), so no student is named alongside a score. */
 export interface AdminNotificationSignals {
   now: Date;
-  accountCreatedAt: Date;
   itemsAdded: { createdAt: Date; areaCode: string }[];
   registrations: { createdAt: Date; displayName: string }[];
   mockExamReports: { generatedAt: Date; projectedScore: number; readinessLevel: number }[];
@@ -302,10 +301,9 @@ export function planAdminNotifications(signals: AdminNotificationSignals): Notif
   const { now } = signals;
   const drafts: NotificationDraft[] = [];
   const withdrawPrefixes: string[] = [];
-  const since = laterOf(
-    new Date(now.getTime() - NOTIFICATION_LOOKBACK_DAYS * MS_PER_DAY),
-    signals.accountCreatedAt,
-  );
+  // The whole lookback window, even for a new admin account — admins operate the platform, so
+  // the week's activity is relevant to them whenever they joined.
+  const since = new Date(now.getTime() - NOTIFICATION_LOOKBACK_DAYS * MS_PER_DAY);
   const weekKey = toStudyDayKey(startOfStudyWeek(now));
 
   for (const [day, items] of groupByStudyDay(signals.itemsAdded, (item) => item.createdAt, since)) {

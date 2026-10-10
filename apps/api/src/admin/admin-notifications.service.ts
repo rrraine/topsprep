@@ -30,7 +30,7 @@ export class AdminNotificationsService {
   ) {}
 
   getOverview(userId: string): Promise<NotificationsOverview> {
-    return this.notifications.getOverview(userId, (now) => this.buildPlan(userId, now));
+    return this.notifications.getOverview(userId, (now) => this.buildPlan(now));
   }
 
   markRead(userId: string, notificationId: string): Promise<void> {
@@ -41,11 +41,10 @@ export class AdminNotificationsService {
     return this.notifications.markAllRead(userId);
   }
 
-  private async buildPlan(userId: string, now: Date): Promise<NotificationPlan> {
+  private async buildPlan(now: Date): Promise<NotificationPlan> {
     const since = new Date(now.getTime() - NOTIFICATION_LOOKBACK_DAYS * MS_PER_DAY);
-    const [admin, itemsAdded, registrations, mockExamReports, pendingReview, ungraded, poolReady] =
+    const [itemsAdded, registrations, mockExamReports, pendingReview, ungraded, poolReady] =
       await Promise.all([
-        this.authService.findSafeUserById(userId),
         this.contentBank.listItemsCreatedSince(since),
         this.authService.listStudentsRegisteredSince(since),
         this.mockExam.listReportsSince(since),
@@ -56,7 +55,6 @@ export class AdminNotificationsService {
 
     return planAdminNotifications({
       now,
-      accountCreatedAt: admin.createdAt,
       itemsAdded,
       registrations: registrations.map((student) => ({
         createdAt: student.createdAt,
