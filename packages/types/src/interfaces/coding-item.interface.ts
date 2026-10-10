@@ -1,4 +1,5 @@
 import type { CodeTestCase } from './code-execution.interface.js';
+import type { LeniencyLevel } from './description-item.interface.js';
 
 /**
  * One of the three `PerformanceContentData` subtypes (see `performance-item.interface.ts`) —
@@ -17,4 +18,7 @@ export interface CodingContentData {
    *  not this type. */
   testCases: CodeTestCase[];
   totalScore: number;
+  /** Leniency the AI applies to the `PROGRAMMING_RUBRIC` share of the score. Optional so items
+   *  authored before it existed still parse — absent means `'standard'`. */
+  leniencyLevel?: LeniencyLevel;
 }
