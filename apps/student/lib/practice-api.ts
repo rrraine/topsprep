@@ -1,4 +1,5 @@
 import type { PracticeAreaOverview, PracticeRecentSession } from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { PRACTICE_AREA_OVERVIEW_ENDPOINT } from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
@@ -68,6 +69,7 @@ export async function fetchPracticeAreaOverview(
 ): Promise<PracticeAreaOverview> {
   const response = await authorizedFetch(`${API_BASE_URL}${PRACTICE_AREA_OVERVIEW_ENDPOINT}`, {
     credentials: 'include',
+    headers: { ...authHeader() },
     signal,
   });
 

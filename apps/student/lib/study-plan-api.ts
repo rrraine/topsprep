@@ -4,6 +4,7 @@ import type {
   StudyPlanPriority,
   StudyPlanTopic,
 } from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { STUDY_PLAN_OVERVIEW_ENDPOINT } from '../app/constants/study-plan.constant';
 import { API_BASE_URL } from './env';
@@ -106,13 +107,15 @@ function mapStudyPlanOverviewResponse(raw: unknown): StudyPlanOverview {
 /**
  * @description Fetches the Study Plan overview (priority recommendation, per-module syllabus
  * summaries, and the full topic list) from the backend. Never throws on a missing/malformed
- * payload — callers get a fully-shaped `StudyPlanOverview` with empty collections. Still throws on a network failure or non-OK
- * response (including the expected 404 until `student/study-plan/overview` is implemented).
+ * payload — callers get a fully-shaped `StudyPlanOverview` with empty collections. Still throws
+ * on a network failure or non-OK response. Sends the access token: the route is behind
+ * `JwtAuthGuard`, and a 401 from `authorizedFetch` signs the student out.
  * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
  */
 export async function fetchStudyPlanOverview(signal?: AbortSignal): Promise<StudyPlanOverview> {
   const response = await authorizedFetch(`${API_BASE_URL}${STUDY_PLAN_OVERVIEW_ENDPOINT}`, {
     credentials: 'include',
+    headers: { ...authHeader() },
     signal,
   });
 

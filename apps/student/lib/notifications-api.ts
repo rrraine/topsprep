@@ -3,6 +3,7 @@ import type {
   NotificationItem,
   NotificationsOverview,
 } from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { NOTIFICATIONS_OVERVIEW_ENDPOINT } from '../app/constants/notifications.constant';
 import { API_BASE_URL } from './env';
@@ -69,6 +70,7 @@ export async function fetchNotificationsOverview(
 ): Promise<NotificationsOverview> {
   const response = await authorizedFetch(`${API_BASE_URL}${NOTIFICATIONS_OVERVIEW_ENDPOINT}`, {
     credentials: 'include',
+    headers: { ...authHeader() },
     signal,
   });
 
