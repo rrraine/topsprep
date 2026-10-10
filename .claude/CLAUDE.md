@@ -52,10 +52,11 @@ internal-only, called module-to-module:
 | `execution/`     | Judge0 client only — no DB, no AI access, context-agnostic (always returns pass/fail; caller suppresses feedback during Mock Exam)                                                                                                                            |
 | `review-queue/`  | Admin approval workflow for AI-drafted/edited items before they go live in `content-bank/`                                                                                                                                                                    |
 | `ai-gateway/`    | Single choke point for all external AI API calls — explanations, item drafts, Mock Exam reports, roadmap generation                                                                                                                                           |
+| `mock-exam/`     | Weekly Mock Exam (one per Mon–Sun week, Asia/Manila): official TOPCIT paper assembly (75 items, 1000 pts), autosave, submission grading, `MockExamReport`; uses `content-bank/`, `progress-sync/`, `ai-gateway/`                                              |
 
 **Decided:** the real-time adaptive item-routing logic (Zen Mode difficulty/topic-mix, two-tier
-domain+item routing) lives in `progress-sync/`, not split with `student/`. The module is
-scaffolded (`apps/api/src/progress-sync/`); the routing logic itself is a follow-up ticket.
+domain+item routing) lives in `progress-sync/`, not split with `student/` — implemented in
+`progress-sync/item-routing.util.ts`.
 
 ## Non-negotiable design rules
 

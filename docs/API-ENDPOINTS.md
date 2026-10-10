@@ -257,6 +257,54 @@ keyed by student + topic + goal + 5-point estimate bucket). On a miss it returns
 template line immediately and generates the AI line in the background, so the route stays inside
 the ≤500 ms p95 target.
 
+### Adaptive routing — Study Area and Zen Mode
+
+| Route                                            | Body / returns                                                                    |
+| ------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `GET /student/practice/sessions/:id`             | → `PracticeSessionSummary` (title source, "Session N", answered item ids)         |
+| `POST /student/practice/sessions/:id/next-items` | `{ count ≤ 10, servedItemIds? }` → `NextPracticeItemsResult` (keys stripped)      |
+| `POST /student/practice/sessions/:id/reveal`     | `{ itemId }` → `PracticeResponseResult` — reveal-as-miss (records a 0-point miss) |
+
+Routing (`progress-sync/item-routing.util.ts`): the four TOPCIT types rotate equally among the
+types the bank holds (MCQ-only today, the rest join as they're imported); Zen picks a competency
+domain, then a topic, weighted by each one's gap to the student's goal mastery (weighted-random,
+so strong areas still come up for review); difficulty matches the topic estimate (estimate 0 → 1,
+1 → 5); items answered in the last 7 days are deprioritized. Study Area sessions now require a
+`topicId`; an item can be answered once per session (409 after). `POST /student/practice/sessions`
+refuses `MOCK_EXAM` — Mock Exams start only through the routes below.
+
+### Mock Exam — `mock-exam/`
+
+| Route                                                 | Body / returns                                    |
+| ----------------------------------------------------- | ------------------------------------------------- |
+| `GET /student/mock-exam/eligibility`                  | → `MockExamEligibility` (+ official structure)    |
+| `POST /student/mock-exam/attempts`                    | `{ confirmed: true }` → `StartMockExamResult`     |
+| `GET /student/mock-exam/attempts/:id`                 | → `MockExamAttempt` (no keys; 409 once submitted) |
+| `PUT /student/mock-exam/attempts/:id/answers/:itemId` | `{ value, language? }` → 204                      |
+| `PUT /student/mock-exam/attempts/:id/flags/:itemId`   | `{ flagged }` → 204                               |
+| `POST /student/mock-exam/attempts/:id/submit`         | → `SubmitMockExamResult` (grades everything)      |
+| `GET /student/mock-exam/attempts/:id/result`          | → `MockExamResult`                                |
+
+One attempt per calendar week (Mon–Sun, Asia/Manila), counted from the start; an open attempt is
+resumed, not duplicated (per-student advisory lock). Papers fill the official per-subject counts
+(M1 21, M2 19, M3 18, M4 17) aiming at the official type mix (MCQ 19% / SA 12% / Description 21% /
+Performance 48% of points, as question counts via typical item points), spread across topics,
+avoiding items from the student's earlier papers. Scoring: each subject's share of raw points
+earned × its official points (365/265/235/135) → 0–1000 projected score → level (0–199 → 1 …
+800–1000 → 5). Unanswered = 0; AI-ungraded items are left out of their subject's scale. The
+deadline is server-enforced (60 s grace) and an expired attempt auto-submits the next time it's
+touched; the stale-session sweep never abandons a Mock Exam.
+
+### Dashboards
+
+- **Student** (`GET /student/dashboard/overview`): goal = latest Mock Exam projected score vs. the
+  goal level's score floor; mission = the roadmap's top priority (`mission.topicId` starts it);
+  weekly progress = this study week's answers and graded accuracy; TOPCIT Profile = the student's
+  own topic estimates averaged per module (focus = lowest, best = highest, once two have data).
+- **Admin** (`GET /admin/dashboard/overview`): Active This Week, Mon–Sun Weekly Sessions, Mock Exam
+  pool + attempts this week, completed sessions per student, students with an answer-backed
+  roadmap — aggregate-only (`ProgressSyncService.getPlatformActivity`).
+
 ### `GET /student/practice/items/:id`
 
 Returns `StudentPracticeItem` — one published item with every answer key stripped
@@ -301,16 +349,12 @@ comment: "Study Roadmap, Knowledge Map, and review modes") that has no backing t
 a table but no write path recording it yet. Listed so a future ticket doesn't have to rediscover
 the blocker.
 
-| Feature                                                      | Blocked on                                              | DATA-MODEL.md ref                               |
-| ------------------------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------- |
-| Study Roadmap widget (Dashboard)                             | Nothing — reuse `RoadmapService.buildStudyPlan`         | Roadmap is computed on read, no table needed    |
-| Knowledge Map / Study Profile Radar                          | `MasteryEstimate` table                                 | D2 resolved, schema not shipped (Phase 1 note)  |
-| Session History Log                                          | `ItemResponse` table (`PracticeSession` shipped)        | D4 resolved; `ItemResponse` still gated         |
-| Zen Mode / Mock Exam / Diagnostic session recording          | `PracticeSession` write path — Study Area's only so far | D4 resolved; other modes are a follow-up ticket |
-| Mock Exam report                                             | `MockExamReport`, plus the above                        | A3                                              |
-| "Active This Week" / weekly-sessions KPIs (Admin)            | Query against `PracticeSession` — not implemented yet   | D4 resolved; endpoint not written               |
-| "Avg Study Sessions/User", "Users w/ Active Roadmap" (Admin) | `PracticeSession` (query not written) + `Roadmap` table | D4 resolved for the session half                |
-| `level` filter on User Management (Admin)                    | `MasteryEstimate` + a level-tier mapping                | D2 (shipped shape), A2 (tier names, deferred)   |
+| Feature                                               | Blocked on                                             | DATA-MODEL.md ref                             |
+| ----------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------- |
+| Study Roadmap widget (Dashboard)                      | Nothing — reuse `RoadmapService.buildStudyPlan`        | Roadmap is computed on read, no table needed  |
+| Knowledge Map / Study Profile Radar pages             | Nothing — `MasteryEstimate`/`MasterySnapshot` are live | Read endpoints not written yet                |
+| Session History Log / Practice Area "Recent Sessions" | Nothing — `ItemResponse` is live                       | `GET /student/practice/overview` not written  |
+| `level` filter on User Management (Admin)             | `MasteryEstimate` + a level-tier mapping               | D2 (shipped shape), A2 (tier names, deferred) |
 
 Building any of these is a schema change first (a new migration under Content Bank/Progress
 Sync/Roadmap ownership per `docs/DATA-MODEL.md` Part 4), not something to approximate against the

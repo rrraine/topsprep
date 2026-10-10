@@ -26,6 +26,17 @@ quick-lookup table, not a replacement for them.
 | Zen Mode   | Unfiltered, endless, adaptively mixed practice across the whole syllabus       | Immediate, per item, same as Study Area                                   |
 | Mock Exam  | Timed, percentage-scored, full exam simulation incl. real Judge0/draw.io tasks | Withheld during attempt; AI performance report generated after submission |
 
+## Mock Exam rules (team decision, Oct 2026)
+
+- One attempt per calendar week (Monday–Sunday, Asia/Manila), counted when it starts; the student
+  confirms before starting.
+- Official TOPCIT structure every time: 75 items, 150 minutes, 1000 points — M1 21 items/365 pts,
+  M2 19/265, M3 18/235, M4 17/135 — aiming at the official type mix with whatever types the
+  question bank holds.
+- Score: each subject's share of raw points earned × its official points → 0–1000 projected
+  score → readiness level 1–5. Always an estimate from TOPSPREP's own items, never a real-exam
+  prediction.
+
 ## Explicitly out of scope for MVP
 
 - ~~Descriptive/essay free-response items~~ and ~~automated diagram grading~~ — **moved into

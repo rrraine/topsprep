@@ -100,6 +100,13 @@ so the same module selects the next item immediately after. Use the name **Progr
 code, tickets, and docs; "Adaptive Engine" is the concept/research contribution, not a module
 name.
 
+**Mock Exam is its own internal module (`mock-exam/`).** One attempt per calendar week
+(Monday–Sunday, Asia/Manila), counted from the moment it starts and confirmed by the student
+first. Every paper follows the official TOPCIT structure — 75 items, 150 minutes, 1000 points,
+M1 21 items/365 pts, M2 19/265, M3 18/235, M4 17/135 — aiming at the official type mix with
+whatever types the bank holds. Each subject's share of raw points earned is scaled to its
+official points for a 0–1000 projected score and a 1–5 readiness level.
+
 ## User roles
 
 Only **Student** and **Admin** have accounts. IT faculty are an external, non-account-holding
