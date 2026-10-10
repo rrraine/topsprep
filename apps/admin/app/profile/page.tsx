@@ -9,7 +9,6 @@ import type {
 import {
   AccountTabPanel,
   AppSidebar,
-  BellIcon,
   DashboardSkeleton,
   DEFAULT_ADMIN_NAV_GROUPS,
   NotificationsTabPanel,
@@ -29,6 +28,7 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { AdminNotificationBell } from '../_components/AdminNotificationBell';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
 import { logout } from '../../lib/auth-api';
 import { useAdminProfile } from '../../lib/hooks/use-admin-profile';
@@ -310,13 +310,7 @@ export default function AdminProfilePage(): React.JSX.Element {
       <div className="flex min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">
         <div className="flex items-center justify-between gap-3 px-4 pt-5 sm:px-6">
           <p className="text-sm font-semibold text-[#f5b731]">Profile</p>
-          <button
-            type="button"
-            aria-label="Notifications"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white shadow-md"
-          >
-            <BellIcon className="size-[18px] text-[#4a5565]" />
-          </button>
+          <AdminNotificationBell />
         </div>
 
         <div className="flex max-w-3xl flex-col gap-5 p-4 sm:p-6">
