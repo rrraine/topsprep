@@ -470,6 +470,8 @@ describe('ProgressSyncService', () => {
           userId: 'user_1',
           status: 'IN_PROGRESS',
           startedAt: { lt: new Date(NOW.getTime() - 6 * 60 * 60 * 1000) },
+          // An expired Mock Exam is auto-submitted and scored, never abandoned unscored.
+          mode: { not: 'MOCK_EXAM' },
         },
         data: { status: 'ABANDONED' },
       });

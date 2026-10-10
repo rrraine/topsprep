@@ -63,6 +63,26 @@ export interface PracticeResponseInput {
   gradingDetail: unknown;
 }
 
+/** One graded Mock Exam answer, ready to persist — see `recordMockExamResponses`. */
+export interface MockExamResponseInput {
+  itemId: string;
+  topicId: string;
+  countsTowardMastery: boolean;
+  isCorrect: boolean | null;
+  pointsAwarded: number | null;
+  maxPoints: number;
+  responsePayload: unknown;
+  gradingDetail: unknown;
+}
+
+export interface MockExamSubmission {
+  userId: string;
+  sessionId: string;
+  /** Projected score as a percentage of 1000 — `PracticeSession.scorePercent`. */
+  scorePercent: number;
+  responses: MockExamResponseInput[];
+}
+
 /** A stored per-topic estimate, as the Study Roadmap reads it. */
 export interface StoredMasteryEstimate {
   topicId: string;
@@ -271,7 +291,14 @@ export class ProgressSyncService {
 
     const staleThreshold = new Date(Date.now() - STALE_SESSION_HOURS * 60 * 60 * 1000);
     await this.prisma.practiceSession.updateMany({
-      where: { userId, status: SessionStatus.IN_PROGRESS, startedAt: { lt: staleThreshold } },
+      where: {
+        userId,
+        status: SessionStatus.IN_PROGRESS,
+        startedAt: { lt: staleThreshold },
+        // An expired Mock Exam is auto-submitted and graded by mock-exam/, never abandoned
+        // unscored — it already used the week's attempt.
+        mode: { not: SessionMode.MOCK_EXAM },
+      },
       data: { status: SessionStatus.ABANDONED },
     });
 
@@ -325,6 +352,94 @@ export class ProgressSyncService {
         })),
       });
     });
+  }
+
+  /**
+   * @description Closes a graded Mock Exam in one transaction: records every answered item as an
+   * `ItemResponse` (MCQ/short-answer ones as mastery evidence — no learning transition, since a
+   * Mock Exam gives no feedback during the attempt), recomputes each touched topic's estimate
+   * from its full history, snapshots it, and marks the session submitted with its percentage
+   * score. This is what re-ranks the Study Roadmap after a Mock Exam (SRS UC-3.3).
+   * @param outerTx - Run inside the caller's transaction instead of opening one.
+   */
+  async recordMockExamResponses(
+    input: MockExamSubmission,
+    outerTx?: Prisma.TransactionClient,
+  ): Promise<void> {
+    // Joins the caller's transaction when given one, so mock-exam/ can write its report in the
+    // same commit as the responses — a submitted session never exists without its report.
+    const run = async (tx: Prisma.TransactionClient): Promise<void> => {
+      const completedAt = new Date();
+      const { count } = await tx.practiceSession.updateMany({
+        where: {
+          id: input.sessionId,
+          userId: input.userId,
+          mode: SessionMode.MOCK_EXAM,
+          status: SessionStatus.IN_PROGRESS,
+        },
+        data: { status: SessionStatus.SUBMITTED, completedAt, scorePercent: input.scorePercent },
+      });
+      if (count === 0) {
+        throw new ConflictException('This Mock Exam was already submitted');
+      }
+
+      const start = completedAt.getTime();
+      await tx.itemResponse.createMany({
+        data: input.responses.map((response, index) => ({
+          sessionId: input.sessionId,
+          userId: input.userId,
+          itemId: response.itemId,
+          isCorrect: response.isCorrect,
+          countsTowardMastery: response.countsTowardMastery,
+          responsePayload: response.responsePayload as Prisma.InputJsonValue,
+          pointsAwarded: response.pointsAwarded,
+          maxPoints: response.maxPoints,
+          gradingDetail: response.gradingDetail as Prisma.InputJsonValue,
+          recordedAt: new Date(start + index),
+        })),
+      });
+
+      const topicIds = [
+        ...new Set(
+          input.responses
+            .filter((response) => response.countsTowardMastery && response.isCorrect !== null)
+            .map((response) => response.topicId),
+        ),
+      ].sort();
+      for (const topicId of topicIds) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mastery:${input.userId}:${topicId}`}))`;
+      }
+
+      const observationsByTopicId = await loadTopicObservations(tx, input.userId, topicIds);
+      for (const topicId of topicIds) {
+        const observations = observationsByTopicId.get(topicId) ?? [];
+        const estimate = computeMasteryEstimate(observations);
+        const observationCount = observations.length;
+        await tx.masteryEstimate.upsert({
+          where: { userId_topicId: { userId: input.userId, topicId } },
+          create: {
+            userId: input.userId,
+            topicId,
+            estimate,
+            observationCount,
+            lastComputedAt: completedAt,
+          },
+          update: { estimate, observationCount, lastComputedAt: completedAt },
+        });
+        await tx.masterySnapshot.create({
+          data: {
+            userId: input.userId,
+            sessionId: input.sessionId,
+            topicId,
+            estimate,
+            isBaseline: false,
+            recordedAt: completedAt,
+          },
+        });
+      }
+    };
+    if (outerTx) await run(outerTx);
+    else await this.prisma.$transaction(run);
   }
 
   /** Every topic estimate this student has — the Study Roadmap's ranking input. */

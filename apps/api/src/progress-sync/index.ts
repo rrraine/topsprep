@@ -3,6 +3,8 @@ export { ProgressSyncService } from './progress-sync.service.js';
 export type {
   StudyActivitySummary,
   DiagnosticResponseInput,
+  MockExamResponseInput,
+  MockExamSubmission,
   PracticeResponseInput,
   PracticeSessionInfo,
   RoutedItemIds,
@@ -11,4 +13,9 @@ export type {
   TopicMasteryResult,
 } from './progress-sync.service.js';
 export { BKT_PRIOR_L0 } from './bkt.util.js';
-export { STUDY_DAY_TIME_ZONE, toStudyDayKey } from './study-day.util.js';
+export {
+  STUDY_DAY_TIME_ZONE,
+  startOfDayInTimeZoneUtc,
+  startOfStudyWeek,
+  toStudyDayKey,
+} from './study-day.util.js';
