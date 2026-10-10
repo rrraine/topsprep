@@ -45,6 +45,7 @@ model User {
   itemResponses    ItemResponse[]
   masteryEstimates MasteryEstimate[]
   masterySnapshots MasterySnapshot[]
+  notifications    Notification[]
 
   @@map("users")
 }
@@ -489,4 +490,53 @@ model MockExamReport {
   generatedAt        DateTime @default(now()) @map("generated_at") @db.Timestamptz(3)
 
   @@map("mock_exam_reports")
+}
+
+/// What a notification is about — fixes its icon and copy. Student kinds are reminders and updates
+/// about the student's own study (never a comparison with other students — design rule #1); admin
+/// kinds are platform events. In-browser only: nothing here is emailed or pushed.
+enum NotificationKind {
+  // Student
+  WELCOME
+  DIAGNOSTIC_REMINDER
+  STUDY_REMINDER
+  MOCK_EXAM_OPEN
+  MOCK_EXAM_RESULT
+  EXAM_COUNTDOWN
+  TOPIC_GOAL_REACHED
+  WEEKLY_SUMMARY
+  NEW_PRACTICE_ITEMS
+  // Admin
+  ITEMS_ADDED
+  STUDENTS_REGISTERED
+  MOCK_EXAM_SUBMITTED
+  REVIEW_QUEUE_PENDING
+  GRADING_FAILURES
+  MOCK_EXAM_POOL_LOW
+}
+
+/// One in-app notification for one user (student or admin), shown in the header bell. Rows are
+/// generated from what's already in the database (sessions, items, reports) when the user's bell
+/// loads — see `notifications/` — so `dedupeKey` makes generation idempotent. Pruned after 30 days.
+model Notification {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       NotificationKind
+  title      String
+  body       String
+  /// In-app route the notification opens, e.g. `/study-plan`. Null when there's nowhere to go.
+  href       String?
+  /// Unique per user, e.g. `mock-exam-result:<sessionId>` or `items-added:2026-10-10`.
+  dedupeKey  String           @map("dedupe_key")
+  /// When the underlying event happened — the list's sort order — not when the row was written.
+  occurredAt DateTime         @map("occurred_at") @db.Timestamptz(3)
+  /// Null while unread. A daily digest that grows (more items added the same day) is set unread again.
+  readAt     DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, occurredAt])
+  @@map("notifications")
 }
