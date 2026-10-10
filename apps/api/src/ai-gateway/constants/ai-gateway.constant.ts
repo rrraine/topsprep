@@ -23,6 +23,9 @@ export const AI_GATEWAY_GRADING_MAX_OUTPUT_TOKENS = 1_024;
 /** One or two sentences for the Study Roadmap's "why this topic" line. */
 export const AI_GATEWAY_ROADMAP_REASON_MAX_OUTPUT_TOKENS = 120;
 
+/** A short paragraph for the Mock Exam performance report. */
+export const AI_GATEWAY_REPORT_MAX_OUTPUT_TOKENS = 320;
+
 /** Hard cap on the student-answer text placed in a grading prompt — answers are word-capped
  *  (≤450 words) and diagrams are pre-condensed, so this only trims abuse, not real answers. */
 export const AI_GATEWAY_MAX_ANSWER_CHARS = 20_000;

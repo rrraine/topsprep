@@ -5,6 +5,7 @@ export type {
   AiRubricCriterion,
   ConceptCheckRequest,
   ConceptCheckResult,
+  MockExamReportRequest,
   RoadmapReasonRequest,
   RubricGradingRequest,
   RubricGradingResult,
