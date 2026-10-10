@@ -82,6 +82,11 @@ export interface SyllabusTopicEntry {
   areaCode: string;
   areaName: string;
   domainCode: string;
+  /** The Knowledge Map's second ring groups topics by Section (e.g. `3.4 Network Technologies`). */
+  sectionId: string;
+  sectionCode: string;
+  sectionName: string;
+  subsectionName: string;
   /** Published items only (design rule #3). */
   itemCount: number;
 }
@@ -652,6 +657,10 @@ export class ContentBankService {
               areaCode: area.code,
               areaName: area.name,
               domainCode: area.domain.code,
+              sectionId: section.id,
+              sectionCode: section.code,
+              sectionName: section.name,
+              subsectionName: subsection.name,
               itemCount: topic._count.practiceItems,
             });
           }

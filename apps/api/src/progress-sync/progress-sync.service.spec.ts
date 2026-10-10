@@ -416,6 +416,46 @@ describe('ProgressSyncService', () => {
     });
   });
 
+  describe('getRecentSessions', () => {
+    it('tallies answered/graded/correct per session; a Mock Exam counts its report’s answers', async () => {
+      prisma.practiceSession.findMany.mockResolvedValueOnce([
+        {
+          id: 's1',
+          mode: 'ZEN',
+          completedAt: new Date('2026-10-09T00:00:00Z'),
+          startedAt: new Date('2026-10-09T00:00:00Z'),
+          topic: null,
+          mockExamReport: null,
+        },
+        {
+          id: 'm1',
+          mode: 'MOCK_EXAM',
+          completedAt: new Date('2026-10-08T00:00:00Z'),
+          startedAt: new Date('2026-10-08T00:00:00Z'),
+          topic: null,
+          mockExamReport: { projectedScore: 455, answeredCount: 70 },
+        },
+      ]);
+      prisma.itemResponse.groupBy.mockResolvedValueOnce([
+        { sessionId: 's1', isCorrect: true, _count: { _all: 3 } },
+        { sessionId: 's1', isCorrect: false, _count: { _all: 1 } },
+        { sessionId: 's1', isCorrect: null, _count: { _all: 2 } },
+        { sessionId: 'm1', isCorrect: true, _count: { _all: 40 } },
+      ]);
+
+      const sessions = await service.getRecentSessions('user_1', 5);
+
+      expect(sessions[0]).toMatchObject({ id: 's1', answered: 6, graded: 4, correct: 3 });
+      expect(sessions[1]).toMatchObject({ id: 'm1', answered: 70, projectedScore: 455 });
+      expect(prisma.practiceSession.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ userId: 'user_1', status: 'SUBMITTED' }),
+          take: 5,
+        }),
+      );
+    });
+  });
+
   describe('getPlatformActivity', () => {
     it('aggregates across all students, bucketing this week’s sessions Monday-first', async () => {
       const weekStart = new Date('2026-10-11T16:00:00Z'); // Mon 12 Oct, 00:00 Manila

@@ -102,11 +102,33 @@ export interface PlatformActivity {
   mockExamsSubmittedThisWeek: number;
 }
 
+export interface StoredMasterySnapshot {
+  topicId: string;
+  estimate: number;
+  isBaseline: boolean;
+  recordedAt: Date;
+}
+
+/** One completed session for the Recent Sessions list — see `getRecentSessions`. */
+export interface RecentSessionInfo {
+  id: string;
+  mode: SessionMode;
+  completedAt: Date;
+  /** Study Area only. */
+  topicName: string | null;
+  /** Mock Exam only. */
+  projectedScore: number | null;
+  answered: number;
+  graded: number;
+  correct: number;
+}
+
 /** A stored per-topic estimate, as the Study Roadmap reads it. */
 export interface StoredMasteryEstimate {
   topicId: string;
   estimate: number;
   observationCount: number;
+  lastComputedAt: Date;
 }
 
 /** A practice session's identity for the session header — see `getPracticeSessionSummary`. */
@@ -526,11 +548,77 @@ export class ProgressSyncService {
     };
   }
 
+  /** Every mastery snapshot this student has, oldest first — the Study Profile Radar's history. */
+  async getMasterySnapshots(userId: string): Promise<StoredMasterySnapshot[]> {
+    return this.prisma.masterySnapshot.findMany({
+      where: { userId },
+      orderBy: { recordedAt: 'asc' },
+      select: { topicId: true, estimate: true, isBaseline: true, recordedAt: true },
+    });
+  }
+
+  /**
+   * @description The student's most recently completed Study Area, Zen, and Mock Exam sessions,
+   * newest first, each with its answer counts — the Practice page's Recent Sessions list.
+   */
+  async getRecentSessions(userId: string, limit: number): Promise<RecentSessionInfo[]> {
+    const sessions = await this.prisma.practiceSession.findMany({
+      where: {
+        userId,
+        status: SessionStatus.SUBMITTED,
+        mode: { in: [SessionMode.STUDY_AREA, SessionMode.ZEN, SessionMode.MOCK_EXAM] },
+      },
+      orderBy: { completedAt: 'desc' },
+      take: limit,
+      select: {
+        id: true,
+        mode: true,
+        completedAt: true,
+        startedAt: true,
+        topic: { select: { name: true } },
+        mockExamReport: { select: { projectedScore: true, answeredCount: true } },
+      },
+    });
+    if (sessions.length === 0) return [];
+
+    const counts = await this.prisma.itemResponse.groupBy({
+      by: ['sessionId', 'isCorrect'],
+      where: { sessionId: { in: sessions.map((session) => session.id) } },
+      _count: { _all: true },
+    });
+    const tally = new Map<string, { answered: number; graded: number; correct: number }>();
+    for (const row of counts) {
+      const entry = tally.get(row.sessionId) ?? { answered: 0, graded: 0, correct: 0 };
+      entry.answered += row._count._all;
+      if (row.isCorrect !== null) entry.graded += row._count._all;
+      if (row.isCorrect === true) entry.correct += row._count._all;
+      tally.set(row.sessionId, entry);
+    }
+
+    return sessions.map((session) => ({
+      id: session.id,
+      mode: session.mode,
+      completedAt: session.completedAt ?? session.startedAt,
+      topicName: session.topic?.name ?? null,
+      projectedScore: session.mockExamReport?.projectedScore ?? null,
+      ...(tally.get(session.id) ?? { answered: 0, graded: 0, correct: 0 }),
+      ...(session.mockExamReport ? { answered: session.mockExamReport.answeredCount } : {}),
+    }));
+  }
+
+  /** Whether the student completed a Zen session since `since` — drives the Zen "Recommended" tag. */
+  async hasCompletedSessionSince(userId: string, mode: SessionMode, since: Date): Promise<boolean> {
+    const count = await this.prisma.practiceSession.count({
+      where: { userId, mode, status: SessionStatus.SUBMITTED, completedAt: { gte: since } },
+    });
+    return count > 0;
+  }
+
   /** Every topic estimate this student has — the Study Roadmap's ranking input. */
   async getMasteryEstimates(userId: string): Promise<StoredMasteryEstimate[]> {
     return this.prisma.masteryEstimate.findMany({
       where: { userId },
-      select: { topicId: true, estimate: true, observationCount: true },
+      select: { topicId: true, estimate: true, observationCount: true, lastComputedAt: true },
     });
   }
 
