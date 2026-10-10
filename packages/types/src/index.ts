@@ -24,6 +24,7 @@ export * from './interfaces/performance-item.interface.js';
 export * from './constants/coding-item.constant.js';
 export * from './interfaces/item-grading.interface.js';
 export * from './constants/grading-rubric.constant.js';
+export * from './constants/mock-exam.constant.js';
 export * from './interfaces/user-management.interface.js';
 export * from './interfaces/admin-profile.interface.js';
 export * from './interfaces/user-profile.interface.js';
