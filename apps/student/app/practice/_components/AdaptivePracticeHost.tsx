@@ -1,0 +1,238 @@
+'use client';
+
+import {
+  DiagrammingPractice,
+  McqPractice,
+  ProgrammingPractice,
+  ShortAnswerPractice,
+  type AnswerSaveState,
+} from '@topsprep/ui';
+import type { PracticeMcqQuestion } from '@topsprep/types';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { explainItem } from '../../../lib/explain-item-api';
+import {
+  useAdaptivePracticeSession,
+  type AdaptivePracticeMode,
+  type PracticeSlot,
+} from '../../../lib/hooks/use-adaptive-practice-session';
+import { gradeSummaryOf, toFreeTextAnswer } from '../../../lib/practice-routing-api';
+
+export interface AdaptivePracticeHostProps {
+  readonly mode: AdaptivePracticeMode;
+  /** Study Area only. */
+  readonly topicId: string | null;
+  /** Where exiting the session returns to. */
+  readonly exitDestination: string;
+}
+
+const MODE_LABEL: Record<AdaptivePracticeMode, string> = {
+  ZEN: 'Zen Mode',
+  STUDY_AREA: 'Study Area',
+};
+
+/** Typed stand-in while nothing is loaded — every template renders its skeleton/error state
+ *  before reading `question`. */
+const EMPTY_MCQ_QUESTION: PracticeMcqQuestion = {
+  id: '',
+  type: 'mcq',
+  topic: '',
+  isNewTopic: false,
+  isTeacherReviewed: false,
+  prompt: '',
+  options: [],
+  correctOptionId: '',
+  explanation: '',
+  wrongOptionReasons: {},
+  reviewer: null,
+  referenceLessonUrl: null,
+};
+
+function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
+  if (!slot) return 'idle';
+  if (slot.pending) return 'saving';
+  return slot.result ? 'saved' : 'idle';
+}
+
+/**
+ * @description One adaptive Study Area/Zen session on the shared practice templates (MCQ, Short
+ * Answer — also used for Description and Case Analysis free text — Diagramming, Programming).
+ * Questions are routed by `progress-sync/` a few at a time as the student moves forward, and
+ * every answer is graded server-side: selecting an MCQ option, revealing a Short Answer,
+ * marking a diagram done, or submitting code. Revealing before answering records a miss.
+ */
+export function AdaptivePracticeHost({
+  mode,
+  topicId,
+  exitDestination,
+}: AdaptivePracticeHostProps): React.JSX.Element {
+  const router = useRouter();
+  const session = useAdaptivePracticeSession(mode, topicId);
+  const [currentIndex, setCurrentIndex] = useState(0);
+
+  const { slots, ensureLookahead } = session;
+  const totalQuestions = slots.length;
+  const slot = slots[currentIndex];
+
+  useEffect(() => {
+    if (session.status === 'success') ensureLookahead(currentIndex);
+  }, [currentIndex, session.status, totalQuestions, ensureLookahead]);
+
+  function jumpTo(index: number): void {
+    setCurrentIndex(Math.max(0, Math.min(totalQuestions - 1, index)));
+  }
+
+  function exit(): void {
+    session.complete();
+    router.push(exitDestination);
+  }
+
+  if (session.status === 'success' && totalQuestions === 0) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-cream p-6 text-center">
+        <p className="text-base font-semibold text-[#101828]">No practice items here yet</p>
+        <p className="max-w-sm text-sm text-[#6a7282]">
+          {mode === 'STUDY_AREA'
+            ? "This topic doesn't have published practice items yet. Pick another topic from your Study Plan."
+            : 'The question bank is empty right now. Please check back later.'}
+        </p>
+        <button
+          type="button"
+          onClick={exit}
+          className="mt-2 h-10 rounded-full bg-gold px-5 text-sm font-semibold text-[#101828]"
+        >
+          Back
+        </button>
+      </div>
+    );
+  }
+
+  const status = session.status;
+  const question = slot?.question;
+  const sessionTitle =
+    session.summary?.topicName ??
+    (mode === 'ZEN' ? 'Mixed practice' : (slot?.item.topicName ?? '—'));
+
+  const sharedProps = {
+    status,
+    error: session.error,
+    onRetry: session.retry,
+    sessionTitle,
+    modeLabel: MODE_LABEL[mode],
+    sessionNumber: session.summary?.sessionNumber ?? 1,
+    questions: slots.map((entry) => ({ id: entry.question.id, type: entry.question.type })),
+    currentIndex,
+    answeredQuestionIds: slots.filter((entry) => entry.result).map((entry) => entry.item.id),
+    flaggedQuestionIds: slots.filter((entry) => entry.flagged).map((entry) => entry.item.id),
+    notesValue: slot?.notes ?? '',
+    onNotesChange: (value: string) => {
+      if (slot) session.updateSlot(slot.item.id, { notes: value });
+    },
+    notesSaveState: 'idle' as AnswerSaveState,
+    flagged: slot?.flagged ?? false,
+    onToggleFlag: () => {
+      if (slot) session.updateSlot(slot.item.id, { flagged: !slot.flagged });
+    },
+    selfAssessment: slot?.selfAssessment ?? null,
+    onSelfAssessmentChange: (value: NonNullable<PracticeSlot['selfAssessment']>) => {
+      if (slot) session.updateSlot(slot.item.id, { selfAssessment: value });
+    },
+    onExplainAnswer: explainItem,
+    onJumpTo: jumpTo,
+    onPrevious: () => jumpTo(currentIndex - 1),
+    // Moving forward past the last loaded question waits for the look-ahead refill.
+    onNext: () => jumpTo(currentIndex + 1),
+    onExitConfirmed: exit,
+  };
+
+  if (slot && question?.type === 'short-answer') {
+    return (
+      <ShortAnswerPractice
+        {...sharedProps}
+        question={question}
+        answerValue={slot.draft}
+        onAnswerChange={(value) => session.updateSlot(slot.item.id, { draft: value })}
+        answerSaveState={saveStateOf(slot)}
+        answerLocked={slot.result !== null || slot.pending}
+        gradeSummary={slot.result ? gradeSummaryOf(slot.result) : null}
+        onRevealRequested={(answer) => {
+          if (slot.result || slot.pending) return;
+          // A blank reveal is a peek — recorded as a miss.
+          void session
+            .grade(slot.item.id, answer.trim() ? toFreeTextAnswer(slot.item, answer) : null)
+            .catch(() => undefined);
+        }}
+      />
+    );
+  }
+
+  if (slot && question?.type === 'diagramming') {
+    return (
+      <DiagrammingPractice
+        {...sharedProps}
+        question={question}
+        diagramXml={slot.diagramXml}
+        onDiagramChange={(xml) => session.updateSlot(slot.item.id, { diagramXml: xml })}
+        markedAsDone={slot.result !== null}
+        markAsDoneSaveState={saveStateOf(slot)}
+        onToggleMarkedAsDone={() => {
+          if (slot.result || slot.pending) return;
+          if (!slot.diagramXml) {
+            void session.grade(slot.item.id, null).catch(() => undefined);
+            return;
+          }
+          void session
+            .grade(slot.item.id, {
+              type: 'performance',
+              subtype: 'UML_DIAGRAM',
+              diagramXml: slot.diagramXml,
+            })
+            .catch(() => undefined);
+        }}
+      />
+    );
+  }
+
+  if (slot && question?.type === 'programming') {
+    return (
+      <ProgrammingPractice
+        {...sharedProps}
+        question={question}
+        code={slot.draft}
+        onCodeChange={(value) => session.updateSlot(slot.item.id, { draft: value })}
+        codeSaveState={saveStateOf(slot)}
+        runCode={(itemId, language, source) => session.runSampleCode(itemId, language, source)}
+        submitCode={async (itemId, language, source) => {
+          if (slot.result) return;
+          await session.grade(itemId, {
+            type: 'performance',
+            subtype: 'CODING',
+            language,
+            sourceCode: source,
+          });
+        }}
+      />
+    );
+  }
+
+  const mcq = question?.type === 'mcq' ? question : EMPTY_MCQ_QUESTION;
+  return (
+    <McqPractice
+      {...sharedProps}
+      question={mcq}
+      selectedOptionId={slot?.draft ? slot.draft : null}
+      answerSaveState={saveStateOf(slot)}
+      onSelectOption={(optionId) => {
+        if (!slot || slot.result || slot.pending) return;
+        session.updateSlot(slot.item.id, { draft: optionId });
+        void session
+          .grade(slot.item.id, { type: 'multiple-choice', selectedOptionId: optionId })
+          .catch(() => session.updateSlot(slot.item.id, { draft: '' }));
+      }}
+      onRevealRequested={() => {
+        if (!slot || slot.result || slot.pending) return;
+        void session.grade(slot.item.id, null).catch(() => undefined);
+      }}
+    />
+  );
+}

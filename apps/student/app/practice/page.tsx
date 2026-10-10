@@ -95,7 +95,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
             helperText="The system automatically mixes topics from all domains for a varied, adaptive practice session."
             ctaLabel="Start Zen Mode"
             recommended={data.isZenModeRecommended}
-            onStart={() => router.push('/practice/coming-soon')}
+            onStart={() => router.push('/practice/zen')}
           />
           <PracticeModeCard
             icon={<SquareCheckIcon className="size-6" />}

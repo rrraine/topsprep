@@ -52,6 +52,7 @@ function isValidTopic(value: unknown): value is StudyPlanTopic {
 }
 
 const EMPTY_PRIORITY: StudyPlanPriority = {
+  topicId: null,
   topicName: null,
   moduleLabel: null,
   competencyPercent: null,
@@ -85,6 +86,7 @@ function mapStudyPlanOverviewResponse(raw: unknown): StudyPlanOverview {
 
   return {
     priority: {
+      topicId: stringOrNull(priority.topicId),
       topicName: stringOrNull(priority.topicName),
       moduleLabel: stringOrNull(priority.moduleLabel),
       competencyPercent: numberOrNull(priority.competencyPercent),

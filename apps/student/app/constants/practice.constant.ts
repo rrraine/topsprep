@@ -5,3 +5,15 @@
  * target.
  */
 export const PRACTICE_AREA_OVERVIEW_ENDPOINT = '/student/practice/overview';
+
+/** Scratch-run route for coding items (`execution/`, Judge0). */
+export const RUN_CODE_ENDPOINT = '/student/practice/run-code';
+
+/** Languages a practice coding item can be answered in — mirrors the backend's
+ *  `SUPPORTED_LANGUAGES` (`apps/api/src/execution/constants/execution.constant.ts`). */
+export const PRACTICE_CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascript'] as const;
+
+/** Items routed up front, and the look-ahead kept beyond the current question. */
+export const PRACTICE_INITIAL_BATCH = 5;
+export const PRACTICE_LOOKAHEAD = 2;
+export const PRACTICE_REFILL_BATCH = 3;
