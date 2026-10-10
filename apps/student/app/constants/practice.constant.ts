@@ -1,9 +1,4 @@
-/**
- * Path of the Practice Area overview endpoint, relative to `API_BASE_URL`. Not yet implemented on
- * the backend, so requests currently 404 and the page falls back to an empty session list. See
- * `PracticeAreaOverview` in `@topsprep/types` for the exact response shape backend devs should
- * target.
- */
+/** Practice Area overview (`PracticeAreaOverview`): recent sessions + the Zen recommendation. */
 export const PRACTICE_AREA_OVERVIEW_ENDPOINT = '/student/practice/overview';
 
 /** Scratch-run route for coding items (`execution/`, Judge0). */
@@ -21,3 +16,7 @@ export const PRACTICE_REFILL_BATCH = 3;
 /** Mock Exam routes (`student/` → `mock-exam/`). */
 export const MOCK_EXAM_ELIGIBILITY_ENDPOINT = '/student/mock-exam/eligibility';
 export const MOCK_EXAM_ATTEMPTS_ENDPOINT = '/student/mock-exam/attempts';
+
+/** Progress views (`roadmap/` → Knowledge Map, Study Profile Radar). */
+export const KNOWLEDGE_MAP_ENDPOINT = '/student/progress/knowledge-map';
+export const STUDY_PROFILE_RADAR_ENDPOINT = '/student/progress/radar';

@@ -4,7 +4,7 @@ import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { PRACTICE_AREA_OVERVIEW_ENDPOINT } from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
 
-const VALID_SESSION_MODES = new Set(['Zen Mode', 'Mock Exam']);
+const VALID_SESSION_MODES = new Set(['Zen Mode', 'Study Area', 'Mock Exam']);
 
 /**
  * @description Type guard for one `recentSessions` entry. There's no sensible empty/zero
@@ -24,17 +24,13 @@ function isValidRecentSession(value: unknown): value is PracticeRecentSession {
     VALID_SESSION_MODES.has(session.mode) &&
     typeof session.dateLabel === 'string' &&
     typeof session.questionCount === 'number' &&
-    typeof session.accuracyPercent === 'number'
+    (session.accuracyPercent === null || typeof session.accuracyPercent === 'number') &&
+    (session.href === null || typeof session.href === 'string')
   );
 }
 
-/**
- * The all-empty overview this page renders before the backend has any session history, and the
- * shape backend devs should return from `PRACTICE_AREA_OVERVIEW_ENDPOINT` once it exists.
- * `isZenModeRecommended` defaults to `false` — there is no adaptive-engine recommendation logic
- * until TOPS-AI (Sprint 3), so the "Recommended" ribbon should stay hidden until the backend can
- * actually justify it.
- */
+/** The all-empty overview the page renders while loading or if the request fails — no
+ *  fabricated history, and no "Recommended" ribbon without the backend's say-so. */
 export const EMPTY_PRACTICE_AREA_OVERVIEW: PracticeAreaOverview = {
   recentSessions: [],
   isZenModeRecommended: false,
