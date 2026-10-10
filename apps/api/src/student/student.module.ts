@@ -4,9 +4,11 @@ import { AuthModule } from '../auth/index.js';
 import { ContentBankModule } from '../content-bank/index.js';
 import { ExecutionModule } from '../execution/index.js';
 import { MockExamModule } from '../mock-exam/index.js';
+import { NotificationsModule } from '../notifications/index.js';
 import { ProgressSyncModule } from '../progress-sync/index.js';
 import { RoadmapModule } from '../roadmap/index.js';
 import { StudentController } from './student.controller.js';
+import { StudentNotificationsService } from './student-notifications.service.js';
 import { StudentService } from './student.service.js';
 
 @Module({
@@ -16,11 +18,12 @@ import { StudentService } from './student.service.js';
     ContentBankModule,
     ExecutionModule,
     MockExamModule,
+    NotificationsModule,
     ProgressSyncModule,
     RoadmapModule,
   ],
   controllers: [StudentController],
-  providers: [StudentService],
+  providers: [StudentService, StudentNotificationsService],
   exports: [StudentService],
 })
 export class StudentModule {}

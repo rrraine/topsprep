@@ -25,6 +25,7 @@ import type {
   StartMockExamResult,
   SubmitMockExamResult,
   MockExamRunResult,
+  NotificationsOverview,
   NextPracticeItemsResult,
   PracticeResponseResult,
   PracticeSessionSummary,
@@ -56,6 +57,7 @@ import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
 import { RunCodeThrottleGuard } from './guards/run-code-throttle.guard.js';
+import { StudentNotificationsService } from './student-notifications.service.js';
 import { StudentService } from './student.service.js';
 
 @Controller('student')
@@ -63,11 +65,40 @@ export class StudentController {
   constructor(
     private readonly studentService: StudentService,
     private readonly mockExamService: MockExamService,
+    private readonly studentNotifications: StudentNotificationsService,
   ) {}
 
   @Get('status')
   getStatus(): ReturnType<StudentService['getModuleStatus']> {
     return this.studentService.getModuleStatus();
+  }
+
+  // In-app notifications (header bell). Reading the overview also refreshes them from the
+  // student's current data — at most once a minute — so the bell's polling keeps them current.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('notifications/overview')
+  getNotificationsOverview(@CurrentUser() user: AuthenticatedUser): Promise<NotificationsOverview> {
+    return this.studentNotifications.getOverview(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('notifications/read-all')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  markAllNotificationsRead(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    return this.studentNotifications.markAllRead(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Patch('notifications/:id/read')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  markNotificationRead(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    return this.studentNotifications.markRead(user.id, id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
