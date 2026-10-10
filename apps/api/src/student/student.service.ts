@@ -1,14 +1,17 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
-import { ItemType, type SessionMode } from '@topsprep/db';
+import { ItemType, SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
   CodeExecutionResult,
   DiagnosticBaselineResult,
   ExplanationRequest,
   ExplanationResult,
+  ItemGradingResult,
   MockExamRunResult,
+  NextPracticeItemsResult,
   PracticeResponseResult,
+  PracticeSessionSummary,
   RunCodeContext,
   StudentDashboardOverview,
   StudentPracticeItem,
@@ -21,6 +24,7 @@ import { AuthService } from '../auth/index.js';
 import {
   ContentBankService,
   GradingService,
+  maxPointsFor,
   parsePracticeItemAnswer,
   toAnswerReveal,
   type GradableContent,
@@ -35,7 +39,7 @@ import {
   type TopicMasteryResult,
 } from '../progress-sync/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
-import { RoadmapService } from '../roadmap/index.js';
+import { RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
@@ -124,12 +128,93 @@ export class StudentService {
     mode: SessionMode,
     topicId?: string,
   ): Promise<StartedSession> {
+    // A Mock Exam starts only through the mock-exam routes, which enforce the weekly limit and
+    // assemble the fixed TOPCIT blueprint — never as a bare session here.
+    if (mode === SessionMode.MOCK_EXAM) {
+      throw new BadRequestException('Start a Mock Exam from the Mock Exam page');
+    }
     const session = await this.progressSyncService.startSession(userId, mode, topicId);
     return { id: session.id, startedAt: session.startedAt };
   }
 
   async completePracticeSession(userId: string, sessionId: string): Promise<void> {
     await this.progressSyncService.completeSession(userId, sessionId);
+  }
+
+  /** The session header and resume state for a Study Area/Zen page. */
+  async getPracticeSession(userId: string, sessionId: string): Promise<PracticeSessionSummary> {
+    return this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
+  }
+
+  /**
+   * @description The next adaptively routed items for a Study Area/Zen session — `progress-sync/`
+   * picks the ids (two-tier routing against the student's mastery and goal), `content-bank/`
+   * serves them with every answer key stripped.
+   */
+  async getNextPracticeItems(
+    userId: string,
+    sessionId: string,
+    count: number,
+    servedItemIds: string[],
+  ): Promise<NextPracticeItemsResult> {
+    const user = await this.authService.findSafeUserById(userId);
+    const routed = await this.progressSyncService.routeNextItemIds({
+      userId,
+      sessionId,
+      count,
+      servedItemIds,
+      targetMastery: targetMasteryFor(user.goalLevel),
+    });
+    return {
+      items: await this.contentBankService.getStudentItems(routed.itemIds),
+      exhausted: routed.exhausted,
+    };
+  }
+
+  /**
+   * @description Reveal-as-miss: showing the answer before answering records the item as
+   * answered incorrectly (0 points), so peeking can't inflate mastery, then returns the same
+   * reveal a graded answer would. The item can't be answered again in this session afterwards.
+   */
+  async revealPracticeItem(
+    userId: string,
+    sessionId: string,
+    itemId: string,
+  ): Promise<PracticeResponseResult> {
+    const item = await this.contentBankService.getGradableItem(itemId);
+    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId, item.topicId);
+
+    const maxPoints = maxPointsFor(item.content);
+    const grading: ItemGradingResult = {
+      status: 'graded',
+      pointsAwarded: 0,
+      maxPoints,
+      isCorrect: false,
+      methods: ['revealed'],
+      rubric: [],
+      matchedAnswers: [],
+      testCases: null,
+      feedback: null,
+    };
+    const mastery = await this.progressSyncService.recordPracticeResponse({
+      userId,
+      sessionId,
+      itemId,
+      topicId: item.topicId,
+      countsTowardMastery: MASTERY_ITEM_TYPES.has(item.type),
+      isCorrect: false,
+      pointsAwarded: 0,
+      maxPoints,
+      responsePayload: { revealed: true },
+      gradingDetail: grading,
+    });
+
+    return {
+      grading,
+      reveal: toAnswerReveal(item.content, item.explanation),
+      explanation: item.explanation,
+      mastery: mastery ? toTopicMasteryEstimate(mastery) : null,
+    };
   }
 
   /** One published item, answer keys stripped — what a Study Area/Zen session renders. */

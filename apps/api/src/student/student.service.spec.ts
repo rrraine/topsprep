@@ -25,10 +25,12 @@ describe('StudentService', () => {
     recordDiagnosticResponses: ReturnType<typeof vi.fn>;
     assertPracticeSessionOpen: ReturnType<typeof vi.fn>;
     recordPracticeResponse: ReturnType<typeof vi.fn>;
+    routeNextItemIds: ReturnType<typeof vi.fn>;
   };
   let contentBankService: {
     getGradableItem: ReturnType<typeof vi.fn>;
     getStudentItem: ReturnType<typeof vi.fn>;
+    getStudentItems: ReturnType<typeof vi.fn>;
   };
   let gradingService: { grade: ReturnType<typeof vi.fn> };
   let roadmapService: { buildStudyPlan: ReturnType<typeof vi.fn> };
@@ -61,8 +63,13 @@ describe('StudentService', () => {
       recordDiagnosticResponses: vi.fn(),
       assertPracticeSessionOpen: vi.fn(),
       recordPracticeResponse: vi.fn(),
+      routeNextItemIds: vi.fn(),
     };
-    contentBankService = { getGradableItem: vi.fn(), getStudentItem: vi.fn() };
+    contentBankService = {
+      getGradableItem: vi.fn(),
+      getStudentItem: vi.fn(),
+      getStudentItems: vi.fn(),
+    };
     gradingService = { grade: vi.fn() };
     roadmapService = { buildStudyPlan: vi.fn() };
     rateLimiter = {
@@ -220,6 +227,68 @@ describe('StudentService', () => {
       );
       expect(result.mastery).toBeNull();
       expect(result.reveal.modelAnswer).toBe(mcqItem.explanation);
+    });
+  });
+
+  describe('revealPracticeItem', () => {
+    it('records a peek as a 0-point miss that counts toward mastery, then reveals the key', async () => {
+      contentBankService.getGradableItem.mockResolvedValue({
+        id: 'item_1',
+        topicId: 'topic_a',
+        type: 'MCQ',
+        question: 'Q',
+        explanation: 'Because.',
+        content: {
+          type: 'multiple-choice',
+          data: { options: [{ id: 'A', text: 'x' }], answer: 'A' },
+        },
+      });
+      progressSyncService.recordPracticeResponse.mockResolvedValue(null);
+
+      const result = await service.revealPracticeItem('user_1', 'session_1', 'item_1');
+
+      expect(progressSyncService.assertPracticeSessionOpen).toHaveBeenCalledWith(
+        'user_1',
+        'session_1',
+        'topic_a',
+      );
+      expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
+        expect.objectContaining({ isCorrect: false, pointsAwarded: 0, countsTowardMastery: true }),
+      );
+      expect(result.grading).toMatchObject({ methods: ['revealed'], pointsAwarded: 0 });
+      expect(result.reveal.correctOptionId).toBe('A');
+    });
+  });
+
+  describe('getNextPracticeItems', () => {
+    it("routes against the student's goal and serves the items without answer keys", async () => {
+      authService.findSafeUserById.mockResolvedValue({ id: 'user_1', goalLevel: 5 });
+      progressSyncService.routeNextItemIds.mockResolvedValue({
+        itemIds: ['i1', 'i2'],
+        exhausted: false,
+      });
+      contentBankService.getStudentItems.mockResolvedValue([{ id: 'i1' }, { id: 'i2' }]);
+
+      const result = await service.getNextPracticeItems('user_1', 'session_1', 2, ['i0']);
+
+      expect(progressSyncService.routeNextItemIds).toHaveBeenCalledWith({
+        userId: 'user_1',
+        sessionId: 'session_1',
+        count: 2,
+        servedItemIds: ['i0'],
+        targetMastery: 0.9,
+      });
+      expect(contentBankService.getStudentItems).toHaveBeenCalledWith(['i1', 'i2']);
+      expect(result).toEqual({ items: [{ id: 'i1' }, { id: 'i2' }], exhausted: false });
+    });
+  });
+
+  describe('startPracticeSession', () => {
+    it('never starts a Mock Exam through the generic route (weekly limit bypass)', async () => {
+      await expect(service.startPracticeSession('user_1', 'MOCK_EXAM' as never)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(progressSyncService.startSession).not.toHaveBeenCalled();
     });
   });
 

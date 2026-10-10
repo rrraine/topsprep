@@ -16,7 +16,9 @@ import type {
   DiagnosticBaselineResult,
   ExplanationResult,
   MockExamRunResult,
+  NextPracticeItemsResult,
   PracticeResponseResult,
+  PracticeSessionSummary,
   StudentDashboardOverview,
   StudentPracticeItem,
   StudentProfileOverview,
@@ -32,6 +34,8 @@ import {
 } from '../auth/index.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
 import { SubmitDiagnosticResponsesDto } from './dto/submit-diagnostic-responses.dto.js';
+import { NextPracticeItemsDto } from './dto/next-practice-items.dto.js';
+import { RevealPracticeItemDto } from './dto/reveal-practice-item.dto.js';
 import { SubmitPracticeResponseDto } from './dto/submit-practice-response.dto.js';
 import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
@@ -119,6 +123,50 @@ export class StudentController {
   @Get('study-plan/overview')
   getStudyPlanOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudyPlanOverview> {
     return this.studentService.getStudyPlanOverview(user.id);
+  }
+
+  // Session header + resume state (title, "Session N", already-answered items).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/sessions/:id')
+  getPracticeSession(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+  ): Promise<PracticeSessionSummary> {
+    return this.studentService.getPracticeSession(user.id, sessionId);
+  }
+
+  // Adaptive item routing (progress-sync/): the next items for a Study Area/Zen session,
+  // answer keys stripped. POST rather than GET only because the served-id exclusion list can be
+  // long; it doesn't change server state.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('practice/sessions/:id/next-items')
+  @HttpCode(HttpStatus.OK)
+  getNextPracticeItems(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+    @Body() dto: NextPracticeItemsDto,
+  ): Promise<NextPracticeItemsResult> {
+    return this.studentService.getNextPracticeItems(
+      user.id,
+      sessionId,
+      dto.count,
+      dto.servedItemIds ?? [],
+    );
+  }
+
+  // Reveal-as-miss: peeking at an answer before answering records a miss, then reveals it.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('practice/sessions/:id/reveal')
+  @HttpCode(HttpStatus.OK)
+  revealPracticeItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+    @Body() dto: RevealPracticeItemDto,
+  ): Promise<PracticeResponseResult> {
+    return this.studentService.revealPracticeItem(user.id, sessionId, dto.itemId);
   }
 
   // One published item with every answer key stripped (StudentPracticeItem).
