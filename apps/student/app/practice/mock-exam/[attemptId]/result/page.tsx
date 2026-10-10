@@ -429,7 +429,7 @@ export default function MockExamResultPage(): React.JSX.Element {
             <div className="rounded-md border border-[#d9e2de] bg-white p-8">
               <h1 className="font-heading text-xl font-bold text-[#172b2a]">Result unavailable</h1>
               <p className="mt-2 text-sm text-[#596a66]">
-                This sample result is no longer available. Submit a mock exam to generate a new
+                We couldn&apos;t find a result for this attempt. Take a Mock Exam to generate a new
                 report.
               </p>
               <button
@@ -462,7 +462,7 @@ export default function MockExamResultPage(): React.JSX.Element {
                     <p className="mt-1 text-sm text-white/75">{result.title}</p>
                   </div>
                   <div className="relative border border-white/25 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#f0d98f]">
-                    Sample report
+                    Practice estimate
                   </div>
                 </div>
                 <div className="relative mt-7 grid gap-4 border-t border-white/15 pt-4 text-xs text-white/70 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
