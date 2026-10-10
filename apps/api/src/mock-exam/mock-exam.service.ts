@@ -551,6 +551,16 @@ export class MockExamService {
     };
   }
 
+  /** The student's most recent Mock Exam projected score (0–1000), or `null` before their first. */
+  async getLatestProjectedScore(userId: string): Promise<number | null> {
+    const report = await this.prisma.mockExamReport.findFirst({
+      where: { session: { userId } },
+      orderBy: { generatedAt: 'desc' },
+      select: { projectedScore: true },
+    });
+    return report?.projectedScore ?? null;
+  }
+
   /** Auto-submits any of this student's attempts that ran past the deadline unsubmitted. */
   private async finalizeExpiredAttempts(userId: string): Promise<void> {
     const open = await this.prisma.practiceSession.findMany({

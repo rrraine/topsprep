@@ -83,6 +83,25 @@ export interface MockExamSubmission {
   responses: MockExamResponseInput[];
 }
 
+export interface AnswerStats {
+  answered: number;
+  graded: number;
+  correct: number;
+}
+
+/** Aggregate-only activity across every student — see `getPlatformActivity`. */
+export interface PlatformActivity {
+  /** Distinct students who started any session this study week. */
+  activeStudentsThisWeek: number;
+  /** Sessions started on each day of the study week, Monday first. */
+  sessionsByDay: number[];
+  completedSessions: number;
+  studentsWithCompletedSessions: number;
+  /** Students with at least one mastery estimate backed by answers — i.e. a live roadmap. */
+  studentsWithMastery: number;
+  mockExamsSubmittedThisWeek: number;
+}
+
 /** A stored per-topic estimate, as the Study Roadmap reads it. */
 export interface StoredMasteryEstimate {
   topicId: string;
@@ -440,6 +459,71 @@ export class ProgressSyncService {
     };
     if (outerTx) await run(outerTx);
     else await this.prisma.$transaction(run);
+  }
+
+  /** This student's answers since `since` (any mode) — the dashboard's Weekly Progress card.
+   *  `graded` excludes ungraded/self-assessed responses, so accuracy only counts real grades. */
+  async getAnswerStatsSince(userId: string, since: Date): Promise<AnswerStats> {
+    const [answered, graded, correct] = await Promise.all([
+      this.prisma.itemResponse.count({ where: { userId, recordedAt: { gte: since } } }),
+      this.prisma.itemResponse.count({
+        where: { userId, recordedAt: { gte: since }, isCorrect: { not: null } },
+      }),
+      this.prisma.itemResponse.count({
+        where: { userId, recordedAt: { gte: since }, isCorrect: true },
+      }),
+    ]);
+    return { answered, graded, correct };
+  }
+
+  /**
+   * @description Platform-wide, aggregate-only practice activity for the Admin dashboard — counts
+   * across all students, never one student's data (individual practice data stays out of Admin
+   * analytics outside consented pilot contexts).
+   * @param weekStart - Start of the current study week (`startOfStudyWeek`).
+   */
+  async getPlatformActivity(weekStart: Date): Promise<PlatformActivity> {
+    const weekEnd = new Date(weekStart.getTime() + 7 * MS_PER_DAY);
+    const [weekSessions, completedSessions, sessionStudents, masteryStudents, mockExamsThisWeek] =
+      await Promise.all([
+        this.prisma.practiceSession.findMany({
+          where: { startedAt: { gte: weekStart, lt: weekEnd } },
+          select: { userId: true, startedAt: true },
+        }),
+        this.prisma.practiceSession.count({ where: { status: SessionStatus.SUBMITTED } }),
+        this.prisma.practiceSession.findMany({
+          where: { status: SessionStatus.SUBMITTED },
+          distinct: ['userId'],
+          select: { userId: true },
+        }),
+        this.prisma.masteryEstimate.findMany({
+          where: { observationCount: { gt: 0 } },
+          distinct: ['userId'],
+          select: { userId: true },
+        }),
+        this.prisma.practiceSession.count({
+          where: {
+            mode: SessionMode.MOCK_EXAM,
+            status: SessionStatus.SUBMITTED,
+            completedAt: { gte: weekStart, lt: weekEnd },
+          },
+        }),
+      ]);
+
+    const sessionsByDay = Array.from({ length: 7 }, () => 0);
+    for (const session of weekSessions) {
+      const dayIndex = Math.floor((session.startedAt.getTime() - weekStart.getTime()) / MS_PER_DAY);
+      if (dayIndex >= 0 && dayIndex < 7) sessionsByDay[dayIndex]! += 1;
+    }
+
+    return {
+      activeStudentsThisWeek: new Set(weekSessions.map((session) => session.userId)).size,
+      sessionsByDay,
+      completedSessions,
+      studentsWithCompletedSessions: sessionStudents.length,
+      studentsWithMastery: masteryStudents.length,
+      mockExamsSubmittedThisWeek: mockExamsThisWeek,
+    };
   }
 
   /** Every topic estimate this student has — the Study Roadmap's ranking input. */

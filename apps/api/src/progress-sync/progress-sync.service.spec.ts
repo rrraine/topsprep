@@ -416,6 +416,35 @@ describe('ProgressSyncService', () => {
     });
   });
 
+  describe('getPlatformActivity', () => {
+    it('aggregates across all students, bucketing this week’s sessions Monday-first', async () => {
+      const weekStart = new Date('2026-10-11T16:00:00Z'); // Mon 12 Oct, 00:00 Manila
+      const at = (days: number, hours = 1): Date =>
+        new Date(weekStart.getTime() + (days * 24 + hours) * 60 * 60 * 1000);
+      prisma.practiceSession.findMany
+        .mockResolvedValueOnce([
+          { userId: 'u1', startedAt: at(0) },
+          { userId: 'u1', startedAt: at(0, 5) },
+          { userId: 'u2', startedAt: at(2) },
+          { userId: 'u3', startedAt: at(6, 23) },
+        ])
+        .mockResolvedValueOnce([{ userId: 'u1' }, { userId: 'u2' }]);
+      prisma.practiceSession.count.mockResolvedValueOnce(9).mockResolvedValueOnce(1);
+      prisma.masteryEstimate.findMany.mockResolvedValueOnce([{ userId: 'u1' }]);
+
+      const activity = await service.getPlatformActivity(weekStart);
+
+      expect(activity).toEqual({
+        activeStudentsThisWeek: 3,
+        sessionsByDay: [2, 0, 1, 0, 0, 0, 1],
+        completedSessions: 9,
+        studentsWithCompletedSessions: 2,
+        studentsWithMastery: 1,
+        mockExamsSubmittedThisWeek: 1,
+      });
+    });
+  });
+
   describe('getAnsweredItemCountsByTopic', () => {
     it('counts distinct answered items per topic', async () => {
       prisma.itemResponse.findMany.mockResolvedValue([

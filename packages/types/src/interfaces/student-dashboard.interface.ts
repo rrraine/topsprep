@@ -17,6 +17,8 @@ export interface StudentDashboardGoal {
 
 /** "Today's Mission" card. */
 export interface StudentDashboardMission {
+  /** The mission's topic — starts its Study Area session. `null` when there's no pick yet. */
+  topicId: string | null;
   /** e.g. "M3 · Networking Fundamentals". `null` until the AI recommender has a pick. */
   moduleLabel: string | null;
   isPriority: boolean;
