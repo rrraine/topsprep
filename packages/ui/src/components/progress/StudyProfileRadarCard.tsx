@@ -225,11 +225,11 @@ export function StudyProfileRadarCard({
             <thead className="text-[10px] tracking-[0.12em] text-[#99a1af] uppercase">
               <tr>
                 <th className="py-2 text-left font-bold">Subject</th>
-                <th className="py-2 text-right font-bold">Now</th>
-                <th className="hidden py-2 text-right font-bold sm:table-cell">
+                <th className="py-2 pl-3 text-right font-bold">Now</th>
+                <th className="hidden py-2 pl-3 text-right font-bold sm:table-cell">
                   {comparison === 'baseline' ? 'Start' : 'Week ago'}
                 </th>
-                <th className="py-2 text-right font-bold">Change</th>
+                <th className="py-2 pl-3 text-right font-bold">Change</th>
               </tr>
             </thead>
             <tbody>
@@ -239,13 +239,13 @@ export function StudyProfileRadarCard({
                     <span className="font-bold text-[#101828]">{row.code}</span>{' '}
                     <span className="text-[#6a7282]">{row.label}</span>
                   </td>
-                  <td className="py-2.5 text-right font-semibold text-[#101828] tabular-nums">
+                  <td className="py-2.5 pl-3 text-right font-semibold text-[#101828] tabular-nums">
                     {row.current === null ? '—' : `${row.current}%`}
                   </td>
-                  <td className="hidden py-2.5 text-right text-[#6a7282] tabular-nums sm:table-cell">
+                  <td className="hidden py-2.5 pl-3 text-right text-[#6a7282] tabular-nums sm:table-cell">
                     {row.compare === null ? '—' : `${row.compare}%`}
                   </td>
-                  <td className="py-2.5 text-right">
+                  <td className="py-2.5 pl-3 text-right">
                     <DeltaChip delta={row.delta} />
                   </td>
                 </tr>
