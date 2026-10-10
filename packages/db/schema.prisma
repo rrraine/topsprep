@@ -344,13 +344,13 @@ model PracticeSession {
 
 /// DATA-MODEL.md Part 4 ("Documented"), previously gated pending this ticket (Progress Sync's
 /// response-log/BKT ticket, referenced from D4). One row per submitted answer, any session mode
-/// (matches PracticeSession's D4 "one table across modes" choice), though only the Diagnostic
-/// flow writes to it for now. No `topicId` column here (unlike MasteryEstimate/MasterySnapshot) —
-/// deliberately matches the documented shape: a response's topic is `item.topicId`, resolved via
-/// join, not denormalized. `clientResponseId` (A5's offline-replay idempotency key),
-/// `responsePayload` (gated on D9), `timeSpentMs`, and a client-clock `answeredAt` are all in the
-/// documented shape but omitted here — none has a real data source yet (no offline-capable client
-/// exists), see docs/TO-RESOLVE.md.
+/// (matches PracticeSession's D4 "one table across modes" choice) — written by the Diagnostic
+/// flow (client-graded) and by Study Area/Zen practice (server-graded, see `pointsAwarded`). No
+/// `topicId` column here (unlike MasteryEstimate/MasterySnapshot) — deliberately matches the
+/// documented shape: a response's topic is `item.topicId`, resolved via join, not denormalized.
+/// `clientResponseId` (A5's offline-replay idempotency key), `timeSpentMs`, and a client-clock
+/// `answeredAt` are in the documented shape but omitted here — none has a real data source yet (no
+/// offline-capable client exists), see docs/TO-RESOLVE.md.
 model ItemResponse {
   id        String          @id @default(uuid(7)) @db.Uuid
   sessionId String          @map("session_id") @db.Uuid
@@ -363,13 +363,25 @@ model ItemResponse {
   itemId String       @map("item_id") @db.Uuid
   item   PracticeItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
 
-  /// Nullable — diagram items are self-assessed, not graded. Client-supplied for now on the MCQ
-  /// diagnostic path — docs/TO-RESOLVE.md documents why (no typed PracticeItem.payload schema yet
-  /// to grade an MCQ answer against server-side).
+  /// Full credit on the item. Server-graded on the practice path; still client-supplied on the
+  /// MCQ diagnostic path (docs/TO-RESOLVE.md). Null when grading couldn't complete (an AI-graded
+  /// type whose AI call failed).
   isCorrect Boolean? @map("is_correct")
-  /// False for coding/diagram responses — explicitly out of the MVP mastery model. Always true
-  /// for the (MCQ-only) diagnostic path.
+  /// True only for MCQ/short-answer — the BKT mastery model's binary evidence. Description and
+  /// Performance responses are graded and stored but stay out of the model (open measurement
+  /// question, FEATURES.md "Explicitly out of scope").
   countsTowardMastery Boolean @map("counts_toward_mastery")
+
+  /// The student's submitted answer — `PracticeItemAnswer` in @topsprep/types. Null on diagnostic
+  /// rows (client-graded, no answer is sent).
+  responsePayload Json?    @map("response_payload")
+  /// Server-graded score. Null on diagnostic rows and when grading couldn't complete. CHECK
+  /// (points_awarded BETWEEN 0 AND max_points) added by hand in the migration.
+  pointsAwarded   Decimal? @map("points_awarded") @db.Decimal(6, 2)
+  maxPoints       Int?     @map("max_points") @db.SmallInt
+  /// `ItemGradingResult` in @topsprep/types — per-criterion rubric scores, matched answers,
+  /// test-case counts. Audit/feedback only; never read back into the mastery model.
+  gradingDetail   Json?    @map("grading_detail")
 
   /// Server clock — authoritative. Stamped `now + arrayIndex` ms on batch insert so ordering
   /// survives a same-instant batch — see ProgressSyncService.recordDiagnosticResponses.
