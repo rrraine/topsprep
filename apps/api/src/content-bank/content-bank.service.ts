@@ -91,6 +91,16 @@ export interface SyllabusTopicEntry {
   itemCount: number;
 }
 
+export interface PendingReviewSummary {
+  count: number;
+  latestSubmittedAt: Date | null;
+}
+
+export interface CreatedItemEvent {
+  createdAt: Date;
+  areaCode: string;
+}
+
 export interface ContentBankTotals {
   itemCountByTopicId: Map<string, number>;
   totalItems: number;
@@ -450,6 +460,39 @@ export class ContentBankService {
       this.prisma.itemDraft.count({ where: { status: ReviewStatus.PENDING } }),
     ]);
     return { totalPublished, totalPendingReview };
+  }
+
+  /** Drafts still awaiting review and when the newest was submitted — the admin's review-queue
+   *  notification. */
+  async getPendingReviewSummary(): Promise<PendingReviewSummary> {
+    const { _count, _max } = await this.prisma.itemDraft.aggregate({
+      where: { status: ReviewStatus.PENDING },
+      _count: { _all: true },
+      _max: { submittedAt: true },
+    });
+    return { count: _count._all, latestSubmittedAt: _max.submittedAt };
+  }
+
+  /** Items published since `since`, with their TOPCIT subject (Area code) — the "new practice
+   *  items" notifications. Capped: only per-day and per-subject counts are shown. */
+  async listItemsCreatedSince(since: Date): Promise<CreatedItemEvent[]> {
+    const items = await this.prisma.practiceItem.findMany({
+      where: { createdAt: { gte: since } },
+      orderBy: { createdAt: 'desc' },
+      take: 5000,
+      select: {
+        createdAt: true,
+        topic: {
+          select: {
+            subsection: { select: { section: { select: { area: { select: { code: true } } } } } },
+          },
+        },
+      },
+    });
+    return items.map((item) => ({
+      createdAt: item.createdAt,
+      areaCode: item.topic.subsection.section.area.code,
+    }));
   }
 
   /** Most-recently-updated review-queue events, for the Admin dashboard's Recent Activity feed. */

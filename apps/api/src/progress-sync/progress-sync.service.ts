@@ -483,19 +483,48 @@ export class ProgressSyncService {
     else await this.prisma.$transaction(run);
   }
 
-  /** This student's answers since `since` (any mode) — the dashboard's Weekly Progress card.
-   *  `graded` excludes ungraded/self-assessed responses, so accuracy only counts real grades. */
-  async getAnswerStatsSince(userId: string, since: Date): Promise<AnswerStats> {
+  /** This student's answers since `since` (any mode), optionally before `until` — the dashboard's
+   *  Weekly Progress card and last week's summary notification. `graded` excludes
+   *  ungraded/self-assessed responses, so accuracy only counts real grades. */
+  async getAnswerStatsSince(userId: string, since: Date, until?: Date): Promise<AnswerStats> {
+    const recordedAt = until ? { gte: since, lt: until } : { gte: since };
     const [answered, graded, correct] = await Promise.all([
-      this.prisma.itemResponse.count({ where: { userId, recordedAt: { gte: since } } }),
+      this.prisma.itemResponse.count({ where: { userId, recordedAt } }),
       this.prisma.itemResponse.count({
-        where: { userId, recordedAt: { gte: since }, isCorrect: { not: null } },
+        where: { userId, recordedAt, isCorrect: { not: null } },
       }),
       this.prisma.itemResponse.count({
-        where: { userId, recordedAt: { gte: since }, isCorrect: true },
+        where: { userId, recordedAt, isCorrect: true },
       }),
     ]);
     return { answered, graded, correct };
+  }
+
+  /** When this student last completed a session (any mode, the diagnostic included), or `null`. */
+  async getLastCompletedSessionAt(userId: string): Promise<Date | null> {
+    const session = await this.prisma.practiceSession.findFirst({
+      where: { userId, status: SessionStatus.SUBMITTED, completedAt: { not: null } },
+      orderBy: { completedAt: 'desc' },
+      select: { completedAt: true },
+    });
+    return session?.completedAt ?? null;
+  }
+
+  /**
+   * @description When each response since `since` was stored ungraded (an AI rubric or Judge0 step
+   * failed, so no score was guessed) — platform-wide and aggregate-only, for the admin's grading
+   * failure notification. Capped, since only the per-day count is shown.
+   */
+  async listUngradedResponseTimesSince(since: Date): Promise<Date[]> {
+    const rows = await this.prisma.itemResponse.findMany({
+      where: {
+        recordedAt: { gte: since },
+        gradingDetail: { path: ['status'], equals: 'ungraded' },
+      },
+      select: { recordedAt: true },
+      take: 1000,
+    });
+    return rows.map((row) => row.recordedAt);
   }
 
   /**

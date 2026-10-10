@@ -285,6 +285,17 @@ export class AuthService {
     });
   }
 
+  /** Student accounts registered since `since`, newest first — the admin's new-student
+   *  notification. Capped: only the day's count and the first couple of names are shown. */
+  async listStudentsRegisteredSince(since: Date): Promise<SafeUserRecord[]> {
+    return this.prisma.user.findMany({
+      where: { role: Role.STUDENT, createdAt: { gte: since } },
+      select: userSafeSelect,
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+  }
+
   /** Summary counts for the User Management page's KPI cards. */
   async getStudentStats(): Promise<StudentStats> {
     const totalUsers = await this.prisma.user.count({ where: { role: Role.STUDENT } });

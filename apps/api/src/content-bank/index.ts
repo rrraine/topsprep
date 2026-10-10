@@ -3,9 +3,11 @@ export { ContentBankService } from './content-bank.service.js';
 export type {
   ContentBankTotals,
   ContentStats,
+  CreatedItemEvent,
   DraftActivityEvent,
   GradableItemRecord,
   MockExamCandidate,
+  PendingReviewSummary,
   SyllabusTopicEntry,
   TopicSummary,
 } from './content-bank.service.js';

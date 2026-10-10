@@ -198,6 +198,21 @@ function fallbackNarrative(score: PaperScore, label: string): string {
   );
 }
 
+/** One of the student's own Mock Exam reports, for their result notification. */
+export interface OwnMockExamReportSummary {
+  attemptId: string;
+  submittedAt: Date;
+  projectedScore: number;
+  readinessLabel: string;
+}
+
+/** One report's scores without the student — the Admin's aggregate Mock Exam notification. */
+export interface PlatformMockExamReport {
+  generatedAt: Date;
+  projectedScore: number;
+  readinessLevel: number;
+}
+
 /**
  * @description The Mock Exam (SRS UC-3.3): a full-length paper on the official TOPCIT structure —
  * 75 items, 150 minutes, scored to 1000 points by official subject weights — limited to one
@@ -559,6 +574,64 @@ export class MockExamService {
       select: { projectedScore: true },
     });
     return report?.projectedScore ?? null;
+  }
+
+  /**
+   * @description Whether this student could start a Mock Exam right now: none started this study
+   * week and the bank can assemble a paper. A lighter read than `getEligibility` (no auto-submit
+   * of expired attempts) — for the "Mock Exam is open" notification.
+   */
+  async isOpenThisWeek(userId: string): Promise<boolean> {
+    const startedThisWeek = await this.prisma.practiceSession.count({
+      where: {
+        userId,
+        mode: SessionMode.MOCK_EXAM,
+        startedAt: { gte: startOfStudyWeek(new Date()) },
+      },
+    });
+    return startedThisWeek === 0 && (await this.isPaperPoolReady());
+  }
+
+  /** Whether the content bank has enough items per subject and type for a full paper. */
+  async isPaperPoolReady(): Promise<boolean> {
+    const candidates = await this.contentBank.listMockExamCandidates();
+    return canAssemblePaper(candidates.map(toPaperCandidate));
+  }
+
+  /** This student's Mock Exam reports generated since `since`, newest first. */
+  async listOwnReportsSince(userId: string, since: Date): Promise<OwnMockExamReportSummary[]> {
+    const reports = await this.prisma.mockExamReport.findMany({
+      where: { session: { userId }, generatedAt: { gte: since } },
+      orderBy: { generatedAt: 'desc' },
+      select: {
+        sessionId: true,
+        generatedAt: true,
+        projectedScore: true,
+        readinessEstimate: true,
+        session: { select: { completedAt: true } },
+      },
+    });
+    return reports.map((report) => ({
+      attemptId: report.sessionId,
+      submittedAt: report.session.completedAt ?? report.generatedAt,
+      projectedScore: report.projectedScore,
+      readinessLabel:
+        topcitGoalLevelLabel(report.readinessEstimate) ?? `Level ${report.readinessEstimate}`,
+    }));
+  }
+
+  /** Every Mock Exam report generated since `since`, platform-wide — scores only, no student
+   *  identity (aggregate Admin view). */
+  async listReportsSince(since: Date): Promise<PlatformMockExamReport[]> {
+    const reports = await this.prisma.mockExamReport.findMany({
+      where: { generatedAt: { gte: since } },
+      select: { generatedAt: true, projectedScore: true, readinessEstimate: true },
+    });
+    return reports.map((report) => ({
+      generatedAt: report.generatedAt,
+      projectedScore: report.projectedScore,
+      readinessLevel: report.readinessEstimate,
+    }));
   }
 
   /** Auto-submits any of this student's attempts that ran past the deadline unsubmitted. */
