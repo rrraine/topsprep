@@ -139,6 +139,25 @@ export function NotificationPanel({
   );
 }
 
+/** Matches the panel's `w-[min(400px,calc(100vw-2rem))]`. */
+const PANEL_MAX_WIDTH_PX = 400;
+const VIEWPORT_GUTTER_PX = 16;
+
+/**
+ * @description How far right (px, ≥ 0) to move the panel from its default right-aligned spot so
+ * its left edge stays inside the viewport's 16px gutter.
+ * @param bell - The bell's wrapper, which the panel is positioned against.
+ */
+function panelShiftFor(bell: HTMLElement | null): number {
+  if (!bell || typeof window === 'undefined') return 0;
+  const viewportWidth = document.documentElement.clientWidth;
+  const panelWidth = Math.min(PANEL_MAX_WIDTH_PX, viewportWidth - 2 * VIEWPORT_GUTTER_PX);
+  const { right } = bell.getBoundingClientRect();
+  const left = right - panelWidth;
+  if (left >= VIEWPORT_GUTTER_PX) return 0;
+  return Math.min(VIEWPORT_GUTTER_PX - left, viewportWidth - VIEWPORT_GUTTER_PX - right);
+}
+
 export interface NotificationBellProps {
   items: NotificationItem[];
   onMarkAllRead?: () => void;
@@ -177,6 +196,9 @@ export function NotificationBell({
   variant = 'default',
 }: NotificationBellProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
+  // Horizontal shift (px) applied to the right-anchored panel so it stays on screen when the bell
+  // isn't at the viewport's right edge (e.g. Study Plan's header row on a phone). Measured on open.
+  const [panelShift, setPanelShift] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   useClickOutside(rootRef, () => setOpen(false), open);
 
@@ -186,7 +208,10 @@ export function NotificationBell({
     <div ref={rootRef} className="relative shrink-0">
       <button
         type="button"
-        onClick={() => setOpen((previous) => !previous)}
+        onClick={() => {
+          if (!open) setPanelShift(panelShiftFor(rootRef.current));
+          setOpen((previous) => !previous);
+        }}
         aria-label={
           hasError
             ? 'Notifications (failed to load)'
@@ -210,6 +235,7 @@ export function NotificationBell({
       {open ? (
         <div
           className="absolute top-[calc(100%+8px)] right-0 z-30 motion-safe:animate-[progress-fade-up_180ms_ease-out_both]"
+          style={panelShift ? { right: -panelShift } : undefined}
           onKeyDown={(event) => {
             if (event.key === 'Escape') setOpen(false);
           }}
