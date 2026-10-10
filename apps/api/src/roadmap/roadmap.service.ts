@@ -94,6 +94,7 @@ export class RoadmapService {
 
     return {
       priority: {
+        topicId: top?.topic.id ?? null,
         topicName: top?.topic.name ?? null,
         moduleLabel: top ? `${top.topic.areaCode} · ${areaTitle(top.topic)}` : null,
         competencyPercent: top && top.estimate !== null ? toPercent(top.estimate) : null,
