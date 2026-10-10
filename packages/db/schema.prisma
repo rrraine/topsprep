@@ -233,6 +233,7 @@ model PracticeItem {
 
   aiExplanation ItemExplanation?
   responses     ItemResponse[]
+  mockExamItems MockExamItem[]
 
   @@index([topicId])
   @@index([type, difficulty])
@@ -337,8 +338,11 @@ model PracticeSession {
 
   itemResponses    ItemResponse[]
   masterySnapshots MasterySnapshot[]
+  mockExamItems    MockExamItem[]
+  mockExamReport   MockExamReport?
 
   @@index([userId, completedAt])
+  @@index([userId, mode, startedAt])
   @@map("practice_sessions")
 }
 
@@ -434,4 +438,55 @@ model MasterySnapshot {
 
   @@index([userId, topicId])
   @@map("mastery_snapshots")
+}
+
+/// One slot of a Mock Exam attempt's fixed paper — the 75 items assembled at start against the
+/// official TOPCIT subject blueprint (mock-exam/), in display order. Holds the autosaved answer and
+/// flag until submission; grading reads these, then writes ItemResponse rows like any session.
+model MockExamItem {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  sessionId String          @map("session_id") @db.Uuid
+  session   PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// Restrict: an item that appeared on an attempt can't be deleted out from under its record.
+  itemId    String          @map("item_id") @db.Uuid
+  item      PracticeItem    @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  /// 0-based display order.
+  position  Int             @db.SmallInt
+  /// Official subject this slot fills (`M1`–`M4`) — the scoring scale it counts toward.
+  subjectCode String        @map("subject_code")
+  /// `{ value, language? }` — option id, free text, draw.io XML, or source code. Null until saved.
+  answer    Json?
+  flagged   Boolean         @default(false)
+  savedAt   DateTime?       @map("saved_at") @db.Timestamptz(3)
+
+  @@unique([sessionId, position])
+  @@unique([sessionId, itemId])
+  @@map("mock_exam_items")
+}
+
+/// DATA-MODEL.md Part 4 MockExamReport (A3): one per submitted Mock Exam. Carries both the 5-level
+/// `readinessEstimate` shown to the student and the 0–1000 `projectedScore`. Always phrased as an
+/// estimate from this app's own item bank, never a guaranteed real-exam outcome (design rule #2).
+model MockExamReport {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  sessionId String          @unique @map("session_id") @db.Uuid
+  session   PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  /// 1–5 against TOPCIT's level scale. CHECK added by hand in the migration.
+  readinessEstimate  Int      @map("readiness_estimate") @db.SmallInt
+  /// 0–1000, TOPCIT's raw scale. CHECK added by hand in the migration.
+  projectedScore     Int      @map("projected_score") @db.SmallInt
+  /// Per subject (M1–M4): raw points earned/possible and the scaled official-points score.
+  perDomainBreakdown Json     @map("per_domain_breakdown")
+  answeredCount      Int      @map("answered_count") @db.SmallInt
+  totalCount         Int      @map("total_count") @db.SmallInt
+  /// Items whose AI grading failed — excluded from scoring rather than counted as wrong.
+  ungradedCount      Int      @default(0) @map("ungraded_count") @db.SmallInt
+  /// AI-authored report body; a deterministic summary when the AI is unavailable.
+  narrative          String
+  /// Model that wrote `narrative`, or null for the deterministic fallback.
+  model              String?
+  generatedAt        DateTime @default(now()) @map("generated_at") @db.Timestamptz(3)
+
+  @@map("mock_exam_reports")
 }
