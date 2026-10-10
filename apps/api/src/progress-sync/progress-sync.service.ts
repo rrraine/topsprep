@@ -1,7 +1,18 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { SessionMode, SessionStatus, type PracticeSession } from '@topsprep/db';
+import {
+  ItemType,
+  SessionMode,
+  SessionStatus,
+  type PracticeSession,
+  type Prisma,
+} from '@topsprep/db';
 import { PrismaService } from '../prisma/index.js';
-import { computeInitialMasteryEstimate } from './bkt.util.js';
+import {
+  BKT_GUESS,
+  BKT_GUESS_SHORT_ANSWER,
+  computeMasteryEstimate,
+  type BktObservation,
+} from './bkt.util.js';
 import { studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 
 interface ModuleStatus {
@@ -25,6 +36,79 @@ export interface TopicMasteryResult {
   domainCode: string;
   estimate: number;
   observationCount: number;
+}
+
+/** One server-graded Study Area/Zen answer, ready to persist — see `recordPracticeResponse`. */
+export interface PracticeResponseInput {
+  userId: string;
+  sessionId: string;
+  itemId: string;
+  /** The item's topic — the mastery estimate this response may move. */
+  topicId: string;
+  /** MCQ/short-answer only (the binary evidence BKT models). */
+  countsTowardMastery: boolean;
+  /** `null` when grading couldn't complete — recorded, but never moves mastery. */
+  isCorrect: boolean | null;
+  pointsAwarded: number | null;
+  maxPoints: number;
+  /** `PracticeItemAnswer` — stored as-is in `ItemResponse.responsePayload`. */
+  responsePayload: unknown;
+  /** `ItemGradingResult` — stored as-is in `ItemResponse.gradingDetail`. */
+  gradingDetail: unknown;
+}
+
+/** A stored per-topic estimate, as the Study Roadmap reads it. */
+export interface StoredMasteryEstimate {
+  topicId: string;
+  estimate: number;
+  observationCount: number;
+}
+
+// The domain is only recorded once, on `Area` — reaching it from a Topic walks the whole chain.
+const TOPIC_DOMAIN_INCLUDE = {
+  subsection: { include: { section: { include: { area: { include: { domain: true } } } } } },
+} as const satisfies Prisma.TopicInclude;
+
+// Modes whose responses are followed by immediate feedback — the BKT learning transition applies
+// after them. Diagnostic (a pretest) and Mock Exam (no feedback during the attempt) don't qualify.
+const LEARNING_MODES: ReadonlySet<SessionMode> = new Set([SessionMode.STUDY_AREA, SessionMode.ZEN]);
+
+/**
+ * Loads each topic's mastery-counting, gradable responses in answer order as BKT observations.
+ * `ItemResponse` has no `topicId` (matches the documented schema) — scoped through the item.
+ */
+async function loadTopicObservations(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  topicIds: string[],
+): Promise<Map<string, BktObservation[]>> {
+  const rows = await tx.itemResponse.findMany({
+    where: {
+      userId,
+      item: { topicId: { in: topicIds } },
+      countsTowardMastery: true,
+      isCorrect: { not: null },
+    },
+    orderBy: { recordedAt: 'asc' },
+    select: {
+      isCorrect: true,
+      item: { select: { topicId: true, type: true } },
+      session: { select: { mode: true } },
+    },
+  });
+
+  const byTopicId = new Map<string, BktObservation[]>();
+  for (const row of rows) {
+    if (row.isCorrect === null) continue;
+    const bucket = byTopicId.get(row.item.topicId) ?? [];
+    bucket.push({
+      isCorrect: row.isCorrect,
+      guess: row.item.type === ItemType.SHORT_ANSWER ? BKT_GUESS_SHORT_ANSWER : BKT_GUESS,
+      isLearningOpportunity: LEARNING_MODES.has(row.session.mode),
+    });
+    byTopicId.set(row.item.topicId, bucket);
+  }
+  return byTopicId;
 }
 
 /** "7 Day Streak" widget data — shared by the Student dashboard's `StreakHeatmapCard` and the
@@ -154,16 +238,172 @@ export class ProgressSyncService {
    * shift which calendar day it counts toward. Throws `NotFoundException` (never a raw Prisma
    * error) if no matching in-progress session exists for this user — callers already treat
    * completion as best-effort, so this is a safe no-op from their perspective.
+   *
+   * Also writes one `MasterySnapshot` per topic the session moved, so the Study Profile Radar and
+   * Knowledge Map trend have a per-session history point — once per session rather than once per
+   * answer, which would bloat the table without adding a meaningful trend point.
    */
   async completeSession(userId: string, sessionId: string): Promise<void> {
-    const { count } = await this.prisma.practiceSession.updateMany({
-      where: { id: sessionId, userId, status: SessionStatus.IN_PROGRESS },
-      data: { status: SessionStatus.SUBMITTED, completedAt: new Date() },
-    });
+    await this.prisma.$transaction(async (tx) => {
+      const completedAt = new Date();
+      const { count } = await tx.practiceSession.updateMany({
+        where: { id: sessionId, userId, status: SessionStatus.IN_PROGRESS },
+        data: { status: SessionStatus.SUBMITTED, completedAt },
+      });
+      if (count === 0) {
+        throw new NotFoundException('Practice session not found');
+      }
 
-    if (count === 0) {
+      const responses = await tx.itemResponse.findMany({
+        where: { sessionId, countsTowardMastery: true, isCorrect: { not: null } },
+        select: { item: { select: { topicId: true } } },
+      });
+      const topicIds = [...new Set(responses.map((response) => response.item.topicId))];
+      if (topicIds.length === 0) return;
+
+      const estimates = await tx.masteryEstimate.findMany({
+        where: { userId, topicId: { in: topicIds } },
+        select: { topicId: true, estimate: true },
+      });
+      await tx.masterySnapshot.createMany({
+        data: estimates.map(({ topicId, estimate }) => ({
+          userId,
+          sessionId,
+          topicId,
+          estimate,
+          isBaseline: false,
+          recordedAt: completedAt,
+        })),
+      });
+    });
+  }
+
+  /** Every topic estimate this student has — the Study Roadmap's ranking input. */
+  async getMasteryEstimates(userId: string): Promise<StoredMasteryEstimate[]> {
+    return this.prisma.masteryEstimate.findMany({
+      where: { userId },
+      select: { topicId: true, estimate: true, observationCount: true },
+    });
+  }
+
+  /** Distinct items this student has answered per topic, any mode — the Study Plan's
+   *  "questions completed". Distinct by item, so re-answering an item doesn't inflate it. */
+  async getAnsweredItemCountsByTopic(userId: string): Promise<Map<string, number>> {
+    const answered = await this.prisma.itemResponse.findMany({
+      where: { userId },
+      distinct: ['itemId'],
+      select: { item: { select: { topicId: true } } },
+    });
+    const counts = new Map<string, number>();
+    for (const { item } of answered) {
+      counts.set(item.topicId, (counts.get(item.topicId) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  /**
+   * @description Guards a Study Area/Zen answer before it's graded — run first so an invalid
+   * submission never spends an AI or Judge0 call. The session must be this student's, in progress,
+   * and a practice mode (Diagnostic has its own batch endpoint; Mock Exam withholds feedback and
+   * is out of this flow — design rule #5). A Study Area session only accepts items from its own
+   * topic.
+   */
+  async assertPracticeSessionOpen(
+    userId: string,
+    sessionId: string,
+    itemTopicId: string,
+  ): Promise<void> {
+    const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.userId !== userId) {
       throw new NotFoundException('Practice session not found');
     }
+    if (session.mode !== SessionMode.STUDY_AREA && session.mode !== SessionMode.ZEN) {
+      throw new BadRequestException(
+        'Only Study Area and Zen Mode sessions accept practice answers',
+      );
+    }
+    if (session.status !== SessionStatus.IN_PROGRESS) {
+      throw new BadRequestException('Session is not in progress');
+    }
+    if (session.mode === SessionMode.STUDY_AREA && session.topicId !== itemTopicId) {
+      throw new BadRequestException("Item is not part of this Study Area session's topic");
+    }
+  }
+
+  /**
+   * @description Records one server-graded Study Area/Zen response, then — if it counts toward
+   * mastery and was gradable — recomputes that topic's estimate from its full history with the
+   * BKT learning transition applied after each practice response. The session is re-checked
+   * inside the transaction, so a response can't land on a session completed mid-grading.
+   *
+   * A per-(student, topic) advisory lock serializes concurrent recomputes: without it, two
+   * answers on the same topic committing together could each fold a history missing the other's
+   * row, leaving a stale estimate as the last write.
+   *
+   * @returns The topic's updated estimate, or `null` when this response doesn't move mastery.
+   */
+  async recordPracticeResponse(input: PracticeResponseInput): Promise<TopicMasteryResult | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const session = await tx.practiceSession.findFirst({
+        where: { id: input.sessionId, userId: input.userId, status: SessionStatus.IN_PROGRESS },
+        select: { id: true },
+      });
+      if (!session) {
+        throw new BadRequestException('Session is not in progress');
+      }
+
+      const movesMastery = input.countsTowardMastery && input.isCorrect !== null;
+      if (movesMastery) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mastery:${input.userId}:${input.topicId}`}))`;
+      }
+
+      await tx.itemResponse.create({
+        data: {
+          sessionId: input.sessionId,
+          userId: input.userId,
+          itemId: input.itemId,
+          isCorrect: input.isCorrect,
+          countsTowardMastery: input.countsTowardMastery,
+          responsePayload: input.responsePayload as Prisma.InputJsonValue,
+          pointsAwarded: input.pointsAwarded,
+          maxPoints: input.maxPoints,
+          gradingDetail: input.gradingDetail as Prisma.InputJsonValue,
+        },
+      });
+
+      if (!movesMastery) return null;
+
+      const observations =
+        (await loadTopicObservations(tx, input.userId, [input.topicId])).get(input.topicId) ?? [];
+      const estimate = computeMasteryEstimate(observations);
+      const observationCount = observations.length;
+      const lastComputedAt = new Date();
+
+      await tx.masteryEstimate.upsert({
+        where: { userId_topicId: { userId: input.userId, topicId: input.topicId } },
+        create: {
+          userId: input.userId,
+          topicId: input.topicId,
+          estimate,
+          observationCount,
+          lastComputedAt,
+        },
+        update: { estimate, observationCount, lastComputedAt },
+      });
+
+      const topic = await tx.topic.findUniqueOrThrow({
+        where: { id: input.topicId },
+        include: TOPIC_DOMAIN_INCLUDE,
+      });
+      return {
+        topicId: topic.id,
+        topicCode: topic.code,
+        topicName: topic.name,
+        domainCode: topic.subsection.section.area.domain.code,
+        estimate,
+        observationCount,
+      };
+    });
   }
 
   /**
@@ -181,8 +421,8 @@ export class ProgressSyncService {
    *
    * Each topic's estimate is recomputed from that topic's *entire* `ItemResponse` history, not
    * just this batch — matches D5 ("Progress Sync always recomputes mastery from the server-side
-   * response log as canonical, never trusting a client-calculated number"). Costs nothing extra
-   * today since the diagnostic is the only response source that exists yet.
+   * response log as canonical, never trusting a client-calculated number"), including any Study
+   * Area/Zen responses already on record (`computeMasteryEstimate`).
    */
   async recordDiagnosticResponses(
     userId: string,
@@ -243,37 +483,18 @@ export class ProgressSyncService {
         throw new BadRequestException('Session is not in progress');
       }
 
-      // No topicId column on ItemResponse (matches the documented schema) — resolve each
-      // response's topic via its item, scoped to the touched topics through PracticeItem's own
-      // topicId rather than filtering ItemResponse directly.
-      const allResponses = await tx.itemResponse.findMany({
-        where: { userId, item: { topicId: { in: touchedTopicIds } }, countsTowardMastery: true },
-        orderBy: { recordedAt: 'asc' },
-        select: { isCorrect: true, item: { select: { topicId: true } } },
-      });
-
-      const responsesByTopicId = new Map<string, boolean[]>();
-      for (const response of allResponses) {
-        if (response.isCorrect === null) continue; // ungraded (e.g. a future diagram response)
-        const bucket = responsesByTopicId.get(response.item.topicId) ?? [];
-        bucket.push(response.isCorrect);
-        responsesByTopicId.set(response.item.topicId, bucket);
-      }
+      const observationsByTopicId = await loadTopicObservations(tx, userId, touchedTopicIds);
 
       const topics = await tx.topic.findMany({
         where: { id: { in: touchedTopicIds } },
-        include: {
-          subsection: {
-            include: { section: { include: { area: { include: { domain: true } } } } },
-          },
-        },
+        include: TOPIC_DOMAIN_INCLUDE,
       });
 
       const results: TopicMasteryResult[] = [];
       for (const topic of topics) {
-        const orderedIsCorrect = responsesByTopicId.get(topic.id) ?? [];
-        const estimate = computeInitialMasteryEstimate(orderedIsCorrect);
-        const observationCount = orderedIsCorrect.length;
+        const observations = observationsByTopicId.get(topic.id) ?? [];
+        const estimate = computeMasteryEstimate(observations);
+        const observationCount = observations.length;
         const computedAt = new Date(now);
 
         await tx.masteryEstimate.upsert({

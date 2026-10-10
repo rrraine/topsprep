@@ -1,26 +1,52 @@
-// Bayesian Knowledge Tracing constants for the Diagnostic Placement Assessment's initial mastery
-// calculation (the Knowledge Map's first-ever numbers). Standard literature defaults
-// (Corbett & Anderson-style): a modest prior that a student already knows a skill, and slip/guess
-// rates tuned to this app's 4-option MCQ diagnostic. Deliberately no P(T) (learning-transition)
-// term here — a placement pretest has no instruction between items, so only the Bayesian evidence
-// update runs per response. P(T) becomes relevant once a later ticket adds recompute-after-every-
-// response for Study Area/Zen Mode, where real learning happens between observations.
+// Bayesian Knowledge Tracing constants. Standard literature defaults (Corbett & Anderson-style): a
+// modest prior that a student already knows a skill, and slip/guess rates tuned to this app's
+// 4-option MCQ items.
 export const BKT_PRIOR_L0 = 0.3;
 export const BKT_SLIP = 0.1;
 export const BKT_GUESS = 0.25;
 
+/** P(G) for a short-answer response — far below MCQ's 1-in-4, since a typed answer can't be
+ *  picked by chance from a visible list. */
+export const BKT_GUESS_SHORT_ANSWER = 0.05;
+
+/**
+ * P(T), the learning-transition probability: the chance a student who didn't know the skill learns
+ * it between two practice observations. Applies only after Study Area/Zen responses, which show
+ * the answer, reference lesson, and explanation right away. The diagnostic pretest (and Mock Exam)
+ * gives no feedback between items, so no learning is assumed there — evidence update only.
+ */
+export const BKT_LEARN = 0.1;
+
+/** One mastery-counting response, as the BKT fold consumes it. */
+export interface BktObservation {
+  isCorrect: boolean;
+  /** P(G) for this response's item type — `BKT_GUESS` (MCQ) or `BKT_GUESS_SHORT_ANSWER`. */
+  guess: number;
+  /** Whether feedback followed this response (Study Area/Zen), so `BKT_LEARN` applies after it. */
+  isLearningOpportunity: boolean;
+}
+
 /**
  * @description One BKT evidence-update step: the posterior probability the student knows the
  * skill, given a prior estimate and one observed correct/incorrect response. Standard BKT
- * formula, no transition term (see file-level comment).
+ * formula, no transition term — `bktUpdate` adds that.
  */
-export function bktPosterior(priorL: number, isCorrect: boolean): number {
+export function bktPosterior(priorL: number, isCorrect: boolean, guess = BKT_GUESS): number {
   if (isCorrect) {
     const numerator = priorL * (1 - BKT_SLIP);
-    return numerator / (numerator + (1 - priorL) * BKT_GUESS);
+    return numerator / (numerator + (1 - priorL) * guess);
   }
   const numerator = priorL * BKT_SLIP;
-  return numerator / (numerator + (1 - priorL) * (1 - BKT_GUESS));
+  return numerator / (numerator + (1 - priorL) * (1 - guess));
+}
+
+/**
+ * @description Full BKT step: evidence update, then — when the response was a learning opportunity
+ * — the transition `P(L) + (1 − P(L)) · P(T)`.
+ */
+export function bktUpdate(priorL: number, observation: BktObservation): number {
+  const posterior = bktPosterior(priorL, observation.isCorrect, observation.guess);
+  return observation.isLearningOpportunity ? posterior + (1 - posterior) * BKT_LEARN : posterior;
 }
 
 /**
@@ -33,4 +59,14 @@ export function computeInitialMasteryEstimate(orderedIsCorrect: boolean[]): numb
     (estimate, isCorrect) => bktPosterior(estimate, isCorrect),
     BKT_PRIOR_L0,
   );
+}
+
+/**
+ * @description Folds a topic's *entire* mastery-counting history, oldest first, into its current
+ * estimate — diagnostic and practice responses alike, each with its own guess rate and learning
+ * transition. Recomputing from the full server-side log (rather than nudging the stored number)
+ * keeps the estimate reproducible and never dependent on a client value (D5).
+ */
+export function computeMasteryEstimate(observations: BktObservation[]): number {
+  return observations.reduce(bktUpdate, BKT_PRIOR_L0);
 }
