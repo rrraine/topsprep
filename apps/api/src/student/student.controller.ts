@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -15,6 +16,11 @@ import type {
   CodeExecutionResult,
   DiagnosticBaselineResult,
   ExplanationResult,
+  MockExamAttempt,
+  MockExamEligibility,
+  MockExamResult,
+  StartMockExamResult,
+  SubmitMockExamResult,
   MockExamRunResult,
   NextPracticeItemsResult,
   PracticeResponseResult,
@@ -32,6 +38,12 @@ import {
   RolesGuard,
   type AuthenticatedUser,
 } from '../auth/index.js';
+import { MockExamService } from '../mock-exam/index.js';
+import {
+  FlagMockExamItemDto,
+  SaveMockExamAnswerDto,
+  StartMockExamDto,
+} from './dto/mock-exam.dto.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
 import { SubmitDiagnosticResponsesDto } from './dto/submit-diagnostic-responses.dto.js';
 import { NextPracticeItemsDto } from './dto/next-practice-items.dto.js';
@@ -45,7 +57,10 @@ import { StudentService } from './student.service.js';
 
 @Controller('student')
 export class StudentController {
-  constructor(private readonly studentService: StudentService) {}
+  constructor(
+    private readonly studentService: StudentService,
+    private readonly mockExamService: MockExamService,
+  ) {}
 
   @Get('status')
   getStatus(): ReturnType<StudentService['getModuleStatus']> {
@@ -167,6 +182,85 @@ export class StudentController {
     @Body() dto: RevealPracticeItemDto,
   ): Promise<PracticeResponseResult> {
     return this.studentService.revealPracticeItem(user.id, sessionId, dto.itemId);
+  }
+
+  // --- Mock Exam (SRS UC-3.3) — one attempt per calendar week, official TOPCIT structure. No
+  // route here returns correctness before submission (design rule #5). ---
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('mock-exam/eligibility')
+  getMockExamEligibility(@CurrentUser() user: AuthenticatedUser): Promise<MockExamEligibility> {
+    return this.mockExamService.getEligibility(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('mock-exam/attempts')
+  startMockExam(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: StartMockExamDto,
+  ): Promise<StartMockExamResult> {
+    return this.mockExamService.startAttempt(user.id, dto.confirmed);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('mock-exam/attempts/:id')
+  getMockExamAttempt(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) attemptId: string,
+  ): Promise<MockExamAttempt> {
+    return this.mockExamService.getAttempt(user.id, attemptId);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Put('mock-exam/attempts/:id/answers/:itemId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  saveMockExamAnswer(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) attemptId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Body() dto: SaveMockExamAnswerDto,
+  ): Promise<void> {
+    return this.mockExamService.saveAnswer(user.id, attemptId, itemId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Put('mock-exam/attempts/:id/flags/:itemId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  flagMockExamItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) attemptId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Body() dto: FlagMockExamItemDto,
+  ): Promise<void> {
+    return this.mockExamService.setFlag(user.id, attemptId, itemId, dto.flagged);
+  }
+
+  // Grading can make many AI/Judge0 calls — slow by nature, excluded from the 500ms target.
+  @Throttle({ default: { limit: 5, ttl: 300_000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('mock-exam/attempts/:id/submit')
+  @HttpCode(HttpStatus.OK)
+  submitMockExam(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) attemptId: string,
+  ): Promise<SubmitMockExamResult> {
+    return this.mockExamService.submitAttempt(user.id, attemptId);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('mock-exam/attempts/:id/result')
+  getMockExamResult(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) attemptId: string,
+  ): Promise<MockExamResult> {
+    return this.mockExamService.getResult(user.id, attemptId);
   }
 
   // One published item with every answer key stripped (StudentPracticeItem).

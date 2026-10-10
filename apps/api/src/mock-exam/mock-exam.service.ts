@@ -1,0 +1,596 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { ItemType, SessionMode, SessionStatus, type PracticeSession } from '@topsprep/db';
+import {
+  MOCK_EXAM_DURATION_SECONDS,
+  MOCK_EXAM_SUBJECTS,
+  MOCK_EXAM_TOTAL_ITEMS,
+  MOCK_EXAM_TOTAL_POINTS,
+  topcitGoalLevelLabel,
+  type ItemGradingResult,
+  type MockExamAttempt,
+  type MockExamEligibility,
+  type MockExamQuestion,
+  type MockExamResult,
+  type MockExamStructure,
+  type StartMockExamResult,
+  type StudentPracticeItem,
+  type SubmitMockExamResult,
+} from '@topsprep/types';
+import { AiGatewayService } from '../ai-gateway/index.js';
+import {
+  ContentBankService,
+  GradingService,
+  maxPointsFor,
+  parsePracticeItemAnswer,
+  type GradableItemRecord,
+} from '../content-bank/index.js';
+import {
+  ProgressSyncService,
+  startOfStudyWeek,
+  type MockExamResponseInput,
+} from '../progress-sync/index.js';
+import { PrismaService } from '../prisma/index.js';
+import {
+  assemblePaper,
+  canAssemblePaper,
+  scorePaper,
+  type PaperItemType,
+  type PaperScore,
+  type ScoredSlot,
+} from './mock-exam-blueprint.util.js';
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/** Answers arriving this long after the deadline still count — network latency on the last save. */
+const SUBMISSION_GRACE_MS = 60_000;
+
+/** Parallel grading calls at submit — bounded so one submission can't flood the AI API/Judge0. */
+const GRADING_CONCURRENCY = 4;
+
+/** Languages a Mock Exam coding item accepts — mirrors `execution/`'s `SUPPORTED_LANGUAGES`. */
+const CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascript'];
+const DEFAULT_CODE_LANGUAGE = 'python';
+
+const MASTERY_ITEM_TYPES: ReadonlySet<ItemType> = new Set([ItemType.MCQ, ItemType.SHORT_ANSWER]);
+
+const MOCK_EXAM_TITLE = 'TOPCIT Mock Exam';
+
+/** `MockExamItem.answer` — the autosaved value, plus the language for coding items. */
+interface StoredAnswer {
+  value: string;
+  language?: string;
+}
+
+export const MOCK_EXAM_STRUCTURE: MockExamStructure = {
+  totalItems: MOCK_EXAM_TOTAL_ITEMS,
+  totalPoints: MOCK_EXAM_TOTAL_POINTS,
+  durationMinutes: MOCK_EXAM_DURATION_SECONDS / 60,
+  subjects: MOCK_EXAM_SUBJECTS.map(({ code, name, itemCount, points }) => ({
+    code,
+    name,
+    itemCount,
+    points,
+  })),
+};
+
+function readStoredAnswer(value: unknown): StoredAnswer | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.value !== 'string') return null;
+  return {
+    value: record.value,
+    ...(typeof record.language === 'string' ? { language: record.language } : {}),
+  };
+}
+
+function deadlineOf(session: PracticeSession): Date {
+  const seconds = session.timeLimitSeconds ?? MOCK_EXAM_DURATION_SECONDS;
+  return new Date(session.startedAt.getTime() + seconds * 1000);
+}
+
+/** Scenario above the question, plus the Identification answer-count hint. */
+function promptOf(item: StudentPracticeItem): string {
+  const content = item.content;
+  const scenario = 'scenario' in content ? content.scenario : null;
+  const hint =
+    content.type === 'short-answer' &&
+    content.subtype === 'IDENTIFICATION' &&
+    content.requiredCount > 1
+      ? `\n\n(Give ${content.requiredCount} answers, one per line.)`
+      : '';
+  return `${scenario ? `${scenario}\n\n` : ''}${item.question}${hint}`;
+}
+
+/** Maps a routed item onto the Mock Exam templates — answer keys never included. Description
+ *  and Case Analysis use the free-text (short-answer) panel. */
+function toMockExamQuestion(item: StudentPracticeItem): MockExamQuestion {
+  const content = item.content;
+  if (content.type === 'multiple-choice') {
+    return { id: item.id, type: 'mcq', prompt: item.question, options: content.options };
+  }
+  if (content.type === 'performance' && content.subtype === 'CODING') {
+    return {
+      id: item.id,
+      type: 'programming',
+      prompt: promptOf(item),
+      constraints: [],
+      languages: CODE_LANGUAGES,
+      starterCodeByLanguage: {},
+      testCases: content.sampleTestCases,
+    };
+  }
+  if (content.type === 'performance' && content.subtype === 'UML_DIAGRAM') {
+    return { id: item.id, type: 'diagramming', prompt: promptOf(item) };
+  }
+  return { id: item.id, type: 'short-answer', prompt: promptOf(item) };
+}
+
+/** The raw `answer` body `parsePracticeItemAnswer` expects, built from a saved free-form value. */
+function toRawAnswer(item: GradableItemRecord, stored: StoredAnswer): Record<string, unknown> {
+  const content = item.content;
+  switch (content.type) {
+    case 'multiple-choice':
+      return { type: 'multiple-choice', selectedOptionId: stored.value };
+    case 'short-answer':
+      return {
+        type: 'short-answer',
+        answers:
+          content.data.subtype === 'IDENTIFICATION'
+            ? stored.value
+                .split(/[\n,;]+/)
+                .map((entry) => entry.trim())
+                .filter(Boolean)
+            : [stored.value],
+      };
+    case 'description':
+      return { type: 'description', text: stored.value };
+    case 'performance':
+      if (content.data.subtype === 'CODING') {
+        return {
+          type: 'performance',
+          subtype: 'CODING',
+          language: stored.language ?? DEFAULT_CODE_LANGUAGE,
+          sourceCode: stored.value,
+        };
+      }
+      if (content.data.subtype === 'UML_DIAGRAM') {
+        return { type: 'performance', subtype: 'UML_DIAGRAM', diagramXml: stored.value };
+      }
+      return { type: 'performance', subtype: 'CASE_ANALYSIS', text: stored.value };
+  }
+}
+
+async function mapWithConcurrency<T, R>(
+  values: T[],
+  limit: number,
+  task: (value: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(values.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, values.length) }, async () => {
+    while (next < values.length) {
+      const index = next;
+      next += 1;
+      results[index] = await task(values[index]!);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function fallbackNarrative(score: PaperScore, label: string): string {
+  const ranked = [...score.subjects].sort((a, b) => b.percent - a.percent);
+  const best = ranked[0];
+  const weakest = ranked[ranked.length - 1];
+  return (
+    `Your projected score is ${score.projectedScore} / 1000 (${label}), estimated from this ` +
+    `app's own practice items. ` +
+    (best && weakest && best.code !== weakest.code
+      ? `Your strongest subject was ${best.name} (${best.percent}%); focus next on ` +
+        `${weakest.name} (${weakest.percent}%) — your Study Plan has been re-ranked to match.`
+      : 'Your Study Plan has been re-ranked from these results.')
+  );
+}
+
+/**
+ * @description The Mock Exam (SRS UC-3.3): a full-length paper on the official TOPCIT structure —
+ * 75 items, 150 minutes, scored to 1000 points by official subject weights — limited to one
+ * attempt per calendar week (Monday–Sunday, Asia/Manila), counted from the moment it starts.
+ *
+ * No feedback leaves this service during the attempt (design rule #5): the attempt view carries
+ * no answer keys and saving an answer returns nothing. Grading runs only at submission, which
+ * records every answer through Progress Sync (re-ranking the Study Roadmap) and writes the
+ * `MockExamReport` in the same transaction. An attempt past its deadline is auto-submitted the
+ * next time it's touched, so it's always scored from what was saved.
+ */
+@Injectable()
+export class MockExamService {
+  private readonly logger = new Logger(MockExamService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly contentBank: ContentBankService,
+    private readonly grading: GradingService,
+    private readonly progressSync: ProgressSyncService,
+    private readonly aiGateway: AiGatewayService,
+  ) {}
+
+  async getEligibility(userId: string): Promise<MockExamEligibility> {
+    await this.finalizeExpiredAttempts(userId);
+    const now = new Date();
+    const weekStart = startOfStudyWeek(now);
+
+    const [thisWeek, lastResult] = await Promise.all([
+      this.prisma.practiceSession.findFirst({
+        where: { userId, mode: SessionMode.MOCK_EXAM, startedAt: { gte: weekStart } },
+        orderBy: { startedAt: 'desc' },
+      }),
+      this.prisma.practiceSession.findFirst({
+        where: { userId, mode: SessionMode.MOCK_EXAM, mockExamReport: { isNot: null } },
+        orderBy: { completedAt: 'desc' },
+        select: { id: true },
+      }),
+    ]);
+
+    const base = {
+      inProgressAttemptId: null,
+      nextAvailableAt: null,
+      lastResultAttemptId: lastResult?.id ?? null,
+      structure: MOCK_EXAM_STRUCTURE,
+    };
+
+    if (thisWeek?.status === SessionStatus.IN_PROGRESS) {
+      return { ...base, availability: 'in-progress', inProgressAttemptId: thisWeek.id };
+    }
+    if (thisWeek) {
+      return {
+        ...base,
+        availability: 'weekly-limit',
+        nextAvailableAt: new Date(weekStart.getTime() + 7 * MS_PER_DAY).toISOString(),
+      };
+    }
+    const candidates = await this.contentBank.listMockExamCandidates();
+    if (!canAssemblePaper(candidates.map(toPaperCandidate))) {
+      return { ...base, availability: 'insufficient-items' };
+    }
+    return { ...base, availability: 'available' };
+  }
+
+  /**
+   * @description Starts this week's attempt — or returns it if one is already open. Serialized per
+   * student (advisory lock) so a double click can't create two attempts in one week.
+   * @param confirmed - The student accepted the confirmation (full-length, timed, once a week).
+   */
+  async startAttempt(userId: string, confirmed: boolean): Promise<StartMockExamResult> {
+    if (!confirmed) {
+      throw new BadRequestException('Confirm before starting the Mock Exam');
+    }
+    await this.finalizeExpiredAttempts(userId);
+    const [candidates, previous] = await Promise.all([
+      this.contentBank.listMockExamCandidates(),
+      this.prisma.mockExamItem.findMany({
+        where: { session: { userId } },
+        select: { itemId: true },
+      }),
+    ]);
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mock-exam:${userId}`}))`;
+
+      const weekStart = startOfStudyWeek(new Date());
+      const thisWeek = await tx.practiceSession.findFirst({
+        where: { userId, mode: SessionMode.MOCK_EXAM, startedAt: { gte: weekStart } },
+        orderBy: { startedAt: 'desc' },
+      });
+      if (thisWeek?.status === SessionStatus.IN_PROGRESS) {
+        return { attemptId: thisWeek.id, resumed: true };
+      }
+      if (thisWeek) {
+        throw new ConflictException(
+          "You've already taken this week's Mock Exam — the next one opens Monday.",
+        );
+      }
+
+      const paper = assemblePaper(
+        candidates.map(toPaperCandidate),
+        new Set(previous.map((row) => row.itemId)),
+        Math.random,
+      );
+      if (!paper) {
+        throw new ConflictException(
+          "The question bank doesn't have enough items for a full Mock Exam yet.",
+        );
+      }
+
+      const session = await tx.practiceSession.create({
+        data: {
+          userId,
+          mode: SessionMode.MOCK_EXAM,
+          timeLimitSeconds: MOCK_EXAM_DURATION_SECONDS,
+        },
+      });
+      await tx.mockExamItem.createMany({
+        data: paper.map((slot, position) => ({
+          sessionId: session.id,
+          itemId: slot.itemId,
+          position,
+          subjectCode: slot.subjectCode,
+        })),
+      });
+      return { attemptId: session.id, resumed: false };
+    });
+  }
+
+  /** The attempt as the exam UI renders it — questions without answer keys, saved answers, flags,
+   *  and the time left. An expired attempt is auto-submitted first (then reads as submitted). */
+  async getAttempt(userId: string, attemptId: string): Promise<MockExamAttempt> {
+    let session = await this.loadOwnAttempt(userId, attemptId);
+    if (session.status === SessionStatus.IN_PROGRESS && this.isPastGrace(session)) {
+      await this.submitAttempt(userId, attemptId).catch(() => undefined);
+      session = await this.loadOwnAttempt(userId, attemptId);
+    }
+    if (session.status !== SessionStatus.IN_PROGRESS) {
+      throw new ConflictException('This Mock Exam has already been submitted');
+    }
+
+    const slots = await this.prisma.mockExamItem.findMany({
+      where: { sessionId: attemptId },
+      orderBy: { position: 'asc' },
+    });
+    const items = await this.contentBank.getStudentItems(slots.map((slot) => slot.itemId));
+    const deadline = deadlineOf(session);
+
+    const answers: MockExamAttempt['answers'] = {};
+    for (const slot of slots) {
+      const stored = readStoredAnswer(slot.answer);
+      if (stored) {
+        answers[slot.itemId] = {
+          value: stored.value,
+          savedAt: slot.savedAt?.toISOString() ?? null,
+        };
+      }
+    }
+
+    return {
+      id: session.id,
+      meta: {
+        title: MOCK_EXAM_TITLE,
+        subtitle: `${MOCK_EXAM_TOTAL_ITEMS} items · ${MOCK_EXAM_TOTAL_POINTS} points · ${MOCK_EXAM_DURATION_SECONDS / 60} minutes`,
+        durationSeconds: Math.max(0, Math.floor((deadline.getTime() - Date.now()) / 1000)),
+        endsAt: deadline.toISOString(),
+      },
+      questions: items.map(toMockExamQuestion),
+      answers,
+      flaggedQuestionIds: slots.filter((slot) => slot.flagged).map((slot) => slot.itemId),
+    };
+  }
+
+  /** Autosaves one answer. Returns nothing about correctness — design rule #5. */
+  async saveAnswer(
+    userId: string,
+    attemptId: string,
+    itemId: string,
+    answer: StoredAnswer,
+  ): Promise<void> {
+    await this.assertOpenForAnswers(userId, attemptId);
+    const { count } = await this.prisma.mockExamItem.updateMany({
+      where: { sessionId: attemptId, itemId },
+      data: {
+        answer: { value: answer.value, ...(answer.language ? { language: answer.language } : {}) },
+        savedAt: new Date(),
+      },
+    });
+    if (count === 0) throw new NotFoundException('Item is not part of this Mock Exam');
+  }
+
+  async setFlag(
+    userId: string,
+    attemptId: string,
+    itemId: string,
+    flagged: boolean,
+  ): Promise<void> {
+    await this.assertOpenForAnswers(userId, attemptId);
+    const { count } = await this.prisma.mockExamItem.updateMany({
+      where: { sessionId: attemptId, itemId },
+      data: { flagged },
+    });
+    if (count === 0) throw new NotFoundException('Item is not part of this Mock Exam');
+  }
+
+  /**
+   * @description Grades every saved answer, scores the paper onto the 1000-point scale, writes the
+   * AI narrative (or a deterministic one), then records responses, mastery, and the report in one
+   * transaction. Unanswered items score 0 and aren't recorded as responses (no evidence either
+   * way); an answer that fails validation scores 0 like a wrong answer.
+   */
+  async submitAttempt(userId: string, attemptId: string): Promise<SubmitMockExamResult> {
+    const session = await this.loadOwnAttempt(userId, attemptId);
+    if (session.status !== SessionStatus.IN_PROGRESS) {
+      throw new ConflictException('This Mock Exam has already been submitted');
+    }
+
+    const slots = await this.prisma.mockExamItem.findMany({
+      where: { sessionId: attemptId },
+      orderBy: { position: 'asc' },
+    });
+    const items = new Map(
+      (await this.contentBank.getGradableItems(slots.map((slot) => slot.itemId))).map((item) => [
+        item.id,
+        item,
+      ]),
+    );
+
+    const graded = await mapWithConcurrency(slots, GRADING_CONCURRENCY, async (slot) => {
+      const item = items.get(slot.itemId);
+      const stored = readStoredAnswer(slot.answer);
+      if (!item) return null;
+      const maxPoints = maxPointsFor(item.content);
+      if (!stored || !stored.value.trim()) {
+        return { slot, item, maxPoints, stored: null, grading: null };
+      }
+      let grading: ItemGradingResult;
+      try {
+        const answer = parsePracticeItemAnswer(item.content, toRawAnswer(item, stored));
+        grading = await this.grading.grade(item, answer);
+      } catch (error) {
+        this.logger.warn(
+          `Mock Exam answer for ${slot.itemId} not gradable: ${(error as Error).message}`,
+        );
+        grading = {
+          status: 'graded',
+          pointsAwarded: 0,
+          maxPoints,
+          isCorrect: false,
+          methods: [],
+          rubric: [],
+          matchedAnswers: [],
+          testCases: null,
+          feedback: null,
+        };
+      }
+      return { slot, item, maxPoints, stored, grading };
+    });
+
+    const present = graded.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+    const scoredSlots: ScoredSlot[] = present.map((entry) => ({
+      subjectCode: entry.slot.subjectCode,
+      maxPoints: entry.maxPoints,
+      pointsAwarded: entry.grading?.pointsAwarded ?? null,
+      ungraded: entry.grading?.status === 'ungraded',
+    }));
+    const score = scorePaper(scoredSlots);
+    const label = topcitGoalLevelLabel(score.readinessLevel) ?? `Level ${score.readinessLevel}`;
+    const answeredCount = present.filter((entry) => entry.stored !== null).length;
+    const ungradedCount = scoredSlots.filter((slot) => slot.ungraded).length;
+
+    const aiNarrative = await this.aiGateway.writeMockExamReport({
+      projectedScore: score.projectedScore,
+      readinessLabel: label,
+      answeredCount,
+      totalCount: slots.length,
+      subjects: score.subjects.map(({ name, percent }) => ({ name, percent })),
+    });
+
+    const responses: MockExamResponseInput[] = present
+      .filter((entry) => entry.stored !== null && entry.grading !== null)
+      .map((entry) => ({
+        itemId: entry.item.id,
+        topicId: entry.item.topicId,
+        countsTowardMastery: MASTERY_ITEM_TYPES.has(entry.item.type),
+        isCorrect: entry.grading!.isCorrect,
+        pointsAwarded: entry.grading!.pointsAwarded,
+        maxPoints: entry.maxPoints,
+        responsePayload: entry.stored,
+        gradingDetail: entry.grading,
+      }));
+
+    const submittedAt = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await this.progressSync.recordMockExamResponses(
+        {
+          userId,
+          sessionId: attemptId,
+          scorePercent: Math.round((score.projectedScore / MOCK_EXAM_TOTAL_POINTS) * 10_000) / 100,
+          responses,
+        },
+        tx,
+      );
+      await tx.mockExamReport.create({
+        data: {
+          sessionId: attemptId,
+          readinessEstimate: score.readinessLevel,
+          projectedScore: score.projectedScore,
+          perDomainBreakdown: score.subjects as unknown as object,
+          answeredCount,
+          totalCount: slots.length,
+          ungradedCount,
+          narrative: aiNarrative ?? fallbackNarrative(score, label),
+          model: aiNarrative ? 'ai-gateway' : null,
+          generatedAt: submittedAt,
+        },
+      });
+    });
+    return { submittedAt: submittedAt.toISOString() };
+  }
+
+  async getResult(userId: string, attemptId: string): Promise<MockExamResult> {
+    const session = await this.loadOwnAttempt(userId, attemptId);
+    const report = await this.prisma.mockExamReport.findUnique({ where: { sessionId: attemptId } });
+    if (!report) throw new NotFoundException('No result for this Mock Exam yet');
+
+    const subjects = (report.perDomainBreakdown as unknown as PaperScore['subjects']) ?? [];
+    const endedAt = session.completedAt ?? report.generatedAt;
+    return {
+      attemptId,
+      title: MOCK_EXAM_TITLE,
+      submittedAt: endedAt.toISOString(),
+      elapsedSeconds: Math.min(
+        MOCK_EXAM_DURATION_SECONDS,
+        Math.max(0, Math.round((endedAt.getTime() - session.startedAt.getTime()) / 1000)),
+      ),
+      scorePercent: Math.round(report.projectedScore / 10),
+      projectedScore: report.projectedScore,
+      readinessLevel: report.readinessEstimate,
+      readinessLabel:
+        topcitGoalLevelLabel(report.readinessEstimate) ?? `Level ${report.readinessEstimate}`,
+      answeredCount: report.answeredCount,
+      totalCount: report.totalCount,
+      ungradedCount: report.ungradedCount,
+      competencies: subjects.map((subject) => ({
+        area: subject.area,
+        name: `${subject.code} · ${subject.name}`,
+        scorePercent: subject.percent,
+      })),
+      narrative: report.narrative,
+    };
+  }
+
+  /** Auto-submits any of this student's attempts that ran past the deadline unsubmitted. */
+  private async finalizeExpiredAttempts(userId: string): Promise<void> {
+    const open = await this.prisma.practiceSession.findMany({
+      where: { userId, mode: SessionMode.MOCK_EXAM, status: SessionStatus.IN_PROGRESS },
+    });
+    for (const session of open.filter((candidate) => this.isPastGrace(candidate))) {
+      await this.submitAttempt(userId, session.id).catch((error: unknown) => {
+        this.logger.warn(`Auto-submit of ${session.id} failed: ${(error as Error).message}`);
+      });
+    }
+  }
+
+  private async loadOwnAttempt(userId: string, attemptId: string): Promise<PracticeSession> {
+    const session = await this.prisma.practiceSession.findUnique({ where: { id: attemptId } });
+    if (!session || session.userId !== userId || session.mode !== SessionMode.MOCK_EXAM) {
+      throw new NotFoundException('Mock Exam not found');
+    }
+    return session;
+  }
+
+  private async assertOpenForAnswers(userId: string, attemptId: string): Promise<void> {
+    const session = await this.loadOwnAttempt(userId, attemptId);
+    if (session.status !== SessionStatus.IN_PROGRESS) {
+      throw new ConflictException('This Mock Exam has already been submitted');
+    }
+    if (this.isPastGrace(session)) {
+      throw new ConflictException('Time is up for this Mock Exam');
+    }
+  }
+
+  private isPastGrace(session: PracticeSession): boolean {
+    return Date.now() > deadlineOf(session).getTime() + SUBMISSION_GRACE_MS;
+  }
+}
+
+function toPaperCandidate(candidate: {
+  id: string;
+  topicId: string;
+  type: ItemType;
+  subjectCode: string;
+}): { id: string; topicId: string; type: PaperItemType; subjectCode: string } {
+  return candidate;
+}
