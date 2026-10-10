@@ -1,0 +1,127 @@
+'use client';
+
+import { MockExamShell, type AnswerSaveState } from '@topsprep/ui';
+import { useParams, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { useMockExamAttempt } from '../../../../lib/hooks/use-mock-exam';
+import { MockExamClosedError, runCode, submitCode } from '../../../../lib/mock-exam-api';
+
+const EXIT_DESTINATION = '/practice';
+
+const SAVE_STATUS_MAP: Record<'idle' | 'pending' | 'error' | 'success', AnswerSaveState> = {
+  idle: 'idle',
+  pending: 'saving',
+  error: 'error',
+  success: 'saved',
+};
+
+/**
+ * The Mock Exam attempt — `<MockExamShell />` over the real attempt (`/student/mock-exam/...`).
+ * Reached from `/practice/mock-exam` after the student confirms. The countdown is seeded from the
+ * server's time-left and submits automatically at zero; the server enforces the same deadline (and
+ * auto-submits on its side), so a closed tab never loses an attempt. No feedback is shown until
+ * the result page (design rule #5).
+ */
+export default function MockExamAttemptPage(): React.JSX.Element {
+  const router = useRouter();
+  const attemptId = String(useParams<{ attemptId: string }>().attemptId);
+  const { query, saveAnswer, saveStatus, toggleFlag, submit, submitting } =
+    useMockExamAttempt(attemptId);
+
+  const attempt = query.data;
+
+  // Seeds the countdown from the loaded attempt's time-left, once per attempt id — React's
+  // sanctioned "derive state from a prop/query result" pattern rather than an extra effect pass.
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [seededAttemptId, setSeededAttemptId] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState(false);
+  const autoSubmitted = useRef(false);
+  if (attempt && seededAttemptId !== attempt.id) {
+    setSeededAttemptId(attempt.id);
+    setRemainingSeconds(attempt.meta.durationSeconds);
+  }
+
+  // Already submitted (or auto-submitted at the deadline) — go to the result.
+  useEffect(() => {
+    if (query.error instanceof MockExamClosedError) {
+      router.replace(`/practice/mock-exam/${attemptId}/result`);
+    }
+  }, [query.error, attemptId, router]);
+
+  useEffect(() => {
+    if (!attempt?.id) return;
+    const interval = setInterval(() => {
+      setRemainingSeconds((seconds) => (seconds === null ? null : Math.max(0, seconds - 1)));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [attempt?.id]);
+
+  async function handleSubmitExam(): Promise<void> {
+    try {
+      await submit();
+      router.push(`/practice/mock-exam/${attemptId}/result`);
+    } catch (error) {
+      if (error instanceof MockExamClosedError) {
+        router.push(`/practice/mock-exam/${attemptId}/result`);
+        return;
+      }
+      setSubmitError(true);
+    }
+  }
+
+  // Time's up — submit what was saved, exactly once.
+  useEffect(() => {
+    if (remainingSeconds === 0 && attempt && !autoSubmitted.current) {
+      autoSubmitted.current = true;
+      void handleSubmitExam();
+    }
+  });
+
+  const testCasesOf = (questionId: string): Parameters<typeof runCode>[0] => {
+    const question = attempt?.questions.find((candidate) => candidate.id === questionId);
+    return question?.type === 'programming' ? question.testCases : [];
+  };
+
+  return (
+    <>
+      {submitError ? (
+        <p
+          className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-md bg-[#b42318] px-4 py-3 text-sm font-semibold text-white"
+          role="alert"
+        >
+          Your exam could not be submitted. Please try again.
+        </p>
+      ) : null}
+      {submitting ? (
+        <p
+          className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-md bg-navy px-4 py-3 text-sm font-semibold text-white"
+          role="status"
+        >
+          Grading your exam — this can take a minute…
+        </p>
+      ) : null}
+      <MockExamShell
+        status={query.status}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        meta={attempt?.meta ?? { title: '—', subtitle: '—', durationSeconds: 0 }}
+        questions={attempt?.questions ?? []}
+        answers={attempt?.answers ?? {}}
+        flaggedQuestionIds={attempt?.flaggedQuestionIds ?? []}
+        remainingSeconds={remainingSeconds ?? attempt?.meta.durationSeconds ?? 0}
+        onAnswerChange={saveAnswer}
+        answerSaveState={SAVE_STATUS_MAP[saveStatus]}
+        onToggleFlag={toggleFlag}
+        onExitConfirmed={() => router.push(EXIT_DESTINATION)}
+        onSubmitExam={() => void handleSubmitExam()}
+        submitting={submitting}
+        runCode={(questionId, language, source) =>
+          runCode(testCasesOf(questionId), language, source)
+        }
+        submitCode={(questionId, language, source) =>
+          submitCode(attemptId, questionId, language, source)
+        }
+      />
+    </>
+  );
+}

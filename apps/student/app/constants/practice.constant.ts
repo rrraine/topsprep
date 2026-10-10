@@ -17,3 +17,7 @@ export const PRACTICE_CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascrip
 export const PRACTICE_INITIAL_BATCH = 5;
 export const PRACTICE_LOOKAHEAD = 2;
 export const PRACTICE_REFILL_BATCH = 3;
+
+/** Mock Exam routes (`student/` → `mock-exam/`). */
+export const MOCK_EXAM_ELIGIBILITY_ENDPOINT = '/student/mock-exam/eligibility';
+export const MOCK_EXAM_ATTEMPTS_ENDPOINT = '/student/mock-exam/attempts';
