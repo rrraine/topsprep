@@ -356,3 +356,19 @@ export { DiagrammingPractice } from './components/practice-zen/DiagrammingPracti
 export type { DiagrammingPracticeProps } from './components/practice-zen/DiagrammingPractice';
 export { ProgrammingPractice } from './components/practice-zen/ProgrammingPractice';
 export type { ProgrammingPracticeProps } from './components/practice-zen/ProgrammingPractice';
+export { KnowledgeMapGraph } from './components/progress/KnowledgeMapGraph';
+export type { KnowledgeMapGraphProps } from './components/progress/KnowledgeMapGraph';
+export {
+  KnowledgeMapLegend,
+  KnowledgeMapSectionPanel,
+  KnowledgeMapSubjectList,
+  MasteryBar,
+  MasteryStatusPill,
+} from './components/progress/KnowledgeMapPanels';
+export type {
+  KnowledgeMapSectionPanelProps,
+  KnowledgeMapSubjectListProps,
+} from './components/progress/KnowledgeMapPanels';
+export { StudyProfileRadarCard } from './components/progress/StudyProfileRadarCard';
+export type { StudyProfileRadarCardProps } from './components/progress/StudyProfileRadarCard';
+export { NodesIcon } from './components/icons/NodesIcon';

@@ -82,6 +82,8 @@ export function PracticeModeCard({
 
 export interface RecentSessionsListProps {
   readonly sessions: PracticeRecentSession[];
+  /** Opens a session that has somewhere to go (`href` — a Mock Exam's result). */
+  readonly onOpenSession?: (session: PracticeRecentSession) => void;
 }
 
 /** Caps how many rows this preview renders, regardless of how many the backend sends — this is a
@@ -90,12 +92,16 @@ const MAX_VISIBLE_SESSIONS = 5;
 
 /**
  * @description "Recent Sessions" list: one row per past session with an icon, session label,
- * mode/date/question-count meta, and an accuracy percentage. Renders its empty state — no
- * fabricated history — until the student actually completes a Zen Mode or Mock Exam session.
+ * mode/date/question-count meta, and an accuracy percentage (`—` when nothing was graded). Rows
+ * with an `href` (Mock Exams) open their result. Renders its empty state — no fabricated history —
+ * until the student completes a Study Area, Zen Mode, or Mock Exam session.
  * Shows at most `MAX_VISIBLE_SESSIONS` rows, most-recent first as given by the backend.
  * @param props - The student's recent sessions (empty by default).
  */
-export function RecentSessionsList({ sessions }: RecentSessionsListProps): React.JSX.Element {
+export function RecentSessionsList({
+  sessions,
+  onOpenSession,
+}: RecentSessionsListProps): React.JSX.Element {
   if (sessions.length === 0) {
     return (
       <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-[#e5e7eb] bg-white px-6 py-10 text-center">
@@ -110,25 +116,53 @@ export function RecentSessionsList({ sessions }: RecentSessionsListProps): React
 
   return (
     <div className="flex flex-col gap-2.5">
-      {visibleSessions.map((session) => (
-        <div
-          key={session.id}
-          className="flex items-center gap-3 rounded-xl border border-[#f3f4f6] bg-white px-4 py-3.5"
-        >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#f3f4f6] text-[#6a7282]">
-            <SquareCheckIcon className="size-[18px]" />
-          </span>
+      {visibleSessions.map((session, index) => {
+        const opensResult = Boolean(session.href && onOpenSession);
+        const content = (
+          <>
+            <span
+              className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+                session.mode === 'Mock Exam'
+                  ? 'bg-[#f5ead9] text-[#8a5a24]'
+                  : session.mode === 'Study Area'
+                    ? 'bg-[#e3f0fb] text-[#1f5f9e]'
+                    : 'bg-[#e3f5e6] text-[#1f7a3d]'
+              }`}
+            >
+              <SquareCheckIcon className="size-[18px]" />
+            </span>
 
-          <div className="flex min-w-0 flex-1 flex-col">
-            <p className="truncate text-sm font-semibold text-[#101828]">{session.label}</p>
-            <p className="text-xs text-[#99a1af]">
-              {session.mode} · {session.dateLabel} · {session.questionCount} questions
+            <div className="flex min-w-0 flex-1 flex-col">
+              <p className="truncate text-sm font-semibold text-[#101828]">{session.label}</p>
+              <p className="truncate text-xs text-[#99a1af]">
+                {session.mode} · {session.dateLabel} · {session.questionCount} question
+                {session.questionCount === 1 ? '' : 's'}
+              </p>
+            </div>
+
+            <p className="shrink-0 text-sm font-bold text-[#101828] tabular-nums">
+              {session.accuracyPercent === null ? '—' : `${session.accuracyPercent}%`}
             </p>
+          </>
+        );
+        const rowClass =
+          'flex w-full items-center gap-3 rounded-xl border border-[#f3f4f6] bg-white px-4 py-3.5 text-left motion-safe:animate-[progress-fade-up_280ms_ease-out_both]';
+        return opensResult ? (
+          <button
+            key={session.id}
+            type="button"
+            onClick={() => onOpenSession?.(session)}
+            className={`${rowClass} transition-colors hover:border-[#e5e7eb] hover:bg-[#fcfbf9]`}
+            style={{ animationDelay: `${index * 50}ms` }}
+          >
+            {content}
+          </button>
+        ) : (
+          <div key={session.id} className={rowClass} style={{ animationDelay: `${index * 50}ms` }}>
+            {content}
           </div>
-
-          <p className="shrink-0 text-sm font-bold text-[#101828]">{session.accuracyPercent}%</p>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
