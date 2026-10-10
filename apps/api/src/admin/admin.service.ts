@@ -112,7 +112,9 @@ export class AdminService {
           id: 'mock-exam-questions',
           label: 'Mock Exam Questions',
           value: String(contentStats.totalPublished),
-          sublabel: `In the Mock Exam pool · ${activity.mockExamsSubmittedThisWeek} exams taken this week`,
+          sublabel: `In the Mock Exam pool · ${activity.mockExamsSubmittedThisWeek} ${
+            activity.mockExamsSubmittedThisWeek === 1 ? 'exam' : 'exams'
+          } taken this week`,
           actionLabel: 'View →',
         },
         {
