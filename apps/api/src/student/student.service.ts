@@ -26,7 +26,6 @@ import {
   TOPCIT_LEVEL_SCORE_FLOORS,
   topcitGoalLevelLabel,
   topcitLevelForScore,
-  type StudyPlanTopic,
   type TopcitModuleCode,
 } from '@topsprep/types';
 import { AiGatewayService } from '../ai-gateway/index.js';
@@ -459,8 +458,8 @@ export class StudentService {
    * @description Student Home, from real data: the goal card tracks the latest Mock Exam's
    * projected score against the goal level's TOPCIT score floor; Today's Mission is the Study
    * Roadmap's top priority; Weekly Progress counts this study week's answers and accuracy; the
-   * TOPCIT Profile averages the student's own topic estimates per module (self-referential only —
-   * design rule #1).
+   * TOPCIT Profile is the Study Profile Radar's per-module view (current vs. baseline, against the
+   * goal) — self-referential only (design rule #1).
    */
   async getDashboardOverview(userId: string): Promise<StudentDashboardOverview> {
     const user = await this.authService.findSafeUserById(userId);
@@ -468,11 +467,12 @@ export class StudentService {
     const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, now);
     const daysUntilExam = daysUntilExamFrom(countdown);
 
-    const [activity, plan, weekStats, latestScore] = await Promise.all([
+    const [activity, plan, weekStats, latestScore, radar] = await Promise.all([
       this.progressSyncService.getStudyActivitySummary(userId),
       this.roadmapService.buildStudyPlan(userId, { goalLevel: user.goalLevel, daysUntilExam }),
       this.progressSyncService.getAnswerStatsSince(userId, startOfStudyWeek(now)),
       this.mockExamService.getLatestProjectedScore(userId),
+      this.progressInsightsService.getStudyProfileRadar(userId, user.goalLevel),
     ]);
 
     const currentPoints = latestScore ?? 0;
@@ -502,7 +502,7 @@ export class StudentService {
       weeklyProgress: toWeeklyProgress(activity, weekStats),
       countdown,
       streak: toDashboardStreak(activity),
-      competencyProfile: toCompetencyProfile(plan.topics),
+      competencyProfile: toCompetencyProfile(radar),
     };
   }
 }
@@ -597,40 +597,31 @@ const MODULE_LABELS: Record<TopcitModuleCode, string> = {
 };
 
 /**
- * The TOPCIT Profile card: each module's average estimated mastery across the topics the student
- * has practiced (`null` before any). With two or more modules practiced, the lowest is the
- * `focus` and the highest the `best` — compared only with the student's own modules.
+ * The TOPCIT Profile card, built from the Study Profile Radar so the dashboard and the Progress
+ * page always show the same numbers: each module's current mastery and its baseline, plus the
+ * goal. With two or more modules practiced, the lowest is the `focus` and the highest the `best` —
+ * compared only with the student's own modules.
  */
 function toCompetencyProfile(
-  topics: StudyPlanTopic[],
+  radar: StudyProfileRadar,
 ): StudentDashboardOverview['competencyProfile'] {
-  const codes = Object.keys(MODULE_LABELS) as TopcitModuleCode[];
-  const percents = new Map<TopcitModuleCode, number>();
-  for (const code of codes) {
-    const practiced = topics.filter(
-      (topic) => topic.moduleCode === code && topic.competencyPercent !== null,
-    );
-    if (practiced.length > 0) {
-      const mean =
-        practiced.reduce((sum, topic) => sum + (topic.competencyPercent ?? 0), 0) /
-        practiced.length;
-      percents.set(code, Math.round(mean));
-    }
-  }
-
-  const ranked = [...percents.entries()].sort((a, b) => a[1] - b[1]);
-  const focus = ranked.length >= 2 ? ranked[0]?.[0] : undefined;
-  const best = ranked.length >= 2 ? ranked[ranked.length - 1]?.[0] : undefined;
+  const ranked = radar.axes
+    .filter((axis) => axis.current !== null)
+    .sort((a, b) => a.current! - b.current!);
+  const focus = ranked.length >= 2 ? ranked[0]?.code : undefined;
+  const best = ranked.length >= 2 ? ranked[ranked.length - 1]?.code : undefined;
   const labelOf = (code: TopcitModuleCode | undefined): string | null =>
     code ? `${code} — ${MODULE_LABELS[code]}` : null;
 
   return {
-    modules: codes.map((code) => ({
-      code,
-      label: MODULE_LABELS[code],
-      percent: percents.get(code) ?? null,
-      status: code === focus ? 'focus' : code === best ? 'best' : 'none',
+    modules: radar.axes.map((axis) => ({
+      code: axis.code,
+      label: MODULE_LABELS[axis.code],
+      percent: axis.current,
+      baselinePercent: axis.baseline,
+      status: axis.code === focus ? 'focus' : axis.code === best ? 'best' : 'none',
     })),
+    targetPercent: radar.targetPercent,
     focusModuleLabel: labelOf(focus),
     strongestModuleLabel: labelOf(best),
   };

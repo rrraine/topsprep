@@ -32,6 +32,10 @@ describe('StudentService', () => {
     hasCompletedSessionSince: ReturnType<typeof vi.fn>;
   };
   let mockExamService: { getLatestProjectedScore: ReturnType<typeof vi.fn> };
+  let progressInsightsService: {
+    getKnowledgeMap: ReturnType<typeof vi.fn>;
+    getStudyProfileRadar: ReturnType<typeof vi.fn>;
+  };
   let contentBankService: {
     getGradableItem: ReturnType<typeof vi.fn>;
     getStudentItem: ReturnType<typeof vi.fn>;
@@ -74,6 +78,23 @@ describe('StudentService', () => {
       hasCompletedSessionSince: vi.fn().mockResolvedValue(false),
     };
     mockExamService = { getLatestProjectedScore: vi.fn().mockResolvedValue(null) };
+    progressInsightsService = {
+      getKnowledgeMap: vi.fn(),
+      getStudyProfileRadar: vi.fn().mockResolvedValue({
+        targetPercent: 70,
+        hasData: false,
+        baselineLabel: 'First recorded',
+        baselineCapturedAt: null,
+        lastWeekCapturedAt: '2026-10-03T00:00:00.000Z',
+        axes: (['M1', 'M2', 'M3', 'M4'] as const).map((code) => ({
+          code,
+          label: code,
+          current: null,
+          baseline: null,
+          lastWeek: null,
+        })),
+      }),
+    };
     contentBankService = {
       getGradableItem: vi.fn(),
       getStudentItem: vi.fn(),
@@ -118,10 +139,7 @@ describe('StudentService', () => {
         { provide: RedisRateLimiterService, useValue: rateLimiter },
         { provide: AppConfigService, useValue: { isTest: false } },
         { provide: MockExamService, useValue: mockExamService },
-        {
-          provide: ProgressInsightsService,
-          useValue: { getKnowledgeMap: vi.fn(), getStudyProfileRadar: vi.fn() },
-        },
+        { provide: ProgressInsightsService, useValue: progressInsightsService },
       ],
     }).compile();
 
@@ -740,14 +758,23 @@ describe('StudentService', () => {
           estimatedMinutes: 60,
         },
         moduleSummaries: [],
-        topics: [
-          { id: 'a', name: 'A', moduleCode: 'M1', status: 'strong', competencyPercent: 80 },
-          { id: 'b', name: 'B', moduleCode: 'M1', status: 'developing', competencyPercent: 60 },
-          { id: 'c', name: 'C', moduleCode: 'M2', status: 'priority', competencyPercent: 30 },
-          { id: 'd', name: 'D', moduleCode: 'M3', status: 'not-started', competencyPercent: null },
-        ],
+        topics: [],
         totalQuestions: 0,
         totalPoints: 0,
+      });
+
+      progressInsightsService.getStudyProfileRadar.mockResolvedValue({
+        targetPercent: 80,
+        hasData: true,
+        baselineLabel: 'Diagnostic baseline',
+        baselineCapturedAt: '2026-09-20T00:00:00.000Z',
+        lastWeekCapturedAt: '2026-10-03T00:00:00.000Z',
+        axes: [
+          { code: 'M1', label: 'Software Development', current: 70, baseline: 55, lastWeek: 65 },
+          { code: 'M2', label: 'Data Management', current: 30, baseline: 30, lastWeek: 30 },
+          { code: 'M3', label: 'Systems', current: null, baseline: null, lastWeek: null },
+          { code: 'M4', label: 'IT Business', current: null, baseline: null, lastWeek: null },
+        ],
       });
 
       const overview = await service.getDashboardOverview('user_1');
@@ -769,11 +796,19 @@ describe('StudentService', () => {
         accuracyPercent: 70,
       });
       expect(overview.competencyProfile.modules).toEqual([
-        { code: 'M1', label: 'Software Dev', percent: 70, status: 'best' },
-        { code: 'M2', label: 'Data Management', percent: 30, status: 'focus' },
-        { code: 'M3', label: 'Systems & Security', percent: null, status: 'none' },
-        { code: 'M4', label: 'IT Business', percent: null, status: 'none' },
+        { code: 'M1', label: 'Software Dev', percent: 70, baselinePercent: 55, status: 'best' },
+        { code: 'M2', label: 'Data Management', percent: 30, baselinePercent: 30, status: 'focus' },
+        {
+          code: 'M3',
+          label: 'Systems & Security',
+          percent: null,
+          baselinePercent: null,
+          status: 'none',
+        },
+        { code: 'M4', label: 'IT Business', percent: null, baselinePercent: null, status: 'none' },
       ]);
+      expect(overview.competencyProfile.targetPercent).toBe(80);
+      expect(progressInsightsService.getStudyProfileRadar).toHaveBeenCalledWith('user_1', 4);
       expect(overview.competencyProfile.focusModuleLabel).toBe('M2 — Data Management');
     });
 
