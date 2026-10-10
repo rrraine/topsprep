@@ -69,6 +69,12 @@ export interface McqPracticeProps {
    *  Called once per question, the first time its answer is revealed. */
   readonly onExplainAnswer: (request: ExplanationRequest) => Promise<ExplanationResult>;
 
+  /** Server-graded sessions only: called when the student opens "Reveal Answer" before picking
+   *  an option, so the host can fetch the key (and record the peek). While the key isn't known
+   *  yet — `question.correctOptionId === ''` — no correctness colors or rationale are shown;
+   *  they appear once the host fills the key in. Omit for client-graded (placeholder) data. */
+  readonly onRevealRequested?: () => void;
+
   readonly onJumpTo: (index: number) => void;
   readonly onPrevious: () => void;
   readonly onNext: () => void;
@@ -114,6 +120,7 @@ export function McqPractice({
   selfAssessment,
   onSelfAssessmentChange,
   onExplainAnswer,
+  onRevealRequested,
   onJumpTo,
   onPrevious,
   onNext,
@@ -142,6 +149,8 @@ export function McqPractice({
   const answeredSet = new Set(answeredQuestionIds);
   const flaggedSet = new Set(flaggedQuestionIds);
   const hasAnswered = selectedOptionId !== null;
+  /** `false` while a server-graded answer key is still in flight (see `onRevealRequested`). */
+  const keyKnown = question.correctOptionId !== '';
 
   // Re-sync the notes draft and reset per-question UI state (reveal/tab) whenever the question
   // changes — a previously-answered question re-opens already revealed, since its correctness is
@@ -174,6 +183,12 @@ export function McqPractice({
     setDisplayNotesSaveState(notesSaveState);
   }, [notesSaveState]);
 
+  // The AI explanation needs the correct answer — when the key arrives after the pick (server
+  // grading), request it then instead of at click time.
+  useEffect(() => {
+    if (keyKnown && selectedOptionId !== null) requestExplanation(selectedOptionId);
+  }, [question.correctOptionId]);
+
   useEffect(() => {
     setDisplayAnswerSaveState(answerSaveState);
   }, [answerSaveState]);
@@ -196,7 +211,7 @@ export function McqPractice({
     if (hasAnswered) return;
     setRevealed(true);
     onSelectOption(optionId);
-    requestExplanation(optionId);
+    if (keyKnown) requestExplanation(optionId);
   }
 
   /** Fetches the AI Gateway explanation once per question (guarded by a ref, not `explainStatus`
@@ -229,7 +244,7 @@ export function McqPractice({
       });
   }
 
-  const showColors = revealed || hasAnswered;
+  const showColors = (revealed || hasAnswered) && keyKnown;
   const correctOption = question.options.find((option) => option.id === question.correctOptionId);
   const wrongOptions = question.options.filter((option) => option.id !== question.correctOptionId);
   const panelTransitionClass =
@@ -343,7 +358,10 @@ export function McqPractice({
                     onClick={() => {
                       const next = !revealed;
                       setRevealed(next);
-                      if (next && selectedOptionId !== null) requestExplanation(selectedOptionId);
+                      if (next && selectedOptionId === null && !keyKnown) onRevealRequested?.();
+                      if (next && selectedOptionId !== null && keyKnown) {
+                        requestExplanation(selectedOptionId);
+                      }
                     }}
                     className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
                       revealed
@@ -401,7 +419,9 @@ export function McqPractice({
                         key={activeTab}
                         className="p-5 motion-safe:animate-[fade-in_150ms_ease-out]"
                       >
-                        {activeTab === 'rationale' ? (
+                        {activeTab === 'rationale' && !keyKnown ? (
+                          <p className="text-sm text-[#99a1af]">Checking your answer…</p>
+                        ) : activeTab === 'rationale' ? (
                           <RationaleTab
                             question={question}
                             correctOptionText={correctOption?.text ?? ''}

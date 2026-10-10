@@ -168,6 +168,8 @@ const STATUS_META: Record<
 
 export interface TopicListProps {
   readonly topics: StudyPlanTopic[];
+  /** Starts a Study Area session on the topic — shown in each row's expanded panel when set. */
+  readonly onPracticeTopic?: (topicId: string) => void;
 }
 
 /**
@@ -178,7 +180,7 @@ export interface TopicListProps {
  * interaction itself is fully functional even against empty/placeholder rows.
  * @param props - The topic list (static syllabus names with per-student status/competency).
  */
-export function TopicList({ topics }: TopicListProps): React.JSX.Element {
+export function TopicList({ topics, onPracticeTopic }: TopicListProps): React.JSX.Element {
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
 
   const practicedCount = topics.filter((topic) => topic.status !== 'not-started').length;
@@ -267,10 +269,22 @@ export function TopicList({ topics }: TopicListProps): React.JSX.Element {
               </button>
 
               {isExpanded ? (
-                <p className="mt-3 border-t border-[#f3f4f6] pt-3 text-xs text-[#99a1af]">
-                  Practice questions for this topic will appear here once your study plan has more
-                  detail to show.
-                </p>
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#f3f4f6] pt-3">
+                  <p className="text-xs text-[#99a1af]">
+                    {topic.competencyPercent !== null
+                      ? `Estimated mastery: ${topic.competencyPercent}%`
+                      : "You haven't practiced this topic yet."}
+                  </p>
+                  {onPracticeTopic ? (
+                    <button
+                      type="button"
+                      onClick={() => onPracticeTopic(topic.id)}
+                      className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-xs font-semibold text-[#101828] hover:bg-gold/90"
+                    >
+                      Practice this topic
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           );

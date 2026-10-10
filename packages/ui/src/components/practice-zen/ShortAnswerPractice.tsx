@@ -64,6 +64,16 @@ export interface ShortAnswerPracticeProps {
    *  Called once per question, the first time its answer is revealed. */
   readonly onExplainAnswer: (request: ExplanationRequest) => Promise<ExplanationResult>;
 
+  /** Server-graded sessions only: called with the current draft when the student opens "Reveal
+   *  Answer" while `question.modelAnswer` is still empty, so the host can grade it (or record a
+   *  peek, if it's blank). The panel shows "Checking your answer…" until the model answer
+   *  arrives. Omit for client-graded (placeholder) data. */
+  readonly onRevealRequested?: (answer: string) => void;
+  /** One-line grade shown above the model answer once graded, e.g. "Score: 6.67 / 10". */
+  readonly gradeSummary?: string | null;
+  /** Read-only answer box — set once the answer has been graded (it can't be resubmitted). */
+  readonly answerLocked?: boolean;
+
   readonly onJumpTo: (index: number) => void;
   readonly onPrevious: () => void;
   readonly onNext: () => void;
@@ -106,6 +116,9 @@ export function ShortAnswerPractice({
   selfAssessment,
   onSelfAssessmentChange,
   onExplainAnswer,
+  onRevealRequested,
+  gradeSummary = null,
+  answerLocked = false,
   onJumpTo,
   onPrevious,
   onNext,
@@ -172,6 +185,11 @@ export function ShortAnswerPractice({
   useEffect(() => {
     setDisplayAnswerSaveState(answerSaveState);
   }, [answerSaveState]);
+
+  // Server grading fills the model answer in after the reveal click — explain it then.
+  useEffect(() => {
+    if (revealed && question.modelAnswer) requestExplanation();
+  }, [question.modelAnswer]);
 
   useEffect(() => {
     setDisplayNotesSaveState(notesSaveState);
@@ -284,6 +302,7 @@ export function ShortAnswerPractice({
                       id={`answer-${question.id}`}
                       value={answerDraft}
                       onChange={(event) => handleAnswerDraftChange(event.target.value)}
+                      readOnly={answerLocked}
                       placeholder="Write your answer here..."
                       rows={6}
                       className="w-full resize-none rounded-xl border border-[#e5e7eb] px-4 py-3 text-sm text-[#364153] outline-none transition-colors duration-150 placeholder:text-[#d1d5dc] focus:border-gold"
@@ -301,7 +320,16 @@ export function ShortAnswerPractice({
                     onClick={() => {
                       const next = !revealed;
                       setRevealed(next);
-                      if (next) requestExplanation();
+                      if (next && !question.modelAnswer && onRevealRequested) {
+                        if (answerDebounce.current) {
+                          clearTimeout(answerDebounce.current);
+                          answerDebounce.current = null;
+                          onAnswerChange(answerDraft);
+                        }
+                        onRevealRequested(answerDraft);
+                      } else if (next) {
+                        requestExplanation();
+                      }
                     }}
                     className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
                       revealed
@@ -367,6 +395,7 @@ export function ShortAnswerPractice({
                         {activeTab === 'rationale' ? (
                           <RationaleTab
                             question={question}
+                            gradeSummary={gradeSummary}
                             selfAssessment={selfAssessment}
                             onSelfAssessmentChange={onSelfAssessmentChange}
                             explainStatus={explainStatus}
@@ -428,19 +457,26 @@ export function ShortAnswerPractice({
 
 function RationaleTab({
   question,
+  gradeSummary,
   selfAssessment,
   onSelfAssessmentChange,
   explainStatus,
   explanation,
 }: {
   question: PracticeShortAnswerQuestion;
+  gradeSummary: string | null;
   selfAssessment: PracticeSelfAssessment | null;
   onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
   explainStatus: AiExplanationStatus;
   explanation: string | null;
 }): React.JSX.Element {
+  if (!question.modelAnswer) {
+    return <p className="text-sm text-[#99a1af]">Checking your answer…</p>;
+  }
+
   return (
     <div className="flex flex-col gap-4">
+      {gradeSummary ? <p className="text-sm font-semibold text-navy">{gradeSummary}</p> : null}
       <div className="rounded-xl border border-[rgba(243,196,79,0.2)] bg-[rgba(255,241,201,0.6)] p-4">
         <p className="text-[10px] font-bold tracking-wider text-navy uppercase">Model Answer</p>
         <p className="mt-2 text-sm leading-relaxed text-[#364153]">{question.modelAnswer}</p>
