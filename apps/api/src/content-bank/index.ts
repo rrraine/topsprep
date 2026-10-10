@@ -5,6 +5,7 @@ export type {
   ContentStats,
   DraftActivityEvent,
   GradableItemRecord,
+  MockExamCandidate,
   SyllabusTopicEntry,
   TopicSummary,
 } from './content-bank.service.js';

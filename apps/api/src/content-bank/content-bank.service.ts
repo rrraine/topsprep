@@ -62,6 +62,15 @@ export interface GradableItemRecord extends GradableItem {
   type: ItemType;
 }
 
+/** See `ContentBankService.listMockExamCandidates`. */
+export interface MockExamCandidate {
+  id: string;
+  topicId: string;
+  type: ItemType;
+  /** Area code, `M1`–`M4`. */
+  subjectCode: string;
+}
+
 /** See `ContentBankService.listSyllabusTopicsInOrder`. */
 export interface SyllabusTopicEntry {
   id: string;
@@ -655,16 +664,46 @@ export class ContentBankService {
   /** A published item with its answer key intact — for `GradingService` only, never serialized to
    *  a client. */
   async getGradableItem(itemId: string): Promise<GradableItemRecord> {
-    const item = await this.prisma.practiceItem.findUnique({ where: { id: itemId } });
+    const [item] = await this.getGradableItems([itemId]);
     if (!item) throw new NotFoundException('Practice item not found');
-    return {
+    return item;
+  }
+
+  /** `getGradableItem` for a batch, keyed by id; unknown ids are absent. */
+  async getGradableItems(itemIds: string[]): Promise<GradableItemRecord[]> {
+    if (itemIds.length === 0) return [];
+    const items = await this.prisma.practiceItem.findMany({ where: { id: { in: itemIds } } });
+    return items.map((item) => ({
       id: item.id,
       topicId: item.topicId,
       type: item.type,
       question: item.question,
       explanation: item.explanation,
       content: readGradableContent(item.type, item.contentData),
-    };
+    }));
+  }
+
+  /** Every published item's id, topic, type, and TOPCIT subject (Area code) — the Mock Exam
+   *  paper's assembly pool. No content, so it stays cheap at the full bank's size. */
+  async listMockExamCandidates(): Promise<MockExamCandidate[]> {
+    const items = await this.prisma.practiceItem.findMany({
+      select: {
+        id: true,
+        topicId: true,
+        type: true,
+        topic: {
+          select: {
+            subsection: { select: { section: { select: { area: { select: { code: true } } } } } },
+          },
+        },
+      },
+    });
+    return items.map((item) => ({
+      id: item.id,
+      topicId: item.topicId,
+      type: item.type,
+      subjectCode: item.topic.subsection.section.area.code,
+    }));
   }
 
   /**
