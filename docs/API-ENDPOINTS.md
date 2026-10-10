@@ -305,6 +305,24 @@ touched; the stale-session sweep never abandons a Mock Exam.
   pool + attempts this week, completed sessions per student, students with an answer-backed
   roadmap — aggregate-only (`ProgressSyncService.getPlatformActivity`).
 
+### Progress views and Recent Sessions
+
+| Route                                 | Returns                                                                 |
+| ------------------------------------- | ----------------------------------------------------------------------- |
+| `GET /student/progress/knowledge-map` | `KnowledgeMapOverview` — subject → section → topic mastery and statuses |
+| `GET /student/progress/radar`         | `StudyProfileRadar` — per-subject now / baseline / last week            |
+| `GET /student/practice/overview`      | `PracticeAreaOverview` — last 5 completed sessions + Zen recommendation |
+
+Knowledge Map (`roadmap/progress-insights.*`): mastery at every level is the mean over _practiced_
+topics; statuses roll up from the roadmap ranking (a section holding a priority topic is
+`priority`, otherwise `strong` at/above the goal's target, else `developing`; `not-started`
+before any answer). Radar: current = `MasteryEstimate`; baseline = each topic's diagnostic
+baseline snapshot, or its first snapshot without a diagnostic; last week = each topic's latest
+snapshot at or before seven days ago. Recent Sessions: Mock Exam rows show the projected score's
+share of 1000 and link to the result; Zen is "Recommended" until a Zen session is completed in
+the current study week. Rendered on `/progress` (Knowledge Map, Study Profile Radar) — a custom
+SVG radial map rather than React Flow, for full control over motion and a smaller bundle.
+
 ### `GET /student/practice/items/:id`
 
 Returns `StudentPracticeItem` — one published item with every answer key stripped
@@ -349,12 +367,10 @@ comment: "Study Roadmap, Knowledge Map, and review modes") that has no backing t
 a table but no write path recording it yet. Listed so a future ticket doesn't have to rediscover
 the blocker.
 
-| Feature                                               | Blocked on                                             | DATA-MODEL.md ref                             |
-| ----------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------- |
-| Study Roadmap widget (Dashboard)                      | Nothing — reuse `RoadmapService.buildStudyPlan`        | Roadmap is computed on read, no table needed  |
-| Knowledge Map / Study Profile Radar pages             | Nothing — `MasteryEstimate`/`MasterySnapshot` are live | Read endpoints not written yet                |
-| Session History Log / Practice Area "Recent Sessions" | Nothing — `ItemResponse` is live                       | `GET /student/practice/overview` not written  |
-| `level` filter on User Management (Admin)             | `MasteryEstimate` + a level-tier mapping               | D2 (shipped shape), A2 (tier names, deferred) |
+| Feature                                   | Blocked on                                      | DATA-MODEL.md ref                             |
+| ----------------------------------------- | ----------------------------------------------- | --------------------------------------------- |
+| Study Roadmap widget (Dashboard)          | Nothing — reuse `RoadmapService.buildStudyPlan` | Roadmap is computed on read, no table needed  |
+| `level` filter on User Management (Admin) | `MasteryEstimate` + a level-tier mapping        | D2 (shipped shape), A2 (tier names, deferred) |
 
 Building any of these is a schema change first (a new migration under Content Bank/Progress
 Sync/Roadmap ownership per `docs/DATA-MODEL.md` Part 4), not something to approximate against the
