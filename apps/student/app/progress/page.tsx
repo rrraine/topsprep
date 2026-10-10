@@ -32,9 +32,8 @@ const TABS: Array<{ id: ProgressTab; label: string }> = [
   { id: 'radar', label: 'Study Profile Radar' },
 ];
 
-const UPDATED_FORMATTER = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
+const UPDATED_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const UPDATED_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
   hour: 'numeric',
   minute: '2-digit',
 });
@@ -208,10 +207,14 @@ function ProgressContent(): React.JSX.Element {
                   <Stat
                     value={
                       map.lastUpdatedAt
-                        ? UPDATED_FORMATTER.format(new Date(map.lastUpdatedAt))
+                        ? UPDATED_DATE_FORMATTER.format(new Date(map.lastUpdatedAt))
                         : 'Not yet'
                     }
-                    label="Last updated"
+                    label={
+                      map.lastUpdatedAt
+                        ? `Last updated · ${UPDATED_TIME_FORMATTER.format(new Date(map.lastUpdatedAt))}`
+                        : 'Last updated'
+                    }
                   />
                 </div>
 

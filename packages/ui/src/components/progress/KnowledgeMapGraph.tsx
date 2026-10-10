@@ -364,9 +364,15 @@ export function KnowledgeMapGraph({
                 }, ${style.label}, ${section.practicedTopicCount} of ${section.topicCount} topics practiced`}
                 onClick={select}
                 onKeyDown={activate(select)}
-                onMouseEnter={() => setHoveredId(section.id)}
-                onMouseLeave={() => setHoveredId(null)}
-                onFocus={() => setHoveredId(section.id)}
+                // Tooltips are for mouse and keyboard only — a tap opens the detail panel instead,
+                // and a tooltip left behind by a tap would just cover the map.
+                onPointerEnter={(event) => {
+                  if (event.pointerType === 'mouse') setHoveredId(section.id);
+                }}
+                onPointerLeave={() => setHoveredId(null)}
+                onFocus={(event) => {
+                  if (event.currentTarget.matches(':focus-visible')) setHoveredId(section.id);
+                }}
                 onBlur={() => setHoveredId(null)}
                 className={`cursor-pointer outline-none transition-[scale,opacity] duration-300 hover:scale-[1.18] focus-visible:scale-[1.18] [transform-box:fill-box] [transform-origin:center] ${
                   selected ? 'scale-[1.18]' : ''
@@ -425,7 +431,10 @@ export function KnowledgeMapGraph({
           style={{
             left: `${(hovered.x / VIEW) * 100}%`,
             top: `${(hovered.y / VIEW) * 100}%`,
-            transform: 'translate(-50%, calc(-100% - 22px))',
+            // Anchor toward the inside near the edges so the tooltip never leaves the map.
+            transform: `translate(${
+              hovered.x < VIEW * 0.25 ? '-15%' : hovered.x > VIEW * 0.75 ? '-85%' : '-50%'
+            }, calc(-100% - 22px))`,
           }}
         >
           <div

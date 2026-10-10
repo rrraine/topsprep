@@ -4,7 +4,8 @@ import type {
   KnowledgeMapTopic,
   MasteryStatus,
 } from '@topsprep/types';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { XIcon } from '../icons/XIcon';
 import { MASTERY_STATUS_ORDER, MASTERY_STATUS_STYLE, useAfterFirstPaint } from './mastery-style';
@@ -104,10 +105,9 @@ function TopicRow({
         <div className="min-w-0">
           <p className="text-sm leading-snug font-semibold text-[#101828]">{topic.name}</p>
           <p className="mt-0.5 text-[11px] text-[#99a1af]">
-            {topic.code}
             {topic.observationCount > 0
-              ? ` · ${topic.observationCount} answer${topic.observationCount === 1 ? '' : 's'}`
-              : ''}
+              ? `${topic.observationCount} answer${topic.observationCount === 1 ? '' : 's'}`
+              : 'Not practiced yet'}
           </p>
         </div>
         <span className="shrink-0 text-sm font-bold text-[#101828] tabular-nums">
@@ -230,6 +230,13 @@ export function KnowledgeMapSectionPanel({
   onClose,
   onPracticeTopic,
 }: KnowledgeMapSectionPanelProps): React.JSX.Element {
+  // `document` only exists after mount (this renders on the server first).
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setPortalTarget(document.body));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   useEffect(() => {
     if (!section) return;
     const handleKey = (event: KeyboardEvent): void => {
@@ -268,35 +275,42 @@ export function KnowledgeMapSectionPanel({
         </div>
       </aside>
 
-      {/* below lg: bottom sheet */}
-      {section ? (
-        <div
-          className="fixed inset-0 z-40 lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label={section.name}
-        >
-          <button
-            type="button"
-            aria-label="Close section details"
-            onClick={onClose}
-            className="absolute inset-0 bg-[#101828]/30 motion-safe:animate-[modal-backdrop-in_200ms_ease-out_both]"
-          />
-          <div
-            key={section.id}
-            className="absolute inset-x-0 bottom-0 max-h-[82vh] overflow-y-auto rounded-t-3xl bg-cream px-4 pt-3 pb-8 shadow-2xl motion-safe:animate-[progress-sheet-up_320ms_cubic-bezier(0.22,1,0.36,1)_both]"
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#d1d5dc]" aria-hidden="true" />
-            <SectionDetail
-              section={section}
-              area={area}
-              targetPercent={targetPercent}
-              onClose={onClose}
-              onPracticeTopic={onPracticeTopic}
-            />
-          </div>
-        </div>
-      ) : null}
+      {/* below lg: bottom sheet — portaled to <body>, so an animated (transformed) ancestor can't
+          turn `position: fixed` into "fixed to that ancestor". */}
+      {section && portalTarget
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-40 lg:hidden"
+              role="dialog"
+              aria-modal="true"
+              aria-label={section.name}
+            >
+              <button
+                type="button"
+                aria-label="Close section details"
+                onClick={onClose}
+                className="absolute inset-0 bg-[#101828]/30 motion-safe:animate-[modal-backdrop-in_200ms_ease-out_both]"
+              />
+              <div
+                key={section.id}
+                className="absolute inset-x-0 bottom-0 max-h-[82vh] overflow-y-auto overscroll-contain rounded-t-3xl bg-cream px-4 pt-3 pb-8 shadow-2xl motion-safe:animate-[progress-sheet-up_320ms_cubic-bezier(0.22,1,0.36,1)_both]"
+              >
+                <div
+                  className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#d1d5dc]"
+                  aria-hidden="true"
+                />
+                <SectionDetail
+                  section={section}
+                  area={area}
+                  targetPercent={targetPercent}
+                  onClose={onClose}
+                  onPracticeTopic={onPracticeTopic}
+                />
+              </div>
+            </div>,
+            portalTarget,
+          )
+        : null}
     </>
   );
 }
