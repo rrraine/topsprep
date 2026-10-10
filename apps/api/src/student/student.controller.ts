@@ -16,6 +16,9 @@ import type {
   CodeExecutionResult,
   DiagnosticBaselineResult,
   ExplanationResult,
+  KnowledgeMapOverview,
+  PracticeAreaOverview,
+  StudyProfileRadar,
   MockExamAttempt,
   MockExamEligibility,
   MockExamResult,
@@ -182,6 +185,30 @@ export class StudentController {
     @Body() dto: RevealPracticeItemDto,
   ): Promise<PracticeResponseResult> {
     return this.studentService.revealPracticeItem(user.id, sessionId, dto.itemId);
+  }
+
+  // --- Progress views (SRS UC-4.2/4.3) — the student's own history only (design rule #1). ---
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('progress/knowledge-map')
+  getKnowledgeMap(@CurrentUser() user: AuthenticatedUser): Promise<KnowledgeMapOverview> {
+    return this.studentService.getKnowledgeMap(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('progress/radar')
+  getStudyProfileRadar(@CurrentUser() user: AuthenticatedUser): Promise<StudyProfileRadar> {
+    return this.studentService.getStudyProfileRadar(user.id);
+  }
+
+  // Practice page: recent completed sessions + the Zen "Recommended" tag.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/overview')
+  getPracticeAreaOverview(@CurrentUser() user: AuthenticatedUser): Promise<PracticeAreaOverview> {
+    return this.studentService.getPracticeAreaOverview(user.id);
   }
 
   // --- Mock Exam (SRS UC-3.3) — one attempt per calendar week, official TOPCIT structure. No

@@ -9,7 +9,7 @@ import { ExecutionService } from '../execution/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
 import { MockExamService } from '../mock-exam/index.js';
-import { RoadmapService } from '../roadmap/index.js';
+import { ProgressInsightsService, RoadmapService } from '../roadmap/index.js';
 import { StudentService } from './student.service.js';
 
 describe('StudentService', () => {
@@ -28,6 +28,8 @@ describe('StudentService', () => {
     recordPracticeResponse: ReturnType<typeof vi.fn>;
     routeNextItemIds: ReturnType<typeof vi.fn>;
     getAnswerStatsSince: ReturnType<typeof vi.fn>;
+    getRecentSessions: ReturnType<typeof vi.fn>;
+    hasCompletedSessionSince: ReturnType<typeof vi.fn>;
   };
   let mockExamService: { getLatestProjectedScore: ReturnType<typeof vi.fn> };
   let contentBankService: {
@@ -68,6 +70,8 @@ describe('StudentService', () => {
       recordPracticeResponse: vi.fn(),
       routeNextItemIds: vi.fn(),
       getAnswerStatsSince: vi.fn().mockResolvedValue({ answered: 0, graded: 0, correct: 0 }),
+      getRecentSessions: vi.fn().mockResolvedValue([]),
+      hasCompletedSessionSince: vi.fn().mockResolvedValue(false),
     };
     mockExamService = { getLatestProjectedScore: vi.fn().mockResolvedValue(null) };
     contentBankService = {
@@ -114,6 +118,10 @@ describe('StudentService', () => {
         { provide: RedisRateLimiterService, useValue: rateLimiter },
         { provide: AppConfigService, useValue: { isTest: false } },
         { provide: MockExamService, useValue: mockExamService },
+        {
+          provide: ProgressInsightsService,
+          useValue: { getKnowledgeMap: vi.fn(), getStudyProfileRadar: vi.fn() },
+        },
       ],
     }).compile();
 
@@ -311,6 +319,76 @@ describe('StudentService', () => {
         BadRequestException,
       );
       expect(progressSyncService.startSession).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getPracticeAreaOverview', () => {
+    it('lists recent sessions per mode and recommends Zen until it’s done this week', async () => {
+      progressSyncService.getRecentSessions.mockResolvedValue([
+        {
+          id: 'mock_1',
+          mode: 'MOCK_EXAM',
+          completedAt: new Date('2026-10-09T03:00:00Z'),
+          topicName: null,
+          projectedScore: 455,
+          answered: 60,
+          graded: 60,
+          correct: 30,
+        },
+        {
+          id: 'study_1',
+          mode: 'STUDY_AREA',
+          completedAt: new Date('2026-10-08T03:00:00Z'),
+          topicName: 'Normalization',
+          projectedScore: null,
+          answered: 8,
+          graded: 8,
+          correct: 6,
+        },
+        {
+          id: 'zen_1',
+          mode: 'ZEN',
+          completedAt: new Date('2026-10-07T03:00:00Z'),
+          topicName: null,
+          projectedScore: null,
+          answered: 2,
+          graded: 0,
+          correct: 0,
+        },
+      ]);
+
+      const overview = await service.getPracticeAreaOverview('user_1');
+
+      expect(overview.isZenModeRecommended).toBe(true);
+      expect(overview.recentSessions).toEqual([
+        {
+          id: 'mock_1',
+          label: 'TOPCIT Mock Exam · 455 / 1000',
+          mode: 'Mock Exam',
+          dateLabel: 'Oct 9, 2026',
+          questionCount: 60,
+          accuracyPercent: 46,
+          href: '/practice/mock-exam/mock_1/result',
+        },
+        {
+          id: 'study_1',
+          label: 'Normalization',
+          mode: 'Study Area',
+          dateLabel: 'Oct 8, 2026',
+          questionCount: 8,
+          accuracyPercent: 75,
+          href: null,
+        },
+        {
+          id: 'zen_1',
+          label: 'Mixed practice',
+          mode: 'Zen Mode',
+          dateLabel: 'Oct 7, 2026',
+          questionCount: 2,
+          accuracyPercent: null,
+          href: null,
+        },
+      ]);
     });
   });
 

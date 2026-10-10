@@ -8,6 +8,10 @@ import type {
   ExplanationRequest,
   ExplanationResult,
   ItemGradingResult,
+  KnowledgeMapOverview,
+  PracticeAreaOverview,
+  PracticeRecentSession,
+  StudyProfileRadar,
   MockExamRunResult,
   NextPracticeItemsResult,
   PracticeResponseResult,
@@ -43,12 +47,13 @@ import {
   toStudyDayKey,
   type AnswerStats,
   type DiagnosticResponseInput,
+  type RecentSessionInfo,
   type StudyActivitySummary,
   type TopicMasteryResult,
 } from '../progress-sync/index.js';
 import { MockExamService } from '../mock-exam/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
-import { RoadmapService, targetMasteryFor } from '../roadmap/index.js';
+import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
@@ -56,6 +61,14 @@ const MAX_EXAM_DATE_YEARS_AHEAD = 5;
 // Today's Mission is one Study Area round on the roadmap's top topic — about ten items in the
 // roadmap's per-topic time estimate.
 const MISSION_ITEM_COUNT = 10;
+const RECENT_SESSION_LIMIT = 5;
+
+const SESSION_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  timeZone: 'Asia/Manila',
+});
 const MISSION_MINUTES = 20;
 
 // The item types whose binary correctness feeds BKT. Description and Performance responses are
@@ -99,6 +112,7 @@ export class StudentService {
     private readonly rateLimiter: RedisRateLimiterService,
     private readonly appConfig: AppConfigService,
     private readonly mockExamService: MockExamService,
+    private readonly progressInsightsService: ProgressInsightsService,
   ) {}
 
   getModuleStatus(): StudentModuleStatus {
@@ -154,6 +168,37 @@ export class StudentService {
 
   async completePracticeSession(userId: string, sessionId: string): Promise<void> {
     await this.progressSyncService.completeSession(userId, sessionId);
+  }
+
+  /** The Knowledge Map — the student's own mastery over the whole syllabus tree. */
+  async getKnowledgeMap(userId: string): Promise<KnowledgeMapOverview> {
+    const user = await this.authService.findSafeUserById(userId);
+    return this.progressInsightsService.getKnowledgeMap(userId, user.goalLevel);
+  }
+
+  /** The Study Profile Radar — current subject profile vs. the student's baseline and last week. */
+  async getStudyProfileRadar(userId: string): Promise<StudyProfileRadar> {
+    const user = await this.authService.findSafeUserById(userId);
+    return this.progressInsightsService.getStudyProfileRadar(userId, user.goalLevel);
+  }
+
+  /**
+   * @description The Practice page: the last few completed Study Area, Zen, and Mock Exam sessions,
+   * and whether Zen Mode is recommended (no mixed practice completed yet this study week).
+   */
+  async getPracticeAreaOverview(userId: string): Promise<PracticeAreaOverview> {
+    const [sessions, hadZenThisWeek] = await Promise.all([
+      this.progressSyncService.getRecentSessions(userId, RECENT_SESSION_LIMIT),
+      this.progressSyncService.hasCompletedSessionSince(
+        userId,
+        SessionMode.ZEN,
+        startOfStudyWeek(new Date()),
+      ),
+    ]);
+    return {
+      recentSessions: sessions.map(toRecentSession),
+      isZenModeRecommended: !hadZenThisWeek,
+    };
   }
 
   /** The session header and resume state for a Study Area/Zen page. */
@@ -588,5 +633,39 @@ function toCompetencyProfile(
     })),
     focusModuleLabel: labelOf(focus),
     strongestModuleLabel: labelOf(best),
+  };
+}
+
+/** One Recent Sessions row: Mock Exams show their projected score's share of 1000 and link to the
+ *  result; practice sessions show graded accuracy (`null` when nothing was graded). */
+function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
+  const dateLabel = SESSION_DATE_FORMATTER.format(session.completedAt);
+  if (session.mode === SessionMode.MOCK_EXAM) {
+    return {
+      id: session.id,
+      label:
+        session.projectedScore !== null
+          ? `TOPCIT Mock Exam · ${session.projectedScore} / 1000`
+          : 'TOPCIT Mock Exam',
+      mode: 'Mock Exam',
+      dateLabel,
+      questionCount: session.answered,
+      accuracyPercent:
+        session.projectedScore !== null ? Math.round(session.projectedScore / 10) : null,
+      href: `/practice/mock-exam/${session.id}/result`,
+    };
+  }
+  return {
+    id: session.id,
+    label:
+      session.mode === SessionMode.STUDY_AREA
+        ? (session.topicName ?? 'Study Area')
+        : 'Mixed practice',
+    mode: session.mode === SessionMode.STUDY_AREA ? 'Study Area' : 'Zen Mode',
+    dateLabel,
+    questionCount: session.answered,
+    accuracyPercent:
+      session.graded > 0 ? Math.round((session.correct / session.graded) * 100) : null,
+    href: null,
   };
 }
