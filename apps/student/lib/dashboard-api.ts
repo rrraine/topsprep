@@ -21,6 +21,7 @@ const EMPTY_GOAL: StudentDashboardGoal = {
 };
 
 const EMPTY_MISSION: StudentDashboardMission = {
+  topicId: null,
   moduleLabel: null,
   isPriority: false,
   description: null,
@@ -105,6 +106,7 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
       pointsToNextLevel: numberOrDefault(goal.pointsToNextLevel, EMPTY_GOAL.pointsToNextLevel),
     },
     mission: {
+      topicId: stringOrNull(mission.topicId),
       moduleLabel: stringOrNull(mission.moduleLabel),
       isPriority: booleanOrDefault(mission.isPriority, EMPTY_MISSION.isPriority),
       description: stringOrNull(mission.description),

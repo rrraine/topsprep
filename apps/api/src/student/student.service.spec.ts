@@ -8,6 +8,7 @@ import { ContentBankService, GradingService } from '../content-bank/index.js';
 import { ExecutionService } from '../execution/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
+import { MockExamService } from '../mock-exam/index.js';
 import { RoadmapService } from '../roadmap/index.js';
 import { StudentService } from './student.service.js';
 
@@ -26,7 +27,9 @@ describe('StudentService', () => {
     assertPracticeSessionOpen: ReturnType<typeof vi.fn>;
     recordPracticeResponse: ReturnType<typeof vi.fn>;
     routeNextItemIds: ReturnType<typeof vi.fn>;
+    getAnswerStatsSince: ReturnType<typeof vi.fn>;
   };
+  let mockExamService: { getLatestProjectedScore: ReturnType<typeof vi.fn> };
   let contentBankService: {
     getGradableItem: ReturnType<typeof vi.fn>;
     getStudentItem: ReturnType<typeof vi.fn>;
@@ -64,14 +67,32 @@ describe('StudentService', () => {
       assertPracticeSessionOpen: vi.fn(),
       recordPracticeResponse: vi.fn(),
       routeNextItemIds: vi.fn(),
+      getAnswerStatsSince: vi.fn().mockResolvedValue({ answered: 0, graded: 0, correct: 0 }),
     };
+    mockExamService = { getLatestProjectedScore: vi.fn().mockResolvedValue(null) };
     contentBankService = {
       getGradableItem: vi.fn(),
       getStudentItem: vi.fn(),
       getStudentItems: vi.fn(),
     };
     gradingService = { grade: vi.fn() };
-    roadmapService = { buildStudyPlan: vi.fn() };
+    roadmapService = {
+      buildStudyPlan: vi.fn().mockResolvedValue({
+        priority: {
+          topicId: null,
+          topicName: null,
+          moduleLabel: null,
+          competencyPercent: null,
+          reasonText: null,
+          recommendedTopicCount: 0,
+          estimatedMinutes: 0,
+        },
+        moduleSummaries: [],
+        topics: [],
+        totalQuestions: 0,
+        totalPoints: 0,
+      }),
+    };
     rateLimiter = {
       checkAndIncrement: vi.fn().mockResolvedValue({ isBlocked: false, timeToBlockExpire: 0 }),
     };
@@ -92,6 +113,7 @@ describe('StudentService', () => {
         { provide: RoadmapService, useValue: roadmapService },
         { provide: RedisRateLimiterService, useValue: rateLimiter },
         { provide: AppConfigService, useValue: { isTest: false } },
+        { provide: MockExamService, useValue: mockExamService },
       ],
     }).compile();
 
@@ -607,6 +629,74 @@ describe('StudentService', () => {
       expect(overview.goal.levelLabel).toBe('Level 3 — Competent');
 
       vi.useRealTimers();
+    });
+
+    it('fills goal, mission, weekly accuracy, and the module profile from real data', async () => {
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        targetExamDate: null,
+        goalLevel: 4,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 1,
+        completedSessionCount: 1,
+        heatmap: [],
+        hasData: true,
+      });
+      progressSyncService.getAnswerStatsSince.mockResolvedValue({
+        answered: 12,
+        graded: 10,
+        correct: 7,
+      });
+      mockExamService.getLatestProjectedScore.mockResolvedValue(455);
+      roadmapService.buildStudyPlan.mockResolvedValue({
+        priority: {
+          topicId: 'topic_x',
+          topicName: 'Normalization',
+          moduleLabel: 'M2 · Data Management',
+          competencyPercent: 30,
+          reasonText: 'Because.',
+          recommendedTopicCount: 3,
+          estimatedMinutes: 60,
+        },
+        moduleSummaries: [],
+        topics: [
+          { id: 'a', name: 'A', moduleCode: 'M1', status: 'strong', competencyPercent: 80 },
+          { id: 'b', name: 'B', moduleCode: 'M1', status: 'developing', competencyPercent: 60 },
+          { id: 'c', name: 'C', moduleCode: 'M2', status: 'priority', competencyPercent: 30 },
+          { id: 'd', name: 'D', moduleCode: 'M3', status: 'not-started', competencyPercent: null },
+        ],
+        totalQuestions: 0,
+        totalPoints: 0,
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      // 455 → Level 3 (400–599); goal Level 4 starts at 600; next level at 600.
+      expect(overview.goal).toEqual({
+        levelLabel: 'Level 4 — Proficient',
+        currentPoints: 455,
+        targetPoints: 600,
+        pointsToNextLevel: 145,
+      });
+      expect(overview.mission).toMatchObject({
+        topicId: 'topic_x',
+        description: 'Normalization',
+        isPriority: true,
+      });
+      expect(overview.weeklyProgress).toMatchObject({
+        questionsPracticed: 12,
+        accuracyPercent: 70,
+      });
+      expect(overview.competencyProfile.modules).toEqual([
+        { code: 'M1', label: 'Software Dev', percent: 70, status: 'best' },
+        { code: 'M2', label: 'Data Management', percent: 30, status: 'focus' },
+        { code: 'M3', label: 'Systems & Security', percent: null, status: 'none' },
+        { code: 'M4', label: 'IT Business', percent: null, status: 'none' },
+      ]);
+      expect(overview.competencyProfile.focusModuleLabel).toBe('M2 — Data Management');
     });
 
     it('keeps daysUntilExam null when no exam date is set, even though countdown.days is 0', async () => {

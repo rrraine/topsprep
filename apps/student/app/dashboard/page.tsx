@@ -116,7 +116,13 @@ export default function StudentDashboardPage(): React.JSX.Element {
             reasonText={data.mission.reasonText}
             activityCount={data.mission.activityCount}
             estimatedMinutes={data.mission.estimatedMinutes}
-            onStartMission={() => router.push('/mission')}
+            onStartMission={() =>
+              router.push(
+                data.mission.topicId
+                  ? `/study-plan/session?topicId=${encodeURIComponent(data.mission.topicId)}`
+                  : '/practice/zen',
+              )
+            }
           />
         </div>
 

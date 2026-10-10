@@ -18,7 +18,13 @@ import type {
   StudentProfileOverview,
   StudyPlanOverview,
 } from '@topsprep/types';
-import { topcitGoalLevelLabel } from '@topsprep/types';
+import {
+  TOPCIT_LEVEL_SCORE_FLOORS,
+  topcitGoalLevelLabel,
+  topcitLevelForScore,
+  type StudyPlanTopic,
+  type TopcitModuleCode,
+} from '@topsprep/types';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
 import {
@@ -33,16 +39,24 @@ import { AppConfigService } from '../config/index.js';
 import { ExecutionService } from '../execution/index.js';
 import {
   ProgressSyncService,
+  startOfStudyWeek,
   toStudyDayKey,
+  type AnswerStats,
   type DiagnosticResponseInput,
   type StudyActivitySummary,
   type TopicMasteryResult,
 } from '../progress-sync/index.js';
+import { MockExamService } from '../mock-exam/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
 import { RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
+
+// Today's Mission is one Study Area round on the roadmap's top topic — about ten items in the
+// roadmap's per-topic time estimate.
+const MISSION_ITEM_COUNT = 10;
+const MISSION_MINUTES = 20;
 
 // The item types whose binary correctness feeds BKT. Description and Performance responses are
 // graded and stored but stay out of the mastery model — combining a rubric score with a
@@ -84,6 +98,7 @@ export class StudentService {
     private readonly roadmapService: RoadmapService,
     private readonly rateLimiter: RedisRateLimiterService,
     private readonly appConfig: AppConfigService,
+    private readonly mockExamService: MockExamService,
   ) {}
 
   getModuleStatus(): StudentModuleStatus {
@@ -395,43 +410,54 @@ export class StudentService {
     return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
   }
 
+  /**
+   * @description Student Home, from real data: the goal card tracks the latest Mock Exam's
+   * projected score against the goal level's TOPCIT score floor; Today's Mission is the Study
+   * Roadmap's top priority; Weekly Progress counts this study week's answers and accuracy; the
+   * TOPCIT Profile averages the student's own topic estimates per module (self-referential only —
+   * design rule #1).
+   */
   async getDashboardOverview(userId: string): Promise<StudentDashboardOverview> {
-    const [activity, user] = await Promise.all([
+    const user = await this.authService.findSafeUserById(userId);
+    const now = new Date();
+    const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, now);
+    const daysUntilExam = daysUntilExamFrom(countdown);
+
+    const [activity, plan, weekStats, latestScore] = await Promise.all([
       this.progressSyncService.getStudyActivitySummary(userId),
-      this.authService.findSafeUserById(userId),
+      this.roadmapService.buildStudyPlan(userId, { goalLevel: user.goalLevel, daysUntilExam }),
+      this.progressSyncService.getAnswerStatsSince(userId, startOfStudyWeek(now)),
+      this.mockExamService.getLatestProjectedScore(userId),
     ]);
 
-    const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, new Date());
+    const currentPoints = latestScore ?? 0;
+    const currentLevel = topcitLevelForScore(currentPoints);
+    const nextFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? null;
+    const goalFloor =
+      user.goalLevel !== null ? (TOPCIT_LEVEL_SCORE_FLOORS[user.goalLevel - 1] ?? 0) : 0;
+    const priority = plan.priority;
 
     return {
-      daysUntilExam: daysUntilExamFrom(countdown),
+      daysUntilExam,
       goal: {
         levelLabel: topcitGoalLevelLabel(user.goalLevel),
-        currentPoints: 0,
-        targetPoints: 0,
-        pointsToNextLevel: 0,
+        currentPoints,
+        targetPoints: goalFloor,
+        pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - currentPoints),
       },
       mission: {
-        moduleLabel: null,
-        isPriority: false,
-        description: null,
-        reasonText: null,
-        activityCount: 0,
-        estimatedMinutes: 0,
+        topicId: priority.topicId,
+        moduleLabel: priority.moduleLabel,
+        isPriority: priority.topicName !== null,
+        description: priority.topicName,
+        reasonText: priority.reasonText,
+        activityCount: priority.topicName ? MISSION_ITEM_COUNT : 0,
+        estimatedMinutes: priority.topicName ? MISSION_MINUTES : 0,
       },
-      weeklyProgress: toWeeklyProgress(activity),
+      weeklyProgress: toWeeklyProgress(activity, weekStats),
       countdown,
       streak: toDashboardStreak(activity),
-      competencyProfile: {
-        modules: [
-          { code: 'M1', label: 'Software Dev', percent: null, status: 'none' },
-          { code: 'M2', label: 'Data Management', percent: null, status: 'none' },
-          { code: 'M3', label: 'Systems & Security', percent: null, status: 'none' },
-          { code: 'M4', label: 'IT Business', percent: null, status: 'none' },
-        ],
-        focusModuleLabel: null,
-        strongestModuleLabel: null,
-      },
+      competencyProfile: toCompetencyProfile(plan.topics),
     };
   }
 }
@@ -480,18 +506,20 @@ function toDashboardStreak(activity: StudyActivitySummary): StudentDashboardOver
 /** Derives the Weekly Progress card from the same activity summary the Study Streak card uses,
  * so the two never disagree about which days were active. `heatmap`'s last row is the current
  * week (Monday-first, per `StudentDashboardStreak.heatmap`'s own doc comment). `questionsPracticed`/
- * `accuracyPercent` stay honestly `0`/`null` — there's still no `ItemResponse` table to derive
- * them from. */
+ * `accuracyPercent` count this study week's answers in every mode; accuracy covers graded answers
+ * only (`null` before the first). */
 function toWeeklyProgress(
   activity: StudyActivitySummary,
+  weekStats: AnswerStats,
 ): StudentDashboardOverview['weeklyProgress'] {
   const currentWeek = activity.heatmap[activity.heatmap.length - 1] ?? [];
 
   return {
     daysStudied: activity.activeDaysThisWeek,
     totalDaysInWeek: 7,
-    questionsPracticed: 0,
-    accuracyPercent: null,
+    questionsPracticed: weekStats.answered,
+    accuracyPercent:
+      weekStats.graded > 0 ? Math.round((weekStats.correct / weekStats.graded) * 100) : null,
     days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, index) => ({
       label,
       active: (currentWeek[index] ?? 0) > 0,
@@ -514,4 +542,51 @@ function formatMemberSinceLabel(createdAt: Date): string {
  * date by a day near the Asia/Manila boundary. */
 function toIsoDateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
+}
+
+const MODULE_LABELS: Record<TopcitModuleCode, string> = {
+  M1: 'Software Dev',
+  M2: 'Data Management',
+  M3: 'Systems & Security',
+  M4: 'IT Business',
+};
+
+/**
+ * The TOPCIT Profile card: each module's average estimated mastery across the topics the student
+ * has practiced (`null` before any). With two or more modules practiced, the lowest is the
+ * `focus` and the highest the `best` — compared only with the student's own modules.
+ */
+function toCompetencyProfile(
+  topics: StudyPlanTopic[],
+): StudentDashboardOverview['competencyProfile'] {
+  const codes = Object.keys(MODULE_LABELS) as TopcitModuleCode[];
+  const percents = new Map<TopcitModuleCode, number>();
+  for (const code of codes) {
+    const practiced = topics.filter(
+      (topic) => topic.moduleCode === code && topic.competencyPercent !== null,
+    );
+    if (practiced.length > 0) {
+      const mean =
+        practiced.reduce((sum, topic) => sum + (topic.competencyPercent ?? 0), 0) /
+        practiced.length;
+      percents.set(code, Math.round(mean));
+    }
+  }
+
+  const ranked = [...percents.entries()].sort((a, b) => a[1] - b[1]);
+  const focus = ranked.length >= 2 ? ranked[0]?.[0] : undefined;
+  const best = ranked.length >= 2 ? ranked[ranked.length - 1]?.[0] : undefined;
+  const labelOf = (code: TopcitModuleCode | undefined): string | null =>
+    code ? `${code} — ${MODULE_LABELS[code]}` : null;
+
+  return {
+    modules: codes.map((code) => ({
+      code,
+      label: MODULE_LABELS[code],
+      percent: percents.get(code) ?? null,
+      status: code === focus ? 'focus' : code === best ? 'best' : 'none',
+    })),
+    focusModuleLabel: labelOf(focus),
+    strongestModuleLabel: labelOf(best),
+  };
 }
