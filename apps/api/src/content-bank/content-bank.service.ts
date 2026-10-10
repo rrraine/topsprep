@@ -2,8 +2,12 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { ItemOrigin, ItemType, ReviewStatus, type Prisma } from '@topsprep/db';
 import {
   CODING_TEST_CASE_COUNT,
+  DESCRIPTION_POINTS,
   MAX_CODING_TOTAL_SCORE,
+  MCQ_POINTS,
   MIN_CODING_TOTAL_SCORE,
+  SHORT_ANSWER_POINTS,
+  type StudentPracticeItem,
   type ContentBankDifficulty,
   type ContentBankItem,
   type ContentBankItemType,
@@ -15,6 +19,12 @@ import {
   type SyllabusTaxonomyArea,
 } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
+import type { GradableItem } from './grading/grading.service.js';
+import {
+  maxPointsFor,
+  readGradableContent,
+  toStudentItemContent,
+} from './grading/item-content.util.js';
 
 interface ModuleStatus {
   module: string;
@@ -44,6 +54,40 @@ export interface DraftActivityEvent {
   submittedAt: Date;
   reviewedAt: Date | null;
 }
+
+/** See `ContentBankService.getGradableItem`. */
+export interface GradableItemRecord extends GradableItem {
+  id: string;
+  topicId: string;
+  type: ItemType;
+}
+
+/** See `ContentBankService.listSyllabusTopicsInOrder`. */
+export interface SyllabusTopicEntry {
+  id: string;
+  code: string;
+  name: string;
+  /** 0-based position in the official syllabus, across all Areas. */
+  syllabusOrder: number;
+  /** e.g. `M1` — the TOPCIT module code. */
+  areaCode: string;
+  areaName: string;
+  domainCode: string;
+  /** Published items only (design rule #3). */
+  itemCount: number;
+}
+
+export interface ContentBankTotals {
+  itemCountByTopicId: Map<string, number>;
+  totalItems: number;
+  totalPoints: number;
+}
+
+const FIXED_POINTS_BY_TYPE: Record<Exclude<ItemType, 'PERFORMANCE'>, number> = {
+  [ItemType.MCQ]: MCQ_POINTS,
+  [ItemType.SHORT_ANSWER]: SHORT_ANSWER_POINTS,
+  [ItemType.DESCRIPTION]: DESCRIPTION_POINTS,
+};
 
 interface ListItemsQuery {
   page: number;
@@ -518,5 +562,125 @@ export class ContentBankService {
       })),
       count,
     };
+  }
+
+  /**
+   * @description One published item as a student sees it before answering — every answer key
+   * stripped (`toStudentItemContent`). Reads `PracticeItem` only, never `ItemDraft`, so unapproved
+   * content can't be served (design rule #3).
+   */
+  async getStudentItem(itemId: string): Promise<StudentPracticeItem> {
+    const item = await this.prisma.practiceItem.findUnique({
+      where: { id: itemId },
+      include: { topic: true },
+    });
+    if (!item) throw new NotFoundException('Practice item not found');
+
+    const content = readGradableContent(item.type, item.contentData);
+    return {
+      id: item.id,
+      topicId: item.topicId,
+      topicName: item.topic.name,
+      difficulty: toContentBankDifficulty(item.difficulty),
+      question: item.question,
+      maxPoints: maxPointsFor(content),
+      referenceLessonUrl: item.referenceLessonUrl ?? item.topic.referenceUrl,
+      content: toStudentItemContent(content),
+    };
+  }
+
+  /**
+   * @description Every Topic flattened in official syllabus order (Area → Section → Subsection →
+   * Topic, each by `displayOrder` — a Topic's own `displayOrder` is only unique within its
+   * Subsection), with its Area and domain and its published-item count. The Study Roadmap's
+   * ranking input and tie-breaker.
+   */
+  async listSyllabusTopicsInOrder(): Promise<SyllabusTopicEntry[]> {
+    const areas = await this.prisma.area.findMany({
+      orderBy: { displayOrder: 'asc' },
+      include: {
+        domain: true,
+        sections: {
+          orderBy: { displayOrder: 'asc' },
+          include: {
+            subsections: {
+              orderBy: { displayOrder: 'asc' },
+              include: {
+                topics: {
+                  orderBy: { displayOrder: 'asc' },
+                  include: { _count: { select: { practiceItems: true } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const entries: SyllabusTopicEntry[] = [];
+    for (const area of areas) {
+      for (const section of area.sections) {
+        for (const subsection of section.subsections) {
+          for (const topic of subsection.topics) {
+            entries.push({
+              id: topic.id,
+              code: topic.code,
+              name: topic.name,
+              syllabusOrder: entries.length,
+              areaCode: area.code,
+              areaName: area.name,
+              domainCode: area.domain.code,
+              itemCount: topic._count.practiceItems,
+            });
+          }
+        }
+      }
+    }
+    return entries;
+  }
+
+  /** A published item with its answer key intact — for `GradingService` only, never serialized to
+   *  a client. */
+  async getGradableItem(itemId: string): Promise<GradableItemRecord> {
+    const item = await this.prisma.practiceItem.findUnique({ where: { id: itemId } });
+    if (!item) throw new NotFoundException('Practice item not found');
+    return {
+      id: item.id,
+      topicId: item.topicId,
+      type: item.type,
+      question: item.question,
+      explanation: item.explanation,
+      content: readGradableContent(item.type, item.contentData),
+    };
+  }
+
+  /**
+   * @description Published-item counts per topic plus the whole bank's item/point totals, for the
+   * Study Plan. Only Performance rows' `contentData` is read (their points are admin-set per item);
+   * every other type's points are fixed per type, so a grouped count is enough.
+   */
+  async getContentBankTotals(): Promise<ContentBankTotals> {
+    const [grouped, performanceItems] = await Promise.all([
+      this.prisma.practiceItem.groupBy({ by: ['topicId', 'type'], _count: { _all: true } }),
+      this.prisma.practiceItem.findMany({
+        where: { type: ItemType.PERFORMANCE },
+        select: { type: true, contentData: true },
+      }),
+    ]);
+
+    const itemCountByTopicId = new Map<string, number>();
+    let totalItems = 0;
+    let totalPoints = 0;
+    for (const row of grouped) {
+      const count = row._count._all;
+      itemCountByTopicId.set(row.topicId, (itemCountByTopicId.get(row.topicId) ?? 0) + count);
+      totalItems += count;
+      if (row.type !== ItemType.PERFORMANCE) totalPoints += FIXED_POINTS_BY_TYPE[row.type] * count;
+    }
+    for (const item of performanceItems) {
+      totalPoints += maxPointsFor(readGradableContent(item.type, item.contentData));
+    }
+
+    return { itemCountByTopicId, totalItems, totalPoints };
   }
 }
