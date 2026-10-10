@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { SessionMode } from '@topsprep/db';
+import { ThrottlerException } from '@nestjs/throttler';
+import { ItemType, type SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
   CodeExecutionResult,
@@ -7,13 +8,24 @@ import type {
   ExplanationRequest,
   ExplanationResult,
   MockExamRunResult,
+  PracticeResponseResult,
   RunCodeContext,
   StudentDashboardOverview,
+  StudentPracticeItem,
   StudentProfileOverview,
+  StudyPlanOverview,
 } from '@topsprep/types';
 import { topcitGoalLevelLabel } from '@topsprep/types';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
+import {
+  ContentBankService,
+  GradingService,
+  parsePracticeItemAnswer,
+  toAnswerReveal,
+  type GradableContent,
+} from '../content-bank/index.js';
+import { AppConfigService } from '../config/index.js';
 import { ExecutionService } from '../execution/index.js';
 import {
   ProgressSyncService,
@@ -22,9 +34,28 @@ import {
   type StudyActivitySummary,
   type TopicMasteryResult,
 } from '../progress-sync/index.js';
+import { RedisRateLimiterService } from '../redis/index.js';
+import { RoadmapService } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
+
+// The item types whose binary correctness feeds BKT. Description and Performance responses are
+// graded and stored but stay out of the mastery model — combining a rubric score with a
+// probabilistic MCQ estimate is still an open measurement question (FEATURES.md).
+const MASTERY_ITEM_TYPES: ReadonlySet<ItemType> = new Set([ItemType.MCQ, ItemType.SHORT_ANSWER]);
+
+// Per-account AI-grading budget — a little above AiCallThrottleGuard's 20/5min, since a practice
+// session answers items back-to-back, but still a hard ceiling on billed AI calls per account.
+const AI_GRADING_WINDOW_MS = 300_000;
+const AI_GRADING_LIMIT = 30;
+
+/** MCQ and Identification grade deterministically; every other type can reach the AI. */
+function mayCallAi(content: GradableContent): boolean {
+  if (content.type === 'multiple-choice') return false;
+  if (content.type === 'short-answer') return content.data.subtype === 'WRITTEN';
+  return true;
+}
 
 interface StudentModuleStatus {
   module: string;
@@ -44,6 +75,11 @@ export class StudentService {
     private readonly executionService: ExecutionService,
     private readonly progressSyncService: ProgressSyncService,
     private readonly aiGatewayService: AiGatewayService,
+    private readonly contentBankService: ContentBankService,
+    private readonly gradingService: GradingService,
+    private readonly roadmapService: RoadmapService,
+    private readonly rateLimiter: RedisRateLimiterService,
+    private readonly appConfig: AppConfigService,
   ) {}
 
   getModuleStatus(): StudentModuleStatus {
@@ -94,6 +130,88 @@ export class StudentService {
 
   async completePracticeSession(userId: string, sessionId: string): Promise<void> {
     await this.progressSyncService.completeSession(userId, sessionId);
+  }
+
+  /** One published item, answer keys stripped — what a Study Area/Zen session renders. */
+  async getPracticeItem(itemId: string): Promise<StudentPracticeItem> {
+    return this.contentBankService.getStudentItem(itemId);
+  }
+
+  /**
+   * @description The Study Area/Zen answer loop: validate the session (before any grading cost),
+   * validate the answer against the item, grade server-side, persist the response, and — for
+   * MCQ/short-answer — update the topic's mastery estimate, which re-ranks the Study Roadmap on
+   * its next read. Responds with the grade, the answer key, and the author's explanation; Study
+   * Area/Zen reveal feedback per item, so this route never serves a Mock Exam (design rule #5 —
+   * `assertPracticeSessionOpen` rejects that mode).
+   */
+  async submitPracticeResponse(
+    userId: string,
+    sessionId: string,
+    itemId: string,
+    rawAnswer: Record<string, unknown>,
+  ): Promise<PracticeResponseResult> {
+    const item = await this.contentBankService.getGradableItem(itemId);
+    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId, item.topicId);
+
+    const answer = parsePracticeItemAnswer(item.content, rawAnswer);
+    if (mayCallAi(item.content)) await this.chargeAiGradingBudget(userId);
+    const grading = await this.gradingService.grade(item, answer);
+
+    const mastery = await this.progressSyncService.recordPracticeResponse({
+      userId,
+      sessionId,
+      itemId,
+      topicId: item.topicId,
+      countsTowardMastery: MASTERY_ITEM_TYPES.has(item.type),
+      isCorrect: grading.isCorrect,
+      pointsAwarded: grading.pointsAwarded,
+      maxPoints: grading.maxPoints,
+      responsePayload: answer,
+      gradingDetail: grading,
+    });
+
+    return {
+      grading,
+      reveal: toAnswerReveal(item.content, item.explanation),
+      explanation: item.explanation,
+      mastery: mastery ? toTopicMasteryEstimate(mastery) : null,
+    };
+  }
+
+  /**
+   * Per-account brake on AI-graded answers — the same cost concern as `AiCallThrottleGuard`, but
+   * charged only for item types that can reach the AI, so a fast MCQ/Identification session (no AI
+   * call) is never blocked by it. Never throws on a Redis outage (`RedisRateLimiterService`).
+   */
+  private async chargeAiGradingBudget(userId: string): Promise<void> {
+    if (this.appConfig.isTest) return;
+    const { isBlocked, timeToBlockExpire } = await this.rateLimiter.checkAndIncrement(
+      'ai-grading',
+      userId,
+      AI_GRADING_WINDOW_MS,
+      AI_GRADING_LIMIT,
+      AI_GRADING_WINDOW_MS,
+    );
+    if (isBlocked) {
+      throw new ThrottlerException(
+        `Too many AI-graded answers — try again in ${timeToBlockExpire} seconds`,
+      );
+    }
+  }
+
+  /**
+   * @description The Study Plan page (`GET /student/study-plan/overview`) — the AI-Guided Study
+   * Roadmap. This module supplies the student's goal level and days-to-exam; `roadmap/` owns the
+   * ranking.
+   */
+  async getStudyPlanOverview(userId: string): Promise<StudyPlanOverview> {
+    const user = await this.authService.findSafeUserById(userId);
+    const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, new Date());
+    return this.roadmapService.buildStudyPlan(userId, {
+      goalLevel: user.goalLevel,
+      daysUntilExam: daysUntilExamFrom(countdown),
+    });
   }
 
   /**

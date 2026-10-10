@@ -16,8 +16,11 @@ import type {
   DiagnosticBaselineResult,
   ExplanationResult,
   MockExamRunResult,
+  PracticeResponseResult,
   StudentDashboardOverview,
+  StudentPracticeItem,
   StudentProfileOverview,
+  StudyPlanOverview,
 } from '@topsprep/types';
 import { AiCallThrottleGuard } from '../ai-gateway/index.js';
 import {
@@ -29,6 +32,7 @@ import {
 } from '../auth/index.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
 import { SubmitDiagnosticResponsesDto } from './dto/submit-diagnostic-responses.dto.js';
+import { SubmitPracticeResponseDto } from './dto/submit-practice-response.dto.js';
 import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
@@ -105,6 +109,41 @@ export class StudentController {
     @Body() dto: SubmitDiagnosticResponsesDto,
   ): Promise<DiagnosticBaselineResult> {
     return this.studentService.submitDiagnosticResponses(user.id, sessionId, dto.responses);
+  }
+
+  // The AI-Guided Study Roadmap (SRS UC-4.1) — the shape `apps/student/lib/study-plan-api.ts`
+  // already expects. Ranking is deterministic and DB-only, so this stays inside the ≤500ms p95
+  // target; the AI reason line is served from cache and generated in the background.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('study-plan/overview')
+  getStudyPlanOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudyPlanOverview> {
+    return this.studentService.getStudyPlanOverview(user.id);
+  }
+
+  // One published item with every answer key stripped (StudentPracticeItem).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/items/:id')
+  getPracticeItem(@Param('id', ParseUUIDPipe) itemId: string): Promise<StudentPracticeItem> {
+    return this.studentService.getPracticeItem(itemId);
+  }
+
+  // Study Area/Zen answer submission — server-graded (never client-reported correctness), then
+  // recorded and folded into the topic's mastery estimate. Per-IP limit here sized for a student
+  // answering MCQs back-to-back; the per-account AI budget is charged in StudentService, and only
+  // for item types that can actually call the AI (AiCallThrottleGuard can't see the item type).
+  @Throttle({ default: { limit: 120, ttl: 300_000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('practice/sessions/:id/responses')
+  @HttpCode(HttpStatus.OK)
+  submitPracticeResponse(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+    @Body() dto: SubmitPracticeResponseDto,
+  ): Promise<PracticeResponseResult> {
+    return this.studentService.submitPracticeResponse(user.id, sessionId, dto.itemId, dto.answer);
   }
 
   // Demo/stepping-stone for the Execution Service (Judge0). Runs arbitrary source against

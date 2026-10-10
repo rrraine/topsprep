@@ -3,8 +3,12 @@ import { BadRequestException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
+import { AppConfigService } from '../config/index.js';
+import { ContentBankService, GradingService } from '../content-bank/index.js';
 import { ExecutionService } from '../execution/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
+import { RedisRateLimiterService } from '../redis/index.js';
+import { RoadmapService } from '../roadmap/index.js';
 import { StudentService } from './student.service.js';
 
 describe('StudentService', () => {
@@ -19,7 +23,16 @@ describe('StudentService', () => {
     startSession: ReturnType<typeof vi.fn>;
     completeSession: ReturnType<typeof vi.fn>;
     recordDiagnosticResponses: ReturnType<typeof vi.fn>;
+    assertPracticeSessionOpen: ReturnType<typeof vi.fn>;
+    recordPracticeResponse: ReturnType<typeof vi.fn>;
   };
+  let contentBankService: {
+    getGradableItem: ReturnType<typeof vi.fn>;
+    getStudentItem: ReturnType<typeof vi.fn>;
+  };
+  let gradingService: { grade: ReturnType<typeof vi.fn> };
+  let roadmapService: { buildStudyPlan: ReturnType<typeof vi.fn> };
+  let rateLimiter: { checkAndIncrement: ReturnType<typeof vi.fn> };
   let executionService: { run: ReturnType<typeof vi.fn> };
   let aiGatewayService: {
     explainItem: ReturnType<typeof vi.fn>;
@@ -46,6 +59,14 @@ describe('StudentService', () => {
       startSession: vi.fn(),
       completeSession: vi.fn(),
       recordDiagnosticResponses: vi.fn(),
+      assertPracticeSessionOpen: vi.fn(),
+      recordPracticeResponse: vi.fn(),
+    };
+    contentBankService = { getGradableItem: vi.fn(), getStudentItem: vi.fn() };
+    gradingService = { grade: vi.fn() };
+    roadmapService = { buildStudyPlan: vi.fn() };
+    rateLimiter = {
+      checkAndIncrement: vi.fn().mockResolvedValue({ isBlocked: false, timeToBlockExpire: 0 }),
     };
     executionService = { run: vi.fn() };
     aiGatewayService = {
@@ -59,10 +80,166 @@ describe('StudentService', () => {
         { provide: ExecutionService, useValue: executionService },
         { provide: ProgressSyncService, useValue: progressSyncService },
         { provide: AiGatewayService, useValue: aiGatewayService },
+        { provide: ContentBankService, useValue: contentBankService },
+        { provide: GradingService, useValue: gradingService },
+        { provide: RoadmapService, useValue: roadmapService },
+        { provide: RedisRateLimiterService, useValue: rateLimiter },
+        { provide: AppConfigService, useValue: { isTest: false } },
       ],
     }).compile();
 
     service = module.get<StudentService>(StudentService);
+  });
+
+  describe('submitPracticeResponse', () => {
+    const mcqItem = {
+      id: 'item_1',
+      topicId: 'topic_a',
+      type: 'MCQ',
+      question: 'Which data structure is FIFO?',
+      explanation: 'A queue removes the oldest element first.',
+      content: {
+        type: 'multiple-choice',
+        data: {
+          options: [
+            { id: 'A', text: 'Stack' },
+            { id: 'B', text: 'Queue' },
+          ],
+          answer: 'B',
+        },
+      },
+    };
+    const graded = {
+      status: 'graded',
+      pointsAwarded: 5,
+      maxPoints: 5,
+      isCorrect: true,
+      methods: ['exact-match'],
+      rubric: [],
+      matchedAnswers: [],
+      testCases: null,
+      feedback: null,
+    };
+
+    beforeEach(() => {
+      contentBankService.getGradableItem.mockResolvedValue(mcqItem);
+      gradingService.grade.mockResolvedValue(graded);
+      progressSyncService.recordPracticeResponse.mockResolvedValue({
+        topicId: 'topic_a',
+        topicCode: '1.1.1.1',
+        topicName: 'Topic A',
+        domainCode: 'TECHNOLOGY',
+        estimate: 0.64,
+        observationCount: 3,
+      });
+    });
+
+    it('checks the session before grading, grades server-side, and reveals the key', async () => {
+      const result = await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+        type: 'multiple-choice',
+        selectedOptionId: 'B',
+      });
+
+      expect(progressSyncService.assertPracticeSessionOpen).toHaveBeenCalledWith(
+        'user_1',
+        'session_1',
+        'topic_a',
+      );
+      expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          topicId: 'topic_a',
+          countsTowardMastery: true,
+          isCorrect: true,
+          pointsAwarded: 5,
+          responsePayload: { type: 'multiple-choice', selectedOptionId: 'B' },
+        }),
+      );
+      expect(result.reveal.correctOptionId).toBe('B');
+      expect(result.explanation).toBe(mcqItem.explanation);
+      expect(result.mastery).toMatchObject({ topicId: 'topic_a', estimate: 0.64 });
+      // MCQ never reaches the AI, so it never spends the per-account AI budget.
+      expect(rateLimiter.checkAndIncrement).not.toHaveBeenCalled();
+    });
+
+    it('never grades an answer for a session that fails the open-session check', async () => {
+      progressSyncService.assertPracticeSessionOpen.mockRejectedValue(
+        new BadRequestException('Session is not in progress'),
+      );
+
+      await expect(
+        service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'multiple-choice',
+          selectedOptionId: 'B',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(gradingService.grade).not.toHaveBeenCalled();
+    });
+
+    it('rejects an answer shaped for a different item type', async () => {
+      await expect(
+        service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'description',
+          text: 'An essay',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(gradingService.grade).not.toHaveBeenCalled();
+    });
+
+    it('charges the AI budget for an AI-gradable type and stops when it is exhausted', async () => {
+      contentBankService.getGradableItem.mockResolvedValue({
+        ...mcqItem,
+        type: 'DESCRIPTION',
+        content: { type: 'description', data: { scenario: null, leniencyLevel: 'standard' } },
+      });
+      rateLimiter.checkAndIncrement.mockResolvedValue({ isBlocked: true, timeToBlockExpire: 120 });
+
+      await expect(
+        service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'description',
+          text: 'Encapsulation hides internal state behind an interface.',
+        }),
+      ).rejects.toThrow(/try again/);
+      expect(gradingService.grade).not.toHaveBeenCalled();
+    });
+
+    it('keeps Description responses out of the mastery model', async () => {
+      contentBankService.getGradableItem.mockResolvedValue({
+        ...mcqItem,
+        type: 'DESCRIPTION',
+        content: { type: 'description', data: { scenario: null, leniencyLevel: 'standard' } },
+      });
+      progressSyncService.recordPracticeResponse.mockResolvedValue(null);
+
+      const result = await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+        type: 'description',
+        text: 'Encapsulation hides internal state behind an interface.',
+      });
+
+      expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
+        expect.objectContaining({ countsTowardMastery: false }),
+      );
+      expect(result.mastery).toBeNull();
+      expect(result.reveal.modelAnswer).toBe(mcqItem.explanation);
+    });
+  });
+
+  describe('getStudyPlanOverview', () => {
+    it("hands the roadmap the student's goal level and days to exam", async () => {
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        targetExamDate: null,
+        goalLevel: 4,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      roadmapService.buildStudyPlan.mockResolvedValue({ topics: [] });
+
+      await service.getStudyPlanOverview('user_1');
+
+      expect(roadmapService.buildStudyPlan).toHaveBeenCalledWith('user_1', {
+        goalLevel: 4,
+        daysUntilExam: null,
+      });
+    });
   });
 
   describe('runCode', () => {
