@@ -27,6 +27,8 @@ import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
 
 type ProgressTab = 'map' | 'radar';
 
+const TOPCIT_MODULE_CODES: ReadonlySet<string> = new Set(['M1', 'M2', 'M3', 'M4']);
+
 const TABS: Array<{ id: ProgressTab; label: string }> = [
   { id: 'map', label: 'Knowledge Map' },
   { id: 'radar', label: 'Study Profile Radar' },
@@ -93,7 +95,11 @@ function ProgressContent(): React.JSX.Element {
   });
 
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
-  const [focusedAreaCode, setFocusedAreaCode] = useState<TopcitModuleCode | null>(null);
+  // `?focus=M2` (from the dashboard's TOPCIT Profile) opens the map focused on that subject.
+  const focusParam = searchParams.get('focus');
+  const [focusedAreaCode, setFocusedAreaCode] = useState<TopcitModuleCode | null>(
+    focusParam && TOPCIT_MODULE_CODES.has(focusParam) ? (focusParam as TopcitModuleCode) : null,
+  );
   const closePanel = useCallback(() => setSelectedSectionId(null), []);
 
   const map = mapQuery.data;

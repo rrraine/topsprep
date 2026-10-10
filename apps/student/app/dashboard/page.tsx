@@ -153,8 +153,11 @@ export default function StudentDashboardPage(): React.JSX.Element {
 
           <TopcitProfileCard
             modules={data.competencyProfile.modules}
+            targetPercent={data.competencyProfile.targetPercent}
             focusModuleLabel={data.competencyProfile.focusModuleLabel}
             strongestModuleLabel={data.competencyProfile.strongestModuleLabel}
+            onOpenModule={(code) => router.push(`/progress?focus=${code}`)}
+            onViewProgress={() => router.push('/progress?tab=radar')}
           />
         </div>
       </div>
