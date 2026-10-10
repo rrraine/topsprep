@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { PrismaService } from '../prisma/index.js';
 import { BKT_GUESS, BKT_PRIOR_L0, bktPosterior, bktUpdate } from './bkt.util.js';
@@ -21,6 +21,8 @@ describe('ProgressSyncService', () => {
     };
     itemResponse: {
       create: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
+      groupBy: ReturnType<typeof vi.fn>;
       createMany: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
     };
@@ -55,6 +57,8 @@ describe('ProgressSyncService', () => {
       },
       itemResponse: {
         create: vi.fn(),
+        findFirst: vi.fn().mockResolvedValue(null),
+        groupBy: vi.fn().mockResolvedValue([]),
         createMany: vi.fn(),
         findMany: vi.fn().mockResolvedValue([]),
       },
@@ -299,6 +303,12 @@ describe('ProgressSyncService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
+    it('requires a topic for a Study Area session', async () => {
+      await expect(service.startSession('user_1', 'STUDY_AREA' as never)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
     it("rejects an item outside a Study Area session's topic", async () => {
       prisma.practiceSession.findUnique.mockResolvedValue(
         session({ mode: 'STUDY_AREA', topicId: 'topic_a' }),
@@ -387,7 +397,15 @@ describe('ProgressSyncService', () => {
       expect(ungraded).toBeNull();
       expect(prisma.itemResponse.create).toHaveBeenCalledTimes(2);
       expect(prisma.masteryEstimate.upsert).not.toHaveBeenCalled();
-      expect(prisma.$executeRaw).not.toHaveBeenCalled();
+      // Only the per-(session, item) response lock — never the per-topic mastery lock.
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses a second answer to the same item in one session', async () => {
+      prisma.itemResponse.findFirst.mockResolvedValue({ id: 'existing' });
+
+      await expect(service.recordPracticeResponse(input)).rejects.toThrow(ConflictException);
+      expect(prisma.itemResponse.create).not.toHaveBeenCalled();
     });
 
     it('rejects when the session was completed while the answer was being graded', async () => {
@@ -445,7 +463,7 @@ describe('ProgressSyncService', () => {
     it('flips stale IN_PROGRESS sessions to ABANDONED before creating the new one', async () => {
       vi.useFakeTimers().setSystemTime(NOW);
 
-      await service.startSession('user_1', 'STUDY_AREA' as never);
+      await service.startSession('user_1', 'ZEN' as never);
 
       expect(prisma.practiceSession.updateMany).toHaveBeenCalledWith({
         where: {

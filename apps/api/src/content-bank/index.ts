@@ -11,6 +11,7 @@ export type {
 export { GradingService } from './grading/grading.service.js';
 export type { GradableItem } from './grading/grading.service.js';
 export {
+  maxPointsFor,
   parsePracticeItemAnswer,
   toAnswerReveal,
   type GradableContent,

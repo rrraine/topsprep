@@ -570,23 +570,36 @@ export class ContentBankService {
    * content can't be served (design rule #3).
    */
   async getStudentItem(itemId: string): Promise<StudentPracticeItem> {
-    const item = await this.prisma.practiceItem.findUnique({
-      where: { id: itemId },
+    const [item] = await this.getStudentItems([itemId]);
+    if (!item) throw new NotFoundException('Practice item not found');
+    return item;
+  }
+
+  /** `getStudentItem` for a batch, in the order of `itemIds`; unknown ids are skipped. */
+  async getStudentItems(itemIds: string[]): Promise<StudentPracticeItem[]> {
+    if (itemIds.length === 0) return [];
+    const rows = await this.prisma.practiceItem.findMany({
+      where: { id: { in: itemIds } },
       include: { topic: true },
     });
-    if (!item) throw new NotFoundException('Practice item not found');
-
-    const content = readGradableContent(item.type, item.contentData);
-    return {
-      id: item.id,
-      topicId: item.topicId,
-      topicName: item.topic.name,
-      difficulty: toContentBankDifficulty(item.difficulty),
-      question: item.question,
-      maxPoints: maxPointsFor(content),
-      referenceLessonUrl: item.referenceLessonUrl ?? item.topic.referenceUrl,
-      content: toStudentItemContent(content),
-    };
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return itemIds.flatMap((itemId) => {
+      const item = byId.get(itemId);
+      if (!item) return [];
+      const content = readGradableContent(item.type, item.contentData);
+      return [
+        {
+          id: item.id,
+          topicId: item.topicId,
+          topicName: item.topic.name,
+          difficulty: toContentBankDifficulty(item.difficulty),
+          question: item.question,
+          maxPoints: maxPointsFor(content),
+          referenceLessonUrl: item.referenceLessonUrl ?? item.topic.referenceUrl,
+          content: toStudentItemContent(content),
+        },
+      ];
+    });
   }
 
   /**

@@ -4,6 +4,9 @@ export type {
   StudyActivitySummary,
   DiagnosticResponseInput,
   PracticeResponseInput,
+  PracticeSessionInfo,
+  RoutedItemIds,
+  RouteNextItemsInput,
   StoredMasteryEstimate,
   TopicMasteryResult,
 } from './progress-sync.service.js';

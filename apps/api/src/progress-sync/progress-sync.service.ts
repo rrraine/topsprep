@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   ItemType,
   SessionMode,
@@ -13,6 +18,7 @@ import {
   computeMasteryEstimate,
   type BktObservation,
 } from './bkt.util.js';
+import { pickNextItems, type RoutingCandidate, type RoutingItemType } from './item-routing.util.js';
 import { studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 
 interface ModuleStatus {
@@ -64,10 +70,48 @@ export interface StoredMasteryEstimate {
   observationCount: number;
 }
 
+/** A practice session's identity for the session header — see `getPracticeSessionSummary`. */
+export interface PracticeSessionInfo {
+  id: string;
+  mode: SessionMode;
+  status: SessionStatus;
+  topicId: string | null;
+  topicName: string | null;
+  /** 1-based ordinal of this session among the student's sessions of the same mode. */
+  sessionNumber: number;
+  /** Items already answered in this session, in answer order. */
+  answeredItemIds: string[];
+}
+
+export interface RouteNextItemsInput {
+  userId: string;
+  sessionId: string;
+  count: number;
+  /** Items the client already holds but hasn't answered yet — excluded like answered ones. */
+  servedItemIds: string[];
+  /** `targetMasteryFor(goalLevel)` — routing weights topics by their gap to it. */
+  targetMastery: number;
+  /** Injected for deterministic tests; defaults to `Math.random`. */
+  random?: () => number;
+}
+
+export interface RoutedItemIds {
+  itemIds: string[];
+  /** Fewer than `count` items were left — every item in scope has been served this session. */
+  exhausted: boolean;
+}
+
 // The domain is only recorded once, on `Area` — reaching it from a Topic walks the whole chain.
 const TOPIC_DOMAIN_INCLUDE = {
   subsection: { include: { section: { include: { area: { include: { domain: true } } } } } },
 } as const satisfies Prisma.TopicInclude;
+
+// Same chain as a `select`, for queries that only need the domain code.
+const TOPIC_DOMAIN_SELECT = {
+  subsection: {
+    select: { section: { select: { area: { select: { domain: { select: { code: true } } } } } } },
+  },
+} as const satisfies Prisma.TopicSelect;
 
 // Modes whose responses are followed by immediate feedback — the BKT learning transition applies
 // after them. Diagnostic (a pretest) and Mock Exam (no feedback during the attempt) don't qualify.
@@ -203,8 +247,8 @@ export class ProgressSyncService {
   }
 
   /**
-   * @description Starts a new practice session for `userId`. `topicId` is Study Area-only —
-   * every other mode leaves it `undefined`/`null`; passing one for any other mode is rejected
+   * @description Starts a new practice session for `userId`. `topicId` is required for Study Area
+   * and forbidden for every other mode; passing one for any other mode is rejected
    * rather than silently stored (the DB's `practice_sessions_topic_id_scoped` CHECK constraint
    * backstops this at the schema level too). Before creating the row, lazily flips any of this
    * user's stale `IN_PROGRESS` sessions to `ABANDONED` — a cheap self-healing sweep (no
@@ -218,6 +262,11 @@ export class ProgressSyncService {
   ): Promise<PracticeSession> {
     if (mode !== SessionMode.STUDY_AREA && topicId) {
       throw new BadRequestException('topicId is only valid for STUDY_AREA sessions');
+    }
+    // Study Area routing is topic-scoped — a Study Area session without a topic has nothing to
+    // route within.
+    if (mode === SessionMode.STUDY_AREA && !topicId) {
+      throw new BadRequestException('STUDY_AREA sessions need a topicId');
     }
 
     const staleThreshold = new Date(Date.now() - STALE_SESSION_HOURS * 60 * 60 * 1000);
@@ -313,6 +362,123 @@ export class ProgressSyncService {
     sessionId: string,
     itemTopicId: string,
   ): Promise<void> {
+    const session = await this.loadOpenPracticeSession(userId, sessionId);
+    if (session.mode === SessionMode.STUDY_AREA && session.topicId !== itemTopicId) {
+      throw new BadRequestException("Item is not part of this Study Area session's topic");
+    }
+  }
+
+  /** The session's identity for the practice header — title source, ordinal, and status — plus
+   *  the items already answered in it, so a reloaded page can restore its progress. */
+  async getPracticeSessionSummary(userId: string, sessionId: string): Promise<PracticeSessionInfo> {
+    const session = await this.prisma.practiceSession.findUnique({
+      where: { id: sessionId },
+      include: { topic: { select: { name: true } } },
+    });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+    const [sessionNumber, answered] = await Promise.all([
+      this.prisma.practiceSession.count({
+        where: { userId, mode: session.mode, startedAt: { lte: session.startedAt } },
+      }),
+      this.prisma.itemResponse.findMany({
+        where: { sessionId },
+        orderBy: { recordedAt: 'asc' },
+        select: { itemId: true },
+      }),
+    ]);
+    return {
+      id: session.id,
+      mode: session.mode,
+      status: session.status,
+      topicId: session.topicId,
+      topicName: session.topic?.name ?? null,
+      sessionNumber,
+      answeredItemIds: answered.map((row) => row.itemId),
+    };
+  }
+
+  /**
+   * @description Routes the next `count` items for an open Study Area/Zen session
+   * (`pickNextItems` — two-tier for Zen, topic-scoped for Study Area). Stateless across calls:
+   * the session's own answered items plus the client's served-but-unanswered ids
+   * (`servedItemIds`) are excluded and count toward type rotation, so reloading or fetching ahead
+   * never repeats an item within the session.
+   */
+  async routeNextItemIds(input: RouteNextItemsInput): Promise<RoutedItemIds> {
+    const session = await this.loadOpenPracticeSession(input.userId, input.sessionId);
+    const topicScope = session.mode === SessionMode.STUDY_AREA ? session.topicId : null;
+
+    const [items, answeredInSession, lastAnswered, estimates] = await Promise.all([
+      this.prisma.practiceItem.findMany({
+        where: topicScope ? { topicId: topicScope } : {},
+        select: {
+          id: true,
+          topicId: true,
+          type: true,
+          difficulty: true,
+          topic: { select: TOPIC_DOMAIN_SELECT },
+        },
+      }),
+      this.prisma.itemResponse.findMany({
+        where: { sessionId: input.sessionId },
+        select: { itemId: true },
+      }),
+      this.prisma.itemResponse.groupBy({
+        by: ['itemId'],
+        where: { userId: input.userId },
+        _max: { recordedAt: true },
+      }),
+      this.getMasteryEstimates(input.userId),
+    ]);
+
+    const candidates: RoutingCandidate[] = items.map((item) => ({
+      id: item.id,
+      topicId: item.topicId,
+      domainCode: item.topic.subsection.section.area.domain.code,
+      type: item.type,
+      difficulty: item.difficulty,
+    }));
+    const typeById = new Map(candidates.map((candidate) => [candidate.id, candidate.type]));
+
+    const excludedItemIds = new Set([
+      ...answeredInSession.map((row) => row.itemId),
+      ...input.servedItemIds,
+    ]);
+    const servedCountByType = new Map<RoutingItemType, number>();
+    for (const itemId of excludedItemIds) {
+      const type = typeById.get(itemId);
+      if (type) servedCountByType.set(type, (servedCountByType.get(type) ?? 0) + 1);
+    }
+
+    const picked = pickNextItems(
+      candidates,
+      {
+        estimateByTopicId: new Map(estimates.map((row) => [row.topicId, row.estimate])),
+        targetMastery: input.targetMastery,
+        excludedItemIds,
+        servedCountByType,
+        lastAnsweredAtByItemId: new Map(
+          lastAnswered.flatMap((row) =>
+            row._max.recordedAt ? [[row.itemId, row._max.recordedAt] as const] : [],
+          ),
+        ),
+        now: new Date(),
+        random: input.random ?? Math.random,
+      },
+      topicScope ? 'topic' : 'zen',
+      input.count,
+    );
+
+    return { itemIds: picked.map((item) => item.id), exhausted: picked.length < input.count };
+  }
+
+  /** Owner + in-progress + practice-mode check shared by every Study Area/Zen operation. */
+  private async loadOpenPracticeSession(
+    userId: string,
+    sessionId: string,
+  ): Promise<PracticeSession> {
     const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
     if (!session || session.userId !== userId) {
       throw new NotFoundException('Practice session not found');
@@ -325,9 +491,7 @@ export class ProgressSyncService {
     if (session.status !== SessionStatus.IN_PROGRESS) {
       throw new BadRequestException('Session is not in progress');
     }
-    if (session.mode === SessionMode.STUDY_AREA && session.topicId !== itemTopicId) {
-      throw new BadRequestException("Item is not part of this Study Area session's topic");
-    }
+    return session;
   }
 
   /**
@@ -350,6 +514,18 @@ export class ProgressSyncService {
       });
       if (!session) {
         throw new BadRequestException('Session is not in progress');
+      }
+
+      // One answer per item per session — a double-submit or an answer after a reveal-as-miss
+      // must not record twice (or let a peeked answer count as correct). Serialized per
+      // (session, item) so two concurrent submits can't both pass the check.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`response:${input.sessionId}:${input.itemId}`}))`;
+      const existing = await tx.itemResponse.findFirst({
+        where: { sessionId: input.sessionId, itemId: input.itemId },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ConflictException('This item was already answered in this session');
       }
 
       const movesMastery = input.countsTowardMastery && input.isCorrect !== null;
