@@ -283,7 +283,7 @@ function StudyPlanContent(): React.JSX.Element {
                             {topic.name}
                           </span>
                           <span className="text-[10px] font-bold text-[#2a8291]">
-                            {topic.competencyPercent ?? '—'}%
+                            {topic.competencyPercent !== null ? `${topic.competencyPercent}%` : '—'}
                           </span>
                         </div>
                         <div className="mt-2 h-1 rounded-full bg-white">
