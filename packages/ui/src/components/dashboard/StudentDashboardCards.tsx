@@ -417,7 +417,9 @@ export function TopcitProfileCard({
       </div>
 
       <div
-        className="relative mt-4 h-[220px] w-full"
+        className={`relative mt-4 h-[220px] w-full transition-opacity duration-300 ${
+          hasMasteryData ? '' : 'opacity-60'
+        }`}
         role="img"
         aria-label={`TOPCIT competency radar: ${modules.map((module) => `${module.code} ${module.percent ?? 0}%`).join(', ')}`}
       >
@@ -497,12 +499,14 @@ export function TopcitProfileCard({
             />
           </RadarChart>
         </ResponsiveContainer>
-        {!hasMasteryData ? (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-8 text-center text-xs text-[#99a1af]">
-            Answer a few questions to build your profile.
-          </p>
-        ) : null}
       </div>
+
+      {/* Below the chart, never over it — over it, the text collides with the axis labels. */}
+      {!hasMasteryData ? (
+        <p className="mt-3 text-center text-xs text-[#99a1af]">
+          Answer a few questions to build your profile.
+        </p>
+      ) : null}
 
       {hasMasteryData ? (
         <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] text-[#6a7282]">
