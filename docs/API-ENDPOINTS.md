@@ -323,6 +323,23 @@ share of 1000 and link to the result; Zen is "Recommended" until a Zen session i
 the current study week. Rendered on `/progress` (Knowledge Map, Study Profile Radar) — a custom
 SVG radial map rather than React Flow, for full control over motion and a smaller bundle.
 
+### Notifications — `notifications/` (header bell, both apps)
+
+| Route                                                                      | Returns                                                                |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `GET /student/notifications/overview`, `GET /admin/notifications/overview` | `NotificationsOverview` — newest 30, each with `href` and `occurredAt` |
+| `PATCH /{student,admin}/notifications/:id/read`                            | 204; 404 if the notification isn't the caller's                        |
+| `POST /{student,admin}/notifications/read-all`                             | 204                                                                    |
+
+In-browser only (no email/push). Reading the overview first refreshes the caller's notifications
+from current data — at most once a minute per user (Redis) — idempotently by `dedupeKey`; the
+client polls every 60 s and toasts new arrivals. Student notifications are about the student's own
+study (welcome, diagnostic/study reminders, Mock Exam open/result, exam countdown, topic goal
+reached, weekly summary, new items) — never a comparison with others. Admin notifications are
+daily digests of platform events (items added, students registered, Mock Exams submitted —
+aggregate scores only, no student named — review queue pending, AI grading failures, Mock Exam
+pool too thin). Schema: `docs/SCHEMA-CHANGES.md` §7.
+
 ### `GET /student/practice/items/:id`
 
 Returns `StudentPracticeItem` — one published item with every answer key stripped

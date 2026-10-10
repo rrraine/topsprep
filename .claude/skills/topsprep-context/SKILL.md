@@ -107,6 +107,11 @@ M1 21 items/365 pts, M2 19/265, M3 18/235, M4 17/135 — aiming at the official 
 whatever types the bank holds. Each subject's share of raw points earned is scaled to its
 official points for a 0–1000 projected score and a 1–5 readiness level.
 
+**Notifications are their own internal module (`notifications/`).** In-browser only (header bell,
+polled; no email/push). Rows are generated from existing data when a user's bell loads, deduped
+per user. Student notifications cover only the student's own study — never peer comparison or
+streak-shaming; admin Mock Exam notifications are aggregate (no student named).
+
 ## User roles
 
 Only **Student** and **Admin** have accounts. IT faculty are an external, non-account-holding
