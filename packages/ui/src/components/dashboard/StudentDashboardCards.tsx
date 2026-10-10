@@ -400,7 +400,7 @@ export function TopcitProfileCard({
             Competency overview
           </h2>
         </div>
-        <div className="flex flex-col items-end gap-1 text-right text-xs text-[#6a7282]">
+        <div className="flex flex-col items-start gap-1 text-left text-xs text-[#6a7282] sm:items-end sm:text-right">
           <p>{focusModuleLabel ? `Focus: ${focusModuleLabel}` : 'Focus area pending'}</p>
           <p>{strongestModuleLabel ? `Strongest: ${strongestModuleLabel}` : 'More data needed'}</p>
           {onViewProgress ? (
