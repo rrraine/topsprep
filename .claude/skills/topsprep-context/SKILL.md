@@ -124,18 +124,21 @@ grant Admin; role checks are always server-verified against signed JWTs.
   item-difficulty level)
 - Knowledge Map (node-graph, per-competency-node mastery, self-referential)
 - Study Profile Radar (radar chart, current profile vs. own baseline, self-referential)
-- Practical Task Practice Module: coding (Monaco-style editor + Judge0, automated pass/fail
-  against test cases) and diagramming (draw.io, self-assessed against a reference diagram — not
-  auto-graded)
+- Practical Task Practice Module: coding (Monaco-style editor + Judge0 test cases, plus an AI
+  rubric review) and diagramming (draw.io, AI-rubric-graded against a model answer)
 - Session History Log (locally-persisted session history, feeds Knowledge Map/Radar trends)
 - Admin Content & AI-Assisted Item Authoring Panel (content CRUD, AI-draft → human review queue,
   student account management, aggregate analytics)
 
-**Scoped out for MVP:** descriptive/essay free-response items (automated grading is out of
-scope); automated diagram grading (self-assessment only); feeding coding/diagramming results into
-the knowledge-tracing mastery score (tracked and shown, but not yet part of the mastery model —
-explicitly future work, since combining a binary pass/fail with a probabilistic MCQ estimate is
-an open measurement question).
+**Item types and grading (team decision, Oct 2026 — supersedes the earlier "no essay / no diagram
+grading" scoping):** MCQ (5 pts), Short Answer — Identification/Written (10), Description (30),
+Performance — Coding/UML Diagram/Case Analysis (40–100). Description and Performance are
+AI-rubric-graded through `ai-gateway/`; the AI returns per-criterion match percentages only and
+points are computed in code via leniency thresholds.
+
+**Scoped out for MVP:** feeding Description/Performance scores into the knowledge-tracing mastery
+score (graded and shown, but only MCQ/short-answer feed BKT — combining a rubric score with a
+probabilistic estimate is an open measurement question, explicitly future work).
 
 ## Key non-functional constraints
 

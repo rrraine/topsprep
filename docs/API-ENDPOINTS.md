@@ -241,6 +241,51 @@ falling back to a static message) and carries its own per-account rate limit
 (`AiCallThrottleGuard`, 20 calls/5 min) plus a tighter per-IP `@Throttle` than the app-wide
 default, since each call is a real, billed Gemini request.
 
+### `GET /student/study-plan/overview` — AI-Guided Study Roadmap (UC-4.1)
+
+Returns `StudyPlanOverview` (the shape `apps/student/lib/study-plan-api.ts` already parses).
+**Computed on read, not stored** — no `Roadmap`/`RoadmapEntry` table: the ranking is a pure
+function of `MasteryEstimate` + the student's `goalLevel` (`roadmap/roadmap-ranking.util.ts`), so
+"re-rank after every session" is automatic. Order: up to 3 `priority` topics (practiced topics
+furthest below the goal's target mastery, then unpracticed topics in syllabus order; never a topic
+with no published items), then `developing`, `not-started`, `strong`. Target mastery by goal level:
+1→50%, 2→60%, 3→70% (also the default), 4→80%, 5→90% — assumed values, to recalibrate from pilot
+data. Only Topics under Areas `M1`–`M4` are listed.
+
+`priority.reasonText` is the one AI-written part: served from Redis (`roadmap-reason:v1:*`, 24 h,
+keyed by student + topic + goal + 5-point estimate bucket). On a miss it returns a deterministic
+template line immediately and generates the AI line in the background, so the route stays inside
+the ≤500 ms p95 target.
+
+### `GET /student/practice/items/:id`
+
+Returns `StudentPracticeItem` — one published item with every answer key stripped
+(`toStudentItemContent`): MCQ `answer`, Identification `answers`, Written concepts/reference,
+all but the first 3 Coding test cases, rubric level wording and model answers.
+
+### `POST /student/practice/sessions/:id/responses` — server-graded practice answers
+
+Body `{ itemId, answer: PracticeItemAnswer }` → `PracticeResponseResult`
+(`{ grading, reveal, explanation, mastery }`). Study Area/Zen sessions only (Diagnostic has its own
+batch route; Mock Exam withholds feedback — design rule #5); a Study Area session only accepts
+items from its own topic. Correctness is **never** client-supplied here.
+
+| Item type                   | Grading (`content-bank/grading/`)                                           | Points | Mastery |
+| --------------------------- | --------------------------------------------------------------------------- | ------ | ------- |
+| MCQ                         | exact option match                                                          | 5      | yes     |
+| Short Answer/Identification | normalize → exact/alias → fuzzy; `10 / requiredCount × hits`                | 10     | yes     |
+| Short Answer/Written        | concept checker; AI concept check only if that can't confirm full credit    | 10     | yes     |
+| Description                 | AI rubric (static `DESCRIPTION_RUBRIC`) vs. `explanation`, at item leniency | 30     | no      |
+| Performance/Case Analysis   | AI rubric (item's own rubric) vs. `modelAnswer`                             | 40–100 | no      |
+| Performance/UML Diagram     | draw.io XML → Mermaid text → AI rubric vs. `modelAnswer`                    | 40–100 | no      |
+| Performance/Coding          | Judge0 test cases (40%) + AI `PROGRAMMING_RUBRIC` (60%)                     | 40–100 | no      |
+
+The AI only returns per-criterion match percentages; points come from
+`LENIENCY_THRESHOLDS` → quality level → `RUBRIC_QUALITY_CREDIT` in code. If an AI-only step fails
+the response is stored `status: 'ungraded'` (no guessed score, mastery untouched). Per-IP
+`@Throttle` 120/5 min; a per-account AI budget (30/5 min) is charged only for item types that can
+call the AI, so a fast MCQ session is never blocked by it.
+
 ### `GET /student/profile/overview`
 
 Returns `StudentProfileOverview`. `identity.firstName`/`lastName`, `program`, `university` stay
@@ -258,7 +303,7 @@ the blocker.
 
 | Feature                                                      | Blocked on                                              | DATA-MODEL.md ref                               |
 | ------------------------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------- |
-| Study Roadmap widget                                         | `Roadmap` / `RoadmapEntry` tables                       | Not yet migrated                                |
+| Study Roadmap widget (Dashboard)                             | Nothing — reuse `RoadmapService.buildStudyPlan`         | Roadmap is computed on read, no table needed    |
 | Knowledge Map / Study Profile Radar                          | `MasteryEstimate` table                                 | D2 resolved, schema not shipped (Phase 1 note)  |
 | Session History Log                                          | `ItemResponse` table (`PracticeSession` shipped)        | D4 resolved; `ItemResponse` still gated         |
 | Zen Mode / Mock Exam / Diagnostic session recording          | `PracticeSession` write path — Study Area's only so far | D4 resolved; other modes are a follow-up ticket |
