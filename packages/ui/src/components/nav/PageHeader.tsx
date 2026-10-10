@@ -6,6 +6,8 @@ export interface PageHeaderProps {
   subtitle: string;
   notificationItems: NotificationItem[];
   onMarkAllRead?: () => void;
+  /** See `NotificationBellProps.onItemClick`. */
+  onNotificationClick?: (item: NotificationItem) => void;
   /** Set when the notifications fetch itself failed. See `NotificationBellProps.hasError`. */
   notificationsHaveError?: boolean;
 }
@@ -24,6 +26,7 @@ export function PageHeader({
   subtitle,
   notificationItems,
   onMarkAllRead,
+  onNotificationClick,
   notificationsHaveError = false,
 }: PageHeaderProps): React.JSX.Element {
   return (
@@ -36,6 +39,7 @@ export function PageHeader({
       <NotificationBell
         items={notificationItems}
         onMarkAllRead={onMarkAllRead}
+        onItemClick={onNotificationClick}
         hasError={notificationsHaveError}
       />
     </div>

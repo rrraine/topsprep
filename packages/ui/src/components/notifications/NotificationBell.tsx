@@ -6,9 +6,12 @@ import { useClickOutside } from '../../hooks/useClickOutside';
 import { BellIcon } from '../icons/BellIcon';
 import { CalendarIcon } from '../icons/CalendarIcon';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
+import { DatabaseIcon } from '../icons/DatabaseIcon';
+import { ExclamationTriangleIcon } from '../icons/ExclamationTriangleIcon';
 import { FlameIcon } from '../icons/FlameIcon';
 import { InfoIcon } from '../icons/InfoIcon';
 import { LightbulbIcon } from '../icons/LightbulbIcon';
+import { UserPlusIcon } from '../icons/UserPlusIcon';
 
 const ICON_META: Record<
   NotificationIconKind,
@@ -19,11 +22,16 @@ const ICON_META: Record<
   result: { Icon: CircleCheckIcon, classes: 'bg-[#e3f5e6] text-[#1f7a3d]' },
   tip: { Icon: LightbulbIcon, classes: 'bg-[#ece4fb] text-[#6d3fae]' },
   reminder: { Icon: InfoIcon, classes: 'bg-[#f3f4f6] text-[#6a7282]' },
+  content: { Icon: DatabaseIcon, classes: 'bg-[#fdf3dc] text-[#8a5a24]' },
+  account: { Icon: UserPlusIcon, classes: 'bg-[#e3f0fb] text-[#1f5f9e]' },
+  alert: { Icon: ExclamationTriangleIcon, classes: 'bg-[#fde8e6] text-[#c0392b]' },
 };
 
 export interface NotificationPanelProps {
   items: NotificationItem[];
   onMarkAllRead?: () => void;
+  /** Called when a row is clicked — the app marks it read and opens its `href`, if any. */
+  onItemClick?: (item: NotificationItem) => void;
   /** Set when the notifications fetch itself failed — shows a distinct message in place of the
    *  ordinary empty state, since "no notifications" and "couldn't load notifications" are
    *  different situations the panel would otherwise render identically. */
@@ -41,13 +49,14 @@ export interface NotificationPanelProps {
 export function NotificationPanel({
   items,
   onMarkAllRead,
+  onItemClick,
   hasError = false,
 }: NotificationPanelProps): React.JSX.Element {
   const unreadCount = items.filter((item) => !item.isRead).length;
   const readCount = items.length - unreadCount;
 
   return (
-    <div className="flex w-[360px] flex-col rounded-2xl bg-white shadow-xl sm:w-[400px]">
+    <div className="flex w-[min(400px,calc(100vw-2rem))] flex-col rounded-2xl bg-white shadow-xl">
       <div className="flex items-center justify-between gap-3 border-b border-[#f3f4f6] px-5 py-4">
         <div className="flex items-center gap-2">
           <p className="font-heading text-base font-semibold text-[#101828]">Notifications</p>
@@ -60,7 +69,8 @@ export function NotificationPanel({
         <button
           type="button"
           onClick={onMarkAllRead}
-          className="text-xs font-semibold text-[#b45309] hover:underline"
+          disabled={unreadCount === 0}
+          className="text-xs font-semibold text-[#b45309] hover:underline disabled:cursor-default disabled:text-[#c4c8cf] disabled:no-underline"
         >
           Mark all read
         </button>
@@ -81,11 +91,15 @@ export function NotificationPanel({
           </div>
         ) : (
           items.map((item) => {
-            const { Icon, classes } = ICON_META[item.icon];
+            const { Icon, classes } = ICON_META[item.icon] ?? ICON_META.reminder;
             return (
-              <div
+              <button
                 key={item.id}
-                className="flex gap-3 border-b border-[#f3f4f6] px-5 py-3.5 last:border-b-0"
+                type="button"
+                onClick={() => onItemClick?.(item)}
+                className={`flex w-full gap-3 border-b border-[#f3f4f6] px-5 py-3.5 text-left transition-colors last:border-b-0 hover:bg-[#faf8f5] focus-visible:bg-[#faf8f5] focus-visible:outline-none ${
+                  item.isRead ? '' : 'bg-[#fffbf2]'
+                }`}
               >
                 <span
                   className={`flex size-8 shrink-0 items-center justify-center rounded-full ${classes}`}
@@ -93,20 +107,24 @@ export function NotificationPanel({
                   <Icon className="size-4" />
                 </span>
 
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-semibold text-[#101828]">{item.title}</p>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-start justify-between gap-2">
+                    <span
+                      className={`text-sm text-[#101828] ${item.isRead ? 'font-medium' : 'font-semibold'}`}
+                    >
+                      {item.title}
+                    </span>
                     <span className="shrink-0 text-[11px] text-[#99a1af]">
                       {item.timestampLabel}
                     </span>
-                  </div>
-                  <p className="text-xs leading-relaxed text-[#6a7282]">{item.description}</p>
-                </div>
+                  </span>
+                  <span className="text-xs leading-relaxed text-[#6a7282]">{item.description}</span>
+                </span>
 
                 {!item.isRead ? (
-                  <span className="mt-1 size-2 shrink-0 rounded-full bg-gold" />
+                  <span className="mt-1 size-2 shrink-0 rounded-full bg-gold" aria-label="Unread" />
                 ) : null}
-              </div>
+              </button>
             );
           })
         )}
@@ -124,6 +142,8 @@ export function NotificationPanel({
 export interface NotificationBellProps {
   items: NotificationItem[];
   onMarkAllRead?: () => void;
+  /** See `NotificationPanelProps.onItemClick`. The panel closes after a click. */
+  onItemClick?: (item: NotificationItem) => void;
   /** Set when the notifications fetch itself failed. See `NotificationPanelProps.hasError`. */
   hasError?: boolean;
   /**
@@ -152,6 +172,7 @@ const TRIGGER_VARIANT_CLASSES: Record<NonNullable<NotificationBellProps['variant
 export function NotificationBell({
   items,
   onMarkAllRead,
+  onItemClick,
   hasError = false,
   variant = 'default',
 }: NotificationBellProps): React.JSX.Element {
@@ -166,7 +187,14 @@ export function NotificationBell({
       <button
         type="button"
         onClick={() => setOpen((previous) => !previous)}
-        aria-label={hasError ? 'Notifications (failed to load)' : 'Notifications'}
+        aria-label={
+          hasError
+            ? 'Notifications (failed to load)'
+            : unreadCount > 0
+              ? `Notifications, ${unreadCount} unread`
+              : 'Notifications'
+        }
+        aria-expanded={open}
         className={`relative flex size-10 shrink-0 items-center justify-center rounded-full ${TRIGGER_VARIANT_CLASSES[variant]}`}
       >
         <BellIcon className="size-[18px]" />
@@ -180,8 +208,21 @@ export function NotificationBell({
       </button>
 
       {open ? (
-        <div className="absolute top-[calc(100%+8px)] right-0 z-30">
-          <NotificationPanel items={items} onMarkAllRead={onMarkAllRead} hasError={hasError} />
+        <div
+          className="absolute top-[calc(100%+8px)] right-0 z-30 motion-safe:animate-[progress-fade-up_180ms_ease-out_both]"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setOpen(false);
+          }}
+        >
+          <NotificationPanel
+            items={items}
+            onMarkAllRead={onMarkAllRead}
+            onItemClick={(item) => {
+              setOpen(false);
+              onItemClick?.(item);
+            }}
+            hasError={hasError}
+          />
         </div>
       ) : null}
     </div>

@@ -38,6 +38,8 @@ export interface WelcomeGoalCardProps {
   daysUntilExam: number | null;
   notificationItems: NotificationItem[];
   onMarkAllRead?: () => void;
+  /** See `NotificationBellProps.onItemClick`. */
+  onNotificationClick?: (item: NotificationItem) => void;
   /** Set when the notifications fetch itself failed. See `NotificationBellProps.hasError`. */
   notificationsHaveError?: boolean;
   goalLevelLabel: string | null;
@@ -51,6 +53,7 @@ export function WelcomeGoalCard({
   daysUntilExam,
   notificationItems,
   onMarkAllRead,
+  onNotificationClick,
   notificationsHaveError = false,
   goalLevelLabel,
   goalCurrentPoints,
@@ -72,6 +75,7 @@ export function WelcomeGoalCard({
         <NotificationBell
           items={notificationItems}
           onMarkAllRead={onMarkAllRead}
+          onItemClick={onNotificationClick}
           hasError={notificationsHaveError}
           variant="inverted"
         />
