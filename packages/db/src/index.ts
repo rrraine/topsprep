@@ -8,6 +8,7 @@ export {
   ReviewStatus,
   SessionMode,
   SessionStatus,
+  NotificationKind,
 } from '../generated/prisma/client.js';
 export type {
   User,
@@ -24,6 +25,7 @@ export type {
   ItemResponse,
   MasteryEstimate,
   MasterySnapshot,
+  Notification,
 } from '../generated/prisma/client.js';
 export { PrismaPg } from '@prisma/adapter-pg';
 export { userSafeSelect } from './user-safe-select.js';
