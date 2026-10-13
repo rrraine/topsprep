@@ -16,6 +16,12 @@ export type {
   StudentProfileOverview,
 } from './interfaces/student-profile.interface.js';
 export * from './interfaces/content-bank-item.interface.js';
+export * from './interfaces/syllabus-taxonomy.interface.js';
+export * from './interfaces/short-answer-item.interface.js';
+export * from './interfaces/description-item.interface.js';
+export * from './interfaces/coding-item.interface.js';
+export * from './interfaces/performance-item.interface.js';
+export * from './constants/coding-item.constant.js';
 export * from './interfaces/user-management.interface.js';
 export * from './interfaces/admin-profile.interface.js';
 export * from './interfaces/user-profile.interface.js';

@@ -74,7 +74,7 @@ empty state for exactly this case (`mergeAdminDashboardKpis`/`mergeAdminDashboar
 ### `GET /admin/content-bank/items`
 
 Query: `page` (default 1), `pageSize` (default 20, max 100), `topic`, `type`
-(`multiple-choice|coding|short-answer|diagramming`), `difficulty` (`easy|medium|hard`), `status`
+(`multiple-choice|short-answer|description|coding|diagramming`), `difficulty` (`easy|medium|hard`), `status`
 (`published|draft|under-review`) — all optional, matching `CONTENT_BANK_FILTER_GROUPS`
 (`apps/admin/app/constants/content-bank.constant.ts`).
 
@@ -89,13 +89,8 @@ Returns `ContentBankListResponse`. Merges two tables per D1 (`practice_items` = 
 
 **Known gaps, not papered over:**
 
-- `type: 'short-answer'` has no schema equivalent (`ItemType` is `MCQ | CODING | DIAGRAM` only) —
-  requesting it returns an empty page rather than erroring or silently matching something else.
 - `difficulty` is a bucketed guess (`1–2→easy`, `3→medium`, `4–5→hard`) over the bare 1–5 integer
   — tier naming is deferred (DATA-MODEL.md A2); revisit the bucketing once A2 resolves.
-- `question` (display text) is read from `payload.question ?? .prompt ?? .stem ?? .title` — there
-  is no formal payload schema per item type yet, so this is a defensive guess, not a contract.
-  Needs a real answer once item-authoring defines typed payloads per `ItemType`.
 - `topic` filters by exact `SyllabusTopic.name` match. The filter's placeholder option values
   (`CONTENT_BANK_FILTER_GROUPS`) won't match anything until real topics are seeded with the same
   names — no topics are seeded yet (`packages/db/src/seed.ts` only seeds the two domains). Fix

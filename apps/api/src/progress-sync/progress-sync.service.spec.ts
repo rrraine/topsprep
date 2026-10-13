@@ -21,7 +21,7 @@ describe('ProgressSyncService', () => {
       createMany: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
     };
-    syllabusTopic: {
+    topic: {
       findMany: ReturnType<typeof vi.fn>;
     };
     masteryEstimate: {
@@ -49,7 +49,7 @@ describe('ProgressSyncService', () => {
         createMany: vi.fn(),
         findMany: vi.fn(),
       },
-      syllabusTopic: {
+      topic: {
         findMany: vi.fn(),
       },
       masteryEstimate: {
@@ -339,9 +339,19 @@ describe('ProgressSyncService', () => {
         { isCorrect: true, item: { topicId: 'topic_a' } },
         { isCorrect: false, item: { topicId: 'topic_b' } },
       ]);
-      prisma.syllabusTopic.findMany.mockResolvedValue([
-        { id: 'topic_a', code: 'TA', name: 'Topic A', domain: { code: 'TECHNOLOGY' } },
-        { id: 'topic_b', code: 'TB', name: 'Topic B', domain: { code: 'BUSINESS_STRATEGY' } },
+      prisma.topic.findMany.mockResolvedValue([
+        {
+          id: 'topic_a',
+          code: 'TA',
+          name: 'Topic A',
+          subsection: { section: { area: { domain: { code: 'TECHNOLOGY' } } } },
+        },
+        {
+          id: 'topic_b',
+          code: 'TB',
+          name: 'Topic B',
+          subsection: { section: { area: { domain: { code: 'BUSINESS_STRATEGY' } } } },
+        },
       ]);
 
       const result = await service.recordDiagnosticResponses('user_1', 'session_1', [

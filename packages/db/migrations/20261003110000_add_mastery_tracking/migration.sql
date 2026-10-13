@@ -1,3 +1,9 @@
+-- Renamed from 20260929120000 (merged from main) and re-pointed at "topics" instead of
+-- "syllabus_topics": its original timestamp sorted before several already-applied migrations
+-- on this branch (same clock/timezone gotcha as the other hand-renamed migrations in this repo),
+-- and syllabus_topics no longer exists after 20261003092822_refactor_syllabus_topic_hierarchy.
+-- Safe to edit — this migration had not been applied anywhere before this rename.
+
 -- CreateTable
 CREATE TABLE "item_responses" (
     "id" UUID NOT NULL,
@@ -45,7 +51,7 @@ CREATE UNIQUE INDEX "mastery_estimates_user_id_topic_id_key" ON "mastery_estimat
 ALTER TABLE "mastery_estimates" ADD CONSTRAINT "mastery_estimates_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "mastery_estimates" ADD CONSTRAINT "mastery_estimates_topic_id_fkey" FOREIGN KEY ("topic_id") REFERENCES "syllabus_topics"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "mastery_estimates" ADD CONSTRAINT "mastery_estimates_topic_id_fkey" FOREIGN KEY ("topic_id") REFERENCES "topics"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- CheckConstraint: estimate is a BKT probability, never a raw score — bounds it at the schema
 -- level so a future write path (e.g. a hand-rolled recompute query) can't silently drift outside
@@ -76,7 +82,7 @@ ALTER TABLE "mastery_snapshots" ADD CONSTRAINT "mastery_snapshots_user_id_fkey" 
 ALTER TABLE "mastery_snapshots" ADD CONSTRAINT "mastery_snapshots_session_id_fkey" FOREIGN KEY ("session_id") REFERENCES "practice_sessions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "mastery_snapshots" ADD CONSTRAINT "mastery_snapshots_topic_id_fkey" FOREIGN KEY ("topic_id") REFERENCES "syllabus_topics"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "mastery_snapshots" ADD CONSTRAINT "mastery_snapshots_topic_id_fkey" FOREIGN KEY ("topic_id") REFERENCES "topics"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- CheckConstraint: same rationale as mastery_estimates_estimate_is_probability above.
 ALTER TABLE "mastery_snapshots" ADD CONSTRAINT "mastery_snapshots_estimate_is_probability"

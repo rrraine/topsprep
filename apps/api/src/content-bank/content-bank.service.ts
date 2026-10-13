@@ -1,10 +1,18 @@
-import { Injectable } from '@nestjs/common';
-import { ItemType, ReviewStatus, type Prisma } from '@topsprep/db';
-import type {
-  ContentBankDifficulty,
-  ContentBankItem,
-  ContentBankItemType,
-  ContentBankStatus,
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ItemOrigin, ItemType, ReviewStatus, type Prisma } from '@topsprep/db';
+import {
+  CODING_TEST_CASE_COUNT,
+  MAX_CODING_TOTAL_SCORE,
+  MIN_CODING_TOTAL_SCORE,
+  type ContentBankDifficulty,
+  type ContentBankItem,
+  type ContentBankItemType,
+  type ContentBankStatus,
+  type CreateContentBankItemInput,
+  type PerformanceContentData,
+  type PerformanceSubtype,
+  type ShortAnswerContentData,
+  type SyllabusTaxonomyArea,
 } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 
@@ -62,23 +70,6 @@ interface FetchedItems {
 // query — bounded by this at each source table, well past the pilot's ≥600-item scale target.
 const MAX_MERGE_FETCH = 1000;
 
-// Item-authoring hasn't settled on a formal JSON schema for `PracticeItem.payload` /
-// `ItemDraft.payload` yet — DATA-MODEL.md only describes it informally ("MCQ options/correct
-// index, coding prompt/language, diagram reference"). This reads the first plausible
-// display-text key it finds rather than assuming one; revisit once a typed payload shape exists.
-const QUESTION_TEXT_KEYS = ['question', 'prompt', 'stem', 'title'] as const;
-
-function extractQuestionText(payload: Prisma.JsonValue): string {
-  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-    const record = payload as Record<string, unknown>;
-    for (const key of QUESTION_TEXT_KEYS) {
-      const value = record[key];
-      if (typeof value === 'string' && value.trim().length > 0) return value;
-    }
-  }
-  return '(no question text set)';
-}
-
 // A2 (item difficulty tier naming) is deferred in DATA-MODEL.md — `difficulty` stays a bare 1-5
 // integer with no agreed tier names. This bucketing into the frontend's three-tier
 // `ContentBankDifficulty` is provisional until A2 is resolved.
@@ -94,19 +85,110 @@ function difficultyBucketRange(bucket: ContentBankDifficulty): { gte: number; lt
   return { gte: 4, lte: 5 };
 }
 
-// Schema's `ItemType` (MCQ/CODING/DIAGRAM) has no `short-answer` member, but the frontend's
-// `ContentBankItemType` does — a real mismatch between the Content Bank filter options and the
-// shipped schema, not something to paper over here. `undefined` means "no schema type matches".
-function fromContentBankItemType(type: ContentBankItemType): ItemType | undefined {
+// A2 (item difficulty tier naming) is deferred — same caveat as `toContentBankDifficulty`. Picks
+// one representative int per bucket, chosen to fall inside that bucket's own
+// `difficultyBucketRange` so a freshly-created item round-trips through the Content Bank filter.
+function fromContentBankDifficulty(bucket: ContentBankDifficulty): number {
+  if (bucket === 'easy') return 2;
+  if (bucket === 'medium') return 3;
+  return 4;
+}
+
+/**
+ * Hand-rolled runtime check for `shortAnswer` — see `CreateContentBankItemDto`'s doc comment for
+ * why this isn't a class-validator nested DTO tree. Deliberately structural/shallow (right shape,
+ * right primitive types) rather than re-deriving every authoring rule (e.g. alias uniqueness) the
+ * Admin UI already enforces — this exists to reject garbage, not to re-validate a trusted admin's
+ * already-checked form.
+ */
+function assertValidShortAnswerContentData(
+  value: unknown,
+): asserts value is ShortAnswerContentData {
+  const invalid = (): never => {
+    throw new BadRequestException('Invalid shortAnswer content');
+  };
+  if (!value || typeof value !== 'object') invalid();
+  const record = value as Record<string, unknown>;
+  if (typeof record.requiredCount !== 'number') invalid();
+
+  if (record.subtype === 'IDENTIFICATION') {
+    if (!Array.isArray(record.answers) || record.answers.length === 0) invalid();
+    for (const answer of record.answers as unknown[]) {
+      if (!answer || typeof answer !== 'object') invalid();
+      const a = answer as Record<string, unknown>;
+      if (typeof a.id !== 'number' || typeof a.text !== 'string' || !Array.isArray(a.aliases)) {
+        invalid();
+      }
+    }
+    return;
+  }
+
+  if (record.subtype === 'WRITTEN') {
+    if (typeof record.referenceAnswer !== 'string') invalid();
+    if (!Array.isArray(record.concepts) || record.concepts.length === 0) invalid();
+    if (!record.aliasMap || typeof record.aliasMap !== 'object') invalid();
+    if (!Array.isArray(record.neutral)) invalid();
+    if (!Array.isArray(record.reasons)) invalid();
+    if (!Array.isArray(record.misconceptions)) invalid();
+    return;
+  }
+
+  invalid();
+}
+
+/**
+ * Hand-rolled runtime check for `performance` — same reasoning as
+ * `assertValidShortAnswerContentData`: Coding's 25-test-case array and the rubric-graded
+ * subtypes' open-ended criteria don't map cleanly onto a class-validator nested DTO tree.
+ */
+function assertValidPerformanceContentData(
+  value: unknown,
+): asserts value is PerformanceContentData {
+  const invalid = (): never => {
+    throw new BadRequestException('Invalid performance content');
+  };
+  if (!value || typeof value !== 'object') invalid();
+  const record = value as Record<string, unknown>;
+  if (record.scenario !== null && typeof record.scenario !== 'string') invalid();
+
+  if (record.subtype === 'CODING') {
+    if (!Array.isArray(record.testCases) || record.testCases.length !== CODING_TEST_CASE_COUNT) {
+      invalid();
+    }
+    for (const testCase of record.testCases as unknown[]) {
+      if (!testCase || typeof testCase !== 'object') invalid();
+      const t = testCase as Record<string, unknown>;
+      if (typeof t.stdin !== 'string' || typeof t.expectedOutput !== 'string') invalid();
+    }
+    if (
+      typeof record.totalScore !== 'number' ||
+      record.totalScore < MIN_CODING_TOTAL_SCORE ||
+      record.totalScore > MAX_CODING_TOTAL_SCORE
+    ) {
+      invalid();
+    }
+    return;
+  }
+
+  if (record.subtype === 'UML_DIAGRAM' || record.subtype === 'CASE_ANALYSIS') {
+    if (typeof record.modelAnswer !== 'string' || !record.modelAnswer) invalid();
+    if (!record.rubric || typeof record.rubric !== 'object') invalid();
+    return;
+  }
+
+  invalid();
+}
+
+function fromContentBankItemType(type: ContentBankItemType): ItemType {
   switch (type) {
     case 'multiple-choice':
       return ItemType.MCQ;
-    case 'coding':
-      return ItemType.CODING;
-    case 'diagramming':
-      return ItemType.DIAGRAM;
     case 'short-answer':
-      return undefined;
+      return ItemType.SHORT_ANSWER;
+    case 'description':
+      return ItemType.DESCRIPTION;
+    case 'performance':
+      return ItemType.PERFORMANCE;
   }
 }
 
@@ -114,10 +196,64 @@ function toContentBankItemType(type: ItemType): ContentBankItemType {
   switch (type) {
     case ItemType.MCQ:
       return 'multiple-choice';
-    case ItemType.CODING:
-      return 'coding';
-    case ItemType.DIAGRAM:
-      return 'diagramming';
+    case ItemType.SHORT_ANSWER:
+      return 'short-answer';
+    case ItemType.DESCRIPTION:
+      return 'description';
+    case ItemType.PERFORMANCE:
+      return 'performance';
+  }
+}
+
+/** `type === ItemType.PERFORMANCE` only — reads `contentData.subtype` back out for the Content
+ *  Bank list's `performanceSubtype` column. Trusts the stored shape (written by `buildContentData`
+ *  via `assertValidPerformanceContentData`) rather than re-validating it on every read. */
+function toPerformanceSubtype(contentData: unknown): PerformanceSubtype | undefined {
+  const subtype = (contentData as Record<string, unknown> | null)?.subtype;
+  return subtype === 'CODING' || subtype === 'UML_DIAGRAM' || subtype === 'CASE_ANALYSIS'
+    ? subtype
+    : undefined;
+}
+
+/** Builds `PracticeItem`/`ItemDraft.contentData` from the type-specific fields on a create
+ *  request — mirrors exactly what each `AddQuestionModal` branch sends, per `schema.prisma`'s
+ *  `contentData` doc comment. Throws `BadRequestException` on a missing/malformed payload for the
+ *  chosen `type` rather than silently persisting an incomplete item. Returns `unknown`, cast to
+ *  `Prisma.InputJsonValue` at the single Prisma call site — Prisma's JSON input type requires an
+ *  index signature that plain typed interfaces don't have, the standard escape hatch for this. */
+function buildContentData(input: CreateContentBankItemInput): unknown {
+  switch (input.type) {
+    case 'multiple-choice': {
+      if (!input.options || input.options.length < 2 || !input.correctAnswer) {
+        throw new BadRequestException(
+          'Multiple-choice items need at least 2 options and a correctAnswer',
+        );
+      }
+      return { options: input.options, answer: input.correctAnswer };
+    }
+    case 'short-answer': {
+      if (!input.shortAnswer) {
+        throw new BadRequestException('Short-answer items need shortAnswer content');
+      }
+      assertValidShortAnswerContentData(input.shortAnswer);
+      return input.shortAnswer;
+    }
+    case 'description': {
+      if (!input.description) {
+        throw new BadRequestException('Description items need description content');
+      }
+      return {
+        scenario: input.description.scenario,
+        leniencyLevel: input.description.leniencyLevel,
+      };
+    }
+    case 'performance': {
+      if (!input.performance) {
+        throw new BadRequestException('Performance items need performance content');
+      }
+      assertValidPerformanceContentData(input.performance);
+      return input.performance;
+    }
   }
 }
 
@@ -129,20 +265,123 @@ export class ContentBankService {
     return { module: 'content-bank', ready: true };
   }
 
+  /**
+   * @description Authors a new Content Bank item directly (human-authored, never through
+   * `review-queue/` — design rule #3 only applies to AI-drafted items). `status: 'published'`
+   * writes a `PracticeItem` row immediately (D1: approved by construction); `'draft'`/
+   * `'under-review'` write an `ItemDraft` row instead, matching `listItems`'s reverse mapping
+   * (REJECTED ↔ draft, PENDING ↔ under-review).
+   * @param input - The authored item, shaped like the Admin `AddQuestionModal` form.
+   * @param authorId - The authenticated admin creating the item (`PracticeItem.authorId` /
+   * `ItemDraft.submittedById`).
+   */
+  async createItem(input: CreateContentBankItemInput, authorId: string): Promise<void> {
+    // `topicId` (from the Add Question modal's Area → Section → Subsection → Topic selector) is
+    // unambiguous and preferred; `topic` (a name, CSV import's only option) is a fallback — a
+    // couple of real Topic names repeat across different Subsections, so name-matching alone
+    // can't always tell which row is meant.
+    const topic = input.topicId
+      ? await this.prisma.topic.findUnique({ where: { id: input.topicId } })
+      : await this.prisma.topic.findFirst({ where: { name: input.topic } });
+    if (!topic) throw new NotFoundException(`No syllabus topic named "${input.topic}"`);
+
+    if (input.subtopicId) {
+      const subtopic = await this.prisma.subtopic.findUnique({ where: { id: input.subtopicId } });
+      if (!subtopic || subtopic.topicId !== topic.id) {
+        throw new BadRequestException('subtopicId must belong to the chosen topic');
+      }
+    }
+
+    const shared = {
+      topicId: topic.id,
+      subtopicId: input.subtopicId ?? null,
+      type: fromContentBankItemType(input.type),
+      difficulty: fromContentBankDifficulty(input.difficulty),
+      question: input.question,
+      explanation: input.explanation,
+      contentData: buildContentData(input) as Prisma.InputJsonValue,
+      origin: ItemOrigin.HUMAN_AUTHORED,
+    };
+
+    if (input.status === 'published') {
+      await this.prisma.practiceItem.create({ data: { ...shared, authorId } });
+      return;
+    }
+
+    await this.prisma.itemDraft.create({
+      data: {
+        ...shared,
+        status: input.status === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED,
+        submittedById: authorId,
+      },
+    });
+  }
+
   /** Every syllabus topic with its published-item count — safe for both the Admin Content
-   * Distribution chart and the Student dashboard's available-topics list. */
+   * Distribution chart and the Student dashboard's available-topics list. `domainCode`/
+   * `domainName` require walking up the Area → Section → Subsection → Topic chain (the domain
+   * is only recorded once, on `Area`) rather than a direct relation. */
   async listTopicsWithItemCounts(): Promise<TopicSummary[]> {
-    const topics = await this.prisma.syllabusTopic.findMany({
+    const topics = await this.prisma.topic.findMany({
       orderBy: { displayOrder: 'asc' },
-      include: { domain: true, _count: { select: { practiceItems: true } } },
+      include: {
+        subsection: { include: { section: { include: { area: { include: { domain: true } } } } } },
+        _count: { select: { practiceItems: true } },
+      },
     });
     return topics.map((topic) => ({
       id: topic.id,
       code: topic.code,
       name: topic.name,
-      domainCode: topic.domain.code,
-      domainName: topic.domain.name,
+      domainCode: topic.subsection.section.area.domain.code,
+      domainName: topic.subsection.section.area.domain.name,
       itemCount: topic._count.practiceItems,
+    }));
+  }
+
+  /** The full Area → Section → Subsection → Topic → Subtopic tree, for the Admin Content Bank's
+   *  cascading selector (see `SyllabusTaxonomyArea`'s doc comment — an item only ever stores a
+   *  `topicId`/`subtopicId`, Area/Section/Subsection exist here purely to narrow down to that). */
+  async listSyllabusTaxonomy(): Promise<SyllabusTaxonomyArea[]> {
+    const areas = await this.prisma.area.findMany({
+      orderBy: { displayOrder: 'asc' },
+      include: {
+        sections: {
+          orderBy: { displayOrder: 'asc' },
+          include: {
+            subsections: {
+              orderBy: { displayOrder: 'asc' },
+              include: {
+                topics: {
+                  orderBy: { displayOrder: 'asc' },
+                  include: { subtopics: { orderBy: { displayOrder: 'asc' } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return areas.map((area) => ({
+      id: area.id,
+      name: area.name,
+      sections: area.sections.map((section) => ({
+        id: section.id,
+        name: section.name,
+        subsections: section.subsections.map((subsection) => ({
+          id: subsection.id,
+          name: subsection.name,
+          topics: subsection.topics.map((topic) => ({
+            id: topic.id,
+            name: topic.name,
+            subtopics: topic.subtopics.map((subtopic) => ({
+              id: subtopic.id,
+              name: subtopic.name,
+            })),
+          })),
+        })),
+      })),
     }));
   }
 
@@ -180,10 +419,6 @@ export class ContentBankService {
    * revisit if the content bank grows well past that.
    */
   async listItems(query: ListItemsQuery): Promise<ListItemsResult> {
-    // Requested a type with no schema equivalent (see `fromContentBankItemType`) — nothing can
-    // ever match, so skip both queries rather than silently ignoring the filter.
-    if (query.type === 'short-answer') return { items: [], total: 0 };
-
     const wantsPublishedOnly = query.status === 'published';
     const wantsDraftOnly = query.status === 'draft' || query.status === 'under-review';
     const emptyFetch: FetchedItems = { items: [], count: 0 };
@@ -228,9 +463,11 @@ export class ContentBankService {
     return {
       items: items.map((item) => ({
         id: item.id,
-        question: extractQuestionText(item.payload),
+        question: item.question,
         topic: item.topic.name,
         type: toContentBankItemType(item.type),
+        performanceSubtype:
+          item.type === ItemType.PERFORMANCE ? toPerformanceSubtype(item.contentData) : undefined,
         difficulty: toContentBankDifficulty(item.difficulty),
         status: 'published',
         lastUpdated: item.updatedAt.toISOString(),
@@ -270,9 +507,11 @@ export class ContentBankService {
     return {
       items: drafts.map((draft) => ({
         id: draft.id,
-        question: extractQuestionText(draft.payload),
+        question: draft.question,
         topic: draft.topic.name,
         type: toContentBankItemType(draft.type),
+        performanceSubtype:
+          draft.type === ItemType.PERFORMANCE ? toPerformanceSubtype(draft.contentData) : undefined,
         difficulty: toContentBankDifficulty(draft.difficulty),
         status: draft.status === ReviewStatus.REJECTED ? 'draft' : 'under-review',
         lastUpdated: draft.updatedAt.toISOString(),

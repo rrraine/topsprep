@@ -283,7 +283,7 @@ export function ProgrammingPractice({
     setExplainStatus('loading');
     onExplainAnswer({
       itemId: question.id,
-      itemType: 'coding',
+      itemType: 'performance',
       question: question.prompt,
       studentAnswer: codeDraft,
     })

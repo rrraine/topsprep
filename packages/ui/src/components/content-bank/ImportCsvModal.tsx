@@ -5,6 +5,9 @@ import type {
   ContentBankItemType,
   ContentBankStatus,
   CreateContentBankItemInput,
+  LeniencyLevel,
+  PerformanceSubtype,
+  PracticeMcqOption,
 } from '@topsprep/types';
 import { useRef, useState } from 'react';
 import { parseCsvRecords } from '../../lib/csv';
@@ -15,17 +18,30 @@ import { WarningIcon } from '../icons/WarningIcon';
 import { XCircleIcon } from '../icons/XCircleIcon';
 import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
+import { MAX_OPTIONS, optionLetterAt } from './mcq-options.constant';
 import { useToast } from '../toast/ToastProvider';
 
 const VALID_TYPES: ContentBankItemType[] = [
   'multiple-choice',
-  'coding',
   'short-answer',
-  'diagramming',
+  'description',
+  'performance',
 ];
 const VALID_DIFFICULTIES: ContentBankDifficulty[] = ['easy', 'medium', 'hard'];
 const VALID_STATUSES: ContentBankStatus[] = ['draft', 'under-review', 'published'];
 const DEFAULT_STATUS: ContentBankStatus = 'under-review';
+const VALID_LENIENCY_LEVELS: LeniencyLevel[] = ['lenient', 'standard', 'strict'];
+const DEFAULT_LENIENCY_LEVEL: LeniencyLevel = 'standard';
+// Accepts the admin form's own casing ("UML_DIAGRAM") as well as a friendlier hyphenated cell
+// ("uml-diagram") — same tolerance `normalizeStatus` gives the status column.
+const PERFORMANCE_SUBTYPE_ALIASES: Record<string, PerformanceSubtype> = {
+  coding: 'CODING',
+  'uml-diagram': 'UML_DIAGRAM',
+  uml_diagram: 'UML_DIAGRAM',
+  'uml/diagram': 'UML_DIAGRAM',
+  'case-analysis': 'CASE_ANALYSIS',
+  case_analysis: 'CASE_ANALYSIS',
+};
 
 const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
   published: 'bg-[#eff6ff] text-[#1e40af]',
@@ -37,9 +53,10 @@ const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
 const OPTION_SEPARATOR = '|';
 
 const TEMPLATE_CSV = [
-  'question,topic,type,difficulty,status,options,correctAnswer,maxPoints,modelAnswer,explanation',
-  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,easy,published,"Stack|Queue|Tree|Graph",Queue,10,,"A queue processes elements in first-in, first-out order."',
-  '"Write a function that reverses a string in place.","SW Development",coding,medium,under-review,,,,"Iterate from both ends of the string toward the middle, swapping characters.","Also accept a solution using a stack or built-in reverse, if justified."',
+  'question,topic,type,performanceSubtype,difficulty,status,options,correctAnswer,modelAnswer,explanation,scenario,leniencyLevel',
+  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,,easy,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,',
+  '"Explain a well-structured ER diagram for a blog with posts and comments.","Database Design",performance,uml-diagram,medium,under-review,,,"Look for a one-to-many relationship modeled with a foreign key, not a repeated post title.",,',
+  '"Explain how you would design a rate limiter for a public API.","Software Engineering",description,,hard,under-review,,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A public API is receiving abusive traffic from a small number of clients.",standard',
 ].join('\n');
 
 /** @description Maps a raw `status` cell to a `ContentBankStatus`, tolerating spaces/underscores in place of the hyphen (`"Under Review"`, `under_review`); falls back to `DEFAULT_STATUS` when blank or unrecognized. */
@@ -91,7 +108,7 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
     : null;
   if (!type) {
     errors.push(
-      `Invalid type "${raw.type ?? ''}" — expected multiple-choice, coding, short-answer, or diagramming`,
+      `Invalid type "${raw.type ?? ''}" — expected multiple-choice, short-answer, description, or performance`,
     );
   }
 
@@ -104,22 +121,61 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
 
   let typeSpecific: Partial<CreateContentBankItemInput> = {};
   if (type === 'multiple-choice') {
-    const options = (raw.options ?? '')
+    const optionTexts = (raw.options ?? '')
       .split(OPTION_SEPARATOR)
       .map((option) => option.trim())
-      .filter((option) => option.length > 0);
-    const correctAnswer = raw.correctanswer ?? '';
+      .filter((option) => option.length > 0)
+      .slice(0, MAX_OPTIONS);
+    const options: PracticeMcqOption[] = optionTexts.map((text, index) => ({
+      id: optionLetterAt(index),
+      text,
+    }));
+    const correctAnswerText = (raw.correctanswer ?? '').trim();
+    const correctOption = options.find((option) => option.text === correctAnswerText);
     if (options.length < 2)
       errors.push(`Needs at least 2 options (separate with "${OPTION_SEPARATOR}")`);
-    if (!correctAnswer) errors.push('Missing correct answer');
-    typeSpecific = { options, correctAnswer, maxPoints: Number(raw.maxpoints) || 10 };
-  } else if (type) {
-    const modelAnswer = raw.modelanswer ?? '';
-    if (!modelAnswer) errors.push('Missing model answer');
+    if (!correctAnswerText) errors.push('Missing correct answer');
+    else if (!correctOption) errors.push('Correct answer must match one of the options exactly');
+    typeSpecific = { options, correctAnswer: correctOption?.id ?? '' };
+  } else if (type === 'short-answer') {
+    // Identification/Written's nested structure (model answers + aliases, or concepts/reasons/
+    // misconceptions) doesn't fit a flat CSV row — author these through Add Question instead.
+    errors.push('Short Answer isn’t importable via CSV yet — use Add Question instead');
+  } else if (type === 'description') {
+    // `explanation` doubles as the model answer here, unlike other types where it's optional
+    // supplementary feedback — an empty one would leave nothing for grading to compare against.
+    if (!(raw.explanation ?? '').trim())
+      errors.push('Missing explanation (used as the model answer)');
+    const leniencyRaw = (raw.leniencylevel ?? '').trim().toLowerCase();
+    const leniencyLevel = VALID_LENIENCY_LEVELS.includes(leniencyRaw as LeniencyLevel)
+      ? (leniencyRaw as LeniencyLevel)
+      : DEFAULT_LENIENCY_LEVEL;
     typeSpecific = {
-      modelAnswer,
-      rubric: { gradingLevel: 'standard', maxPoints: 10, criteria: [] },
+      description: { scenario: raw.scenario?.trim() || null, leniencyLevel },
     };
+  } else if (type === 'performance') {
+    const subtypeRaw = (raw.performancesubtype ?? '').trim().toLowerCase();
+    const subtype = PERFORMANCE_SUBTYPE_ALIASES[subtypeRaw];
+    if (!subtype) {
+      errors.push(
+        `Invalid performanceSubtype "${raw.performancesubtype ?? ''}" — expected coding, uml-diagram, or case-analysis`,
+      );
+    } else if (subtype === 'CODING') {
+      // Test cases are a 25-entry JSON file upload in the Add Question form, not a flat CSV cell
+      // — author these through Add Question instead.
+      errors.push('Coding isn’t importable via CSV yet — use Add Question instead');
+    } else {
+      const modelAnswer = raw.modelanswer ?? '';
+      if (!modelAnswer) errors.push('Missing model answer');
+      typeSpecific = {
+        performance: {
+          subtype,
+          scenario: raw.scenario?.trim() || null,
+          modelAnswer,
+          rubric: { gradingLevel: 'standard', maxPoints: 10, criteria: [] },
+        },
+      };
+    }
   }
 
   const input: CreateContentBankItemInput | null =
@@ -322,8 +378,8 @@ export function ImportCsvModal({
               <ul className="mt-2 list-disc space-y-1 pl-5">
                 <li>
                   <span className="font-semibold">question, topic, type, difficulty</span> — all
-                  required (type: multiple-choice / coding / short-answer / diagramming; difficulty:
-                  easy / medium / hard)
+                  required (type: multiple-choice / short-answer / description / performance;
+                  difficulty: easy / medium / hard)
                 </li>
                 <li>
                   Multiple choice also needs <span className="font-semibold">options</span>{' '}
@@ -331,8 +387,24 @@ export function ImportCsvModal({
                   <span className="font-semibold">correctAnswer</span>
                 </li>
                 <li>
-                  Everything else needs a <span className="font-semibold">modelAnswer</span> —
-                  rubric criteria aren&apos;t importable yet, so add those after import
+                  Performance also needs <span className="font-semibold">performanceSubtype</span>{' '}
+                  (coding / uml-diagram / case-analysis). UML/Diagram and Case Analysis also need a{' '}
+                  <span className="font-semibold">modelAnswer</span> — rubric criteria aren&apos;t
+                  importable yet, so add those after import
+                </li>
+                <li>
+                  <span className="font-semibold">short-answer</span> and{' '}
+                  <span className="font-semibold">performance</span> rows with performanceSubtype{' '}
+                  <span className="font-semibold">coding</span> aren&apos;t importable via CSV yet
+                  (nested model answers/concepts, or a 25-case test JSON upload, don&apos;t fit a
+                  flat row) — use Add Question instead
+                </li>
+                <li>
+                  <span className="font-semibold">description</span> needs{' '}
+                  <span className="font-semibold">explanation</span> (used as the model answer) and
+                  optionally <span className="font-semibold">scenario</span> and{' '}
+                  <span className="font-semibold">leniencyLevel</span> (lenient / standard / strict
+                  — defaults to standard)
                 </li>
                 <li>
                   <span className="font-semibold">status</span> is optional (draft / under-review /
@@ -340,6 +412,7 @@ export function ImportCsvModal({
                 </li>
                 <li>
                   <span className="font-semibold">explanation</span> is optional for every type
+                  except description, where it doubles as the model answer
                 </li>
               </ul>
               <button

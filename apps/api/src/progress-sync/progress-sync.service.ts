@@ -260,9 +260,13 @@ export class ProgressSyncService {
         responsesByTopicId.set(response.item.topicId, bucket);
       }
 
-      const topics = await tx.syllabusTopic.findMany({
+      const topics = await tx.topic.findMany({
         where: { id: { in: touchedTopicIds } },
-        include: { domain: true },
+        include: {
+          subsection: {
+            include: { section: { include: { area: { include: { domain: true } } } } },
+          },
+        },
       });
 
       const results: TopicMasteryResult[] = [];
@@ -298,7 +302,7 @@ export class ProgressSyncService {
           topicId: topic.id,
           topicCode: topic.code,
           topicName: topic.name,
-          domainCode: topic.domain.code,
+          domainCode: topic.subsection.section.area.domain.code,
           estimate,
           observationCount,
         });

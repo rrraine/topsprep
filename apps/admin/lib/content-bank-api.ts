@@ -2,11 +2,14 @@ import type {
   ContentBankItem,
   ContentBankListResponse,
   CreateContentBankItemInput,
+  SyllabusTaxonomyArea,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { CONTENT_BANK_ITEMS_ENDPOINT } from '../app/constants/content-bank.constant';
 import { API_BASE_URL } from './env';
+
+const CONTENT_BANK_TAXONOMY_ENDPOINT = '/admin/content-bank/taxonomy';
 
 const EMPTY_RESPONSE: ContentBankListResponse = { items: [], total: 0 };
 
@@ -68,5 +71,26 @@ export async function createContentBankItem(
 
   if (!response.ok) {
     throw new Error(`Failed to create Content Bank item: ${response.status}`);
+  }
+}
+
+/**
+ * @description Fetches the full Area → Section → Subsection → Topic → Subtopic tree backing the
+ * Add Question modal's cascading selector. Returns an empty array on any failure (network,
+ * non-OK response, or a malformed body) — the modal falls back to a disabled/empty selector
+ * rather than crashing the whole Content Bank page over one failed fetch.
+ */
+export async function fetchSyllabusTaxonomy(signal?: AbortSignal): Promise<SyllabusTaxonomyArea[]> {
+  try {
+    const response = await authorizedFetch(`${API_BASE_URL}${CONTENT_BANK_TAXONOMY_ENDPOINT}`, {
+      credentials: 'include',
+      headers: { ...authHeader() },
+      signal,
+    });
+    if (!response.ok) return [];
+    const raw: unknown = await response.json();
+    return Array.isArray(raw) ? (raw as SyllabusTaxonomyArea[]) : [];
+  } catch {
+    return [];
   }
 }
