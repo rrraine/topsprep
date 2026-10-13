@@ -1,6 +1,7 @@
 import { DocumentIcon } from '../components/icons/DocumentIcon';
 import { GridIcon } from '../components/icons/GridIcon';
 import { HomeIcon } from '../components/icons/HomeIcon';
+import { LightbulbIcon } from '../components/icons/LightbulbIcon';
 import { MapIcon } from '../components/icons/MapIcon';
 import { UserIcon } from '../components/icons/UserIcon';
 import { UserPlusIcon } from '../components/icons/UserPlusIcon';
@@ -12,6 +13,7 @@ export const DEFAULT_STUDENT_NAV_GROUPS: SidebarNavGroupData[] = [
     items: [
       { id: 'home', label: 'Home', icon: <HomeIcon className="size-full" /> },
       { id: 'study-plan', label: 'Study Plan', icon: <MapIcon className="size-full" /> },
+      { id: 'concepts', label: 'Concepts', icon: <LightbulbIcon className="size-full" /> },
       { id: 'practice', label: 'Practice', icon: <DocumentIcon className="size-full" /> },
     ],
   },

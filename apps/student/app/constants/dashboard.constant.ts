@@ -16,6 +16,6 @@ export const STUDENT_EXAM_GOAL_ENDPOINT = '/student/profile/exam-goal';
 export const STUDENT_NAV_ROUTES: Partial<Record<string, string>> = {
   home: '/dashboard',
   'study-plan': '/study-plan',
-  concepts: '/study-plan?tab=concepts',
+  concepts: '/concepts',
   practice: '/practice',
 };

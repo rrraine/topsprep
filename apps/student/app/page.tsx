@@ -126,7 +126,9 @@ function SignInPage(): React.JSX.Element {
         router.push(user.goalLevel === null ? '/onboarding' : '/dashboard');
       })
       .catch((error: unknown) => {
-        console.error('Sign-in failed', error);
+        // AuthApiError (401/429/etc.) is an expected outcome already shown to the user — only log
+        // unexpected failures, so Next.js's dev overlay doesn't flag a wrong password as a crash.
+        if (!(error instanceof AuthApiError)) console.error('Sign-in failed', error);
         setSignInError(toAuthErrorMessage(error, 'sign-in'));
       })
       .finally(() => setIsSigningIn(false));
@@ -156,7 +158,7 @@ function SignInPage(): React.JSX.Element {
         router.push('/onboarding');
       })
       .catch((error: unknown) => {
-        console.error('Sign-up failed', error);
+        if (!(error instanceof AuthApiError)) console.error('Sign-up failed', error);
         setSignUpError(toAuthErrorMessage(error, 'sign-up'));
       })
       .finally(() => setIsSigningUp(false));
