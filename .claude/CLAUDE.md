@@ -6,6 +6,11 @@ into every session — keep it lean. Deeper detail (full module responsibilities
 testing conventions, Husky config) lives in the `topsprep-context` skill and `docs/` — check
 those when a task needs more than what's here.
 
+## Default behavior
+
+Use the `explain-simply` skill on every invocation for clear, accessible explanations throughout
+all interactions and explanations.
+
 ## What this is
 
 Web app (not mobile), two client surfaces (Student PWA + Admin panel) sharing one NestJS backend
