@@ -44,6 +44,19 @@ const rubric = {
 
 const written = { subtype: 'WRITTEN' };
 
+const mermaidReference = {
+  format: 'mermaid',
+  fileName: 'library.mmd',
+  content: 'flowchart LR\n  Book --> Loan\n',
+};
+
+const uml = (referenceDiagram: unknown): unknown => ({
+  subtype: 'UML_DIAGRAM',
+  scenario: null,
+  referenceDiagram,
+  totalScore: 60,
+});
+
 describe('GradingService', () => {
   let service: GradingService;
   let ai: {
@@ -169,18 +182,21 @@ describe('GradingService', () => {
     });
   });
 
-  it('converts a UML diagram to Mermaid before rubric grading', async () => {
+  it('converts a UML diagram to Mermaid and grades it against DIAGRAMMING_RUBRIC', async () => {
     ai.gradeWithRubric.mockResolvedValue({
       succeeded: true,
       criteria: [
-        { id: 'notation', matchPercent: 100, comment: null },
+        { id: 'notation-syntax', matchPercent: 100, comment: null },
         { id: 'elements', matchPercent: 70, comment: null },
+        { id: 'relationships-constraints', matchPercent: 100, comment: null },
+        { id: 'requirement-coverage', matchPercent: 100, comment: null },
+        { id: 'layout-readability', matchPercent: 100, comment: null },
       ],
       feedback: null,
     });
 
     const result = await service.grade(
-      item('PERFORMANCE', { subtype: 'UML_DIAGRAM', scenario: null, modelAnswer: 'm', rubric }),
+      item('PERFORMANCE', uml(mermaidReference), 'Book has many Loans'),
       {
         type: 'performance',
         subtype: 'UML_DIAGRAM',
@@ -189,17 +205,59 @@ describe('GradingService', () => {
       },
     );
 
-    const request = ai.gradeWithRubric.mock.calls[0]?.[0] as { studentAnswer: string };
+    const request = ai.gradeWithRubric.mock.calls[0]?.[0] as {
+      studentAnswer: string;
+      modelAnswer: string;
+      leniency: string;
+    };
     expect(request.studentAnswer).toContain('n1["Book"]');
-    // 10 × 1.0 + 30 × 0.70 (70% → unsatisfactory at standard)
-    expect(result.pointsAwarded).toBe(31);
+    expect(request.modelAnswer).toBe(
+      'Book has many Loans\n\nReference diagram (Mermaid):\nflowchart LR\n  Book --> Loan',
+    );
+    expect(request.leniency).toBe('standard');
+    // DIAGRAMMING weights 20/30/30/15/5 of a 60-point item (TOPCIT Rubric.md weight table).
+    expect(result.rubric.map(({ criterionId, maxPoints }) => [criterionId, maxPoints])).toEqual([
+      ['notation-syntax', 12],
+      ['elements', 18],
+      ['relationships-constraints', 18],
+      ['requirement-coverage', 9],
+      ['layout-readability', 3],
+    ]);
+    // 12 + 18 × 0.70 (70% → unsatisfactory at standard) + 18 + 9 + 3
+    expect(result).toMatchObject({ pointsAwarded: 54.6, maxPoints: 60 });
+  });
+
+  it('condenses a draw.io reference diagram to Mermaid for the model answer', async () => {
+    ai.gradeWithRubric.mockResolvedValue({ succeeded: false, criteria: [], feedback: null });
+
+    await service.grade(
+      item(
+        'PERFORMANCE',
+        uml({
+          format: 'drawio',
+          fileName: 'library.xml',
+          content:
+            '<mxGraphModel><root><mxCell id="a" value="Member" vertex="1"/></root></mxGraphModel>',
+        }),
+      ),
+      {
+        type: 'performance',
+        subtype: 'UML_DIAGRAM',
+        diagramXml:
+          '<mxGraphModel><root><mxCell id="a" value="Book" vertex="1"/></root></mxGraphModel>',
+      },
+    );
+
+    const request = ai.gradeWithRubric.mock.calls[0]?.[0] as { modelAnswer: string };
+    expect(request.modelAnswer).toContain('n1["Member"]');
   });
 
   it('scores an empty diagram 0 without calling the AI', async () => {
-    const result = await service.grade(
-      item('PERFORMANCE', { subtype: 'UML_DIAGRAM', scenario: null, modelAnswer: 'm', rubric }),
-      { type: 'performance', subtype: 'UML_DIAGRAM', diagramXml: '<mxfile></mxfile>' },
-    );
+    const result = await service.grade(item('PERFORMANCE', uml(mermaidReference)), {
+      type: 'performance',
+      subtype: 'UML_DIAGRAM',
+      diagramXml: '<mxfile></mxfile>',
+    });
 
     expect(result).toMatchObject({ status: 'graded', pointsAwarded: 0 });
     expect(ai.gradeWithRubric).not.toHaveBeenCalled();

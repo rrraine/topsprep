@@ -3,8 +3,8 @@ import type { CodingContentData } from './coding-item.interface.js';
 /**
  * The official TOPCIT question bank's three Performance sub-formats (its "Performance Type"
  * column) — Coding is graded automatically (Judge0 test cases, see `CodingContentData`); UML/
- * Diagram and Case Analysis are open-ended constructed responses scored against a rubric instead
- * (see `RubricPerformanceContentData`).
+ * Diagram is AI-graded against the static `DIAGRAMMING_RUBRIC` (see `DiagramContentData`); Case
+ * Analysis is scored against its own admin-authored rubric (see `RubricPerformanceContentData`).
  */
 export type PerformanceSubtype = 'CODING' | 'UML_DIAGRAM' | 'CASE_ANALYSIS';
 
@@ -23,20 +23,48 @@ export interface ContentBankRubricCriterion {
   incorrect: string;
 }
 
-/** Grading rubric for the two non-Coding Performance subtypes — Coding has its own dedicated
- *  scoring (Judge0 + weighted AI quality review) instead. */
+/** Admin-authored grading rubric for Case Analysis — Coding (Judge0 + `PROGRAMMING_RUBRIC`) and
+ *  UML/Diagram (`DIAGRAMMING_RUBRIC`) use static system-wide rubrics instead. */
 export interface ContentBankRubric {
   gradingLevel: ContentBankGradingLevel;
   maxPoints: number;
   criteria: ContentBankRubricCriterion[];
 }
 
+/** File formats an admin may upload as a UML/Diagram reference diagram — never PDF/DOCX/images,
+ *  since the grader needs diagram text it can read (draw.io XML is condensed to Mermaid). */
+export type ReferenceDiagramFormat = 'drawio' | 'mermaid';
+
+/** The admin-uploaded reference diagram, stored inline as text (there's no file storage). */
+export interface ReferenceDiagram {
+  format: ReferenceDiagramFormat;
+  /** Original upload name, shown back in the Add/Edit Question modal. */
+  fileName: string;
+  /** Raw draw.io XML or Mermaid source. */
+  content: string;
+}
+
 /**
- * UML/Diagram and Case Analysis share this shape — an open-ended constructed response, self/AI-
- * assessed against a model answer and rubric, unlike Coding's automatic Judge0 grading.
+ * UML/Diagram content — graded like Description: the item's shared `explanation` column doubles
+ * as the model answer, sent alongside `referenceDiagram` to the AI, which scores the student's
+ * diagram against the static `DIAGRAMMING_RUBRIC` resolved to `totalScore`. The reference diagram
+ * never leaves the server for students.
+ */
+export interface DiagramContentData {
+  subtype: 'UML_DIAGRAM';
+  /** Optional context paragraph shown above the question. */
+  scenario: string | null;
+  referenceDiagram: ReferenceDiagram;
+  /** Admin-set, `MIN_CODING_TOTAL_SCORE`–`MAX_CODING_TOTAL_SCORE` (40–100), same as Coding. */
+  totalScore: number;
+}
+
+/**
+ * Case Analysis — an open-ended constructed response, AI-assessed against a model answer and the
+ * item's own rubric, unlike Coding's automatic Judge0 grading.
  */
 export interface RubricPerformanceContentData {
-  subtype: 'UML_DIAGRAM' | 'CASE_ANALYSIS';
+  subtype: 'CASE_ANALYSIS';
   /** Optional context paragraph shown above the question. */
   scenario: string | null;
   modelAnswer: string;
@@ -50,4 +78,5 @@ export interface RubricPerformanceContentData {
  * to carry `CODING` and `DIAGRAM` as separate flat types; both are subtypes of one Performance
  * type now.
  */
-export type PerformanceContentData = CodingContentData | RubricPerformanceContentData;
+export type PerformanceContentData =
+  CodingContentData | DiagramContentData | RubricPerformanceContentData;

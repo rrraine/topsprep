@@ -189,3 +189,73 @@ export const PROGRAMMING_RUBRIC: readonly StaticRubricCriterion[] = [
     },
   },
 ];
+
+/** UML/Diagram items, resolved against the item's admin-set `totalScore` (40–100) — the
+ *  DIAGRAMMING table in docs/question_bank/TOPCIT Rubric.md. Not admin-editable, and graded at a
+ *  fixed 'standard' leniency. */
+export const DIAGRAMMING_RUBRIC: readonly StaticRubricCriterion[] = [
+  {
+    id: 'notation-syntax',
+    label: 'Notation & Syntax',
+    weightPercent: 20,
+    levels: {
+      excellent:
+        "Uses the correct symbols for the required diagram type (UML class, sequence, or activity; ERD in Chen or Crow's Foot; DFD) and uses them consistently.",
+      satisfactory: 'One minor notation slip.',
+      unsatisfactory: 'Several notation errors, or notations are mixed.',
+      poor: 'Notation is mostly incorrect.',
+      incorrect: 'Wrong diagram type, or no diagram.',
+    },
+  },
+  {
+    id: 'elements',
+    label: 'Elements',
+    weightPercent: 30,
+    levels: {
+      excellent:
+        'All required elements (entities, classes, actors, states, processes) are present, correctly named, and have the correct attributes or operations. Nothing extraneous is included.',
+      satisfactory: 'One minor element or attribute is missing or misnamed.',
+      unsatisfactory: 'A required element is missing, or several attributes are wrong.',
+      poor: 'Many elements are missing or wrong.',
+      incorrect: 'No relevant elements.',
+    },
+  },
+  {
+    id: 'relationships-constraints',
+    label: 'Relationships & Constraints',
+    weightPercent: 30,
+    levels: {
+      excellent:
+        'Every relationship has the correct type (association, aggregation, composition, inheritance; identifying or non-identifying), multiplicity or cardinality, keys, and flow or message order.',
+      satisfactory: 'One minor multiplicity or cardinality error.',
+      unsatisfactory: 'Several errors, or one wrong relationship type that changes the meaning.',
+      poor: 'Relationships are largely wrong or missing.',
+      incorrect: 'No relationships shown.',
+    },
+  },
+  {
+    id: 'requirement-coverage',
+    label: 'Requirement Coverage',
+    weightPercent: 15,
+    levels: {
+      excellent:
+        'Every requirement and business rule in the scenario can be traced to something in the diagram.',
+      satisfactory: "One minor rule isn't represented.",
+      unsatisfactory: "Several rules aren't represented.",
+      poor: 'Only a few rules are represented.',
+      incorrect: "None of the scenario's requirements are represented.",
+    },
+  },
+  {
+    id: 'layout-readability',
+    label: 'Layout & Readability',
+    weightPercent: 5,
+    levels: {
+      excellent: 'Clean layout with no crossing ambiguity, and labels are legible.',
+      satisfactory: 'Minor clutter.',
+      unsatisfactory: 'Hard to read in places.',
+      poor: 'Cluttered enough to obscure meaning.',
+      incorrect: 'Unreadable.',
+    },
+  },
+];

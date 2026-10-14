@@ -1,0 +1,31 @@
+flowchart LR
+  sensors["Traffic sensors<br/>(5,000, one reading per second)"]
+  kafka["Ingestion<br/>Message queue (Kafka)"]
+
+  subgraph realtime["Real-time path (seconds)"]
+    stream["Stream processing<br/>(Flink / Spark Streaming)<br/>detects congestion"]
+    fastStore["Fast serving store<br/>(NoSQL / in-memory)"]
+    alerts["Road-sign alert service"]
+    live["Live dashboard"]
+  end
+
+  subgraph batch["Batch path (monthly)"]
+    lake["Data lake<br/>(HDFS / object storage)<br/>keeps all raw readings"]
+    batchJob["Batch processing<br/>(Spark / MapReduce)<br/>monthly traffic patterns"]
+    warehouse["Data warehouse"]
+    bi["BI reports for city planners"]
+  end
+
+  sensors --> kafka
+  kafka --> stream
+  stream --> fastStore
+  fastStore --> alerts
+  fastStore --> live
+  kafka --> lake
+  lake --> batchJob
+  batchJob --> warehouse
+  warehouse --> bi
+
+  note["Note: stream processing lets road signs react within seconds;<br/>batch processing scans the full stored history for monthly reports,<br/>where completeness matters more than speed."]
+  note -.- realtime
+  note -.- batch

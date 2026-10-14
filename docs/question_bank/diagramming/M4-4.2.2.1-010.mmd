@@ -1,0 +1,33 @@
+flowchart LR
+  subgraph truck["Delivery truck"]
+    sensors["Temperature sensors in each vaccine box<br/>(measure every few seconds, 2 per box)"]
+    edge["Edge gateway<br/>checks the 2-8 °C range, local alarm,<br/>stores data while offline"]
+  end
+
+  network(("Mobile network<br/>(4G / 5G)"))
+
+  subgraph cloud["Cloud IoT platform"]
+    broker["Message broker"]
+    db["Database"]
+    analytics["Analytics and alert rules<br/>(alert within 1 minute)"]
+  end
+
+  dashboard["Dispatcher dashboard"]
+  sms["SMS / push alert"]
+  ledger[("Permissioned blockchain ledger<br/>shared by MediCold, carriers, clinics<br/>stores hash of each shipment's log")]
+  clinicApp["Clinic verification app"]
+
+  sensors --> edge
+  edge -->|"store and forward"| network
+  network --> broker
+  broker --> db
+  broker --> analytics
+  analytics --> dashboard
+  analytics --> sms
+  db -->|"hash of temperature log"| ledger
+  clinicApp -->|"verify proof"| ledger
+
+  offline["Lost connection: the edge gateway keeps recording and alarming locally,<br/>then uploads the stored readings when the signal returns (no gaps)"]
+  risk["Risk: faulty or fake sensor reading written to the blockchain<br/>Control: sensor calibration, redundant sensors, device authentication"]
+  offline -.- edge
+  risk -.- ledger

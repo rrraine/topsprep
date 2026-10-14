@@ -3,6 +3,7 @@ import {
   CODING_TEST_CASE_WEIGHT_PERCENT,
   DESCRIPTION_POINTS,
   DESCRIPTION_RUBRIC,
+  DIAGRAMMING_RUBRIC,
   MCQ_POINTS,
   PROGRAMMING_RUBRIC,
   SHORT_ANSWER_POINTS,
@@ -11,6 +12,7 @@ import {
   type ItemGradingResult,
   type LeniencyLevel,
   type PracticeItemAnswer,
+  type ReferenceDiagram,
   type RubricCriterionScore,
 } from '@topsprep/types';
 import { AiGatewayService } from '../../ai-gateway/index.js';
@@ -49,6 +51,21 @@ interface RubricPass {
 const DEFAULT_CODING_LENIENCY: LeniencyLevel = 'standard';
 // Written has no per-item leniency pick (unlike Description) — fixed here instead.
 const WRITTEN_LENIENCY: LeniencyLevel = 'standard';
+// Same for UML/Diagram — its rubric is the static DIAGRAMMING_RUBRIC, graded at standard.
+const DIAGRAM_LENIENCY: LeniencyLevel = 'standard';
+
+/**
+ * @description The UML/Diagram model answer the AI compares against: the item's `explanation`
+ * followed by its reference diagram as Mermaid text. draw.io XML goes through the same
+ * `diagramToMermaid` condensing the student's submission does, so both sides read alike.
+ */
+function diagramModelAnswer(explanation: string, diagram: ReferenceDiagram): string {
+  const mermaid =
+    diagram.format === 'mermaid'
+      ? diagram.content.trim()
+      : diagramToMermaid(parseDrawioXml(diagram.content));
+  return `${explanation}\n\nReference diagram (Mermaid):\n${mermaid}`;
+}
 
 function emptyResult(maxPoints: number): ItemGradingResult {
   return {
@@ -76,7 +93,8 @@ function ungraded(base: ItemGradingResult): ItemGradingResult {
  *   'standard' leniency) against `explanation` — same mechanism as Description, smaller rubric.
  * - **Description** — AI rubric (static `DESCRIPTION_RUBRIC`, 30 pts) against `explanation`.
  * - **Case Analysis** — AI rubric (the item's own rubric) against its `modelAnswer`.
- * - **UML/Diagram** — draw.io XML condensed to Mermaid text, then AI rubric against `modelAnswer`.
+ * - **UML/Diagram** — draw.io XML condensed to Mermaid text, then AI rubric (static
+ *   `DIAGRAMMING_RUBRIC`, admin-set 40–100) against `explanation` + the reference diagram.
  * - **Coding** — Judge0 test cases (40%) + AI `PROGRAMMING_RUBRIC` (60%).
  *
  * The AI only ever returns per-criterion match percentages or concept ids — points are always
@@ -167,13 +185,15 @@ export class GradingService {
           itemKind: 'UML/Diagram',
           question: item.question,
           scenario: data.scenario,
-          modelAnswer: data.modelAnswer,
+          modelAnswer: diagramModelAnswer(item.explanation, data.referenceDiagram),
           studentAnswer: diagramToMermaid(graph),
-          criteria: fromItemRubric(data.rubric),
-          leniency: data.rubric.gradingLevel,
+          criteria: fromStaticRubric(DIAGRAMMING_RUBRIC, data.totalScore),
+          leniency: DIAGRAM_LENIENCY,
           context:
             "The student's draw.io diagram has been converted to Mermaid text; %% comments carry " +
-            'each shape and arrowhead style, which indicate UML notation.',
+            'each shape and arrowhead style, which indicate UML notation. The model answer ends ' +
+            'with a reference diagram in Mermaid — a valid answer may differ from it in layout ' +
+            'and naming as long as it meets the rubric.',
         });
       }
     }
