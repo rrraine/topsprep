@@ -4,17 +4,14 @@ export interface PasswordRequirement {
   test: (password: string) => boolean;
 }
 
-/** Minimum password requirements checked live by the Security tab's inline validation. */
+/** Minimum password requirements checked live by the Sign Up form and the Security tab's inline
+ * validation. Mirrors the backend's PASSWORD_MIN_LENGTH/PASSWORD_COMPLEXITY_PATTERN
+ * (apps/api/src/auth/constants/auth.constant.ts) — keep the two in sync. */
 export const PASSWORD_REQUIREMENTS: PasswordRequirement[] = [
   { id: 'length', label: 'At least 8 characters', test: (password) => password.length >= 8 },
   { id: 'uppercase', label: 'One uppercase letter', test: (password) => /[A-Z]/.test(password) },
   { id: 'lowercase', label: 'One lowercase letter', test: (password) => /[a-z]/.test(password) },
   { id: 'number', label: 'One number', test: (password) => /[0-9]/.test(password) },
-  {
-    id: 'special',
-    label: 'One special character',
-    test: (password) => /[^A-Za-z0-9]/.test(password),
-  },
 ];
 
 /** True once `password` satisfies every entry in `PASSWORD_REQUIREMENTS`. */

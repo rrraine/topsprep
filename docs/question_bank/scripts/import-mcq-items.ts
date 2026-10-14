@@ -91,7 +91,10 @@ function readMcqRows(): { rows: SourceRow[]; errors: string[] } {
   const sheet = workbook.Sheets[SHEET_NAME];
   if (!sheet) throw new Error(`Sheet "${SHEET_NAME}" not found in ${WORKBOOK_PATH}`);
 
-  const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: null, raw: false });
+  const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+    defval: null,
+    raw: false,
+  });
   const rows: SourceRow[] = [];
   const errors: string[] = [];
   const seenCodes = new Set<string>();
@@ -182,7 +185,7 @@ function resolvePlans(
     if (!topic) {
       errors.push(
         `${row.label}: no Topic named "${row.topicName}" under Subsection "${row.subsectionCode}" — ` +
-          'either the taxonomy seed (pnpm --filter @topsprep/db seed) hasn\'t run, or the spreadsheet\'s ' +
+          "either the taxonomy seed (pnpm --filter @topsprep/db seed) hasn't run, or the spreadsheet's " +
           'Topic/Subsection text has drifted from packages/db/src/syllabus-taxonomy.json',
       );
       continue;
@@ -277,7 +280,9 @@ async function main(): Promise<void> {
     const { plans, errors: resolutionErrors } = resolvePlans(rows, topicIndex);
 
     if (resolutionErrors.length > 0) {
-      console.error(`Found ${resolutionErrors.length} topic-resolution problem(s) — writing nothing:\n`);
+      console.error(
+        `Found ${resolutionErrors.length} topic-resolution problem(s) — writing nothing:\n`,
+      );
       resolutionErrors.forEach((error) => console.error(`  - ${error}`));
       process.exitCode = 1;
       return;
