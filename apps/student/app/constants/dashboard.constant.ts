@@ -18,4 +18,5 @@ export const STUDENT_NAV_ROUTES: Partial<Record<string, string>> = {
   'study-plan': '/study-plan',
   concepts: '/concepts',
   practice: '/practice',
+  progress: '/progress',
 };

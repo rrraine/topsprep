@@ -2,6 +2,8 @@ import type { TopcitModuleCode } from './student-dashboard.interface.js';
 
 /** "Your Priority" card at the top of the Study Plan page. */
 export interface StudyPlanPriority {
+  /** The recommended topic's id — starts its Study Area session. `null` alongside `topicName`. */
+  topicId: string | null;
   /** e.g. "Networking Fundamentals". `null` until there's a personalized recommendation. */
   topicName: string | null;
   /** e.g. "M3 · Systems Architecture & Information Security". `null` alongside `topicName`. */

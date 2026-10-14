@@ -12,7 +12,6 @@ import {
   DashboardSkeleton,
   DashboardStatCard,
   DEFAULT_ADMIN_NAV_GROUPS,
-  NotificationBell,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import {
@@ -30,7 +29,7 @@ import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
 import { logout } from '../../lib/auth-api';
 import { mergeAdminDashboardKpis, mergeAdminDashboardQuickStats } from '../../lib/dashboard-api';
 import { useAdminDashboardOverview } from '../../lib/hooks/use-admin-dashboard-overview';
-import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
+import { AdminNotificationBell } from '../_components/AdminNotificationBell';
 
 const ACTIVE_ITEM_ID = 'dashboard';
 
@@ -81,11 +80,6 @@ export default function AdminDashboardPage(): React.JSX.Element {
   const router = useRouter();
   const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
   const { data, isLoading, error } = useAdminDashboardOverview();
-  const {
-    data: notifications,
-    markAllRead,
-    error: notificationsError,
-  } = useNotificationsOverview();
   const kpiCards = mergeAdminDashboardKpis(ADMIN_DASHBOARD_KPI_DEFINITIONS, data?.kpis ?? []);
   const quickStats = mergeAdminDashboardQuickStats(
     ADMIN_DASHBOARD_QUICK_STAT_DEFINITIONS,
@@ -126,11 +120,7 @@ export default function AdminDashboardPage(): React.JSX.Element {
       <div className="flex min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">
         <div className="flex items-center justify-between gap-3 px-4 pt-5 sm:px-6">
           <p className="text-sm font-semibold text-[#f5b731]">Dashboard</p>
-          <NotificationBell
-            items={notifications.items}
-            onMarkAllRead={markAllRead}
-            hasError={Boolean(notificationsError)}
-          />
+          <AdminNotificationBell />
         </div>
 
         <div className="flex flex-col gap-5 p-4 sm:p-6">

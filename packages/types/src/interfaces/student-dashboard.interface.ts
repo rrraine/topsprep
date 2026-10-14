@@ -17,6 +17,8 @@ export interface StudentDashboardGoal {
 
 /** "Today's Mission" card. */
 export interface StudentDashboardMission {
+  /** The mission's topic — starts its Study Area session. `null` when there's no pick yet. */
+  topicId: string | null;
   /** e.g. "M3 · Networking Fundamentals". `null` until the AI recommender has a pick. */
   moduleLabel: string | null;
   isPriority: boolean;
@@ -71,6 +73,9 @@ export interface StudentDashboardModuleCompetency {
   label: string;
   /** `null` until the student has answered at least one question in this module. */
   percent: number | null;
+  /** The same module at the student's baseline (diagnostic, else first recorded) — `null` when
+   *  there's nothing earlier to compare with. Always the student's own history (design rule #1). */
+  baselinePercent: number | null;
   /** Whether this module is called out as the current focus or the strongest area. */
   status: 'none' | 'focus' | 'best';
 }
@@ -78,6 +83,8 @@ export interface StudentDashboardModuleCompetency {
 /** "Your TOPCIT Profile" card: the radar chart + per-module bars. */
 export interface StudentDashboardCompetencyProfile {
   modules: StudentDashboardModuleCompetency[];
+  /** Mastery the student's goal level asks for — drawn as the goal ring/tick. */
+  targetPercent: number;
   /** e.g. "M3 — Systems & Security". `null` until there's enough data to call out a focus area. */
   focusModuleLabel: string | null;
   /** e.g. "M4 — IT Business". `null` until there's enough data to call out a strongest area. */

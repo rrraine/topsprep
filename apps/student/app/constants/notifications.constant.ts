@@ -1,6 +1,13 @@
 /**
- * Path of the Student notifications endpoint, relative to `API_BASE_URL`. Not yet implemented on
- * the backend, so requests currently 404 and the panel falls back to an empty list. Notification
- * content is role-specific even though the panel component is shared.
+ * Notification routes, relative to `API_BASE_URL`. The Student app has its own endpoints — the
+ * notification content is role-specific even though the bell/panel component is shared.
  */
 export const NOTIFICATIONS_OVERVIEW_ENDPOINT = '/student/notifications/overview';
+export const NOTIFICATIONS_READ_ALL_ENDPOINT = '/student/notifications/read-all';
+
+export function notificationReadEndpoint(notificationId: string): string {
+  return `/student/notifications/${encodeURIComponent(notificationId)}/read`;
+}
+
+/** How often an open page re-checks for new notifications (also re-checked on window focus). */
+export const NOTIFICATIONS_POLL_INTERVAL_MS = 60_000;

@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -13,6 +14,7 @@ import {
 import type {
   AdminDashboardOverview,
   ContentBankListResponse,
+  NotificationsOverview,
   SyllabusTaxonomyArea,
   UserManagementListResponse,
 } from '@topsprep/types';
@@ -23,6 +25,7 @@ import {
   RolesGuard,
   type AuthenticatedUser,
 } from '../auth/index.js';
+import { AdminNotificationsService } from './admin-notifications.service.js';
 import { AdminService } from './admin.service.js';
 import { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
@@ -30,7 +33,10 @@ import { ListUsersDto } from './dto/list-users.dto.js';
 
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly adminNotifications: AdminNotificationsService,
+  ) {}
 
   @Get('status')
   getStatus(): ReturnType<AdminService['getModuleStatus']> {
@@ -42,6 +48,33 @@ export class AdminController {
   @Get('dashboard/overview')
   getDashboardOverview(): Promise<AdminDashboardOverview> {
     return this.adminService.getDashboardOverview();
+  }
+
+  // In-app notifications (header bell) — platform events, refreshed on read at most once a minute.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('notifications/overview')
+  getNotificationsOverview(@CurrentUser() user: AuthenticatedUser): Promise<NotificationsOverview> {
+    return this.adminNotifications.getOverview(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('notifications/read-all')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  markAllNotificationsRead(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    return this.adminNotifications.markAllRead(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Patch('notifications/:id/read')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  markNotificationRead(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    return this.adminNotifications.markRead(user.id, id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

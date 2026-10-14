@@ -2,10 +2,20 @@ import type {
   NotificationItem,
   StudentDashboardModuleCompetency,
   StudentDashboardWeeklyDay,
+  TopcitModuleCode,
 } from '@topsprep/types';
-import { PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer } from 'recharts';
+import { useState } from 'react';
+import {
+  PolarAngleAxis,
+  PolarGrid,
+  PolarRadiusAxis,
+  Radar,
+  RadarChart,
+  ResponsiveContainer,
+} from 'recharts';
 import { ArrowRightIcon } from '../icons/ArrowRightIcon';
 import { NotificationBell } from '../notifications/NotificationBell';
+import { useAfterFirstPaint } from '../progress/mastery-style';
 
 interface DashboardCardShellProps {
   children: React.ReactNode;
@@ -28,6 +38,8 @@ export interface WelcomeGoalCardProps {
   daysUntilExam: number | null;
   notificationItems: NotificationItem[];
   onMarkAllRead?: () => void;
+  /** See `NotificationBellProps.onItemClick`. */
+  onNotificationClick?: (item: NotificationItem) => void;
   /** Set when the notifications fetch itself failed. See `NotificationBellProps.hasError`. */
   notificationsHaveError?: boolean;
   goalLevelLabel: string | null;
@@ -41,6 +53,7 @@ export function WelcomeGoalCard({
   daysUntilExam,
   notificationItems,
   onMarkAllRead,
+  onNotificationClick,
   notificationsHaveError = false,
   goalLevelLabel,
   goalCurrentPoints,
@@ -62,6 +75,7 @@ export function WelcomeGoalCard({
         <NotificationBell
           items={notificationItems}
           onMarkAllRead={onMarkAllRead}
+          onItemClick={onNotificationClick}
           hasError={notificationsHaveError}
           variant="inverted"
         />
@@ -308,20 +322,76 @@ export function StreakHeatmapCard({
 
 export interface TopcitProfileCardProps {
   modules: StudentDashboardModuleCompetency[];
+  /** Mastery the student's goal asks for — the goal ring and each bar's tick. */
+  targetPercent: number;
   focusModuleLabel: string | null;
   strongestModuleLabel: string | null;
+  /** Opens a module's detail (e.g. the Knowledge Map focused on that subject). */
+  onOpenModule?: (code: TopcitModuleCode) => void;
+  /** Opens the full progress view. */
+  onViewProgress?: () => void;
 }
 
+const PROFILE_CURRENT = '#f5b731';
+const PROFILE_BASELINE = '#26334d';
+const PROFILE_GOAL = '#3fae5e';
+
+function moduleBarColor(status: StudentDashboardModuleCompetency['status']): string {
+  if (status === 'focus') return '#ef4444';
+  if (status === 'best') return '#16a34a';
+  return PROFILE_CURRENT;
+}
+
+/** "+15" / "−4" / "±0" against the student's own baseline, or nothing without one. */
+function BaselineDelta({
+  module,
+}: {
+  module: StudentDashboardModuleCompetency;
+}): React.JSX.Element | null {
+  if (module.percent === null || module.baselinePercent === null) return null;
+  const delta = module.percent - module.baselinePercent;
+  const tone =
+    delta > 0
+      ? 'bg-[#e3f5e6] text-[#1f7a3d]'
+      : delta < 0
+        ? 'bg-[#fde8e6] text-[#c0392b]'
+        : 'bg-[#f3f4f6] text-[#6a7282]';
+  return (
+    <span
+      className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${tone}`}
+      title="Change since your baseline"
+    >
+      {delta > 0 ? `+${delta}` : delta < 0 ? `−${Math.abs(delta)}` : '±0'}
+    </span>
+  );
+}
+
+/**
+ * @description "Your TOPCIT Profile": the student's mastery per TOPCIT module on a radar (grown in
+ * on load), with their baseline outline and goal ring, and a bar per module that fills from zero,
+ * ticks the goal, and shows the change since the baseline. Hovering or focusing a module
+ * highlights it on the radar; selecting one opens it (`onOpenModule`). Every comparison is
+ * against the student's own history and goal — never anyone else's (design rule #1).
+ */
 export function TopcitProfileCard({
   modules,
+  targetPercent,
   focusModuleLabel,
   strongestModuleLabel,
+  onOpenModule,
+  onViewProgress,
 }: Readonly<TopcitProfileCardProps>): React.JSX.Element {
+  const ready = useAfterFirstPaint();
+  const [activeCode, setActiveCode] = useState<TopcitModuleCode | null>(null);
+  const hasMasteryData = modules.some((module) => module.percent !== null);
+  const hasBaseline = modules.some((module) => module.baselinePercent !== null);
+
   const chartData = modules.map((module) => ({
     module: module.code,
     percent: module.percent ?? 0,
+    baseline: module.baselinePercent ?? 0,
+    goal: targetPercent,
   }));
-  const hasMasteryData = modules.some((module) => module.percent !== null);
 
   return (
     <DashboardCardShell className="min-h-full">
@@ -334,52 +404,197 @@ export function TopcitProfileCard({
             Competency overview
           </h2>
         </div>
-        <div className="text-right text-xs text-[#6a7282]">
+        <div className="flex flex-col items-start gap-1 text-left text-xs text-[#6a7282] sm:items-end sm:text-right">
           <p>{focusModuleLabel ? `Focus: ${focusModuleLabel}` : 'Focus area pending'}</p>
           <p>{strongestModuleLabel ? `Strongest: ${strongestModuleLabel}` : 'More data needed'}</p>
+          {onViewProgress ? (
+            <button
+              type="button"
+              onClick={onViewProgress}
+              className="mt-1 inline-flex items-center gap-1 font-semibold text-[#2b7fff] transition-opacity hover:opacity-75"
+            >
+              View progress
+              <ArrowRightIcon className="size-3" />
+            </button>
+          ) : null}
         </div>
       </div>
-      <div className="mt-4 h-[220px] w-full" aria-label="TOPCIT competency radar chart">
+
+      <div
+        className={`relative mt-4 h-[220px] w-full transition-opacity duration-300 ${
+          hasMasteryData ? '' : 'opacity-60'
+        }`}
+        role="img"
+        aria-label={`TOPCIT competency radar: ${modules.map((module) => `${module.code} ${module.percent ?? 0}%`).join(', ')}`}
+      >
         <ResponsiveContainer width="100%" height="100%">
           <RadarChart data={chartData} outerRadius="68%">
             <PolarGrid stroke="#e5e7eb" />
             <PolarAngleAxis
               dataKey="module"
-              tick={{ fill: '#99a1af', fontSize: 11 }}
               axisLine={false}
+              tick={({ x, y, payload, textAnchor }) => {
+                const code = String((payload as { value: unknown }).value);
+                const active = code === activeCode;
+                return (
+                  <text
+                    x={x}
+                    y={y}
+                    dy={4}
+                    textAnchor={textAnchor}
+                    fontSize={active ? 13 : 11}
+                    fontWeight={active ? 700 : 500}
+                    fill={active ? '#101828' : '#99a1af'}
+                    style={{ transition: 'fill 200ms, font-size 200ms' }}
+                  >
+                    {code}
+                  </text>
+                );
+              }}
             />
+            <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
+            <Radar
+              dataKey="goal"
+              stroke={hasMasteryData ? PROFILE_GOAL : 'transparent'}
+              strokeDasharray="4 4"
+              strokeWidth={1.5}
+              fill="none"
+              isAnimationActive={false}
+            />
+            {hasBaseline ? (
+              <Radar
+                dataKey="baseline"
+                stroke={PROFILE_BASELINE}
+                strokeOpacity={0.55}
+                strokeDasharray="5 4"
+                strokeWidth={1.5}
+                fill="none"
+                isAnimationActive
+                animationDuration={700}
+                animationEasing="ease-out"
+              />
+            ) : null}
             <Radar
               dataKey="percent"
-              stroke={hasMasteryData ? '#f5b731' : 'transparent'}
-              fill={hasMasteryData ? '#f5b731' : 'transparent'}
-              fillOpacity={hasMasteryData ? 0.2 : 0}
-              isAnimationActive={false}
+              stroke={hasMasteryData ? PROFILE_CURRENT : 'transparent'}
+              strokeWidth={2.5}
+              fill={hasMasteryData ? PROFILE_CURRENT : 'transparent'}
+              fillOpacity={hasMasteryData ? 0.25 : 0}
+              isAnimationActive
+              animationBegin={120}
+              animationDuration={900}
+              animationEasing="ease-out"
+              dot={(props: { cx?: number; cy?: number; index?: number }) => {
+                const code = modules[props.index ?? 0]?.code;
+                const active = code === activeCode;
+                return (
+                  <circle
+                    key={`dot-${code}`}
+                    cx={props.cx}
+                    cy={props.cy}
+                    r={hasMasteryData ? (active ? 6 : 3) : 0}
+                    fill={PROFILE_CURRENT}
+                    stroke="#ffffff"
+                    strokeWidth={active ? 2 : 0}
+                    style={{ transition: 'r 200ms ease-out' }}
+                  />
+                );
+              }}
             />
           </RadarChart>
         </ResponsiveContainer>
       </div>
-      <div className="mt-8 flex flex-col gap-5">
-        {modules.map((module) => {
-          const percent = module.percent ?? 0;
-          let statusColor = 'bg-[#f5b731]';
-          if (module.status === 'focus') statusColor = 'bg-[#ef4444]';
-          if (module.status === 'best') statusColor = 'bg-[#16a34a]';
-          return (
-            <div key={module.code}>
-              <div className="mb-1.5 flex justify-between gap-3 text-xs">
-                <span className="font-semibold text-[#364153]">
+
+      {/* Below the chart, never over it — over it, the text collides with the axis labels. */}
+      {!hasMasteryData ? (
+        <p className="mt-3 text-center text-xs text-[#99a1af]">
+          Answer a few questions to build your profile.
+        </p>
+      ) : null}
+
+      {hasMasteryData ? (
+        <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] text-[#6a7282]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-3 rounded-sm" style={{ backgroundColor: PROFILE_CURRENT }} />
+            Now
+          </span>
+          {hasBaseline ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="w-3 border-t-2 border-dashed"
+                style={{ borderColor: PROFILE_BASELINE }}
+              />
+              When you started
+            </span>
+          ) : null}
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 border-t-2 border-dashed" style={{ borderColor: PROFILE_GOAL }} />
+            Your goal ({targetPercent}%)
+          </span>
+        </div>
+      ) : null}
+
+      <div className="mt-6 flex flex-col gap-1.5">
+        {modules.map((module, index) => {
+          const active = module.code === activeCode;
+          const content = (
+            <>
+              <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+                <span className="truncate font-semibold text-[#364153]">
                   {module.code} · {module.label}
                 </span>
-                <span className="text-[#6a7282]">
-                  {module.percent === null ? 'No data' : `${module.percent}%`}
+                <span className="flex shrink-0 items-center gap-2">
+                  <BaselineDelta module={module} />
+                  <span className="text-[#6a7282] tabular-nums">
+                    {module.percent === null ? 'No data' : `${module.percent}%`}
+                  </span>
                 </span>
               </div>
-              <div className="h-2 rounded-full bg-[#f3f4f6]">
+              <div className="relative h-2 rounded-full bg-[#f3f4f6]">
                 <div
-                  className={`h-2 rounded-full ${statusColor}`}
-                  style={{ width: `${percent}%` }}
+                  className="h-2 rounded-full motion-safe:transition-[width] motion-safe:duration-700"
+                  style={{
+                    width: `${ready ? (module.percent ?? 0) : 0}%`,
+                    backgroundColor: moduleBarColor(module.status),
+                    transitionTimingFunction: 'cubic-bezier(0.22,1,0.36,1)',
+                    transitionDelay: `${150 + index * 80}ms`,
+                  }}
                 />
+                {hasMasteryData ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 h-3 w-px bg-[#101828]/40"
+                    style={{ left: `${targetPercent}%` }}
+                  />
+                ) : null}
               </div>
+            </>
+          );
+          const rowClass = `block w-full rounded-xl px-2 py-2 text-left transition-colors duration-200 ${
+            active ? 'bg-[#f8f8f7]' : ''
+          }`;
+          const highlight = {
+            onMouseEnter: () => setActiveCode(module.code),
+            onMouseLeave: () => setActiveCode(null),
+            onFocus: () => setActiveCode(module.code),
+            onBlur: () => setActiveCode(null),
+          };
+          return onOpenModule ? (
+            <button
+              key={module.code}
+              type="button"
+              onClick={() => onOpenModule(module.code)}
+              aria-label={`${module.code} ${module.label}: ${
+                module.percent === null ? 'no data yet' : `${module.percent}%`
+              }. Open in Knowledge Map.`}
+              className={`${rowClass} hover:bg-[#f8f8f7]`}
+              {...highlight}
+            >
+              {content}
+            </button>
+          ) : (
+            <div key={module.code} className={rowClass} {...highlight}>
+              {content}
             </div>
           );
         })}

@@ -25,6 +25,7 @@ import {
   getSessionIdentity,
 } from '@topsprep/ui/session';
 import { useParams, useRouter } from 'next/navigation';
+import { AdminNotificationBell } from '../../_components/AdminNotificationBell';
 import { ADMIN_NAV_ROUTES } from '../../constants/nav-routes.constant';
 import { logout } from '../../../lib/auth-api';
 import { useUserProfile } from '../../../lib/hooks/use-user-profile';
@@ -91,16 +92,21 @@ export default function AdminUserProfilePage(): React.JSX.Element {
       />
 
       <div className="flex min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">
-        <div className="flex flex-wrap items-center gap-1.5 px-4 pt-5 sm:px-6">
-          <button
-            type="button"
-            onClick={handleBackToAllUsers}
-            className="text-sm text-[#99a1af] hover:underline"
-          >
-            User Management
-          </button>
-          <ChevronLeftIcon className="size-3 rotate-180 text-[#99a1af]" />
-          <span className="text-sm font-semibold text-[#f5b731]">{header?.name ?? 'Loading…'}</span>
+        <div className="flex items-center justify-between gap-3 px-4 pt-5 sm:px-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleBackToAllUsers}
+              className="text-sm text-[#99a1af] hover:underline"
+            >
+              User Management
+            </button>
+            <ChevronLeftIcon className="size-3 rotate-180 text-[#99a1af]" />
+            <span className="truncate text-sm font-semibold text-[#f5b731]">
+              {header?.name ?? 'Loading…'}
+            </span>
+          </div>
+          <AdminNotificationBell />
         </div>
 
         <div className="flex flex-col gap-4 p-4 sm:p-6">

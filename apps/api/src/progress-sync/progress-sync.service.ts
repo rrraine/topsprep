@@ -1,7 +1,24 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { SessionMode, SessionStatus, type PracticeSession } from '@topsprep/db';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  ItemType,
+  SessionMode,
+  SessionStatus,
+  type PracticeSession,
+  type Prisma,
+} from '@topsprep/db';
 import { PrismaService } from '../prisma/index.js';
-import { computeInitialMasteryEstimate } from './bkt.util.js';
+import {
+  BKT_GUESS,
+  BKT_GUESS_SHORT_ANSWER,
+  computeMasteryEstimate,
+  type BktObservation,
+} from './bkt.util.js';
+import { pickNextItems, type RoutingCandidate, type RoutingItemType } from './item-routing.util.js';
 import { studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 
 interface ModuleStatus {
@@ -25,6 +42,178 @@ export interface TopicMasteryResult {
   domainCode: string;
   estimate: number;
   observationCount: number;
+}
+
+/** One server-graded Study Area/Zen answer, ready to persist — see `recordPracticeResponse`. */
+export interface PracticeResponseInput {
+  userId: string;
+  sessionId: string;
+  itemId: string;
+  /** The item's topic — the mastery estimate this response may move. */
+  topicId: string;
+  /** MCQ/short-answer only (the binary evidence BKT models). */
+  countsTowardMastery: boolean;
+  /** `null` when grading couldn't complete — recorded, but never moves mastery. */
+  isCorrect: boolean | null;
+  pointsAwarded: number | null;
+  maxPoints: number;
+  /** `PracticeItemAnswer` — stored as-is in `ItemResponse.responsePayload`. */
+  responsePayload: unknown;
+  /** `ItemGradingResult` — stored as-is in `ItemResponse.gradingDetail`. */
+  gradingDetail: unknown;
+}
+
+/** One graded Mock Exam answer, ready to persist — see `recordMockExamResponses`. */
+export interface MockExamResponseInput {
+  itemId: string;
+  topicId: string;
+  countsTowardMastery: boolean;
+  isCorrect: boolean | null;
+  pointsAwarded: number | null;
+  maxPoints: number;
+  responsePayload: unknown;
+  gradingDetail: unknown;
+}
+
+export interface MockExamSubmission {
+  userId: string;
+  sessionId: string;
+  /** Projected score as a percentage of 1000 — `PracticeSession.scorePercent`. */
+  scorePercent: number;
+  responses: MockExamResponseInput[];
+}
+
+export interface AnswerStats {
+  answered: number;
+  graded: number;
+  correct: number;
+}
+
+/** Aggregate-only activity across every student — see `getPlatformActivity`. */
+export interface PlatformActivity {
+  /** Distinct students who started any session this study week. */
+  activeStudentsThisWeek: number;
+  /** Sessions started on each day of the study week, Monday first. */
+  sessionsByDay: number[];
+  completedSessions: number;
+  studentsWithCompletedSessions: number;
+  /** Students with at least one mastery estimate backed by answers — i.e. a live roadmap. */
+  studentsWithMastery: number;
+  mockExamsSubmittedThisWeek: number;
+}
+
+export interface StoredMasterySnapshot {
+  topicId: string;
+  estimate: number;
+  isBaseline: boolean;
+  recordedAt: Date;
+}
+
+/** One completed session for the Recent Sessions list — see `getRecentSessions`. */
+export interface RecentSessionInfo {
+  id: string;
+  mode: SessionMode;
+  completedAt: Date;
+  /** Study Area only. */
+  topicName: string | null;
+  /** Mock Exam only. */
+  projectedScore: number | null;
+  answered: number;
+  graded: number;
+  correct: number;
+}
+
+/** A stored per-topic estimate, as the Study Roadmap reads it. */
+export interface StoredMasteryEstimate {
+  topicId: string;
+  estimate: number;
+  observationCount: number;
+  lastComputedAt: Date;
+}
+
+/** A practice session's identity for the session header — see `getPracticeSessionSummary`. */
+export interface PracticeSessionInfo {
+  id: string;
+  mode: SessionMode;
+  status: SessionStatus;
+  topicId: string | null;
+  topicName: string | null;
+  /** 1-based ordinal of this session among the student's sessions of the same mode. */
+  sessionNumber: number;
+  /** Items already answered in this session, in answer order. */
+  answeredItemIds: string[];
+}
+
+export interface RouteNextItemsInput {
+  userId: string;
+  sessionId: string;
+  count: number;
+  /** Items the client already holds but hasn't answered yet — excluded like answered ones. */
+  servedItemIds: string[];
+  /** `targetMasteryFor(goalLevel)` — routing weights topics by their gap to it. */
+  targetMastery: number;
+  /** Injected for deterministic tests; defaults to `Math.random`. */
+  random?: () => number;
+}
+
+export interface RoutedItemIds {
+  itemIds: string[];
+  /** Fewer than `count` items were left — every item in scope has been served this session. */
+  exhausted: boolean;
+}
+
+// The domain is only recorded once, on `Area` — reaching it from a Topic walks the whole chain.
+const TOPIC_DOMAIN_INCLUDE = {
+  subsection: { include: { section: { include: { area: { include: { domain: true } } } } } },
+} as const satisfies Prisma.TopicInclude;
+
+// Same chain as a `select`, for queries that only need the domain code.
+const TOPIC_DOMAIN_SELECT = {
+  subsection: {
+    select: { section: { select: { area: { select: { domain: { select: { code: true } } } } } } },
+  },
+} as const satisfies Prisma.TopicSelect;
+
+// Modes whose responses are followed by immediate feedback — the BKT learning transition applies
+// after them. Diagnostic (a pretest) and Mock Exam (no feedback during the attempt) don't qualify.
+const LEARNING_MODES: ReadonlySet<SessionMode> = new Set([SessionMode.STUDY_AREA, SessionMode.ZEN]);
+
+/**
+ * Loads each topic's mastery-counting, gradable responses in answer order as BKT observations.
+ * `ItemResponse` has no `topicId` (matches the documented schema) — scoped through the item.
+ */
+async function loadTopicObservations(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  topicIds: string[],
+): Promise<Map<string, BktObservation[]>> {
+  const rows = await tx.itemResponse.findMany({
+    where: {
+      userId,
+      item: { topicId: { in: topicIds } },
+      countsTowardMastery: true,
+      isCorrect: { not: null },
+    },
+    orderBy: { recordedAt: 'asc' },
+    select: {
+      isCorrect: true,
+      item: { select: { topicId: true, type: true } },
+      session: { select: { mode: true } },
+    },
+  });
+
+  const byTopicId = new Map<string, BktObservation[]>();
+  for (const row of rows) {
+    if (row.isCorrect === null) continue;
+    const bucket = byTopicId.get(row.item.topicId) ?? [];
+    bucket.push({
+      isCorrect: row.isCorrect,
+      guess: row.item.type === ItemType.SHORT_ANSWER ? BKT_GUESS_SHORT_ANSWER : BKT_GUESS,
+      isLearningOpportunity: LEARNING_MODES.has(row.session.mode),
+    });
+    byTopicId.set(row.item.topicId, bucket);
+  }
+  return byTopicId;
 }
 
 /** "7 Day Streak" widget data — shared by the Student dashboard's `StreakHeatmapCard` and the
@@ -119,8 +308,8 @@ export class ProgressSyncService {
   }
 
   /**
-   * @description Starts a new practice session for `userId`. `topicId` is Study Area-only —
-   * every other mode leaves it `undefined`/`null`; passing one for any other mode is rejected
+   * @description Starts a new practice session for `userId`. `topicId` is required for Study Area
+   * and forbidden for every other mode; passing one for any other mode is rejected
    * rather than silently stored (the DB's `practice_sessions_topic_id_scoped` CHECK constraint
    * backstops this at the schema level too). Before creating the row, lazily flips any of this
    * user's stale `IN_PROGRESS` sessions to `ABANDONED` — a cheap self-healing sweep (no
@@ -135,10 +324,22 @@ export class ProgressSyncService {
     if (mode !== SessionMode.STUDY_AREA && topicId) {
       throw new BadRequestException('topicId is only valid for STUDY_AREA sessions');
     }
+    // Study Area routing is topic-scoped — a Study Area session without a topic has nothing to
+    // route within.
+    if (mode === SessionMode.STUDY_AREA && !topicId) {
+      throw new BadRequestException('STUDY_AREA sessions need a topicId');
+    }
 
     const staleThreshold = new Date(Date.now() - STALE_SESSION_HOURS * 60 * 60 * 1000);
     await this.prisma.practiceSession.updateMany({
-      where: { userId, status: SessionStatus.IN_PROGRESS, startedAt: { lt: staleThreshold } },
+      where: {
+        userId,
+        status: SessionStatus.IN_PROGRESS,
+        startedAt: { lt: staleThreshold },
+        // An expired Mock Exam is auto-submitted and graded by mock-exam/, never abandoned
+        // unscored — it already used the week's attempt.
+        mode: { not: SessionMode.MOCK_EXAM },
+      },
       data: { status: SessionStatus.ABANDONED },
     });
 
@@ -154,16 +355,547 @@ export class ProgressSyncService {
    * shift which calendar day it counts toward. Throws `NotFoundException` (never a raw Prisma
    * error) if no matching in-progress session exists for this user — callers already treat
    * completion as best-effort, so this is a safe no-op from their perspective.
+   *
+   * Also writes one `MasterySnapshot` per topic the session moved, so the Study Profile Radar and
+   * Knowledge Map trend have a per-session history point — once per session rather than once per
+   * answer, which would bloat the table without adding a meaningful trend point.
    */
   async completeSession(userId: string, sessionId: string): Promise<void> {
-    const { count } = await this.prisma.practiceSession.updateMany({
-      where: { id: sessionId, userId, status: SessionStatus.IN_PROGRESS },
-      data: { status: SessionStatus.SUBMITTED, completedAt: new Date() },
-    });
+    await this.prisma.$transaction(async (tx) => {
+      const completedAt = new Date();
+      const { count } = await tx.practiceSession.updateMany({
+        where: { id: sessionId, userId, status: SessionStatus.IN_PROGRESS },
+        data: { status: SessionStatus.SUBMITTED, completedAt },
+      });
+      if (count === 0) {
+        throw new NotFoundException('Practice session not found');
+      }
 
-    if (count === 0) {
+      const responses = await tx.itemResponse.findMany({
+        where: { sessionId, countsTowardMastery: true, isCorrect: { not: null } },
+        select: { item: { select: { topicId: true } } },
+      });
+      const topicIds = [...new Set(responses.map((response) => response.item.topicId))];
+      if (topicIds.length === 0) return;
+
+      const estimates = await tx.masteryEstimate.findMany({
+        where: { userId, topicId: { in: topicIds } },
+        select: { topicId: true, estimate: true },
+      });
+      await tx.masterySnapshot.createMany({
+        data: estimates.map(({ topicId, estimate }) => ({
+          userId,
+          sessionId,
+          topicId,
+          estimate,
+          isBaseline: false,
+          recordedAt: completedAt,
+        })),
+      });
+    });
+  }
+
+  /**
+   * @description Closes a graded Mock Exam in one transaction: records every answered item as an
+   * `ItemResponse` (MCQ/short-answer ones as mastery evidence — no learning transition, since a
+   * Mock Exam gives no feedback during the attempt), recomputes each touched topic's estimate
+   * from its full history, snapshots it, and marks the session submitted with its percentage
+   * score. This is what re-ranks the Study Roadmap after a Mock Exam (SRS UC-3.3).
+   * @param outerTx - Run inside the caller's transaction instead of opening one.
+   */
+  async recordMockExamResponses(
+    input: MockExamSubmission,
+    outerTx?: Prisma.TransactionClient,
+  ): Promise<void> {
+    // Joins the caller's transaction when given one, so mock-exam/ can write its report in the
+    // same commit as the responses — a submitted session never exists without its report.
+    const run = async (tx: Prisma.TransactionClient): Promise<void> => {
+      const completedAt = new Date();
+      const { count } = await tx.practiceSession.updateMany({
+        where: {
+          id: input.sessionId,
+          userId: input.userId,
+          mode: SessionMode.MOCK_EXAM,
+          status: SessionStatus.IN_PROGRESS,
+        },
+        data: { status: SessionStatus.SUBMITTED, completedAt, scorePercent: input.scorePercent },
+      });
+      if (count === 0) {
+        throw new ConflictException('This Mock Exam was already submitted');
+      }
+
+      const start = completedAt.getTime();
+      await tx.itemResponse.createMany({
+        data: input.responses.map((response, index) => ({
+          sessionId: input.sessionId,
+          userId: input.userId,
+          itemId: response.itemId,
+          isCorrect: response.isCorrect,
+          countsTowardMastery: response.countsTowardMastery,
+          responsePayload: response.responsePayload as Prisma.InputJsonValue,
+          pointsAwarded: response.pointsAwarded,
+          maxPoints: response.maxPoints,
+          gradingDetail: response.gradingDetail as Prisma.InputJsonValue,
+          recordedAt: new Date(start + index),
+        })),
+      });
+
+      const topicIds = [
+        ...new Set(
+          input.responses
+            .filter((response) => response.countsTowardMastery && response.isCorrect !== null)
+            .map((response) => response.topicId),
+        ),
+      ].sort();
+      for (const topicId of topicIds) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mastery:${input.userId}:${topicId}`}))`;
+      }
+
+      const observationsByTopicId = await loadTopicObservations(tx, input.userId, topicIds);
+      for (const topicId of topicIds) {
+        const observations = observationsByTopicId.get(topicId) ?? [];
+        const estimate = computeMasteryEstimate(observations);
+        const observationCount = observations.length;
+        await tx.masteryEstimate.upsert({
+          where: { userId_topicId: { userId: input.userId, topicId } },
+          create: {
+            userId: input.userId,
+            topicId,
+            estimate,
+            observationCount,
+            lastComputedAt: completedAt,
+          },
+          update: { estimate, observationCount, lastComputedAt: completedAt },
+        });
+        await tx.masterySnapshot.create({
+          data: {
+            userId: input.userId,
+            sessionId: input.sessionId,
+            topicId,
+            estimate,
+            isBaseline: false,
+            recordedAt: completedAt,
+          },
+        });
+      }
+    };
+    if (outerTx) await run(outerTx);
+    else await this.prisma.$transaction(run);
+  }
+
+  /** This student's answers since `since` (any mode), optionally before `until` — the dashboard's
+   *  Weekly Progress card and last week's summary notification. `graded` excludes
+   *  ungraded/self-assessed responses, so accuracy only counts real grades. */
+  async getAnswerStatsSince(userId: string, since: Date, until?: Date): Promise<AnswerStats> {
+    const recordedAt = until ? { gte: since, lt: until } : { gte: since };
+    const [answered, graded, correct] = await Promise.all([
+      this.prisma.itemResponse.count({ where: { userId, recordedAt } }),
+      this.prisma.itemResponse.count({
+        where: { userId, recordedAt, isCorrect: { not: null } },
+      }),
+      this.prisma.itemResponse.count({
+        where: { userId, recordedAt, isCorrect: true },
+      }),
+    ]);
+    return { answered, graded, correct };
+  }
+
+  /** When this student last completed a session (any mode, the diagnostic included), or `null`. */
+  async getLastCompletedSessionAt(userId: string): Promise<Date | null> {
+    const session = await this.prisma.practiceSession.findFirst({
+      where: { userId, status: SessionStatus.SUBMITTED, completedAt: { not: null } },
+      orderBy: { completedAt: 'desc' },
+      select: { completedAt: true },
+    });
+    return session?.completedAt ?? null;
+  }
+
+  /**
+   * @description When each response since `since` was stored ungraded (an AI rubric or Judge0 step
+   * failed, so no score was guessed) — platform-wide and aggregate-only, for the admin's grading
+   * failure notification. Capped, since only the per-day count is shown.
+   */
+  async listUngradedResponseTimesSince(since: Date): Promise<Date[]> {
+    const rows = await this.prisma.itemResponse.findMany({
+      where: {
+        recordedAt: { gte: since },
+        gradingDetail: { path: ['status'], equals: 'ungraded' },
+      },
+      select: { recordedAt: true },
+      take: 1000,
+    });
+    return rows.map((row) => row.recordedAt);
+  }
+
+  /**
+   * @description Platform-wide, aggregate-only practice activity for the Admin dashboard — counts
+   * across all students, never one student's data (individual practice data stays out of Admin
+   * analytics outside consented pilot contexts).
+   * @param weekStart - Start of the current study week (`startOfStudyWeek`).
+   */
+  async getPlatformActivity(weekStart: Date): Promise<PlatformActivity> {
+    const weekEnd = new Date(weekStart.getTime() + 7 * MS_PER_DAY);
+    const [weekSessions, completedSessions, sessionStudents, masteryStudents, mockExamsThisWeek] =
+      await Promise.all([
+        this.prisma.practiceSession.findMany({
+          where: { startedAt: { gte: weekStart, lt: weekEnd } },
+          select: { userId: true, startedAt: true },
+        }),
+        this.prisma.practiceSession.count({ where: { status: SessionStatus.SUBMITTED } }),
+        this.prisma.practiceSession.findMany({
+          where: { status: SessionStatus.SUBMITTED },
+          distinct: ['userId'],
+          select: { userId: true },
+        }),
+        this.prisma.masteryEstimate.findMany({
+          where: { observationCount: { gt: 0 } },
+          distinct: ['userId'],
+          select: { userId: true },
+        }),
+        this.prisma.practiceSession.count({
+          where: {
+            mode: SessionMode.MOCK_EXAM,
+            status: SessionStatus.SUBMITTED,
+            completedAt: { gte: weekStart, lt: weekEnd },
+          },
+        }),
+      ]);
+
+    const sessionsByDay = Array.from({ length: 7 }, () => 0);
+    for (const session of weekSessions) {
+      const dayIndex = Math.floor((session.startedAt.getTime() - weekStart.getTime()) / MS_PER_DAY);
+      if (dayIndex >= 0 && dayIndex < 7) sessionsByDay[dayIndex]! += 1;
+    }
+
+    return {
+      activeStudentsThisWeek: new Set(weekSessions.map((session) => session.userId)).size,
+      sessionsByDay,
+      completedSessions,
+      studentsWithCompletedSessions: sessionStudents.length,
+      studentsWithMastery: masteryStudents.length,
+      mockExamsSubmittedThisWeek: mockExamsThisWeek,
+    };
+  }
+
+  /** Every mastery snapshot this student has, oldest first — the Study Profile Radar's history. */
+  async getMasterySnapshots(userId: string): Promise<StoredMasterySnapshot[]> {
+    return this.prisma.masterySnapshot.findMany({
+      where: { userId },
+      orderBy: { recordedAt: 'asc' },
+      select: { topicId: true, estimate: true, isBaseline: true, recordedAt: true },
+    });
+  }
+
+  /**
+   * @description The student's most recently completed Study Area, Zen, and Mock Exam sessions,
+   * newest first, each with its answer counts — the Practice page's Recent Sessions list.
+   */
+  async getRecentSessions(userId: string, limit: number): Promise<RecentSessionInfo[]> {
+    const sessions = await this.prisma.practiceSession.findMany({
+      where: {
+        userId,
+        status: SessionStatus.SUBMITTED,
+        mode: { in: [SessionMode.STUDY_AREA, SessionMode.ZEN, SessionMode.MOCK_EXAM] },
+      },
+      orderBy: { completedAt: 'desc' },
+      take: limit,
+      select: {
+        id: true,
+        mode: true,
+        completedAt: true,
+        startedAt: true,
+        topic: { select: { name: true } },
+        mockExamReport: { select: { projectedScore: true, answeredCount: true } },
+      },
+    });
+    if (sessions.length === 0) return [];
+
+    const counts = await this.prisma.itemResponse.groupBy({
+      by: ['sessionId', 'isCorrect'],
+      where: { sessionId: { in: sessions.map((session) => session.id) } },
+      _count: { _all: true },
+    });
+    const tally = new Map<string, { answered: number; graded: number; correct: number }>();
+    for (const row of counts) {
+      const entry = tally.get(row.sessionId) ?? { answered: 0, graded: 0, correct: 0 };
+      entry.answered += row._count._all;
+      if (row.isCorrect !== null) entry.graded += row._count._all;
+      if (row.isCorrect === true) entry.correct += row._count._all;
+      tally.set(row.sessionId, entry);
+    }
+
+    return sessions.map((session) => ({
+      id: session.id,
+      mode: session.mode,
+      completedAt: session.completedAt ?? session.startedAt,
+      topicName: session.topic?.name ?? null,
+      projectedScore: session.mockExamReport?.projectedScore ?? null,
+      ...(tally.get(session.id) ?? { answered: 0, graded: 0, correct: 0 }),
+      ...(session.mockExamReport ? { answered: session.mockExamReport.answeredCount } : {}),
+    }));
+  }
+
+  /** Whether the student completed a Zen session since `since` — drives the Zen "Recommended" tag. */
+  async hasCompletedSessionSince(userId: string, mode: SessionMode, since: Date): Promise<boolean> {
+    const count = await this.prisma.practiceSession.count({
+      where: { userId, mode, status: SessionStatus.SUBMITTED, completedAt: { gte: since } },
+    });
+    return count > 0;
+  }
+
+  /** Every topic estimate this student has — the Study Roadmap's ranking input. */
+  async getMasteryEstimates(userId: string): Promise<StoredMasteryEstimate[]> {
+    return this.prisma.masteryEstimate.findMany({
+      where: { userId },
+      select: { topicId: true, estimate: true, observationCount: true, lastComputedAt: true },
+    });
+  }
+
+  /** Distinct items this student has answered per topic, any mode — the Study Plan's
+   *  "questions completed". Distinct by item, so re-answering an item doesn't inflate it. */
+  async getAnsweredItemCountsByTopic(userId: string): Promise<Map<string, number>> {
+    const answered = await this.prisma.itemResponse.findMany({
+      where: { userId },
+      distinct: ['itemId'],
+      select: { item: { select: { topicId: true } } },
+    });
+    const counts = new Map<string, number>();
+    for (const { item } of answered) {
+      counts.set(item.topicId, (counts.get(item.topicId) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  /**
+   * @description Guards a Study Area/Zen answer before it's graded — run first so an invalid
+   * submission never spends an AI or Judge0 call. The session must be this student's, in progress,
+   * and a practice mode (Diagnostic has its own batch endpoint; Mock Exam withholds feedback and
+   * is out of this flow — design rule #5). A Study Area session only accepts items from its own
+   * topic.
+   */
+  async assertPracticeSessionOpen(
+    userId: string,
+    sessionId: string,
+    itemTopicId: string,
+  ): Promise<void> {
+    const session = await this.loadOpenPracticeSession(userId, sessionId);
+    if (session.mode === SessionMode.STUDY_AREA && session.topicId !== itemTopicId) {
+      throw new BadRequestException("Item is not part of this Study Area session's topic");
+    }
+  }
+
+  /** The session's identity for the practice header — title source, ordinal, and status — plus
+   *  the items already answered in it, so a reloaded page can restore its progress. */
+  async getPracticeSessionSummary(userId: string, sessionId: string): Promise<PracticeSessionInfo> {
+    const session = await this.prisma.practiceSession.findUnique({
+      where: { id: sessionId },
+      include: { topic: { select: { name: true } } },
+    });
+    if (!session || session.userId !== userId) {
       throw new NotFoundException('Practice session not found');
     }
+    const [sessionNumber, answered] = await Promise.all([
+      this.prisma.practiceSession.count({
+        where: { userId, mode: session.mode, startedAt: { lte: session.startedAt } },
+      }),
+      this.prisma.itemResponse.findMany({
+        where: { sessionId },
+        orderBy: { recordedAt: 'asc' },
+        select: { itemId: true },
+      }),
+    ]);
+    return {
+      id: session.id,
+      mode: session.mode,
+      status: session.status,
+      topicId: session.topicId,
+      topicName: session.topic?.name ?? null,
+      sessionNumber,
+      answeredItemIds: answered.map((row) => row.itemId),
+    };
+  }
+
+  /**
+   * @description Routes the next `count` items for an open Study Area/Zen session
+   * (`pickNextItems` — two-tier for Zen, topic-scoped for Study Area). Stateless across calls:
+   * the session's own answered items plus the client's served-but-unanswered ids
+   * (`servedItemIds`) are excluded and count toward type rotation, so reloading or fetching ahead
+   * never repeats an item within the session.
+   */
+  async routeNextItemIds(input: RouteNextItemsInput): Promise<RoutedItemIds> {
+    const session = await this.loadOpenPracticeSession(input.userId, input.sessionId);
+    const topicScope = session.mode === SessionMode.STUDY_AREA ? session.topicId : null;
+
+    const [items, answeredInSession, lastAnswered, estimates] = await Promise.all([
+      this.prisma.practiceItem.findMany({
+        where: topicScope ? { topicId: topicScope } : {},
+        select: {
+          id: true,
+          topicId: true,
+          type: true,
+          difficulty: true,
+          topic: { select: TOPIC_DOMAIN_SELECT },
+        },
+      }),
+      this.prisma.itemResponse.findMany({
+        where: { sessionId: input.sessionId },
+        select: { itemId: true },
+      }),
+      this.prisma.itemResponse.groupBy({
+        by: ['itemId'],
+        where: { userId: input.userId },
+        _max: { recordedAt: true },
+      }),
+      this.getMasteryEstimates(input.userId),
+    ]);
+
+    const candidates: RoutingCandidate[] = items.map((item) => ({
+      id: item.id,
+      topicId: item.topicId,
+      domainCode: item.topic.subsection.section.area.domain.code,
+      type: item.type,
+      difficulty: item.difficulty,
+    }));
+    const typeById = new Map(candidates.map((candidate) => [candidate.id, candidate.type]));
+
+    const excludedItemIds = new Set([
+      ...answeredInSession.map((row) => row.itemId),
+      ...input.servedItemIds,
+    ]);
+    const servedCountByType = new Map<RoutingItemType, number>();
+    for (const itemId of excludedItemIds) {
+      const type = typeById.get(itemId);
+      if (type) servedCountByType.set(type, (servedCountByType.get(type) ?? 0) + 1);
+    }
+
+    const picked = pickNextItems(
+      candidates,
+      {
+        estimateByTopicId: new Map(estimates.map((row) => [row.topicId, row.estimate])),
+        targetMastery: input.targetMastery,
+        excludedItemIds,
+        servedCountByType,
+        lastAnsweredAtByItemId: new Map(
+          lastAnswered.flatMap((row) =>
+            row._max.recordedAt ? [[row.itemId, row._max.recordedAt] as const] : [],
+          ),
+        ),
+        now: new Date(),
+        random: input.random ?? Math.random,
+      },
+      topicScope ? 'topic' : 'zen',
+      input.count,
+    );
+
+    return { itemIds: picked.map((item) => item.id), exhausted: picked.length < input.count };
+  }
+
+  /** Owner + in-progress + practice-mode check shared by every Study Area/Zen operation. */
+  private async loadOpenPracticeSession(
+    userId: string,
+    sessionId: string,
+  ): Promise<PracticeSession> {
+    const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+    if (session.mode !== SessionMode.STUDY_AREA && session.mode !== SessionMode.ZEN) {
+      throw new BadRequestException(
+        'Only Study Area and Zen Mode sessions accept practice answers',
+      );
+    }
+    if (session.status !== SessionStatus.IN_PROGRESS) {
+      throw new BadRequestException('Session is not in progress');
+    }
+    return session;
+  }
+
+  /**
+   * @description Records one server-graded Study Area/Zen response, then — if it counts toward
+   * mastery and was gradable — recomputes that topic's estimate from its full history with the
+   * BKT learning transition applied after each practice response. The session is re-checked
+   * inside the transaction, so a response can't land on a session completed mid-grading.
+   *
+   * A per-(student, topic) advisory lock serializes concurrent recomputes: without it, two
+   * answers on the same topic committing together could each fold a history missing the other's
+   * row, leaving a stale estimate as the last write.
+   *
+   * @returns The topic's updated estimate, or `null` when this response doesn't move mastery.
+   */
+  async recordPracticeResponse(input: PracticeResponseInput): Promise<TopicMasteryResult | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const session = await tx.practiceSession.findFirst({
+        where: { id: input.sessionId, userId: input.userId, status: SessionStatus.IN_PROGRESS },
+        select: { id: true },
+      });
+      if (!session) {
+        throw new BadRequestException('Session is not in progress');
+      }
+
+      // One answer per item per session — a double-submit or an answer after a reveal-as-miss
+      // must not record twice (or let a peeked answer count as correct). Serialized per
+      // (session, item) so two concurrent submits can't both pass the check.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`response:${input.sessionId}:${input.itemId}`}))`;
+      const existing = await tx.itemResponse.findFirst({
+        where: { sessionId: input.sessionId, itemId: input.itemId },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ConflictException('This item was already answered in this session');
+      }
+
+      const movesMastery = input.countsTowardMastery && input.isCorrect !== null;
+      if (movesMastery) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mastery:${input.userId}:${input.topicId}`}))`;
+      }
+
+      await tx.itemResponse.create({
+        data: {
+          sessionId: input.sessionId,
+          userId: input.userId,
+          itemId: input.itemId,
+          isCorrect: input.isCorrect,
+          countsTowardMastery: input.countsTowardMastery,
+          responsePayload: input.responsePayload as Prisma.InputJsonValue,
+          pointsAwarded: input.pointsAwarded,
+          maxPoints: input.maxPoints,
+          gradingDetail: input.gradingDetail as Prisma.InputJsonValue,
+        },
+      });
+
+      if (!movesMastery) return null;
+
+      const observations =
+        (await loadTopicObservations(tx, input.userId, [input.topicId])).get(input.topicId) ?? [];
+      const estimate = computeMasteryEstimate(observations);
+      const observationCount = observations.length;
+      const lastComputedAt = new Date();
+
+      await tx.masteryEstimate.upsert({
+        where: { userId_topicId: { userId: input.userId, topicId: input.topicId } },
+        create: {
+          userId: input.userId,
+          topicId: input.topicId,
+          estimate,
+          observationCount,
+          lastComputedAt,
+        },
+        update: { estimate, observationCount, lastComputedAt },
+      });
+
+      const topic = await tx.topic.findUniqueOrThrow({
+        where: { id: input.topicId },
+        include: TOPIC_DOMAIN_INCLUDE,
+      });
+      return {
+        topicId: topic.id,
+        topicCode: topic.code,
+        topicName: topic.name,
+        domainCode: topic.subsection.section.area.domain.code,
+        estimate,
+        observationCount,
+      };
+    });
   }
 
   /**
@@ -181,8 +913,8 @@ export class ProgressSyncService {
    *
    * Each topic's estimate is recomputed from that topic's *entire* `ItemResponse` history, not
    * just this batch — matches D5 ("Progress Sync always recomputes mastery from the server-side
-   * response log as canonical, never trusting a client-calculated number"). Costs nothing extra
-   * today since the diagnostic is the only response source that exists yet.
+   * response log as canonical, never trusting a client-calculated number"), including any Study
+   * Area/Zen responses already on record (`computeMasteryEstimate`).
    */
   async recordDiagnosticResponses(
     userId: string,
@@ -243,37 +975,18 @@ export class ProgressSyncService {
         throw new BadRequestException('Session is not in progress');
       }
 
-      // No topicId column on ItemResponse (matches the documented schema) — resolve each
-      // response's topic via its item, scoped to the touched topics through PracticeItem's own
-      // topicId rather than filtering ItemResponse directly.
-      const allResponses = await tx.itemResponse.findMany({
-        where: { userId, item: { topicId: { in: touchedTopicIds } }, countsTowardMastery: true },
-        orderBy: { recordedAt: 'asc' },
-        select: { isCorrect: true, item: { select: { topicId: true } } },
-      });
-
-      const responsesByTopicId = new Map<string, boolean[]>();
-      for (const response of allResponses) {
-        if (response.isCorrect === null) continue; // ungraded (e.g. a future diagram response)
-        const bucket = responsesByTopicId.get(response.item.topicId) ?? [];
-        bucket.push(response.isCorrect);
-        responsesByTopicId.set(response.item.topicId, bucket);
-      }
+      const observationsByTopicId = await loadTopicObservations(tx, userId, touchedTopicIds);
 
       const topics = await tx.topic.findMany({
         where: { id: { in: touchedTopicIds } },
-        include: {
-          subsection: {
-            include: { section: { include: { area: { include: { domain: true } } } } },
-          },
-        },
+        include: TOPIC_DOMAIN_INCLUDE,
       });
 
       const results: TopicMasteryResult[] = [];
       for (const topic of topics) {
-        const orderedIsCorrect = responsesByTopicId.get(topic.id) ?? [];
-        const estimate = computeInitialMasteryEstimate(orderedIsCorrect);
-        const observationCount = orderedIsCorrect.length;
+        const observations = observationsByTopicId.get(topic.id) ?? [];
+        const estimate = computeMasteryEstimate(observations);
+        const observationCount = observations.length;
         const computedAt = new Date(now);
 
         await tx.masteryEstimate.upsert({

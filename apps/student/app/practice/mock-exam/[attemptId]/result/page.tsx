@@ -105,7 +105,7 @@ async function downloadResultPdf(
   pdf.setTextColor(166, 125, 35);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7);
-  pdf.text('ILLUSTRATIVE RESULT', pageWidth - margin, 11, { align: 'right' });
+  pdf.text('PRACTICE ESTIMATE', pageWidth - margin, 11, { align: 'right' });
 
   pdf.setDrawColor(205, 216, 211);
   pdf.setLineWidth(0.3);
@@ -149,13 +149,9 @@ async function downloadResultPdf(
   pdf.setTextColor(23, 43, 42);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(13);
-  pdf.text(`${result.scorePercent} / 100`, summaryColumns[0], 70);
+  pdf.text(`${result.projectedScore} / 1000`, summaryColumns[0], 70);
   pdf.setFontSize(9);
-  pdf.text(
-    `${result.readinessLabel}  ·  Level ${result.readinessLevel} of 5`,
-    summaryColumns[1],
-    70,
-  );
+  pdf.text(result.readinessLabel, summaryColumns[1], 70);
   pdf.text(`${result.answeredCount} / ${result.totalCount}`, summaryColumns[2], 70);
   pdf.text(formatElapsed(result.elapsedSeconds), summaryColumns[3], 70);
 
@@ -252,7 +248,7 @@ async function downloadResultPdf(
   pdf.setFontSize(6.5);
   pdf.setFont('helvetica', 'normal');
   pdf.text(
-    'Illustrative TOPSPREP practice result. Not an official TOPCIT score or certificate.',
+    "Estimated from TOPSPREP's own practice items. Not an official TOPCIT score or certificate.",
     margin,
     footerY + 5,
   );
@@ -433,7 +429,7 @@ export default function MockExamResultPage(): React.JSX.Element {
             <div className="rounded-md border border-[#d9e2de] bg-white p-8">
               <h1 className="font-heading text-xl font-bold text-[#172b2a]">Result unavailable</h1>
               <p className="mt-2 text-sm text-[#596a66]">
-                This sample result is no longer available. Submit a mock exam to generate a new
+                We couldn&apos;t find a result for this attempt. Take a Mock Exam to generate a new
                 report.
               </p>
               <button
@@ -466,7 +462,7 @@ export default function MockExamResultPage(): React.JSX.Element {
                     <p className="mt-1 text-sm text-white/75">{result.title}</p>
                   </div>
                   <div className="relative border border-white/25 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#f0d98f]">
-                    Sample report
+                    Practice estimate
                   </div>
                 </div>
                 <div className="relative mt-7 grid gap-4 border-t border-white/15 pt-4 text-xs text-white/70 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
@@ -503,21 +499,26 @@ export default function MockExamResultPage(): React.JSX.Element {
                     className="mt-2 flex items-baseline gap-2 text-[#103d38]"
                   >
                     <span className="font-heading text-6xl font-bold tabular-nums">
-                      {result.scorePercent}
+                      {result.projectedScore}
                     </span>
-                    <span className="text-xl font-semibold">/ 100</span>
+                    <span className="text-xl font-semibold">/ 1000</span>
                   </h2>
                   <div className="mt-4 inline-flex items-center gap-2 border-l-[3px] border-[#d3ad50] bg-[#faf7eb] px-3 py-2">
                     <span className="size-2 rounded-full bg-[#d3ad50]" aria-hidden="true" />
                     <span className="text-sm font-semibold text-[#4d4734]">
-                      Readiness estimate: {result.readinessLabel} · Level {result.readinessLevel} of
-                      5
+                      Readiness estimate: {result.readinessLabel}
                     </span>
                   </div>
                   <p className="mt-4 max-w-md text-sm leading-6 text-[#5f706b]">
-                    An estimate from this TOPSPREP practice set, intended to help guide your next
-                    review.
+                    {result.narrative}
                   </p>
+                  {result.ungradedCount > 0 ? (
+                    <p className="mt-2 max-w-md text-xs leading-5 text-[#75837f]">
+                      {result.ungradedCount} answer{result.ungradedCount === 1 ? '' : 's'}{' '}
+                      couldn&apos;t be graded automatically and{' '}
+                      {result.ungradedCount === 1 ? 'was' : 'were'} left out of this score.
+                    </p>
+                  ) : null}
 
                   <dl className="mt-7 grid grid-cols-3 divide-x divide-[#dce5e1] border-y border-[#dce5e1] py-4">
                     <div className="pr-3">
@@ -577,7 +578,8 @@ export default function MockExamResultPage(): React.JSX.Element {
 
               <footer className="flex flex-col gap-2 border-t border-[#dce5e1] bg-[#f6f8f6] px-6 py-4 text-[11px] leading-5 text-[#657570] sm:flex-row sm:items-center sm:justify-between sm:px-10 print:px-8">
                 <p>
-                  Illustrative sample data. This is not an official TOPCIT score or certificate.
+                  Estimated from TOPSPREP&apos;s own practice items. This is not an official TOPCIT
+                  score or certificate.
                 </p>
                 <p>Generated by TOPSPREP · {new Date(result.submittedAt).getFullYear()}</p>
               </footer>

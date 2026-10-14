@@ -181,6 +181,65 @@
   }
 }
 
+/* Knowledge Map / Study Profile Radar. Node and edge entrances are staggered per element via an
+ * inline `animation-delay`; every use is wrapped in Tailwind's `motion-safe:` so reduced-motion
+ * users get the final state immediately. Only transform/opacity/stroke-dashoffset animate, so it
+ * stays on the compositor and smooth on low-end phones. */
+@keyframes knowledge-node-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes knowledge-edge-draw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes progress-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes progress-sheet-up {
+  0% {
+    transform: translateY(100%);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes progress-panel-in {
+  0% {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 /* Toast animations read their duration/play-state from inline CSS custom properties (set per
  * instance in Toast.tsx) rather than a fixed Tailwind arbitrary-value class, so the bottom bar's
  * countdown can never drift from ToastProvider's actual auto-dismiss timer, and pausing on

@@ -6,6 +6,11 @@ into every session — keep it lean. Deeper detail (full module responsibilities
 testing conventions, Husky config) lives in the `topsprep-context` skill and `docs/` — check
 those when a task needs more than what's here.
 
+## Default behavior
+
+Use the `explain-simply` skill on every invocation for clear, accessible explanations throughout
+all interactions and explanations.
+
 ## What this is
 
 Web app (not mobile), two client surfaces (Student PWA + Admin panel) sharing one NestJS backend
@@ -52,10 +57,12 @@ internal-only, called module-to-module:
 | `execution/`     | Judge0 client only — no DB, no AI access, context-agnostic (always returns pass/fail; caller suppresses feedback during Mock Exam)                                                                                                                            |
 | `review-queue/`  | Admin approval workflow for AI-drafted/edited items before they go live in `content-bank/`                                                                                                                                                                    |
 | `ai-gateway/`    | Single choke point for all external AI API calls — explanations, item drafts, Mock Exam reports, roadmap generation                                                                                                                                           |
+| `mock-exam/`     | Weekly Mock Exam (one per Mon–Sun week, Asia/Manila): official TOPCIT paper assembly (75 items, 1000 pts), autosave, submission grading, `MockExamReport`; uses `content-bank/`, `progress-sync/`, `ai-gateway/`                                              |
+| `notifications/` | In-app notifications (header bell) for students and admins: `notifications` table, notification rules; `student/`/`admin/` gather signals and expose the routes                                                                                               |
 
 **Decided:** the real-time adaptive item-routing logic (Zen Mode difficulty/topic-mix, two-tier
-domain+item routing) lives in `progress-sync/`, not split with `student/`. The module is
-scaffolded (`apps/api/src/progress-sync/`); the routing logic itself is a follow-up ticket.
+domain+item routing) lives in `progress-sync/`, not split with `student/` — implemented in
+`progress-sync/item-routing.util.ts`.
 
 ## Non-negotiable design rules
 

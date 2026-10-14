@@ -14,7 +14,7 @@ quick-lookup table, not a replacement for them.
 | **Knowledge Map**                                    | Node-graph visualization, per-competency-node mastery, color-coded by tier, updates immediately after each session                                                                                                                     | Frontend visualization component (React Flow); self-referential only                                                                                                      | General Objective 3; Specific Objective 4; "Designing an Intelligent Learning System" (2026)                         |
 | **Study Profile Radar**                              | Radar chart comparing current competency-domain profile to the student's own prior baseline — never other users                                                                                                                        | Frontend visualization component (Recharts); self-referential only                                                                                                        | General Objective 3; Specific Objective 5; Zeng et al. (2024); mastery-goals literature (2016)                       |
 | **Practical Task Practice Module — Coding**          | In-browser code editor + self-hosted Judge0 sandbox; automated pass/fail grading against predefined test cases                                                                                                                         | Monaco Editor (frontend) + Execution Service (backend-invoked, Judge0 client)                                                                                             | General Objective 6; Specific Objective 9                                                                            |
-| **Practical Task Practice Module — Diagramming**     | Embedded draw.io/diagrams.net editor for ER, class, sequence, use case, activity diagrams, and flowcharts; self-assessed against a reference diagram (no auto-grading)                                                                 | draw.io embed (frontend); no backend grading call                                                                                                                         | General Objective 6                                                                                                  |
+| **Practical Task Practice Module — Diagramming**     | Embedded draw.io/diagrams.net editor for ER, class, sequence, use case, activity diagrams, and flowcharts; AI-rubric-graded against a model answer (draw.io XML condensed to Mermaid first)                                            | draw.io embed (frontend) + `content-bank/` grading via AI Gateway                                                                                                         | General Objective 6                                                                                                  |
 | **Session History Log**                              | Every practice session auto-saved locally (domain accuracy, items attempted, time, date); feeds Knowledge Map/Radar trend views; persists across browser restarts                                                                      | IndexedDB / PWA persistence                                                                                                                                               | Reliability NFRs (SRS)                                                                                               |
 | **Admin Content & AI-Assisted Item Authoring Panel** | Content bank CRUD across all item types; AI drafts candidate items from a specified syllabus competency and routes them through a mandatory human review/approve/reject queue; student account management; aggregate analytics/reports | Admin API + Content Bank + AI Gateway + Review Queue (shared services) + Admin web client                                                                                 | General Objective 7; Specific Objective 1                                                                            |
 
@@ -26,14 +26,27 @@ quick-lookup table, not a replacement for them.
 | Zen Mode   | Unfiltered, endless, adaptively mixed practice across the whole syllabus       | Immediate, per item, same as Study Area                                   |
 | Mock Exam  | Timed, percentage-scored, full exam simulation incl. real Judge0/draw.io tasks | Withheld during attempt; AI performance report generated after submission |
 
+## Mock Exam rules (team decision, Oct 2026)
+
+- One attempt per calendar week (Monday–Sunday, Asia/Manila), counted when it starts; the student
+  confirms before starting.
+- Official TOPCIT structure every time: 75 items, 150 minutes, 1000 points — M1 21 items/365 pts,
+  M2 19/265, M3 18/235, M4 17/135 — aiming at the official type mix with whatever types the
+  question bank holds.
+- Score: each subject's share of raw points earned × its official points → 0–1000 projected
+  score → readiness level 1–5. Always an estimate from TOPSPREP's own items, never a real-exam
+  prediction.
+
 ## Explicitly out of scope for MVP
 
-- Descriptive/essay free-response items (automated grading of open-ended writing is a harder
-  problem, out of this project's timeline).
-- Automated diagram grading (diagramming stays self-assessed against a reference diagram).
-- Feeding coding/diagramming pass/fail results into the knowledge-tracing mastery score (tracked
-  and displayed, but not part of the mastery model yet — open measurement question, flagged as
-  future work).
+- ~~Descriptive/essay free-response items~~ and ~~automated diagram grading~~ — **moved into
+  scope (team decision, Oct 2026)** per the TOPCIT Question Types spec: Description, Case
+  Analysis, UML/Diagram, and Coding are AI-rubric-graded through `ai-gateway/` (the AI returns
+  per-criterion match percentages only; points are computed in code — see
+  `docs/API-ENDPOINTS.md`, `POST /student/practice/sessions/:id/responses`).
+- Feeding Description/Performance (coding, diagram, case analysis) scores into the
+  knowledge-tracing mastery score — graded, stored, and shown, but not part of the BKT model (only
+  MCQ/short-answer are) — open measurement question, flagged as future work.
 - Faculty accounts/dashboard (faculty are an external, non-account-holding secondary audience).
 - Peer comparison, leaderboards, or any social/competitive feature, anywhere, ever.
 - In-app reproduction of official TOPCIT syllabus excerpts until redistribution rights are

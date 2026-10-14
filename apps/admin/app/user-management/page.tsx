@@ -26,6 +26,7 @@ import {
 import type { CreateUserInput, UserManagementRow } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { AdminNotificationBell } from '../_components/AdminNotificationBell';
 import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
 import {
   STUDENT_PROGRAM_OPTIONS,
@@ -140,8 +141,9 @@ export default function AdminUserManagementPage(): React.JSX.Element {
       />
 
       <div className="flex h-screen min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">
-        <div className="shrink-0 px-4 pt-5 sm:px-6">
+        <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-5 sm:px-6">
           <p className="text-sm font-semibold text-[#f5b731]">User Management</p>
+          <AdminNotificationBell />
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 sm:p-6">

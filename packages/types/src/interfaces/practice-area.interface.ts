@@ -1,4 +1,4 @@
-export type PracticeSessionMode = 'Zen Mode' | 'Mock Exam';
+export type PracticeSessionMode = 'Zen Mode' | 'Study Area' | 'Mock Exam';
 
 /** One row in the "Recent Sessions" list. */
 export interface PracticeRecentSession {
@@ -9,15 +9,17 @@ export interface PracticeRecentSession {
   /** Pre-formatted display date, e.g. "Aug 20, 2026". */
   dateLabel: string;
   questionCount: number;
-  accuracyPercent: number;
+  /** Graded answers correct, or the projected score's share of 1000 for a Mock Exam; `null`
+   *  when nothing in the session was graded. */
+  accuracyPercent: number | null;
+  /** Where the row leads — a Mock Exam's result page; `null` for practice sessions. */
+  href: string | null;
 }
 
 /**
- * Full payload for the Practice Area overview endpoint. The Zen Mode / Mock Exam cards
- * themselves are static marketing copy (no per-student data), so they aren't part of this
- * contract — only `recentSessions` (empty until the student has completed a session) and
- * `isZenModeRecommended`, which stays `false` until the adaptive engine (TOPS-AI, Sprint 3) can
- * actually justify a "Recommended" ribbon.
+ * `GET /student/practice/overview`. The Zen Mode / Mock Exam cards themselves are static copy, so
+ * only `recentSessions` (completed sessions, most recent first) and `isZenModeRecommended` — true
+ * when the student hasn't done mixed practice this study week — are per-student data.
  */
 export interface PracticeAreaOverview {
   recentSessions: PracticeRecentSession[];

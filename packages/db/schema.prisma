@@ -45,6 +45,7 @@ model User {
   itemResponses    ItemResponse[]
   masteryEstimates MasteryEstimate[]
   masterySnapshots MasterySnapshot[]
+  notifications    Notification[]
 
   @@map("users")
 }
@@ -233,6 +234,7 @@ model PracticeItem {
 
   aiExplanation ItemExplanation?
   responses     ItemResponse[]
+  mockExamItems MockExamItem[]
 
   @@index([topicId])
   @@index([type, difficulty])
@@ -337,20 +339,23 @@ model PracticeSession {
 
   itemResponses    ItemResponse[]
   masterySnapshots MasterySnapshot[]
+  mockExamItems    MockExamItem[]
+  mockExamReport   MockExamReport?
 
   @@index([userId, completedAt])
+  @@index([userId, mode, startedAt])
   @@map("practice_sessions")
 }
 
 /// DATA-MODEL.md Part 4 ("Documented"), previously gated pending this ticket (Progress Sync's
 /// response-log/BKT ticket, referenced from D4). One row per submitted answer, any session mode
-/// (matches PracticeSession's D4 "one table across modes" choice), though only the Diagnostic
-/// flow writes to it for now. No `topicId` column here (unlike MasteryEstimate/MasterySnapshot) —
-/// deliberately matches the documented shape: a response's topic is `item.topicId`, resolved via
-/// join, not denormalized. `clientResponseId` (A5's offline-replay idempotency key),
-/// `responsePayload` (gated on D9), `timeSpentMs`, and a client-clock `answeredAt` are all in the
-/// documented shape but omitted here — none has a real data source yet (no offline-capable client
-/// exists), see docs/TO-RESOLVE.md.
+/// (matches PracticeSession's D4 "one table across modes" choice) — written by the Diagnostic
+/// flow (client-graded) and by Study Area/Zen practice (server-graded, see `pointsAwarded`). No
+/// `topicId` column here (unlike MasteryEstimate/MasterySnapshot) — deliberately matches the
+/// documented shape: a response's topic is `item.topicId`, resolved via join, not denormalized.
+/// `clientResponseId` (A5's offline-replay idempotency key), `timeSpentMs`, and a client-clock
+/// `answeredAt` are in the documented shape but omitted here — none has a real data source yet (no
+/// offline-capable client exists), see docs/TO-RESOLVE.md.
 model ItemResponse {
   id        String          @id @default(uuid(7)) @db.Uuid
   sessionId String          @map("session_id") @db.Uuid
@@ -363,13 +368,25 @@ model ItemResponse {
   itemId String       @map("item_id") @db.Uuid
   item   PracticeItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
 
-  /// Nullable — diagram items are self-assessed, not graded. Client-supplied for now on the MCQ
-  /// diagnostic path — docs/TO-RESOLVE.md documents why (no typed PracticeItem.payload schema yet
-  /// to grade an MCQ answer against server-side).
+  /// Full credit on the item. Server-graded on the practice path; still client-supplied on the
+  /// MCQ diagnostic path (docs/TO-RESOLVE.md). Null when grading couldn't complete (an AI-graded
+  /// type whose AI call failed).
   isCorrect Boolean? @map("is_correct")
-  /// False for coding/diagram responses — explicitly out of the MVP mastery model. Always true
-  /// for the (MCQ-only) diagnostic path.
+  /// True only for MCQ/short-answer — the BKT mastery model's binary evidence. Description and
+  /// Performance responses are graded and stored but stay out of the model (open measurement
+  /// question, FEATURES.md "Explicitly out of scope").
   countsTowardMastery Boolean @map("counts_toward_mastery")
+
+  /// The student's submitted answer — `PracticeItemAnswer` in @topsprep/types. Null on diagnostic
+  /// rows (client-graded, no answer is sent).
+  responsePayload Json?    @map("response_payload")
+  /// Server-graded score. Null on diagnostic rows and when grading couldn't complete. CHECK
+  /// (points_awarded BETWEEN 0 AND max_points) added by hand in the migration.
+  pointsAwarded   Decimal? @map("points_awarded") @db.Decimal(6, 2)
+  maxPoints       Int?     @map("max_points") @db.SmallInt
+  /// `ItemGradingResult` in @topsprep/types — per-criterion rubric scores, matched answers,
+  /// test-case counts. Audit/feedback only; never read back into the mastery model.
+  gradingDetail   Json?    @map("grading_detail")
 
   /// Server clock — authoritative. Stamped `now + arrayIndex` ms on batch insert so ordering
   /// survives a same-instant batch — see ProgressSyncService.recordDiagnosticResponses.
@@ -422,4 +439,104 @@ model MasterySnapshot {
 
   @@index([userId, topicId])
   @@map("mastery_snapshots")
+}
+
+/// One slot of a Mock Exam attempt's fixed paper — the 75 items assembled at start against the
+/// official TOPCIT subject blueprint (mock-exam/), in display order. Holds the autosaved answer and
+/// flag until submission; grading reads these, then writes ItemResponse rows like any session.
+model MockExamItem {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  sessionId String          @map("session_id") @db.Uuid
+  session   PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// Restrict: an item that appeared on an attempt can't be deleted out from under its record.
+  itemId    String          @map("item_id") @db.Uuid
+  item      PracticeItem    @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  /// 0-based display order.
+  position  Int             @db.SmallInt
+  /// Official subject this slot fills (`M1`–`M4`) — the scoring scale it counts toward.
+  subjectCode String        @map("subject_code")
+  /// `{ value, language? }` — option id, free text, draw.io XML, or source code. Null until saved.
+  answer    Json?
+  flagged   Boolean         @default(false)
+  savedAt   DateTime?       @map("saved_at") @db.Timestamptz(3)
+
+  @@unique([sessionId, position])
+  @@unique([sessionId, itemId])
+  @@map("mock_exam_items")
+}
+
+/// DATA-MODEL.md Part 4 MockExamReport (A3): one per submitted Mock Exam. Carries both the 5-level
+/// `readinessEstimate` shown to the student and the 0–1000 `projectedScore`. Always phrased as an
+/// estimate from this app's own item bank, never a guaranteed real-exam outcome (design rule #2).
+model MockExamReport {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  sessionId String          @unique @map("session_id") @db.Uuid
+  session   PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  /// 1–5 against TOPCIT's level scale. CHECK added by hand in the migration.
+  readinessEstimate  Int      @map("readiness_estimate") @db.SmallInt
+  /// 0–1000, TOPCIT's raw scale. CHECK added by hand in the migration.
+  projectedScore     Int      @map("projected_score") @db.SmallInt
+  /// Per subject (M1–M4): raw points earned/possible and the scaled official-points score.
+  perDomainBreakdown Json     @map("per_domain_breakdown")
+  answeredCount      Int      @map("answered_count") @db.SmallInt
+  totalCount         Int      @map("total_count") @db.SmallInt
+  /// Items whose AI grading failed — excluded from scoring rather than counted as wrong.
+  ungradedCount      Int      @default(0) @map("ungraded_count") @db.SmallInt
+  /// AI-authored report body; a deterministic summary when the AI is unavailable.
+  narrative          String
+  /// Model that wrote `narrative`, or null for the deterministic fallback.
+  model              String?
+  generatedAt        DateTime @default(now()) @map("generated_at") @db.Timestamptz(3)
+
+  @@map("mock_exam_reports")
+}
+
+/// What a notification is about — fixes its icon and copy. Student kinds are reminders and updates
+/// about the student's own study (never a comparison with other students — design rule #1); admin
+/// kinds are platform events. In-browser only: nothing here is emailed or pushed.
+enum NotificationKind {
+  // Student
+  WELCOME
+  DIAGNOSTIC_REMINDER
+  STUDY_REMINDER
+  MOCK_EXAM_OPEN
+  MOCK_EXAM_RESULT
+  EXAM_COUNTDOWN
+  TOPIC_GOAL_REACHED
+  WEEKLY_SUMMARY
+  NEW_PRACTICE_ITEMS
+  // Admin
+  ITEMS_ADDED
+  STUDENTS_REGISTERED
+  MOCK_EXAM_SUBMITTED
+  REVIEW_QUEUE_PENDING
+  GRADING_FAILURES
+  MOCK_EXAM_POOL_LOW
+}
+
+/// One in-app notification for one user (student or admin), shown in the header bell. Rows are
+/// generated from what's already in the database (sessions, items, reports) when the user's bell
+/// loads — see `notifications/` — so `dedupeKey` makes generation idempotent. Pruned after 30 days.
+model Notification {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       NotificationKind
+  title      String
+  body       String
+  /// In-app route the notification opens, e.g. `/study-plan`. Null when there's nowhere to go.
+  href       String?
+  /// Unique per user, e.g. `mock-exam-result:<sessionId>` or `items-added:2026-10-10`.
+  dedupeKey  String           @map("dedupe_key")
+  /// When the underlying event happened — the list's sort order — not when the row was written.
+  occurredAt DateTime         @map("occurred_at") @db.Timestamptz(3)
+  /// Null while unread. A daily digest that grows (more items added the same day) is set unread again.
+  readAt     DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, occurredAt])
+  @@map("notifications")
 }

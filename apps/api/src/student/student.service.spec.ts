@@ -3,8 +3,13 @@ import { BadRequestException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
+import { AppConfigService } from '../config/index.js';
+import { ContentBankService, GradingService } from '../content-bank/index.js';
 import { ExecutionService } from '../execution/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
+import { RedisRateLimiterService } from '../redis/index.js';
+import { MockExamService } from '../mock-exam/index.js';
+import { ProgressInsightsService, RoadmapService } from '../roadmap/index.js';
 import { StudentService } from './student.service.js';
 
 describe('StudentService', () => {
@@ -19,7 +24,26 @@ describe('StudentService', () => {
     startSession: ReturnType<typeof vi.fn>;
     completeSession: ReturnType<typeof vi.fn>;
     recordDiagnosticResponses: ReturnType<typeof vi.fn>;
+    assertPracticeSessionOpen: ReturnType<typeof vi.fn>;
+    recordPracticeResponse: ReturnType<typeof vi.fn>;
+    routeNextItemIds: ReturnType<typeof vi.fn>;
+    getAnswerStatsSince: ReturnType<typeof vi.fn>;
+    getRecentSessions: ReturnType<typeof vi.fn>;
+    hasCompletedSessionSince: ReturnType<typeof vi.fn>;
   };
+  let mockExamService: { getLatestProjectedScore: ReturnType<typeof vi.fn> };
+  let progressInsightsService: {
+    getKnowledgeMap: ReturnType<typeof vi.fn>;
+    getStudyProfileRadar: ReturnType<typeof vi.fn>;
+  };
+  let contentBankService: {
+    getGradableItem: ReturnType<typeof vi.fn>;
+    getStudentItem: ReturnType<typeof vi.fn>;
+    getStudentItems: ReturnType<typeof vi.fn>;
+  };
+  let gradingService: { grade: ReturnType<typeof vi.fn> };
+  let roadmapService: { buildStudyPlan: ReturnType<typeof vi.fn> };
+  let rateLimiter: { checkAndIncrement: ReturnType<typeof vi.fn> };
   let executionService: { run: ReturnType<typeof vi.fn> };
   let aiGatewayService: {
     explainItem: ReturnType<typeof vi.fn>;
@@ -46,6 +70,56 @@ describe('StudentService', () => {
       startSession: vi.fn(),
       completeSession: vi.fn(),
       recordDiagnosticResponses: vi.fn(),
+      assertPracticeSessionOpen: vi.fn(),
+      recordPracticeResponse: vi.fn(),
+      routeNextItemIds: vi.fn(),
+      getAnswerStatsSince: vi.fn().mockResolvedValue({ answered: 0, graded: 0, correct: 0 }),
+      getRecentSessions: vi.fn().mockResolvedValue([]),
+      hasCompletedSessionSince: vi.fn().mockResolvedValue(false),
+    };
+    mockExamService = { getLatestProjectedScore: vi.fn().mockResolvedValue(null) };
+    progressInsightsService = {
+      getKnowledgeMap: vi.fn(),
+      getStudyProfileRadar: vi.fn().mockResolvedValue({
+        targetPercent: 70,
+        hasData: false,
+        baselineLabel: 'First recorded',
+        baselineCapturedAt: null,
+        lastWeekCapturedAt: '2026-10-03T00:00:00.000Z',
+        axes: (['M1', 'M2', 'M3', 'M4'] as const).map((code) => ({
+          code,
+          label: code,
+          current: null,
+          baseline: null,
+          lastWeek: null,
+        })),
+      }),
+    };
+    contentBankService = {
+      getGradableItem: vi.fn(),
+      getStudentItem: vi.fn(),
+      getStudentItems: vi.fn(),
+    };
+    gradingService = { grade: vi.fn() };
+    roadmapService = {
+      buildStudyPlan: vi.fn().mockResolvedValue({
+        priority: {
+          topicId: null,
+          topicName: null,
+          moduleLabel: null,
+          competencyPercent: null,
+          reasonText: null,
+          recommendedTopicCount: 0,
+          estimatedMinutes: 0,
+        },
+        moduleSummaries: [],
+        topics: [],
+        totalQuestions: 0,
+        totalPoints: 0,
+      }),
+    };
+    rateLimiter = {
+      checkAndIncrement: vi.fn().mockResolvedValue({ isBlocked: false, timeToBlockExpire: 0 }),
     };
     executionService = { run: vi.fn() };
     aiGatewayService = {
@@ -59,10 +133,300 @@ describe('StudentService', () => {
         { provide: ExecutionService, useValue: executionService },
         { provide: ProgressSyncService, useValue: progressSyncService },
         { provide: AiGatewayService, useValue: aiGatewayService },
+        { provide: ContentBankService, useValue: contentBankService },
+        { provide: GradingService, useValue: gradingService },
+        { provide: RoadmapService, useValue: roadmapService },
+        { provide: RedisRateLimiterService, useValue: rateLimiter },
+        { provide: AppConfigService, useValue: { isTest: false } },
+        { provide: MockExamService, useValue: mockExamService },
+        { provide: ProgressInsightsService, useValue: progressInsightsService },
       ],
     }).compile();
 
     service = module.get<StudentService>(StudentService);
+  });
+
+  describe('submitPracticeResponse', () => {
+    const mcqItem = {
+      id: 'item_1',
+      topicId: 'topic_a',
+      type: 'MCQ',
+      question: 'Which data structure is FIFO?',
+      explanation: 'A queue removes the oldest element first.',
+      content: {
+        type: 'multiple-choice',
+        data: {
+          options: [
+            { id: 'A', text: 'Stack' },
+            { id: 'B', text: 'Queue' },
+          ],
+          answer: 'B',
+        },
+      },
+    };
+    const graded = {
+      status: 'graded',
+      pointsAwarded: 5,
+      maxPoints: 5,
+      isCorrect: true,
+      methods: ['exact-match'],
+      rubric: [],
+      matchedAnswers: [],
+      testCases: null,
+      feedback: null,
+    };
+
+    beforeEach(() => {
+      contentBankService.getGradableItem.mockResolvedValue(mcqItem);
+      gradingService.grade.mockResolvedValue(graded);
+      progressSyncService.recordPracticeResponse.mockResolvedValue({
+        topicId: 'topic_a',
+        topicCode: '1.1.1.1',
+        topicName: 'Topic A',
+        domainCode: 'TECHNOLOGY',
+        estimate: 0.64,
+        observationCount: 3,
+      });
+    });
+
+    it('checks the session before grading, grades server-side, and reveals the key', async () => {
+      const result = await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+        type: 'multiple-choice',
+        selectedOptionId: 'B',
+      });
+
+      expect(progressSyncService.assertPracticeSessionOpen).toHaveBeenCalledWith(
+        'user_1',
+        'session_1',
+        'topic_a',
+      );
+      expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          topicId: 'topic_a',
+          countsTowardMastery: true,
+          isCorrect: true,
+          pointsAwarded: 5,
+          responsePayload: { type: 'multiple-choice', selectedOptionId: 'B' },
+        }),
+      );
+      expect(result.reveal.correctOptionId).toBe('B');
+      expect(result.explanation).toBe(mcqItem.explanation);
+      expect(result.mastery).toMatchObject({ topicId: 'topic_a', estimate: 0.64 });
+      // MCQ never reaches the AI, so it never spends the per-account AI budget.
+      expect(rateLimiter.checkAndIncrement).not.toHaveBeenCalled();
+    });
+
+    it('never grades an answer for a session that fails the open-session check', async () => {
+      progressSyncService.assertPracticeSessionOpen.mockRejectedValue(
+        new BadRequestException('Session is not in progress'),
+      );
+
+      await expect(
+        service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'multiple-choice',
+          selectedOptionId: 'B',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(gradingService.grade).not.toHaveBeenCalled();
+    });
+
+    it('rejects an answer shaped for a different item type', async () => {
+      await expect(
+        service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'description',
+          text: 'An essay',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(gradingService.grade).not.toHaveBeenCalled();
+    });
+
+    it('charges the AI budget for an AI-gradable type and stops when it is exhausted', async () => {
+      contentBankService.getGradableItem.mockResolvedValue({
+        ...mcqItem,
+        type: 'DESCRIPTION',
+        content: { type: 'description', data: { scenario: null, leniencyLevel: 'standard' } },
+      });
+      rateLimiter.checkAndIncrement.mockResolvedValue({ isBlocked: true, timeToBlockExpire: 120 });
+
+      await expect(
+        service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'description',
+          text: 'Encapsulation hides internal state behind an interface.',
+        }),
+      ).rejects.toThrow(/try again/);
+      expect(gradingService.grade).not.toHaveBeenCalled();
+    });
+
+    it('keeps Description responses out of the mastery model', async () => {
+      contentBankService.getGradableItem.mockResolvedValue({
+        ...mcqItem,
+        type: 'DESCRIPTION',
+        content: { type: 'description', data: { scenario: null, leniencyLevel: 'standard' } },
+      });
+      progressSyncService.recordPracticeResponse.mockResolvedValue(null);
+
+      const result = await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+        type: 'description',
+        text: 'Encapsulation hides internal state behind an interface.',
+      });
+
+      expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
+        expect.objectContaining({ countsTowardMastery: false }),
+      );
+      expect(result.mastery).toBeNull();
+      expect(result.reveal.modelAnswer).toBe(mcqItem.explanation);
+    });
+  });
+
+  describe('revealPracticeItem', () => {
+    it('records a peek as a 0-point miss that counts toward mastery, then reveals the key', async () => {
+      contentBankService.getGradableItem.mockResolvedValue({
+        id: 'item_1',
+        topicId: 'topic_a',
+        type: 'MCQ',
+        question: 'Q',
+        explanation: 'Because.',
+        content: {
+          type: 'multiple-choice',
+          data: { options: [{ id: 'A', text: 'x' }], answer: 'A' },
+        },
+      });
+      progressSyncService.recordPracticeResponse.mockResolvedValue(null);
+
+      const result = await service.revealPracticeItem('user_1', 'session_1', 'item_1');
+
+      expect(progressSyncService.assertPracticeSessionOpen).toHaveBeenCalledWith(
+        'user_1',
+        'session_1',
+        'topic_a',
+      );
+      expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
+        expect.objectContaining({ isCorrect: false, pointsAwarded: 0, countsTowardMastery: true }),
+      );
+      expect(result.grading).toMatchObject({ methods: ['revealed'], pointsAwarded: 0 });
+      expect(result.reveal.correctOptionId).toBe('A');
+    });
+  });
+
+  describe('getNextPracticeItems', () => {
+    it("routes against the student's goal and serves the items without answer keys", async () => {
+      authService.findSafeUserById.mockResolvedValue({ id: 'user_1', goalLevel: 5 });
+      progressSyncService.routeNextItemIds.mockResolvedValue({
+        itemIds: ['i1', 'i2'],
+        exhausted: false,
+      });
+      contentBankService.getStudentItems.mockResolvedValue([{ id: 'i1' }, { id: 'i2' }]);
+
+      const result = await service.getNextPracticeItems('user_1', 'session_1', 2, ['i0']);
+
+      expect(progressSyncService.routeNextItemIds).toHaveBeenCalledWith({
+        userId: 'user_1',
+        sessionId: 'session_1',
+        count: 2,
+        servedItemIds: ['i0'],
+        targetMastery: 0.9,
+      });
+      expect(contentBankService.getStudentItems).toHaveBeenCalledWith(['i1', 'i2']);
+      expect(result).toEqual({ items: [{ id: 'i1' }, { id: 'i2' }], exhausted: false });
+    });
+  });
+
+  describe('startPracticeSession', () => {
+    it('never starts a Mock Exam through the generic route (weekly limit bypass)', async () => {
+      await expect(service.startPracticeSession('user_1', 'MOCK_EXAM' as never)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(progressSyncService.startSession).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getPracticeAreaOverview', () => {
+    it('lists recent sessions per mode and recommends Zen until it’s done this week', async () => {
+      progressSyncService.getRecentSessions.mockResolvedValue([
+        {
+          id: 'mock_1',
+          mode: 'MOCK_EXAM',
+          completedAt: new Date('2026-10-09T03:00:00Z'),
+          topicName: null,
+          projectedScore: 455,
+          answered: 60,
+          graded: 60,
+          correct: 30,
+        },
+        {
+          id: 'study_1',
+          mode: 'STUDY_AREA',
+          completedAt: new Date('2026-10-08T03:00:00Z'),
+          topicName: 'Normalization',
+          projectedScore: null,
+          answered: 8,
+          graded: 8,
+          correct: 6,
+        },
+        {
+          id: 'zen_1',
+          mode: 'ZEN',
+          completedAt: new Date('2026-10-07T03:00:00Z'),
+          topicName: null,
+          projectedScore: null,
+          answered: 2,
+          graded: 0,
+          correct: 0,
+        },
+      ]);
+
+      const overview = await service.getPracticeAreaOverview('user_1');
+
+      expect(overview.isZenModeRecommended).toBe(true);
+      expect(overview.recentSessions).toEqual([
+        {
+          id: 'mock_1',
+          label: 'TOPCIT Mock Exam · 455 / 1000',
+          mode: 'Mock Exam',
+          dateLabel: 'Oct 9, 2026',
+          questionCount: 60,
+          accuracyPercent: 46,
+          href: '/practice/mock-exam/mock_1/result',
+        },
+        {
+          id: 'study_1',
+          label: 'Normalization',
+          mode: 'Study Area',
+          dateLabel: 'Oct 8, 2026',
+          questionCount: 8,
+          accuracyPercent: 75,
+          href: null,
+        },
+        {
+          id: 'zen_1',
+          label: 'Mixed practice',
+          mode: 'Zen Mode',
+          dateLabel: 'Oct 7, 2026',
+          questionCount: 2,
+          accuracyPercent: null,
+          href: null,
+        },
+      ]);
+    });
+  });
+
+  describe('getStudyPlanOverview', () => {
+    it("hands the roadmap the student's goal level and days to exam", async () => {
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        targetExamDate: null,
+        goalLevel: 4,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      roadmapService.buildStudyPlan.mockResolvedValue({ topics: [] });
+
+      await service.getStudyPlanOverview('user_1');
+
+      expect(roadmapService.buildStudyPlan).toHaveBeenCalledWith('user_1', {
+        goalLevel: 4,
+        daysUntilExam: null,
+      });
+    });
   });
 
   describe('runCode', () => {
@@ -361,6 +725,91 @@ describe('StudentService', () => {
       expect(overview.goal.levelLabel).toBe('Level 3 — Competent');
 
       vi.useRealTimers();
+    });
+
+    it('fills goal, mission, weekly accuracy, and the module profile from real data', async () => {
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        targetExamDate: null,
+        goalLevel: 4,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 1,
+        completedSessionCount: 1,
+        heatmap: [],
+        hasData: true,
+      });
+      progressSyncService.getAnswerStatsSince.mockResolvedValue({
+        answered: 12,
+        graded: 10,
+        correct: 7,
+      });
+      mockExamService.getLatestProjectedScore.mockResolvedValue(455);
+      roadmapService.buildStudyPlan.mockResolvedValue({
+        priority: {
+          topicId: 'topic_x',
+          topicName: 'Normalization',
+          moduleLabel: 'M2 · Data Management',
+          competencyPercent: 30,
+          reasonText: 'Because.',
+          recommendedTopicCount: 3,
+          estimatedMinutes: 60,
+        },
+        moduleSummaries: [],
+        topics: [],
+        totalQuestions: 0,
+        totalPoints: 0,
+      });
+
+      progressInsightsService.getStudyProfileRadar.mockResolvedValue({
+        targetPercent: 80,
+        hasData: true,
+        baselineLabel: 'Diagnostic baseline',
+        baselineCapturedAt: '2026-09-20T00:00:00.000Z',
+        lastWeekCapturedAt: '2026-10-03T00:00:00.000Z',
+        axes: [
+          { code: 'M1', label: 'Software Development', current: 70, baseline: 55, lastWeek: 65 },
+          { code: 'M2', label: 'Data Management', current: 30, baseline: 30, lastWeek: 30 },
+          { code: 'M3', label: 'Systems', current: null, baseline: null, lastWeek: null },
+          { code: 'M4', label: 'IT Business', current: null, baseline: null, lastWeek: null },
+        ],
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      // 455 → Level 3 (400–599); goal Level 4 starts at 600; next level at 600.
+      expect(overview.goal).toEqual({
+        levelLabel: 'Level 4 — Proficient',
+        currentPoints: 455,
+        targetPoints: 600,
+        pointsToNextLevel: 145,
+      });
+      expect(overview.mission).toMatchObject({
+        topicId: 'topic_x',
+        description: 'Normalization',
+        isPriority: true,
+      });
+      expect(overview.weeklyProgress).toMatchObject({
+        questionsPracticed: 12,
+        accuracyPercent: 70,
+      });
+      expect(overview.competencyProfile.modules).toEqual([
+        { code: 'M1', label: 'Software Dev', percent: 70, baselinePercent: 55, status: 'best' },
+        { code: 'M2', label: 'Data Management', percent: 30, baselinePercent: 30, status: 'focus' },
+        {
+          code: 'M3',
+          label: 'Systems & Security',
+          percent: null,
+          baselinePercent: null,
+          status: 'none',
+        },
+        { code: 'M4', label: 'IT Business', percent: null, baselinePercent: null, status: 'none' },
+      ]);
+      expect(overview.competencyProfile.targetPercent).toBe(80);
+      expect(progressInsightsService.getStudyProfileRadar).toHaveBeenCalledWith('user_1', 4);
+      expect(overview.competencyProfile.focusModuleLabel).toBe('M2 — Data Management');
     });
 
     it('keeps daysUntilExam null when no exam date is set, even though countdown.days is 0', async () => {

@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -15,9 +16,23 @@ import type {
   CodeExecutionResult,
   DiagnosticBaselineResult,
   ExplanationResult,
+  KnowledgeMapOverview,
+  PracticeAreaOverview,
+  StudyProfileRadar,
+  MockExamAttempt,
+  MockExamEligibility,
+  MockExamResult,
+  StartMockExamResult,
+  SubmitMockExamResult,
   MockExamRunResult,
+  NotificationsOverview,
+  NextPracticeItemsResult,
+  PracticeResponseResult,
+  PracticeSessionSummary,
   StudentDashboardOverview,
+  StudentPracticeItem,
   StudentProfileOverview,
+  StudyPlanOverview,
 } from '@topsprep/types';
 import { AiCallThrottleGuard } from '../ai-gateway/index.js';
 import {
@@ -27,21 +42,63 @@ import {
   RolesGuard,
   type AuthenticatedUser,
 } from '../auth/index.js';
+import { MockExamService } from '../mock-exam/index.js';
+import {
+  FlagMockExamItemDto,
+  SaveMockExamAnswerDto,
+  StartMockExamDto,
+} from './dto/mock-exam.dto.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
 import { SubmitDiagnosticResponsesDto } from './dto/submit-diagnostic-responses.dto.js';
+import { NextPracticeItemsDto } from './dto/next-practice-items.dto.js';
+import { RevealPracticeItemDto } from './dto/reveal-practice-item.dto.js';
+import { SubmitPracticeResponseDto } from './dto/submit-practice-response.dto.js';
 import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
 import { RunCodeThrottleGuard } from './guards/run-code-throttle.guard.js';
+import { StudentNotificationsService } from './student-notifications.service.js';
 import { StudentService } from './student.service.js';
 
 @Controller('student')
 export class StudentController {
-  constructor(private readonly studentService: StudentService) {}
+  constructor(
+    private readonly studentService: StudentService,
+    private readonly mockExamService: MockExamService,
+    private readonly studentNotifications: StudentNotificationsService,
+  ) {}
 
   @Get('status')
   getStatus(): ReturnType<StudentService['getModuleStatus']> {
     return this.studentService.getModuleStatus();
+  }
+
+  // In-app notifications (header bell). Reading the overview also refreshes them from the
+  // student's current data — at most once a minute — so the bell's polling keeps them current.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('notifications/overview')
+  getNotificationsOverview(@CurrentUser() user: AuthenticatedUser): Promise<NotificationsOverview> {
+    return this.studentNotifications.getOverview(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('notifications/read-all')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  markAllNotificationsRead(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    return this.studentNotifications.markAllRead(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Patch('notifications/:id/read')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  markNotificationRead(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    return this.studentNotifications.markRead(user.id, id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -105,6 +162,188 @@ export class StudentController {
     @Body() dto: SubmitDiagnosticResponsesDto,
   ): Promise<DiagnosticBaselineResult> {
     return this.studentService.submitDiagnosticResponses(user.id, sessionId, dto.responses);
+  }
+
+  // The AI-Guided Study Roadmap (SRS UC-4.1) — the shape `apps/student/lib/study-plan-api.ts`
+  // already expects. Ranking is deterministic and DB-only, so this stays inside the ≤500ms p95
+  // target; the AI reason line is served from cache and generated in the background.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('study-plan/overview')
+  getStudyPlanOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudyPlanOverview> {
+    return this.studentService.getStudyPlanOverview(user.id);
+  }
+
+  // Session header + resume state (title, "Session N", already-answered items).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/sessions/:id')
+  getPracticeSession(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+  ): Promise<PracticeSessionSummary> {
+    return this.studentService.getPracticeSession(user.id, sessionId);
+  }
+
+  // Adaptive item routing (progress-sync/): the next items for a Study Area/Zen session,
+  // answer keys stripped. POST rather than GET only because the served-id exclusion list can be
+  // long; it doesn't change server state.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('practice/sessions/:id/next-items')
+  @HttpCode(HttpStatus.OK)
+  getNextPracticeItems(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+    @Body() dto: NextPracticeItemsDto,
+  ): Promise<NextPracticeItemsResult> {
+    return this.studentService.getNextPracticeItems(
+      user.id,
+      sessionId,
+      dto.count,
+      dto.servedItemIds ?? [],
+    );
+  }
+
+  // Reveal-as-miss: peeking at an answer before answering records a miss, then reveals it.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('practice/sessions/:id/reveal')
+  @HttpCode(HttpStatus.OK)
+  revealPracticeItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+    @Body() dto: RevealPracticeItemDto,
+  ): Promise<PracticeResponseResult> {
+    return this.studentService.revealPracticeItem(user.id, sessionId, dto.itemId);
+  }
+
+  // --- Progress views (SRS UC-4.2/4.3) — the student's own history only (design rule #1). ---
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('progress/knowledge-map')
+  getKnowledgeMap(@CurrentUser() user: AuthenticatedUser): Promise<KnowledgeMapOverview> {
+    return this.studentService.getKnowledgeMap(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('progress/radar')
+  getStudyProfileRadar(@CurrentUser() user: AuthenticatedUser): Promise<StudyProfileRadar> {
+    return this.studentService.getStudyProfileRadar(user.id);
+  }
+
+  // Practice page: recent completed sessions + the Zen "Recommended" tag.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/overview')
+  getPracticeAreaOverview(@CurrentUser() user: AuthenticatedUser): Promise<PracticeAreaOverview> {
+    return this.studentService.getPracticeAreaOverview(user.id);
+  }
+
+  // --- Mock Exam (SRS UC-3.3) — one attempt per calendar week, official TOPCIT structure. No
+  // route here returns correctness before submission (design rule #5). ---
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('mock-exam/eligibility')
+  getMockExamEligibility(@CurrentUser() user: AuthenticatedUser): Promise<MockExamEligibility> {
+    return this.mockExamService.getEligibility(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('mock-exam/attempts')
+  startMockExam(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: StartMockExamDto,
+  ): Promise<StartMockExamResult> {
+    return this.mockExamService.startAttempt(user.id, dto.confirmed);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('mock-exam/attempts/:id')
+  getMockExamAttempt(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) attemptId: string,
+  ): Promise<MockExamAttempt> {
+    return this.mockExamService.getAttempt(user.id, attemptId);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Put('mock-exam/attempts/:id/answers/:itemId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  saveMockExamAnswer(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) attemptId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Body() dto: SaveMockExamAnswerDto,
+  ): Promise<void> {
+    return this.mockExamService.saveAnswer(user.id, attemptId, itemId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Put('mock-exam/attempts/:id/flags/:itemId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  flagMockExamItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) attemptId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Body() dto: FlagMockExamItemDto,
+  ): Promise<void> {
+    return this.mockExamService.setFlag(user.id, attemptId, itemId, dto.flagged);
+  }
+
+  // Grading can make many AI/Judge0 calls — slow by nature, excluded from the 500ms target.
+  @Throttle({ default: { limit: 5, ttl: 300_000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('mock-exam/attempts/:id/submit')
+  @HttpCode(HttpStatus.OK)
+  submitMockExam(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) attemptId: string,
+  ): Promise<SubmitMockExamResult> {
+    return this.mockExamService.submitAttempt(user.id, attemptId);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('mock-exam/attempts/:id/result')
+  getMockExamResult(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) attemptId: string,
+  ): Promise<MockExamResult> {
+    return this.mockExamService.getResult(user.id, attemptId);
+  }
+
+  // One published item with every answer key stripped (StudentPracticeItem).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/items/:id')
+  getPracticeItem(@Param('id', ParseUUIDPipe) itemId: string): Promise<StudentPracticeItem> {
+    return this.studentService.getPracticeItem(itemId);
+  }
+
+  // Study Area/Zen answer submission — server-graded (never client-reported correctness), then
+  // recorded and folded into the topic's mastery estimate. Per-IP limit here sized for a student
+  // answering MCQs back-to-back; the per-account AI budget is charged in StudentService, and only
+  // for item types that can actually call the AI (AiCallThrottleGuard can't see the item type).
+  @Throttle({ default: { limit: 120, ttl: 300_000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('practice/sessions/:id/responses')
+  @HttpCode(HttpStatus.OK)
+  submitPracticeResponse(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+    @Body() dto: SubmitPracticeResponseDto,
+  ): Promise<PracticeResponseResult> {
+    return this.studentService.submitPracticeResponse(user.id, sessionId, dto.itemId, dto.answer);
   }
 
   // Demo/stepping-stone for the Execution Service (Judge0). Runs arbitrary source against

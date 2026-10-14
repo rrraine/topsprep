@@ -49,8 +49,10 @@ export type MockExamQuestion =
 export interface MockExamMeta {
   title: string;
   subtitle: string;
-  /** Total time budget for the attempt, in seconds — drives the header countdown badge. */
+  /** Time left in the attempt, in seconds, as of the response — drives the header countdown. */
   durationSeconds: number;
+  /** ISO 8601 deadline — the server rejects answers after it and auto-submits the attempt. */
+  endsAt?: string;
 }
 
 /** One question's persisted answer. `value` is interpretation-per-type: option id, free text,
@@ -68,4 +70,72 @@ export interface MockExamAttempt {
   /** Keyed by question id — absent entries are unanswered. */
   answers: Record<string, MockExamAnswer>;
   flaggedQuestionIds: string[];
+}
+
+/** The fixed official structure, shown on the confirmation screen before starting. */
+export interface MockExamStructure {
+  totalItems: number;
+  totalPoints: number;
+  durationMinutes: number;
+  subjects: Array<{ code: string; name: string; itemCount: number; points: number }>;
+}
+
+/**
+ * Whether the student can start a Mock Exam now. One attempt per calendar week (Monday–Sunday,
+ * Asia/Manila); an attempt counts from the moment it starts.
+ * - `available` — can start now.
+ * - `in-progress` — this week's attempt is still open; resume it.
+ * - `weekly-limit` — this week's attempt is used; `nextAvailableAt` is next Monday.
+ * - `insufficient-items` — the question bank can't fill the official 75-item paper yet.
+ */
+export type MockExamAvailability =
+  'available' | 'in-progress' | 'weekly-limit' | 'insufficient-items';
+
+export interface MockExamEligibility {
+  availability: MockExamAvailability;
+  inProgressAttemptId: string | null;
+  /** ISO 8601 — set when `availability` is `weekly-limit`. */
+  nextAvailableAt: string | null;
+  /** The most recent submitted attempt, for a "View last result" link. */
+  lastResultAttemptId: string | null;
+  structure: MockExamStructure;
+}
+
+export interface StartMockExamResult {
+  attemptId: string;
+  /** `true` when this week's in-progress attempt was returned instead of a new one. */
+  resumed: boolean;
+}
+
+export interface SubmitMockExamResult {
+  submittedAt: string;
+}
+
+/** One row of the result page's competency table — one per official subject. */
+export interface MockExamCompetencyResult {
+  area: 'Technology' | 'Business & Strategy' | 'Integration';
+  name: string;
+  scorePercent: number;
+}
+
+/** The post-submission report (`MockExamReport`). Feedback is only ever shown here, never during
+ *  the attempt (design rule #5). */
+export interface MockExamResult {
+  attemptId: string;
+  title: string;
+  submittedAt: string;
+  elapsedSeconds: number;
+  /** Projected score as a percentage of 1000. */
+  scorePercent: number;
+  /** 0–1000 on TOPCIT's scale — an estimate from this app's own item bank, not a real-exam result. */
+  projectedScore: number;
+  /** `readinessEstimate`, 1–5. */
+  readinessLevel: number;
+  readinessLabel: string;
+  answeredCount: number;
+  totalCount: number;
+  /** Items whose AI grading failed — left out of the score instead of counted wrong. */
+  ungradedCount: number;
+  competencies: MockExamCompetencyResult[];
+  narrative: string;
 }

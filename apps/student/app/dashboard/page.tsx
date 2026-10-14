@@ -61,6 +61,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
   const {
     data: notifications,
     markAllRead,
+    openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
   const handleNavigate = (id: string): void => {
@@ -103,6 +104,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
             daysUntilExam={data.daysUntilExam}
             notificationItems={notifications.items}
             onMarkAllRead={markAllRead}
+            onNotificationClick={openNotification}
             notificationsHaveError={Boolean(notificationsError)}
             goalLevelLabel={data.goal.levelLabel}
             goalCurrentPoints={data.goal.currentPoints}
@@ -116,7 +118,13 @@ export default function StudentDashboardPage(): React.JSX.Element {
             reasonText={data.mission.reasonText}
             activityCount={data.mission.activityCount}
             estimatedMinutes={data.mission.estimatedMinutes}
-            onStartMission={() => router.push('/mission')}
+            onStartMission={() =>
+              router.push(
+                data.mission.topicId
+                  ? `/study-plan/session?topicId=${encodeURIComponent(data.mission.topicId)}`
+                  : '/practice/zen',
+              )
+            }
           />
         </div>
 
@@ -147,8 +155,11 @@ export default function StudentDashboardPage(): React.JSX.Element {
 
           <TopcitProfileCard
             modules={data.competencyProfile.modules}
+            targetPercent={data.competencyProfile.targetPercent}
             focusModuleLabel={data.competencyProfile.focusModuleLabel}
             strongestModuleLabel={data.competencyProfile.strongestModuleLabel}
+            onOpenModule={(code) => router.push(`/progress?focus=${code}`)}
+            onViewProgress={() => router.push('/progress?tab=radar')}
           />
         </div>
       </div>

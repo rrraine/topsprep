@@ -56,6 +56,7 @@ export default function ConceptsPage(): React.JSX.Element {
   const {
     data: notifications,
     markAllRead,
+    openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
   const identityCookiePresent = useSyncExternalStore(
@@ -101,11 +102,33 @@ export default function ConceptsPage(): React.JSX.Element {
             <p className="text-sm text-[#6a7282]">Explore TOPCIT competency areas and topics.</p>
           </div>
 
-          <NotificationBell
-            items={notifications.items}
-            onMarkAllRead={markAllRead}
-            hasError={Boolean(notificationsError)}
-          />
+          <div className="flex items-center gap-3">
+            <div className="flex rounded-full border border-[#e5e7eb] bg-white p-1" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                onClick={() => router.push('/study-plan')}
+                className="rounded-full px-3 py-1.5 text-xs font-semibold text-[#6a7282] transition-colors hover:bg-[#f3f4f6]"
+              >
+                Roadmap
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="true"
+                className="rounded-full bg-[#101828] px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+              >
+                Concepts
+              </button>
+            </div>
+            <NotificationBell
+              items={notifications.items}
+              onMarkAllRead={markAllRead}
+              onItemClick={openNotification}
+              hasError={Boolean(notificationsError)}
+            />
+          </div>
         </div>
 
         {error ? (

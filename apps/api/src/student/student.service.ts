@@ -1,30 +1,91 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { SessionMode } from '@topsprep/db';
+import { ThrottlerException } from '@nestjs/throttler';
+import { ItemType, SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
   CodeExecutionResult,
   DiagnosticBaselineResult,
   ExplanationRequest,
   ExplanationResult,
+  ItemGradingResult,
+  KnowledgeMapOverview,
+  PracticeAreaOverview,
+  PracticeRecentSession,
+  StudyProfileRadar,
   MockExamRunResult,
+  NextPracticeItemsResult,
+  PracticeResponseResult,
+  PracticeSessionSummary,
   RunCodeContext,
   StudentDashboardOverview,
+  StudentPracticeItem,
   StudentProfileOverview,
+  StudyPlanOverview,
 } from '@topsprep/types';
-import { topcitGoalLevelLabel } from '@topsprep/types';
+import {
+  TOPCIT_LEVEL_SCORE_FLOORS,
+  topcitGoalLevelLabel,
+  topcitLevelForScore,
+  type TopcitModuleCode,
+} from '@topsprep/types';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
+import {
+  ContentBankService,
+  GradingService,
+  maxPointsFor,
+  parsePracticeItemAnswer,
+  toAnswerReveal,
+  type GradableContent,
+} from '../content-bank/index.js';
+import { AppConfigService } from '../config/index.js';
 import { ExecutionService } from '../execution/index.js';
 import {
   ProgressSyncService,
+  startOfStudyWeek,
   toStudyDayKey,
+  type AnswerStats,
   type DiagnosticResponseInput,
+  type RecentSessionInfo,
   type StudyActivitySummary,
   type TopicMasteryResult,
 } from '../progress-sync/index.js';
+import { MockExamService } from '../mock-exam/index.js';
+import { RedisRateLimiterService } from '../redis/index.js';
+import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
+
+// Today's Mission is one Study Area round on the roadmap's top topic — about ten items in the
+// roadmap's per-topic time estimate.
+const MISSION_ITEM_COUNT = 10;
+const RECENT_SESSION_LIMIT = 5;
+
+const SESSION_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  timeZone: 'Asia/Manila',
+});
+const MISSION_MINUTES = 20;
+
+// The item types whose binary correctness feeds BKT. Description and Performance responses are
+// graded and stored but stay out of the mastery model — combining a rubric score with a
+// probabilistic MCQ estimate is still an open measurement question (FEATURES.md).
+const MASTERY_ITEM_TYPES: ReadonlySet<ItemType> = new Set([ItemType.MCQ, ItemType.SHORT_ANSWER]);
+
+// Per-account AI-grading budget — a little above AiCallThrottleGuard's 20/5min, since a practice
+// session answers items back-to-back, but still a hard ceiling on billed AI calls per account.
+const AI_GRADING_WINDOW_MS = 300_000;
+const AI_GRADING_LIMIT = 30;
+
+/** MCQ and Identification grade deterministically; every other type can reach the AI. */
+function mayCallAi(content: GradableContent): boolean {
+  if (content.type === 'multiple-choice') return false;
+  if (content.type === 'short-answer') return content.data.subtype === 'WRITTEN';
+  return true;
+}
 
 interface StudentModuleStatus {
   module: string;
@@ -44,6 +105,13 @@ export class StudentService {
     private readonly executionService: ExecutionService,
     private readonly progressSyncService: ProgressSyncService,
     private readonly aiGatewayService: AiGatewayService,
+    private readonly contentBankService: ContentBankService,
+    private readonly gradingService: GradingService,
+    private readonly roadmapService: RoadmapService,
+    private readonly rateLimiter: RedisRateLimiterService,
+    private readonly appConfig: AppConfigService,
+    private readonly mockExamService: MockExamService,
+    private readonly progressInsightsService: ProgressInsightsService,
   ) {}
 
   getModuleStatus(): StudentModuleStatus {
@@ -88,12 +156,206 @@ export class StudentService {
     mode: SessionMode,
     topicId?: string,
   ): Promise<StartedSession> {
+    // A Mock Exam starts only through the mock-exam routes, which enforce the weekly limit and
+    // assemble the fixed TOPCIT blueprint — never as a bare session here.
+    if (mode === SessionMode.MOCK_EXAM) {
+      throw new BadRequestException('Start a Mock Exam from the Mock Exam page');
+    }
     const session = await this.progressSyncService.startSession(userId, mode, topicId);
     return { id: session.id, startedAt: session.startedAt };
   }
 
   async completePracticeSession(userId: string, sessionId: string): Promise<void> {
     await this.progressSyncService.completeSession(userId, sessionId);
+  }
+
+  /** The Knowledge Map — the student's own mastery over the whole syllabus tree. */
+  async getKnowledgeMap(userId: string): Promise<KnowledgeMapOverview> {
+    const user = await this.authService.findSafeUserById(userId);
+    return this.progressInsightsService.getKnowledgeMap(userId, user.goalLevel);
+  }
+
+  /** The Study Profile Radar — current subject profile vs. the student's baseline and last week. */
+  async getStudyProfileRadar(userId: string): Promise<StudyProfileRadar> {
+    const user = await this.authService.findSafeUserById(userId);
+    return this.progressInsightsService.getStudyProfileRadar(userId, user.goalLevel);
+  }
+
+  /**
+   * @description The Practice page: the last few completed Study Area, Zen, and Mock Exam sessions,
+   * and whether Zen Mode is recommended (no mixed practice completed yet this study week).
+   */
+  async getPracticeAreaOverview(userId: string): Promise<PracticeAreaOverview> {
+    const [sessions, hadZenThisWeek] = await Promise.all([
+      this.progressSyncService.getRecentSessions(userId, RECENT_SESSION_LIMIT),
+      this.progressSyncService.hasCompletedSessionSince(
+        userId,
+        SessionMode.ZEN,
+        startOfStudyWeek(new Date()),
+      ),
+    ]);
+    return {
+      recentSessions: sessions.map(toRecentSession),
+      isZenModeRecommended: !hadZenThisWeek,
+    };
+  }
+
+  /** The session header and resume state for a Study Area/Zen page. */
+  async getPracticeSession(userId: string, sessionId: string): Promise<PracticeSessionSummary> {
+    return this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
+  }
+
+  /**
+   * @description The next adaptively routed items for a Study Area/Zen session — `progress-sync/`
+   * picks the ids (two-tier routing against the student's mastery and goal), `content-bank/`
+   * serves them with every answer key stripped.
+   */
+  async getNextPracticeItems(
+    userId: string,
+    sessionId: string,
+    count: number,
+    servedItemIds: string[],
+  ): Promise<NextPracticeItemsResult> {
+    const user = await this.authService.findSafeUserById(userId);
+    const routed = await this.progressSyncService.routeNextItemIds({
+      userId,
+      sessionId,
+      count,
+      servedItemIds,
+      targetMastery: targetMasteryFor(user.goalLevel),
+    });
+    return {
+      items: await this.contentBankService.getStudentItems(routed.itemIds),
+      exhausted: routed.exhausted,
+    };
+  }
+
+  /**
+   * @description Reveal-as-miss: showing the answer before answering records the item as
+   * answered incorrectly (0 points), so peeking can't inflate mastery, then returns the same
+   * reveal a graded answer would. The item can't be answered again in this session afterwards.
+   */
+  async revealPracticeItem(
+    userId: string,
+    sessionId: string,
+    itemId: string,
+  ): Promise<PracticeResponseResult> {
+    const item = await this.contentBankService.getGradableItem(itemId);
+    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId, item.topicId);
+
+    const maxPoints = maxPointsFor(item.content);
+    const grading: ItemGradingResult = {
+      status: 'graded',
+      pointsAwarded: 0,
+      maxPoints,
+      isCorrect: false,
+      methods: ['revealed'],
+      rubric: [],
+      matchedAnswers: [],
+      testCases: null,
+      feedback: null,
+    };
+    const mastery = await this.progressSyncService.recordPracticeResponse({
+      userId,
+      sessionId,
+      itemId,
+      topicId: item.topicId,
+      countsTowardMastery: MASTERY_ITEM_TYPES.has(item.type),
+      isCorrect: false,
+      pointsAwarded: 0,
+      maxPoints,
+      responsePayload: { revealed: true },
+      gradingDetail: grading,
+    });
+
+    return {
+      grading,
+      reveal: toAnswerReveal(item.content, item.explanation),
+      explanation: item.explanation,
+      mastery: mastery ? toTopicMasteryEstimate(mastery) : null,
+    };
+  }
+
+  /** One published item, answer keys stripped — what a Study Area/Zen session renders. */
+  async getPracticeItem(itemId: string): Promise<StudentPracticeItem> {
+    return this.contentBankService.getStudentItem(itemId);
+  }
+
+  /**
+   * @description The Study Area/Zen answer loop: validate the session (before any grading cost),
+   * validate the answer against the item, grade server-side, persist the response, and — for
+   * MCQ/short-answer — update the topic's mastery estimate, which re-ranks the Study Roadmap on
+   * its next read. Responds with the grade, the answer key, and the author's explanation; Study
+   * Area/Zen reveal feedback per item, so this route never serves a Mock Exam (design rule #5 —
+   * `assertPracticeSessionOpen` rejects that mode).
+   */
+  async submitPracticeResponse(
+    userId: string,
+    sessionId: string,
+    itemId: string,
+    rawAnswer: Record<string, unknown>,
+  ): Promise<PracticeResponseResult> {
+    const item = await this.contentBankService.getGradableItem(itemId);
+    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId, item.topicId);
+
+    const answer = parsePracticeItemAnswer(item.content, rawAnswer);
+    if (mayCallAi(item.content)) await this.chargeAiGradingBudget(userId);
+    const grading = await this.gradingService.grade(item, answer);
+
+    const mastery = await this.progressSyncService.recordPracticeResponse({
+      userId,
+      sessionId,
+      itemId,
+      topicId: item.topicId,
+      countsTowardMastery: MASTERY_ITEM_TYPES.has(item.type),
+      isCorrect: grading.isCorrect,
+      pointsAwarded: grading.pointsAwarded,
+      maxPoints: grading.maxPoints,
+      responsePayload: answer,
+      gradingDetail: grading,
+    });
+
+    return {
+      grading,
+      reveal: toAnswerReveal(item.content, item.explanation),
+      explanation: item.explanation,
+      mastery: mastery ? toTopicMasteryEstimate(mastery) : null,
+    };
+  }
+
+  /**
+   * Per-account brake on AI-graded answers — the same cost concern as `AiCallThrottleGuard`, but
+   * charged only for item types that can reach the AI, so a fast MCQ/Identification session (no AI
+   * call) is never blocked by it. Never throws on a Redis outage (`RedisRateLimiterService`).
+   */
+  private async chargeAiGradingBudget(userId: string): Promise<void> {
+    if (this.appConfig.isTest) return;
+    const { isBlocked, timeToBlockExpire } = await this.rateLimiter.checkAndIncrement(
+      'ai-grading',
+      userId,
+      AI_GRADING_WINDOW_MS,
+      AI_GRADING_LIMIT,
+      AI_GRADING_WINDOW_MS,
+    );
+    if (isBlocked) {
+      throw new ThrottlerException(
+        `Too many AI-graded answers — try again in ${timeToBlockExpire} seconds`,
+      );
+    }
+  }
+
+  /**
+   * @description The Study Plan page (`GET /student/study-plan/overview`) — the AI-Guided Study
+   * Roadmap. This module supplies the student's goal level and days-to-exam; `roadmap/` owns the
+   * ranking.
+   */
+  async getStudyPlanOverview(userId: string): Promise<StudyPlanOverview> {
+    const user = await this.authService.findSafeUserById(userId);
+    const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, new Date());
+    return this.roadmapService.buildStudyPlan(userId, {
+      goalLevel: user.goalLevel,
+      daysUntilExam: daysUntilExamFrom(countdown),
+    });
   }
 
   /**
@@ -192,43 +454,55 @@ export class StudentService {
     return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
   }
 
+  /**
+   * @description Student Home, from real data: the goal card tracks the latest Mock Exam's
+   * projected score against the goal level's TOPCIT score floor; Today's Mission is the Study
+   * Roadmap's top priority; Weekly Progress counts this study week's answers and accuracy; the
+   * TOPCIT Profile is the Study Profile Radar's per-module view (current vs. baseline, against the
+   * goal) — self-referential only (design rule #1).
+   */
   async getDashboardOverview(userId: string): Promise<StudentDashboardOverview> {
-    const [activity, user] = await Promise.all([
+    const user = await this.authService.findSafeUserById(userId);
+    const now = new Date();
+    const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, now);
+    const daysUntilExam = daysUntilExamFrom(countdown);
+
+    const [activity, plan, weekStats, latestScore, radar] = await Promise.all([
       this.progressSyncService.getStudyActivitySummary(userId),
-      this.authService.findSafeUserById(userId),
+      this.roadmapService.buildStudyPlan(userId, { goalLevel: user.goalLevel, daysUntilExam }),
+      this.progressSyncService.getAnswerStatsSince(userId, startOfStudyWeek(now)),
+      this.mockExamService.getLatestProjectedScore(userId),
+      this.progressInsightsService.getStudyProfileRadar(userId, user.goalLevel),
     ]);
 
-    const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, new Date());
+    const currentPoints = latestScore ?? 0;
+    const currentLevel = topcitLevelForScore(currentPoints);
+    const nextFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? null;
+    const goalFloor =
+      user.goalLevel !== null ? (TOPCIT_LEVEL_SCORE_FLOORS[user.goalLevel - 1] ?? 0) : 0;
+    const priority = plan.priority;
 
     return {
-      daysUntilExam: daysUntilExamFrom(countdown),
+      daysUntilExam,
       goal: {
         levelLabel: topcitGoalLevelLabel(user.goalLevel),
-        currentPoints: 0,
-        targetPoints: 0,
-        pointsToNextLevel: 0,
+        currentPoints,
+        targetPoints: goalFloor,
+        pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - currentPoints),
       },
       mission: {
-        moduleLabel: null,
-        isPriority: false,
-        description: null,
-        reasonText: null,
-        activityCount: 0,
-        estimatedMinutes: 0,
+        topicId: priority.topicId,
+        moduleLabel: priority.moduleLabel,
+        isPriority: priority.topicName !== null,
+        description: priority.topicName,
+        reasonText: priority.reasonText,
+        activityCount: priority.topicName ? MISSION_ITEM_COUNT : 0,
+        estimatedMinutes: priority.topicName ? MISSION_MINUTES : 0,
       },
-      weeklyProgress: toWeeklyProgress(activity),
+      weeklyProgress: toWeeklyProgress(activity, weekStats),
       countdown,
       streak: toDashboardStreak(activity),
-      competencyProfile: {
-        modules: [
-          { code: 'M1', label: 'Software Dev', percent: null, status: 'none' },
-          { code: 'M2', label: 'Data Management', percent: null, status: 'none' },
-          { code: 'M3', label: 'Systems & Security', percent: null, status: 'none' },
-          { code: 'M4', label: 'IT Business', percent: null, status: 'none' },
-        ],
-        focusModuleLabel: null,
-        strongestModuleLabel: null,
-      },
+      competencyProfile: toCompetencyProfile(radar),
     };
   }
 }
@@ -277,18 +551,20 @@ function toDashboardStreak(activity: StudyActivitySummary): StudentDashboardOver
 /** Derives the Weekly Progress card from the same activity summary the Study Streak card uses,
  * so the two never disagree about which days were active. `heatmap`'s last row is the current
  * week (Monday-first, per `StudentDashboardStreak.heatmap`'s own doc comment). `questionsPracticed`/
- * `accuracyPercent` stay honestly `0`/`null` — there's still no `ItemResponse` table to derive
- * them from. */
+ * `accuracyPercent` count this study week's answers in every mode; accuracy covers graded answers
+ * only (`null` before the first). */
 function toWeeklyProgress(
   activity: StudyActivitySummary,
+  weekStats: AnswerStats,
 ): StudentDashboardOverview['weeklyProgress'] {
   const currentWeek = activity.heatmap[activity.heatmap.length - 1] ?? [];
 
   return {
     daysStudied: activity.activeDaysThisWeek,
     totalDaysInWeek: 7,
-    questionsPracticed: 0,
-    accuracyPercent: null,
+    questionsPracticed: weekStats.answered,
+    accuracyPercent:
+      weekStats.graded > 0 ? Math.round((weekStats.correct / weekStats.graded) * 100) : null,
     days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, index) => ({
       label,
       active: (currentWeek[index] ?? 0) > 0,
@@ -311,4 +587,76 @@ function formatMemberSinceLabel(createdAt: Date): string {
  * date by a day near the Asia/Manila boundary. */
 function toIsoDateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
+}
+
+const MODULE_LABELS: Record<TopcitModuleCode, string> = {
+  M1: 'Software Dev',
+  M2: 'Data Management',
+  M3: 'Systems & Security',
+  M4: 'IT Business',
+};
+
+/**
+ * The TOPCIT Profile card, built from the Study Profile Radar so the dashboard and the Progress
+ * page always show the same numbers: each module's current mastery and its baseline, plus the
+ * goal. With two or more modules practiced, the lowest is the `focus` and the highest the `best` —
+ * compared only with the student's own modules.
+ */
+function toCompetencyProfile(
+  radar: StudyProfileRadar,
+): StudentDashboardOverview['competencyProfile'] {
+  const ranked = radar.axes
+    .filter((axis) => axis.current !== null)
+    .sort((a, b) => a.current! - b.current!);
+  const focus = ranked.length >= 2 ? ranked[0]?.code : undefined;
+  const best = ranked.length >= 2 ? ranked[ranked.length - 1]?.code : undefined;
+  const labelOf = (code: TopcitModuleCode | undefined): string | null =>
+    code ? `${code} — ${MODULE_LABELS[code]}` : null;
+
+  return {
+    modules: radar.axes.map((axis) => ({
+      code: axis.code,
+      label: MODULE_LABELS[axis.code],
+      percent: axis.current,
+      baselinePercent: axis.baseline,
+      status: axis.code === focus ? 'focus' : axis.code === best ? 'best' : 'none',
+    })),
+    targetPercent: radar.targetPercent,
+    focusModuleLabel: labelOf(focus),
+    strongestModuleLabel: labelOf(best),
+  };
+}
+
+/** One Recent Sessions row: Mock Exams show their projected score's share of 1000 and link to the
+ *  result; practice sessions show graded accuracy (`null` when nothing was graded). */
+function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
+  const dateLabel = SESSION_DATE_FORMATTER.format(session.completedAt);
+  if (session.mode === SessionMode.MOCK_EXAM) {
+    return {
+      id: session.id,
+      label:
+        session.projectedScore !== null
+          ? `TOPCIT Mock Exam · ${session.projectedScore} / 1000`
+          : 'TOPCIT Mock Exam',
+      mode: 'Mock Exam',
+      dateLabel,
+      questionCount: session.answered,
+      accuracyPercent:
+        session.projectedScore !== null ? Math.round(session.projectedScore / 10) : null,
+      href: `/practice/mock-exam/${session.id}/result`,
+    };
+  }
+  return {
+    id: session.id,
+    label:
+      session.mode === SessionMode.STUDY_AREA
+        ? (session.topicName ?? 'Study Area')
+        : 'Mixed practice',
+    mode: session.mode === SessionMode.STUDY_AREA ? 'Study Area' : 'Zen Mode',
+    dateLabel,
+    questionCount: session.answered,
+    accuracyPercent:
+      session.graded > 0 ? Math.round((session.correct / session.graded) * 100) : null,
+    href: null,
+  };
 }

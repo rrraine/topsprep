@@ -1,3 +1,21 @@
 export { ContentBankModule } from './content-bank.module.js';
 export { ContentBankService } from './content-bank.service.js';
-export type { ContentStats, DraftActivityEvent, TopicSummary } from './content-bank.service.js';
+export type {
+  ContentBankTotals,
+  ContentStats,
+  CreatedItemEvent,
+  DraftActivityEvent,
+  GradableItemRecord,
+  MockExamCandidate,
+  PendingReviewSummary,
+  SyllabusTopicEntry,
+  TopicSummary,
+} from './content-bank.service.js';
+export { GradingService } from './grading/grading.service.js';
+export type { GradableItem } from './grading/grading.service.js';
+export {
+  maxPointsFor,
+  parsePracticeItemAnswer,
+  toAnswerReveal,
+  type GradableContent,
+} from './grading/item-content.util.js';

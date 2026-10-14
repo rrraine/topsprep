@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   BKT_GUESS,
+  BKT_GUESS_SHORT_ANSWER,
+  BKT_LEARN,
   BKT_PRIOR_L0,
   BKT_SLIP,
   bktPosterior,
+  bktUpdate,
   computeInitialMasteryEstimate,
+  computeMasteryEstimate,
+  type BktObservation,
 } from './bkt.util.js';
 
 describe('bktPosterior', () => {
@@ -68,5 +73,58 @@ describe('computeInitialMasteryEstimate', () => {
     }
 
     expect(computeInitialMasteryEstimate(responses)).toBeCloseTo(manual, 10);
+  });
+});
+
+describe('bktUpdate / computeMasteryEstimate', () => {
+  const practice = (isCorrect: boolean): BktObservation => ({
+    isCorrect,
+    guess: BKT_GUESS,
+    isLearningOpportunity: true,
+  });
+
+  it('applies the learning transition only after a learning opportunity', () => {
+    const posterior = bktPosterior(0.4, true);
+
+    expect(bktUpdate(0.4, { ...practice(true), isLearningOpportunity: false })).toBeCloseTo(
+      posterior,
+      10,
+    );
+    expect(bktUpdate(0.4, practice(true))).toBeCloseTo(posterior + (1 - posterior) * BKT_LEARN, 10);
+  });
+
+  it('matches the diagnostic-only fold when nothing is a learning opportunity', () => {
+    const answers = [true, false, true];
+    const observations = answers.map((isCorrect) => ({
+      isCorrect,
+      guess: BKT_GUESS,
+      isLearningOpportunity: false,
+    }));
+
+    expect(computeMasteryEstimate(observations)).toBeCloseTo(
+      computeInitialMasteryEstimate(answers),
+      10,
+    );
+  });
+
+  it('credits a correct short answer more than a correct MCQ (lower guess rate)', () => {
+    expect(bktPosterior(0.3, true, BKT_GUESS_SHORT_ANSWER)).toBeGreaterThan(
+      bktPosterior(0.3, true, BKT_GUESS),
+    );
+  });
+
+  it('lets practice recover from a weak diagnostic', () => {
+    const diagnostic: BktObservation[] = [false, false].map((isCorrect) => ({
+      isCorrect,
+      guess: BKT_GUESS,
+      isLearningOpportunity: false,
+    }));
+    const recovered = computeMasteryEstimate([
+      ...diagnostic,
+      ...[true, true, true, true].map(practice),
+    ]);
+
+    expect(computeMasteryEstimate(diagnostic)).toBeLessThan(0.1);
+    expect(recovered).toBeGreaterThan(0.8);
   });
 });

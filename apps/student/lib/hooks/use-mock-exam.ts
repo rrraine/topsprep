@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MockExamAttempt } from '@topsprep/types';
 import {
+  MockExamClosedError,
   fetchMockExamAttempt,
   saveAnswer as saveAnswerApi,
   submitMockExam,
@@ -27,7 +28,7 @@ export interface UseMockExamAttemptResult {
 
 /**
  * @description Wraps the Mock Exam attempt fetch and its three mutations (save answer, toggle
- * flag, submit) in TanStack Query, against the stub functions in `lib/mock-exam-api.ts`. Flag
+ * flag, submit) in TanStack Query, against the real Mock Exam routes in `lib/mock-exam-api.ts`. Flag
  * toggling is optimistic (the sidebar's Flagged state updates immediately, rolled back on
  * failure) since it's a low-stakes, instantly-reversible action; answer saving is not optimistic
  * — the shell's own local draft state already gives immediate visual feedback while the mutation
@@ -40,6 +41,11 @@ export function useMockExamAttempt(attemptId: string): UseMockExamAttemptResult 
   const query = useQuery({
     queryKey,
     queryFn: () => fetchMockExamAttempt(attemptId),
+    // A closed attempt won't reopen on retry, and refetching mid-exam would reset the shell's
+    // local drafts — the attempt loads once.
+    retry: (failureCount, error) => !(error instanceof MockExamClosedError) && failureCount < 2,
+    refetchOnWindowFocus: false,
+    staleTime: Infinity,
   });
 
   const saveAnswerMutation = useMutation({

@@ -21,6 +21,7 @@ const EMPTY_GOAL: StudentDashboardGoal = {
 };
 
 const EMPTY_MISSION: StudentDashboardMission = {
+  topicId: null,
   moduleLabel: null,
   isPriority: false,
   description: null,
@@ -54,11 +55,19 @@ const EMPTY_STREAK: StudentDashboardStreak = {
 
 const EMPTY_COMPETENCY_PROFILE: StudentDashboardCompetencyProfile = {
   modules: [
-    { code: 'M1', label: 'Software Dev', percent: null, status: 'none' },
-    { code: 'M2', label: 'Data Management', percent: null, status: 'none' },
-    { code: 'M3', label: 'Systems & Security', percent: null, status: 'none' },
-    { code: 'M4', label: 'IT Business', percent: null, status: 'none' },
+    { code: 'M1', label: 'Software Dev', percent: null, baselinePercent: null, status: 'none' },
+    { code: 'M2', label: 'Data Management', percent: null, baselinePercent: null, status: 'none' },
+    {
+      code: 'M3',
+      label: 'Systems & Security',
+      percent: null,
+      baselinePercent: null,
+      status: 'none',
+    },
+    { code: 'M4', label: 'IT Business', percent: null, baselinePercent: null, status: 'none' },
   ],
+  // The middle of TOPCIT's goal scale — only shown before the real overview loads.
+  targetPercent: 70,
   focusModuleLabel: null,
   strongestModuleLabel: null,
 };
@@ -105,6 +114,7 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
       pointsToNextLevel: numberOrDefault(goal.pointsToNextLevel, EMPTY_GOAL.pointsToNextLevel),
     },
     mission: {
+      topicId: stringOrNull(mission.topicId),
       moduleLabel: stringOrNull(mission.moduleLabel),
       isPriority: booleanOrDefault(mission.isPriority, EMPTY_MISSION.isPriority),
       description: stringOrNull(mission.description),
@@ -143,8 +153,16 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
     },
     competencyProfile: {
       modules: Array.isArray(competencyProfile.modules)
-        ? competencyProfile.modules
+        ? competencyProfile.modules.map((module) => ({
+            ...module,
+            percent: numberOrNull(module.percent),
+            baselinePercent: numberOrNull(module.baselinePercent),
+          }))
         : EMPTY_COMPETENCY_PROFILE.modules,
+      targetPercent: numberOrDefault(
+        competencyProfile.targetPercent,
+        EMPTY_COMPETENCY_PROFILE.targetPercent,
+      ),
       focusModuleLabel: stringOrNull(competencyProfile.focusModuleLabel),
       strongestModuleLabel: stringOrNull(competencyProfile.strongestModuleLabel),
     },

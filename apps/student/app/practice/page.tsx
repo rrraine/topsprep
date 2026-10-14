@@ -24,14 +24,10 @@ import {
 const ACTIVE_ITEM_ID = 'practice';
 
 /**
- * Practice Area page: Zen Mode / Mock Exam mode-selection cards plus a Recent Sessions preview,
- * wrapped in the shared AppSidebar. The mode cards are static marketing copy, so they render
- * fully as designed; Recent Sessions comes from `usePracticeAreaOverview` (calling the
- * `student/practice/overview` endpoint — not yet built), rendering its empty state until the
- * student completes a session. The Zen Mode "Recommended" ribbon is driven by
- * `data.isZenModeRecommended`, which defaults to `false` — there is no adaptive-engine
- * recommendation logic until Sprint 3 (TOPS-AI), so it's hidden pending that team's confirmation
- * rather than removed outright; flip the flag on once a real recommendation exists.
+ * Practice Area page: Zen Mode / Mock Exam mode cards plus Recent Sessions — the student's last
+ * completed Study Area, Zen, and Mock Exam sessions from `student/practice/overview` (a Mock Exam
+ * row opens its result). Zen Mode is marked "Recommended" until the student has done mixed
+ * practice this study week.
  */
 export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
@@ -39,6 +35,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
   const {
     data: notifications,
     markAllRead,
+    openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
   const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Student');
@@ -76,6 +73,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
           subtitle="Choose a mode to get started."
           notificationItems={notifications.items}
           onMarkAllRead={markAllRead}
+          onNotificationClick={openNotification}
           notificationsHaveError={Boolean(notificationsError)}
         />
 
@@ -95,7 +93,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
             helperText="The system automatically mixes topics from all domains for a varied, adaptive practice session."
             ctaLabel="Start Zen Mode"
             recommended={data.isZenModeRecommended}
-            onStart={() => router.push('/practice/coming-soon')}
+            onStart={() => router.push('/practice/zen')}
           />
           <PracticeModeCard
             icon={<SquareCheckIcon className="size-6" />}
@@ -111,7 +109,12 @@ export default function PracticeAreaPage(): React.JSX.Element {
 
         <div className="flex flex-col gap-3">
           <p className="text-sm font-bold text-[#101828]">Recent Sessions</p>
-          <RecentSessionsList sessions={data.recentSessions} />
+          <RecentSessionsList
+            sessions={data.recentSessions}
+            onOpenSession={(session) => {
+              if (session.href) router.push(session.href);
+            }}
+          />
         </div>
       </div>
     </div>

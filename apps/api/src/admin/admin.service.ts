@@ -10,6 +10,7 @@ import type {
 } from '@topsprep/types';
 import { AuthService } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
+import { ProgressSyncService, startOfStudyWeek } from '../progress-sync/index.js';
 import type { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import type { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import type { ListUsersDto } from './dto/list-users.dto.js';
@@ -20,6 +21,7 @@ interface AdminModuleStatus {
 }
 
 const RECENT_ACTIVITY_LIMIT = 8;
+const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const RECENT_ACTIVITY_SOURCE_LIMIT = 5;
 
 @Injectable()
@@ -27,6 +29,7 @@ export class AdminService {
   constructor(
     private readonly authService: AuthService,
     private readonly contentBankService: ContentBankService,
+    private readonly progressSyncService: ProgressSyncService,
   ) {}
 
   getModuleStatus(): AdminModuleStatus {
@@ -34,24 +37,25 @@ export class AdminService {
   }
 
   /**
-   * @description Assembles the Admin dashboard overview from data that actually exists in the
-   * shipped schema. `weeklySessions` stays empty, and `active-this-week` / `mock-exam-questions` /
-   * `avg-study-sessions-per-user` / `active-roadmap-users` are omitted entirely rather than
-   * faked — none of them are derivable without the `PracticeSession` / `Roadmap` tables
-   * (DATA-MODEL.md D4), which Phase 1 implementation hasn't shipped. The frontend already renders
-   * its own empty state per KPI/section id when an id has no entry (see
-   * `mergeAdminDashboardKpis`/`mergeAdminDashboardQuickStats`), so omission is the correct signal
-   * here, not a zero.
+   * @description Assembles the Admin dashboard overview. Practice figures come from Progress
+   * Sync's aggregate-only `getPlatformActivity` — counts across all students, never one student's
+   * data. "This week" is the Monday–Sunday study week (Asia/Manila), the same week the Mock
+   * Exam limit and the students' own weekly widgets use. "Users w/ Active Roadmap" counts students
+   * with answer-backed mastery estimates, since the roadmap is computed from them on read.
    */
   async getDashboardOverview(): Promise<AdminDashboardOverview> {
-    const [userStats, contentStats, topics, monthlyRegistrations, recentActivity] =
+    const weekStart = startOfStudyWeek(new Date());
+    const [userStats, contentStats, topics, monthlyRegistrations, recentActivity, activity] =
       await Promise.all([
         this.authService.getStudentStats(),
         this.contentBankService.getContentStats(),
         this.contentBankService.listTopicsWithItemCounts(),
         this.authService.getMonthlyRegistrationCounts(6),
         this.buildRecentActivity(),
+        this.progressSyncService.getPlatformActivity(weekStart),
       ]);
+    const avgSessions =
+      userStats.totalUsers > 0 ? activity.completedSessions / userStats.totalUsers : 0;
 
     return {
       kpis: [
@@ -62,6 +66,14 @@ export class AdminService {
           deltaLabel: 'Registered students',
           icon: 'users',
           tone: 'gold',
+        },
+        {
+          id: 'active-this-week',
+          label: 'Active This Week',
+          value: activity.activeStudentsThisWeek,
+          deltaLabel: 'Students who practiced since Monday',
+          icon: 'active-users',
+          tone: 'indigo',
         },
         {
           id: 'total-questions',
@@ -87,12 +99,37 @@ export class AdminService {
         label: entry.monthStart.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }),
         value: entry.count,
       })),
-      weeklySessions: [],
+      weeklySessions: WEEKDAY_LABELS.map((label, index) => ({
+        label,
+        value: activity.sessionsByDay[index] ?? 0,
+      })),
       contentDistribution: topics
         .filter((topic) => topic.itemCount > 0)
         .map((topic) => ({ topic: topic.name, count: topic.itemCount })),
       recentActivity,
       quickStats: [
+        {
+          id: 'mock-exam-questions',
+          label: 'Mock Exam Questions',
+          value: String(contentStats.totalPublished),
+          sublabel: `In the Mock Exam pool · ${activity.mockExamsSubmittedThisWeek} ${
+            activity.mockExamsSubmittedThisWeek === 1 ? 'exam' : 'exams'
+          } taken this week`,
+          actionLabel: 'View →',
+        },
+        {
+          id: 'avg-study-sessions-per-user',
+          label: 'Avg Study Sessions / User',
+          value: avgSessions.toFixed(1),
+          sublabel: 'Completed sessions per student',
+        },
+        {
+          id: 'active-roadmap-users',
+          label: 'Users w/ Active Roadmap',
+          value: String(activity.studentsWithMastery),
+          sublabel: 'Students with mastery data',
+          actionLabel: 'View →',
+        },
         {
           id: 'content-published',
           label: 'Content Published',
