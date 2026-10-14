@@ -1,0 +1,127 @@
+[
+  {
+    "name": "example 1",
+    "stdin": "4\nhub sensor_1\nhub sensor_2\nhub sensor_3\nsensor_1 sensor_2\n3\nhub sensor_1\nsensor_1 sensor_2\nsensor_2 sensor_3\n",
+    "expectedOutput": "True\nTrue\nFalse"
+  },
+  {
+    "name": "example 2",
+    "stdin": "4\nhub sensor_1\nhub sensor_2\nhub sensor_3\nsensor_1 sensor_2\n2\nsensor_3 hub\nsensor_3 sensor_1\n",
+    "expectedOutput": "True\nFalse"
+  },
+  {
+    "name": "example 3",
+    "stdin": "1\ntv speaker\n2\nspeaker tv\ntv lamp\n",
+    "expectedOutput": "True\nFalse"
+  },
+  {
+    "name": "hidden 4",
+    "stdin": "1\na b\n1\nx y\n",
+    "expectedOutput": "False"
+  },
+  {
+    "name": "hidden 5",
+    "stdin": "2\na b\nb c\n2\na c\nc b\n",
+    "expectedOutput": "False\nTrue"
+  },
+  {
+    "name": "hidden 6",
+    "stdin": "4\nhub sensor_1\nhub sensor_2\nhub sensor_3\nsensor_1 sensor_2\n2\nlamp hub\nhub lamp\n",
+    "expectedOutput": "False\nFalse"
+  },
+  {
+    "name": "hidden 7",
+    "stdin": "3\nd1 d2\nd2 d3\nd3 d1\n3\nd1 d3\nd3 d2\nd2 d1\n",
+    "expectedOutput": "True\nTrue\nTrue"
+  },
+  {
+    "name": "hidden 8",
+    "stdin": "8\nhub lock\nsensor_3 sensor_8\nsensor_4 lock\nsensor_5 sensor_2\nsensor_5 sensor_7\nsensor_6 hub\nsensor_7 camera\nsensor_8 lock\n3\nsensor_7 sensor_5\nsensor_2 sensor_5\nsensor_3 hub\n",
+    "expectedOutput": "True\nTrue\nFalse"
+  },
+  {
+    "name": "hidden 9",
+    "stdin": "10\ncamera sensor_8\nhub lamp\nsensor_1 lock\nsensor_3 sensor_1\nsensor_5 lock\nsensor_6 sensor_1\nsensor_6 sensor_2\nsensor_6 sensor_7\nsensor_8 lock\nsensor_8 sensor_5\n3\nlamp hub\nsensor_8 sensor_2\nsensor_8 sensor_1\n",
+    "expectedOutput": "True\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 10",
+    "stdin": "7\ncamera sensor_6\nlock camera\nlock sensor_1\nsensor_3 lock\nsensor_4 sensor_5\nsensor_7 lamp\nsensor_8 hub\n6\nlamp sensor_6\nlock sensor_4\nsensor_1 sensor_4\nsensor_3 sensor_5\nsensor_5 lamp\nsensor_8 camera\n",
+    "expectedOutput": "False\nFalse\nFalse\nFalse\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 11",
+    "stdin": "9\nhub sensor_3\nhub sensor_6\nhub sensor_8\nlock sensor_6\nsensor_1 sensor_8\nsensor_2 hub\nsensor_3 camera\nsensor_3 sensor_2\nsensor_6 lamp\n2\nlamp sensor_4\nhub sensor_6\n",
+    "expectedOutput": "False\nTrue"
+  },
+  {
+    "name": "hidden 12",
+    "stdin": "5\ncamera lock\nlamp hub\nsensor_5 sensor_3\nsensor_7 sensor_5\nsensor_8 sensor_7\n6\nsensor_4 sensor_7\nsensor_7 lamp\nsensor_3 sensor_2\nsensor_7 sensor_8\nsensor_5 sensor_2\nsensor_3 lamp\n",
+    "expectedOutput": "False\nFalse\nFalse\nTrue\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 13",
+    "stdin": "10\nhub sensor_4\nsensor_1 sensor_5\nsensor_2 hub\nsensor_3 camera\nsensor_3 hub\nsensor_4 lock\nsensor_5 lock\nsensor_5 sensor_2\nsensor_8 hub\nsensor_8 lamp\n2\nsensor_3 sensor_8\nsensor_8 sensor_7\n",
+    "expectedOutput": "False\nFalse"
+  },
+  {
+    "name": "hidden 14",
+    "stdin": "8\ncamera hub\nlamp sensor_7\nlock sensor_5\nsensor_4 lock\nsensor_4 sensor_5\nsensor_7 sensor_2\nsensor_7 sensor_4\nsensor_8 lock\n4\nlamp sensor_4\nsensor_8 sensor_4\nhub lock\nhub lamp\n",
+    "expectedOutput": "False\nFalse\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 15",
+    "stdin": "3\nsensor_3 lamp\nsensor_6 sensor_2\nsensor_8 sensor_4\n7\nsensor_7 hub\nsensor_8 camera\ncamera sensor_4\nhub sensor_6\nsensor_6 camera\nsensor_1 sensor_6\nsensor_3 camera\n",
+    "expectedOutput": "False\nFalse\nFalse\nFalse\nFalse\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 16",
+    "stdin": "9\ncamera sensor_2\nhub lamp\nhub sensor_2\nlock sensor_6\nsensor_1 sensor_6\nsensor_3 sensor_4\nsensor_4 lock\nsensor_5 lamp\nsensor_8 sensor_3\n8\ncamera lamp\nsensor_1 sensor_3\nsensor_8 camera\nlamp lock\nsensor_6 camera\nsensor_3 sensor_1\nsensor_6 sensor_5\nsensor_5 sensor_1\n",
+    "expectedOutput": "False\nFalse\nFalse\nFalse\nFalse\nFalse\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 17",
+    "stdin": "11\nhub sensor_3\nlamp sensor_4\nlock camera\nlock lamp\nlock sensor_1\nlock sensor_6\nsensor_2 hub\nsensor_4 sensor_2\nsensor_5 sensor_2\nsensor_7 camera\nsensor_7 lamp\n6\nsensor_7 sensor_3\nsensor_5 sensor_1\nsensor_3 hub\nsensor_5 lamp\nsensor_4 sensor_3\nlamp sensor_6\n",
+    "expectedOutput": "False\nFalse\nTrue\nFalse\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 18",
+    "stdin": "5\ncamera sensor_8\nlamp sensor_5\nsensor_2 sensor_8\nsensor_3 sensor_8\nsensor_7 sensor_6\n4\nsensor_7 lamp\nhub sensor_3\nsensor_6 sensor_8\nlamp sensor_6\n",
+    "expectedOutput": "False\nFalse\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 19",
+    "stdin": "9\ncamera lock\nlamp hub\nlock hub\nlock sensor_7\nsensor_1 sensor_8\nsensor_4 sensor_2\nsensor_4 sensor_5\nsensor_5 lock\nsensor_5 sensor_7\n3\nsensor_7 sensor_3\nsensor_8 sensor_2\nsensor_4 sensor_7\n",
+    "expectedOutput": "False\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 20",
+    "stdin": "1\nsensor_6 sensor_5\n5\nsensor_6 lock\ncamera sensor_4\nsensor_6 camera\nsensor_5 sensor_2\nsensor_2 sensor_4\n",
+    "expectedOutput": "False\nFalse\nFalse\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 21",
+    "stdin": "11\ncamera lock\ncamera sensor_6\nhub lock\nlamp sensor_5\nsensor_2 sensor_3\nsensor_4 sensor_1\nsensor_4 sensor_5\nsensor_4 sensor_8\nsensor_6 lamp\nsensor_6 sensor_2\nsensor_7 sensor_6\n5\nsensor_2 sensor_4\nsensor_3 hub\nsensor_8 sensor_4\nhub lamp\nsensor_2 sensor_3\n",
+    "expectedOutput": "False\nFalse\nTrue\nFalse\nTrue"
+  },
+  {
+    "name": "hidden 22",
+    "stdin": "3\nsensor_3 sensor_2\nsensor_3 sensor_4\nsensor_4 sensor_8\n1\ncamera sensor_1\n",
+    "expectedOutput": "False"
+  },
+  {
+    "name": "hidden 23",
+    "stdin": "6\nlock sensor_2\nlock sensor_7\nsensor_6 sensor_8\nsensor_7 sensor_1\nsensor_8 hub\nsensor_8 sensor_3\n8\nlock sensor_4\nsensor_7 sensor_5\nlock sensor_6\nsensor_6 sensor_8\nhub sensor_4\nhub sensor_2\nsensor_7 sensor_5\nlamp sensor_1\n",
+    "expectedOutput": "False\nFalse\nFalse\nTrue\nFalse\nFalse\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 24",
+    "stdin": "11\ncamera lamp\ncamera sensor_3\nhub sensor_3\nlamp hub\nlock lamp\nsensor_1 hub\nsensor_1 sensor_6\nsensor_2 sensor_5\nsensor_5 sensor_1\nsensor_6 camera\nsensor_6 sensor_8\n8\nlock sensor_3\nsensor_7 sensor_5\nsensor_6 lock\nsensor_8 sensor_5\nsensor_3 sensor_6\nsensor_1 lock\ncamera sensor_5\nhub lock\n",
+    "expectedOutput": "False\nFalse\nFalse\nFalse\nFalse\nFalse\nFalse\nFalse"
+  },
+  {
+    "name": "hidden 25",
+    "stdin": "6\ncamera sensor_2\nhub sensor_3\nlock sensor_4\nsensor_1 sensor_7\nsensor_2 sensor_4\nsensor_3 sensor_1\n8\nsensor_6 sensor_5\nsensor_6 sensor_5\nsensor_5 camera\nsensor_6 sensor_7\nsensor_5 sensor_3\ncamera lock\nsensor_8 camera\nsensor_5 sensor_1\n",
+    "expectedOutput": "False\nFalse\nFalse\nFalse\nFalse\nFalse\nFalse\nFalse"
+  }
+]

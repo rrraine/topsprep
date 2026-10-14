@@ -1,0 +1,102 @@
+[
+  {
+    "name": "example 1",
+    "stdin": "4\nCREATE TABLE Student (StudentID INT PRIMARY KEY, Name VARCHAR(50) NOT NULL, Course VARCHAR(20));\nINSERT INTO Student (StudentID, Name, Course) VALUES (1, 'Ana', 'BSIT');\nSELECT * FROM Student WHERE Course = 'BSIT';\nGRANT SELECT ON Student TO registrar;\n"
+  },
+  {
+    "name": "example 2",
+    "stdin": "3\nTRUNCATE TABLE Logs;\nDELETE FROM Student WHERE StudentID = 9;\nREVOKE UPDATE ON Student FROM adviser1;\n"
+  },
+  {
+    "name": "example 3",
+    "stdin": "2\nCOMMIT;\nROLLBACK;\n"
+  },
+  {
+    "name": "hidden 4",
+    "stdin": "1\nDESCRIBE Student;\n"
+  },
+  {
+    "name": "hidden 5",
+    "stdin": "3\nselect name from student;\ncreate index idx_name on Student(Name);\n  Grant select on Course to guest;\n"
+  },
+  {
+    "name": "hidden 6",
+    "stdin": "2\ncommit\nSAVEPOINT before_update;\n"
+  },
+  {
+    "name": "hidden 7",
+    "stdin": "2\nSHOW TABLES;\nEXPLAIN SELECT * FROM Student;\n"
+  },
+  {
+    "name": "hidden 8",
+    "stdin": "1\nCREATE(x INT);\n"
+  },
+  {
+    "name": "hidden 9",
+    "stdin": "7\nREVOKE UPDATE ON Student FROM adviser1;\nSELECT * FROM Student WHERE Course = 'BSIT';\nCREATE TABLE Student (StudentID INT PRIMARY KEY, Name VARCHAR(50) NOT NULL, Course VARCHAR(20));\ncommit\nREVOKE UPDATE ON Student FROM adviser1;\nselect name from student;\nSAVEPOINT before_update;\n"
+  },
+  {
+    "name": "hidden 10",
+    "stdin": "5\nROLLBACK;\nALTER TABLE Student ADD Email VARCHAR(100);\nTRUNCATE TABLE Logs;\nDELETE FROM Student WHERE StudentID = 9;\ncreate index idx_name on Student(Name);\n"
+  },
+  {
+    "name": "hidden 11",
+    "stdin": "1\nUPDATE Student SET Course = 'BSCS' WHERE StudentID = 1;\n"
+  },
+  {
+    "name": "hidden 12",
+    "stdin": "5\ncreate index idx_name on Student(Name);\nCREATE TABLE Student (StudentID INT PRIMARY KEY, Name VARCHAR(50) NOT NULL, Course VARCHAR(20));\nGRANT SELECT ON Student TO registrar;\nSELECT * FROM Student WHERE Course = 'BSIT';\ninsert into Course values (1, 'IT101');\n"
+  },
+  {
+    "name": "hidden 13",
+    "stdin": "4\nselect name from student;\nCREATE TABLE Student (StudentID INT PRIMARY KEY, Name VARCHAR(50) NOT NULL, Course VARCHAR(20));\nDESCRIBE Student;\nRENAME TABLE Student TO Learner;\n"
+  },
+  {
+    "name": "hidden 14",
+    "stdin": "6\nselect name from student;\nROLLBACK;\nINSERT INTO Student (StudentID, Name, Course) VALUES (1, 'Ana', 'BSIT');\nTRUNCATE TABLE Logs;\nINSERT INTO Student (StudentID, Name, Course) VALUES (1, 'Ana', 'BSIT');\ncommit\n"
+  },
+  {
+    "name": "hidden 15",
+    "stdin": "3\nSHOW TABLES;\nDROP TABLE OldGrades;\nMerge INTO Target USING Source ON (1=1);\n"
+  },
+  {
+    "name": "hidden 16",
+    "stdin": "2\nROLLBACK;\ncommit\n"
+  },
+  {
+    "name": "hidden 17",
+    "stdin": "7\nROLLBACK;\ncommit\nREVOKE UPDATE ON Student FROM adviser1;\nSHOW TABLES;\nCOMMIT;\ncommit\nSELECT * FROM Student WHERE Course = 'BSIT';\n"
+  },
+  {
+    "name": "hidden 18",
+    "stdin": "7\n  Grant select on Course to guest;\nDROP TABLE OldGrades;\ninsert into Course values (1, 'IT101');\n  Grant select on Course to guest;\ncommit\ncreate index idx_name on Student(Name);\nSHOW TABLES;\n"
+  },
+  {
+    "name": "hidden 19",
+    "stdin": "6\nDROP TABLE OldGrades;\nDROP TABLE OldGrades;\nDROP TABLE OldGrades;\nEXPLAIN SELECT * FROM Student;\nCOMMIT;\nSHOW TABLES;\n"
+  },
+  {
+    "name": "hidden 20",
+    "stdin": "7\nDESCRIBE Student;\nTRUNCATE TABLE Logs;\ncommit\nGRANT SELECT ON Student TO registrar;\nSELECT * FROM Student WHERE Course = 'BSIT';\nGRANT SELECT ON Student TO registrar;\nselect name from student;\n"
+  },
+  {
+    "name": "hidden 21",
+    "stdin": "1\ncommit\n"
+  },
+  {
+    "name": "hidden 22",
+    "stdin": "3\ncommit\nDELETE FROM Student WHERE StudentID = 9;\ncommit\n"
+  },
+  {
+    "name": "hidden 23",
+    "stdin": "3\nGRANT SELECT ON Student TO registrar;\nROLLBACK;\nREVOKE UPDATE ON Student FROM adviser1;\n"
+  },
+  {
+    "name": "hidden 24",
+    "stdin": "5\nREVOKE UPDATE ON Student FROM adviser1;\ncreate index idx_name on Student(Name);\nEXPLAIN SELECT * FROM Student;\nTRUNCATE TABLE Logs;\nDELETE FROM Student WHERE StudentID = 9;\n"
+  },
+  {
+    "name": "hidden 25",
+    "stdin": "2\nGRANT SELECT ON Student TO registrar;\nMerge INTO Target USING Source ON (1=1);\n"
+  }
+]

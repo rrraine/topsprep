@@ -81,9 +81,14 @@ interface ImportPlan {
   explanation: string;
 }
 
+/** Also strips the stray `[cite: 1, 7]` markers some rows carry — leftovers from however the
+ *  sheet was drafted, meaningless to a student reading the question or explanation. */
 function cell(row: Record<string, unknown>, column: string): string {
   const value = row[column];
-  return value === null || value === undefined ? '' : String(value).trim();
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/\s*\[cite:[^\]]*\]/gi, '')
+    .trim();
 }
 
 /** Reads + validates every Short Answer / Written row. Returns every problem found rather than

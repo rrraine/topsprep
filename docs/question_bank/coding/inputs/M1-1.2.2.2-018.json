@@ -1,0 +1,102 @@
+[
+  {
+    "name": "example 1",
+    "stdin": "5\n64 25 12 22 11\n"
+  },
+  {
+    "name": "example 2",
+    "stdin": "4\n3 1 2 4\n"
+  },
+  {
+    "name": "example 3",
+    "stdin": "3\n9 8 7\n"
+  },
+  {
+    "name": "hidden 4",
+    "stdin": "1\n42\n"
+  },
+  {
+    "name": "hidden 5",
+    "stdin": "2\n1 2\n"
+  },
+  {
+    "name": "hidden 6",
+    "stdin": "2\n2 1\n"
+  },
+  {
+    "name": "hidden 7",
+    "stdin": "5\n1 2 3 4 5\n"
+  },
+  {
+    "name": "hidden 8",
+    "stdin": "5\n5 4 3 2 1\n"
+  },
+  {
+    "name": "hidden 9",
+    "stdin": "6\n4 4 2 2 1 1\n"
+  },
+  {
+    "name": "hidden 10",
+    "stdin": "4\n7 7 7 7\n"
+  },
+  {
+    "name": "hidden 11",
+    "stdin": "5\n-3 10 0 -8 5\n"
+  },
+  {
+    "name": "hidden 12",
+    "stdin": "3\n58 69 76\n"
+  },
+  {
+    "name": "hidden 13",
+    "stdin": "5\n14 74 12 17 73\n"
+  },
+  {
+    "name": "hidden 14",
+    "stdin": "3\n64 37 18\n"
+  },
+  {
+    "name": "hidden 15",
+    "stdin": "9\n67 91 30 30 79 96 -5 13 8\n"
+  },
+  {
+    "name": "hidden 16",
+    "stdin": "7\n25 83 13 26 82 60 60\n"
+  },
+  {
+    "name": "hidden 17",
+    "stdin": "4\n0 50 65 64\n"
+  },
+  {
+    "name": "hidden 18",
+    "stdin": "6\n1 -19 63 -12 -5 56\n"
+  },
+  {
+    "name": "hidden 19",
+    "stdin": "7\n-17 -10 15 6 89 28 31\n"
+  },
+  {
+    "name": "hidden 20",
+    "stdin": "9\n94 57 -8 91 62 67 93 -6 54\n"
+  },
+  {
+    "name": "hidden 21",
+    "stdin": "7\n3 90 -8 75 91 42 45\n"
+  },
+  {
+    "name": "hidden 22",
+    "stdin": "5\n14 37 59 7 42\n"
+  },
+  {
+    "name": "hidden 23",
+    "stdin": "6\n44 12 -7 -5 84 -9\n"
+  },
+  {
+    "name": "hidden 24",
+    "stdin": "6\n15 -5 -17 0 74 32\n"
+  },
+  {
+    "name": "hidden 25",
+    "stdin": "3\n67 47 55\n"
+  }
+]

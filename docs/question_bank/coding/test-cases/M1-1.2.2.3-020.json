@@ -1,0 +1,127 @@
+[
+  {
+    "name": "example 1",
+    "stdin": "T1 T2 T3 T4 T5 T6\n9\nT1 T2 7\nT1 T3 9\nT1 T6 14\nT2 T3 10\nT2 T4 15\nT3 T4 11\nT3 T6 2\nT4 T5 6\nT5 T6 9\n",
+    "expectedOutput": "Connected: True\nT3 T6 2\nT4 T5 6\nT1 T2 7\nT1 T3 9\nT5 T6 9\nTotal cost: 33"
+  },
+  {
+    "name": "example 2",
+    "stdin": "T1 T2 T3\n3\nT1 T2 4\nT2 T3 6\nT1 T3 5\n",
+    "expectedOutput": "Connected: True\nT1 T2 4\nT1 T3 5\nTotal cost: 9"
+  },
+  {
+    "name": "example 3",
+    "stdin": "T1 T2 T3 T4\n2\nT1 T2 3\nT3 T4 8\n",
+    "expectedOutput": "Connected: False"
+  },
+  {
+    "name": "hidden 4",
+    "stdin": "T1\n0\n",
+    "expectedOutput": "Connected: True\nTotal cost: 0"
+  },
+  {
+    "name": "hidden 5",
+    "stdin": "T1 T2\n1\nT1 T2 12\n",
+    "expectedOutput": "Connected: True\nT1 T2 12\nTotal cost: 12"
+  },
+  {
+    "name": "hidden 6",
+    "stdin": "T1 T2\n0\n",
+    "expectedOutput": "Connected: False"
+  },
+  {
+    "name": "hidden 7",
+    "stdin": "T1 T2 T3 T4 T5\n3\nT1 T2 1\nT2 T3 2\nT4 T5 3\n",
+    "expectedOutput": "Connected: False"
+  },
+  {
+    "name": "hidden 8",
+    "stdin": "T1 T2 T3 T4 T5 T6 T7 T8\n9\nT6 T8 14\nT2 T5 37\nT4 T5 16\nT1 T3 3\nT2 T4 13\nT4 T6 7\nT4 T8 6\nT7 T8 55\nT1 T6 17\n",
+    "expectedOutput": "Connected: True\nT1 T3 3\nT4 T8 6\nT4 T6 7\nT2 T4 13\nT4 T5 16\nT1 T6 17\nT7 T8 55\nTotal cost: 117"
+  },
+  {
+    "name": "hidden 9",
+    "stdin": "T1 T2 T3 T4 T5 T6 T7 T8\n11\nT1 T8 28\nT5 T6 12\nT1 T3 58\nT5 T7 54\nT2 T8 6\nT2 T7 8\nT3 T7 51\nT2 T6 19\nT3 T6 1\nT3 T4 42\nT5 T8 21\n",
+    "expectedOutput": "Connected: True\nT3 T6 1\nT2 T8 6\nT2 T7 8\nT5 T6 12\nT2 T6 19\nT1 T8 28\nT3 T4 42\nTotal cost: 116"
+  },
+  {
+    "name": "hidden 10",
+    "stdin": "T1 T2 T3 T4 T5 T6 T7 T8\n13\nT3 T5 51\nT1 T3 19\nT1 T4 29\nT7 T8 4\nT2 T3 52\nT6 T7 42\nT1 T2 9\nT1 T5 40\nT2 T5 25\nT6 T8 36\nT2 T4 26\nT4 T5 49\nT3 T4 17\n",
+    "expectedOutput": "Connected: False"
+  },
+  {
+    "name": "hidden 11",
+    "stdin": "T1 T2 T3\n3\nT1 T2 7\nT1 T3 24\nT2 T3 34\n",
+    "expectedOutput": "Connected: True\nT1 T2 7\nT1 T3 24\nTotal cost: 31"
+  },
+  {
+    "name": "hidden 12",
+    "stdin": "T1 T2 T3 T4\n4\nT1 T4 12\nT1 T2 39\nT1 T3 53\nT2 T4 33\n",
+    "expectedOutput": "Connected: True\nT1 T4 12\nT2 T4 33\nT1 T3 53\nTotal cost: 98"
+  },
+  {
+    "name": "hidden 13",
+    "stdin": "T1 T2 T3 T4 T5 T6 T7\n6\nT2 T5 18\nT6 T7 15\nT1 T6 8\nT2 T6 7\nT3 T6 36\nT4 T6 45\n",
+    "expectedOutput": "Connected: True\nT2 T6 7\nT1 T6 8\nT6 T7 15\nT2 T5 18\nT3 T6 36\nT4 T6 45\nTotal cost: 129"
+  },
+  {
+    "name": "hidden 14",
+    "stdin": "T1 T2 T3 T4 T5 T6 T7\n13\nT4 T6 58\nT3 T7 45\nT4 T5 55\nT1 T6 43\nT2 T3 50\nT1 T7 53\nT1 T4 34\nT4 T7 19\nT5 T6 22\nT6 T7 7\nT3 T4 29\nT2 T7 13\nT3 T6 10\n",
+    "expectedOutput": "Connected: True\nT6 T7 7\nT3 T6 10\nT2 T7 13\nT4 T7 19\nT5 T6 22\nT1 T4 34\nTotal cost: 105"
+  },
+  {
+    "name": "hidden 15",
+    "stdin": "T1 T2 T3 T4 T5 T6 T7\n7\nT4 T5 21\nT2 T4 57\nT3 T6 55\nT5 T7 4\nT5 T6 1\nT1 T4 6\nT4 T6 33\n",
+    "expectedOutput": "Connected: True\nT5 T6 1\nT5 T7 4\nT1 T4 6\nT4 T5 21\nT3 T6 55\nT2 T4 57\nTotal cost: 144"
+  },
+  {
+    "name": "hidden 16",
+    "stdin": "T1 T2 T3 T4 T5 T6 T7\n13\nT1 T3 50\nT3 T4 44\nT2 T5 34\nT1 T4 38\nT1 T5 53\nT4 T6 5\nT2 T4 58\nT4 T7 1\nT3 T6 21\nT3 T7 47\nT1 T2 7\nT1 T6 32\nT1 T7 28\n",
+    "expectedOutput": "Connected: True\nT4 T7 1\nT4 T6 5\nT1 T2 7\nT3 T6 21\nT1 T7 28\nT2 T5 34\nTotal cost: 96"
+  },
+  {
+    "name": "hidden 17",
+    "stdin": "T1 T2 T3\n3\nT1 T3 30\nT2 T3 54\nT1 T2 42\n",
+    "expectedOutput": "Connected: True\nT1 T3 30\nT1 T2 42\nTotal cost: 72"
+  },
+  {
+    "name": "hidden 18",
+    "stdin": "T1 T2 T3 T4 T5\n5\nT3 T4 3\nT2 T5 15\nT2 T3 8\nT1 T3 43\nT2 T4 51\n",
+    "expectedOutput": "Connected: True\nT3 T4 3\nT2 T3 8\nT2 T5 15\nT1 T3 43\nTotal cost: 69"
+  },
+  {
+    "name": "hidden 19",
+    "stdin": "T1 T2 T3\n1\nT2 T3 14\n",
+    "expectedOutput": "Connected: False"
+  },
+  {
+    "name": "hidden 20",
+    "stdin": "T1 T2 T3\n3\nT2 T3 2\nT1 T3 7\nT1 T2 44\n",
+    "expectedOutput": "Connected: True\nT2 T3 2\nT1 T3 7\nTotal cost: 9"
+  },
+  {
+    "name": "hidden 21",
+    "stdin": "T1 T2 T3 T4\n5\nT1 T4 21\nT2 T4 22\nT3 T4 54\nT1 T2 49\nT2 T3 25\n",
+    "expectedOutput": "Connected: True\nT1 T4 21\nT2 T4 22\nT2 T3 25\nTotal cost: 68"
+  },
+  {
+    "name": "hidden 22",
+    "stdin": "T1 T2 T3\n1\nT1 T2 5\n",
+    "expectedOutput": "Connected: False"
+  },
+  {
+    "name": "hidden 23",
+    "stdin": "T1 T2 T3 T4 T5 T6 T7 T8\n13\nT2 T3 59\nT7 T8 27\nT4 T5 35\nT1 T3 30\nT3 T4 54\nT1 T4 57\nT2 T4 52\nT6 T7 24\nT6 T8 51\nT3 T5 4\nT2 T5 22\nT1 T2 5\nT1 T5 6\n",
+    "expectedOutput": "Connected: False"
+  },
+  {
+    "name": "hidden 24",
+    "stdin": "T1 T2 T3 T4 T5 T6\n8\nT2 T5 33\nT1 T2 54\nT1 T4 15\nT4 T5 10\nT2 T3 2\nT2 T4 29\nT1 T5 8\nT4 T6 55\n",
+    "expectedOutput": "Connected: True\nT2 T3 2\nT1 T5 8\nT4 T5 10\nT2 T4 29\nT4 T6 55\nTotal cost: 104"
+  },
+  {
+    "name": "hidden 25",
+    "stdin": "T1 T2 T3 T4 T5 T6 T7 T8 T9\n10\nT2 T9 28\nT4 T5 32\nT4 T6 51\nT7 T8 27\nT3 T8 19\nT1 T2 6\nT1 T8 54\nT2 T6 2\nT4 T7 11\nT3 T9 35\n",
+    "expectedOutput": "Connected: True\nT2 T6 2\nT1 T2 6\nT4 T7 11\nT3 T8 19\nT7 T8 27\nT2 T9 28\nT4 T5 32\nT3 T9 35\nTotal cost: 160"
+  }
+]

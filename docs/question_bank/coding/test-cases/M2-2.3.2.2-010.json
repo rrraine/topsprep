@@ -1,0 +1,127 @@
+[
+  {
+    "name": "example 1",
+    "stdin": "2\nGRANT SELECT ON StudentGrades TO adviser1;\nGRANT SELECT, UPDATE ON StudentGrades TO registrar1;\n3\nadviser1 SELECT StudentGrades\nadviser1 UPDATE StudentGrades\nregistrar1 UPDATE StudentGrades\n",
+    "expectedOutput": "ALLOW\nDENY\nALLOW"
+  },
+  {
+    "name": "example 2",
+    "stdin": "2\nGRANT SELECT ON StudentGrades TO adviser1;\nGRANT SELECT, UPDATE ON StudentGrades TO registrar1;\n2\nregistrar1 DELETE StudentGrades\nregistrar1 SELECT StudentGrades\n",
+    "expectedOutput": "DENY\nALLOW"
+  },
+  {
+    "name": "example 3",
+    "stdin": "1\nGRANT INSERT ON Enrollment TO clerk1;\n2\nclerk1 INSERT Enrollment\nclerk1 INSERT StudentGrades\n",
+    "expectedOutput": "ALLOW\nDENY"
+  },
+  {
+    "name": "hidden 4",
+    "stdin": "0\n1\nadviser1 SELECT StudentGrades\n",
+    "expectedOutput": "DENY"
+  },
+  {
+    "name": "hidden 5",
+    "stdin": "1\ngrant select on Course to guest\n3\nguest select Course\nguest SELECT Course\nGuest SELECT Course\n",
+    "expectedOutput": "ALLOW\nALLOW\nDENY"
+  },
+  {
+    "name": "hidden 6",
+    "stdin": "1\nGRANT SELECT, INSERT, UPDATE, DELETE ON Student TO dba1, dba2;\n3\ndba2 DELETE Student\ndba1 insert Student\ndba3 SELECT Student\n",
+    "expectedOutput": "ALLOW\nALLOW\nDENY"
+  },
+  {
+    "name": "hidden 7",
+    "stdin": "2\nGRANT SELECT ON StudentGrades TO adviser1;\nGRANT SELECT, UPDATE ON StudentGrades TO registrar1;\n1\nadviser1 SELECT studentgrades\n",
+    "expectedOutput": "DENY"
+  },
+  {
+    "name": "hidden 8",
+    "stdin": "4\ngrant INSERT ON StudentGrades TO guest, adviser1;\nGrant DELETE, SELECT ON Student TO dean;\nGrant UPDATE, SELECT, INSERT ON StudentGrades TO dean, adviser1;\nGrant UPDATE, INSERT, DELETE ON Enrollment TO registrar1;\n1\nadviser1 DELETE StudentGrades\n",
+    "expectedOutput": "DENY"
+  },
+  {
+    "name": "hidden 9",
+    "stdin": "2\nGRANT SELECT, UPDATE, DELETE ON Enrollment TO dean;\ngrant DELETE, INSERT, UPDATE ON Course TO guest, adviser1;\n2\nadviser1 DELETE Enrollment\nguest SELECT Enrollment\n",
+    "expectedOutput": "DENY\nDENY"
+  },
+  {
+    "name": "hidden 10",
+    "stdin": "2\nGRANT UPDATE, SELECT ON Student TO adviser1;\ngrant INSERT, UPDATE, SELECT ON Student TO registrar1;\n2\ndean select Enrollment\nclerk1 UPDATE Course\n",
+    "expectedOutput": "DENY\nDENY"
+  },
+  {
+    "name": "hidden 11",
+    "stdin": "4\ngrant DELETE, INSERT ON StudentGrades TO guest, dean;\nGrant DELETE, INSERT ON Student TO dean;\nGrant SELECT, DELETE, INSERT ON StudentGrades TO clerk1;\nGRANT INSERT ON Course TO clerk1;\n1\nadviser1 DELETE Student\n",
+    "expectedOutput": "DENY"
+  },
+  {
+    "name": "hidden 12",
+    "stdin": "3\nGRANT UPDATE ON Student TO dean;\nGrant INSERT, SELECT, UPDATE ON Student TO clerk1;\ngrant INSERT, DELETE, SELECT ON StudentGrades TO adviser1;\n4\ndean UPDATE Course\nclerk1 UPDATE Course\nadviser1 INSERT Course\nguest SELECT Course\n",
+    "expectedOutput": "DENY\nDENY\nDENY\nDENY"
+  },
+  {
+    "name": "hidden 13",
+    "stdin": "1\ngrant SELECT, UPDATE ON StudentGrades TO clerk1;\n2\nguest DELETE Course\ndean SELECT Course\n",
+    "expectedOutput": "DENY\nDENY"
+  },
+  {
+    "name": "hidden 14",
+    "stdin": "4\nGRANT UPDATE, SELECT ON StudentGrades TO guest, adviser1;\nGRANT SELECT, DELETE, INSERT ON StudentGrades TO registrar1;\nGRANT UPDATE, INSERT, SELECT ON StudentGrades TO clerk1;\nGRANT SELECT, DELETE, INSERT ON Student TO adviser1;\n1\nguest INSERT Enrollment\n",
+    "expectedOutput": "DENY"
+  },
+  {
+    "name": "hidden 15",
+    "stdin": "3\nGRANT INSERT, DELETE, UPDATE ON Course TO adviser1;\nGRANT INSERT, SELECT, UPDATE ON Student TO adviser1, guest;\ngrant INSERT, SELECT ON Enrollment TO clerk1;\n6\nregistrar1 SELECT Enrollment\nguest INSERT Course\nregistrar1 UPDATE Student\nregistrar1 DELETE StudentGrades\nclerk1 DELETE Student\nregistrar1 UPDATE Course\n",
+    "expectedOutput": "DENY\nDENY\nDENY\nDENY\nDENY\nDENY"
+  },
+  {
+    "name": "hidden 16",
+    "stdin": "4\nGrant DELETE, INSERT, SELECT ON Enrollment TO clerk1;\nGrant SELECT, UPDATE, DELETE ON Enrollment TO adviser1;\ngrant INSERT, UPDATE ON Enrollment TO clerk1;\ngrant UPDATE, SELECT ON Enrollment TO guest;\n2\nadviser1 select Course\nguest SELECT Enrollment\n",
+    "expectedOutput": "DENY\nALLOW"
+  },
+  {
+    "name": "hidden 17",
+    "stdin": "1\nGRANT UPDATE ON StudentGrades TO adviser1;\n1\nadviser1 DELETE StudentGrades\n",
+    "expectedOutput": "DENY"
+  },
+  {
+    "name": "hidden 18",
+    "stdin": "1\ngrant UPDATE ON Enrollment TO dean;\n5\nguest select Student\ndean select Student\ndean select StudentGrades\nclerk1 SELECT Enrollment\nguest SELECT Course\n",
+    "expectedOutput": "DENY\nDENY\nDENY\nDENY\nDENY"
+  },
+  {
+    "name": "hidden 19",
+    "stdin": "2\nGRANT DELETE ON Course TO clerk1, adviser1;\nGrant DELETE, UPDATE, INSERT ON StudentGrades TO guest, adviser1;\n5\nadviser1 INSERT Student\ndean select Course\ndean SELECT Student\nclerk1 INSERT Course\ndean select Course\n",
+    "expectedOutput": "DENY\nDENY\nDENY\nDENY\nDENY"
+  },
+  {
+    "name": "hidden 20",
+    "stdin": "3\nGrant DELETE, UPDATE, INSERT ON Student TO guest;\nGRANT SELECT, DELETE ON Course TO dean, adviser1;\nGRANT SELECT, INSERT ON StudentGrades TO dean, clerk1;\n6\ndean SELECT StudentGrades\ndean DELETE Enrollment\ndean select Student\ndean INSERT StudentGrades\ndean INSERT StudentGrades\ndean select Enrollment\n",
+    "expectedOutput": "ALLOW\nDENY\nDENY\nALLOW\nALLOW\nDENY"
+  },
+  {
+    "name": "hidden 21",
+    "stdin": "3\nGRANT INSERT, DELETE ON Enrollment TO registrar1;\ngrant DELETE, INSERT ON Enrollment TO clerk1;\ngrant UPDATE, INSERT, DELETE ON StudentGrades TO clerk1, registrar1;\n3\nregistrar1 UPDATE StudentGrades\ndean select Enrollment\nregistrar1 UPDATE StudentGrades\n",
+    "expectedOutput": "ALLOW\nDENY\nALLOW"
+  },
+  {
+    "name": "hidden 22",
+    "stdin": "1\ngrant SELECT ON Course TO dean;\n1\nguest SELECT Enrollment\n",
+    "expectedOutput": "DENY"
+  },
+  {
+    "name": "hidden 23",
+    "stdin": "2\nGRANT UPDATE, DELETE, INSERT ON Student TO clerk1;\ngrant INSERT ON Student TO guest;\n2\ndean SELECT Course\nadviser1 UPDATE Enrollment\n",
+    "expectedOutput": "DENY\nDENY"
+  },
+  {
+    "name": "hidden 24",
+    "stdin": "4\ngrant DELETE, UPDATE, INSERT ON Enrollment TO clerk1;\nGRANT INSERT, SELECT, UPDATE ON Enrollment TO registrar1;\nGrant SELECT, DELETE, UPDATE ON Course TO guest, adviser1;\nGRANT DELETE, SELECT, UPDATE ON Course TO registrar1;\n3\nregistrar1 SELECT Student\nclerk1 SELECT Enrollment\nregistrar1 SELECT Student\n",
+    "expectedOutput": "DENY\nDENY\nDENY"
+  },
+  {
+    "name": "hidden 25",
+    "stdin": "3\ngrant UPDATE, DELETE, SELECT ON Enrollment TO registrar1, guest;\ngrant INSERT ON StudentGrades TO clerk1;\ngrant SELECT, DELETE ON Student TO guest;\n6\nregistrar1 INSERT Course\ndean UPDATE Enrollment\ndean SELECT Student\nadviser1 SELECT Course\ndean INSERT StudentGrades\nadviser1 INSERT StudentGrades\n",
+    "expectedOutput": "DENY\nDENY\nDENY\nDENY\nDENY\nDENY"
+  }
+]
