@@ -15,7 +15,8 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "import:mcq-items": "tsx docs/question_bank/scripts/import-mcq-items.ts",
-    "import:short-answer-items": "tsx docs/question_bank/scripts/import-short-answer-identification.ts"
+    "import:short-answer-items": "tsx docs/question_bank/scripts/import-short-answer-identification.ts",
+    "import:short-answer-written-items": "tsx docs/question_bank/scripts/import-short-answer-written.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.2",

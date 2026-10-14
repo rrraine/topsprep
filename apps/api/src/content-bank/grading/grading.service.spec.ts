@@ -42,30 +42,17 @@ const rubric = {
   ],
 };
 
-const written = {
-  subtype: 'WRITTEN',
-  referenceAnswer: 'A stack is LIFO and a queue is FIFO.',
-  requiredCount: 2,
-  aliasMap: {},
-  neutral: [],
-  concepts: [
-    { id: 1, label: 'Stack is LIFO', type: 'pair', terms: ['stack', 'lifo'] },
-    { id: 2, label: 'Queue is FIFO', type: 'pair', terms: ['queue', 'fifo'] },
-  ],
-  reasons: [],
-  misconceptions: [],
-};
+const written = { subtype: 'WRITTEN' };
 
 describe('GradingService', () => {
   let service: GradingService;
   let ai: {
     gradeWithRubric: ReturnType<typeof vi.fn>;
-    checkWrittenConcepts: ReturnType<typeof vi.fn>;
   };
   let execution: { run: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
-    ai = { gradeWithRubric: vi.fn(), checkWrittenConcepts: vi.fn() };
+    ai = { gradeWithRubric: vi.fn() };
     execution = { run: vi.fn() };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -100,54 +87,45 @@ describe('GradingService', () => {
   });
 
   describe('Written short answer', () => {
-    it('gives full credit from the free checker alone when it is obviously right', async () => {
-      const result = await service.grade(item('SHORT_ANSWER', written), {
-        type: 'short-answer',
-        answers: ['A stack is LIFO. A queue is FIFO.'],
-      });
-
-      expect(result).toMatchObject({
-        pointsAwarded: 10,
-        isCorrect: true,
-        methods: ['concept-match'],
-      });
-      expect(ai.checkWrittenConcepts).not.toHaveBeenCalled();
-    });
-
-    it('falls back to the AI and merges its concepts with the free checker’s', async () => {
-      ai.checkWrittenConcepts.mockResolvedValue({
+    it('scores through the single-criterion rubric against the item explanation, capped at 10', async () => {
+      ai.gradeWithRubric.mockResolvedValue({
         succeeded: true,
-        presentConceptIds: [2],
+        criteria: [{ id: 'correctness', matchPercent: 100, comment: null }],
         feedback: 'Good contrast.',
       });
 
-      const result = await service.grade(item('SHORT_ANSWER', written), {
-        type: 'short-answer',
-        answers: ['A stack is LIFO; the other one serves whoever arrived earliest.'],
-      });
+      const result = await service.grade(
+        item('SHORT_ANSWER', written, 'A stack is LIFO and a queue is FIFO.'),
+        {
+          type: 'short-answer',
+          answers: ['A stack is LIFO; the other serves first-arrived first.'],
+        },
+      );
 
+      expect(ai.gradeWithRubric).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modelAnswer: 'A stack is LIFO and a queue is FIFO.',
+          leniency: 'standard',
+        }),
+      );
       expect(result).toMatchObject({
         pointsAwarded: 10,
+        maxPoints: 10,
         isCorrect: true,
-        methods: ['concept-match', 'ai-concept-check'],
-        matchedAnswers: ['Stack is LIFO', 'Queue is FIFO'],
+        methods: ['ai-rubric'],
         feedback: 'Good contrast.',
       });
     });
 
-    it("keeps the free checker's partial score when the AI is unavailable", async () => {
-      ai.checkWrittenConcepts.mockResolvedValue({
-        succeeded: false,
-        presentConceptIds: [],
-        feedback: null,
-      });
+    it('leaves it ungraded (never guessed) when the AI fails', async () => {
+      ai.gradeWithRubric.mockResolvedValue({ succeeded: false, criteria: [], feedback: null });
 
       const result = await service.grade(item('SHORT_ANSWER', written), {
         type: 'short-answer',
         answers: ['A stack is LIFO.'],
       });
 
-      expect(result).toMatchObject({ status: 'graded', pointsAwarded: 5, isCorrect: false });
+      expect(result).toMatchObject({ status: 'ungraded', pointsAwarded: null, isCorrect: null });
     });
   });
 

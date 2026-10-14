@@ -22,9 +22,8 @@ export interface StudentRubricCriterion {
 
 /**
  * The type-specific part of an item as served to a student in Study Area/Zen Mode — every answer
- * key is stripped server-side (MCQ `answer`, Identification `answers`, Written concepts and
- * `referenceAnswer`, hidden Coding test cases, rubric model answers). Discriminate on `type`, then
- * `subtype`.
+ * key is stripped server-side (MCQ `answer`, Identification `answers`, hidden Coding test cases,
+ * rubric model answers). Discriminate on `type`, then `subtype`.
  */
 export type StudentItemContent =
   | { type: 'multiple-choice'; options: PracticeMcqOption[] }
@@ -84,8 +83,6 @@ export type GradingMethod =
   | 'exact-match'
   | 'alias-match'
   | 'fuzzy-match'
-  | 'concept-match'
-  | 'ai-concept-check'
   | 'ai-rubric'
   | 'test-cases'
   /** Revealed before answering — recorded as a miss (reveal-as-miss), never graded. */
@@ -115,9 +112,10 @@ export interface ItemGradingResult {
   /** Full credit. The binary evidence BKT consumes (MCQ/short-answer only). */
   isCorrect: boolean | null;
   methods: GradingMethod[];
-  /** Empty for MCQ/short-answer. */
+  /** Empty for MCQ/Identification (rubric-graded types only: Written, Description, Performance). */
   rubric: RubricCriterionScore[];
-  /** Identification: the model answers the student hit. Written: the concept labels hit. */
+  /** Identification only — the model answers the student hit. Always empty for every rubric-graded
+   *  type (Written included — rubric scoring doesn't produce a per-answer hit list). */
   matchedAnswers: string[];
   /** Coding only. */
   testCases: { verdict: ExecutionVerdict; passedCount: number; totalCount: number } | null;
@@ -131,7 +129,7 @@ export interface ItemAnswerReveal {
   correctOptionId: string | null;
   /** Identification: each model answer with its aliases, e.g. "encapsulation (data hiding)". */
   acceptedAnswers: string[];
-  /** Written `referenceAnswer`, Description `explanation`, or a Performance `modelAnswer`. */
+  /** Written/Description `explanation`, or a Performance `modelAnswer`. */
   modelAnswer: string | null;
 }
 

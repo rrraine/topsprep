@@ -111,6 +111,27 @@ export const DESCRIPTION_RUBRIC: readonly StaticRubricCriterion[] = [
   },
 ];
 
+/** Short Answer / Written (10 pts). Graded like Description but against a single criterion — these
+ *  answers are 1-2 sentences, not a 450-word essay, so Description's completeness/justification/
+ *  clarity split doesn't apply. Leniency is hardcoded 'standard' in the grading service, not
+ *  admin-editable per item. */
+export const SHORT_ANSWER_WRITTEN_RUBRIC: readonly StaticRubricCriterion[] = [
+  {
+    id: 'correctness',
+    label: 'Correctness',
+    weightPercent: 100,
+    levels: {
+      excellent:
+        'Covers every key point of the model answer accurately, with no missing or incorrect content.',
+      satisfactory: 'Covers the key points with one minor omission or imprecision.',
+      unsatisfactory:
+        'Captures part of the correct idea but misses an important point or has a notable error.',
+      poor: 'Only loosely related to the correct answer; most of the key content is missing or wrong.',
+      incorrect: 'Factually wrong, irrelevant, or blank.',
+    },
+  },
+];
+
 /** Coding items' AI-assessed share (60% of `totalScore`; test cases are the other 40%). */
 export const PROGRAMMING_RUBRIC: readonly StaticRubricCriterion[] = [
   {

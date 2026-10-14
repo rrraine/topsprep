@@ -1,9 +1,8 @@
 /**
  * Short Answer authoring shapes — Type A (Identification) and Type B (Short Written Response)
- * are different enough that they share only `requiredCount`. Both live in
+ * are different enough that they share nothing beyond `subtype`. Both live in
  * `PracticeItem.contentData`/`ItemDraft.contentData` (discriminated by `subtype`), same as MCQ's
- * `options`/`answer` — `referenceAnswer` (Written-only) lives here too rather than as its own
- * column, for the same reason.
+ * `options`/`answer`.
  */
 export type ShortAnswerSubtype = 'IDENTIFICATION' | 'WRITTEN';
 
@@ -23,38 +22,13 @@ export interface IdentificationContentData {
 }
 
 /**
- * A concept/misconception matches either as one fixed word pair (`pair`) or as any one of several
- * equivalent word pairs (`anyPair`) — e.g. "stack is LIFO" is a single pair, while "operations
- * bound correctly" accepts any of several stack/queue-specific verb pairs.
+ * Graded like Description — AI rubric scoring (`SHORT_ANSWER_WRITTEN_RUBRIC`) against the item's
+ * shared `explanation` column, same as `DescriptionContentData` reuses `explanation` as its model
+ * answer. No dedicated fields: unlike Description there's no per-item leniency pick either (the
+ * grading service hardcodes 'standard'), so there's nothing left to author beyond `subtype` itself.
  */
-export type ShortAnswerTermMatch =
-  { type: 'pair'; terms: [string, string] } | { type: 'anyPair'; pairs: [string, string][] };
-
-export type ShortAnswerConcept = { id: number; label: string } & ShortAnswerTermMatch;
-
-/** Accepted phrasing for a "because / so / since" clause — a reason matches if any of `terms`
- *  appears in the clause. Shape inferred from the spec's prose; no example was given. */
-export interface ShortAnswerReason {
-  id: number;
-  label: string;
-  terms: string[];
-}
-
-export type ShortAnswerMisconception = { id: string; penalty: number } & ShortAnswerTermMatch;
-
 export interface WrittenContentData {
   subtype: 'WRITTEN';
-  /** Full model answer, shown to the student only after grading. */
-  referenceAnswer: string;
-  /** How many `concepts` the student must hit for full credit. */
-  requiredCount: number;
-  /** Phrase → canonical key word, applied during normalization (e.g. "last in first out" → "lifo"). */
-  aliasMap: Record<string, string>;
-  /** Harmless filler words/phrases ignored during clause accounting (e.g. "data structure"). */
-  neutral: string[];
-  concepts: ShortAnswerConcept[];
-  reasons: ShortAnswerReason[];
-  misconceptions: ShortAnswerMisconception[];
 }
 
 export type ShortAnswerContentData = IdentificationContentData | WrittenContentData;

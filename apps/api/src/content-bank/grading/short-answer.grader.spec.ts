@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { IdentificationContentData, WrittenContentData } from '@topsprep/types';
-import {
-  effectiveConceptCount,
-  freeCheckWritten,
-  gradeIdentification,
-  shortAnswerPoints,
-} from './short-answer.grader.js';
+import type { IdentificationContentData } from '@topsprep/types';
+import { gradeIdentification, shortAnswerPoints } from './short-answer.grader.js';
 import { isFuzzyMatch, normalizeAnswerText } from './text-match.util.js';
 
 describe('normalizeAnswerText / isFuzzyMatch', () => {
@@ -102,64 +97,5 @@ describe('gradeIdentification', () => {
 
     expect(grade.matchedAnswers).toEqual(['abstracted', 'abstraction']);
     expect(grade.methods).toEqual(['exact-match']);
-  });
-});
-
-describe('freeCheckWritten', () => {
-  const stackVsQueue: WrittenContentData = {
-    subtype: 'WRITTEN',
-    referenceAnswer: 'A stack is LIFO, while a queue is FIFO.',
-    requiredCount: 2,
-    aliasMap: { 'last in first out': 'lifo', 'first in first out': 'fifo' },
-    neutral: ['data structure'],
-    concepts: [
-      { id: 1, label: 'Stack is LIFO', type: 'pair', terms: ['stack', 'lifo'] },
-      { id: 2, label: 'Queue is FIFO', type: 'pair', terms: ['queue', 'fifo'] },
-    ],
-    reasons: [],
-    misconceptions: [{ id: 'swap', penalty: 1, type: 'pair', terms: ['stack', 'fifo'] }],
-  };
-
-  it('passes an obviously correct answer, resolving aliases', () => {
-    const check = freeCheckWritten(
-      stackVsQueue,
-      'A stack data structure is last in first out, but a queue is first in first out.',
-    );
-
-    expect(check.conceptIds).toEqual([1, 2]);
-    expect(check.passes).toBe(true);
-  });
-
-  it("only pairs terms inside one clause, so a stack can't borrow the queue's FIFO", () => {
-    const check = freeCheckWritten(stackVsQueue, 'A stack is used for undo. A queue is FIFO.');
-
-    expect(check.conceptIds).toEqual([2]);
-    expect(check.passes).toBe(false);
-  });
-
-  it('penalizes a misconception and never passes it outright', () => {
-    const check = freeCheckWritten(
-      stackVsQueue,
-      'A stack is FIFO. A stack is LIFO. A queue is FIFO.',
-    );
-
-    expect(check.misconceptionPenalty).toBe(1);
-    expect(check.passes).toBe(false);
-    expect(effectiveConceptCount(check.conceptIds, check.misconceptionPenalty)).toBe(1);
-  });
-
-  it('requires a causal reason when the item defines reasons', () => {
-    const withReason: WrittenContentData = {
-      ...stackVsQueue,
-      requiredCount: 1,
-      concepts: [{ id: 1, label: 'Stack is LIFO', type: 'pair', terms: ['stack', 'lifo'] }],
-      reasons: [{ id: 1, label: 'Undo order', terms: ['undo', 'reverse'] }],
-    };
-
-    expect(freeCheckWritten(withReason, 'A stack is LIFO.').passes).toBe(false);
-    expect(
-      freeCheckWritten(withReason, 'A stack is LIFO because undo must reverse the latest action.')
-        .passes,
-    ).toBe(true);
   });
 });

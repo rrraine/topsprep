@@ -177,9 +177,9 @@ function assertValidShortAnswerContentData(
   };
   if (!value || typeof value !== 'object') invalid();
   const record = value as Record<string, unknown>;
-  if (typeof record.requiredCount !== 'number') invalid();
 
   if (record.subtype === 'IDENTIFICATION') {
+    if (typeof record.requiredCount !== 'number') invalid();
     if (!Array.isArray(record.answers) || record.answers.length === 0) invalid();
     for (const answer of record.answers as unknown[]) {
       if (!answer || typeof answer !== 'object') invalid();
@@ -191,15 +191,9 @@ function assertValidShortAnswerContentData(
     return;
   }
 
-  if (record.subtype === 'WRITTEN') {
-    if (typeof record.referenceAnswer !== 'string') invalid();
-    if (!Array.isArray(record.concepts) || record.concepts.length === 0) invalid();
-    if (!record.aliasMap || typeof record.aliasMap !== 'object') invalid();
-    if (!Array.isArray(record.neutral)) invalid();
-    if (!Array.isArray(record.reasons)) invalid();
-    if (!Array.isArray(record.misconceptions)) invalid();
-    return;
-  }
+  // Written has nothing to validate beyond the subtype — graded like Description, against the
+  // item's shared `explanation` column (see WrittenContentData's doc comment).
+  if (record.subtype === 'WRITTEN') return;
 
   invalid();
 }

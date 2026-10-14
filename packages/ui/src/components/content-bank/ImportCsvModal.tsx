@@ -138,8 +138,9 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
     else if (!correctOption) errors.push('Correct answer must match one of the options exactly');
     typeSpecific = { options, correctAnswer: correctOption?.id ?? '' };
   } else if (type === 'short-answer') {
-    // Identification/Written's nested structure (model answers + aliases, or concepts/reasons/
-    // misconceptions) doesn't fit a flat CSV row — author these through Add Question instead.
+    // Identification's nested structure (model answers + aliases) doesn't fit a flat CSV row.
+    // Written has nothing nested (graded like Description, against `explanation`) but there's no
+    // per-subtype branching here yet — both subtypes route through Add Question instead for now.
     errors.push('Short Answer isn’t importable via CSV yet — use Add Question instead');
   } else if (type === 'description') {
     // `explanation` doubles as the model answer here, unlike other types where it's optional
@@ -396,8 +397,8 @@ export function ImportCsvModal({
                   <span className="font-semibold">short-answer</span> and{' '}
                   <span className="font-semibold">performance</span> rows with performanceSubtype{' '}
                   <span className="font-semibold">coding</span> aren&apos;t importable via CSV yet
-                  (nested model answers/concepts, or a 25-case test JSON upload, don&apos;t fit a
-                  flat row) — use Add Question instead
+                  (nested model answers, or a 25-case test JSON upload, don&apos;t fit a flat row) —
+                  use Add Question instead
                 </li>
                 <li>
                   <span className="font-semibold">description</span> needs{' '}

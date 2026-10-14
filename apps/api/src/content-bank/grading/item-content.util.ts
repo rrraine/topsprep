@@ -59,9 +59,10 @@ export function readGradableContent(type: ItemType, contentData: unknown): Grada
       return { type: 'multiple-choice', data: contentData as unknown as McqContentData };
     case ItemType.SHORT_ANSWER: {
       const valid =
-        typeof contentData.requiredCount === 'number' &&
-        ((contentData.subtype === 'IDENTIFICATION' && Array.isArray(contentData.answers)) ||
-          (contentData.subtype === 'WRITTEN' && Array.isArray(contentData.concepts)));
+        (contentData.subtype === 'IDENTIFICATION' &&
+          typeof contentData.requiredCount === 'number' &&
+          Array.isArray(contentData.answers)) ||
+        contentData.subtype === 'WRITTEN';
       if (!valid) return malformed();
       return { type: 'short-answer', data: contentData as unknown as ShortAnswerContentData };
     }
@@ -170,7 +171,8 @@ export function toAnswerReveal(content: GradableContent, explanation: string): I
                 : answer.text,
             ),
           }
-        : { ...reveal, modelAnswer: content.data.referenceAnswer };
+        : // Written doubles `explanation` as its model answer, same as Description below.
+          { ...reveal, modelAnswer: explanation };
     case 'description':
       // `explanation` doubles as the Description model answer (DescriptionContentData doc comment).
       return { ...reveal, modelAnswer: explanation };
