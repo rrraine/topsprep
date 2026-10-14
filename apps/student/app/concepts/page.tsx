@@ -147,7 +147,13 @@ export default function ConceptsPage(): React.JSX.Element {
               reasonText={data.priority.reasonText}
               recommendedTopicCount={data.priority.recommendedTopicCount}
               estimatedMinutes={data.priority.estimatedMinutes}
-              onContinue={() => router.push('/study-plan/session')}
+              onContinue={() =>
+                router.push(
+                  data.priority.topicId
+                    ? `/study-plan/session?topicId=${encodeURIComponent(data.priority.topicId)}`
+                    : '/practice/zen',
+                )
+              }
             />
           </div>
           <div className="flex flex-col gap-3">
@@ -180,7 +186,12 @@ export default function ConceptsPage(): React.JSX.Element {
               <EmptyPanel message="Syllabus areas will appear when study-plan data is available." />
             )}
           </div>
-          <TopicList topics={data.topics} />
+          <TopicList
+            topics={data.topics}
+            onPracticeTopic={(topicId) =>
+              router.push(`/study-plan/session?topicId=${encodeURIComponent(topicId)}`)
+            }
+          />
         </div>
       </div>
     </div>
