@@ -1,0 +1,102 @@
+[
+  {
+    "name": "example 1",
+    "stdin": "3\nINSERT INTO Student VALUES (201, 'Juan Dela Cruz', 'BSCS', 3)\nUPDATE Student SET YearLevel = 4 WHERE StudentID = 201\nSELECT * FROM Student WHERE StudentID = 201\n"
+  },
+  {
+    "name": "example 2",
+    "stdin": "2\nSELECT * FROM Student WHERE StudentID = 201\nINSERT INTO Student VALUES (202, 'Maria Santos', 'BSIT', 1)\n"
+  },
+  {
+    "name": "example 3",
+    "stdin": "3\nINSERT INTO Student VALUES (5, 'Ana Reyes', 'BSIT', 2)\nINSERT INTO Student VALUES (5, 'Ben Cruz', 'BSCS', 1)\nSELECT * FROM Student WHERE StudentID = 5\n"
+  },
+  {
+    "name": "hidden 4",
+    "stdin": "1\nUPDATE Student SET YearLevel = 2 WHERE StudentID = 999\n"
+  },
+  {
+    "name": "hidden 5",
+    "stdin": "4\nINSERT INTO Student VALUES (1, 'A B', 'BSIS', 1)\nUPDATE Student SET YearLevel = 2 WHERE StudentID = 1\nUPDATE Student SET YearLevel = 3 WHERE StudentID = 1\nSELECT * FROM Student WHERE StudentID = 1\n"
+  },
+  {
+    "name": "hidden 6",
+    "stdin": "2\nSELECT * FROM Student WHERE StudentID = 0\nSELECT * FROM Student WHERE StudentID = 1\n"
+  },
+  {
+    "name": "hidden 7",
+    "stdin": "3\nINSERT INTO Student VALUES (300, 'Lee', 'BSEMC', 4)\nSELECT * FROM Student WHERE StudentID = 300\nSELECT * FROM Student WHERE StudentID = 301\n"
+  },
+  {
+    "name": "hidden 8",
+    "stdin": "7\nINSERT INTO Student VALUES (101, 'Juan Dela Cruz', 'BSCS', 4)\nINSERT INTO Student VALUES (101, 'Carlo Lim', 'BSIS', 2)\nUPDATE Student SET YearLevel = 2 WHERE StudentID = 101\nINSERT INTO Student VALUES (101, 'Dina Tan', 'BSCS', 2)\nINSERT INTO Student VALUES (101, 'Carlo Lim', 'BSIT', 4)\nINSERT INTO Student VALUES (101, 'Juan Dela Cruz', 'BSCS', 3)\nSELECT * FROM Student WHERE StudentID = 101\n"
+  },
+  {
+    "name": "hidden 9",
+    "stdin": "2\nINSERT INTO Student VALUES (105, 'Dina Tan', 'BSIS', 3)\nSELECT * FROM Student WHERE StudentID = 105\n"
+  },
+  {
+    "name": "hidden 10",
+    "stdin": "5\nINSERT INTO Student VALUES (106, 'Maria Santos', 'BSIS', 4)\nSELECT * FROM Student WHERE StudentID = 105\nUPDATE Student SET YearLevel = 1 WHERE StudentID = 103\nINSERT INTO Student VALUES (105, 'Carlo Lim', 'BSIS', 1)\nINSERT INTO Student VALUES (103, 'Ana Reyes', 'BSIS', 1)\n"
+  },
+  {
+    "name": "hidden 11",
+    "stdin": "8\nINSERT INTO Student VALUES (104, 'Ben Cruz', 'BSIS', 4)\nUPDATE Student SET YearLevel = 1 WHERE StudentID = 102\nINSERT INTO Student VALUES (104, 'Juan Dela Cruz', 'BSCS', 3)\nINSERT INTO Student VALUES (100, 'Dina Tan', 'BSIS', 4)\nINSERT INTO Student VALUES (102, 'Carlo Lim', 'BSIT', 1)\nSELECT * FROM Student WHERE StudentID = 104\nUPDATE Student SET YearLevel = 5 WHERE StudentID = 104\nSELECT * FROM Student WHERE StudentID = 100\n"
+  },
+  {
+    "name": "hidden 12",
+    "stdin": "8\nUPDATE Student SET YearLevel = 5 WHERE StudentID = 105\nUPDATE Student SET YearLevel = 4 WHERE StudentID = 105\nINSERT INTO Student VALUES (103, 'Maria Santos', 'BSCS', 3)\nINSERT INTO Student VALUES (105, 'Juan Dela Cruz', 'BSIS', 1)\nSELECT * FROM Student WHERE StudentID = 100\nSELECT * FROM Student WHERE StudentID = 100\nINSERT INTO Student VALUES (103, 'Ben Cruz', 'BSIT', 4)\nINSERT INTO Student VALUES (105, 'Maria Santos', 'BSIT', 2)\n"
+  },
+  {
+    "name": "hidden 13",
+    "stdin": "4\nUPDATE Student SET YearLevel = 4 WHERE StudentID = 101\nUPDATE Student SET YearLevel = 3 WHERE StudentID = 106\nINSERT INTO Student VALUES (106, 'Juan Dela Cruz', 'BSIS', 2)\nSELECT * FROM Student WHERE StudentID = 101\n"
+  },
+  {
+    "name": "hidden 14",
+    "stdin": "2\nINSERT INTO Student VALUES (101, 'Ana Reyes', 'BSIT', 4)\nUPDATE Student SET YearLevel = 4 WHERE StudentID = 101\n"
+  },
+  {
+    "name": "hidden 15",
+    "stdin": "2\nINSERT INTO Student VALUES (104, 'Maria Santos', 'BSCS', 2)\nUPDATE Student SET YearLevel = 2 WHERE StudentID = 104\n"
+  },
+  {
+    "name": "hidden 16",
+    "stdin": "6\nINSERT INTO Student VALUES (105, 'Carlo Lim', 'BSCS', 1)\nINSERT INTO Student VALUES (104, 'Juan Dela Cruz', 'BSIT', 2)\nINSERT INTO Student VALUES (105, 'Juan Dela Cruz', 'BSIS', 1)\nINSERT INTO Student VALUES (105, 'Maria Santos', 'BSIS', 4)\nSELECT * FROM Student WHERE StudentID = 104\nUPDATE Student SET YearLevel = 3 WHERE StudentID = 105\n"
+  },
+  {
+    "name": "hidden 17",
+    "stdin": "7\nSELECT * FROM Student WHERE StudentID = 102\nSELECT * FROM Student WHERE StudentID = 106\nSELECT * FROM Student WHERE StudentID = 102\nSELECT * FROM Student WHERE StudentID = 104\nSELECT * FROM Student WHERE StudentID = 102\nUPDATE Student SET YearLevel = 2 WHERE StudentID = 102\nUPDATE Student SET YearLevel = 5 WHERE StudentID = 104\n"
+  },
+  {
+    "name": "hidden 18",
+    "stdin": "5\nUPDATE Student SET YearLevel = 3 WHERE StudentID = 105\nUPDATE Student SET YearLevel = 1 WHERE StudentID = 105\nSELECT * FROM Student WHERE StudentID = 100\nINSERT INTO Student VALUES (105, 'Juan Dela Cruz', 'BSIS', 1)\nINSERT INTO Student VALUES (100, 'Dina Tan', 'BSIS', 1)\n"
+  },
+  {
+    "name": "hidden 19",
+    "stdin": "8\nINSERT INTO Student VALUES (105, 'Ben Cruz', 'BSIS', 2)\nSELECT * FROM Student WHERE StudentID = 105\nSELECT * FROM Student WHERE StudentID = 105\nSELECT * FROM Student WHERE StudentID = 102\nSELECT * FROM Student WHERE StudentID = 102\nINSERT INTO Student VALUES (105, 'Maria Santos', 'BSIT', 2)\nUPDATE Student SET YearLevel = 3 WHERE StudentID = 102\nINSERT INTO Student VALUES (102, 'Dina Tan', 'BSIS', 3)\n"
+  },
+  {
+    "name": "hidden 20",
+    "stdin": "3\nUPDATE Student SET YearLevel = 5 WHERE StudentID = 103\nINSERT INTO Student VALUES (103, 'Ana Reyes', 'BSCS', 4)\nSELECT * FROM Student WHERE StudentID = 103\n"
+  },
+  {
+    "name": "hidden 21",
+    "stdin": "3\nINSERT INTO Student VALUES (101, 'Carlo Lim', 'BSIS', 2)\nSELECT * FROM Student WHERE StudentID = 101\nINSERT INTO Student VALUES (102, 'Dina Tan', 'BSCS', 4)\n"
+  },
+  {
+    "name": "hidden 22",
+    "stdin": "8\nINSERT INTO Student VALUES (101, 'Ben Cruz', 'BSIT', 2)\nINSERT INTO Student VALUES (106, 'Juan Dela Cruz', 'BSIS', 2)\nUPDATE Student SET YearLevel = 3 WHERE StudentID = 101\nUPDATE Student SET YearLevel = 1 WHERE StudentID = 101\nSELECT * FROM Student WHERE StudentID = 106\nSELECT * FROM Student WHERE StudentID = 101\nINSERT INTO Student VALUES (106, 'Dina Tan', 'BSIT', 4)\nUPDATE Student SET YearLevel = 5 WHERE StudentID = 101\n"
+  },
+  {
+    "name": "hidden 23",
+    "stdin": "8\nUPDATE Student SET YearLevel = 1 WHERE StudentID = 106\nINSERT INTO Student VALUES (106, 'Ben Cruz', 'BSIS', 1)\nSELECT * FROM Student WHERE StudentID = 105\nINSERT INTO Student VALUES (106, 'Ana Reyes', 'BSIT', 2)\nUPDATE Student SET YearLevel = 5 WHERE StudentID = 105\nSELECT * FROM Student WHERE StudentID = 106\nUPDATE Student SET YearLevel = 4 WHERE StudentID = 106\nINSERT INTO Student VALUES (105, 'Dina Tan', 'BSCS', 2)\n"
+  },
+  {
+    "name": "hidden 24",
+    "stdin": "6\nUPDATE Student SET YearLevel = 2 WHERE StudentID = 103\nUPDATE Student SET YearLevel = 4 WHERE StudentID = 104\nINSERT INTO Student VALUES (103, 'Ana Reyes', 'BSIT', 3)\nUPDATE Student SET YearLevel = 4 WHERE StudentID = 103\nINSERT INTO Student VALUES (104, 'Ana Reyes', 'BSCS', 2)\nINSERT INTO Student VALUES (105, 'Ana Reyes', 'BSIS', 1)\n"
+  },
+  {
+    "name": "hidden 25",
+    "stdin": "4\nINSERT INTO Student VALUES (103, 'Ana Reyes', 'BSIT', 4)\nUPDATE Student SET YearLevel = 3 WHERE StudentID = 103\nINSERT INTO Student VALUES (103, 'Ana Reyes', 'BSIT', 3)\nSELECT * FROM Student WHERE StudentID = 103\n"
+  }
+]

@@ -1,0 +1,102 @@
+[
+  {
+    "name": "example 1",
+    "stdin": "6\nA B C\nB A D E\nC A F\nD B\nE B F\nF C E\nA\n"
+  },
+  {
+    "name": "example 2",
+    "stdin": "6\nA B C\nB A D E\nC A F\nD B\nE B F\nF C E\nE\n"
+  },
+  {
+    "name": "example 3",
+    "stdin": "4\nS1 S2 S3\nS2 S1 S4\nS3 S1 S4\nS4 S2 S3\nS1\n"
+  },
+  {
+    "name": "hidden 4",
+    "stdin": "1\nA\nA\n"
+  },
+  {
+    "name": "hidden 5",
+    "stdin": "2\nA B\nB A\nB\n"
+  },
+  {
+    "name": "hidden 6",
+    "stdin": "4\nA B\nB A\nC D\nD C\nC\n"
+  },
+  {
+    "name": "hidden 7",
+    "stdin": "5\nA B C D E\nB A\nC A\nD A\nE A\nA\n"
+  },
+  {
+    "name": "hidden 8",
+    "stdin": "5\nA B\nB A C\nC B D\nD C E\nE D\nC\n"
+  },
+  {
+    "name": "hidden 9",
+    "stdin": "3\nA B C\nB A C\nC A B\nA\n"
+  },
+  {
+    "name": "hidden 10",
+    "stdin": "6\nA B C\nB A D E\nC A F\nD B\nE B F\nF C E\nD\n"
+  },
+  {
+    "name": "hidden 11",
+    "stdin": "6\nA B C\nB A D E\nC A F\nD B\nE B F\nF C E\nF\n"
+  },
+  {
+    "name": "hidden 12",
+    "stdin": "4\nS1 S2 S3\nS2 S1 S4\nS3 S1 S4\nS4 S2 S3\nS4\n"
+  },
+  {
+    "name": "hidden 13",
+    "stdin": "12\nA B\nB D E I G A\nC D\nD B F J C\nE B J\nF D I\nG H B\nH J G I L\nI H B K J F\nJ H E D I\nK L I\nL K H\nB\n"
+  },
+  {
+    "name": "hidden 14",
+    "stdin": "12\nA E\nB E\nC\nD\nE B A\nF I\nG\nH\nI F\nJ\nK\nL\nE\n"
+  },
+  {
+    "name": "hidden 15",
+    "stdin": "8\nA H F C E\nB E G\nC D H F A\nD C G\nE B A F\nF A C H E\nG D B\nH A C F\nB\n"
+  },
+  {
+    "name": "hidden 16",
+    "stdin": "8\nA H G C\nB H D\nC F H D A\nD C B\nE G H\nF C\nG H A E\nH B A G C E\nF\n"
+  },
+  {
+    "name": "hidden 17",
+    "stdin": "9\nA\nB\nC\nD E\nE D\nF G\nG F\nH\nI\nB\n"
+  },
+  {
+    "name": "hidden 18",
+    "stdin": "12\nA L E F K\nB D F\nC H\nD B\nE K A\nF G B A\nG J I F\nH C L\nI G\nJ G\nK E A\nL A H\nH\n"
+  },
+  {
+    "name": "hidden 19",
+    "stdin": "12\nA G B D K\nB A G\nC\nD A\nE F I K\nF L E I\nG A B J\nH\nI E F L\nJ G\nK E A\nL F I\nB\n"
+  },
+  {
+    "name": "hidden 20",
+    "stdin": "10\nA J D\nB I D C\nC J B\nD F A G B\nE I G\nF H D\nG D I E\nH F\nI G J B E\nJ A C I\nH\n"
+  },
+  {
+    "name": "hidden 21",
+    "stdin": "8\nA H E\nB E C G D\nC E B H D\nD G E B C\nE H C B D F A\nF E G\nG D H B F\nH E A G C\nD\n"
+  },
+  {
+    "name": "hidden 22",
+    "stdin": "7\nA\nB G\nC\nD G\nE\nF G\nG F D B\nF\n"
+  },
+  {
+    "name": "hidden 23",
+    "stdin": "7\nA C D F\nB G D\nC F A D\nD C A B F G E\nE D\nF C A D G\nG B D F\nD\n"
+  },
+  {
+    "name": "hidden 24",
+    "stdin": "4\nA D C B\nB C A\nC B D A\nD A C\nA\n"
+  },
+  {
+    "name": "hidden 25",
+    "stdin": "4\nA B D C\nB A C D\nC A B\nD A B\nA\n"
+  }
+]

@@ -8,17 +8,18 @@ export interface AiRubricCriterion {
 }
 
 /**
- * Rubric grading request (Description, Case Analysis, UML/Diagram, and Coding's quality share).
- * `studentAnswer` is untrusted — the prompt fences it off as data. Built only from this app's own
- * authored item (design rule #2).
+ * Rubric grading request (Short Answer/Written, Description, Case Analysis, UML/Diagram, and
+ * Coding's quality share). `studentAnswer` is untrusted — the prompt fences it off as data. Built
+ * only from this app's own authored item (design rule #2).
  */
 export interface RubricGradingRequest {
-  /** Shown to the model as context, e.g. "Description", "Case Analysis", "UML/Diagram", "Coding". */
+  /** Shown to the model as context, e.g. "Short Answer", "Description", "Case Analysis",
+   *  "UML/Diagram", "Coding". */
   itemKind: string;
   question: string;
   scenario: string | null;
-  /** The reference the answer is compared against — Description's `explanation`, a Performance
-   *  `modelAnswer`, or (Coding) the question's own spec. */
+  /** The reference the answer is compared against — `explanation` (Short Answer/Written,
+   *  Description), a Performance `modelAnswer`, or (Coding) the question's own spec. */
   modelAnswer: string | null;
   studentAnswer: string;
   leniency: LeniencyLevel;
@@ -31,20 +32,6 @@ export interface RubricGradingRequest {
 export interface RubricGradingResult {
   succeeded: boolean;
   criteria: Array<{ id: string; matchPercent: number; comment: string | null }>;
-  feedback: string | null;
-}
-
-/** Written short-answer AI fallback — which of the authored concepts the answer expresses. */
-export interface ConceptCheckRequest {
-  question: string;
-  referenceAnswer: string;
-  concepts: Array<{ id: number; label: string }>;
-  studentAnswer: string;
-}
-
-export interface ConceptCheckResult {
-  succeeded: boolean;
-  presentConceptIds: number[];
   feedback: string | null;
 }
 

@@ -3,15 +3,17 @@ import {
   CODING_TEST_CASE_WEIGHT_PERCENT,
   DESCRIPTION_POINTS,
   DESCRIPTION_RUBRIC,
+  DIAGRAMMING_RUBRIC,
   MCQ_POINTS,
   PROGRAMMING_RUBRIC,
+  SHORT_ANSWER_POINTS,
+  SHORT_ANSWER_WRITTEN_RUBRIC,
   type CodingContentData,
-  type GradingMethod,
   type ItemGradingResult,
   type LeniencyLevel,
   type PracticeItemAnswer,
+  type ReferenceDiagram,
   type RubricCriterionScore,
-  type WrittenContentData,
 } from '@topsprep/types';
 import { AiGatewayService } from '../../ai-gateway/index.js';
 import { ExecutionService } from '../../execution/index.js';
@@ -24,12 +26,7 @@ import {
   sumRubricPoints,
   type ScorableCriterion,
 } from './rubric-score.util.js';
-import {
-  effectiveConceptCount,
-  freeCheckWritten,
-  gradeIdentification,
-  shortAnswerPoints,
-} from './short-answer.grader.js';
+import { gradeIdentification } from './short-answer.grader.js';
 import { roundPoints } from './text-match.util.js';
 
 /** What the grader needs from a practice item — answer keys included, so this never leaves the
@@ -52,6 +49,23 @@ interface RubricPass {
 }
 
 const DEFAULT_CODING_LENIENCY: LeniencyLevel = 'standard';
+// Written has no per-item leniency pick (unlike Description) — fixed here instead.
+const WRITTEN_LENIENCY: LeniencyLevel = 'standard';
+// Same for UML/Diagram — its rubric is the static DIAGRAMMING_RUBRIC, graded at standard.
+const DIAGRAM_LENIENCY: LeniencyLevel = 'standard';
+
+/**
+ * @description The UML/Diagram model answer the AI compares against: the item's `explanation`
+ * followed by its reference diagram as Mermaid text. draw.io XML goes through the same
+ * `diagramToMermaid` condensing the student's submission does, so both sides read alike.
+ */
+function diagramModelAnswer(explanation: string, diagram: ReferenceDiagram): string {
+  const mermaid =
+    diagram.format === 'mermaid'
+      ? diagram.content.trim()
+      : diagramToMermaid(parseDrawioXml(diagram.content));
+  return `${explanation}\n\nReference diagram (Mermaid):\n${mermaid}`;
+}
 
 function emptyResult(maxPoints: number): ItemGradingResult {
   return {
@@ -75,11 +89,12 @@ function ungraded(base: ItemGradingResult): ItemGradingResult {
  * @description Server-side grading for every item type, per the TOPCIT Question Types spec:
  * - **MCQ** — exact option match, 5 or 0.
  * - **Short Answer / Identification** — normalize → exact/alias → fuzzy, `10 / required × hits`.
- * - **Short Answer / Written** — deterministic concept checker first; the AI concept check runs only
- *   when that can't confirm full credit. If the AI is unavailable, the checker's partial score stands.
+ * - **Short Answer / Written** — AI rubric (static `SHORT_ANSWER_WRITTEN_RUBRIC`, 10 pts, fixed
+ *   'standard' leniency) against `explanation` — same mechanism as Description, smaller rubric.
  * - **Description** — AI rubric (static `DESCRIPTION_RUBRIC`, 30 pts) against `explanation`.
  * - **Case Analysis** — AI rubric (the item's own rubric) against its `modelAnswer`.
- * - **UML/Diagram** — draw.io XML condensed to Mermaid text, then AI rubric against `modelAnswer`.
+ * - **UML/Diagram** — draw.io XML condensed to Mermaid text, then AI rubric (static
+ *   `DIAGRAMMING_RUBRIC`, admin-set 40–100) against `explanation` + the reference diagram.
  * - **Coding** — Judge0 test cases (40%) + AI `PROGRAMMING_RUBRIC` (60%).
  *
  * The AI only ever returns per-criterion match percentages or concept ids — points are always
@@ -113,7 +128,19 @@ export class GradingService {
         const grade = gradeIdentification(content.data, answer.answers);
         return { ...base, ...grade };
       }
-      return this.gradeWritten(item, content.data, answer.answers[0] ?? '', base);
+      return this.withRubric(base, {
+        itemKind: 'Short Answer',
+        question: item.question,
+        // Any scenario text is already folded into `question` at authoring time (short-answer has
+        // no dedicated scenario field, unlike Description/Performance).
+        scenario: null,
+        modelAnswer: item.explanation,
+        studentAnswer: answer.answers[0] ?? '',
+        criteria: fromStaticRubric(SHORT_ANSWER_WRITTEN_RUBRIC, SHORT_ANSWER_POINTS),
+        // Hardcoded, not author-configurable — Written has no per-item leniency pick, unlike
+        // Description's `leniencyLevel`.
+        leniency: WRITTEN_LENIENCY,
+      });
     }
 
     if (content.type === 'description' && answer.type === 'description') {
@@ -158,13 +185,15 @@ export class GradingService {
           itemKind: 'UML/Diagram',
           question: item.question,
           scenario: data.scenario,
-          modelAnswer: data.modelAnswer,
+          modelAnswer: diagramModelAnswer(item.explanation, data.referenceDiagram),
           studentAnswer: diagramToMermaid(graph),
-          criteria: fromItemRubric(data.rubric),
-          leniency: data.rubric.gradingLevel,
+          criteria: fromStaticRubric(DIAGRAMMING_RUBRIC, data.totalScore),
+          leniency: DIAGRAM_LENIENCY,
           context:
             "The student's draw.io diagram has been converted to Mermaid text; %% comments carry " +
-            'each shape and arrowhead style, which indicate UML notation.',
+            'each shape and arrowhead style, which indicate UML notation. The model answer ends ' +
+            'with a reference diagram in Mermaid — a valid answer may differ from it in layout ' +
+            'and naming as long as it meets the rubric.',
         });
       }
     }
@@ -172,46 +201,6 @@ export class GradingService {
     // `parsePracticeItemAnswer` guarantees answer/item agreement before grading — reaching here
     // means a caller skipped it.
     throw new Error('Answer does not match the item type');
-  }
-
-  private async gradeWritten(
-    item: GradableItem,
-    data: WrittenContentData,
-    text: string,
-    base: ItemGradingResult,
-  ): Promise<ItemGradingResult> {
-    const check = freeCheckWritten(data, text);
-    const conceptLabel = new Map(data.concepts.map((concept) => [concept.id, concept.label]));
-    const result = (
-      conceptIds: number[],
-      methods: GradingMethod[],
-      feedback: string | null,
-    ): ItemGradingResult => {
-      const effective = effectiveConceptCount(conceptIds, check.misconceptionPenalty);
-      return {
-        ...base,
-        pointsAwarded: shortAnswerPoints(effective, data.requiredCount),
-        isCorrect: effective >= data.requiredCount,
-        methods,
-        matchedAnswers: conceptIds.map((id) => conceptLabel.get(id) ?? String(id)),
-        feedback,
-      };
-    };
-
-    if (check.passes) return result(check.conceptIds, ['concept-match'], null);
-
-    const ai = await this.aiGateway.checkWrittenConcepts({
-      question: item.question,
-      referenceAnswer: data.referenceAnswer,
-      concepts: data.concepts.map(({ id, label }) => ({ id, label })),
-      studentAnswer: text,
-    });
-    if (!ai.succeeded) return result(check.conceptIds, ['concept-match'], null);
-
-    const merged = [...new Set([...check.conceptIds, ...ai.presentConceptIds])].sort(
-      (a, b) => a - b,
-    );
-    return result(merged, ['concept-match', 'ai-concept-check'], ai.feedback);
   }
 
   private async gradeCoding(

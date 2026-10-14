@@ -1318,6 +1318,10 @@
                     "name": "C Language"
                   },
                   {
+                    "code": "1.5.1__PROGRAMMING_LANGUAGE_OVERVIEW__CPP_LANGUAGE",
+                    "name": "C++ Language"
+                  },
+                  {
                     "code": "1.5.1__PROGRAMMING_LANGUAGE_OVERVIEW__JAVA_LANGUAGE",
                     "name": "Java Language"
                   },
@@ -1334,6 +1338,10 @@
                   {
                     "code": "1.5.1__CHARACTERISTICS_OF_MAJOR_PROGRAMMING_LANGUAGES__C_LANGUAGE",
                     "name": "C Language"
+                  },
+                  {
+                    "code": "1.5.1__CHARACTERISTICS_OF_MAJOR_PROGRAMMING_LANGUAGES__CPP_LANGUAGE",
+                    "name": "C++ Language"
                   },
                   {
                     "code": "1.5.1__CHARACTERISTICS_OF_MAJOR_PROGRAMMING_LANGUAGES__PYTHON_LANGUAGE",
@@ -5828,6 +5836,10 @@
                   {
                     "code": "3.7.1__INJECTION_VULNERABILITIES__PREVENTING_SQL_INJECTION",
                     "name": "Preventing SQL Injection"
+                  },
+                  {
+                    "code": "3.7.1__INJECTION_VULNERABILITIES__WHY_ESCAPING_FAILS",
+                    "name": "Why Escaping Fails"
                   }
                 ]
               },

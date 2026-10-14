@@ -1,0 +1,36 @@
+flowchart LR
+  subgraph greenhouse["Greenhouse (200 m x 60 m)"]
+    sensors["40 battery-powered sensors<br/>(temperature, humidity, soil moisture)"]
+    actuators["6 mains-powered actuators<br/>(fans, water valves)<br/>also act as Zigbee routers"]
+    mesh{{"Zigbee mesh (IEEE 802.15.4, 2.4 GHz)<br/>low power, mesh covers 200 m, low data rate"}}
+  end
+
+  subgraph office["Office"]
+    gateway["IoT gateway<br/>(Zigbee coordinator + Ethernet)"]
+    router["Broadband router"]
+  end
+
+  internet(("Internet"))
+
+  subgraph cloud["Cloud IoT platform"]
+    broker["MQTT broker"]
+    db["Database"]
+    rules["Rules engine"]
+  end
+
+  app["Farmer's phone app"]
+
+  sensors -->|"readings (Zigbee)"| mesh
+  mesh -->|"commands (Zigbee)"| actuators
+  mesh <-->|"Zigbee"| gateway
+  gateway <-->|"Ethernet"| router
+  router <--> internet
+  internet <-->|"MQTT over TLS (port 8883)"| broker
+  broker --> db
+  broker <--> rules
+  app <-->|"HTTPS / MQTT"| broker
+
+  sec1["Security 1: gateway uses MQTT over TLS<br/>with a unique device certificate"]
+  sec2["Security 2: greenhouse devices on a separate VLAN behind a firewall;<br/>Zigbee network encryption keys"]
+  sec1 -.- gateway
+  sec2 -.- router

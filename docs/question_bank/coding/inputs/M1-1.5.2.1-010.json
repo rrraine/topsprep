@@ -1,0 +1,102 @@
+[
+  {
+    "name": "example 1",
+    "stdin": "10\n"
+  },
+  {
+    "name": "example 2",
+    "stdin": "7\n"
+  },
+  {
+    "name": "example 3",
+    "stdin": "1\n"
+  },
+  {
+    "name": "hidden 4",
+    "stdin": "2\n"
+  },
+  {
+    "name": "hidden 5",
+    "stdin": "0\n"
+  },
+  {
+    "name": "hidden 6",
+    "stdin": "-5\n"
+  },
+  {
+    "name": "hidden 7",
+    "stdin": "3\n"
+  },
+  {
+    "name": "hidden 8",
+    "stdin": "4\n"
+  },
+  {
+    "name": "hidden 9",
+    "stdin": "100\n"
+  },
+  {
+    "name": "hidden 10",
+    "stdin": "101\n"
+  },
+  {
+    "name": "hidden 11",
+    "stdin": "9999\n"
+  },
+  {
+    "name": "hidden 12",
+    "stdin": "10000\n"
+  },
+  {
+    "name": "hidden 13",
+    "stdin": "2652\n"
+  },
+  {
+    "name": "hidden 14",
+    "stdin": "6798\n"
+  },
+  {
+    "name": "hidden 15",
+    "stdin": "6799\n"
+  },
+  {
+    "name": "hidden 16",
+    "stdin": "4558\n"
+  },
+  {
+    "name": "hidden 17",
+    "stdin": "7799\n"
+  },
+  {
+    "name": "hidden 18",
+    "stdin": "3489\n"
+  },
+  {
+    "name": "hidden 19",
+    "stdin": "7726\n"
+  },
+  {
+    "name": "hidden 20",
+    "stdin": "8346\n"
+  },
+  {
+    "name": "hidden 21",
+    "stdin": "2957\n"
+  },
+  {
+    "name": "hidden 22",
+    "stdin": "8225\n"
+  },
+  {
+    "name": "hidden 23",
+    "stdin": "8593\n"
+  },
+  {
+    "name": "hidden 24",
+    "stdin": "3817\n"
+  },
+  {
+    "name": "hidden 25",
+    "stdin": "181\n"
+  }
+]

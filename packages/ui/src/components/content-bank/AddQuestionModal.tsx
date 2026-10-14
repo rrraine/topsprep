@@ -11,6 +11,7 @@ import type {
   LeniencyLevel,
   PerformanceSubtype,
   PracticeMcqOption,
+  ReferenceDiagram,
   ShortAnswerSubtype,
   SyllabusTaxonomyArea,
   SyllabusTaxonomySection,
@@ -30,14 +31,13 @@ import { PlusIcon } from '../icons/PlusIcon';
 import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
 import { MAX_OPTIONS, MIN_OPTIONS, optionLetterAt } from './mcq-options.constant';
+import { ReferenceDiagramUpload } from './ReferenceDiagramUpload';
 import { createBlankCriterion, RubricEditor } from './RubricEditor';
 import {
   createBlankIdentification,
   createBlankWritten,
   IdentificationEditor,
   isIdentificationValid,
-  isWrittenValid,
-  WrittenEditor,
 } from './ShortAnswerEditor';
 import { TestCasesUpload } from './TestCasesUpload';
 
@@ -173,8 +173,8 @@ const LENIENCY_OPTIONS: { value: LeniencyLevel; label: string }[] = [
 ];
 
 // Panel widens for anything besides Multiple Choice's/Description's compact forms — Short
-// Answer's Written form (concepts/reasons/misconceptions) needs the room at least as much as the
-// Rubric table does.
+// Answer's Identification form (a growing list of model answers, each with its own alias list)
+// needs the room at least as much as the Rubric table does.
 const WIDE_TYPES: Record<ContentBankItemType, boolean> = {
   'multiple-choice': false,
   'short-answer': true,
@@ -204,6 +204,7 @@ interface FormState {
   performanceSubtype: PerformanceSubtype;
   testCases: CodeTestCase[];
   totalScore: number;
+  referenceDiagram: ReferenceDiagram | null;
   modelAnswer: string;
   gradingLevel: 'lenient' | 'standard' | 'strict';
   rubricMaxPoints: number;
@@ -216,6 +217,7 @@ function buildDefaultFormState(
 ): FormState {
   const shortAnswer = initialValues?.shortAnswer;
   const performance = initialValues?.performance;
+  const caseAnalysis = performance?.subtype === 'CASE_ANALYSIS' ? performance : undefined;
   const location =
     locateTopic(taxonomy, initialValues?.topicId, initialValues?.topic) ??
     firstTaxonomyLocation(taxonomy);
@@ -240,18 +242,15 @@ function buildDefaultFormState(
     leniencyLevel: initialValues?.description?.leniencyLevel ?? 'standard',
     performanceSubtype: performance?.subtype ?? 'CODING',
     testCases: performance?.subtype === 'CODING' ? performance.testCases : [],
-    totalScore: performance?.subtype === 'CODING' ? performance.totalScore : MIN_CODING_TOTAL_SCORE,
-    modelAnswer: performance && performance.subtype !== 'CODING' ? performance.modelAnswer : '',
-    gradingLevel:
-      (performance && performance.subtype !== 'CODING'
-        ? performance.rubric.gradingLevel
-        : undefined) ?? 'standard',
-    rubricMaxPoints:
-      performance && performance.subtype !== 'CODING' ? performance.rubric.maxPoints : 10,
-    criteria:
-      performance && performance.subtype !== 'CODING'
-        ? performance.rubric.criteria
-        : [createBlankCriterion(), createBlankCriterion()],
+    totalScore:
+      performance && performance.subtype !== 'CASE_ANALYSIS'
+        ? performance.totalScore
+        : MIN_CODING_TOTAL_SCORE,
+    referenceDiagram: performance?.subtype === 'UML_DIAGRAM' ? performance.referenceDiagram : null,
+    modelAnswer: caseAnalysis?.modelAnswer ?? '',
+    gradingLevel: caseAnalysis?.rubric.gradingLevel ?? 'standard',
+    rubricMaxPoints: caseAnalysis?.rubric.maxPoints ?? 10,
+    criteria: caseAnalysis?.rubric.criteria ?? [createBlankCriterion(), createBlankCriterion()],
   };
 }
 
@@ -316,10 +315,24 @@ function toCreateInput(
     };
   }
 
+  if (form.performanceSubtype === 'UML_DIAGRAM') {
+    // `isPerformanceSectionValid` blocks submit until a reference diagram is uploaded.
+    if (!form.referenceDiagram) throw new Error('UML/Diagram items need a reference diagram');
+    return {
+      ...base,
+      performance: {
+        subtype: 'UML_DIAGRAM',
+        scenario,
+        referenceDiagram: form.referenceDiagram,
+        totalScore: form.totalScore,
+      },
+    };
+  }
+
   return {
     ...base,
     performance: {
-      subtype: form.performanceSubtype,
+      subtype: 'CASE_ANALYSIS',
       scenario,
       modelAnswer: form.modelAnswer.trim(),
       rubric: {
@@ -351,9 +364,11 @@ function isMcqSectionValid(form: FormState): boolean {
 
 function isShortAnswerSectionValid(form: FormState): boolean {
   if (form.type !== 'short-answer') return true;
-  return form.shortAnswerSubtype === 'IDENTIFICATION'
-    ? isIdentificationValid(form.identification)
-    : isWrittenValid(form.written);
+  if (form.shortAnswerSubtype === 'WRITTEN') {
+    // Written doubles `explanation` as its AI-rubric model answer, same reasoning as Description.
+    return form.explanation.trim().length > 0;
+  }
+  return isIdentificationValid(form.identification);
 }
 
 /** Description's `explanation` doubles as the AI grading pipeline's model answer — unlike other
@@ -363,20 +378,53 @@ function isDescriptionSectionValid(form: FormState): boolean {
   return form.explanation.trim().length > 0;
 }
 
+function isTotalScoreValid(form: FormState): boolean {
+  return form.totalScore >= MIN_CODING_TOTAL_SCORE && form.totalScore <= MAX_CODING_TOTAL_SCORE;
+}
+
 /** Coding needs its full, checker-validated set of test cases (the upload either succeeds with
  *  exactly that many or leaves `testCases` empty — see `TestCasesUpload`) and a total score
- *  within the admin-settable 40–100 range. UML/Diagram and Case Analysis are rubric-graded
- *  instead — they just need a non-empty model answer for the AI pipeline to compare against. */
+ *  within the admin-settable 40–100 range. UML/Diagram needs an Explanation (its AI model
+ *  answer, like Description), an accepted reference diagram, and the same score range. Case
+ *  Analysis just needs a non-empty model answer for the AI pipeline to compare against. */
 function isPerformanceSectionValid(form: FormState): boolean {
   if (form.type !== 'performance') return true;
   if (form.performanceSubtype === 'CODING') {
+    return form.testCases.length === CODING_TEST_CASE_COUNT && isTotalScoreValid(form);
+  }
+  if (form.performanceSubtype === 'UML_DIAGRAM') {
     return (
-      form.testCases.length === CODING_TEST_CASE_COUNT &&
-      form.totalScore >= MIN_CODING_TOTAL_SCORE &&
-      form.totalScore <= MAX_CODING_TOTAL_SCORE
+      form.explanation.trim().length > 0 &&
+      form.referenceDiagram !== null &&
+      isTotalScoreValid(form)
     );
   }
   return form.modelAnswer.trim().length > 0;
+}
+
+/** Admin-set 40–100 Total Score input, shared by Coding and UML/Diagram. */
+function TotalScoreInput({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+}): React.JSX.Element {
+  return (
+    <label className="flex items-center gap-2">
+      <span className="text-xs font-semibold text-[#4a5565]">
+        Total Score ({MIN_CODING_TOTAL_SCORE}–{MAX_CODING_TOTAL_SCORE})
+      </span>
+      <input
+        type="number"
+        min={MIN_CODING_TOTAL_SCORE}
+        max={MAX_CODING_TOTAL_SCORE}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value) || MIN_CODING_TOTAL_SCORE)}
+        className="h-[29px] w-16 rounded-lg border border-[#e5e7eb] px-2 text-center text-sm text-[#111827] focus:outline-none"
+      />
+    </label>
+  );
 }
 
 function FieldTextarea({
@@ -492,9 +540,11 @@ export interface AddQuestionModalProps {
 /**
  * @description The Content Bank item editor modal. One Type dropdown drives which body renders:
  * Multiple Choice gets Options + Correct Answer (binary auto-scoring); Short Answer gets its own
- * Identification/Written sub-type picker and dedicated form (deterministic alias/concept
- * matching); Description gets a Scenario + Leniency Level picker (AI-graded against Explanation
- * as the model answer); Performance gets its own Coding/UML-Diagram/Case-Analysis sub-type picker
+ * Identification/Written sub-type picker — Identification gets a dedicated model-answer/alias
+ * form (deterministic matching), Written has nothing further to fill in (AI-graded against
+ * Explanation as the model answer, same mechanism as Description below, just worth 10 points
+ * instead of 30 with no leniency picker); Description gets a Scenario + Leniency Level picker
+ * (AI-graded against Explanation as the model answer); Performance gets its own Coding/UML-Diagram/Case-Analysis sub-type picker
  * — Coding gets a Scenario + Judge0 test-case JSON upload + admin-set Total Score (40-100),
  * graded 40% Judge0 correctness / 60% AI quality review; UML/Diagram and Case Analysis share a
  * Scenario + Model Answer + Explanation + self-assessment Rubric body. Every AI/Judge0 grading
@@ -745,14 +795,13 @@ export function AddQuestionModal({
                 value={form.identification}
                 onChange={(identification) => updateForm('identification', identification)}
               />
-            ) : (
-              <WrittenEditor
-                value={form.written}
-                onChange={(written) => updateForm('written', written)}
-              />
-            )}
+            ) : null}
             <FieldTextarea
-              label="Explanation"
+              label={
+                form.shortAnswerSubtype === 'WRITTEN'
+                  ? 'Explanation (used as the model answer for AI grading)'
+                  : 'Explanation'
+              }
               value={form.explanation}
               onChange={(value) => updateForm('explanation', value)}
             />
@@ -761,7 +810,7 @@ export function AddQuestionModal({
               <p className="pt-0.5 text-xs text-[#99a1af]">
                 {form.shortAnswerSubtype === 'IDENTIFICATION'
                   ? 'Deterministic, no AI — (10 / requiredCount) × matched model answers.'
-                  : 'Deterministic concept matching, escalating unclear cases — min(10, (10 / requiredCount) × matched concepts) minus misconception penalties.'}
+                  : 'Scored entirely by AI against the Explanation above, same rubric style as Description — worth a fixed 10 points, standard leniency (not admin-editable).'}
               </p>
             </div>
           </>
@@ -816,27 +865,41 @@ export function AddQuestionModal({
                   testCases={form.testCases}
                   onChange={(testCases) => updateForm('testCases', testCases)}
                 />
-                <label className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-[#4a5565]">
-                    Total Score ({MIN_CODING_TOTAL_SCORE}–{MAX_CODING_TOTAL_SCORE})
-                  </span>
-                  <input
-                    type="number"
-                    min={MIN_CODING_TOTAL_SCORE}
-                    max={MAX_CODING_TOTAL_SCORE}
-                    value={form.totalScore}
-                    onChange={(event) =>
-                      updateForm('totalScore', Number(event.target.value) || MIN_CODING_TOTAL_SCORE)
-                    }
-                    className="h-[29px] w-16 rounded-lg border border-[#e5e7eb] px-2 text-center text-sm text-[#111827] focus:outline-none"
-                  />
-                </label>
+                <TotalScoreInput
+                  value={form.totalScore}
+                  onChange={(value) => updateForm('totalScore', value)}
+                />
                 <div className="border-t border-[#f3f4f6] pt-5">
                   <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
                   <p className="pt-0.5 text-xs text-[#99a1af]">
                     40% correctness (Judge0 pass rate) + 60% quality (AI review) × Total Score. The
                     Judge0/AI pipeline itself isn&apos;t wired up yet; this only saves the question
                     and its test cases for when it is.
+                  </p>
+                </div>
+              </>
+            ) : form.performanceSubtype === 'UML_DIAGRAM' ? (
+              <>
+                <FieldTextarea
+                  label="Explanation (used as the model answer for AI grading)"
+                  value={form.explanation}
+                  onChange={(value) => updateForm('explanation', value)}
+                />
+                <ReferenceDiagramUpload
+                  value={form.referenceDiagram}
+                  onChange={(value) => updateForm('referenceDiagram', value)}
+                />
+                <TotalScoreInput
+                  value={form.totalScore}
+                  onChange={(value) => updateForm('totalScore', value)}
+                />
+                <div className="border-t border-[#f3f4f6] pt-5">
+                  <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
+                  <p className="pt-0.5 text-xs text-[#99a1af]">
+                    Scored entirely by AI against the Explanation and Reference Diagram above, using
+                    the fixed TOPCIT Diagramming rubric (Notation 20%, Elements 30%, Relationships
+                    30%, Requirement Coverage 15%, Layout 5%) × Total Score, standard leniency. The
+                    reference diagram is never shown to students.
                   </p>
                 </div>
               </>

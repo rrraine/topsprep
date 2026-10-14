@@ -1,0 +1,127 @@
+[
+  {
+    "name": "example 1",
+    "stdin": "A B C D E F\n9\nA B 4\nA C 1\nB C 2\nB D 5\nC D 8\nC E 10\nD E 2\nD F 6\nE F 3\n",
+    "expectedOutput": "A C 1\nB C 2\nD E 2\nE F 3\nB D 5\nTotal: 13"
+  },
+  {
+    "name": "example 2",
+    "stdin": "A B C\n3\nA B 3\nB C 1\nA C 2\n",
+    "expectedOutput": "B C 1\nA C 2\nTotal: 3"
+  },
+  {
+    "name": "example 3",
+    "stdin": "P Q R S\n5\nP Q 1\nQ R 2\nR S 3\nS P 4\nP R 5\n",
+    "expectedOutput": "P Q 1\nQ R 2\nR S 3\nTotal: 6"
+  },
+  {
+    "name": "hidden 4",
+    "stdin": "A B\n1\nA B 7\n",
+    "expectedOutput": "A B 7\nTotal: 7"
+  },
+  {
+    "name": "hidden 5",
+    "stdin": "A B C\n3\nA B 2\nB C 2\nA C 2\n",
+    "expectedOutput": "A B 2\nB C 2\nTotal: 4"
+  },
+  {
+    "name": "hidden 6",
+    "stdin": "A B C D\n4\nA B 1\nB C 1\nC D 1\nD A 1\n",
+    "expectedOutput": "A B 1\nB C 1\nC D 1\nTotal: 3"
+  },
+  {
+    "name": "hidden 7",
+    "stdin": "T1 T2 T3 T4 T5 T6\n9\nT1 T2 7\nT1 T3 9\nT1 T6 14\nT2 T3 10\nT2 T4 15\nT3 T4 11\nT3 T6 2\nT4 T5 6\nT5 T6 9\n",
+    "expectedOutput": "T3 T6 2\nT4 T5 6\nT1 T2 7\nT1 T3 9\nT5 T6 9\nTotal: 33"
+  },
+  {
+    "name": "hidden 8",
+    "stdin": "A B C D\n3\nB C 8\nA D 5\nB D 4\n",
+    "expectedOutput": "B D 4\nA D 5\nB C 8\nTotal: 17"
+  },
+  {
+    "name": "hidden 9",
+    "stdin": "A B C D E\n9\nA C 6\nB D 32\nA E 10\nA B 31\nA D 57\nB E 58\nC D 59\nD E 16\nC E 42\n",
+    "expectedOutput": "A C 6\nA E 10\nD E 16\nA B 31\nTotal: 63"
+  },
+  {
+    "name": "hidden 10",
+    "stdin": "A B C\n3\nA C 37\nB C 17\nA B 26\n",
+    "expectedOutput": "B C 17\nA B 26\nTotal: 43"
+  },
+  {
+    "name": "hidden 11",
+    "stdin": "A B C D E\n4\nD E 15\nC E 46\nA B 5\nA D 56\n",
+    "expectedOutput": "A B 5\nD E 15\nC E 46\nA D 56\nTotal: 122"
+  },
+  {
+    "name": "hidden 12",
+    "stdin": "A B C D E F\n11\nB D 3\nA E 8\nB C 4\nC E 5\nA B 8\nB F 1\nA D 9\nA F 6\nC D 9\nD F 1\nB E 8\n",
+    "expectedOutput": "B F 1\nD F 1\nB C 4\nC E 5\nA F 6\nTotal: 17"
+  },
+  {
+    "name": "hidden 13",
+    "stdin": "A B C D E\n9\nC E 48\nB D 45\nA C 44\nD E 36\nA B 35\nB C 17\nB E 24\nA D 14\nC D 3\n",
+    "expectedOutput": "C D 3\nA D 14\nB C 17\nB E 24\nTotal: 58"
+  },
+  {
+    "name": "hidden 14",
+    "stdin": "A B C D E F G H\n8\nA F 3\nA B 3\nE H 6\nE G 4\nE F 1\nB C 1\nB H 3\nD H 9\n",
+    "expectedOutput": "E F 1\nB C 1\nA F 3\nA B 3\nB H 3\nE G 4\nD H 9\nTotal: 24"
+  },
+  {
+    "name": "hidden 15",
+    "stdin": "A B C D E F G H I\n13\nD E 4\nE G 7\nC D 1\nB E 9\nE H 2\nG I 6\nE I 1\nH I 7\nF H 7\nC H 2\nA G 7\nD H 6\nB F 8\n",
+    "expectedOutput": "C D 1\nE I 1\nE H 2\nC H 2\nG I 6\nF H 7\nA G 7\nB F 8\nTotal: 34"
+  },
+  {
+    "name": "hidden 16",
+    "stdin": "A B C D E\n8\nA C 25\nD E 50\nA B 16\nA D 21\nB E 36\nC E 32\nA E 7\nC D 31\n",
+    "expectedOutput": "A E 7\nA B 16\nA D 21\nA C 25\nTotal: 69"
+  },
+  {
+    "name": "hidden 17",
+    "stdin": "A B C D E F G H I\n12\nB G 4\nB E 8\nA C 6\nA F 8\nF H 8\nE I 1\nC D 7\nB C 2\nC H 1\nA D 9\nA E 5\nA G 3\n",
+    "expectedOutput": "E I 1\nC H 1\nB C 2\nA G 3\nB G 4\nA E 5\nC D 7\nA F 8\nTotal: 31"
+  },
+  {
+    "name": "hidden 18",
+    "stdin": "A B C\n3\nA C 8\nA B 8\nB C 5\n",
+    "expectedOutput": "B C 5\nA C 8\nTotal: 13"
+  },
+  {
+    "name": "hidden 19",
+    "stdin": "A B C D E F\n6\nB F 55\nD F 3\nB D 22\nE F 12\nB C 23\nA E 16\n",
+    "expectedOutput": "D F 3\nE F 12\nA E 16\nB D 22\nB C 23\nTotal: 76"
+  },
+  {
+    "name": "hidden 20",
+    "stdin": "A B C D E F G\n7\nB D 7\nA D 3\nB E 6\nC F 5\nB C 7\nA G 1\nC D 4\n",
+    "expectedOutput": "A G 1\nA D 3\nC D 4\nC F 5\nB E 6\nB D 7\nTotal: 26"
+  },
+  {
+    "name": "hidden 21",
+    "stdin": "A B C\n3\nA C 3\nA B 8\nB C 1\n",
+    "expectedOutput": "B C 1\nA C 3\nTotal: 4"
+  },
+  {
+    "name": "hidden 22",
+    "stdin": "A B C D E F G H I\n17\nA C 30\nA G 25\nB G 12\nC I 42\nF I 24\nE F 33\nB D 54\nB H 28\nA B 6\nE H 39\nH I 14\nA H 57\nA F 15\nD H 53\nG H 4\nA I 45\nA D 10\n",
+    "expectedOutput": "G H 4\nA B 6\nA D 10\nB G 12\nH I 14\nA F 15\nA C 30\nE F 33\nTotal: 124"
+  },
+  {
+    "name": "hidden 23",
+    "stdin": "A B C D E\n7\nC D 25\nC E 34\nA C 5\nA B 57\nA E 44\nD E 36\nB D 19\n",
+    "expectedOutput": "A C 5\nB D 19\nC D 25\nC E 34\nTotal: 83"
+  },
+  {
+    "name": "hidden 24",
+    "stdin": "A B C\n3\nA B 28\nA C 24\nB C 13\n",
+    "expectedOutput": "B C 13\nA C 24\nTotal: 37"
+  },
+  {
+    "name": "hidden 25",
+    "stdin": "A B C D E F G H I\n9\nC H 7\nE H 2\nD H 7\nB F 4\nB G 3\nA E 2\nA I 4\nF H 2\nB E 7\n",
+    "expectedOutput": "E H 2\nA E 2\nF H 2\nB G 3\nB F 4\nA I 4\nC H 7\nD H 7\nTotal: 31"
+  }
+]

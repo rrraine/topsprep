@@ -1,0 +1,36 @@
+import sys
+from collections import deque
+
+
+def read_graph(lines):
+    n = int(lines[0])
+    graph = {}
+    for i in range(n):
+        parts = lines[1 + i].split()
+        graph[parts[0]] = parts[1:]
+    start = lines[1 + n].strip()
+    return graph, start
+
+
+def bfs(graph, start):
+    # Marked visited on enqueue, so no vertex is ever queued twice; FIFO order visits every
+    # vertex at distance k before any vertex at distance k + 1.
+    visited = {start}
+    order = []
+    queue = deque([start])
+    while queue:
+        node = queue.popleft()
+        order.append(node)
+        for neighbor in graph[node]:
+            if neighbor not in visited:
+                visited.add(neighbor)
+                queue.append(neighbor)
+    return order
+
+
+def main():
+    graph, start = read_graph(sys.stdin.read().split('\n'))
+    print(' '.join(bfs(graph, start)))
+
+
+main()

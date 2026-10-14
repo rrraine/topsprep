@@ -1,0 +1,127 @@
+[
+  {
+    "name": "example 1",
+    "stdin": "10\n",
+    "expectedOutput": "30"
+  },
+  {
+    "name": "example 2",
+    "stdin": "7\n",
+    "expectedOutput": "12"
+  },
+  {
+    "name": "example 3",
+    "stdin": "1\n",
+    "expectedOutput": "0"
+  },
+  {
+    "name": "hidden 4",
+    "stdin": "2\n",
+    "expectedOutput": "2"
+  },
+  {
+    "name": "hidden 5",
+    "stdin": "0\n",
+    "expectedOutput": "0"
+  },
+  {
+    "name": "hidden 6",
+    "stdin": "-5\n",
+    "expectedOutput": "0"
+  },
+  {
+    "name": "hidden 7",
+    "stdin": "3\n",
+    "expectedOutput": "2"
+  },
+  {
+    "name": "hidden 8",
+    "stdin": "4\n",
+    "expectedOutput": "6"
+  },
+  {
+    "name": "hidden 9",
+    "stdin": "100\n",
+    "expectedOutput": "2550"
+  },
+  {
+    "name": "hidden 10",
+    "stdin": "101\n",
+    "expectedOutput": "2550"
+  },
+  {
+    "name": "hidden 11",
+    "stdin": "9999\n",
+    "expectedOutput": "24995000"
+  },
+  {
+    "name": "hidden 12",
+    "stdin": "10000\n",
+    "expectedOutput": "25005000"
+  },
+  {
+    "name": "hidden 13",
+    "stdin": "2652\n",
+    "expectedOutput": "1759602"
+  },
+  {
+    "name": "hidden 14",
+    "stdin": "6798\n",
+    "expectedOutput": "11556600"
+  },
+  {
+    "name": "hidden 15",
+    "stdin": "6799\n",
+    "expectedOutput": "11556600"
+  },
+  {
+    "name": "hidden 16",
+    "stdin": "4558\n",
+    "expectedOutput": "5196120"
+  },
+  {
+    "name": "hidden 17",
+    "stdin": "7799\n",
+    "expectedOutput": "15206100"
+  },
+  {
+    "name": "hidden 18",
+    "stdin": "3489\n",
+    "expectedOutput": "3043280"
+  },
+  {
+    "name": "hidden 19",
+    "stdin": "7726\n",
+    "expectedOutput": "14926632"
+  },
+  {
+    "name": "hidden 20",
+    "stdin": "8346\n",
+    "expectedOutput": "17418102"
+  },
+  {
+    "name": "hidden 21",
+    "stdin": "2957\n",
+    "expectedOutput": "2185962"
+  },
+  {
+    "name": "hidden 22",
+    "stdin": "8225\n",
+    "expectedOutput": "16912656"
+  },
+  {
+    "name": "hidden 23",
+    "stdin": "8593\n",
+    "expectedOutput": "18459912"
+  },
+  {
+    "name": "hidden 24",
+    "stdin": "3817\n",
+    "expectedOutput": "3642372"
+  },
+  {
+    "name": "hidden 25",
+    "stdin": "181\n",
+    "expectedOutput": "8190"
+  }
+]

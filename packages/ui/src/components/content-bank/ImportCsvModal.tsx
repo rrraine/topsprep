@@ -55,7 +55,7 @@ const OPTION_SEPARATOR = '|';
 const TEMPLATE_CSV = [
   'question,topic,type,performanceSubtype,difficulty,status,options,correctAnswer,modelAnswer,explanation,scenario,leniencyLevel',
   '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,,easy,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,',
-  '"Explain a well-structured ER diagram for a blog with posts and comments.","Database Design",performance,uml-diagram,medium,under-review,,,"Look for a one-to-many relationship modeled with a foreign key, not a repeated post title.",,',
+  '"Recommend how a bakery should respond to a supplier that keeps delivering late.","IT Business Fundamentals",performance,case-analysis,medium,under-review,,,"Identify the root cause, compare switching vs. renegotiating, and recommend one with its trade-offs.",,',
   '"Explain how you would design a rate limiter for a public API.","Software Engineering",description,,hard,under-review,,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A public API is receiving abusive traffic from a small number of clients.",standard',
 ].join('\n');
 
@@ -138,8 +138,9 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
     else if (!correctOption) errors.push('Correct answer must match one of the options exactly');
     typeSpecific = { options, correctAnswer: correctOption?.id ?? '' };
   } else if (type === 'short-answer') {
-    // Identification/Written's nested structure (model answers + aliases, or concepts/reasons/
-    // misconceptions) doesn't fit a flat CSV row — author these through Add Question instead.
+    // Identification's nested structure (model answers + aliases) doesn't fit a flat CSV row.
+    // Written has nothing nested (graded like Description, against `explanation`) but there's no
+    // per-subtype branching here yet — both subtypes route through Add Question instead for now.
     errors.push('Short Answer isn’t importable via CSV yet — use Add Question instead');
   } else if (type === 'description') {
     // `explanation` doubles as the model answer here, unlike other types where it's optional
@@ -164,6 +165,9 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
       // Test cases are a 25-entry JSON file upload in the Add Question form, not a flat CSV cell
       // — author these through Add Question instead.
       errors.push('Coding isn’t importable via CSV yet — use Add Question instead');
+    } else if (subtype === 'UML_DIAGRAM') {
+      // Needs a reference diagram file (draw.io XML or Mermaid), which a CSV cell can't hold.
+      errors.push('UML/Diagram needs a reference diagram file — use Add Question instead');
     } else {
       const modelAnswer = raw.modelanswer ?? '';
       if (!modelAnswer) errors.push('Missing model answer');
@@ -388,16 +392,17 @@ export function ImportCsvModal({
                 </li>
                 <li>
                   Performance also needs <span className="font-semibold">performanceSubtype</span>{' '}
-                  (coding / uml-diagram / case-analysis). UML/Diagram and Case Analysis also need a{' '}
+                  (coding / uml-diagram / case-analysis). Case Analysis also needs a{' '}
                   <span className="font-semibold">modelAnswer</span> — rubric criteria aren&apos;t
                   importable yet, so add those after import
                 </li>
                 <li>
                   <span className="font-semibold">short-answer</span> and{' '}
                   <span className="font-semibold">performance</span> rows with performanceSubtype{' '}
-                  <span className="font-semibold">coding</span> aren&apos;t importable via CSV yet
-                  (nested model answers/concepts, or a 25-case test JSON upload, don&apos;t fit a
-                  flat row) — use Add Question instead
+                  <span className="font-semibold">coding</span> or{' '}
+                  <span className="font-semibold">uml-diagram</span> aren&apos;t importable via CSV
+                  yet (nested model answers, a 25-case test JSON, or a reference diagram file
+                  don&apos;t fit a flat row) — use Add Question instead
                 </li>
                 <li>
                   <span className="font-semibold">description</span> needs{' '}

@@ -4,6 +4,7 @@ import {
   CODING_TEST_CASE_COUNT,
   DESCRIPTION_POINTS,
   MAX_CODING_TOTAL_SCORE,
+  MAX_REFERENCE_DIAGRAM_CHARS,
   MCQ_POINTS,
   MIN_CODING_TOTAL_SCORE,
   SHORT_ANSWER_POINTS,
@@ -177,9 +178,9 @@ function assertValidShortAnswerContentData(
   };
   if (!value || typeof value !== 'object') invalid();
   const record = value as Record<string, unknown>;
-  if (typeof record.requiredCount !== 'number') invalid();
 
   if (record.subtype === 'IDENTIFICATION') {
+    if (typeof record.requiredCount !== 'number') invalid();
     if (!Array.isArray(record.answers) || record.answers.length === 0) invalid();
     for (const answer of record.answers as unknown[]) {
       if (!answer || typeof answer !== 'object') invalid();
@@ -191,17 +192,35 @@ function assertValidShortAnswerContentData(
     return;
   }
 
-  if (record.subtype === 'WRITTEN') {
-    if (typeof record.referenceAnswer !== 'string') invalid();
-    if (!Array.isArray(record.concepts) || record.concepts.length === 0) invalid();
-    if (!record.aliasMap || typeof record.aliasMap !== 'object') invalid();
-    if (!Array.isArray(record.neutral)) invalid();
-    if (!Array.isArray(record.reasons)) invalid();
-    if (!Array.isArray(record.misconceptions)) invalid();
-    return;
-  }
+  // Written has nothing to validate beyond the subtype — graded like Description, against the
+  // item's shared `explanation` column (see WrittenContentData's doc comment).
+  if (record.subtype === 'WRITTEN') return;
 
   invalid();
+}
+
+/** Coding and UML/Diagram share the admin-set 40–100 `totalScore` range. */
+function isValidTotalScore(value: unknown): boolean {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= MIN_CODING_TOTAL_SCORE &&
+    value <= MAX_CODING_TOTAL_SCORE
+  );
+}
+
+/** A UML/Diagram reference diagram must be draw.io XML or Mermaid text — the Add Question modal
+ *  already rejects other files, this is the server-side backstop. draw.io content has to look
+ *  like a draw.io file, or the grader's `parseDrawioXml` would find nothing to compare against. */
+function isValidReferenceDiagram(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const diagram = value as Record<string, unknown>;
+  if (diagram.format !== 'drawio' && diagram.format !== 'mermaid') return false;
+  if (typeof diagram.fileName !== 'string') return false;
+  if (typeof diagram.content !== 'string') return false;
+  const content = diagram.content.trim();
+  if (!content || content.length > MAX_REFERENCE_DIAGRAM_CHARS) return false;
+  return diagram.format === 'mermaid' || /<mxfile|<mxGraphModel/.test(content);
 }
 
 /**
@@ -228,17 +247,17 @@ function assertValidPerformanceContentData(
       const t = testCase as Record<string, unknown>;
       if (typeof t.stdin !== 'string' || typeof t.expectedOutput !== 'string') invalid();
     }
-    if (
-      typeof record.totalScore !== 'number' ||
-      record.totalScore < MIN_CODING_TOTAL_SCORE ||
-      record.totalScore > MAX_CODING_TOTAL_SCORE
-    ) {
-      invalid();
-    }
+    if (!isValidTotalScore(record.totalScore)) invalid();
     return;
   }
 
-  if (record.subtype === 'UML_DIAGRAM' || record.subtype === 'CASE_ANALYSIS') {
+  if (record.subtype === 'UML_DIAGRAM') {
+    if (!isValidTotalScore(record.totalScore)) invalid();
+    if (!isValidReferenceDiagram(record.referenceDiagram)) invalid();
+    return;
+  }
+
+  if (record.subtype === 'CASE_ANALYSIS') {
     if (typeof record.modelAnswer !== 'string' || !record.modelAnswer) invalid();
     if (!record.rubric || typeof record.rubric !== 'object') invalid();
     return;
@@ -320,6 +339,23 @@ function buildContentData(input: CreateContentBankItemInput): unknown {
         throw new BadRequestException('Performance items need performance content');
       }
       assertValidPerformanceContentData(input.performance);
+      if (input.performance.subtype === 'UML_DIAGRAM') {
+        // `explanation` doubles as the UML/Diagram model answer, same as Description.
+        if (!input.explanation.trim()) {
+          throw new BadRequestException('UML/Diagram items need an explanation');
+        }
+        const { scenario, referenceDiagram, totalScore } = input.performance;
+        return {
+          subtype: 'UML_DIAGRAM',
+          scenario,
+          referenceDiagram: {
+            format: referenceDiagram.format,
+            fileName: referenceDiagram.fileName,
+            content: referenceDiagram.content,
+          },
+          totalScore,
+        } satisfies PerformanceContentData;
+      }
       return input.performance;
     }
   }

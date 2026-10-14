@@ -46,12 +46,6 @@ export function isFuzzyMatch(a: string, b: string): boolean {
   return similarity >= FUZZY_MATCH_THRESHOLD;
 }
 
-/** Whether `phrase` appears in `text` as whole words (both already normalized). */
-export function containsPhrase(text: string, phrase: string): boolean {
-  if (!phrase) return false;
-  return ` ${text} `.includes(` ${phrase} `);
-}
-
 /** Rounds a score to the 2 decimals `ItemResponse.pointsAwarded` (Decimal(6,2)) stores. */
 export function roundPoints(value: number): number {
   return Math.round(value * 100) / 100;

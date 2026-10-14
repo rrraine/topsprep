@@ -220,8 +220,10 @@ model PracticeItem {
   /// `ShortAnswerContentData`, discriminated by `subtype` (Identification/Written); description:
   /// `DescriptionContentData` (`scenario`, `leniencyLevel`) — `explanation` doubles as the model
   /// answer AI grading compares against; performance: `PerformanceContentData`, discriminated by
-  /// `subtype` — `CODING` (`scenario`, 25 Judge0 test cases, an admin-set 40–100 `totalScore`) or
-  /// `UML_DIAGRAM`/`CASE_ANALYSIS` (`scenario`, `modelAnswer`, rubric)). `question`/`explanation`
+  /// `subtype` — `CODING` (`scenario`, 25 Judge0 test cases, an admin-set 40–100 `totalScore`),
+  /// `UML_DIAGRAM` (`scenario`, `referenceDiagram` (draw.io XML or Mermaid), 40–100 `totalScore`;
+  /// `explanation` doubles as the model answer, like Description) or `CASE_ANALYSIS` (`scenario`,
+  /// `modelAnswer`, rubric)). `question`/`explanation`
   /// used to live in here too — pulled out to their own columns since every item type has both.
   contentData        Json       @map("content_data")
   /// Makes design rule #3 (AI-drafted items always route through review) auditable.

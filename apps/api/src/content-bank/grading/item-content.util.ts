@@ -4,6 +4,8 @@ import {
   CODING_SAMPLE_TEST_CASE_COUNT,
   DESCRIPTION_MAX_WORDS,
   DESCRIPTION_POINTS,
+  DIAGRAMMING_RUBRIC,
+  MAX_REFERENCE_DIAGRAM_CHARS,
   MCQ_POINTS,
   SHORT_ANSWER_POINTS,
   WRITTEN_SHORT_ANSWER_MAX_WORDS,
@@ -15,14 +17,13 @@ import {
   type ShortAnswerContentData,
   type StudentItemContent,
 } from '@topsprep/types';
-import { fromItemRubric } from './rubric-score.util.js';
+import { fromItemRubric, fromStaticRubric } from './rubric-score.util.js';
 import { roundPoints } from './text-match.util.js';
 
 // Every cap sits under Express's default 100kb JSON body limit (main.ts sets no override), so an
 // over-long answer gets this module's clear 400 rather than an opaque 413 from the body parser.
 const MAX_TEXT_ANSWER_CHARS = 10_000;
 const MAX_SOURCE_CODE_CHARS = 50_000;
-const MAX_DIAGRAM_XML_CHARS = 90_000;
 const MAX_SHORT_ANSWER_ENTRIES = 20;
 const MAX_SHORT_ANSWER_ENTRY_CHARS = 500;
 const MAX_OPTION_ID_CHARS = 4;
@@ -59,9 +60,10 @@ export function readGradableContent(type: ItemType, contentData: unknown): Grada
       return { type: 'multiple-choice', data: contentData as unknown as McqContentData };
     case ItemType.SHORT_ANSWER: {
       const valid =
-        typeof contentData.requiredCount === 'number' &&
-        ((contentData.subtype === 'IDENTIFICATION' && Array.isArray(contentData.answers)) ||
-          (contentData.subtype === 'WRITTEN' && Array.isArray(contentData.concepts)));
+        (contentData.subtype === 'IDENTIFICATION' &&
+          typeof contentData.requiredCount === 'number' &&
+          Array.isArray(contentData.answers)) ||
+        contentData.subtype === 'WRITTEN';
       if (!valid) return malformed();
       return { type: 'short-answer', data: contentData as unknown as ShortAnswerContentData };
     }
@@ -73,7 +75,11 @@ export function readGradableContent(type: ItemType, contentData: unknown): Grada
         (contentData.subtype === 'CODING' &&
           Array.isArray(contentData.testCases) &&
           typeof contentData.totalScore === 'number') ||
-        ((contentData.subtype === 'UML_DIAGRAM' || contentData.subtype === 'CASE_ANALYSIS') &&
+        (contentData.subtype === 'UML_DIAGRAM' &&
+          isRecord(contentData.referenceDiagram) &&
+          typeof contentData.referenceDiagram.content === 'string' &&
+          typeof contentData.totalScore === 'number') ||
+        (contentData.subtype === 'CASE_ANALYSIS' &&
           isRecord(contentData.rubric) &&
           Array.isArray(contentData.rubric.criteria));
       if (!valid) return malformed();
@@ -93,9 +99,9 @@ export function maxPointsFor(content: GradableContent): number {
     case 'description':
       return DESCRIPTION_POINTS;
     case 'performance':
-      return content.data.subtype === 'CODING'
-        ? content.data.totalScore
-        : content.data.rubric.maxPoints;
+      return content.data.subtype === 'CASE_ANALYSIS'
+        ? content.data.rubric.maxPoints
+        : content.data.totalScore;
   }
 }
 
@@ -135,11 +141,15 @@ export function toStudentItemContent(content: GradableContent): StudentItemConte
           sampleTestCases: data.testCases.slice(0, CODING_SAMPLE_TEST_CASE_COUNT),
         };
       }
+      const criteria =
+        data.subtype === 'UML_DIAGRAM'
+          ? fromStaticRubric(DIAGRAMMING_RUBRIC, data.totalScore)
+          : fromItemRubric(data.rubric);
       return {
         type: 'performance',
         subtype: data.subtype,
         scenario: data.scenario,
-        rubric: fromItemRubric(data.rubric).map(({ id, label, points }) => ({
+        rubric: criteria.map(({ id, label, points }) => ({
           id,
           label,
           points: roundPoints(points),
@@ -170,14 +180,22 @@ export function toAnswerReveal(content: GradableContent, explanation: string): I
                 : answer.text,
             ),
           }
-        : { ...reveal, modelAnswer: content.data.referenceAnswer };
+        : // Written doubles `explanation` as its model answer, same as Description below.
+          { ...reveal, modelAnswer: explanation };
     case 'description':
       // `explanation` doubles as the Description model answer (DescriptionContentData doc comment).
       return { ...reveal, modelAnswer: explanation };
     case 'performance':
-      return content.data.subtype === 'CODING'
-        ? reveal
-        : { ...reveal, modelAnswer: content.data.modelAnswer };
+      switch (content.data.subtype) {
+        case 'CODING':
+          return reveal;
+        case 'UML_DIAGRAM':
+          // `explanation` doubles as the UML/Diagram model answer (DiagramContentData doc comment);
+          // the reference diagram itself stays server-side.
+          return { ...reveal, modelAnswer: explanation };
+        case 'CASE_ANALYSIS':
+          return { ...reveal, modelAnswer: content.data.modelAnswer };
+      }
   }
 }
 
@@ -252,7 +270,7 @@ export function parsePracticeItemAnswer(
         return {
           type: 'performance',
           subtype,
-          diagramXml: boundedString(raw.diagramXml, 'diagramXml', MAX_DIAGRAM_XML_CHARS),
+          diagramXml: boundedString(raw.diagramXml, 'diagramXml', MAX_REFERENCE_DIAGRAM_CHARS),
         };
       }
       return {

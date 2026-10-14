@@ -13,8 +13,6 @@ import {
   GEMINI_API_BASE_URL,
 } from './constants/ai-gateway.constant.js';
 import type {
-  ConceptCheckRequest,
-  ConceptCheckResult,
   MockExamReportRequest,
   RoadmapReasonRequest,
   RubricGradingRequest,
@@ -161,38 +159,6 @@ export class AiGatewayService {
   }
 
   /**
-   * @description The Written short-answer AI fallback — runs only when the deterministic concept
-   * checker couldn't confirm full credit. Returns which authored concept ids the answer expresses;
-   * ids the item doesn't define are dropped.
-   */
-  async checkWrittenConcepts(request: ConceptCheckRequest): Promise<ConceptCheckResult> {
-    const failed: ConceptCheckResult = { succeeded: false, presentConceptIds: [], feedback: null };
-    if (!this.apiKey) {
-      this.logger.warn('AI_API_KEY is not set — cannot concept-check');
-      return failed;
-    }
-
-    try {
-      const body = await this.generateJson(this.buildConceptPrompt(request));
-      if (!Array.isArray(body.presentConceptIds)) {
-        throw new Error('AI response has no presentConceptIds array');
-      }
-      const known = new Set(request.concepts.map((concept) => concept.id));
-      const presentConceptIds = [
-        ...new Set(
-          (body.presentConceptIds as unknown[]).filter(
-            (id): id is number => typeof id === 'number' && known.has(id),
-          ),
-        ),
-      ];
-      return { succeeded: true, presentConceptIds, feedback: stringOrNull(body.feedback) };
-    } catch (error) {
-      this.logger.warn(`Concept check failed: ${(error as Error).message}`);
-      return failed;
-    }
-  }
-
-  /**
    * @description One or two encouraging sentences on why the Study Roadmap put this topic first,
    * from the student's own numbers only (design rule #1 — never relative to anyone else). `null`
    * on any failure; the caller keeps its deterministic template line.
@@ -295,27 +261,6 @@ export class AiGatewayService {
     if (request.context) lines.push(`Grader-only context: ${request.context}`);
     lines.push('', 'Rubric criteria:', ...criteria, '', fenceAnswer(request.studentAnswer));
     return lines.join('\n');
-  }
-
-  private buildConceptPrompt(request: ConceptCheckRequest): string {
-    const concepts = request.concepts.map((concept) => `- id ${concept.id}: ${concept.label}`);
-    return [
-      "You are checking a student's short written answer for TOPCIT exam practice.",
-      ORIGINAL_ITEM_NOTICE,
-      UNTRUSTED_ANSWER_NOTICE,
-      '',
-      'List the ids of the key concepts below that the answer correctly expresses, in any wording. ' +
-        'A concept stated incorrectly or contradicted does not count. Add 1-2 sentences of ' +
-        'feedback addressed to the student.',
-      'Respond with JSON only, exactly this shape: {"presentConceptIds":[1],"feedback":"..."}',
-      '',
-      `Question: ${request.question}`,
-      `Reference answer: ${request.referenceAnswer}`,
-      'Key concepts:',
-      ...concepts,
-      '',
-      fenceAnswer(request.studentAnswer),
-    ].join('\n');
   }
 
   private buildRoadmapReasonPrompt(request: RoadmapReasonRequest): string {

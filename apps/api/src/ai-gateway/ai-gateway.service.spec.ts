@@ -270,27 +270,6 @@ describe('AiGatewayService', () => {
     });
   });
 
-  describe('checkWrittenConcepts', () => {
-    it('keeps only concept ids the item defines', async () => {
-      service = await build();
-      fetchMock.mockResolvedValueOnce(
-        ok(geminiText(JSON.stringify({ presentConceptIds: [2, 2, 99, 'x'], feedback: 'ok' }))),
-      );
-
-      const result = await service.checkWrittenConcepts({
-        question: 'Stack vs queue?',
-        referenceAnswer: 'LIFO vs FIFO',
-        concepts: [
-          { id: 1, label: 'Stack is LIFO' },
-          { id: 2, label: 'Queue is FIFO' },
-        ],
-        studentAnswer: 'A queue is first-come first-served.',
-      });
-
-      expect(result).toEqual({ succeeded: true, presentConceptIds: [2], feedback: 'ok' });
-    });
-  });
-
   describe('writeRoadmapReason', () => {
     const reasonRequest = {
       topicName: 'Normalization',

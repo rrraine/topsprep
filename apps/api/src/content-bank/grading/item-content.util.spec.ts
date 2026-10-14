@@ -1,6 +1,7 @@
 import { InternalServerErrorException, BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import {
+  maxPointsFor,
   parsePracticeItemAnswer,
   readGradableContent,
   toAnswerReveal,
@@ -23,6 +24,17 @@ const rubric = {
       incorrect: '',
     },
   ],
+};
+
+const umlContent = {
+  subtype: 'UML_DIAGRAM',
+  scenario: 'A library system',
+  referenceDiagram: {
+    format: 'mermaid',
+    fileName: 'library.mmd',
+    content: 'flowchart LR\n  Book["SECRET DIAGRAM"] --> Loan',
+  },
+  totalScore: 60,
 };
 
 const testCases = Array.from({ length: 25 }, (_, index) => ({
@@ -107,10 +119,10 @@ describe('toStudentItemContent', () => {
     expect((view as { sampleTestCases: unknown[] }).sampleTestCases).toHaveLength(3);
   });
 
-  it('strips the model answer and level wording from rubric performance items', () => {
+  it('strips the model answer and level wording from Case Analysis items', () => {
     const content = readGradableContent('PERFORMANCE', {
-      subtype: 'UML_DIAGRAM',
-      scenario: 'A library system',
+      subtype: 'CASE_ANALYSIS',
+      scenario: 'A late project',
       modelAnswer: 'SECRET MODEL',
       rubric,
     });
@@ -118,6 +130,35 @@ describe('toStudentItemContent', () => {
     expect(toStudentItemContent(content)).toMatchObject({
       rubric: [{ id: 'elements', label: 'Elements', points: 40 }],
     });
+  });
+
+  it('never sends the UML reference diagram, and resolves the static rubric to totalScore', () => {
+    const content = readGradableContent('PERFORMANCE', umlContent);
+    expect(leaks(content, ['SECRET DIAGRAM', 'Uses the correct symbols'])).toEqual([]);
+    // DIAGRAMMING weights 20/30/30/15/5 of 60 → 12/18/18/9/3 (TOPCIT Rubric.md weight table).
+    expect(toStudentItemContent(content)).toMatchObject({
+      subtype: 'UML_DIAGRAM',
+      scenario: 'A library system',
+      rubric: [
+        { id: 'notation-syntax', points: 12 },
+        { id: 'elements', points: 18 },
+        { id: 'relationships-constraints', points: 18 },
+        { id: 'requirement-coverage', points: 9 },
+        { id: 'layout-readability', points: 3 },
+      ],
+    });
+  });
+});
+
+describe('maxPointsFor', () => {
+  it('uses the admin-set totalScore for UML/Diagram', () => {
+    expect(maxPointsFor(readGradableContent('PERFORMANCE', umlContent))).toBe(60);
+  });
+
+  it('rejects a stored UML item with no reference diagram as malformed', () => {
+    // The old UML shape (modelAnswer + per-item rubric), from before reference diagrams existed.
+    const legacy = { subtype: 'UML_DIAGRAM', scenario: null, modelAnswer: 'm', rubric };
+    expect(() => readGradableContent('PERFORMANCE', legacy)).toThrow(InternalServerErrorException);
   });
 });
 
@@ -144,6 +185,11 @@ describe('toAnswerReveal', () => {
       modelAnswer: null,
     });
   });
+
+  it('reveals the explanation, not the reference diagram, as the UML model answer', () => {
+    const content = readGradableContent('PERFORMANCE', umlContent);
+    expect(toAnswerReveal(content, 'Book has many Loans').modelAnswer).toBe('Book has many Loans');
+  });
 });
 
 describe('parsePracticeItemAnswer', () => {
@@ -158,12 +204,7 @@ describe('parsePracticeItemAnswer', () => {
     reasons: [],
     misconceptions: [],
   });
-  const diagram = readGradableContent('PERFORMANCE', {
-    subtype: 'UML_DIAGRAM',
-    scenario: null,
-    modelAnswer: 'm',
-    rubric,
-  });
+  const diagram = readGradableContent('PERFORMANCE', umlContent);
 
   it('accepts a well-formed answer for the item', () => {
     expect(
