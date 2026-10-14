@@ -56,6 +56,7 @@ export default function ConceptsPage(): React.JSX.Element {
   const {
     data: notifications,
     markAllRead,
+    openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
   const identityCookiePresent = useSyncExternalStore(
@@ -104,6 +105,7 @@ export default function ConceptsPage(): React.JSX.Element {
           <NotificationBell
             items={notifications.items}
             onMarkAllRead={markAllRead}
+            onItemClick={openNotification}
             hasError={Boolean(notificationsError)}
           />
         </div>
