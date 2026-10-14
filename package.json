@@ -20,7 +20,8 @@
     "import:description-items": "tsx docs/question_bank/scripts/import-description-items.ts",
     "build:coding-test-cases": "tsx docs/question_bank/scripts/build-coding-test-cases.ts",
     "import:coding-items": "tsx docs/question_bank/scripts/import-coding-items.ts",
-    "import:diagram-items": "tsx docs/question_bank/scripts/import-diagram-items.ts"
+    "import:diagram-items": "tsx docs/question_bank/scripts/import-diagram-items.ts",
+    "import:case-analysis-items": "tsx docs/question_bank/scripts/import-case-analysis-items.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.2",

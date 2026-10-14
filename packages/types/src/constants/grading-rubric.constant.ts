@@ -259,3 +259,75 @@ export const DIAGRAMMING_RUBRIC: readonly StaticRubricCriterion[] = [
     },
   },
 ];
+
+/** Case Analysis items — the CASE ANALYSIS table in docs/question_bank/TOPCIT Rubric.md. Unlike the
+ *  rubrics above, this is only a starting point: Case Analysis stores its own editable rubric per
+ *  item (`ContentBankRubric`), and the question-bank importer seeds every item from this one. */
+export const CASE_ANALYSIS_RUBRIC: readonly StaticRubricCriterion[] = [
+  {
+    id: 'problem-identification',
+    label: 'Problem Identification',
+    weightPercent: 25,
+    levels: {
+      excellent:
+        'Correctly identifies every core issue, its root cause, and the constraints stated in the scenario.',
+      satisfactory: 'Identifies the core issues but misses one secondary issue or constraint.',
+      unsatisfactory: 'Identifies symptoms but not the root cause, or misses a core issue.',
+      poor: 'Misreads the scenario, so most of the identified issues are wrong.',
+      incorrect: 'No problem identified, or unrelated to the scenario.',
+    },
+  },
+  {
+    id: 'application-concepts',
+    label: 'Application of Concepts & Techniques',
+    weightPercent: 30,
+    levels: {
+      excellent:
+        'Chooses the right model or technique (e.g., EVM, risk response strategy, normalization, subnetting) and applies it correctly. All calculations are correct and the work is shown.',
+      satisfactory:
+        "Right technique, with one minor slip in application or calculation that doesn't change the conclusion.",
+      unsatisfactory:
+        'Right technique, but with errors that change a result. Alternatively, a less suitable technique is applied.',
+      poor: 'Wrong technique, or the application is badly flawed.',
+      incorrect: 'No technique applied, or completely incorrect.',
+    },
+  },
+  {
+    id: 'solution-recommendation',
+    label: 'Solution / Recommendation',
+    weightPercent: 25,
+    levels: {
+      excellent:
+        "Concrete and feasible. Resolves every identified issue within the scenario's constraints.",
+      satisfactory: 'Feasible and resolves the main issues, but one part is vague or incomplete.',
+      unsatisfactory:
+        'Only partially resolves the issues. The advice is generic rather than tailored to the scenario.',
+      poor: "Infeasible, contradicts the scenario's constraints, or barely related.",
+      incorrect: 'No solution given.',
+    },
+  },
+  {
+    id: 'justification-tradeoffs',
+    label: 'Justification & Trade-offs',
+    weightPercent: 15,
+    levels: {
+      excellent: 'Explains why the solution works and weighs alternatives, risks, or trade-offs.',
+      satisfactory: 'Clear justification, with trade-offs mentioned only briefly.',
+      unsatisfactory: 'Thin justification that considers no alternatives.',
+      poor: 'Unsupported assertions only.',
+      incorrect: 'No justification.',
+    },
+  },
+  {
+    id: 'communication',
+    label: 'Communication',
+    weightPercent: 5,
+    levels: {
+      excellent: 'Structured as issue → analysis → recommendation, with precise terminology.',
+      satisfactory: 'Clear, with minor structural issues.',
+      unsatisfactory: 'Hard to follow in places.',
+      poor: 'Disorganized.',
+      incorrect: 'No assessable structure.',
+    },
+  },
+];
