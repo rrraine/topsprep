@@ -143,6 +143,25 @@ export default function StudyPlanPage(): React.JSX.Element {
           </div>
 
           <div className="flex items-center gap-3">
+            <div className="flex rounded-full border border-[#e5e7eb] bg-white p-1" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected="true"
+                className="rounded-full bg-[#101828] px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+              >
+                Roadmap
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                onClick={() => router.push('/concepts')}
+                className="rounded-full px-3 py-1.5 text-xs font-semibold text-[#6a7282] transition-colors hover:bg-[#f3f4f6]"
+              >
+                Concepts
+              </button>
+            </div>
             <NotificationBell
               items={notifications.items}
               onMarkAllRead={markAllRead}
