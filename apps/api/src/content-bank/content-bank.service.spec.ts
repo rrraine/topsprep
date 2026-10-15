@@ -199,6 +199,16 @@ describe('ContentBankService explanation cache (A4 — per item, not per student
       await expect(service.getAuthoredExplanation('item-1')).resolves.toBeNull();
     });
 
+    it.each(['N/A', 'No additional explanation provided.'])(
+      'returns null when the stored value is the import pipeline\'s "%s" sentinel, not a real explanation',
+      async (sentinel) => {
+        const { service, findUnique } = setupAuthored();
+        findUnique.mockResolvedValue({ explanation: sentinel });
+
+        await expect(service.getAuthoredExplanation('item-1')).resolves.toBeNull();
+      },
+    );
+
     it('returns null instead of throwing when itemId is not a well-formed id', async () => {
       const { service, findUnique } = setupAuthored();
       findUnique.mockRejectedValue(new Error('Inconsistent column data: Malformed UUID'));

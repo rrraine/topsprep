@@ -139,6 +139,12 @@ interface FetchedItems {
 // query — bounded by this at each source table, well past the pilot's ≥600-item scale target.
 const MAX_MERGE_FETCH = 1000;
 
+// Spreadsheet sentinels for "no value in this column" (see docs/question_bank/scripts' `usable()`
+// helpers). Every importer but the MCQ one filters these out before writing `explanation` — the
+// MCQ importer doesn't, so ~301 MCQ rows have the literal string "N/A" as their `explanation`,
+// not a real one. `getAuthoredExplanation` must not hand a student "N/A" as their explanation.
+const NO_AUTHORED_EXPLANATION = new Set(['N/A', 'No additional explanation provided.']);
+
 // A2 (item difficulty tier naming) is deferred in DATA-MODEL.md — `difficulty` stays a bare 1-5
 // integer with no agreed tier names. This bucketing into the frontend's three-tier
 // `ContentBankDifficulty` is provisional until A2 is resolved.
@@ -830,8 +836,10 @@ export class ContentBankService {
    * @description The item's own authored rationale (`PracticeItem.explanation` — the same text
    * shown in the answer reveal). Checked before the AI Gateway (and its cache): an item that
    * already has a real explanation never needs an AI call to explain itself. `null` when the
-   * item doesn't exist or `itemId` isn't a well-formed id — `ExplainItemDto.itemId` is still
-   * client-supplied at this demo/stepping-stone stage and may not reference a real `PracticeItem`.
+   * item doesn't exist, `itemId` isn't a well-formed id (`ExplainItemDto.itemId` is still
+   * client-supplied at this demo/stepping-stone stage and may not reference a real
+   * `PracticeItem`), or the stored value is one of the import pipeline's "no value" sentinels
+   * (`NO_AUTHORED_EXPLANATION`) rather than a real authored explanation.
    */
   async getAuthoredExplanation(itemId: string): Promise<string | null> {
     try {
@@ -839,7 +847,9 @@ export class ContentBankService {
         where: { id: itemId },
         select: { explanation: true },
       });
-      return item?.explanation.trim() || null;
+      const explanation = item?.explanation.trim();
+      if (!explanation || NO_AUTHORED_EXPLANATION.has(explanation)) return null;
+      return explanation;
     } catch (error) {
       this.logger.warn(
         `Could not look up authored explanation for item ${itemId}: ${(error as Error).message}`,

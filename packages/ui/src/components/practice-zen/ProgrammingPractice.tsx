@@ -536,6 +536,8 @@ function RationaleTab({
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4">
+      <p className="text-sm leading-relaxed text-[#4a5565]">{question.rationale}</p>
+
       <AiExplanationPanel status={explainStatus} explanation={explanation} />
 
       {question.referenceLessonUrl ? (
