@@ -5,12 +5,13 @@ name: Deploy
 #
 # - api: SSHes into the EC2 VM and runs infra/scripts/deploy.sh. Port 22 is normally limited to
 #   the owner's IP, so the job opens it for this runner's IP only and closes it again afterwards.
-# - web: builds and deploys both Vercel projects with the owner's Vercel token. Vercel Hobby
+# - web: builds and deploys both Vercel projects with a per-project Vercel token. Vercel Hobby
 #   refuses Git-triggered deploys of a private repo when the commit author isn't the owner, so
 #   deploys go through the CLI instead (Git auto-deploy on main is off in each vercel.json).
 #
 # Repo secrets: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SG_ID, EC2_HOST, EC2_SSH_KEY,
-# VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_STUDENT_PROJECT_ID, VERCEL_ADMIN_PROJECT_ID.
+# VERCEL_ORG_ID, VERCEL_STUDENT_TOKEN, VERCEL_STUDENT_PROJECT_ID, VERCEL_ADMIN_TOKEN,
+# VERCEL_ADMIN_PROJECT_ID. Each Vercel project has its own token so either can be revoked alone.
 
 on:
   workflow_run:
@@ -76,7 +77,7 @@ jobs:
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ matrix.app == 'student' && secrets.VERCEL_STUDENT_PROJECT_ID || secrets.VERCEL_ADMIN_PROJECT_ID }}
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_TOKEN: ${{ matrix.app == 'student' && secrets.VERCEL_STUDENT_TOKEN || secrets.VERCEL_ADMIN_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
