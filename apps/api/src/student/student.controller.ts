@@ -147,11 +147,22 @@ export class StudentController {
     return this.studentService.completePracticeSession(user.id, sessionId);
   }
 
+  // The real item set for a Diagnostic Placement Assessment (SRS UC-2.1) — 15-25 MCQ items
+  // sampled across topics, answer keys stripped. See StudentService.getDiagnosticItems.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/sessions/:id/diagnostic-items')
+  getDiagnosticItems(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+  ): Promise<StudentPracticeItem[]> {
+    return this.studentService.getDiagnosticItems(user.id, sessionId);
+  }
+
   // The Initial Knowledge Graph Calculation (SRS UC-2.1): submitting a Diagnostic Placement
-  // Assessment's answers computes and persists the per-topic mastery baseline that seeds the
-  // Knowledge Map/Study Roadmap. This *is* the diagnostic session's completion — no separate
-  // `.../complete` call for this mode. `isCorrect` is client-supplied for now (see
-  // SubmitDiagnosticResponsesDto's doc comment / docs/TO-RESOLVE.md).
+  // Assessment's answers grades them server-side, then computes and persists the per-topic
+  // mastery baseline that seeds the Knowledge Map/Study Roadmap. This *is* the diagnostic
+  // session's completion — no separate `.../complete` call for this mode.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
   @Post('practice/sessions/:id/diagnostic-responses')

@@ -1,18 +1,15 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsBoolean, IsUUID, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsString, IsUUID, ValidateNested } from 'class-validator';
 
 class DiagnosticResponseDto {
   @IsUUID()
   itemId!: string;
 
-  /**
-   * Client-supplied for now — this is a demo/stepping-stone endpoint, same caveat as
-   * `RunCodeDto`/`ExplainItemDto`: `PracticeItem.payload` has no typed schema yet for the server
-   * to grade an MCQ answer against, so correctness is reported by the client rather than resolved
-   * from the Content Bank. See `docs/TO-RESOLVE.md`.
-   */
-  @IsBoolean()
-  isCorrect!: boolean;
+  /** The option id the student picked. `StudentService.submitDiagnosticResponses` grades this
+   *  against the real stored answer via `ContentBankService.gradeMcqResponses` — never trust a
+   *  client-reported correctness value (closes `docs/TO-RESOLVE.md` #38). */
+  @IsString()
+  selectedOptionId!: string;
 }
 
 /** Payload for `POST /student/practice/sessions/:id/diagnostic-responses`. One entry per item the

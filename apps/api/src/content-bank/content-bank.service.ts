@@ -32,6 +32,50 @@ interface ModuleStatus {
   ready: boolean;
 }
 
+/** SRS: the Diagnostic Placement Assessment is 15-25 MCQ items. */
+const DIAGNOSTIC_ITEM_TARGET = 20;
+
+/** Fisher-Yates, in place on a copy — never mutates the input array. */
+function shuffled<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
+  }
+  return copy;
+}
+
+/**
+ * @description Picks up to `targetCount` item ids spread across as many topics as possible —
+ * shuffled, round-robin one id per topic per pass — rather than a straight `take` that would bias
+ * toward whichever topic happens to have the most items. Returns fewer than `targetCount` if
+ * fewer items exist in total; callers must handle a short result.
+ */
+export function sampleAcrossTopics(
+  rows: { id: string; topicId: string }[],
+  targetCount: number,
+): string[] {
+  const byTopic = new Map<string, string[]>();
+  for (const row of rows) {
+    const bucket = byTopic.get(row.topicId) ?? [];
+    bucket.push(row.id);
+    byTopic.set(row.topicId, bucket);
+  }
+  const groups = shuffled([...byTopic.values()].map((group) => shuffled(group)));
+
+  const result: string[] = [];
+  for (let round = 0; result.length < targetCount; round++) {
+    let addedThisRound = false;
+    for (const group of groups) {
+      if (round >= group.length) continue;
+      result.push(group[round]!);
+      addedThisRound = true;
+    }
+    if (!addedThisRound) break;
+  }
+  return result.slice(0, targetCount);
+}
+
 export interface TopicSummary {
   id: string;
   code: string;
@@ -692,6 +736,44 @@ export class ContentBankService {
           content: toStudentItemContent(content),
         },
       ];
+    });
+  }
+
+  /**
+   * @description Samples up to `targetCount` published MCQ items spread across topics (see
+   * `sampleAcrossTopics`), then shapes them via `getStudentItems` for consistent, answer-stripped
+   * output. Returns fewer than `targetCount` if the bank doesn't have enough MCQ items yet —
+   * callers must handle a short/empty array, not assume the target count.
+   */
+  async getDiagnosticItems(targetCount = DIAGNOSTIC_ITEM_TARGET): Promise<StudentPracticeItem[]> {
+    const rows = await this.prisma.practiceItem.findMany({
+      where: { type: ItemType.MCQ },
+      select: { id: true, topicId: true },
+    });
+    const itemIds = sampleAcrossTopics(rows, targetCount);
+    return this.getStudentItems(itemIds);
+  }
+
+  /**
+   * @description Bulk server-side grading for Diagnostic submissions — MCQ only (diagnostic items
+   * are always MCQ). Fetches the real items and reads `contentData.answer` via
+   * `readGradableContent`, so correctness is always decided here, never by the client (closes
+   * docs/TO-RESOLVE.md #38).
+   */
+  async gradeMcqResponses(
+    responses: { itemId: string; selectedOptionId: string }[],
+  ): Promise<{ itemId: string; isCorrect: boolean }[]> {
+    const itemIds = [...new Set(responses.map((r) => r.itemId))];
+    const rows = await this.prisma.practiceItem.findMany({ where: { id: { in: itemIds } } });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return responses.map(({ itemId, selectedOptionId }) => {
+      const item = byId.get(itemId);
+      if (!item) throw new BadRequestException('One or more itemIds do not exist');
+      const content = readGradableContent(item.type, item.contentData);
+      if (content.type !== 'multiple-choice') {
+        throw new BadRequestException('Diagnostic responses must reference multiple-choice items');
+      }
+      return { itemId, isCorrect: selectedOptionId === content.data.answer };
     });
   }
 

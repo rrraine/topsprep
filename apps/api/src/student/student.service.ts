@@ -359,22 +359,36 @@ export class StudentService {
   }
 
   /**
-   * @description Thin pass-through to `ProgressSyncService.recordDiagnosticResponses` — the
-   * Initial Knowledge Graph Calculation. Maps its internal `TopicMasteryResult[]` shape to the
-   * public `DiagnosticBaselineResult` API response, same pattern as `toDashboardStreak`/
-   * `toWeeklyProgress` below.
+   * @description Grades the student's diagnostic answers server-side
+   * (`ContentBankService.gradeMcqResponses` — never trust a client-reported correctness value,
+   * closes `docs/TO-RESOLVE.md` #38), then passes through to
+   * `ProgressSyncService.recordDiagnosticResponses` — the Initial Knowledge Graph Calculation.
+   * Maps its internal `TopicMasteryResult[]` shape to the public `DiagnosticBaselineResult` API
+   * response, same pattern as `toDashboardStreak`/`toWeeklyProgress` below.
    */
   async submitDiagnosticResponses(
     userId: string,
     sessionId: string,
-    responses: DiagnosticResponseInput[],
+    responses: { itemId: string; selectedOptionId: string }[],
   ): Promise<DiagnosticBaselineResult> {
+    const graded: DiagnosticResponseInput[] =
+      await this.contentBankService.gradeMcqResponses(responses);
     const topics = await this.progressSyncService.recordDiagnosticResponses(
       userId,
       sessionId,
-      responses,
+      graded,
     );
     return { topics: topics.map(toTopicMasteryEstimate) };
+  }
+
+  /**
+   * @description The real item set for a Diagnostic Placement Assessment — checks the session is
+   * this student's, open, and in `DIAGNOSTIC` mode (`ProgressSyncService.assertDiagnosticSessionOpen`)
+   * before sampling items, so an invalid session never leaks a free item batch.
+   */
+  async getDiagnosticItems(userId: string, sessionId: string): Promise<StudentPracticeItem[]> {
+    await this.progressSyncService.assertDiagnosticSessionOpen(userId, sessionId);
+    return this.contentBankService.getDiagnosticItems();
   }
 
   /**

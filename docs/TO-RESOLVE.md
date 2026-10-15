@@ -979,7 +979,7 @@ client's).
 - `apps/api/src/student/student.controller.ts` — `explainItem`, `runCode` route comments
 - `docs/API-ENDPOINTS.md` — "Demo/stepping-stone routes — client-supplied item content" section
 
-## 38. [API] Diagnostic response grading (`isCorrect`) is client-supplied, not server-graded
+## 38. [API] Diagnostic response grading (`isCorrect`) is client-supplied, not server-graded (fixed)
 
 `POST /student/practice/sessions/:id/diagnostic-responses` (the Initial Knowledge Graph
 Calculation — `ProgressSyncService.recordDiagnosticResponses`) takes `isCorrect` straight from
@@ -991,11 +991,13 @@ is no server-side "correct answer" to grade an MCQ response against. The BKT mat
 (`bkt.util.ts`) is correct and fully tested against whatever `isCorrect` it's handed — this gap is
 strictly about who decides that boolean, not the mastery calculation built on top of it.
 
-Not implementing now — blocked on the same typed-payload-schema work #37 is blocked on. Fix once
-`PracticeItem.payload` has a real MCQ shape (e.g. `{ options: [...], correctOptionId }`): trim
-`DiagnosticResponseDto` to just `itemId` + the student's selected option, and have
-`ProgressSyncService` resolve correctness server-side from the Content Bank before it ever reaches
-the BKT fold.
+Fixed: the premise was stale — `PracticeItem.contentData` already has a real, typed MCQ shape
+(`{ options: [{id,text}], answer: optionId }`), already parsed server-side by
+`readGradableContent`/`GradingService.grade` and written by the question-bank importer
+(`docs/question_bank/scripts/import-mcq-items.ts`). `DiagnosticResponseDto` now carries
+`selectedOptionId` instead of `isCorrect`; `ContentBankService.gradeMcqResponses` (new) grades it
+server-side against the stored answer before `StudentService.submitDiagnosticResponses` hands the
+graded result to `ProgressSyncService.recordDiagnosticResponses`, which is otherwise unchanged.
 
 Same ticket also left three other DATA-MODEL.md-documented `ItemResponse` columns off the shipped
 table for the same "no real data source yet" reason, not silently dropped: `clientResponseId`

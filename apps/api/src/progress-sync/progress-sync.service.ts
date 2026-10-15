@@ -684,6 +684,25 @@ export class ProgressSyncService {
     }
   }
 
+  /**
+   * @description Ownership + mode/status check for a Diagnostic session — the DIAGNOSTIC
+   * counterpart to `assertPracticeSessionOpen`'s STUDY_AREA/ZEN check. Diagnostic has no
+   * per-item routing, just one up-front item batch, so it doesn't need `loadOpenPracticeSession`'s
+   * STUDY_AREA/ZEN-only mode check.
+   */
+  async assertDiagnosticSessionOpen(userId: string, sessionId: string): Promise<void> {
+    const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+    if (session.mode !== SessionMode.DIAGNOSTIC) {
+      throw new BadRequestException('Session is not a diagnostic assessment');
+    }
+    if (session.status !== SessionStatus.IN_PROGRESS) {
+      throw new BadRequestException('Session is not in progress');
+    }
+  }
+
   /** The session's identity for the practice header — title source, ordinal, and status — plus
    *  the items already answered in it, so a reloaded page can restore its progress. */
   async getPracticeSessionSummary(userId: string, sessionId: string): Promise<PracticeSessionInfo> {
@@ -905,11 +924,11 @@ export class ProgressSyncService {
    * Map and Study Roadmap, per SRS UC-2.1. Submitting the diagnostic *is* completing it — there's
    * no separate `completeSession` call for this mode.
    *
-   * `isCorrect` is client-supplied for now, same interim trust boundary already accepted for
-   * `runCode`/`explainItem` (`docs/TO-RESOLVE.md`) — `PracticeItem.payload` has no typed schema
-   * yet to grade an MCQ answer against server-side. `clientResponseId`/`answeredAt`/`timeSpentMs`
-   * (documented on `ItemResponse` in DATA-MODEL.md) are omitted for the same reason: no real
-   * client exists yet to source them from — see `docs/TO-RESOLVE.md`.
+   * `isCorrect` here is server-graded by `ContentBankService.gradeMcqResponses` before this method
+   * is ever called (closes `docs/TO-RESOLVE.md` #38) — this method itself still never trusts a
+   * client-calculated number, matching D5. `clientResponseId`/`answeredAt`/`timeSpentMs`
+   * (documented on `ItemResponse` in DATA-MODEL.md) are still omitted: no real client exists yet
+   * to source them from — see `docs/TO-RESOLVE.md`.
    *
    * Each topic's estimate is recomputed from that topic's *entire* `ItemResponse` history, not
    * just this batch — matches D5 ("Progress Sync always recomputes mastery from the server-side
@@ -925,16 +944,7 @@ export class ProgressSyncService {
       throw new BadRequestException('responses must not be empty');
     }
 
-    const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
-    if (!session || session.userId !== userId) {
-      throw new NotFoundException('Practice session not found');
-    }
-    if (session.mode !== SessionMode.DIAGNOSTIC) {
-      throw new BadRequestException('Session is not a diagnostic assessment');
-    }
-    if (session.status !== SessionStatus.IN_PROGRESS) {
-      throw new BadRequestException('Session is not in progress');
-    }
+    await this.assertDiagnosticSessionOpen(userId, sessionId);
 
     const itemIds = [...new Set(responses.map((response) => response.itemId))];
     const items = await this.prisma.practiceItem.findMany({

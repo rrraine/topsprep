@@ -320,6 +320,56 @@ describe('ProgressSyncService', () => {
     });
   });
 
+  describe('assertDiagnosticSessionOpen', () => {
+    const session = (overrides: Record<string, unknown>): Record<string, unknown> => ({
+      id: 'session_1',
+      userId: 'user_1',
+      mode: 'DIAGNOSTIC',
+      status: 'IN_PROGRESS',
+      ...overrides,
+    });
+
+    it('accepts an in-progress Diagnostic session', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(session({}));
+
+      await expect(
+        service.assertDiagnosticSessionOpen('user_1', 'session_1'),
+      ).resolves.toBeUndefined();
+    });
+
+    it("hides another student's session as not found", async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(session({ userId: 'someone_else' }));
+
+      await expect(service.assertDiagnosticSessionOpen('user_1', 'session_1')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('rejects a session that does not exist', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(null);
+
+      await expect(service.assertDiagnosticSessionOpen('user_1', 'session_1')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it.each(['STUDY_AREA', 'ZEN', 'MOCK_EXAM'])('rejects a %s session', async (mode) => {
+      prisma.practiceSession.findUnique.mockResolvedValue(session({ mode }));
+
+      await expect(service.assertDiagnosticSessionOpen('user_1', 'session_1')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('rejects a session that is no longer IN_PROGRESS', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(session({ status: 'SUBMITTED' }));
+
+      await expect(service.assertDiagnosticSessionOpen('user_1', 'session_1')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+  });
+
   describe('recordPracticeResponse', () => {
     const input = {
       userId: 'user_1',

@@ -25,6 +25,7 @@ describe('StudentService', () => {
     completeSession: ReturnType<typeof vi.fn>;
     recordDiagnosticResponses: ReturnType<typeof vi.fn>;
     assertPracticeSessionOpen: ReturnType<typeof vi.fn>;
+    assertDiagnosticSessionOpen: ReturnType<typeof vi.fn>;
     recordPracticeResponse: ReturnType<typeof vi.fn>;
     routeNextItemIds: ReturnType<typeof vi.fn>;
     getAnswerStatsSince: ReturnType<typeof vi.fn>;
@@ -40,6 +41,8 @@ describe('StudentService', () => {
     getGradableItem: ReturnType<typeof vi.fn>;
     getStudentItem: ReturnType<typeof vi.fn>;
     getStudentItems: ReturnType<typeof vi.fn>;
+    getDiagnosticItems: ReturnType<typeof vi.fn>;
+    gradeMcqResponses: ReturnType<typeof vi.fn>;
   };
   let gradingService: { grade: ReturnType<typeof vi.fn> };
   let roadmapService: { buildStudyPlan: ReturnType<typeof vi.fn> };
@@ -71,6 +74,7 @@ describe('StudentService', () => {
       completeSession: vi.fn(),
       recordDiagnosticResponses: vi.fn(),
       assertPracticeSessionOpen: vi.fn(),
+      assertDiagnosticSessionOpen: vi.fn(),
       recordPracticeResponse: vi.fn(),
       routeNextItemIds: vi.fn(),
       getAnswerStatsSince: vi.fn().mockResolvedValue({ answered: 0, graded: 0, correct: 0 }),
@@ -99,6 +103,8 @@ describe('StudentService', () => {
       getGradableItem: vi.fn(),
       getStudentItem: vi.fn(),
       getStudentItems: vi.fn(),
+      getDiagnosticItems: vi.fn(),
+      gradeMcqResponses: vi.fn(),
     };
     gradingService = { grade: vi.fn() };
     roadmapService = {
@@ -878,7 +884,10 @@ describe('StudentService', () => {
   });
 
   describe('submitDiagnosticResponses', () => {
-    it('maps ProgressSyncService results into the public DiagnosticBaselineResult shape', async () => {
+    it('grades responses server-side before recording them, and maps results to DiagnosticBaselineResult', async () => {
+      contentBankService.gradeMcqResponses.mockResolvedValue([
+        { itemId: 'item_1', isCorrect: true },
+      ]);
       progressSyncService.recordDiagnosticResponses.mockResolvedValue([
         {
           topicId: 'topic_a',
@@ -889,14 +898,15 @@ describe('StudentService', () => {
           observationCount: 3,
         },
       ]);
-      const responses = [{ itemId: 'item_1', isCorrect: true }];
+      const responses = [{ itemId: 'item_1', selectedOptionId: 'A' }];
 
       const result = await service.submitDiagnosticResponses('user_1', 'session_1', responses);
 
+      expect(contentBankService.gradeMcqResponses).toHaveBeenCalledWith(responses);
       expect(progressSyncService.recordDiagnosticResponses).toHaveBeenCalledWith(
         'user_1',
         'session_1',
-        responses,
+        [{ itemId: 'item_1', isCorrect: true }],
       );
       expect(result).toEqual({
         topics: [
@@ -910,6 +920,32 @@ describe('StudentService', () => {
           },
         ],
       });
+    });
+  });
+
+  describe('getDiagnosticItems', () => {
+    it('checks the session is an open diagnostic before returning sampled items', async () => {
+      const items = [{ id: 'item_1', topicId: 'topic_a' }];
+      contentBankService.getDiagnosticItems.mockResolvedValue(items);
+
+      const result = await service.getDiagnosticItems('user_1', 'session_1');
+
+      expect(progressSyncService.assertDiagnosticSessionOpen).toHaveBeenCalledWith(
+        'user_1',
+        'session_1',
+      );
+      expect(result).toBe(items);
+    });
+
+    it('propagates the session check rejection without fetching items', async () => {
+      progressSyncService.assertDiagnosticSessionOpen.mockRejectedValue(
+        new BadRequestException('Session is not in progress'),
+      );
+
+      await expect(service.getDiagnosticItems('user_1', 'session_1')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(contentBankService.getDiagnosticItems).not.toHaveBeenCalled();
     });
   });
 
