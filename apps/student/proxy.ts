@@ -15,12 +15,27 @@ const PUBLIC_PATHS = ['/'];
  */
 export function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
+  const role = request.cookies.get(AUTH_COOKIE_NAME)?.value;
 
   if (PUBLIC_PATHS.includes(pathname)) {
+    // A bare "/" with no query string means landing on the sign-in screen with nothing else to
+    // show — safe to skip past it. A query string (e.g. `?googleError=...`, set by the backend's
+    // OAuth redirect filter — see apps/student/app/page.tsx's toGoogleErrorMessage) means the
+    // sign-in screen has something to render even for an already-signed-in visitor, so don't
+    // redirect out from under it.
+    if (request.nextUrl.search === '') {
+      // Already signed in as student and landing on the sign-in screen (e.g. handed off here
+      // right after a Student-account login from the Admin app) — skip straight to the dashboard
+      // instead of showing the sign-in form again.
+      if (role === 'student') {
+        return NextResponse.redirect(new URL('/dashboard', request.url));
+      }
+      if (role === 'admin') {
+        return NextResponse.redirect(ADMIN_APP_URL);
+      }
+    }
     return NextResponse.next();
   }
-
-  const role = request.cookies.get(AUTH_COOKIE_NAME)?.value;
 
   if (role === 'admin') {
     return NextResponse.redirect(ADMIN_APP_URL);

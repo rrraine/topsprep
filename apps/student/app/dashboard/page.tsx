@@ -17,7 +17,7 @@ import { logout } from '../../lib/auth-api';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
+import { clearAccessToken, consumeHandoffToken } from '@topsprep/ui/auth-token';
 import {
   clearSessionCookie,
   deriveSidebarIdentity,
@@ -47,6 +47,11 @@ function hasNoIdentityCookie(): boolean {
  * this page, per the project's non-negotiable student-privacy constraint (SRS §3.4 Security).
  */
 export default function StudentDashboardPage(): React.JSX.Element {
+  // Must run before any guarded fetch below (e.g. `useStudentDashboardOverview`'s effect) picks
+  // up a missing token and gets bounced to sign-in by `authorizedFetch` — see
+  // `consumeHandoffToken`'s docs on why this has to be a synchronous render-body call, not a
+  // `useEffect`.
+  consumeHandoffToken();
   const router = useRouter();
   const identityCookiePresent = useSyncExternalStore(
     NOOP_SUBSCRIBE,

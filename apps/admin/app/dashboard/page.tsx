@@ -13,7 +13,7 @@ import {
   DashboardStatCard,
   DEFAULT_ADMIN_NAV_GROUPS,
 } from '@topsprep/ui';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
+import { clearAccessToken, consumeHandoffToken } from '@topsprep/ui/auth-token';
 import {
   clearSessionCookie,
   deriveSidebarIdentity,
@@ -77,6 +77,10 @@ function RecentActivityContent({ data, isLoading }: DashboardSectionStateProps):
  * until that endpoint ships real numbers.
  */
 export default function AdminDashboardPage(): React.JSX.Element {
+  // Must run before any guarded fetch below (e.g. `useAdminDashboardOverview`'s effect) picks up
+  // a missing token and gets bounced to sign-in by `authorizedFetch` — see `consumeHandoffToken`'s
+  // docs on why this has to be a synchronous render-body call, not a `useEffect`.
+  consumeHandoffToken();
   const router = useRouter();
   const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
   const { data, isLoading, error } = useAdminDashboardOverview();

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SignInScreen, type SignInCredentials } from '@topsprep/ui';
-import { setAccessToken } from '@topsprep/ui/auth-token';
+import { buildHandoffHash, setAccessToken } from '@topsprep/ui/auth-token';
 import { setSessionCookie } from '@topsprep/ui/session';
 import { ADMIN_SIGN_IN_FEATURES } from './constants/sign-in.constant';
 import { AuthApiError, login } from '../lib/auth-api';
@@ -43,8 +43,10 @@ export default function Home(): React.JSX.Element {
 
         if (role === 'student') {
           // A Student account signed in from the Admin app — hand off to the Student app instead
-          // of routing internally, since the Admin app has no student routes.
-          window.location.href = STUDENT_APP_URL;
+          // of routing internally, since the Admin app has no student routes. The access token
+          // rides along in the URL fragment since sessionStorage doesn't cross origins (see
+          // `buildHandoffHash`'s docs).
+          window.location.href = STUDENT_APP_URL + buildHandoffHash(accessToken);
           return;
         }
 
