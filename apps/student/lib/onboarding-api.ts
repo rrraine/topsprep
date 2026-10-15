@@ -6,10 +6,8 @@ import { API_BASE_URL } from './env';
 /**
  * @description Persists the exam-date/goal-level pick from onboarding step 1/2 onto the
  * student's profile (`PATCH /student/profile/exam-goal`), backing the TOPCIT Countdown card.
- * `targetExamDate: null` records "haven't decided yet" explicitly. Callers should treat this as
- * best-effort — same posture as `practice-session-api.ts` — a failed save shouldn't block the
- * student from finishing onboarding, it just means the countdown stays empty until they revisit
- * their profile.
+ * `targetExamDate: null` records "haven't decided yet" explicitly. Onboarding waits for this save
+ * before navigating so its selected date is persisted and available to the dashboard countdown.
  */
 export async function saveExamGoal(
   targetExamDate: string | null,

@@ -3,33 +3,18 @@ import type { ExamDateOption } from '../components/onboarding/steps/ExamDateStep
 import type { GoalLevelOption } from '../components/onboarding/steps/GoalLevelStep';
 import type { PreTestModule } from '../components/onboarding/steps/StartingPointStep';
 
+// Philippine TOPCIT dates are announced per periodic test, rather than following the
+// international regular-evaluation calendar. July 23, 2027 is a planning estimate only, not an
+// officially announced date; keep its tentative status explicit in the UI.
 export const DEFAULT_EXAM_DATE_OPTIONS: ExamDateOption[] = [
   {
-    id: 'oct-10-2026',
-    month: 'OCT',
-    day: '10',
-    label: 'October 10, 2026',
-    sublabel: '26th Regular Evaluation',
-    status: 'Registration Open',
-    isoDate: '2026-10-10',
-  },
-  {
-    id: 'may-8-2027',
-    month: 'MAY',
-    day: '8',
-    label: 'May 8, 2027',
-    sublabel: '27th Regular Evaluation',
-    status: 'Upcoming',
-    isoDate: '2027-05-08',
-  },
-  {
-    id: 'oct-9-2027',
-    month: 'OCT',
-    day: '9',
-    label: 'October 9, 2027',
-    sublabel: '28th Regular Evaluation',
-    status: 'Upcoming',
-    isoDate: '2027-10-09',
+    id: 'jul-23-2027-tentative',
+    month: 'JUL',
+    day: '23',
+    label: 'July 23, 2027',
+    sublabel: '',
+    status: 'Tentative',
+    isoDate: '2027-07-23',
   },
 ];
 

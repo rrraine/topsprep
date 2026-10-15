@@ -8,14 +8,7 @@ export default function OnboardingPage(): React.JSX.Element {
   const router = useRouter();
 
   async function handleComplete(outcome: OnboardingOutcome): Promise<void> {
-    // Best-effort — see saveExamGoal's own doc comment. The wizard's exit routing shouldn't
-    // block on it.
-    try {
-      await saveExamGoal(outcome.targetExamDate, outcome.goalLevel);
-    } catch {
-      // Swallowed intentionally — the TOPCIT Countdown just stays empty until the student
-      // revisits their profile.
-    }
+    await saveExamGoal(outcome.targetExamDate, outcome.goalLevel);
 
     // Take Pre-Test → the standalone quiz flow. Skip for Now → straight to the dashboard shell.
     router.push(outcome.startedPreTest ? '/pre-assessment' : '/dashboard');

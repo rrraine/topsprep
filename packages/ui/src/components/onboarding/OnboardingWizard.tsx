@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   DEFAULT_EXAM_DATE_OPTIONS,
   DEFAULT_GOAL_LEVEL_OPTIONS,
@@ -9,7 +9,12 @@ import {
 import { DEFAULT_FOCUS_AREA_OPTIONS } from '../../constants/focus-area.constant';
 import { OnboardingStepDots } from './OnboardingStepDots';
 import { OnboardingTopBar } from './OnboardingTopBar';
-import { ExamDateStep, UNDECIDED_EXAM_DATE_ID, type ExamDateOption } from './steps/ExamDateStep';
+import {
+  ExamDateStep,
+  MANUAL_EXAM_DATE_ID,
+  UNDECIDED_EXAM_DATE_ID,
+  type ExamDateOption,
+} from './steps/ExamDateStep';
 import { FocusAreaStep, type FocusAreaOption } from './steps/FocusAreaStep';
 import { GoalLevelStep, type GoalLevelOption } from './steps/GoalLevelStep';
 import { StartingPointStep, type PreTestModule } from './steps/StartingPointStep';
@@ -32,13 +37,12 @@ export interface OnboardingWizardProps {
   goalLevelOptions?: GoalLevelOption[];
   preTestModules?: PreTestModule[];
   focusAreaOptions?: FocusAreaOption[];
-  onManualExamDateClick?: () => void;
   /**
    * Fires when the student either starts the pre-test (from step 3, without visiting step 4) or
    * finishes manually picking focus areas (step 4, reached only via "Skip for Now") — the
    * wizard's exit point either way.
    */
-  onComplete?: (outcome: OnboardingOutcome) => void;
+  onComplete?: (outcome: OnboardingOutcome) => void | Promise<void>;
 }
 
 /**
@@ -55,8 +59,8 @@ const TOTAL_STEPS = 4;
  * direction-aware slide/fade rather than routing between pages, so state (selections, scroll
  * position) never resets between steps. Taking the pre-test exits the wizard directly from step
  * 3 into a separate `PreAssessmentQuiz` flow; skipping advances to step 4 and exits from there
- * once the student taps "Create My Roadmap". Selection and navigation state is all local — this
- * is a UI-only build with no persistence or API calls yet.
+ * once the student taps "Create My Roadmap". The host handles persisting the selected exam goal
+ * before leaving onboarding.
  * @param props - Optional data overrides and the completion callback.
  */
 export function OnboardingWizard({
@@ -65,14 +69,17 @@ export function OnboardingWizard({
   goalLevelOptions = DEFAULT_GOAL_LEVEL_OPTIONS,
   preTestModules = DEFAULT_PRE_TEST_MODULES,
   focusAreaOptions = DEFAULT_FOCUS_AREA_OPTIONS,
-  onManualExamDateClick,
   onComplete,
 }: OnboardingWizardProps): React.JSX.Element {
   const [step, setStep] = useState(1);
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [examDateId, setExamDateId] = useState<string | null>(null);
+  const [manualExamDate, setManualExamDate] = useState('');
   const [goalLevelId, setGoalLevelId] = useState<string | null>(null);
   const [focusAreaIds, setFocusAreaIds] = useState<string[]>([]);
+  const [isCompleting, setIsCompleting] = useState(false);
+  const [completionError, setCompletionError] = useState<string | null>(null);
+  const completionInProgress = useRef(false);
 
   function goTo(nextStep: number, dir: 'forward' | 'backward'): void {
     setDirection(dir);
@@ -86,14 +93,37 @@ export function OnboardingWizard({
     const targetExamDate =
       examDateId === UNDECIDED_EXAM_DATE_ID
         ? null
-        : (examDateOptions.find((option) => option.id === examDateId)?.isoDate ?? null);
+        : examDateId === MANUAL_EXAM_DATE_ID
+          ? manualExamDate || null
+          : (examDateOptions.find((option) => option.id === examDateId)?.isoDate ?? null);
     return { targetExamDate, goalLevel: goalOption.level };
+  }
+
+  async function completeOnboarding(outcome: OnboardingOutcome): Promise<void> {
+    if (!onComplete || completionInProgress.current) return;
+    completionInProgress.current = true;
+    setIsCompleting(true);
+    setCompletionError(null);
+    try {
+      await onComplete(outcome);
+    } catch {
+      setCompletionError("We couldn't save your exam goal. Please try again.");
+    } finally {
+      completionInProgress.current = false;
+      setIsCompleting(false);
+    }
   }
 
   function handleTakePreTest(): void {
     const resolved = resolveOutcomeFields();
     if (!examDateId || !goalLevelId || !resolved) return;
-    onComplete?.({ examDateId, goalLevelId, ...resolved, startedPreTest: true, focusAreaIds: [] });
+    void completeOnboarding({
+      examDateId,
+      goalLevelId,
+      ...resolved,
+      startedPreTest: true,
+      focusAreaIds: [],
+    });
   }
 
   function toggleFocusArea(id: string): void {
@@ -105,7 +135,7 @@ export function OnboardingWizard({
   function handleCreateRoadmap(): void {
     const resolved = resolveOutcomeFields();
     if (!examDateId || !goalLevelId || !resolved) return;
-    onComplete?.({
+    void completeOnboarding({
       examDateId,
       goalLevelId,
       ...resolved,
@@ -137,8 +167,9 @@ export function OnboardingWizard({
               <ExamDateStep
                 options={examDateOptions}
                 selectedId={examDateId}
+                manualExamDate={manualExamDate}
                 onSelect={setExamDateId}
-                onManualEntryClick={onManualExamDateClick}
+                onManualExamDateChange={setManualExamDate}
                 onContinue={() => goTo(2, 'forward')}
               />
             ) : null}
@@ -157,6 +188,7 @@ export function OnboardingWizard({
                 modules={preTestModules}
                 onTakePreTest={handleTakePreTest}
                 onSkip={() => goTo(4, 'forward')}
+                isCompleting={isCompleting}
               />
             ) : null}
 
@@ -166,9 +198,16 @@ export function OnboardingWizard({
                 selectedIds={focusAreaIds}
                 onToggle={toggleFocusArea}
                 onCreateRoadmap={handleCreateRoadmap}
+                isCompleting={isCompleting}
               />
             ) : null}
           </div>
+
+          {completionError ? (
+            <p role="alert" className="mt-4 text-center text-sm text-[#ef4444]">
+              {completionError}
+            </p>
+          ) : null}
         </div>
       </div>
     </div>
