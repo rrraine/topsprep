@@ -143,12 +143,34 @@ export class StudentService {
   }
 
   /**
-   * @description Thin pass-through to the AI Gateway for a per-item explanation. Same
-   * demo/stepping-stone caveat as `runCode`: the item's question/correct-answer text comes
+   * @description Per-item explanation. Three-step cascade, cheapest first: (1) the item's own
+   * authored rationale, if it has one — never needs AI at all; (2) the `ItemExplanation` AI
+   * cache (DATA-MODEL.md A4 — one shared explanation per item, reused by every student, not
+   * regenerated per answer); (3) only then the AI Gateway, whose result gets written to that
+   * cache for every later student to reuse. The client-facing shape is identical either way — the
+   * UI shows whatever comes back in the same AI Explanation panel, authored or AI-generated. Same
+   * demo/stepping-stone caveat as `runCode`: the item's question/correct-answer text still comes
    * straight from the client for now rather than a Content Bank lookup by `itemId`.
    */
   async explainItem(request: ExplanationRequest): Promise<ExplanationResult> {
-    return this.aiGatewayService.explainItem(request);
+    const authored = await this.contentBankService.getAuthoredExplanation(request.itemId);
+    if (authored) return { succeeded: true, explanation: authored };
+
+    const cached = await this.contentBankService.getCachedExplanation(
+      request.itemId,
+      this.appConfig.aiModel,
+    );
+    if (cached) return { succeeded: true, explanation: cached };
+
+    const result = await this.aiGatewayService.explainItem(request);
+    if (result.succeeded) {
+      await this.contentBankService.cacheExplanation(
+        request.itemId,
+        result.explanation,
+        this.appConfig.aiModel,
+      );
+    }
+    return result;
   }
 
   async startPracticeSession(
