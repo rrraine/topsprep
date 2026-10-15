@@ -595,6 +595,35 @@ describe('ProgressSyncService', () => {
         data: { status: 'ABANDONED' },
       });
     });
+
+    it('reuses an already-open DIAGNOSTIC session instead of creating a duplicate', async () => {
+      const existing = { id: 'session_existing', startedAt: new Date('2026-09-10T11:00:00Z') };
+      prisma.practiceSession.findFirst.mockResolvedValue(existing);
+
+      const result = await service.startSession('user_1', 'DIAGNOSTIC' as never);
+
+      expect(result).toBe(existing);
+      expect(prisma.practiceSession.findFirst).toHaveBeenCalledWith({
+        where: { userId: 'user_1', mode: 'DIAGNOSTIC', status: 'IN_PROGRESS' },
+      });
+      expect(prisma.practiceSession.create).not.toHaveBeenCalled();
+    });
+
+    it('creates a new DIAGNOSTIC session when none is already open', async () => {
+      prisma.practiceSession.findFirst.mockResolvedValue(null);
+
+      await service.startSession('user_1', 'DIAGNOSTIC' as never);
+
+      expect(prisma.practiceSession.create).toHaveBeenCalledWith({
+        data: { userId: 'user_1', mode: 'DIAGNOSTIC', topicId: null },
+      });
+    });
+
+    it('does not check for an existing session on STUDY_AREA/ZEN — only DIAGNOSTIC is a singleton', async () => {
+      await service.startSession('user_1', 'ZEN' as never);
+
+      expect(prisma.practiceSession.findFirst).not.toHaveBeenCalled();
+    });
   });
 
   describe('recordDiagnosticResponses', () => {

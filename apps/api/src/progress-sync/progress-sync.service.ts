@@ -343,6 +343,17 @@ export class ProgressSyncService {
       data: { status: SessionStatus.ABANDONED },
     });
 
+    if (mode === SessionMode.DIAGNOSTIC) {
+      // Diagnostic samples its item set once, up front, and is meant to be a one-shot placement
+      // attempt — unlike Study Area/Zen, a second concurrent session (page refresh, a second tab)
+      // would sample its own independent random batch, desyncing the items the student sees from
+      // whichever session they end up submitting. Resume the open one instead of creating another.
+      const existing = await this.prisma.practiceSession.findFirst({
+        where: { userId, mode: SessionMode.DIAGNOSTIC, status: SessionStatus.IN_PROGRESS },
+      });
+      if (existing) return existing;
+    }
+
     return this.prisma.practiceSession.create({
       data: { userId, mode, topicId: topicId ?? null },
     });

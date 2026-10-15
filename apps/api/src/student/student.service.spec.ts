@@ -921,6 +921,37 @@ describe('StudentService', () => {
         ],
       });
     });
+
+    it('checks the session is open before grading, so an unauthorized/stale request never touches content-bank data', async () => {
+      const callOrder: string[] = [];
+      progressSyncService.assertDiagnosticSessionOpen.mockImplementation(async () => {
+        callOrder.push('assertDiagnosticSessionOpen');
+      });
+      contentBankService.gradeMcqResponses.mockImplementation(async () => {
+        callOrder.push('gradeMcqResponses');
+        return [{ itemId: 'item_1', isCorrect: true }];
+      });
+      progressSyncService.recordDiagnosticResponses.mockResolvedValue([]);
+
+      await service.submitDiagnosticResponses('user_1', 'session_1', [
+        { itemId: 'item_1', selectedOptionId: 'A' },
+      ]);
+
+      expect(callOrder).toEqual(['assertDiagnosticSessionOpen', 'gradeMcqResponses']);
+    });
+
+    it('propagates the session check rejection without grading any responses', async () => {
+      progressSyncService.assertDiagnosticSessionOpen.mockRejectedValue(
+        new BadRequestException('Session is not in progress'),
+      );
+
+      await expect(
+        service.submitDiagnosticResponses('user_1', 'session_1', [
+          { itemId: 'item_1', selectedOptionId: 'A' },
+        ]),
+      ).rejects.toThrow(BadRequestException);
+      expect(contentBankService.gradeMcqResponses).not.toHaveBeenCalled();
+    });
   });
 
   describe('getDiagnosticItems', () => {

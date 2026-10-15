@@ -359,9 +359,11 @@ export class StudentService {
   }
 
   /**
-   * @description Grades the student's diagnostic answers server-side
+   * @description Checks the session is this student's, open, and `DIAGNOSTIC` before touching
+   * anything else — an unauthorized or already-submitted request should surface that as the
+   * failure, not an incidental content-bank lookup error. Then grades the answers server-side
    * (`ContentBankService.gradeMcqResponses` — never trust a client-reported correctness value,
-   * closes `docs/TO-RESOLVE.md` #38), then passes through to
+   * closes `docs/TO-RESOLVE.md` #38), and passes through to
    * `ProgressSyncService.recordDiagnosticResponses` — the Initial Knowledge Graph Calculation.
    * Maps its internal `TopicMasteryResult[]` shape to the public `DiagnosticBaselineResult` API
    * response, same pattern as `toDashboardStreak`/`toWeeklyProgress` below.
@@ -371,6 +373,7 @@ export class StudentService {
     sessionId: string,
     responses: { itemId: string; selectedOptionId: string }[],
   ): Promise<DiagnosticBaselineResult> {
+    await this.progressSyncService.assertDiagnosticSessionOpen(userId, sessionId);
     const graded: DiagnosticResponseInput[] =
       await this.contentBankService.gradeMcqResponses(responses);
     const topics = await this.progressSyncService.recordDiagnosticResponses(
