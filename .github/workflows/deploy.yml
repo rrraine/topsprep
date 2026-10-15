@@ -98,6 +98,14 @@ jobs:
       - name: Pull Vercel project settings
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 
+      # Vercel's servers build monorepo apps through Turborepo, which builds workspace packages
+      # (e.g. @topsprep/types → dist/) first. `vercel build` only runs the app's own `next build`,
+      # so build the app's workspace dependencies here.
+      - name: Build workspace packages
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm turbo run build --filter="${{ matrix.app }}^..."
+
       - name: Build
         run: vercel build --prod --token="$VERCEL_TOKEN"
 
