@@ -13,6 +13,11 @@
  * Idempotent: upserts on PracticeItem.questionCode (unique), so re-running after fixing a
  * handful of rows, or after the spreadsheet gets more rows, is safe.
  *
+ * `question` is `${Context / Scenario}\n\n${Question}` when the scenario isn't "N/A" — same
+ * convention as the Short Answer/Coding/Diagramming importers. 317 of the 863 MCQ rows have a
+ * real scenario; most Question cells already restate it, but some (e.g. a Python class definition
+ * handed over as scenario text) only make sense with it, so this was previously dropped silently.
+ *
  * Topic resolution is by (Subsection code, Topic name), not Topic name alone. Two Topic names
  * ("Requirements Management", "Key Management") repeat across different Subsections in the real
  * syllabus taxonomy (packages/db/src/syllabus-taxonomy.json) — name-only matching can't tell
@@ -117,7 +122,13 @@ function readMcqRows(): { rows: SourceRow[]; errors: string[] } {
     const subtopicRaw = cell(row, 'Subtopic');
     const subtopicName = subtopicRaw && subtopicRaw !== 'N/A' ? subtopicRaw : null;
     const difficultyLabel = cell(row, 'Difficulty');
-    const question = cell(row, 'Question');
+    const scenario = cell(row, 'Context / Scenario');
+    const questionText = cell(row, 'Question');
+    // Prepend the scenario the same way every other importer does (Short Answer, Coding,
+    // Diagramming): some Question cells read standalone, but others reference the scenario
+    // ("Consider the following node definition...") and are unanswerable without it.
+    const question =
+      scenario && scenario !== 'N/A' ? `${scenario}\n\n${questionText}` : questionText;
     const explanation = cell(row, 'Answer Explanation');
     const answer = cell(row, 'Correct Answer');
     const options = OPTION_LETTERS.map((id) => ({ id, text: cell(row, `Option ${id}`) }));
@@ -128,7 +139,7 @@ function readMcqRows(): { rows: SourceRow[]; errors: string[] } {
 
     if (!subsectionCode) errors.push(`${label}: missing/unparseable Subsection`);
     if (!topicName) errors.push(`${label}: missing Topic`);
-    if (!question) errors.push(`${label}: missing Question text`);
+    if (!questionText) errors.push(`${label}: missing Question text`);
     if (!explanation) errors.push(`${label}: missing Answer Explanation`);
 
     const difficulty = DIFFICULTY_MAP[difficultyLabel];

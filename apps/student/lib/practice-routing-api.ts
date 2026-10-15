@@ -232,7 +232,8 @@ export function applyGradedResult(
         ),
       );
       if (modelAnswer) parts.push(`Model answer: ${modelAnswer}`);
-      if (result.explanation) parts.push(result.explanation);
+      // Not `result.explanation` here too — the AI Explanation panel already shows it (authored
+      // or AI-generated), so appending it to `rationale` would just duplicate it above that panel.
       return { ...question, rationale: parts.join('\n') };
     }
   }

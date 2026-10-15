@@ -1,6 +1,8 @@
 'use client';
 
 import type {
+  ExplanationRequest,
+  ExplanationResult,
   PracticeDiagrammingQuestion,
   PracticeQuestionNavItem,
   PracticeSelfAssessment,
@@ -10,6 +12,7 @@ import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { ExternalLinkIcon } from '../icons/ExternalLinkIcon';
 import { InfoIcon } from '../icons/InfoIcon';
+import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
 import { DiagramCanvasSlot } from '../shared/DiagramCanvasSlot';
 import { QuestionBottomNav } from '../shared/QuestionBottomNav';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
@@ -68,6 +71,10 @@ export interface DiagrammingPracticeProps {
   readonly selfAssessment: PracticeSelfAssessment | null;
   readonly onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
 
+  /** Fetches a short, personalized AI explanation of the item's rationale (SP1-86, AI Gateway).
+   *  Called once per question, the first time its answer is revealed. */
+  readonly onExplainAnswer: (request: ExplanationRequest) => Promise<ExplanationResult>;
+
   readonly onJumpTo: (index: number) => void;
   readonly onPrevious: () => void;
   readonly onNext: () => void;
@@ -117,6 +124,7 @@ export function DiagrammingPractice({
   onToggleFlag,
   selfAssessment,
   onSelfAssessmentChange,
+  onExplainAnswer,
   onJumpTo,
   onPrevious,
   onNext,
@@ -127,6 +135,8 @@ export function DiagrammingPractice({
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [activeTab, setActiveTab] = useState<FeedbackTab>('rationale');
+  const [explainStatus, setExplainStatus] = useState<AiExplanationStatus>('idle');
+  const [explanation, setExplanation] = useState<string | null>(null);
 
   const [notesDraft, setNotesDraft] = useState('');
   const [displayNotesSaveState, setDisplayNotesSaveState] = useState<AnswerSaveState>('idle');
@@ -135,6 +145,9 @@ export function DiagrammingPractice({
 
   const notesDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousIndex = useRef(currentIndex);
+  /** Question id already explained (or currently being explained) — a ref so re-opening the
+   *  reveal panel doesn't refetch for the same question. */
+  const explainedQuestionId = useRef<string | null>(null);
 
   const totalQuestions = questions.length;
   const answeredSet = new Set(answeredQuestionIds);
@@ -156,6 +169,8 @@ export function DiagrammingPractice({
     setDisplayMarkAsDoneSaveState('idle');
     setRevealed(false);
     setActiveTab('rationale');
+    setExplainStatus('idle');
+    setExplanation(null);
     if (previousIndex.current !== currentIndex) {
       setDirection(currentIndex > previousIndex.current ? 'forward' : 'backward');
       previousIndex.current = currentIndex;
@@ -185,6 +200,31 @@ export function DiagrammingPractice({
       notesDebounce.current = null;
       onNotesChange(value);
     }, NOTES_DEBOUNCE_MS);
+  }
+
+  /** Fetches the AI Gateway explanation once per question (ref-guarded, not state-guarded, so a
+   *  close/reopen of the reveal panel never double-fetches). No single "correct" answer exists for
+   *  a diagram (unlike MCQ) — the prompt leans on the item's own rationale/reference diagram
+   *  instead, same as Programming's coding items. */
+  function requestExplanation(): void {
+    if (explainedQuestionId.current === question.id) return;
+    explainedQuestionId.current = question.id;
+
+    setExplainStatus('loading');
+    onExplainAnswer({
+      itemId: question.id,
+      itemType: 'performance',
+      question: question.prompt,
+      studentAnswer: diagramXml ?? '',
+    })
+      .then((result) => {
+        setExplanation(result.explanation);
+        setExplainStatus('loaded');
+      })
+      .catch(() => {
+        setExplanation("We couldn't load an explanation right now. Please try again in a moment.");
+        setExplainStatus('loaded');
+      });
   }
 
   const panelTransitionClass =
@@ -228,7 +268,7 @@ export function DiagrammingPractice({
                 </div>
 
                 <div className="flex flex-col gap-6 rounded-2xl border border-[#f3f4f6] bg-white p-6 mt-4 shadow-[0_1px_1.5px_rgba(0,0,0,0.1),0_1px_1px_rgba(0,0,0,0.1)] sm:p-7">
-                  <p className="font-heading text-base font-semibold text-navy sm:text-[17px]">
+                  <p className="whitespace-pre-line font-heading text-base font-semibold text-navy sm:text-[17px]">
                     {question.prompt}
                   </p>
 
@@ -274,7 +314,11 @@ export function DiagrammingPractice({
                 <div className="mt-4 flex flex-col">
                   <button
                     type="button"
-                    onClick={() => setRevealed((value) => !value)}
+                    onClick={() => {
+                      const next = !revealed;
+                      setRevealed(next);
+                      if (next) requestExplanation();
+                    }}
                     className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
                       revealed
                         ? 'border-[rgba(243,196,79,0.4)] bg-[#fff1c9]'
@@ -336,6 +380,8 @@ export function DiagrammingPractice({
                             question={question}
                             selfAssessment={selfAssessment}
                             onSelfAssessmentChange={onSelfAssessmentChange}
+                            explainStatus={explainStatus}
+                            explanation={explanation}
                           />
                         ) : (
                           <NotesTab
@@ -395,14 +441,20 @@ function RationaleTab({
   question,
   selfAssessment,
   onSelfAssessmentChange,
+  explainStatus,
+  explanation,
 }: {
   question: PracticeDiagrammingQuestion;
   selfAssessment: PracticeSelfAssessment | null;
   onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
+  explainStatus: AiExplanationStatus;
+  explanation: string | null;
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm leading-relaxed text-[#4a5565]">{question.rationale}</p>
+
+      <AiExplanationPanel status={explainStatus} explanation={explanation} />
 
       {question.referenceLessonUrl ? (
         <a

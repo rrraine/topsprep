@@ -6,7 +6,6 @@ import { TopsPrepMark } from '../icons/TopsPrepMark';
 import { XIcon } from '../icons/XIcon';
 import { SidebarHeader } from './SidebarHeader';
 import { SidebarNavGroup, type SidebarNavGroupData } from './SidebarNavGroup';
-import { SidebarSearchInput } from './SidebarSearchInput';
 import { SidebarUserFooter, type SidebarUserFooterData } from './SidebarUserFooter';
 
 export type AppSidebarRole = 'student' | 'admin';
@@ -22,16 +21,13 @@ export interface AppSidebarProps {
   onProfileClick?: () => void;
   /** "Logout" option in the user footer's popover. Omitted entirely when not provided (no-op). */
   onLogoutClick?: () => void;
-  /** Student only — ignored when `role` is "admin", per the wireframes. */
-  searchPlaceholder?: string;
-  onSearchChange?: (value: string) => void;
 }
 
 /**
  * @description Shared left sidebar/app shell nav for both the Student and Admin apps. Renders
- * role-specific chrome (the "Admin" badge and no search box for admin, search box for student)
- * around a common structure: header with logo + collapse toggle, nav groups, and a bottom-pinned
- * user footer that opens a small "Profile"/"Logout" popover menu (upward, since the footer is
+ * role-specific chrome (the "Admin" badge) around a common structure: header with logo + collapse
+ * toggle, nav groups, and a bottom-pinned user footer that opens a small "Profile"/"Logout"
+ * popover menu (upward, since the footer is
  * pinned to the bottom of the sidebar) — the same self-contained trigger+popover+click-outside
  * pattern as `NotificationBell`/`ColumnVisibilityPopover`. Nav items and active state are fully
  * controlled by the host app — this component doesn't do any routing itself, it just calls
@@ -45,8 +41,8 @@ export interface AppSidebarProps {
  * doesn't cover its own header below `lg`.
  *
  * This is a scaffold: it renders the shell correctly, supports collapse/expand, and the user
- * footer's Profile/Logout popover, but doesn't wire in real search behavior or notification
- * state — those are follow-up work.
+ * footer's Profile/Logout popover, but doesn't wire in real notification state — that's
+ * follow-up work.
  * @param props - Role, nav data, active item, and the callbacks the host app wires up.
  */
 export function AppSidebar({
@@ -58,8 +54,6 @@ export function AppSidebar({
   user,
   onProfileClick,
   onLogoutClick,
-  searchPlaceholder,
-  onSearchChange,
 }: Readonly<AppSidebarProps>): React.JSX.Element {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -121,10 +115,6 @@ export function AppSidebar({
           collapsed={collapsed}
           onToggleCollapsed={() => setCollapsed((prev) => !prev)}
         />
-
-        {role === 'student' && !collapsed ? (
-          <SidebarSearchInput placeholder={searchPlaceholder} onChange={onSearchChange} />
-        ) : null}
 
         <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-1">
           {navGroups.map((group, index) => (
