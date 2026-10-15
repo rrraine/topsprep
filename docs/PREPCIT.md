@@ -183,6 +183,17 @@ A defining scope boundary of this project is that no archive of previous officia
 
 The scope now covers three item types rather than one: **multiple-choice/short-answer items**, which remain the core of the adaptive engine's mastery model; **coding items**, practiced through an embedded, sandboxed code execution engine (Judge0) with automated pass/fail grading against predefined test cases; and **diagramming items**, practiced through an embedded diagram editor (diagrams.net/draw.io) with self-assessment against a reference diagram rather than automated grading. Descriptive/essay-format free-response items remain explicitly out of scope, since automated grading of open-ended written responses is a substantially harder problem than either code execution or diagram construction and remains outside this project's timeline.
 
+**Content Bank Composition** (as of 2026-10-15): The current practice content bank contains **1,780 total questions** distributed across the three item types:
+
+| Question Type   | Count |
+| --------------- | ----- |
+| Multiple Choice | 863   |
+| Short Answer    | 408   |
+| Description     | 334   |
+| Performance     | 175   |
+
+This distribution should be monitored and updated if the quantity of questions changes during manual development or automated content generation. All items are authored and validated against the official TOPCIT syllabus and competency framework.
+
 The adaptive engine's mastery model is scoped to multiple-choice/short-answer performance only; coding and diagramming results are tracked and shown to the student but are not yet fed into the knowledge-tracing model's mastery estimate, since integrating pass/fail coding results and self-assessed diagram results into a single mastery score raises measurement questions (e.g., weighting a binary test-case pass against a probabilistic multiple-choice estimate) that are left for future work rather than resolved in this MVP.
 
 The adaptive engine's scope overall remains limited to modeling mastery from the student's in-app practice history — it does not have access to, and does not attempt to predict, actual official TOPCIT exam scores, since no such linked dataset is available for training or validation within this project. The self-referential design scope explicitly excludes any peer comparison, cohort ranking, or social feature anywhere in the application, consistent with the goal-orientation literature motivating this design choice (Part 1; Part 6).
