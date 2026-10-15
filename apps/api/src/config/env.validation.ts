@@ -127,6 +127,13 @@ export class EnvironmentVariables {
   @IsString()
   COOKIE_DOMAIN?: string;
 
+  // Reverse-proxy hops in front of the API (Express `trust proxy`). 0 locally (no proxy); 1 in
+  // prod behind Caddy, so per-IP rate limits key on the real client IP — see main.ts.
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  TRUST_PROXY_HOPS = 0;
+
   // Mail module: sole path to the external email-sending API (Resend). Optional/empty-by-default
   // so the API still boots without it — MailService just logs and no-ops a send, same posture as
   // AI_API_KEY/JUDGE0_AUTH_TOKEN for their own external dependencies.

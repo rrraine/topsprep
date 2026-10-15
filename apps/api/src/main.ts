@@ -1,13 +1,21 @@
 import cookieParser from 'cookie-parser';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { AppConfigService } from './config/app-config.service.js';
 import { PrismaExceptionFilter } from './common/filters/index.js';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(AppConfigService);
+
+  // Behind a reverse proxy (Caddy in prod, infra/docker-compose.prod.yml), trust its
+  // X-Forwarded-For so `req.ip` — and therefore every per-IP rate limit — is the real client
+  // rather than the proxy. Without this, all users would share one per-IP throttle bucket.
+  if (config.trustProxyHops > 0) {
+    app.set('trust proxy', config.trustProxyHops);
+  }
 
   // Auth API's CORS policy is locked to known client origins only — never wildcarded
   // (CONVENTIONS.md §4.8, ARCHITECTURE.md §9). `credentials: true` is required for the
