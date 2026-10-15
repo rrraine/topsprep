@@ -1,0 +1,70 @@
+# Dev stack for the backend VM: a second NestJS API (branch `development`) that runs next to the
+# production stack and shares its Caddy and Judge0. Its own Redis, its own Neon branch database.
+#
+# Lives in a separate checkout (~/topsprep-dev) so prod's checkout stays on main. From that repo
+# root on the VM, with the prod stack already up:
+#
+#   docker compose --env-file infra/.env.dev -f infra/docker-compose.dev.yml up -d --build
+#   docker compose --env-file infra/.env.dev -f infra/docker-compose.dev.yml run --rm migrate
+#
+# Joins prod's network so prod's Caddy can proxy API_DEV_DOMAIN to `api-dev` and so `api-dev` can
+# reach `judge0-server`. Memory is capped so a runaway dev build can't starve production.
+# Secrets come from infra/.env.dev (gitignored; same keys as infra/.env.prod.example).
+name: topsprep-dev
+
+services:
+  api-dev:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    image: topsprep-api-dev:latest
+    restart: unless-stopped
+    env_file: .env.dev
+    environment:
+      NODE_ENV: production
+      PORT: '3333'
+      TRUST_PROXY_HOPS: '1'
+      JUDGE0_BASE_URL: http://judge0-server:2358
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in infra/.env.dev}@redis-dev:6379
+    mem_limit: 512m
+    depends_on:
+      redis-dev:
+        condition: service_healthy
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: build
+    image: topsprep-api-dev-build:latest
+    env_file: .env.dev
+    command: ['pnpm', '--filter', '@topsprep/db', 'migrate:deploy']
+    profiles: ['tools']
+
+  redis-dev:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      [
+        'redis-server',
+        '--appendonly',
+        'no',
+        '--requirepass',
+        '${REDIS_PASSWORD:?}',
+        '--maxmemory',
+        '64mb',
+      ]
+    mem_limit: 96m
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+
+networks:
+  default:
+    name: topsprep-prod_default
+    external: true

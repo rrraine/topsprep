@@ -26,6 +26,8 @@ services:
       - '443:443/udp'
     environment:
       API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in infra/.env.prod}
+      # Dev API from infra/docker-compose.dev.yml, proxied by this same Caddy.
+      API_DEV_DOMAIN: ${API_DEV_DOMAIN:-api.dev.pebble.lorraine.dev}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
