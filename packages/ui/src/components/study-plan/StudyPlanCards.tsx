@@ -181,7 +181,7 @@ const TOPCIT_MODULE_CODES: TopcitModuleCode[] = ['M1', 'M2', 'M3', 'M4'];
  *  bank's area never dumps every row into the DOM at once. */
 const PAGE_SIZE_OPTIONS = [5, 10, 15, 20] as const;
 type TopicPageSize = (typeof PAGE_SIZE_OPTIONS)[number];
-const DEFAULT_PAGE_SIZE: TopicPageSize = 10;
+const DEFAULT_PAGE_SIZE: TopicPageSize = 5;
 
 interface TopicGroup {
   code: TopcitModuleCode;
