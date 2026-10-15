@@ -1,0 +1,21 @@
+# Build context for apps/api/Dockerfile is the repo root (it needs pnpm-workspace.yaml and
+# packages/db + packages/types). Keep the context small and secret-free.
+**/node_modules
+**/.next
+**/.turbo
+**/dist
+**/coverage
+**/*.tsbuildinfo
+packages/db/generated
+
+.git
+.github
+.husky
+.claude
+.vercel
+docs
+
+# Never bake secrets into an image — prod config is injected at runtime (infra/.env.prod).
+**/.env
+**/.env.*
+!**/.env.example
