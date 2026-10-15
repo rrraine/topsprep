@@ -1,0 +1,77 @@
+'use client';
+
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useToast, type PreAssessmentAnswers } from '@topsprep/ui';
+import type { DiagnosticBaselineResult, StudentPracticeItem } from '@topsprep/types';
+import {
+  fetchDiagnosticItems,
+  submitDiagnosticResponses,
+  type DiagnosticResponsePayload,
+} from '../diagnostic-assessment-api';
+import { completePracticeSession, startPracticeSession } from '../practice-session-api';
+
+const SESSION_QUERY_KEY = ['diagnostic-session'] as const;
+
+export interface UseDiagnosticAssessmentResult {
+  items: StudentPracticeItem[];
+  isLoading: boolean;
+  isEmpty: boolean;
+  submit: (
+    answers: PreAssessmentAnswers,
+    options?: { onSuccess?: (result: DiagnosticBaselineResult) => void },
+  ) => void;
+  submitStatus: 'idle' | 'pending' | 'error' | 'success';
+}
+
+/**
+ * @description Starts a Diagnostic practice session, fetches its real MCQ item set, and exposes a
+ * submit mutation that grades the student's answers server-side (never client-side — see
+ * `docs/TO-RESOLVE.md` #38) and seeds the mastery baseline that feeds `/study-plan`. Submitting
+ * *is* completing the diagnostic for mastery purposes, but `completePracticeSession` is still
+ * called afterward, best-effort, so the Study Streak credits the attempt too — same as every other
+ * practice mode.
+ */
+export function useDiagnosticAssessment(): UseDiagnosticAssessmentResult {
+  const toast = useToast();
+
+  const sessionQuery = useQuery({
+    queryKey: SESSION_QUERY_KEY,
+    queryFn: () => startPracticeSession('DIAGNOSTIC'),
+    staleTime: Infinity, // one session per attempt — never silently refetched mid-quiz
+  });
+  const sessionId = sessionQuery.data?.id;
+
+  const itemsQuery = useQuery({
+    queryKey: ['diagnostic-items', sessionId],
+    queryFn: () => fetchDiagnosticItems(sessionId!),
+    enabled: sessionId !== undefined,
+  });
+
+  const submitMutation = useMutation({
+    mutationFn: async (answers: PreAssessmentAnswers) => {
+      if (!sessionId) throw new Error('Diagnostic session has not started yet');
+      const responses: DiagnosticResponsePayload[] = Object.entries(answers).map(
+        ([itemId, selectedOptionId]) => ({ itemId, selectedOptionId }),
+      );
+      const result = await submitDiagnosticResponses(sessionId, responses);
+      await completePracticeSession(sessionId).catch(() => {
+        // Best-effort, same as every other completePracticeSession call-site — the Study Streak
+        // just won't credit this attempt if it fails; the mastery baseline above already landed.
+      });
+      return result;
+    },
+    onError: (_error, answers) => {
+      toast.error("Couldn't submit your diagnostic assessment.", {
+        action: { label: 'Retry', onClick: () => submitMutation.mutate(answers) },
+      });
+    },
+  });
+
+  return {
+    items: itemsQuery.data ?? [],
+    isLoading: sessionQuery.isLoading || itemsQuery.isLoading,
+    isEmpty: itemsQuery.isSuccess && itemsQuery.data.length === 0,
+    submit: (answers, options) => submitMutation.mutate(answers, options),
+    submitStatus: submitMutation.status,
+  };
+}
