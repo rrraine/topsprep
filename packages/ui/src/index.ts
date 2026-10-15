@@ -17,7 +17,9 @@ export type {
   OnboardingOutcome,
 } from './components/onboarding/OnboardingWizard';
 export {
+  MANUAL_EXAM_DATE_ID,
   UNDECIDED_EXAM_DATE_ID,
+  toLocalDateInputValue,
   type ExamDateOption,
 } from './components/onboarding/steps/ExamDateStep';
 export type { GoalLevelOption } from './components/onboarding/steps/GoalLevelStep';
@@ -94,6 +96,7 @@ export { DashboardEmptyState } from './components/dashboard/DashboardEmptyState'
 export type { DashboardEmptyStateProps } from './components/dashboard/DashboardEmptyState';
 export { DashboardSkeleton } from './components/dashboard/DashboardSkeleton';
 export type { DashboardSkeletonProps } from './components/dashboard/DashboardSkeleton';
+export { StudentDashboardSkeleton } from './components/dashboard/StudentDashboardSkeleton';
 export {
   StreakHeatmapCard,
   TodaysMissionCard,

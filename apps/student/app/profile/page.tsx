@@ -7,6 +7,7 @@ import {
   DEFAULT_GOAL_LEVEL_OPTIONS,
   DEFAULT_STUDENT_NAV_GROUPS,
   ExamGoalCard,
+  MANUAL_EXAM_DATE_ID,
   NotificationBell,
   PreferencesTab,
   StudentProfileHeaderCard as ProfileHeaderCard,
@@ -47,7 +48,11 @@ const EMPTY_PERSONAL_INFO: PersonalInformationFormValues = {
 };
 
 const EMPTY_SECURITY: SecurityFormValues = { currentPassword: '', newPassword: '' };
-const EMPTY_EXAM_GOAL: ExamGoalFormValues = { examDateId: null, goalLevelId: null };
+const EMPTY_EXAM_GOAL: ExamGoalFormValues = {
+  examDateId: null,
+  manualExamDate: '',
+  goalLevelId: null,
+};
 
 /**
  * Student Profile page: header (avatar, name, program/university, streak/sessions/member-since
@@ -126,9 +131,11 @@ export default function ProfilePage(): React.JSX.Element {
         examDate: personalInfo.examDate,
       };
 
+  const matchedExamDateOption = data.examGoal.targetExamDate
+    ? DEFAULT_EXAM_DATE_OPTIONS.find((option) => option.isoDate === data.examGoal.targetExamDate)
+    : undefined;
   const matchedExamDateId = data.examGoal.targetExamDate
-    ? (DEFAULT_EXAM_DATE_OPTIONS.find((option) => option.isoDate === data.examGoal.targetExamDate)
-        ?.id ?? null)
+    ? (matchedExamDateOption?.id ?? MANUAL_EXAM_DATE_ID)
     : null;
   const matchedGoalLevelId =
     data.examGoal.goalLevel !== null
@@ -137,7 +144,11 @@ export default function ProfilePage(): React.JSX.Element {
       : null;
   const displayedExamGoal = examGoalEdited
     ? examGoal
-    : { examDateId: matchedExamDateId, goalLevelId: matchedGoalLevelId };
+    : {
+        examDateId: matchedExamDateId,
+        manualExamDate: matchedExamDateOption ? '' : (data.examGoal.targetExamDate ?? ''),
+        goalLevelId: matchedGoalLevelId,
+      };
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];
@@ -240,7 +251,14 @@ export default function ProfilePage(): React.JSX.Element {
     const targetExamDate =
       examDateId === UNDECIDED_EXAM_DATE_ID
         ? null
-        : (DEFAULT_EXAM_DATE_OPTIONS.find((option) => option.id === examDateId)?.isoDate ?? null);
+        : examDateId === MANUAL_EXAM_DATE_ID
+          ? displayedExamGoal.manualExamDate || null
+          : (DEFAULT_EXAM_DATE_OPTIONS.find((option) => option.id === examDateId)?.isoDate ?? null);
+    if (examDateId === MANUAL_EXAM_DATE_ID && !targetExamDate) {
+      setExamGoalError('Enter your TOPCIT exam date.');
+      setExamGoalSuccess(null);
+      return;
+    }
 
     setIsSavingExamGoal(true);
     setExamGoalError(null);

@@ -2,7 +2,12 @@ import {
   DEFAULT_EXAM_DATE_OPTIONS,
   DEFAULT_GOAL_LEVEL_OPTIONS,
 } from '../../constants/onboarding.constant';
-import { UNDECIDED_EXAM_DATE_ID, type ExamDateOption } from '../onboarding/steps/ExamDateStep';
+import {
+  MANUAL_EXAM_DATE_ID,
+  UNDECIDED_EXAM_DATE_ID,
+  toLocalDateInputValue,
+  type ExamDateOption,
+} from '../onboarding/steps/ExamDateStep';
 import type { GoalLevelOption } from '../onboarding/steps/GoalLevelStep';
 import { PencilIcon } from '../icons/PencilIcon';
 import { PasswordField } from '../PasswordField';
@@ -341,8 +346,10 @@ export function AccountTab({
 // ---------------------------------------------------------------------------
 
 export interface ExamGoalFormValues {
-  /** An `examDateOptions` id, `UNDECIDED_EXAM_DATE_ID`, or `null` (nothing picked yet). */
+  /** An `examDateOptions` id, a manual/undecided id, or `null` (nothing picked yet). */
   examDateId: string | null;
+  /** `YYYY-MM-DD` when `examDateId` is `MANUAL_EXAM_DATE_ID`. */
+  manualExamDate: string;
   /** A `goalLevelOptions` id, or `null` (nothing picked yet). */
   goalLevelId: string | null;
 }
@@ -363,7 +370,7 @@ export interface ExamGoalCardProps {
  * @description Compact, settings-form-styled counterpart to onboarding's full-screen
  * `ExamDateStep`/`GoalLevelStep` wizard cards — same option data (`examDateOptions`/
  * `goalLevelOptions`, defaulting to the same `DEFAULT_EXAM_DATE_OPTIONS`/
- * `DEFAULT_GOAL_LEVEL_OPTIONS`), rendered as two `<select>`s so a student can revisit the pick
+ * `DEFAULT_GOAL_LEVEL_OPTIONS`), rendered as selects and a manual date input so a student can revisit the pick
  * they made during onboarding without leaving the Profile page (docs/TO-RESOLVE.md #26 — onboarding
  * was previously the *only* place this could be set).
  * @param props - Current selection, its change handler, and the save state.
@@ -378,6 +385,8 @@ export function ExamGoalCard({
   errorMessage,
   successMessage,
 }: ExamGoalCardProps): React.JSX.Element {
+  const minDate = toLocalDateInputValue(new Date());
+
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-6">
       <p className={FIELD_LABEL_CLASSES}>Exam Goal</p>
@@ -398,9 +407,23 @@ export function ExamGoalCard({
                 {option.label}
               </option>
             ))}
+            <option value={MANUAL_EXAM_DATE_ID}>Enter an exam date</option>
             <option value={UNDECIDED_EXAM_DATE_ID}>I haven&apos;t decided yet</option>
           </select>
         </label>
+
+        {value.examDateId === MANUAL_EXAM_DATE_ID ? (
+          <label className="flex flex-col gap-1.5">
+            <span className={FIELD_LABEL_CLASSES}>TOPCIT exam date</span>
+            <input
+              type="date"
+              value={value.manualExamDate}
+              min={minDate}
+              onChange={(event) => onChange({ ...value, manualExamDate: event.target.value })}
+              className={FIELD_INPUT_CLASSES}
+            />
+          </label>
+        ) : null}
 
         <label className="flex flex-col gap-1.5">
           <span className={FIELD_LABEL_CLASSES}>Target Level</span>

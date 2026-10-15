@@ -21,6 +21,7 @@ export interface StartingPointStepProps {
   footerNote?: string;
   onTakePreTest: () => void;
   onSkip: () => void;
+  isCompleting?: boolean;
 }
 
 const MODULE_COLOR_CLASSES: Record<PreTestModule['color'], string> = {
@@ -49,6 +50,7 @@ export function StartingPointStep({
   footerNote = 'You can take the pre-test later from your dashboard.',
   onTakePreTest,
   onSkip,
+  isCompleting = false,
 }: StartingPointStepProps): React.JSX.Element {
   return (
     <div className="flex flex-col">
@@ -60,8 +62,9 @@ export function StartingPointStep({
 
       <button
         type="button"
+        disabled={isCompleting}
         onClick={onTakePreTest}
-        className="flex flex-col gap-3 rounded-2xl bg-gold p-5 text-left transition-colors hover:bg-gold/90"
+        className="flex flex-col gap-3 rounded-2xl bg-gold p-5 text-left transition-colors hover:bg-gold/90 disabled:cursor-wait disabled:opacity-60"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -92,8 +95,9 @@ export function StartingPointStep({
 
       <button
         type="button"
+        disabled={isCompleting}
         onClick={onSkip}
-        className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-[#f3f4f6] bg-white p-4 text-left transition-colors hover:border-[#e5e7eb]"
+        className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-[#f3f4f6] bg-white p-4 text-left transition-colors hover:border-[#e5e7eb] disabled:cursor-wait disabled:opacity-60"
       >
         <div className="flex flex-col gap-0.5">
           <p className="text-sm font-semibold text-[#101828]">{skipTitle}</p>

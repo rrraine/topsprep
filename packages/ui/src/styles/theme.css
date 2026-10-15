@@ -98,6 +98,36 @@
   }
 }
 
+@keyframes dashboard-skeleton-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+.dashboard-skeleton-shimmer,
+.dashboard-skeleton-shimmer-dark {
+  background-size: 200% 100%;
+  animation: dashboard-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+.dashboard-skeleton-shimmer {
+  background-image: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
+}
+
+.dashboard-skeleton-shimmer-dark {
+  background-image: linear-gradient(90deg, #ffffff14 25%, #ffffff30 50%, #ffffff14 75%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-skeleton-shimmer,
+  .dashboard-skeleton-shimmer-dark {
+    animation: none;
+  }
+}
+
 @keyframes toast-fade-out {
   0% {
     opacity: 1;

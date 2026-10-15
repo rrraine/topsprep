@@ -10,7 +10,7 @@ export interface DashboardSkeletonProps {
 export function DashboardSkeleton({ minHeight = 160 }: DashboardSkeletonProps): React.JSX.Element {
   return (
     <div
-      className="w-full animate-pulse rounded-lg bg-[#f3f4f6]"
+      className="dashboard-skeleton-shimmer w-full rounded-lg"
       style={{ minHeight }}
       aria-hidden="true"
     />

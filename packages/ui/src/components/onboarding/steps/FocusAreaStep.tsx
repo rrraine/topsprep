@@ -18,6 +18,7 @@ export interface FocusAreaStepProps {
   selectedIds: string[];
   onToggle: (id: string) => void;
   onCreateRoadmap: () => void;
+  isCompleting?: boolean;
   ctaLabel?: string;
 }
 
@@ -36,10 +37,11 @@ export function FocusAreaStep({
   selectedIds,
   onToggle,
   onCreateRoadmap,
+  isCompleting = false,
   ctaLabel = 'Create My Roadmap',
 }: FocusAreaStepProps): React.JSX.Element {
   const selectedCount = selectedIds.length;
-  const disabled = selectedCount === 0;
+  const disabled = selectedCount === 0 || isCompleting;
 
   return (
     <div className="flex flex-col">
@@ -80,7 +82,7 @@ export function FocusAreaStep({
               : 'bg-gold text-[#101828] hover:bg-gold/90'
           }`}
         >
-          {ctaLabel}
+          {isCompleting ? 'Saving…' : ctaLabel}
         </button>
       </div>
     </div>
