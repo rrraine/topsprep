@@ -166,8 +166,7 @@ export default function ConceptsPage(): React.JSX.Element {
                 </p>
               </div>
               <span className="rounded-full bg-[#f3f4f6] px-3 py-1 text-xs text-[#6a7282]">
-                {data.moduleSummaries.length} areas · {data.totalQuestions} questions ·{' '}
-                {data.totalPoints} pts
+                {data.moduleSummaries.length} areas · {data.totalQuestions} questions
               </span>
             </div>
             {data.moduleSummaries.length > 0 ? (
