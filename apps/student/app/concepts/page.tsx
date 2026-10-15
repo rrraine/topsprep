@@ -188,6 +188,7 @@ export default function ConceptsPage(): React.JSX.Element {
           </div>
           <TopicList
             topics={data.topics}
+            moduleSummaries={data.moduleSummaries}
             onPracticeTopic={(topicId) =>
               router.push(`/study-plan/session?topicId=${encodeURIComponent(topicId)}`)
             }

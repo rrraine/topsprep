@@ -1,5 +1,5 @@
-import type { StudyPlanTopic, TopcitModuleCode } from '@topsprep/types';
-import { useState } from 'react';
+import type { StudyPlanModuleSummary, StudyPlanTopic, TopcitModuleCode } from '@topsprep/types';
+import { useMemo, useState } from 'react';
 import { ArrowRightIcon } from '../icons/ArrowRightIcon';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { ClipboardIcon } from '../icons/ClipboardIcon';
@@ -168,27 +168,77 @@ const STATUS_META: Record<
 
 export interface TopicListProps {
   readonly topics: StudyPlanTopic[];
+  /** Module code → display name, for each area's group header (e.g. "M2 · Data Management"). A
+   *  code missing here falls back to just the bare code. */
+  readonly moduleSummaries?: readonly Pick<StudyPlanModuleSummary, 'code' | 'name'>[];
   /** Starts a Study Area session on the topic — shown in each row's expanded panel when set. */
   readonly onPracticeTopic?: (topicId: string) => void;
 }
 
+const TOPCIT_MODULE_CODES: TopcitModuleCode[] = ['M1', 'M2', 'M3', 'M4'];
+
+interface TopicGroup {
+  code: TopcitModuleCode;
+  name: string;
+  topics: StudyPlanTopic[];
+}
+
 /**
- * @description Expandable topic list: a header with the topic/practiced counts and Expand
- * All/Collapse All controls, then one row per topic with a status dot+label, competency bar, and
- * a chevron toggling a small detail panel. Expand/collapse state is entirely local — there's no
- * per-topic detail content from the backend yet, so the expanded panel is a placeholder, but the
- * interaction itself is fully functional even against empty/placeholder rows.
- * @param props - The topic list (static syllabus names with per-student status/competency).
+ * @description Expandable, per-area topic list: a header with the topic/practiced counts, an
+ * M1–M4 filter, and Expand All/Collapse All controls, then one collapsible group per competency
+ * area (code + name + topic count) holding that area's topic rows. Each row keeps its own status
+ * dot+label, competency bar, and a chevron toggling a small detail panel. All expand/collapse and
+ * filter state is entirely local — there's no per-topic detail content from the backend yet, so
+ * the expanded panel is a placeholder, but the interaction itself is fully functional even against
+ * empty/placeholder rows.
+ * @param props - The topic list (static syllabus names with per-student status/competency),
+ * grouped client-side by `moduleCode` — no extra data is fetched to render the groups or filter.
  */
-export function TopicList({ topics, onPracticeTopic }: TopicListProps): React.JSX.Element {
+export function TopicList({
+  topics,
+  moduleSummaries = [],
+  onPracticeTopic,
+}: TopicListProps): React.JSX.Element {
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
+  const [collapsedModules, setCollapsedModules] = useState<TopcitModuleCode[]>([]);
+  const [activeFilter, setActiveFilter] = useState<TopcitModuleCode | 'all'>('all');
 
   const practicedCount = topics.filter((topic) => topic.status !== 'not-started').length;
+
+  const groups = useMemo<TopicGroup[]>(() => {
+    return TOPCIT_MODULE_CODES.map((code) => ({
+      code,
+      name: moduleSummaries.find((summary) => summary.code === code)?.name ?? code,
+      topics: topics.filter((topic) => topic.moduleCode === code),
+    })).filter((group) => group.topics.length > 0);
+  }, [topics, moduleSummaries]);
+
+  const visibleGroups = groups.filter(
+    (group) => activeFilter === 'all' || activeFilter === group.code,
+  );
 
   function toggleTopic(id: string): void {
     setExpandedIds((previous) =>
       previous.includes(id) ? previous.filter((existing) => existing !== id) : [...previous, id],
     );
+  }
+
+  function toggleModule(code: TopcitModuleCode): void {
+    setCollapsedModules((previous) =>
+      previous.includes(code)
+        ? previous.filter((existing) => existing !== code)
+        : [...previous, code],
+    );
+  }
+
+  function expandAll(): void {
+    setExpandedIds(topics.map((topic) => topic.id));
+    setCollapsedModules([]);
+  }
+
+  function collapseAll(): void {
+    setExpandedIds([]);
+    setCollapsedModules(groups.map((group) => group.code));
   }
 
   if (topics.length === 0) {
@@ -208,17 +258,39 @@ export function TopicList({ topics, onPracticeTopic }: TopicListProps): React.JS
           <span className="font-bold text-[#101828]">{practicedCount}</span> practiced
         </p>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="flex rounded-full border border-[#e5e7eb] bg-white p-1"
+            role="group"
+            aria-label="Filter by area"
+          >
+            {(['all', ...groups.map((group) => group.code)] as const).map((filter) => (
+              <button
+                key={filter}
+                type="button"
+                aria-pressed={activeFilter === filter}
+                onClick={() => setActiveFilter(filter)}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  activeFilter === filter
+                    ? 'bg-[#101828] text-white'
+                    : 'text-[#6a7282] hover:bg-[#f3f4f6]'
+                }`}
+              >
+                {filter === 'all' ? 'All' : filter}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
-            onClick={() => setExpandedIds(topics.map((topic) => topic.id))}
+            onClick={expandAll}
             className="rounded-full border border-[#e5e7eb] px-3 py-1.5 text-xs font-semibold text-[#364153] hover:bg-[#f9fafb]"
           >
             Expand All
           </button>
           <button
             type="button"
-            onClick={() => setExpandedIds([])}
+            onClick={collapseAll}
             className="rounded-full border border-[#e5e7eb] px-3 py-1.5 text-xs font-semibold text-[#364153] hover:bg-[#f9fafb]"
           >
             Collapse All
@@ -226,64 +298,112 @@ export function TopicList({ topics, onPracticeTopic }: TopicListProps): React.JS
         </div>
       </div>
 
-      <div className="flex flex-col gap-2.5">
-        {topics.map((topic) => {
-          const meta = STATUS_META[topic.status];
-          const isExpanded = expandedIds.includes(topic.id);
-          const percent = topic.competencyPercent ?? 0;
+      <div className="flex flex-col gap-3">
+        {visibleGroups.map((group) => {
+          const isModuleCollapsed = collapsedModules.includes(group.code);
+          const colors = MODULE_COLOR_CLASSES[group.code];
+          const practicedInGroup = group.topics.filter(
+            (topic) => topic.status !== 'not-started',
+          ).length;
 
           return (
             <div
-              key={topic.id}
-              className={`rounded-xl border bg-white px-4 py-3.5 transition-colors ${
-                topic.status === 'priority' ? 'border-[#f0a8c9]/60' : 'border-[#f3f4f6]'
-              }`}
+              key={group.code}
+              className="flex flex-col gap-2.5 rounded-2xl border border-[#f3f4f6] bg-[#fafafa] p-3"
             >
               <button
                 type="button"
-                onClick={() => toggleTopic(topic.id)}
-                className="flex w-full items-center gap-3 text-left"
+                onClick={() => toggleModule(group.code)}
+                aria-expanded={!isModuleCollapsed}
+                className="flex w-full items-center justify-between gap-3 text-left"
               >
-                <span className={`size-2 shrink-0 rounded-full ${meta.dotClass}`} />
-
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-sm font-semibold text-[#101828]">{topic.name}</p>
-                    <span className={`text-xs font-semibold ${meta.textClass}`}>{meta.label}</span>
-                  </div>
-                  <div className="h-1 w-24 rounded-full bg-[#f3f4f6]">
-                    <div
-                      className="h-full rounded-full bg-[#22b8cf]"
-                      style={{ width: `${percent}%` }}
-                    />
-                  </div>
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${colors.bg} ${colors.text}`}
+                  >
+                    {group.code}
+                  </span>
+                  <p className="truncate text-sm font-semibold text-[#101828]">{group.name}</p>
                 </div>
 
-                <p className="shrink-0 text-sm font-semibold text-[#101828]">
-                  {topic.competencyPercent !== null ? `${topic.competencyPercent}%` : '—'}
-                </p>
-
-                <ChevronDownIcon
-                  className={`size-4 shrink-0 text-[#99a1af] transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-                />
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-xs text-[#99a1af]">
+                    {practicedInGroup}/{group.topics.length} practiced
+                  </span>
+                  <ChevronDownIcon
+                    className={`size-4 shrink-0 text-[#99a1af] transition-transform ${isModuleCollapsed ? '' : 'rotate-180'}`}
+                  />
+                </div>
               </button>
 
-              {isExpanded ? (
-                <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#f3f4f6] pt-3">
-                  <p className="text-xs text-[#99a1af]">
-                    {topic.competencyPercent !== null
-                      ? `Estimated mastery: ${topic.competencyPercent}%`
-                      : "You haven't practiced this topic yet."}
-                  </p>
-                  {onPracticeTopic ? (
-                    <button
-                      type="button"
-                      onClick={() => onPracticeTopic(topic.id)}
-                      className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-xs font-semibold text-[#101828] hover:bg-gold/90"
-                    >
-                      Practice this topic
-                    </button>
-                  ) : null}
+              {!isModuleCollapsed ? (
+                <div className="flex flex-col gap-2.5">
+                  {group.topics.map((topic) => {
+                    const meta = STATUS_META[topic.status];
+                    const isExpanded = expandedIds.includes(topic.id);
+                    const percent = topic.competencyPercent ?? 0;
+
+                    return (
+                      <div
+                        key={topic.id}
+                        className={`rounded-xl border bg-white px-4 py-3.5 transition-colors ${
+                          topic.status === 'priority' ? 'border-[#f0a8c9]/60' : 'border-[#f3f4f6]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleTopic(topic.id)}
+                          className="flex w-full items-center gap-3 text-left"
+                        >
+                          <span className={`size-2 shrink-0 rounded-full ${meta.dotClass}`} />
+
+                          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                            <div className="flex items-center gap-2">
+                              <p className="truncate text-sm font-semibold text-[#101828]">
+                                {topic.name}
+                              </p>
+                              <span className={`text-xs font-semibold ${meta.textClass}`}>
+                                {meta.label}
+                              </span>
+                            </div>
+                            <div className="h-1 w-24 rounded-full bg-[#f3f4f6]">
+                              <div
+                                className="h-full rounded-full bg-[#22b8cf]"
+                                style={{ width: `${percent}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          <p className="shrink-0 text-sm font-semibold text-[#101828]">
+                            {topic.competencyPercent !== null ? `${topic.competencyPercent}%` : '—'}
+                          </p>
+
+                          <ChevronDownIcon
+                            className={`size-4 shrink-0 text-[#99a1af] transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                          />
+                        </button>
+
+                        {isExpanded ? (
+                          <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#f3f4f6] pt-3">
+                            <p className="text-xs text-[#99a1af]">
+                              {topic.competencyPercent !== null
+                                ? `Estimated mastery: ${topic.competencyPercent}%`
+                                : "You haven't practiced this topic yet."}
+                            </p>
+                            {onPracticeTopic ? (
+                              <button
+                                type="button"
+                                onClick={() => onPracticeTopic(topic.id)}
+                                className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-xs font-semibold text-[#101828] hover:bg-gold/90"
+                              >
+                                Practice this topic
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               ) : null}
             </div>
