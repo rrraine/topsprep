@@ -121,6 +121,24 @@ jobs:
       - name: Pull Vercel project settings
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 
+      # `vercel pull` writes "[SENSITIVE]" instead of the value for env vars marked Sensitive in
+      # Vercel, which got baked into the bundle as the API URL and broke sign-in. These URLs are
+      # public anyway (they ship in the browser bundle), so set them here per environment.
+      - name: Set public app URLs
+        env:
+          DEPLOY_ENV: ${{ needs.target.outputs.env }}
+        run: |
+          if [ "$DEPLOY_ENV" = prod ]; then host=pebble.lorraine.dev; else host=dev.pebble.lorraine.dev; fi
+          f=.vercel/.env.production.local
+          sed -i -E '/^(NEXT_PUBLIC_API_URL|NEXT_PUBLIC_STUDENT_APP_URL|NEXT_PUBLIC_ADMIN_APP_URL|STUDENT_APP_URL|ADMIN_APP_URL)=/d' "$f"
+          {
+            echo "NEXT_PUBLIC_API_URL=https://api.$host"
+            echo "NEXT_PUBLIC_STUDENT_APP_URL=https://$host"
+            echo "NEXT_PUBLIC_ADMIN_APP_URL=https://admin.$host"
+            echo "STUDENT_APP_URL=https://$host"
+            echo "ADMIN_APP_URL=https://admin.$host"
+          } | tee -a "$f" >> "$GITHUB_ENV"
+
       # Vercel's servers build monorepo apps through Turborepo, which builds workspace packages
       # (e.g. @topsprep/types → dist/) first. `vercel build` only runs the app's own `next build`,
       # so build the app's workspace dependencies here.
@@ -131,6 +149,13 @@ jobs:
 
       - name: Build
         run: vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Check no Sensitive placeholders were built in
+        run: |
+          if grep -rl '\[SENSITIVE\]' .vercel/output; then
+            echo "::error::A Vercel Sensitive env var placeholder ended up in the build output (files above)."
+            exit 1
+          fi
 
       - name: Deploy
         run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
