@@ -513,8 +513,6 @@ function RationaleTab({
         </p>
       </div>
 
-      <p className="text-sm leading-relaxed text-[#4a5565]">{question.explanation}</p>
-
       <AiExplanationPanel status={explainStatus} explanation={explanation} />
 
       {wrongOptions.length > 0 ? (
