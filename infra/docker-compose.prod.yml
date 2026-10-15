@@ -1,0 +1,155 @@
+# Production stack for the backend VM: NestJS API + self-hosted Judge0 + Caddy (HTTPS).
+# 🧪 TRIAL — not yet verified end-to-end (incl. Judge0 on AWS EC2). See the runbook's banner.
+# Postgres is NOT here — it's Neon (docs/DEPLOYMENT.md §3). Frontends are on Vercel.
+#
+# Runbook: docs/instructions/PRODUCTION-DEPLOYMENT.md. From the repo root on the VM:
+#
+#   docker compose --env-file infra/.env.prod -f infra/docker-compose.prod.yml up -d --build
+#   docker compose --env-file infra/.env.prod -f infra/docker-compose.prod.yml run --rm migrate
+#
+# Host requirements (Judge0's isolate sandbox): x86_64/amd64 Linux — the judge0/judge0 image is
+# published for amd64 only — booted with cgroup v1 (infra/scripts/setup-vm.sh does this).
+#
+# Every secret comes from infra/.env.prod (gitignored; template: infra/.env.prod.example). The
+# `:?` interpolations below make `docker compose` refuse to start if one is missing, rather than
+# booting Judge0 with an empty password. Only Caddy publishes ports; the API, Judge0 and both
+# Redis instances are reachable on the internal network only.
+name: topsprep-prod
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in infra/.env.prod}
+      # Dev API from infra/docker-compose.dev.yml, proxied by this same Caddy.
+      API_DEV_DOMAIN: ${API_DEV_DOMAIN:-api.dev.pebble.lorraine.dev}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    image: topsprep-api:latest
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      # Fixed by this stack's topology — not meant to be overridden from .env.prod.
+      NODE_ENV: production
+      PORT: '3333'
+      TRUST_PROXY_HOPS: '1'
+      JUDGE0_BASE_URL: http://judge0-server:2358
+      # Defaults to the bundled `redis` service; set REDIS_URL in .env.prod to use Upstash instead.
+      REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD}@redis:6379}
+    depends_on:
+      redis:
+        condition: service_healthy
+      judge0-server:
+        condition: service_started
+
+  # One-off: apply pending Prisma migrations to Neon. Run before (re)starting `api` after a deploy
+  # that ships a migration. Uses the build stage, which still has the Prisma CLI.
+  migrate:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: build
+    image: topsprep-api-build:latest
+    env_file: .env.prod
+    command: ['pnpm', '--filter', '@topsprep/db', 'migrate:deploy']
+    profiles: ['tools']
+
+  # App Redis: JWT revocation + rate limiting only — ephemeral by design (ARCHITECTURE.md §5), so
+  # running it next to the API is simpler than Upstash. To use Upstash instead, set REDIS_URL in
+  # .env.prod to its rediss:// URL; this container is then just unused.
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'no', '--requirepass', '${REDIS_PASSWORD:?}']
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in infra/.env.prod}
+
+  # --- Judge0 (Execution Service) — reached only by `api`, never published to the internet -------
+  judge0-server:
+    image: judge0/judge0:1.13.1
+    platform: linux/amd64
+    command: ['./scripts/server']
+    environment: &judge0-env
+      AUTHN_HEADER: X-Auth-Token
+      AUTHN_TOKEN: ${JUDGE0_AUTH_TOKEN:?set JUDGE0_AUTH_TOKEN in infra/.env.prod}
+      POSTGRES_HOST: judge0-db
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: ${JUDGE0_DB_PASSWORD:?set JUDGE0_DB_PASSWORD in infra/.env.prod}
+      REDIS_HOST: judge0-redis
+      REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${JUDGE0_REDIS_PASSWORD:?set JUDGE0_REDIS_PASSWORD in infra/.env.prod}
+    privileged: true
+    restart: unless-stopped
+    depends_on:
+      judge0-db:
+        condition: service_healthy
+      judge0-redis:
+        condition: service_healthy
+
+  judge0-workers:
+    image: judge0/judge0:1.13.1
+    platform: linux/amd64
+    command: ['./scripts/workers']
+    environment: *judge0-env
+    privileged: true
+    cgroup: host
+    restart: unless-stopped
+    depends_on:
+      judge0-db:
+        condition: service_healthy
+      judge0-redis:
+        condition: service_healthy
+
+  judge0-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: ${JUDGE0_DB_PASSWORD:?}
+    volumes:
+      - judge0-db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U judge0 -d judge0']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  judge0-redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'no', '--requirepass', '${JUDGE0_REDIS_PASSWORD:?}']
+    environment:
+      JUDGE0_REDIS_PASSWORD: ${JUDGE0_REDIS_PASSWORD:?}
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$JUDGE0_REDIS_PASSWORD" --no-auth-warning ping']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  caddy-data:
+  caddy-config:
+  judge0-db-data:
