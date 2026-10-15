@@ -139,7 +139,7 @@ export function ContentBankTable({
                   <tr key={item.id} className="border-b border-[#f3f4f6] hover:bg-[#f9fafb]">
                     {visibleColumnIds.includes('question') ? (
                       <td className="px-5 py-3 align-top">
-                        <p className="line-clamp-2 max-w-[320px] text-sm text-[#1e2939]">
+                        <p className="line-clamp-2 max-w-[320px] whitespace-pre-line text-sm text-[#1e2939]">
                           {item.question}
                         </p>
                       </td>

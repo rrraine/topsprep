@@ -72,7 +72,9 @@ export function PreAssessmentQuestionCard({
         </span>
       </div>
 
-      <p className="text-base leading-snug font-bold text-[#101828]">{question.prompt}</p>
+      <p className="whitespace-pre-line text-base leading-snug font-bold text-[#101828]">
+        {question.prompt}
+      </p>
 
       <div className="flex flex-col gap-2.5">
         {question.options.map((option, index) => {
