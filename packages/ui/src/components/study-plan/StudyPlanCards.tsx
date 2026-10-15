@@ -177,6 +177,12 @@ export interface TopicListProps {
 
 const TOPCIT_MODULE_CODES: TopcitModuleCode[] = ['M1', 'M2', 'M3', 'M4'];
 
+/** "Show" page-size options for each area group's topic rows — client-side paging, so a large
+ *  bank's area never dumps every row into the DOM at once. */
+const PAGE_SIZE_OPTIONS = [5, 10, 15, 20] as const;
+type TopicPageSize = (typeof PAGE_SIZE_OPTIONS)[number];
+const DEFAULT_PAGE_SIZE: TopicPageSize = 10;
+
 interface TopicGroup {
   code: TopcitModuleCode;
   name: string;
@@ -185,10 +191,12 @@ interface TopicGroup {
 
 /**
  * @description Expandable, per-area topic list: a header with the topic/practiced counts, an
- * M1–M4 filter, and Expand All/Collapse All controls, then one collapsible group per competency
- * area (code + name + topic count) holding that area's topic rows. Each row keeps its own status
- * dot+label, competency bar, and a chevron toggling a small detail panel. All expand/collapse and
- * filter state is entirely local — there's no per-topic detail content from the backend yet, so
+ * M1–M4 filter, a "Show" page-size select (5/10/15/20), and Expand All/Collapse All controls, then
+ * one collapsible group per competency area (code + name + topic count) holding that area's topic
+ * rows, paged client-side to `pageSize` rows with a "Show more" button for the rest. Each row keeps
+ * its own status dot+label, competency bar, and a chevron toggling a small detail panel. All
+ * expand/collapse, filter, and paging state is entirely local — there's no per-topic detail content
+ * from the backend yet, so
  * the expanded panel is a placeholder, but the interaction itself is fully functional even against
  * empty/placeholder rows.
  * @param props - The topic list (static syllabus names with per-student status/competency),
@@ -202,6 +210,8 @@ export function TopicList({
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [collapsedModules, setCollapsedModules] = useState<TopcitModuleCode[]>([]);
   const [activeFilter, setActiveFilter] = useState<TopcitModuleCode | 'all'>('all');
+  const [pageSize, setPageSize] = useState<TopicPageSize>(DEFAULT_PAGE_SIZE);
+  const [visibleCounts, setVisibleCounts] = useState<Partial<Record<TopcitModuleCode, number>>>({});
 
   const practicedCount = topics.filter((topic) => topic.status !== 'not-started').length;
 
@@ -234,11 +244,25 @@ export function TopicList({
   function expandAll(): void {
     setExpandedIds(topics.map((topic) => topic.id));
     setCollapsedModules([]);
+    setVisibleCounts(Object.fromEntries(groups.map((group) => [group.code, group.topics.length])));
   }
 
   function collapseAll(): void {
     setExpandedIds([]);
     setCollapsedModules(groups.map((group) => group.code));
+    setVisibleCounts({});
+  }
+
+  function showMore(code: TopcitModuleCode): void {
+    setVisibleCounts((previous) => ({
+      ...previous,
+      [code]: (previous[code] ?? pageSize) + pageSize,
+    }));
+  }
+
+  function handlePageSizeChange(size: TopicPageSize): void {
+    setPageSize(size);
+    setVisibleCounts({});
   }
 
   if (topics.length === 0) {
@@ -281,6 +305,24 @@ export function TopicList({
             ))}
           </div>
 
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-[#6a7282]">
+            Show
+            <select
+              value={pageSize}
+              onChange={(event) =>
+                handlePageSizeChange(Number(event.target.value) as TopicPageSize)
+              }
+              className="rounded-full border border-[#e5e7eb] bg-white px-2 py-1 text-xs font-semibold text-[#364153]"
+              aria-label="Topics shown per area"
+            >
+              {PAGE_SIZE_OPTIONS.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <button
             type="button"
             onClick={expandAll}
@@ -305,6 +347,9 @@ export function TopicList({
           const practicedInGroup = group.topics.filter(
             (topic) => topic.status !== 'not-started',
           ).length;
+          const visibleCount = visibleCounts[group.code] ?? pageSize;
+          const visibleTopics = group.topics.slice(0, visibleCount);
+          const remainingCount = group.topics.length - visibleTopics.length;
 
           return (
             <div
@@ -338,7 +383,7 @@ export function TopicList({
 
               {!isModuleCollapsed ? (
                 <div className="flex flex-col gap-2.5">
-                  {group.topics.map((topic) => {
+                  {visibleTopics.map((topic) => {
                     const meta = STATUS_META[topic.status];
                     const isExpanded = expandedIds.includes(topic.id);
                     const percent = topic.competencyPercent ?? 0;
@@ -404,6 +449,16 @@ export function TopicList({
                       </div>
                     );
                   })}
+
+                  {remainingCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => showMore(group.code)}
+                      className="self-start rounded-full border border-[#e5e7eb] bg-white px-3 py-1.5 text-xs font-semibold text-[#364153] hover:bg-[#f9fafb]"
+                    >
+                      Show {Math.min(pageSize, remainingCount)} more ({remainingCount} left)
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </div>
