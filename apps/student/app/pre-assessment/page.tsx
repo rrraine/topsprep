@@ -20,11 +20,29 @@ function EmptyState({ message }: { message: string }): React.JSX.Element {
   );
 }
 
+function ErrorState({ onRetry }: { onRetry: () => void }): React.JSX.Element {
+  return (
+    <div className="flex min-h-screen w-full flex-col items-center justify-center gap-4 bg-cream px-6 text-center">
+      <p className="text-sm text-[#99a1af]">
+        Something went wrong loading your diagnostic assessment.
+      </p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="rounded-full bg-gold px-5 py-2 text-sm font-semibold text-[#101828] hover:bg-gold/90"
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
+
 export default function PreAssessmentPage(): React.JSX.Element {
   const router = useRouter();
-  const { items, isLoading, isEmpty, submit } = useDiagnosticAssessment();
+  const { items, isLoading, isEmpty, isError, retry, submit } = useDiagnosticAssessment();
 
   if (isLoading) return <LoadingState />;
+  if (isError) return <ErrorState onRetry={retry} />;
   if (isEmpty) {
     return (
       <EmptyState message="The diagnostic assessment isn't available yet — check back soon." />

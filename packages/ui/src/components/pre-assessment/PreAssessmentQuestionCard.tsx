@@ -5,7 +5,10 @@ export interface PreAssessmentQuestionOption {
 
 export interface PreAssessmentQuestion {
   id: string;
-  /** TOPCIT module this item belongs to, e.g. "Software Development". Drives the badge color. */
+  /** Badge label — a TOPCIT module name (e.g. "Software Development") or a granular syllabus
+   *  topic name (e.g. "Redundant Storage"). Drives the badge color via a stable hash, not a fixed
+   *  lookup, since real diagnostic items carry topic-level names the badge has no fixed palette
+   *  entry for. */
   category: string;
   prompt: string;
   options: PreAssessmentQuestionOption[];
@@ -22,14 +25,26 @@ export interface PreAssessmentQuestionCardProps {
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
-const CATEGORY_COLOR_CLASSES: Record<string, string> = {
-  'Software Development': 'bg-[#fbe4ef] text-[#a3184f]',
-  'Data Management': 'bg-[#e3f5e6] text-[#1f7a3d]',
-  'Systems Architecture & Information Security': 'bg-[#e3f0fb] text-[#1f5f9e]',
-  'IT Business': 'bg-[#f5ead9] text-[#8a5a24]',
-};
+/** Same four tones the original fixed category lookup used, now picked by hash instead of exact
+ *  name match — a topic-level category (most real diagnostic items) still gets a real color
+ *  instead of always falling through to a flat gray. */
+const CATEGORY_COLOR_PALETTE = [
+  'bg-[#fbe4ef] text-[#a3184f]',
+  'bg-[#e3f5e6] text-[#1f7a3d]',
+  'bg-[#e3f0fb] text-[#1f5f9e]',
+  'bg-[#f5ead9] text-[#8a5a24]',
+];
 
-const DEFAULT_CATEGORY_COLOR = 'bg-[#f3f4f6] text-[#6a7282]';
+/** Deterministic (not cryptographic) string hash — same category always gets the same color, both
+ *  within one render and across question navigation. */
+function categoryColorClasses(category: string): string {
+  let hash = 0;
+  for (let index = 0; index < category.length; index++) {
+    hash = (hash * 31 + category.charCodeAt(index)) | 0;
+  }
+  const paletteIndex = Math.abs(hash) % CATEGORY_COLOR_PALETTE.length;
+  return CATEGORY_COLOR_PALETTE[paletteIndex]!;
+}
 
 /**
  * @description Single quiz question card: a colored category badge (with the question's overall
@@ -44,7 +59,7 @@ export function PreAssessmentQuestionCard({
   selectedOptionId,
   onSelectOption,
 }: PreAssessmentQuestionCardProps): React.JSX.Element {
-  const categoryClasses = CATEGORY_COLOR_CLASSES[question.category] ?? DEFAULT_CATEGORY_COLOR;
+  const categoryClasses = categoryColorClasses(question.category);
 
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-5 shadow-sm">
