@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ReviewStatus } from '@topsprep/db';
 import type {
   AdminDashboardOverview,
+  AdminProfileOverview,
   ContentBankListResponse,
   DashboardActivityItem,
   SyllabusTaxonomyArea,
@@ -15,6 +16,7 @@ import { toContentDistribution } from './content-distribution.util.js';
 import type { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import type { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import type { ListUsersDto } from './dto/list-users.dto.js';
+import type { UpdateAdminProfileDto } from './dto/update-admin-profile.dto.js';
 
 interface AdminModuleStatus {
   module: string;
@@ -24,6 +26,22 @@ interface AdminModuleStatus {
 const RECENT_ACTIVITY_LIMIT = 8;
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const RECENT_ACTIVITY_SOURCE_LIMIT = 5;
+
+const MEMBER_SINCE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Manila',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
+
+/** "Ana Dela Cruz" → { firstName: 'Ana', lastName: 'Dela Cruz' }; a blank name clears both. */
+export function splitFullName(fullName: string): { firstName: string; lastName: string } {
+  const trimmed = fullName.trim().replace(/\s+/g, ' ');
+  const spaceAt = trimmed.indexOf(' ');
+  return spaceAt === -1
+    ? { firstName: trimmed, lastName: '' }
+    : { firstName: trimmed.slice(0, spaceAt), lastName: trimmed.slice(spaceAt + 1) };
+}
 
 @Injectable()
 export class AdminService {
@@ -160,6 +178,53 @@ export class AdminService {
    */
   async revokeUserSessions(userId: string): Promise<void> {
     await this.authService.revokeAllSessions(userId);
+  }
+
+  /**
+   * @description The signed-in Admin's own Profile page. Only identity fields `User` actually
+   * stores are real (name, email, member-since); phone, department, last login, 2FA, active
+   * sessions, and notification preferences have no backing data yet and return their empty shapes
+   * rather than fabricated values — the Admin client already renders those as empty states.
+   * @param userId - The authenticated Admin's id (from the JWT, never the request body).
+   */
+  async getAdminProfile(userId: string): Promise<AdminProfileOverview> {
+    const user = await this.authService.findSafeUserById(userId);
+    const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ');
+
+    return {
+      account: {
+        fullName,
+        email: user.email,
+        role: user.role,
+        phoneNumber: '',
+        department: '',
+        avatarInitials: [user.firstName?.[0], user.lastName?.[0]]
+          .filter(Boolean)
+          .join('')
+          .toUpperCase(),
+      },
+      accountDetails: {
+        accountType: 'Administrator',
+        memberSince: MEMBER_SINCE_FORMATTER.format(user.createdAt),
+        lastLogin: '',
+      },
+      security: { twoFactorEnabled: false, activeSessions: [] },
+      notificationPreferences: [],
+    };
+  }
+
+  /**
+   * @description Saves the Admin Profile's Account tab. `User` stores first/last name separately
+   * but the form has one Full Name field, so it splits on the first space ("Ana Dela Cruz" →
+   * "Ana" / "Dela Cruz"); `getAdminProfile` joins them back with a space, so the full name always
+   * round-trips exactly. Reuses `AuthService.updateProfile` — the same write (and 409 on a taken
+   * email) as `PATCH /auth/profile`. `phoneNumber` is ignored: no column for it yet.
+   * @param userId - The authenticated Admin's id (from the JWT, never the request body).
+   * @param dto - Validated `UpdateAdminProfileDto`.
+   */
+  async updateAdminProfile(userId: string, dto: UpdateAdminProfileDto): Promise<void> {
+    const name = dto.fullName === undefined ? {} : splitFullName(dto.fullName);
+    await this.authService.updateProfile(userId, { ...name, email: dto.email });
   }
 
   async getUsers(query: ListUsersDto): Promise<UserManagementListResponse> {

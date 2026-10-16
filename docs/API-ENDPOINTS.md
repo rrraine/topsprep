@@ -104,6 +104,27 @@ Returns `ContentBankListResponse`. Merges two tables per D1 (`practice_items` = 
   slice) rather than one cross-table SQL query — correct at this project's pilot scale (NFR
   target: ≥600 items), not built to scale past it.
 
+### `GET /admin/profile` / `PATCH /admin/profile` — the Admin's own Profile page
+
+`@Roles('ADMIN')`, always the caller's own record (`user.id` from the JWT — no id parameter).
+
+`GET` returns `AdminProfileOverview`. Real: `account.fullName` (`firstName + ' ' + lastName`),
+`email`, `role`, `avatarInitials`, `accountDetails.memberSince`. Empty, not fabricated — no column
+or table backs them yet: `phoneNumber`, `department`, `accountDetails.lastLogin`,
+`security.twoFactorEnabled` (`false`), `security.activeSessions` (`[]`),
+`notificationPreferences` (`[]`).
+
+`PATCH` body `UpdateAdminProfileDto` (`fullName`/`email`/`phoneNumber`, each optional), 204.
+`fullName` is split on the first space into `firstName`/`lastName` ("Ana Dela Cruz" → "Ana" /
+"Dela Cruz") so it round-trips exactly through `GET`. Same write and 409-on-taken-email as
+`PATCH /auth/profile`. `phoneNumber` is accepted but not stored.
+
+**Password change** isn't an admin route: the Admin client calls the shared
+`POST /auth/change-password`, which revokes every older token and returns a new session — the
+client must store the returned `accessToken`. Still unbuilt (still 404):
+`PATCH /admin/profile/security` (2FA), `DELETE /admin/profile/sessions/:id`,
+`PATCH /admin/profile/notifications`.
+
 ### `GET /admin/users`
 
 Query: `page` (default 1), `pageSize` (default 20, max 100), `search` (email substring, optional).

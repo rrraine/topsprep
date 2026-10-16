@@ -5,10 +5,11 @@ import type {
   AdminProfileAccount,
   AdminProfileOverview,
   AdminSecurityInfo,
+  AuthSession,
   ChangePasswordRequest,
   UpdateAdminProfileRequest,
 } from '@topsprep/types';
-import { authHeader } from '@topsprep/ui/auth-token';
+import { authHeader, setAccessToken } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import {
   ADMIN_PROFILE_ENDPOINT,
@@ -150,12 +151,18 @@ export async function updateAdminProfile(
   }
 }
 
-/** @description Submits a Change Password form. Throws on any non-OK response. */
+/**
+ * @description Submits a Change Password form to `POST /auth/change-password` and stores the new
+ * access token it returns — the backend revokes every older token on a password change, so
+ * keeping the old one would sign the admin out on their next request. Uses plain `fetch`, not
+ * `authorizedFetch`, same as the Student app: a wrong current password is a 401, which must show
+ * an error on the form, not sign the admin out. Throws on any non-OK response.
+ */
 export async function changeAdminPassword(
   payload: ChangePasswordRequest,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_PASSWORD_ENDPOINT}`, {
+  const response = await fetch(`${API_BASE_URL}${ADMIN_PROFILE_PASSWORD_ENDPOINT}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...authHeader() },
@@ -166,6 +173,9 @@ export async function changeAdminPassword(
   if (!response.ok) {
     throw new Error(`Failed to update password: ${response.status}`);
   }
+
+  const session = (await response.json()) as Partial<AuthSession>;
+  if (typeof session.accessToken === 'string') setAccessToken(session.accessToken);
 }
 
 /** @description Enables/disables the Authenticator App 2FA method. Throws on any non-OK response. */

@@ -21,7 +21,7 @@ import {
   useSessionIdentity,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity, setSessionCookie } from '@topsprep/ui/session';
 import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -49,10 +49,10 @@ type Notice = { type: 'success' | 'error'; message: string };
 
 /**
  * Admin Profile: Account / Security / Notifications tabs under one shared header, wrapped in the
- * shared AppSidebar. Data comes from `useAdminProfile`, which calls the `admin/profile` endpoint —
- * not yet built on the backend (see `apps/api/src/admin/`), so every tab renders its own fallback
- * copy until that endpoint ships real data. The header's single Edit Profile control lives outside
- * the tab panels, so it (and its Cancel/Save Changes state) stays visible and functional no matter
+ * shared AppSidebar. Data comes from `useAdminProfile` (`GET /admin/profile`); name, email, and
+ * member-since are real, while phone, department, 2FA, sessions, and notification preferences
+ * have no backing data yet, so those render their fallback copy. The header's single Edit Profile
+ * control lives outside the tab panels, so it (and its Cancel/Save Changes state) stays visible and functional no matter
  * which tab is active; only the Account tab's Full Name/Email/Phone fields actually turn into
  * inputs while editing. The Security and Notifications tabs manage their own save flows
  * (password change, 2FA, session revoke, preference toggles) independently of that edit state.
@@ -141,7 +141,16 @@ export default function AdminProfilePage(): React.JSX.Element {
       setIsEditing(true);
       toast.error("Couldn't save your profile changes. Please try again.");
     },
-    onSuccess: () => {
+    onSuccess: (_data, draft) => {
+      // Keep the session cookie in step so every other page's sidebar shows the new name. Same
+      // first-space split the backend stores (`splitFullName` in apps/api/src/admin).
+      const name = draft.fullName.trim().replace(/\s+/g, ' ');
+      const spaceAt = name.indexOf(' ');
+      setSessionCookie('admin', {
+        email: draft.email,
+        firstName: (spaceAt === -1 ? name : name.slice(0, spaceAt)) || null,
+        lastName: (spaceAt === -1 ? '' : name.slice(spaceAt + 1)) || null,
+      });
       toast.success('Profile updated.');
     },
   });

@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import type {
   AdminDashboardOverview,
+  AdminProfileOverview,
   ContentBankListResponse,
   NotificationsOverview,
   SyllabusTaxonomyArea,
@@ -32,6 +33,7 @@ import { AdminUserProfileService } from './admin-user-profile.service.js';
 import { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import { ListUsersDto } from './dto/list-users.dto.js';
+import { UpdateAdminProfileDto } from './dto/update-admin-profile.dto.js';
 
 @Controller('admin')
 export class AdminController {
@@ -103,6 +105,28 @@ export class AdminController {
   @Get('content-bank/taxonomy')
   getSyllabusTaxonomy(): Promise<SyllabusTaxonomyArea[]> {
     return this.adminService.getSyllabusTaxonomy();
+  }
+
+  // The signed-in Admin's own Profile page. Always the caller's own record (`user.id` from the
+  // verified JWT) — there is no id parameter to point it at anyone else.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('profile')
+  getProfile(@CurrentUser() user: AuthenticatedUser): Promise<AdminProfileOverview> {
+    return this.adminService.getAdminProfile(user.id);
+  }
+
+  // Password changes go through `POST /auth/change-password` (shared with students), since that
+  // route already re-issues the session after revoking the old tokens.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Patch('profile')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  updateProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateAdminProfileDto,
+  ): Promise<void> {
+    return this.adminService.updateAdminProfile(user.id, dto);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
