@@ -8,6 +8,9 @@ export interface NotificationsTabPanelProps {
   onSave: () => void;
   isSaving?: boolean;
   saveNotice?: { type: 'success' | 'error'; message: string } | null;
+  /** `false` disables every toggle and Save, with a "Coming soon" note — for a host whose backend
+   *  can't store preferences yet. Defaults to `true`. */
+  available?: boolean;
 }
 
 /**
@@ -23,6 +26,7 @@ export function NotificationsTabPanel({
   onSave,
   isSaving = false,
   saveNotice = null,
+  available = true,
 }: NotificationsTabPanelProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1 p-5 sm:p-6">
@@ -47,6 +51,7 @@ export function NotificationsTabPanel({
                 checked={preference.enabled}
                 onChange={() => onTogglePreference(preference.id)}
                 label={preference.label}
+                disabled={!available}
               />
             </li>
           ))}
@@ -57,11 +62,16 @@ export function NotificationsTabPanel({
         <button
           type="button"
           onClick={onSave}
-          disabled={isSaving || preferences.length === 0}
+          disabled={!available || isSaving || preferences.length === 0}
           className="h-8 rounded-lg bg-[#f5b731] px-3 text-xs font-medium text-[#101828] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSaving ? 'Saving…' : 'Save Preferences'}
         </button>
+        {available ? null : (
+          <p className="text-xs text-[#99a1af]">
+            Notification settings are coming soon — they can&apos;t be saved yet.
+          </p>
+        )}
         {saveNotice ? (
           <p
             className={`text-xs ${saveNotice.type === 'success' ? 'text-[#16a34a]' : 'text-[#ef4444]'}`}

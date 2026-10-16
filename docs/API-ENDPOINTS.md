@@ -124,9 +124,9 @@ client must store the returned `accessToken`. Both apps call it through the shar
 own message. Status contract: **401 only means the session expired** (the client signs out); a
 wrong current password is a **400** "Current password is incorrect" — not a 401, so it never
 looks like an expired session; a Google-only account and a weak `newPassword` are also 400s, told
-apart by message; 429 is the per-IP throttle (5 per 15 min). Still unbuilt (still 404):
-`PATCH /admin/profile/security` (2FA), `DELETE /admin/profile/sessions/:id`,
-`PATCH /admin/profile/notifications`.
+apart by message; 429 is the per-IP throttle (5 per 15 min). Still unbuilt: `PATCH /admin/profile/security` (2FA),
+`DELETE /admin/profile/sessions/:id`, `PATCH /admin/profile/notifications` — the Admin Profile
+page disables those controls ("Coming soon") until they exist; see docs/TO-RESOLVE.md #40.
 
 ### `GET /admin/users`
 

@@ -1,6 +1,6 @@
 import type { AuthSession } from '@topsprep/types';
-import { authHeader, clearAccessToken, setAccessToken } from './auth-token';
-import { clearSessionCookie } from './session';
+import { authHeader, setAccessToken } from './auth-token';
+import { refreshAccessToken, signOutLocally } from './authorized-fetch';
 
 /** Why a `POST /auth/change-password` call failed — each maps to its own on-form message. */
 export type PasswordChangeFailureKind =
@@ -59,9 +59,10 @@ export function classifyPasswordChangeFailure(
  * @description Changes the signed-in user's password via `POST /auth/change-password` (shared by
  * the Student and Admin apps) and stores the new access token the backend returns — it revokes
  * every older token, so keeping the old one would sign the user out on their next request.
- * Deliberately plain `fetch`, not `authorizedFetch`: a form error must stay on the form. Only a
- * genuinely expired session (401) clears local auth state and returns to the sign-in screen, the
- * same recovery `authorizedFetch` performs. Throws `PasswordChangeError` on any failure.
+ * Deliberately plain `fetch`, not `authorizedFetch`: a form error must stay on the form. On a 401
+ * it refreshes the access token and retries once (like `authorizedFetch`); only if that fails too
+ * does it clear local auth state and return to sign-in. Throws `PasswordChangeError` on any
+ * failure.
  * @param apiBaseUrl - The app's `API_BASE_URL`.
  * @param payload - Current and new password.
  */
@@ -69,14 +70,22 @@ export async function changePassword(
   apiBaseUrl: string,
   payload: { currentPassword: string; newPassword: string },
 ): Promise<AuthSession> {
-  let response: Response;
-  try {
-    response = await fetch(`${apiBaseUrl}/auth/change-password`, {
+  const send = (): Promise<Response> =>
+    fetch(`${apiBaseUrl}/auth/change-password`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...authHeader() },
       body: JSON.stringify(payload),
     });
+
+  let response: Response;
+  try {
+    response = await send();
+    // An expired access token isn't the end of the session — refresh it and try once more, the
+    // same recovery `authorizedFetch` performs. (A wrong current password is a 400, never a 401.)
+    if (response.status === 401 && (await refreshAccessToken(`${apiBaseUrl}/auth/refresh`))) {
+      response = await send();
+    }
   } catch {
     throw new PasswordChangeError('unknown');
   }
@@ -88,11 +97,8 @@ export async function changePassword(
     ).toLowerCase();
     const kind = classifyPasswordChangeFailure(response.status, message);
 
-    if (kind === 'session-expired' && typeof window !== 'undefined') {
-      clearAccessToken();
-      clearSessionCookie();
-      window.location.href = '/';
-    }
+    // Still 401 after a refresh attempt: the session is truly over.
+    if (kind === 'session-expired') signOutLocally();
     throw new PasswordChangeError(kind);
   }
 

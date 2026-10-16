@@ -388,6 +388,9 @@ export default function AdminProfilePage(): React.JSX.Element {
                     isSubmittingPassword={changePasswordMutation.isPending}
                     onToggleTwoFactor={handleToggleTwoFactor}
                     onRevokeSession={handleRevokeSession}
+                    // No backend for 2FA or session listing/revoke yet (docs/TO-RESOLVE.md).
+                    twoFactorAvailable={false}
+                    sessionRevokeAvailable={false}
                   />
                 ) : null}
 
@@ -398,6 +401,8 @@ export default function AdminProfilePage(): React.JSX.Element {
                     onSave={handleSaveNotifications}
                     isSaving={saveNotificationsMutation.isPending}
                     saveNotice={notificationNotice}
+                    // No backend for notification preferences yet (docs/TO-RESOLVE.md).
+                    available={false}
                   />
                 ) : null}
               </div>

@@ -906,6 +906,9 @@ follow-up: attempt a silent refresh before falling back to this redirect, once t
 - `apps/student/lib/{dashboard,notifications,onboarding,practice,practice-session,profile,study-plan}-api.ts`
 - `apps/admin/lib/{content-bank,dashboard,notifications,profile,user-management,user-profile}-api.ts`
 
+**Follow-up landed in #41:** `authorizedFetch` now attempts a silent `POST /auth/refresh` and one
+retry before falling back to this redirect.
+
 ## 35. [FE] No double-submit guard on sign-in/sign-up forms — can self-trigger the new per-account rate limit (fixed)
 
 `apps/student/app/page.tsx`'s `handleSignIn`/`handleSignUp` passed no submitting/pending state to
@@ -1043,3 +1046,69 @@ calculated from the topic scores on read") into whatever shape D3 settles on, an
   `StudentDashboardCompetencyProfile`
 - `packages/db/src/seed.ts` — `CompetencyDomain`/`SyllabusTopic` seeding
 - `docs/DATA-MODEL.md` — D3 (deferred)
+
+## 40. [ADMIN] Admin Profile's 2FA, Active Sessions revoke, and Notification preferences have no backend — controls disabled
+
+The Admin Profile page (`apps/admin/app/profile/page.tsx`) ships three controls whose endpoints
+were never built: the Security tab's 2FA Enable/Disable (`PATCH /admin/profile/security`), per-
+session Revoke (`DELETE /admin/profile/sessions/:id`), and the Notifications tab's preference
+toggles + Save (`PUT /admin/profile/notifications`). All three returned 404, so every click ended
+in an error toast. Nothing in the schema backs them either: no 2FA secret/flag on `User`, no
+per-device session table (refresh tokens are tracked only as a Redis revocation list — see #2 —
+so there's nothing to _list_), and no notification-preference storage.
+
+Not built now — disabled instead. `SecurityTabPanel` gained `twoFactorAvailable` /
+`sessionRevokeAvailable` and `NotificationsTabPanel` gained `available` (all default `true`, so
+other hosts are unaffected); the Admin Profile page passes `false` for all three. The controls
+render disabled with a "Coming soon" note, and no request is sent. `GET /admin/profile` already
+returns `twoFactorEnabled: false`, `activeSessions: []`, `notificationPreferences: []`.
+
+To build later, each needs its own schema decision first:
+
+- **2FA** — a TOTP secret (encrypted) + enabled flag on `User`, enrol/verify routes, and a login
+  step that asks for the code. Remember `/auth/*` hardening rules (CLAUDE.md rule 7).
+- **Active Sessions** — a per-refresh-token session record (device, IP/location, last seen) so
+  sessions can be listed; revoke = revoke that token's `jti`. Overlaps #2's design.
+- **Notification preferences** — a per-user preference table keyed by the four
+  `ADMIN_NOTIFICATION_PREFERENCE_DEFINITIONS` ids, consulted by `notifications/` before sending.
+
+Re-enable each control by dropping its `false` prop once its route exists.
+
+- `apps/admin/app/profile/page.tsx` — passes the three `false` flags
+- `packages/ui/src/components/profile/SecurityTabPanel.tsx`, `NotificationsTabPanel.tsx` — new props
+- `apps/admin/lib/profile-api.ts` — `updateAdminTwoFactor`, `revokeAdminSession`,
+  `updateAdminNotificationPreferences` (still call the unbuilt routes; unreachable while disabled)
+
+## 41. [FE] Active users signed out every hour — `/auth/refresh` existed but no client called it (fixed)
+
+Access tokens last `JWT_EXPIRES_IN` (1h). #2 built `POST /auth/refresh` and #34 added
+`authorizedFetch`, but `authorizedFetch` still treated any 401 as "session over": it cleared the
+token and redirected to sign-in. So every student/admin was bounced to the sign-in screen an hour
+after logging in, even mid-practice or mid-Mock Exam, despite holding a valid 7-day refresh cookie.
+
+Fixed: on a 401, `authorizedFetch` now calls `POST /auth/refresh` (the httpOnly refresh cookie,
+path-scoped to that route, is sent via `credentials: 'include'`), stores the new access token, and
+retries the original request once with it. It only clears the session and redirects if the refresh
+fails (cookie missing/expired/revoked — logout-all, a password change elsewhere — or throttled) or
+the retry is still 401. Details:
+
+- **One refresh at a time per tab.** The backend rotates the refresh token on every call, so
+  parallel refreshes would race (the second presents an already-revoked token). Concurrent 401s
+  share one in-flight refresh promise (`refreshAccessToken`).
+- **No per-app config.** The refresh URL is derived from the failed request's URL by cutting at the
+  `/api/v1` prefix both apps' `API_BASE_URL` ends in.
+- **Password change** (`password-change.ts`, plain `fetch` by design) does the same refresh-and-
+  retry on a 401 before treating it as an expired session.
+- Bonus: a newly opened tab (empty `sessionStorage`) now recovers via the refresh cookie instead of
+  being sent to sign-in.
+
+Known limit: two _tabs_ refreshing at the same instant can still race on rotation, since the
+in-flight dedupe is per tab — the losing tab gets signed out. Rare (needs two tabs whose tokens
+expire together); fixing it needs cross-tab coordination (e.g. `BroadcastChannel` or a Web Lock).
+
+Verified live against the local stack: register → refresh-cookie path `/api/v1/auth/refresh` →
+refresh returns a working access token → a second refresh with the rotated cookie also succeeds.
+
+- `packages/ui/src/lib/authorized-fetch.ts` — refresh-and-retry, `refreshAccessToken`,
+  `signOutLocally`
+- `packages/ui/src/lib/password-change.ts` — refresh-and-retry on 401
