@@ -2,18 +2,19 @@
 
 export const dynamic = 'force-dynamic';
 
-import { AppSidebar, DEFAULT_STUDENT_NAV_GROUPS, NotificationBell } from '@topsprep/ui';
+import {
+  AppSidebar,
+  DEFAULT_STUDENT_NAV_GROUPS,
+  NotificationBell,
+  useSessionIdentity,
+} from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
 import { logout } from '../../lib/auth-api';
 import { useStudyPlanOverview } from '../../lib/hooks/use-study-plan-overview';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-} from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import { SYLLABUS_MODULES } from '../constants/study-plan.constant';
 
 const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -106,7 +107,8 @@ export default function StudyPlanPage(): React.JSX.Element {
   const weakTopics = data.topics.filter(
     (topic) => topic.status === 'priority' || topic.status === 'developing',
   );
-  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Student');
+  const sessionIdentity = useSessionIdentity();
+  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];

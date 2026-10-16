@@ -19,14 +19,10 @@ import {
   type StudentProfileTabId as ProfileTabId,
   type SecurityFormValues,
   type SettingsTabValues,
+  useSessionIdentity,
 } from '@topsprep/ui';
 import { setAccessToken, clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-  setSessionCookie,
-} from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity, setSessionCookie } from '@topsprep/ui/session';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
@@ -75,7 +71,7 @@ export default function ProfilePage(): React.JSX.Element {
     openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
-  const sessionIdentity = getSessionIdentity();
+  const sessionIdentity = useSessionIdentity();
 
   const identity = {
     firstName: data.identity.firstName ?? sessionIdentity?.firstName ?? null,
@@ -84,12 +80,8 @@ export default function ProfilePage(): React.JSX.Element {
   };
 
   const [activeTab, setActiveTab] = useState<ProfileTabId>('account');
-  const [personalInfo, setPersonalInfo] = useState<PersonalInformationFormValues>(() => ({
-    ...EMPTY_PERSONAL_INFO,
-    firstName: sessionIdentity?.firstName ?? '',
-    lastName: sessionIdentity?.lastName ?? '',
-    email: sessionIdentity?.email ?? '',
-  }));
+  const [personalInfo, setPersonalInfo] =
+    useState<PersonalInformationFormValues>(EMPTY_PERSONAL_INFO);
   const [personalInfoEdited, setPersonalInfoEdited] = useState(false);
   const [security, setSecurity] = useState<SecurityFormValues>(EMPTY_SECURITY);
   const [isSavingAccount, setIsSavingAccount] = useState(false);
@@ -120,9 +112,11 @@ export default function ProfilePage(): React.JSX.Element {
     ? personalInfo
     : {
         ...personalInfo,
-        firstName: data.identity.firstName ?? personalInfo.firstName,
-        lastName: data.identity.lastName ?? personalInfo.lastName,
-        email: data.identity.email ?? personalInfo.email,
+        // Session cookie fills the gap until the overview loads — read via `useSessionIdentity`
+        // (hydration-safe), not as the `useState` seed, which runs before the cookie is readable.
+        firstName: data.identity.firstName ?? sessionIdentity?.firstName ?? personalInfo.firstName,
+        lastName: data.identity.lastName ?? sessionIdentity?.lastName ?? personalInfo.lastName,
+        email: data.identity.email ?? sessionIdentity?.email ?? personalInfo.email,
         examDate: personalInfo.examDate,
       };
 

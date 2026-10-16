@@ -11,13 +11,10 @@ import {
   KnowledgeMapSubjectList,
   PageHeader,
   StudyProfileRadarCard,
+  useSessionIdentity,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-} from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useState } from 'react';
 import { logout } from '../../lib/auth-api';
@@ -78,7 +75,8 @@ function ProgressContent(): React.JSX.Element {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab: ProgressTab = searchParams.get('tab') === 'radar' ? 'radar' : 'map';
-  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Student');
+  const sessionIdentity = useSessionIdentity();
+  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
   const {
     data: notifications,
     markAllRead,

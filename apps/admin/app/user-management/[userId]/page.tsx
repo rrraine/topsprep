@@ -17,13 +17,10 @@ import {
   UserProfileStrengthsCard,
   UserProfileStudyInfoCard,
   UserProfileWeeklyActivityCard,
+  useSessionIdentity,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-} from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import { useParams, useRouter } from 'next/navigation';
 import { AdminNotificationBell } from '../../_components/AdminNotificationBell';
 import { ADMIN_NAV_ROUTES } from '../../constants/nav-routes.constant';
@@ -44,7 +41,8 @@ const ACTIVE_ITEM_ID = 'user-management';
  */
 export default function AdminUserProfilePage(): React.JSX.Element {
   const router = useRouter();
-  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
+  const sessionIdentity = useSessionIdentity();
+  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Administrator');
   const params = useParams();
   const userId = Array.isArray(params.userId) ? params.userId[0] : (params.userId ?? '');
 

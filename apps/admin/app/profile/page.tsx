@@ -18,13 +18,10 @@ import {
   useToast,
   type ProfileTabId,
   type SecurityPasswordFormState,
+  useSessionIdentity,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-} from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -289,7 +286,8 @@ export default function AdminProfilePage(): React.JSX.Element {
   // Prefer the fetched overview's real identity once `admin/profile` is implemented; until then
   // `profile.account.fullName`/`avatarInitials` are empty strings, so this falls back to the
   // session identity captured at login (same precedence as the Student Profile page).
-  const sessionSidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
+  const sessionIdentity = useSessionIdentity();
+  const sessionSidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Administrator');
   const sidebarIdentity = {
     name: profile?.account.fullName || sessionSidebarIdentity.name,
     initials: profile?.account.avatarInitials || sessionSidebarIdentity.initials,

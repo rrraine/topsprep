@@ -13,13 +13,10 @@ import {
   DashboardSkeleton,
   DashboardStatCard,
   DEFAULT_ADMIN_NAV_GROUPS,
+  useSessionIdentity,
 } from '@topsprep/ui';
 import { clearAccessToken, consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-} from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
 import {
   ADMIN_DASHBOARD_KPI_DEFINITIONS,
@@ -85,7 +82,8 @@ export default function AdminDashboardPage(): React.JSX.Element {
   // URL cleanup can't happen during render (see `stripHandoffHash`) — do it after commit.
   useEffect(stripHandoffHash, []);
   const router = useRouter();
-  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
+  const sessionIdentity = useSessionIdentity();
+  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Administrator');
   const { data, isLoading, error } = useAdminDashboardOverview();
   const kpiCards = mergeAdminDashboardKpis(ADMIN_DASHBOARD_KPI_DEFINITIONS, data?.kpis ?? []);
   const quickStats = mergeAdminDashboardQuickStats(

@@ -372,3 +372,4 @@ export type {
 export { StudyProfileRadarCard } from './components/progress/StudyProfileRadarCard';
 export type { StudyProfileRadarCardProps } from './components/progress/StudyProfileRadarCard';
 export { NodesIcon } from './components/icons/NodesIcon';
+export { useSessionIdentity } from './hooks/useSessionIdentity';

@@ -16,13 +16,10 @@ import {
   UserManagementStatCard,
   UserManagementTable,
   useToast,
+  useSessionIdentity,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-} from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import type { CreateUserInput, UserManagementRow } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -51,7 +48,8 @@ const ACTIVE_ITEM_ID = 'user-management';
  */
 export default function AdminUserManagementPage(): React.JSX.Element {
   const router = useRouter();
-  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
+  const sessionIdentity = useSessionIdentity();
+  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Administrator');
   const toast = useToast();
   const { data, isLoading, error, refetch } = useUserManagement();
 

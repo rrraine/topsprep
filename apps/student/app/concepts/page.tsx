@@ -9,33 +9,15 @@ import {
   StudyPriorityCard,
   SyllabusModuleCard,
   TopicList,
+  useSessionIdentity,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
-import { useSyncExternalStore } from 'react';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
 import { logout } from '../../lib/auth-api';
 import { useStudyPlanOverview } from '../../lib/hooks/use-study-plan-overview';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  AUTH_IDENTITY_COOKIE_NAME,
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-} from '@topsprep/ui/session';
-
-const EMPTY_SIDEBAR_IDENTITY = deriveSidebarIdentity(null, 'Student');
-const NOOP_SUBSCRIBE = (): (() => void) => () => {};
-
-// Same hydration-safe identity read as the dashboard: the server has no cookie access here, so it
-// renders the empty identity and the client swaps in the real one after hydration.
-function hasIdentityCookie(): boolean {
-  return document.cookie.includes(`${AUTH_IDENTITY_COOKIE_NAME}=`);
-}
-
-function hasNoIdentityCookie(): boolean {
-  return false;
-}
+import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 
 function EmptyPanel({ message }: { message: string }): React.JSX.Element {
   return (
@@ -59,14 +41,8 @@ export default function ConceptsPage(): React.JSX.Element {
     openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
-  const identityCookiePresent = useSyncExternalStore(
-    NOOP_SUBSCRIBE,
-    hasIdentityCookie,
-    hasNoIdentityCookie,
-  );
-  const sidebarIdentity = identityCookiePresent
-    ? deriveSidebarIdentity(getSessionIdentity(), 'Student')
-    : EMPTY_SIDEBAR_IDENTITY;
+  const sessionIdentity = useSessionIdentity();
+  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];

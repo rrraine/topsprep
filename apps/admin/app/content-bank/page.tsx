@@ -16,13 +16,10 @@ import {
   SearchIcon,
   UploadIcon,
   useToast,
+  useSessionIdentity,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-} from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import type {
   ContentBankItem,
   ContentBankStatus,
@@ -68,7 +65,8 @@ function buildOptimisticItem(input: CreateContentBankItemInput): ContentBankItem
  */
 export default function AdminContentBankPage(): React.JSX.Element {
   const router = useRouter();
-  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
+  const sessionIdentity = useSessionIdentity();
+  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Administrator');
   const toast = useToast();
   const { data, isLoading, error, refetch, addLocalItems } = useContentBankItems();
 

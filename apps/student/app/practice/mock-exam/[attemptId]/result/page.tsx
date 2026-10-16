@@ -6,13 +6,10 @@ import {
   ChevronLeftIcon,
   DEFAULT_STUDENT_NAV_GROUPS,
   DownloadIcon,
+  useSessionIdentity,
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-} from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { logout } from '../../../../../lib/auth-api';
@@ -307,7 +304,7 @@ function CompetencyRow({ result }: { result: MockExamCompetencyResult }): React.
 export default function MockExamResultPage(): React.JSX.Element {
   const router = useRouter();
   const { attemptId } = useParams<{ attemptId: string }>();
-  const sessionIdentity = getSessionIdentity();
+  const sessionIdentity = useSessionIdentity();
   const { data: profile } = useStudentProfileOverview();
   const firstName = profile.identity.firstName || sessionIdentity?.firstName || null;
   const lastName = profile.identity.lastName || sessionIdentity?.lastName || null;
