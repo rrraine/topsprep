@@ -3,6 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { AdaptivePracticeHost } from '../../practice/_components/AdaptivePracticeHost';
+import { AppRouteSkeleton } from '@topsprep/ui';
 
 /**
  * Study Area session — adaptive practice scoped to one syllabus topic, reached from the Study
@@ -17,7 +18,7 @@ function StudyAreaSession(): React.JSX.Element {
 
 export default function StudySessionPage(): React.JSX.Element {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AppRouteSkeleton role="student" />}>
       <StudyAreaSession />
     </Suspense>
   );

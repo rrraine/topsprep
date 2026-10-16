@@ -3,6 +3,7 @@
 import {
   AppSidebar,
   DEFAULT_STUDENT_NAV_GROUPS,
+  PageContentSkeleton,
   PageHeader,
   PracticeModeCard,
   PulseIcon,
@@ -31,7 +32,7 @@ const ACTIVE_ITEM_ID = 'practice';
  */
 export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
-  const { data, error } = usePracticeAreaOverview();
+  const { data, isLoading, error } = usePracticeAreaOverview();
   const {
     data: notifications,
     markAllRead,
@@ -77,45 +78,51 @@ export default function PracticeAreaPage(): React.JSX.Element {
           notificationsHaveError={Boolean(notificationsError)}
         />
 
-        {error ? (
+        {!isLoading && error ? (
           <p className="text-xs text-[#ef4444]">
             Couldn&apos;t reach the practice service — showing empty session history below.
           </p>
         ) : null}
 
-        <div className="flex flex-col gap-4 sm:flex-row">
-          <PracticeModeCard
-            icon={<PulseIcon className="size-6" />}
-            title="Zen Mode"
-            tagLabel="Adaptive"
-            tagColorClasses="bg-[#e3f5e6] text-[#1f7a3d]"
-            description="Practice with a randomized mix of topics and competencies."
-            helperText="The system automatically mixes topics from all domains for a varied, adaptive practice session."
-            ctaLabel="Start Zen Mode"
-            recommended={data.isZenModeRecommended}
-            onStart={() => router.push('/practice/zen')}
-          />
-          <PracticeModeCard
-            icon={<SquareCheckIcon className="size-6" />}
-            title="Mock Exam"
-            tagLabel="Timed"
-            tagColorClasses="bg-[#f5ead9] text-[#8a5a24]"
-            description="Practice with an exam-like set of questions."
-            helperText="Simulate the actual TOPCIT exam experience with timed, full-length practice tests. One Mock Exam per week."
-            ctaLabel="Start Mock Exam"
-            onStart={() => router.push('/practice/mock-exam')}
-          />
-        </div>
+        {isLoading ? (
+          <PageContentSkeleton includeHeader={false} />
+        ) : (
+          <>
+            <div className="flex flex-col gap-4 sm:flex-row">
+              <PracticeModeCard
+                icon={<PulseIcon className="size-6" />}
+                title="Zen Mode"
+                tagLabel="Adaptive"
+                tagColorClasses="bg-[#e3f5e6] text-[#1f7a3d]"
+                description="Practice with a randomized mix of topics and competencies."
+                helperText="The system automatically mixes topics from all domains for a varied, adaptive practice session."
+                ctaLabel="Start Zen Mode"
+                recommended={data.isZenModeRecommended}
+                onStart={() => router.push('/practice/zen')}
+              />
+              <PracticeModeCard
+                icon={<SquareCheckIcon className="size-6" />}
+                title="Mock Exam"
+                tagLabel="Timed"
+                tagColorClasses="bg-[#f5ead9] text-[#8a5a24]"
+                description="Practice with an exam-like set of questions."
+                helperText="Simulate the actual TOPCIT exam experience with timed, full-length practice tests. One Mock Exam per week."
+                ctaLabel="Start Mock Exam"
+                onStart={() => router.push('/practice/mock-exam')}
+              />
+            </div>
 
-        <div className="flex flex-col gap-3">
-          <p className="text-sm font-bold text-[#101828]">Recent Sessions</p>
-          <RecentSessionsList
-            sessions={data.recentSessions}
-            onOpenSession={(session) => {
-              if (session.href) router.push(session.href);
-            }}
-          />
-        </div>
+            <div className="flex flex-col gap-3">
+              <p className="text-sm font-bold text-[#101828]">Recent Sessions</p>
+              <RecentSessionsList
+                sessions={data.recentSessions}
+                onOpenSession={(session) => {
+                  if (session.href) router.push(session.href);
+                }}
+              />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

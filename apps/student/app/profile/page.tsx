@@ -9,6 +9,7 @@ import {
   ExamGoalCard,
   MANUAL_EXAM_DATE_ID,
   NotificationBell,
+  PageContentSkeleton,
   PreferencesTab,
   StudentProfileHeaderCard as ProfileHeaderCard,
   StudentProfileTabs as ProfileTabs,
@@ -73,7 +74,7 @@ const EMPTY_EXAM_GOAL: ExamGoalFormValues = {
  */
 export default function ProfilePage(): React.JSX.Element {
   const router = useRouter();
-  const { data, error } = useStudentProfileOverview();
+  const { data, isLoading, error } = useStudentProfileOverview();
   const {
     data: notifications,
     markAllRead,
@@ -298,64 +299,71 @@ export default function ProfilePage(): React.JSX.Element {
           />
         </div>
 
-        {error ? (
+        {!isLoading && error ? (
           <p className="text-xs text-[#ef4444]">
             Couldn&apos;t reach the profile service - showing empty data below.
           </p>
         ) : null}
 
-        <ProfileHeaderCard
-          initials={initials}
-          fullName={fullName}
-          program={data.program}
-          university={data.university}
-          studyStreakDays={data.stats.studyStreakDays}
-          sessionCount={data.stats.sessionCount}
-          memberSinceLabel={data.stats.memberSinceLabel}
-        />
-
-        <ProfileTabs activeTab={activeTab} onChange={setActiveTab} />
-
-        {activeTab === 'account' ? (
-          <div className="flex flex-col gap-5">
-            <AccountTab
-              personalInfo={displayedPersonalInfo}
-              onPersonalInfoChange={(values) => {
-                setPersonalInfoEdited(true);
-                setAccountSuccess(null);
-                setPersonalInfo(values);
-              }}
-              security={security}
-              onSecurityChange={(values) => {
-                setAccountSuccess(null);
-                setSecurity(values);
-              }}
-              onSave={handleSaveAccount}
-              isSaving={isSavingAccount}
-              errorMessage={accountError}
-              successMessage={accountSuccess}
+        {isLoading ? <PageContentSkeleton includeHeader={false} /> : null}
+        {!isLoading ? (
+          <>
+            <ProfileHeaderCard
+              initials={initials}
+              fullName={fullName}
+              program={data.program}
+              university={data.university}
+              studyStreakDays={data.stats.studyStreakDays}
+              sessionCount={data.stats.sessionCount}
+              memberSinceLabel={data.stats.memberSinceLabel}
             />
 
-            <ExamGoalCard
-              value={displayedExamGoal}
-              onChange={(values) => {
-                setExamGoalEdited(true);
-                setExamGoalSuccess(null);
-                setExamGoal(values);
-              }}
-              onSave={handleSaveExamGoal}
-              isSaving={isSavingExamGoal}
-              errorMessage={examGoalError}
-              successMessage={examGoalSuccess}
-            />
-          </div>
-        ) : null}
+            <ProfileTabs activeTab={activeTab} onChange={setActiveTab} />
 
-        {activeTab === 'preferences' ? (
-          <PreferencesTab values={preferences} onChange={setPreferences} />
-        ) : null}
+            {activeTab === 'account' ? (
+              <div className="flex flex-col gap-5">
+                <AccountTab
+                  personalInfo={displayedPersonalInfo}
+                  onPersonalInfoChange={(values) => {
+                    setPersonalInfoEdited(true);
+                    setAccountSuccess(null);
+                    setPersonalInfo(values);
+                  }}
+                  security={security}
+                  onSecurityChange={(values) => {
+                    setAccountSuccess(null);
+                    setSecurity(values);
+                  }}
+                  onSave={handleSaveAccount}
+                  isSaving={isSavingAccount}
+                  errorMessage={accountError}
+                  successMessage={accountSuccess}
+                />
 
-        {activeTab === 'settings' ? <SettingsTab values={settings} onChange={setSettings} /> : null}
+                <ExamGoalCard
+                  value={displayedExamGoal}
+                  onChange={(values) => {
+                    setExamGoalEdited(true);
+                    setExamGoalSuccess(null);
+                    setExamGoal(values);
+                  }}
+                  onSave={handleSaveExamGoal}
+                  isSaving={isSavingExamGoal}
+                  errorMessage={examGoalError}
+                  successMessage={examGoalSuccess}
+                />
+              </div>
+            ) : null}
+
+            {activeTab === 'preferences' ? (
+              <PreferencesTab values={preferences} onChange={setPreferences} />
+            ) : null}
+
+            {activeTab === 'settings' ? (
+              <SettingsTab values={settings} onChange={setSettings} />
+            ) : null}
+          </>
+        ) : null}
       </div>
     </div>
   );

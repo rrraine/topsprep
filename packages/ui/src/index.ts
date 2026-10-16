@@ -96,6 +96,7 @@ export { DashboardEmptyState } from './components/dashboard/DashboardEmptyState'
 export type { DashboardEmptyStateProps } from './components/dashboard/DashboardEmptyState';
 export { DashboardSkeleton } from './components/dashboard/DashboardSkeleton';
 export type { DashboardSkeletonProps } from './components/dashboard/DashboardSkeleton';
+export { AppRouteSkeleton, PageContentSkeleton } from './components/dashboard/AppLoadingSkeleton';
 export { StudentDashboardSkeleton } from './components/dashboard/StudentDashboardSkeleton';
 export {
   StreakHeatmapCard,

@@ -6,6 +6,7 @@ import {
   AppSidebar,
   DEFAULT_STUDENT_NAV_GROUPS,
   NotificationBell,
+  PageContentSkeleton,
   StudyPriorityCard,
   SyllabusModuleCard,
   TopicList,
@@ -52,7 +53,7 @@ function EmptyPanel({ message }: { message: string }): React.JSX.Element {
  */
 export default function ConceptsPage(): React.JSX.Element {
   const router = useRouter();
-  const { data, error } = useStudyPlanOverview();
+  const { data, isLoading, error } = useStudyPlanOverview();
   const {
     data: notifications,
     markAllRead,
@@ -131,68 +132,72 @@ export default function ConceptsPage(): React.JSX.Element {
           </div>
         </div>
 
-        {error ? (
+        {!isLoading && error ? (
           <p className="text-xs text-[#ef4444]">
             Couldn&apos;t reach the study plan service — showing empty data below.
           </p>
         ) : null}
 
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-col gap-2">
-            <p className="text-sm font-bold text-[#101828]">Your Priority</p>
-            <StudyPriorityCard
-              topicName={data.priority.topicName}
-              moduleLabel={data.priority.moduleLabel}
-              competencyPercent={data.priority.competencyPercent}
-              reasonText={data.priority.reasonText}
-              recommendedTopicCount={data.priority.recommendedTopicCount}
-              estimatedMinutes={data.priority.estimatedMinutes}
-              onContinue={() =>
-                router.push(
-                  data.priority.topicId
-                    ? `/study-plan/session?topicId=${encodeURIComponent(data.priority.topicId)}`
-                    : '/practice/zen',
-                )
+        {isLoading ? (
+          <PageContentSkeleton includeHeader={false} />
+        ) : (
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-bold text-[#101828]">Your Priority</p>
+              <StudyPriorityCard
+                topicName={data.priority.topicName}
+                moduleLabel={data.priority.moduleLabel}
+                competencyPercent={data.priority.competencyPercent}
+                reasonText={data.priority.reasonText}
+                recommendedTopicCount={data.priority.recommendedTopicCount}
+                estimatedMinutes={data.priority.estimatedMinutes}
+                onContinue={() =>
+                  router.push(
+                    data.priority.topicId
+                      ? `/study-plan/session?topicId=${encodeURIComponent(data.priority.topicId)}`
+                      : '/practice/zen',
+                  )
+                }
+              />
+            </div>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-[#101828]">TOPCIT Syllabus</p>
+                  <p className="text-xs text-[#6a7282]">
+                    Explore the official TOPCIT competency areas and practice each topic at your own
+                    pace.
+                  </p>
+                </div>
+                <span className="rounded-full bg-[#f3f4f6] px-3 py-1 text-xs text-[#6a7282]">
+                  {data.moduleSummaries.length} areas · {data.totalQuestions} questions ·{' '}
+                  {data.totalPoints} pts
+                </span>
+              </div>
+              {data.moduleSummaries.length > 0 ? (
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  {data.moduleSummaries.map((module) => (
+                    <SyllabusModuleCard
+                      key={module.code}
+                      code={module.code}
+                      name={module.name}
+                      questionsCompleted={module.questionsCompleted}
+                      questionsTotal={module.questionsTotal}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <EmptyPanel message="Syllabus areas will appear when study-plan data is available." />
+              )}
+            </div>
+            <TopicList
+              topics={data.topics}
+              onPracticeTopic={(topicId) =>
+                router.push(`/study-plan/session?topicId=${encodeURIComponent(topicId)}`)
               }
             />
           </div>
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <p className="text-sm font-bold text-[#101828]">TOPCIT Syllabus</p>
-                <p className="text-xs text-[#6a7282]">
-                  Explore the official TOPCIT competency areas and practice each topic at your own
-                  pace.
-                </p>
-              </div>
-              <span className="rounded-full bg-[#f3f4f6] px-3 py-1 text-xs text-[#6a7282]">
-                {data.moduleSummaries.length} areas · {data.totalQuestions} questions ·{' '}
-                {data.totalPoints} pts
-              </span>
-            </div>
-            {data.moduleSummaries.length > 0 ? (
-              <div className="flex flex-col gap-3 sm:flex-row">
-                {data.moduleSummaries.map((module) => (
-                  <SyllabusModuleCard
-                    key={module.code}
-                    code={module.code}
-                    name={module.name}
-                    questionsCompleted={module.questionsCompleted}
-                    questionsTotal={module.questionsTotal}
-                  />
-                ))}
-              </div>
-            ) : (
-              <EmptyPanel message="Syllabus areas will appear when study-plan data is available." />
-            )}
-          </div>
-          <TopicList
-            topics={data.topics}
-            onPracticeTopic={(topicId) =>
-              router.push(`/study-plan/session?topicId=${encodeURIComponent(topicId)}`)
-            }
-          />
-        </div>
+        )}
       </div>
     </div>
   );

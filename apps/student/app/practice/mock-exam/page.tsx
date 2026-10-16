@@ -1,7 +1,7 @@
 'use client';
 
 import type { MockExamEligibility } from '@topsprep/types';
-import { AppSidebar, DEFAULT_STUDENT_NAV_GROUPS, Modal } from '@topsprep/ui';
+import { AppSidebar, DEFAULT_STUDENT_NAV_GROUPS, Modal, PageContentSkeleton } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import {
   clearSessionCookie,
@@ -94,6 +94,7 @@ export default function MockExamOverviewPage(): React.JSX.Element {
           </p>
         </div>
 
+        {eligibility === null && !loadError ? <PageContentSkeleton includeHeader={false} /> : null}
         {loadError ? <p className="text-sm text-[#b42318]">{loadError}</p> : null}
 
         {structure ? (
@@ -126,66 +127,68 @@ export default function MockExamOverviewPage(): React.JSX.Element {
           </section>
         ) : null}
 
-        <section className="rounded-2xl border border-[#e8e4df] bg-white p-5">
-          <h2 className="text-sm font-bold text-[#101828]">Before you start</h2>
-          <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-sm text-[#4a5565]">
-            <li>You can take one Mock Exam per week (Monday to Sunday).</li>
-            <li>The timer starts right away and keeps running even if you leave the page.</li>
-            <li>No answers or feedback are shown until you submit — just like the real exam.</li>
-            <li>When time runs out, your saved answers are submitted automatically.</li>
-            <li>
-              Your score is an estimate from TOPSPREP&apos;s own practice items, not a prediction of
-              your real TOPCIT result.
-            </li>
-          </ul>
+        {eligibility || loadError ? (
+          <section className="rounded-2xl border border-[#e8e4df] bg-white p-5">
+            <h2 className="text-sm font-bold text-[#101828]">Before you start</h2>
+            <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-sm text-[#4a5565]">
+              <li>You can take one Mock Exam per week (Monday to Sunday).</li>
+              <li>The timer starts right away and keeps running even if you leave the page.</li>
+              <li>No answers or feedback are shown until you submit — just like the real exam.</li>
+              <li>When time runs out, your saved answers are submitted automatically.</li>
+              <li>
+                Your score is an estimate from TOPSPREP&apos;s own practice items, not a prediction
+                of your real TOPCIT result.
+              </li>
+            </ul>
 
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            {availability === 'in-progress' && eligibility?.inProgressAttemptId ? (
-              <button
-                type="button"
-                onClick={() =>
-                  router.push(`/practice/mock-exam/${eligibility.inProgressAttemptId}`)
-                }
-                className="h-11 rounded-full bg-gold px-6 text-sm font-semibold text-[#101828] hover:bg-gold/90"
-              >
-                Resume Mock Exam
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={availability !== 'available'}
-                onClick={() => setConfirmOpen(true)}
-                className="h-11 rounded-full bg-gold px-6 text-sm font-semibold text-[#101828] hover:bg-gold/90 disabled:cursor-not-allowed disabled:bg-[#f3f4f6] disabled:text-[#99a1af]"
-              >
-                Start Mock Exam
-              </button>
-            )}
-            {eligibility?.lastResultAttemptId ? (
-              <button
-                type="button"
-                onClick={() =>
-                  router.push(`/practice/mock-exam/${eligibility.lastResultAttemptId}/result`)
-                }
-                className="h-11 rounded-full border border-[#e5e7eb] px-5 text-sm font-semibold text-[#364153] hover:bg-[#f9fafb]"
-              >
-                View last result
-              </button>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              {availability === 'in-progress' && eligibility?.inProgressAttemptId ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(`/practice/mock-exam/${eligibility.inProgressAttemptId}`)
+                  }
+                  className="h-11 rounded-full bg-gold px-6 text-sm font-semibold text-[#101828] hover:bg-gold/90"
+                >
+                  Resume Mock Exam
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={availability !== 'available'}
+                  onClick={() => setConfirmOpen(true)}
+                  className="h-11 rounded-full bg-gold px-6 text-sm font-semibold text-[#101828] hover:bg-gold/90 disabled:cursor-not-allowed disabled:bg-[#f3f4f6] disabled:text-[#99a1af]"
+                >
+                  Start Mock Exam
+                </button>
+              )}
+              {eligibility?.lastResultAttemptId ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(`/practice/mock-exam/${eligibility.lastResultAttemptId}/result`)
+                  }
+                  className="h-11 rounded-full border border-[#e5e7eb] px-5 text-sm font-semibold text-[#364153] hover:bg-[#f9fafb]"
+                >
+                  View last result
+                </button>
+              ) : null}
+            </div>
+
+            {availability === 'weekly-limit' && eligibility?.nextAvailableAt ? (
+              <p className="mt-3 text-sm text-[#6a7282]">
+                You&apos;ve taken this week&apos;s Mock Exam. The next one opens{' '}
+                {NEXT_AVAILABLE_FORMATTER.format(new Date(eligibility.nextAvailableAt))}.
+              </p>
             ) : null}
-          </div>
-
-          {availability === 'weekly-limit' && eligibility?.nextAvailableAt ? (
-            <p className="mt-3 text-sm text-[#6a7282]">
-              You&apos;ve taken this week&apos;s Mock Exam. The next one opens{' '}
-              {NEXT_AVAILABLE_FORMATTER.format(new Date(eligibility.nextAvailableAt))}.
-            </p>
-          ) : null}
-          {availability === 'insufficient-items' ? (
-            <p className="mt-3 text-sm text-[#6a7282]">
-              The question bank doesn&apos;t have enough items for a full Mock Exam yet.
-            </p>
-          ) : null}
-          {startError ? <p className="mt-3 text-sm text-[#b42318]">{startError}</p> : null}
-        </section>
+            {availability === 'insufficient-items' ? (
+              <p className="mt-3 text-sm text-[#6a7282]">
+                The question bank doesn&apos;t have enough items for a full Mock Exam yet.
+              </p>
+            ) : null}
+            {startError ? <p className="mt-3 text-sm text-[#b42318]">{startError}</p> : null}
+          </section>
+        ) : null}
       </main>
 
       <Modal open={confirmOpen} onClose={() => (starting ? undefined : setConfirmOpen(false))}>

@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { TopcitModuleCode } from '@topsprep/types';
 import {
+  AppRouteSkeleton,
   AppSidebar,
   DEFAULT_STUDENT_NAV_GROUPS,
   KnowledgeMapGraph,
@@ -300,7 +301,7 @@ function ProgressContent(): React.JSX.Element {
 
 export default function ProgressPage(): React.JSX.Element {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AppRouteSkeleton role="student" />}>
       <ProgressContent />
     </Suspense>
   );
