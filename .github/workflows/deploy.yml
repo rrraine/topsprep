@@ -1,0 +1,161 @@
+name: Deploy
+
+# Deploys Pebble after CI passes, or by hand from the Actions tab ("Run workflow"), so any teammate
+# who can merge can ship. The branch picks the environment:
+#
+#   main        → prod: pebble.lorraine.dev, admin.pebble.lorraine.dev, api.pebble.lorraine.dev
+#   development → dev:  dev.pebble.lorraine.dev, admin.dev.pebble.lorraine.dev, api.dev.pebble.lorraine.dev
+#
+# - api: SSHes into the EC2 VM and runs infra/scripts/deploy.sh (prod in ~/topsprep, dev in
+#   ~/topsprep-dev). Port 22 is normally limited to the owner's IP, so the job opens it for this
+#   runner's IP only and closes it again afterwards.
+# - web: builds and deploys the Vercel projects with a per-app Vercel token. Vercel Hobby refuses
+#   Git-triggered deploys of a private repo when the commit author isn't the owner, so deploys go
+#   through the CLI instead (Git auto-deploy on main is off in each vercel.json). Dev has its own
+#   Vercel projects (pebble-student-dev, pebble-admin-dev) so its env vars point at the dev API.
+#
+# Repo secrets: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SG_ID, EC2_HOST, EC2_SSH_KEY,
+# VERCEL_ORG_ID, VERCEL_STUDENT_TOKEN, VERCEL_ADMIN_TOKEN, VERCEL_STUDENT_PROJECT_ID,
+# VERCEL_ADMIN_PROJECT_ID, VERCEL_STUDENT_DEV_PROJECT_ID, VERCEL_ADMIN_DEV_PROJECT_ID.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main, development]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  target:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      env: ${{ steps.pick.outputs.env }}
+    steps:
+      - id: pick
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+        run: |
+          case "$BRANCH" in
+            main) echo "env=prod" >> "$GITHUB_OUTPUT" ;;
+            development) echo "env=dev" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::No environment deploys from branch '$BRANCH' (only main and development)"; exit 1 ;;
+          esac
+
+  api:
+    needs: target
+    runs-on: ubuntu-latest
+    env:
+      AWS_SG_ID: ${{ secrets.AWS_SG_ID }}
+      DEPLOY_ENV: ${{ needs.target.outputs.env }}
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-southeast-1
+
+      - name: Open SSH for this runner
+        run: |
+          ip="$(curl -fsS https://checkip.amazonaws.com)"
+          echo "RUNNER_IP=$ip" >> "$GITHUB_ENV"
+          aws ec2 authorize-security-group-ingress --group-id "$AWS_SG_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$ip/32,Description=github-actions-deploy}]"
+
+      - name: Pull and deploy on the VM
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          if [ "$DEPLOY_ENV" = prod ]; then dir='~/topsprep'; else dir='~/topsprep-dev'; fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 \
+            "ubuntu@$EC2_HOST" "cd $dir && git pull --ff-only && bash infra/scripts/deploy.sh $DEPLOY_ENV"
+
+      - name: Close SSH again
+        if: always() && env.RUNNER_IP != ''
+        run: |
+          aws ec2 revoke-security-group-ingress --group-id "$AWS_SG_ID" \
+            --protocol tcp --port 22 --cidr "$RUNNER_IP/32"
+
+  web:
+    needs: target
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [student, admin]
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: >-
+        ${{ needs.target.outputs.env == 'prod'
+          && (matrix.app == 'student' && secrets.VERCEL_STUDENT_PROJECT_ID || secrets.VERCEL_ADMIN_PROJECT_ID)
+          || (matrix.app == 'student' && secrets.VERCEL_STUDENT_DEV_PROJECT_ID || secrets.VERCEL_ADMIN_DEV_PROJECT_ID) }}
+      VERCEL_TOKEN: ${{ matrix.app == 'student' && secrets.VERCEL_STUDENT_TOKEN || secrets.VERCEL_ADMIN_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel project settings
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      # `vercel pull` writes "[SENSITIVE]" instead of the value for env vars marked Sensitive in
+      # Vercel, which got baked into the bundle as the API URL and broke sign-in. These URLs are
+      # public anyway (they ship in the browser bundle), so set them here per environment.
+      - name: Set public app URLs
+        env:
+          DEPLOY_ENV: ${{ needs.target.outputs.env }}
+        run: |
+          if [ "$DEPLOY_ENV" = prod ]; then host=pebble.lorraine.dev; else host=dev.pebble.lorraine.dev; fi
+          f=.vercel/.env.production.local
+          sed -i -E '/^(NEXT_PUBLIC_API_URL|NEXT_PUBLIC_STUDENT_APP_URL|NEXT_PUBLIC_ADMIN_APP_URL|STUDENT_APP_URL|ADMIN_APP_URL)=/d' "$f"
+          {
+            echo "NEXT_PUBLIC_API_URL=https://api.$host"
+            echo "NEXT_PUBLIC_STUDENT_APP_URL=https://$host"
+            echo "NEXT_PUBLIC_ADMIN_APP_URL=https://admin.$host"
+            echo "STUDENT_APP_URL=https://$host"
+            echo "ADMIN_APP_URL=https://admin.$host"
+          } | tee -a "$f" >> "$GITHUB_ENV"
+
+      # Vercel's servers build monorepo apps through Turborepo, which builds workspace packages
+      # (e.g. @topsprep/types → dist/) first. `vercel build` only runs the app's own `next build`,
+      # so build the app's workspace dependencies here.
+      - name: Build workspace packages
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm turbo run build --filter="${{ matrix.app }}^..."
+
+      - name: Build
+        run: vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Check no Sensitive placeholders were built in
+        run: |
+          if grep -rl '\[SENSITIVE\]' .vercel/output; then
+            echo "::error::A Vercel Sensitive env var placeholder ended up in the build output (files above)."
+            exit 1
+          fi
+
+      - name: Deploy
+        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"

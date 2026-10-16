@@ -23,6 +23,10 @@ export class AppConfigService {
     return this.config.get('PORT', { infer: true });
   }
 
+  get trustProxyHops(): number {
+    return this.config.get('TRUST_PROXY_HOPS', { infer: true });
+  }
+
   get databaseUrl(): string {
     return this.config.get('DATABASE_URL', { infer: true });
   }

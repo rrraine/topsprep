@@ -1,0 +1,14 @@
+# Public entry point for the API (infra/docker-compose.prod.yml). Caddy obtains and renews the
+# Let's Encrypt certificate for API_DOMAIN automatically — the domain's DNS A record must point
+# at the VM and ports 80/443 must be open before first start. Caddy sets X-Forwarded-For, which
+# the API trusts via TRUST_PROXY_HOPS=1 so per-IP rate limits see the real client.
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:3333
+}
+
+# Dev API (infra/docker-compose.dev.yml), on the same VM. Returns 502 while the dev stack is down.
+{$API_DEV_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api-dev:3333
+}
