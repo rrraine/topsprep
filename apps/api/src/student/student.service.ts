@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
-import { ItemType, SessionMode } from '@topsprep/db';
+import { SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
   CodeExecutionResult,
@@ -69,11 +69,6 @@ const SESSION_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Manila',
 });
 const MISSION_MINUTES = 20;
-
-// The item types whose binary correctness feeds BKT. Description and Performance responses are
-// graded and stored but stay out of the mastery model — combining a rubric score with a
-// probabilistic MCQ estimate is still an open measurement question (FEATURES.md).
-const MASTERY_ITEM_TYPES: ReadonlySet<ItemType> = new Set([ItemType.MCQ, ItemType.SHORT_ANSWER]);
 
 // Per-account AI-grading budget — a little above AiCallThrottleGuard's 20/5min, since a practice
 // session answers items back-to-back, but still a hard ceiling on billed AI calls per account.
@@ -282,7 +277,7 @@ export class StudentService {
       sessionId,
       itemId,
       topicId: item.topicId,
-      countsTowardMastery: MASTERY_ITEM_TYPES.has(item.type),
+      countsTowardMastery: true,
       isCorrect: false,
       pointsAwarded: 0,
       maxPoints,
@@ -329,7 +324,7 @@ export class StudentService {
       sessionId,
       itemId,
       topicId: item.topicId,
-      countsTowardMastery: MASTERY_ITEM_TYPES.has(item.type),
+      countsTowardMastery: true,
       isCorrect: grading.isCorrect,
       pointsAwarded: grading.pointsAwarded,
       maxPoints: grading.maxPoints,

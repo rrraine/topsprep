@@ -7,6 +7,8 @@ import {
   BKT_SLIP,
   bktPosterior,
   bktUpdate,
+  BKT_RUBRIC_PASS_RATIO,
+  isRubricPass,
   computeInitialMasteryEstimate,
   computeMasteryEstimate,
   type BktObservation,
@@ -126,5 +128,21 @@ describe('bktUpdate / computeMasteryEstimate', () => {
 
     expect(computeMasteryEstimate(diagnostic)).toBeLessThan(0.1);
     expect(recovered).toBeGreaterThan(0.8);
+  });
+});
+
+describe('isRubricPass', () => {
+  it('passes at exactly the pass ratio and above', () => {
+    expect(isRubricPass(BKT_RUBRIC_PASS_RATIO * 30, 30)).toBe(true);
+    expect(isRubricPass(30, 30)).toBe(true);
+  });
+
+  it('fails below the pass ratio', () => {
+    expect(isRubricPass(20, 30)).toBe(false);
+    expect(isRubricPass(0, 30)).toBe(false);
+  });
+
+  it('never passes when the item has no points', () => {
+    expect(isRubricPass(0, 0)).toBe(false);
   });
 });
