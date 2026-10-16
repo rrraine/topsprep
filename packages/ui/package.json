@@ -9,7 +9,8 @@
     "./theme.css": "./src/styles/theme.css",
     "./session": "./src/lib/session.ts",
     "./auth-token": "./src/lib/auth-token.ts",
-    "./authorized-fetch": "./src/lib/authorized-fetch.ts"
+    "./authorized-fetch": "./src/lib/authorized-fetch.ts",
+    "./password-change": "./src/lib/password-change.ts"
   },
   "peerDependencies": {
     "react": "^19.0.0",

@@ -2,7 +2,7 @@ import cookieParser from 'cookie-parser';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types';
+import type { App } from 'supertest/types.js';
 import { vi } from 'vitest';
 import { PrismaService } from '../src/prisma/index.js';
 import { MailService } from '../src/mail/index.js';
@@ -63,7 +63,7 @@ describe('Password reset (e2e)', () => {
     registeredEmails.push(email);
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
-      .send({ email, password })
+      .send({ email, password, firstName: 'Test', lastName: 'Student' })
       .expect(201);
     return email;
   };

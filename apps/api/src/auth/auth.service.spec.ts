@@ -108,7 +108,7 @@ describe('AuthService', () => {
       const result = await service.register(dto);
 
       expect(prisma.user.create).toHaveBeenCalledTimes(1);
-      const createArgs = prisma.user.create.mock.calls[0][0];
+      const createArgs = prisma.user.create.mock.calls[0]?.[0];
       expect(createArgs.data.email).toBe(dto.email);
       expect(createArgs.data.role).toBe(Role.STUDENT);
       expect(createArgs.data.password).not.toBe(dto.password);
@@ -133,8 +133,8 @@ describe('AuthService', () => {
 
       // Both tokens carry a `jti` (the revocation-list handle), and the two ids differ so each
       // token can be revoked independently.
-      const accessPayload = jwt.sign.mock.calls[0][0];
-      const refreshPayload = jwt.sign.mock.calls[1][0];
+      const accessPayload = jwt.sign.mock.calls[0]?.[0];
+      const refreshPayload = jwt.sign.mock.calls[1]?.[0];
       expect(typeof accessPayload.jti).toBe('string');
       expect(typeof refreshPayload.jti).toBe('string');
       expect(accessPayload.jti).not.toBe(refreshPayload.jti);
@@ -151,7 +151,7 @@ describe('AuthService', () => {
 
       await service.register({ ...dto, role: 'ADMIN' } as unknown as RegisterDto);
 
-      const createArgs = prisma.user.create.mock.calls[0][0];
+      const createArgs = prisma.user.create.mock.calls[0]?.[0];
       expect(createArgs.data.role).toBe(Role.STUDENT);
     });
 
@@ -277,7 +277,7 @@ describe('AuthService', () => {
         where: { email: googleProfile.email },
       });
 
-      const createArgs = prisma.user.create.mock.calls[0][0];
+      const createArgs = prisma.user.create.mock.calls[0]?.[0];
       expect(createArgs.data.email).toBe(googleProfile.email);
       expect(createArgs.data.googleId).toBe(googleProfile.googleId);
       expect(createArgs.data.role).toBe(Role.STUDENT);
@@ -462,7 +462,7 @@ describe('AuthService', () => {
         where: { id: 'user_1' },
         select: { password: true },
       });
-      const updateArgs = prisma.user.update.mock.calls[0][0];
+      const updateArgs = prisma.user.update.mock.calls[0]?.[0];
       expect(updateArgs.where).toEqual({ id: 'user_1' });
       expect(updateArgs.data.password).not.toBe(changePasswordDto.newPassword);
       expect(updateArgs.data.password).not.toBe(currentPasswordHash);
@@ -479,7 +479,7 @@ describe('AuthService', () => {
 
       await expect(
         service.changePassword('user_1', { ...changePasswordDto, currentPassword: 'WrongOne1!' }),
-      ).rejects.toBeInstanceOf(UnauthorizedException);
+      ).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.user.update).not.toHaveBeenCalled();
       expect(tokenRevocation.revokeAllSessionsForUser).not.toHaveBeenCalled();
     });
@@ -560,7 +560,7 @@ describe('AuthService', () => {
       await service.resetPassword(resetDto);
 
       expect(passwordReset.consumeResetToken).toHaveBeenCalledWith(resetDto.token);
-      const updateArgs = prisma.user.update.mock.calls[0][0];
+      const updateArgs = prisma.user.update.mock.calls[0]?.[0];
       expect(updateArgs.where).toEqual({ id: 'user_1' });
       expect(updateArgs.data.password).not.toBe(resetDto.newPassword);
       expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');

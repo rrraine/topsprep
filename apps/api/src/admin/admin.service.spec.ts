@@ -53,7 +53,6 @@ describe('AdminService — own profile', () => {
       lastName: 'Dela Cruz',
       email: 'admin@example.com',
       role: 'ADMIN',
-      phoneNumber: '',
       department: '',
       avatarInitials: 'AD',
     });
@@ -66,12 +65,11 @@ describe('AdminService — own profile', () => {
     expect(profile.notificationPreferences).toEqual([]);
   });
 
-  it('stores first/last name (trimmed) and email, ignoring the unmodeled phone number', async () => {
+  it('stores first/last name (trimmed) and email', async () => {
     await service.updateAdminProfile('admin_1', {
       firstName: ' Maria Clara ',
       lastName: 'Santos',
       email: 'maria@example.com',
-      phoneNumber: '0917',
     });
 
     expect(authService.updateProfile).toHaveBeenCalledWith('admin_1', {

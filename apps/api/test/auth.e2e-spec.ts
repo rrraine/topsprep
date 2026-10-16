@@ -3,7 +3,7 @@ import nock from 'nock';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types';
+import type { App } from 'supertest/types.js';
 import { AppConfigService } from '../src/config/app-config.service.js';
 import { PrismaService } from '../src/prisma/index.js';
 import { AppModule } from './../src/app.module.js';
@@ -53,7 +53,7 @@ describe('AuthController (e2e)', () => {
 
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
-      .send({ email, password: 'Sup3rSecret!' })
+      .send({ email, password: 'Sup3rSecret!', firstName: 'Test', lastName: 'Student' })
       .expect(201);
 
     expect(res.body.user).toMatchObject({ email, role: 'STUDENT' });
@@ -72,26 +72,31 @@ describe('AuthController (e2e)', () => {
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
-      .send({ email, password: 'Sup3rSecret!' })
+      .send({ email, password: 'Sup3rSecret!', firstName: 'Test', lastName: 'Student' })
       .expect(201);
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
-      .send({ email, password: 'AnotherPass1' })
+      .send({ email, password: 'AnotherPass1', firstName: 'Test', lastName: 'Student' })
       .expect(409);
   });
 
   it('rejects a malformed email with 400 Bad Request', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
-      .send({ email: 'not-an-email', password: 'Sup3rSecret!' })
+      .send({
+        email: 'not-an-email',
+        password: 'Sup3rSecret!',
+        firstName: 'Test',
+        lastName: 'Student',
+      })
       .expect(400);
   });
 
   it('rejects a weak password with 400 Bad Request', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
-      .send({ email: uniqueEmail(), password: 'weak' })
+      .send({ email: uniqueEmail(), password: 'weak', firstName: 'Test', lastName: 'Student' })
       .expect(400);
   });
 
@@ -101,7 +106,13 @@ describe('AuthController (e2e)', () => {
 
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
-      .send({ email, password: 'Sup3rSecret!', role: 'ADMIN' })
+      .send({
+        email,
+        password: 'Sup3rSecret!',
+        role: 'ADMIN',
+        firstName: 'Test',
+        lastName: 'Student',
+      })
       .expect(201);
 
     expect(res.body.user.role).toBe('STUDENT');
@@ -117,7 +128,7 @@ describe('AuthController (e2e)', () => {
 
       await request(app.getHttpServer())
         .post('/api/v1/auth/register')
-        .send({ email, password })
+        .send({ email, password, firstName: 'Test', lastName: 'Student' })
         .expect(201);
     });
 
@@ -167,7 +178,7 @@ describe('AuthController (e2e)', () => {
       registeredEmails.push(email);
       const res = await request(app.getHttpServer())
         .post('/api/v1/auth/register')
-        .send({ email, password })
+        .send({ email, password, firstName: 'Test', lastName: 'Student' })
         .expect(201);
 
       const cookies = res.get('Set-Cookie') ?? [];
@@ -277,7 +288,7 @@ describe('AuthController (e2e)', () => {
       registeredEmails.push(email);
       const res = await request(app.getHttpServer())
         .post('/api/v1/auth/register')
-        .send({ email, password })
+        .send({ email, password, firstName: 'Test', lastName: 'Student' })
         .expect(201);
       return { email, accessToken: res.body.accessToken as string };
     };
@@ -296,7 +307,9 @@ describe('AuthController (e2e)', () => {
         .post('/api/v1/auth/change-password')
         .set('Authorization', `Bearer ${accessToken}`)
         .send({ currentPassword: 'WrongPassword1!', newPassword: 'NewSup3rSecret!' })
-        .expect(401);
+        // 400, not 401 — the request is authenticated; only the form input is wrong. 401 is
+        // reserved for an expired/invalid session (clients sign the user out on it).
+        .expect(400);
 
       // The original token still works — a rejected attempt must not touch existing sessions.
       await request(app.getHttpServer())
@@ -340,7 +353,7 @@ describe('AuthController (e2e)', () => {
       registeredEmails.push(email);
       const res = await request(app.getHttpServer())
         .post('/api/v1/auth/register')
-        .send({ email, password })
+        .send({ email, password, firstName: 'Test', lastName: 'Student' })
         .expect(201);
       return res.body.accessToken as string;
     };
@@ -582,7 +595,7 @@ describe('AuthController (e2e)', () => {
       registeredEmails.push(email);
       await request(app.getHttpServer())
         .post('/api/v1/auth/register')
-        .send({ email, password: 'Sup3rSecret!' })
+        .send({ email, password: 'Sup3rSecret!', firstName: 'Test', lastName: 'Student' })
         .expect(201);
 
       const { state } = await startGoogleAuth();

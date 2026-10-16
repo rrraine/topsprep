@@ -23,13 +23,12 @@ const INPUT_CLASSES =
   'h-[38px] rounded-lg border border-[#e5e7eb] px-3 text-sm text-[#101828] placeholder-[#99a1af] outline-none focus:border-navy';
 
 /**
- * @description Account tab: First Name / Last Name / Email Address / Role / Phone Number in a
- * two-column grid, followed by a read-only Account Details row (Account Type, Member Since, Last
- * Login). Role is always read-only — a self-service profile edit is not how role changes happen,
- * per the server-verified-role rule in CLAUDE.md. In `isEditing` mode, the name/Email/Phone
- * fields render as inputs
- * bound to `draft`; every field falls back to an em dash (view) or placeholder copy (edit) when
- * empty, so a profile record with missing details never renders a blank box.
+ * @description Account tab: First Name / Last Name / Email Address / Role in a two-column grid,
+ * followed by a read-only Account Details row (Account Type, Member Since, Last Login). Role is
+ * always read-only — a self-service profile edit is not how role changes happen, per the server-
+ * verified-role rule in CLAUDE.md. In `isEditing` mode, the name and Email fields render as
+ * inputs bound to `draft`; every field falls back to an em dash (view) or placeholder copy (edit)
+ * when empty, so a profile record with missing details never renders a blank box.
  * @param props - Committed account/account-details data, edit state, and the draft + its setter.
  */
 export function AccountTabPanel({
@@ -101,24 +100,6 @@ export function AccountTabPanel({
         <div className="flex flex-col gap-1.5">
           <span className={FIELD_LABEL_CLASSES}>Role</span>
           <p className={READ_ONLY_VALUE_CLASSES}>{ROLE_LABEL[account.role]}</p>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="profilePhone" className={FIELD_LABEL_CLASSES}>
-            Phone Number
-          </label>
-          {isEditing ? (
-            <input
-              id="profilePhone"
-              type="tel"
-              value={draft.phoneNumber}
-              onChange={(event) => onDraftChange({ phoneNumber: event.target.value })}
-              placeholder="Not set"
-              className={INPUT_CLASSES}
-            />
-          ) : (
-            <p className={READ_ONLY_VALUE_CLASSES}>{account.phoneNumber.trim() || '—'}</p>
-          )}
         </div>
       </div>
 

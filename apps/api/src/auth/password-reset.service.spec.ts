@@ -46,7 +46,7 @@ describe('PasswordResetService', () => {
       );
 
       expect(redis.setWithTtl).toHaveBeenCalledTimes(1);
-      const [tokenKey, tokenValue, tokenTtl] = redis.setWithTtl.mock.calls[0];
+      const [tokenKey, tokenValue, tokenTtl] = redis.setWithTtl.mock.calls[0] ?? [];
       expect(tokenKey).toMatch(/^password-reset:token:[0-9a-f]{64}$/);
       expect(tokenKey).not.toContain(token);
       expect(tokenValue).toBe(userId);

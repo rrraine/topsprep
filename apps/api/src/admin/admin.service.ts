@@ -174,7 +174,7 @@ export class AdminService {
 
   /**
    * @description The signed-in Admin's own Profile page. Only identity fields `User` actually
-   * stores are real (name, email, member-since); phone, department, last login, 2FA, active
+   * stores are real (name, email, member-since); department, last login, 2FA, active
    * sessions, and notification preferences have no backing data yet and return their empty shapes
    * rather than fabricated values — the Admin client already renders those as empty states.
    * @param userId - The authenticated Admin's id (from the JWT, never the request body).
@@ -190,7 +190,6 @@ export class AdminService {
         lastName: user.lastName ?? '',
         email: user.email,
         role: user.role,
-        phoneNumber: '',
         department: '',
         avatarInitials: [user.firstName?.[0], user.lastName?.[0]]
           .filter(Boolean)
@@ -210,7 +209,7 @@ export class AdminService {
   /**
    * @description Saves the Admin Profile's Account tab (First Name, Last Name, Email). Reuses
    * `AuthService.updateProfile` — the same write (and 409 on a taken email) as
-   * `PATCH /auth/profile`. `phoneNumber` is ignored: no column for it yet.
+   * `PATCH /auth/profile`.
    * @param userId - The authenticated Admin's id (from the JWT, never the request body).
    * @param dto - Validated `UpdateAdminProfileDto`.
    */

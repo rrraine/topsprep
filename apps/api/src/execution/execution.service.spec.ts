@@ -115,7 +115,7 @@ describe('ExecutionService', () => {
 
     expect(result.verdict).toBe('failed');
     expect(result.passedCount).toBe(1);
-    expect(result.testCaseResults[0].passed).toBe(true);
+    expect(result.testCaseResults[0]?.passed).toBe(true);
     expect(result.testCaseResults[1]).toMatchObject({
       name: 'hidden',
       passed: false,

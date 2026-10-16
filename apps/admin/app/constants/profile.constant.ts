@@ -1,11 +1,9 @@
 /**
  * Path of the Admin profile endpoint (`GET` + `PATCH`), relative to `API_BASE_URL`. Served by
- * `AdminController`; only name/email/member-since are real — phone, department, last login, and
+ * `AdminController`; only name/email/member-since are real — department, last login, and
  * the Security/Notifications tabs have no backing data yet and come back empty.
  */
 export const ADMIN_PROFILE_ENDPOINT = '/admin/profile';
-/** Shared with the Student app — re-issues the session, see `changeAdminPassword`. */
-export const ADMIN_PROFILE_PASSWORD_ENDPOINT = '/auth/change-password';
 // Not built on the backend yet — no 2FA, session listing, or notification-preference storage.
 export const ADMIN_PROFILE_SECURITY_ENDPOINT = '/admin/profile/security';
 export const ADMIN_PROFILE_SESSIONS_ENDPOINT = '/admin/profile/sessions';

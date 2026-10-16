@@ -23,6 +23,7 @@ import {
 } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie, deriveSidebarIdentity, setSessionCookie } from '@topsprep/ui/session';
+import { PasswordChangeError } from '@topsprep/ui/password-change';
 import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -63,18 +64,17 @@ function toAccountPatch(draft: UpdateAdminProfileRequest): Partial<AdminProfileA
     fullName: [firstName, lastName].filter(Boolean).join(' '),
     avatarInitials: [firstName[0], lastName[0]].filter(Boolean).join('').toUpperCase(),
     email: draft.email.trim(),
-    phoneNumber: draft.phoneNumber,
   };
 }
 
 /**
  * Admin Profile: Account / Security / Notifications tabs under one shared header, wrapped in the
  * shared AppSidebar. Data comes from `useAdminProfile` (`GET /admin/profile`); name, email, and
- * member-since are real, while phone, department, 2FA, sessions, and notification preferences
+ * member-since are real, while department, 2FA, sessions, and notification preferences
  * have no backing data yet, so those render their fallback copy. The header's single Edit Profile
  * control lives outside the tab panels, so it (and its Cancel/Save Changes state) stays visible
  * and functional no matter which tab is active; only the Account tab's First Name/Last Name/
- * Email/Phone fields actually turn into inputs while editing. The Security and Notifications tabs manage their own save flows
+ * Email fields actually turn into inputs while editing. The Security and Notifications tabs manage their own save flows
  * (password change, 2FA, session revoke, preference toggles) independently of that edit state.
  *
  * `profile` mirrors the fetched overview locally so those tab actions can update it optimistically
@@ -108,7 +108,6 @@ export default function AdminProfilePage(): React.JSX.Element {
     firstName: '',
     lastName: '',
     email: '',
-    phoneNumber: '',
   });
 
   const [passwordForm, setPasswordForm] = useState<SecurityPasswordFormState>(EMPTY_PASSWORD_FORM);
@@ -141,7 +140,6 @@ export default function AdminProfilePage(): React.JSX.Element {
       firstName: profile.account.firstName,
       lastName: profile.account.lastName,
       email: profile.account.email,
-      phoneNumber: profile.account.phoneNumber,
     });
     setIsEditing(true);
   };
@@ -198,8 +196,11 @@ export default function AdminProfilePage(): React.JSX.Element {
       // the user can retry without retyping everything.
       setPasswordForm(EMPTY_PASSWORD_FORM);
     },
-    onError: () => {
-      const message = "Couldn't update your password. Check your current password and try again.";
+    onError: (error) => {
+      const message =
+        error instanceof PasswordChangeError
+          ? error.message
+          : "Couldn't update your password. Please try again.";
       setPasswordNotice({ type: 'error', message });
       toast.error(message);
     },

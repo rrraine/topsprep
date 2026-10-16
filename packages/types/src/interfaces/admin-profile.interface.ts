@@ -10,7 +10,6 @@ export interface AdminProfileAccount {
   lastName: string;
   email: string;
   role: Role;
-  phoneNumber: string;
   /** Shown as a secondary badge in the header card, e.g. "College of Information Technology". */
   department: string;
   avatarInitials: string;
@@ -63,7 +62,6 @@ export interface UpdateAdminProfileRequest {
   firstName: string;
   lastName: string;
   email: string;
-  phoneNumber: string;
 }
 
 /** Request payload for the Change Password form. */

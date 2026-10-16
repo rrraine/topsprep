@@ -21,7 +21,7 @@ import {
   type SettingsTabValues,
   useSessionIdentity,
 } from '@topsprep/ui';
-import { setAccessToken, clearAccessToken } from '@topsprep/ui/auth-token';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie, deriveSidebarIdentity, setSessionCookie } from '@topsprep/ui/session';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -31,6 +31,7 @@ import { useNotificationsOverview } from '../../lib/hooks/use-notifications-over
 import { useStudentProfileOverview } from '../../lib/hooks/use-student-profile-overview';
 import { saveExamGoal } from '../../lib/onboarding-api';
 import { changeStudentPassword, updateStudentProfile } from '../../lib/profile-api';
+import { PasswordChangeError } from '@topsprep/ui/password-change';
 
 const EMPTY_PERSONAL_INFO: PersonalInformationFormValues = {
   firstName: '',
@@ -194,22 +195,18 @@ export default function ProfilePage(): React.JSX.Element {
 
     if (wantsPasswordChange) {
       try {
-        const session = await changeStudentPassword({
+        // Also stores the re-issued access token — the backend just revoked every prior one.
+        await changeStudentPassword({
           currentPassword: security.currentPassword,
           newPassword: security.newPassword,
         });
-        // The backend just revoked every prior session, including the one that authorized this
-        // very request — storing the new token immediately is required, not optional.
-        setAccessToken(session.accessToken);
         setSecurity(EMPTY_SECURITY);
         successes.push('Password changed.');
       } catch (caught: unknown) {
         failures.push(
-          caught instanceof AuthApiError && caught.status === 401
-            ? 'Current password is incorrect.'
-            : caught instanceof AuthApiError && caught.status === 400
-              ? "This account signed in with Google and doesn't have a password to change."
-              : "Couldn't change your password — please try again.",
+          caught instanceof PasswordChangeError
+            ? caught.message
+            : "Couldn't change your password — please try again.",
         );
       }
     }

@@ -18,7 +18,6 @@ const EMPTY_OVERVIEW: AdminProfileOverview = {
     lastName: '',
     email: '',
     role: 'ADMIN',
-    phoneNumber: '',
     department: '',
     avatarInitials: '',
   },

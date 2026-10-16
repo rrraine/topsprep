@@ -5,16 +5,15 @@ import type {
   AdminProfileAccount,
   AdminProfileOverview,
   AdminSecurityInfo,
-  AuthSession,
   ChangePasswordRequest,
   UpdateAdminProfileRequest,
 } from '@topsprep/types';
-import { authHeader, setAccessToken } from '@topsprep/ui/auth-token';
+import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
+import { changePassword } from '@topsprep/ui/password-change';
 import {
   ADMIN_PROFILE_ENDPOINT,
   ADMIN_PROFILE_NOTIFICATIONS_ENDPOINT,
-  ADMIN_PROFILE_PASSWORD_ENDPOINT,
   ADMIN_PROFILE_SECURITY_ENDPOINT,
   ADMIN_PROFILE_SESSIONS_ENDPOINT,
   type AdminNotificationPreferenceDefinition,
@@ -27,7 +26,6 @@ const EMPTY_ACCOUNT: AdminProfileAccount = {
   lastName: '',
   email: '',
   role: 'ADMIN',
-  phoneNumber: '',
   department: '',
   avatarInitials: '',
 };
@@ -63,7 +61,6 @@ function mapProfileOverviewResponse(raw: unknown): AdminProfileOverview {
       lastName: account.lastName ?? EMPTY_ACCOUNT.lastName,
       email: account.email ?? EMPTY_ACCOUNT.email,
       role: account.role ?? EMPTY_ACCOUNT.role,
-      phoneNumber: account.phoneNumber ?? EMPTY_ACCOUNT.phoneNumber,
       department: account.department ?? EMPTY_ACCOUNT.department,
       avatarInitials: account.avatarInitials ?? EMPTY_ACCOUNT.avatarInitials,
     },
@@ -134,7 +131,7 @@ export function mergeAdminNotificationPreferences(
 }
 
 /**
- * @description Submits the editable Account tab fields (First Name, Last Name, Email, Phone Number) to the
+ * @description Submits the editable Account tab fields (First Name, Last Name, Email) to the
  * backend. Throws on any non-OK response — the caller (`ProfileHeaderCard`'s Save Changes flow)
  * decides whether to still apply the edit locally when the request fails.
  */
@@ -156,30 +153,13 @@ export async function updateAdminProfile(
 }
 
 /**
- * @description Submits a Change Password form to `POST /auth/change-password` and stores the new
- * access token it returns — the backend revokes every older token on a password change, so
- * keeping the old one would sign the admin out on their next request. Uses plain `fetch`, not
- * `authorizedFetch`, same as the Student app: a wrong current password is a 401, which must show
- * an error on the form, not sign the admin out. Throws on any non-OK response.
+ * @description Changes the admin's password — a thin wrapper over the shared `changePassword`
+ * (`@topsprep/ui/password-change`), the same call the Student app makes: it stores the re-issued
+ * access token and signs out only on a genuinely expired session. Throws `PasswordChangeError`,
+ * whose `message` is the on-form copy.
  */
-export async function changeAdminPassword(
-  payload: ChangePasswordRequest,
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${ADMIN_PROFILE_PASSWORD_ENDPOINT}`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...authHeader() },
-    body: JSON.stringify(payload),
-    signal,
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to update password: ${response.status}`);
-  }
-
-  const session = (await response.json()) as Partial<AuthSession>;
-  if (typeof session.accessToken === 'string') setAccessToken(session.accessToken);
+export async function changeAdminPassword(payload: ChangePasswordRequest): Promise<void> {
+  await changePassword(API_BASE_URL, payload);
 }
 
 /** @description Enables/disables the Authenticator App 2FA method. Throws on any non-OK response. */

@@ -163,7 +163,10 @@ export class AuthService {
 
     const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.password);
     if (!currentPasswordMatches) {
-      throw new UnauthorizedException('Current password is incorrect');
+      // 400, not 401: the request *is* authenticated (JwtAuthGuard passed) — the form input is
+      // wrong. Clients treat a 401 here as "session expired" and sign the user out, so a wrong
+      // current password must never look like one.
+      throw new BadRequestException('Current password is incorrect');
     }
 
     const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);

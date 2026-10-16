@@ -110,17 +110,21 @@ Returns `ContentBankListResponse`. Merges two tables per D1 (`practice_items` = 
 
 `GET` returns `AdminProfileOverview`. Real: `account.firstName`/`lastName` (`''` when unset),
 `fullName` (the two joined, for display), `email`, `role`, `avatarInitials`,
-`accountDetails.memberSince`. Empty, not fabricated — no column or table backs them yet: `phoneNumber`, `department`, `accountDetails.lastLogin`,
+`accountDetails.memberSince`. Empty, not fabricated — no column or table backs them yet: `department`, `accountDetails.lastLogin`,
 `security.twoFactorEnabled` (`false`), `security.activeSessions` (`[]`),
 `notificationPreferences` (`[]`).
 
-`PATCH` body `UpdateAdminProfileDto` (`firstName`/`lastName`/`email`/`phoneNumber`, each
-optional), 204. Same write and 409-on-taken-email as `PATCH /auth/profile`; names are trimmed.
-`phoneNumber` is accepted but not stored.
+`PATCH` body `UpdateAdminProfileDto` (`firstName`/`lastName`/`email`, each optional), 204. Same
+write and 409-on-taken-email as `PATCH /auth/profile`; names are trimmed.
 
 **Password change** isn't an admin route: the Admin client calls the shared
 `POST /auth/change-password`, which revokes every older token and returns a new session — the
-client must store the returned `accessToken`. Still unbuilt (still 404):
+client must store the returned `accessToken`. Both apps call it through the shared
+`changePassword` (`@topsprep/ui/password-change`), which does that and maps each failure to its
+own message. Status contract: **401 only means the session expired** (the client signs out); a
+wrong current password is a **400** "Current password is incorrect" — not a 401, so it never
+looks like an expired session; a Google-only account and a weak `newPassword` are also 400s, told
+apart by message; 429 is the per-IP throttle (5 per 15 min). Still unbuilt (still 404):
 `PATCH /admin/profile/security` (2FA), `DELETE /admin/profile/sessions/:id`,
 `PATCH /admin/profile/notifications`.
 
