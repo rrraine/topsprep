@@ -1,5 +1,5 @@
 import type { AuthSession } from '@topsprep/types';
-import { authHeader } from '@topsprep/ui/auth-token';
+import { logoutSession } from '@topsprep/ui/authorized-fetch';
 import { API_BASE_URL } from './env';
 
 export interface LoginCredentials {
@@ -44,20 +44,12 @@ export async function login(credentials: LoginCredentials): Promise<AuthSession>
 }
 
 /**
- * @description Calls the real backend `POST /auth/logout`, revoking the current session's jti
- * and clearing the httpOnly refresh-token cookie server-side. Requires the access token
- * (`authHeader()`) since the route is behind `JwtAuthGuard`. Callers should still clear local
- * state (`clearAccessToken`/`clearSessionCookie`) even if this throws — a network failure
- * shouldn't leave the user stuck looking logged in.
+ * @description Calls the real backend `POST /auth/logout`, revoking the current session (access
+ * token and its paired refresh token) and clearing the httpOnly refresh-token cookie server-side.
+ * Recovers from an already-expired access token by refreshing once first (`logoutSession`).
+ * Callers should still clear local state (`clearAccessToken`/`clearSessionCookie`) even if this
+ * throws — a network failure shouldn't leave the user stuck looking logged in.
  */
 export async function logout(): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/auth/logout`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { ...authHeader() },
-  });
-
-  if (!response.ok) {
-    throw new Error(`Logout failed: ${response.status}`);
-  }
+  await logoutSession(API_BASE_URL);
 }

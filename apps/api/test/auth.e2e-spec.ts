@@ -234,6 +234,40 @@ describe('AuthController (e2e)', () => {
         .set('Cookie', refreshCookie)
         .expect(401);
     });
+
+    it('lets only one of two concurrent refreshes with the same token succeed', async () => {
+      const { refreshCookie } = await registerFreshUser();
+
+      const responses = await Promise.all(
+        [0, 1].map(() =>
+          request(app.getHttpServer()).post('/api/v1/auth/refresh').set('Cookie', refreshCookie),
+        ),
+      );
+
+      expect(responses.map((r) => r.status).sort()).toEqual([200, 401]);
+    });
+
+    it('logout also ends the paired refresh token, not just the access token', async () => {
+      const email = uniqueEmail();
+      registeredEmails.push(email);
+      const registerRes = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email, password, firstName: 'Test', lastName: 'Student' })
+        .expect(201);
+      const refreshCookie = (registerRes.get('Set-Cookie') ?? [])
+        .find((c: string) => c.startsWith('refreshToken='))!
+        .split(';')[0]!;
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${registerRes.body.accessToken}`)
+        .expect(204);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', refreshCookie)
+        .expect(401);
+    });
   });
 
   describe('profile', () => {
@@ -342,6 +376,31 @@ describe('AuthController (e2e)', () => {
         .post('/api/v1/auth/login')
         .send({ email, password: 'NewSup3rSecret!' })
         .expect(200);
+    });
+
+    // Regression: the new session used to land in the same second as the revocation cutoff and
+    // be revoked by it, so the user was signed out on their next request.
+    it('returns a session that keeps working — both its access and refresh token', async () => {
+      const { accessToken } = await registerFreshUser();
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ currentPassword: password, newPassword: 'NewSup3rSecret!' })
+        .expect(200);
+      const newRefreshCookie = (res.get('Set-Cookie') ?? [])
+        .find((c: string) => c.startsWith('refreshToken='))!
+        .split(';')[0]!;
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', newRefreshCookie)
+        .expect(200);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${res.body.accessToken}`)
+        .expect(204);
     });
   });
 

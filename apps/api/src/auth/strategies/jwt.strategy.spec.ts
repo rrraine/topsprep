@@ -10,14 +10,17 @@ describe('JwtStrategy#validate', () => {
   let revocation: {
     isTokenRevoked: ReturnType<typeof vi.fn>;
     isUserSessionRevoked: ReturnType<typeof vi.fn>;
+    isSessionRevoked: ReturnType<typeof vi.fn>;
   };
 
   const payload = {
     sub: 'user_1',
     role: Role.STUDENT,
     jti: 'jti-1',
+    sid: 'sid-1',
     type: 'access' as const,
     iat: 1_700_000_000,
+    iatMs: 1_700_000_000_456,
     exp: 1_700_003_600,
   };
 
@@ -25,6 +28,7 @@ describe('JwtStrategy#validate', () => {
     revocation = {
       isTokenRevoked: vi.fn().mockResolvedValue(false),
       isUserSessionRevoked: vi.fn().mockResolvedValue(false),
+      isSessionRevoked: vi.fn().mockResolvedValue(false),
     };
     strategy = new JwtStrategy(
       { jwtAccessSecret: 'x'.repeat(32) } as AppConfigService,
@@ -37,9 +41,24 @@ describe('JwtStrategy#validate', () => {
       id: 'user_1',
       role: Role.STUDENT,
       jti: 'jti-1',
+      sid: 'sid-1',
       issuedAt: payload.iat,
       expiresAt: payload.exp,
     });
+    expect(revocation.isUserSessionRevoked).toHaveBeenCalledWith('user_1', payload.iatMs);
+    expect(revocation.isSessionRevoked).toHaveBeenCalledWith('sid-1');
+  });
+
+  it('rejects a token whose session chain was logged out', async () => {
+    revocation.isSessionRevoked.mockResolvedValue(true);
+    await expect(strategy.validate(payload)).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('accepts a legacy token with no sid/iatMs, comparing from the start of its iat second', async () => {
+    const legacy = { ...payload, sid: undefined, iatMs: undefined };
+    await expect(strategy.validate(legacy)).resolves.not.toHaveProperty('sid');
+    expect(revocation.isSessionRevoked).not.toHaveBeenCalled();
+    expect(revocation.isUserSessionRevoked).toHaveBeenCalledWith('user_1', payload.iat * 1000);
   });
 
   it('rejects a token whose jti is on the revocation list (logged out)', async () => {

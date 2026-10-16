@@ -59,6 +59,9 @@ export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 // issued at or before this instant is dead" cutoff (logout-all / Admin forced invalidation).
 export const REVOKED_TOKEN_KEY_PREFIX = 'revoked:jti:';
 export const REVOKED_USER_KEY_PREFIX = 'revoked:user:';
+// `:sid:` keys a revoked session chain — one sign-in plus every access/refresh pair rotated from
+// it (logout kills the whole chain, including the refresh token the server never sees at /logout).
+export const REVOKED_SESSION_KEY_PREFIX = 'revoked:sid:';
 
 // Redis key prefixes for the forgot-password flow (PasswordResetService). `:token:` maps a
 // SHA-256 hash of the raw reset token (never the raw token itself — see

@@ -9,7 +9,7 @@ import { ExtractJwt, Strategy, type StrategyOptionsWithoutRequest } from 'passpo
 import type { Role } from '@topsprep/types';
 import { AppConfigService } from '../../config/index.js';
 import type { AuthenticatedUser } from '../interfaces/authenticated-user.interface.js';
-import { TokenRevocationService } from '../token-revocation.service.js';
+import { TokenRevocationService, tokenIssuedAtMs } from '../token-revocation.service.js';
 
 interface AccessTokenPayload {
   sub: string;
@@ -21,6 +21,11 @@ interface AccessTokenPayload {
    * token minted before this claim existed is still typed here (and then rejected in `validate`,
    * same self-healing pattern as a missing `jti`). */
   type?: 'access' | 'refresh';
+  /** Session-chain id shared by every access/refresh pair rotated from one sign-in. Optional:
+   * tokens minted before this claim existed skip the session-chain check. */
+  sid?: string;
+  /** Millisecond-precision issue time — what the per-user cutoff is compared against. */
+  iatMs?: number;
   /** Standard claims `jsonwebtoken` stamps automatically, epoch seconds. */
   iat: number;
   exp: number;
@@ -77,10 +82,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 
     let tokenRevoked: boolean;
     let userSessionRevoked: boolean;
+    let sessionChainRevoked: boolean;
     try {
-      [tokenRevoked, userSessionRevoked] = await Promise.all([
+      [tokenRevoked, userSessionRevoked, sessionChainRevoked] = await Promise.all([
         this.tokenRevocation.isTokenRevoked(payload.jti),
-        this.tokenRevocation.isUserSessionRevoked(payload.sub, payload.iat),
+        this.tokenRevocation.isUserSessionRevoked(payload.sub, tokenIssuedAtMs(payload)),
+        payload.sid ? this.tokenRevocation.isSessionRevoked(payload.sid) : Promise.resolve(false),
       ]);
     } catch (error) {
       // Fail closed (see the class doc comment) — Redis being unreachable must never be treated
@@ -92,7 +99,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new ServiceUnavailableException('Unable to verify session status; try again shortly');
     }
 
-    if (tokenRevoked || userSessionRevoked) {
+    if (tokenRevoked || userSessionRevoked || sessionChainRevoked) {
       throw new UnauthorizedException('Session has ended; sign in again');
     }
 
@@ -100,6 +107,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       id: payload.sub,
       role: payload.role,
       jti: payload.jti,
+      ...(payload.sid ? { sid: payload.sid } : {}),
       issuedAt: payload.iat,
       expiresAt: payload.exp,
     };
