@@ -146,7 +146,8 @@ grant Admin; role checks are always server-verified against signed JWTs.
 grading" scoping):** MCQ (5 pts), Short Answer — Identification/Written (10), Description (30),
 Performance — Coding/UML Diagram/Case Analysis (40–100). Description and Performance are
 AI-rubric-graded through `ai-gateway/`; the AI returns per-criterion match percentages only and
-points are computed in code via leniency thresholds.
+points are computed in code via leniency thresholds. All four types feed BKT mastery; Description/Performance
+are reduced to pass/fail at ≥70% of points (`BKT_RUBRIC_PASS_RATIO`), the score itself is kept as-is.
 
 **Scoped out for MVP:** feeding Description/Performance scores into the knowledge-tracing mastery
 score (graded and shown, but only MCQ/short-answer feed BKT — combining a rubric score with a

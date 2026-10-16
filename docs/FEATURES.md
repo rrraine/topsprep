@@ -44,9 +44,6 @@ quick-lookup table, not a replacement for them.
   Analysis, UML/Diagram, and Coding are AI-rubric-graded through `ai-gateway/` (the AI returns
   per-criterion match percentages only; points are computed in code — see
   `docs/API-ENDPOINTS.md`, `POST /student/practice/sessions/:id/responses`).
-- Feeding Description/Performance (coding, diagram, case analysis) scores into the
-  knowledge-tracing mastery score — graded, stored, and shown, but not part of the BKT model (only
-  MCQ/short-answer are) — open measurement question, flagged as future work.
 - Faculty accounts/dashboard (faculty are an external, non-account-holding secondary audience).
 - Peer comparison, leaderboards, or any social/competitive feature, anywhere, ever.
 - In-app reproduction of official TOPCIT syllabus excerpts until redistribution rights are
