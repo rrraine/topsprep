@@ -1,3 +1,5 @@
+'use client';
+
 import type { UserProfileDomainScore } from '@topsprep/types';
 import { PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer } from 'recharts';
 import { DashboardCard } from '../dashboard/DashboardCard';

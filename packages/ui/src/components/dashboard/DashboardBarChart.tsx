@@ -1,3 +1,5 @@
+'use client';
+
 import type { DashboardChartPoint } from '@topsprep/types';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { DashboardChartTooltip } from './DashboardChartTooltip';

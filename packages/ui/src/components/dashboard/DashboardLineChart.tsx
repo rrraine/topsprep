@@ -1,3 +1,5 @@
+'use client';
+
 import type { DashboardChartPoint } from '@topsprep/types';
 import {
   Area,

@@ -191,7 +191,11 @@ export default function MockExamOverviewPage(): React.JSX.Element {
         ) : null}
       </main>
 
-      <Modal open={confirmOpen} onClose={() => (starting ? undefined : setConfirmOpen(false))}>
+      <Modal
+        open={confirmOpen}
+        onClose={() => (starting ? undefined : setConfirmOpen(false))}
+        panelClassName="w-full max-w-md rounded-2xl bg-white shadow-2xl"
+      >
         <div className="flex max-w-md flex-col gap-4 p-6">
           <h2 className="font-heading text-lg font-bold text-[#101828]">
             Are you sure you want to start the Mock Exam?

@@ -1,3 +1,5 @@
+'use client';
+
 import type { StudyPlanTopic, TopcitModuleCode } from '@topsprep/types';
 import { useState } from 'react';
 import { ArrowRightIcon } from '../icons/ArrowRightIcon';

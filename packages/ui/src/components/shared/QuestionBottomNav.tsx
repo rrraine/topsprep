@@ -1,6 +1,8 @@
 import { ArrowRightIcon } from '../icons/ArrowRightIcon';
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 
+const MAX_VISIBLE_DOTS = 11;
+
 export interface QuestionBottomNavProps {
   readonly currentIndex: number;
   readonly totalQuestions: number;
@@ -22,9 +24,15 @@ export function QuestionBottomNav({
 }: QuestionBottomNavProps): React.JSX.Element {
   const isFirst = currentIndex === 0;
   const isLast = currentIndex === totalQuestions - 1;
+  const visibleDotCount = Math.min(totalQuestions, MAX_VISIBLE_DOTS);
+  const firstVisibleIndex = Math.max(
+    0,
+    Math.min(currentIndex - Math.floor(MAX_VISIBLE_DOTS / 2), totalQuestions - visibleDotCount),
+  );
+  const lastVisibleIndex = firstVisibleIndex + visibleDotCount - 1;
 
   return (
-    <div className="flex w-full shrink-0 items-center justify-between gap-3 py-4">
+    <div className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 py-4">
       <button
         type="button"
         onClick={onPrevious}
@@ -39,15 +47,33 @@ export function QuestionBottomNav({
         Previous
       </button>
 
-      <div className="flex items-center gap-1.5">
-        {Array.from({ length: totalQuestions }, (_, index) => (
-          <span
-            key={index}
-            className={`h-2 rounded-full transition-all duration-200 motion-reduce:transition-none ${
-              index === currentIndex ? 'w-5 bg-gold' : 'w-2 bg-[#e5e7eb]'
-            }`}
-          />
-        ))}
+      <div
+        role="img"
+        aria-label={`Question ${currentIndex + 1} of ${totalQuestions}`}
+        className="order-3 flex w-full min-w-0 items-center justify-center gap-1.5 overflow-hidden sm:order-none sm:w-auto sm:flex-1"
+      >
+        {firstVisibleIndex > 0 ? (
+          <span aria-hidden="true" className="text-xs text-[#99a1af]">
+            …
+          </span>
+        ) : null}
+        {Array.from({ length: visibleDotCount }, (_, offset) => {
+          const index = firstVisibleIndex + offset;
+          return (
+            <span
+              key={index}
+              aria-hidden="true"
+              className={`h-2 rounded-full transition-all duration-200 motion-reduce:transition-none ${
+                index === currentIndex ? 'w-5 bg-gold' : 'w-2 bg-[#e5e7eb]'
+              }`}
+            />
+          );
+        })}
+        {lastVisibleIndex < totalQuestions - 1 ? (
+          <span aria-hidden="true" className="text-xs text-[#99a1af]">
+            …
+          </span>
+        ) : null}
       </div>
 
       <button

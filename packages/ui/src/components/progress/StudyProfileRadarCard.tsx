@@ -1,3 +1,5 @@
+'use client';
+
 import type { StudyProfileRadar } from '@topsprep/types';
 import { useState } from 'react';
 import {
