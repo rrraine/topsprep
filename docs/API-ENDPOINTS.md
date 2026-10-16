@@ -125,6 +125,22 @@ The `level` filter group (`USER_MANAGEMENT_FILTER_GROUPS`, Level 1–6) is not i
 server-side — every row's `level` is always `null`, so a level filter would only ever return
 empty. Add it once `MasteryEstimate` and a level-tier mapping (A2/D2 follow-through) exist.
 
+### `GET /admin/users/:id` — Single User Profile
+
+`@Roles('ADMIN')`, `:id` is a UUID. Returns `UserProfileDetail` for a `STUDENT` account (404 for
+an unknown id or an Admin account). Served by `AdminUserProfileService`.
+
+Students agree to this view at sign-up (the Student app's `/terms` page — PREPCIT-SRS.md
+Security NFR); nothing is stored per student.
+
+`domainScores`/`strengths`/`focusAreas` come from the Study Profile Radar (subject
+mastery percent vs. the student's own goal target); `stats.preTestScore`/`currentScore` are the
+mean baseline/current subject mastery (0–100); `scoreTrajectory`/`scoreHistory` are Mock Exam
+projected scores (0–1000); `roadmapProgress` is the Study Plan's per-module questions completed;
+weekly figures bucket completed sessions by study week (Mon–Sun, Asia/Manila) numbered from the
+enrollment week. `header.studentId`/`program`/`year` stay `''` and `level` stays `null` (not
+modeled on `User`); `status` is always `'active'` (no suspension column yet).
+
 ## Student Dashboard
 
 Owning route layer: `StudentController` (`apps/api/src/student/student.controller.ts`).

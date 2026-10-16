@@ -69,7 +69,7 @@ export async function createUser(payload: CreateUserInput, signal?: AbortSignal)
   const response = await authorizedFetch(`${API_BASE_URL}${USER_MANAGEMENT_LIST_ENDPOINT}`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify(payload),
     signal,
   });

@@ -163,8 +163,9 @@ probabilistic estimate is an open measurement question, explicitly future work).
   instead of a hanging/unresponsive UI.
 - Scale target: ≥1,000 registered accounts, ≥600 practice items, single-instance deployment —
   don't over-engineer for scale beyond this without a stated reason.
-- Security: bcrypt password hashing; RBAC via server-verified signed JWTs only; individual
-  student practice data never exposed outside consented pilot contexts in Admin analytics.
+- Security: bcrypt password hashing; RBAC via server-verified signed JWTs only; Admins may
+  view an individual student's answering data (overview only, Single User Profile) — disclosed in
+  the Terms & Conditions students agree to at sign-up; never shown to other students.
   Auth-specific requirements (rate-limit dimensions, refresh-token storage/rotation,
   registration-abuse protection, CORS) are detailed in `docs/ARCHITECTURE.md` §9 and
   `docs/CONVENTIONS.md` §4 — treat these as required, not optional hardening, since `/auth/*` is

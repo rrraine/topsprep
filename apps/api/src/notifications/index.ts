@@ -2,6 +2,7 @@ export { NotificationsModule } from './notifications.module.js';
 export { NotificationsService } from './notifications.service.js';
 export {
   NOTIFICATION_LOOKBACK_DAYS,
+  formatNotificationTimestamp,
   planAdminNotifications,
   planStudentNotifications,
   topicsReachingGoal,

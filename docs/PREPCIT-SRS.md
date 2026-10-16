@@ -554,14 +554,14 @@ Figure UC-5.4: Use case diagram — Analytics & Reporting
 
 - ##### _Use Case Description_
 
-| Use Case ID        | UC-5.4                                                                                                                                                                        |
-| :----------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Use Case Name**  | Analytics & Reporting                                                                                                                                                         |
-| **Actor(s)**       | Admin                                                                                                                                                                         |
-| **Description**    | Provides an admin with aggregate usage and pilot-study analytics without exposing any individual student's identifiable practice data outside consented pilot-study contexts. |
-| **Preconditions**  | Admin is authenticated with the Admin role.                                                                                                                                   |
-| **Main Flow**      | 1\. Admin opens Analytics dashboard2. System aggregates usage & pilot-study data3. System displays reports without exposing individual identifiable data4. End                |
-| **Postconditions** | Admin has visibility into system-wide usage and pilot-study outcomes.                                                                                                         |
+| Use Case ID        | UC-5.4                                                                                                                                                                                                                                                                                                             |
+| :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Use Case Name**  | Analytics & Reporting                                                                                                                                                                                                                                                                                              |
+| **Actor(s)**       | Admin                                                                                                                                                                                                                                                                                                              |
+| **Description**    | Provides an admin with aggregate usage and pilot-study analytics. Platform-wide reports stay aggregate; an individual student's answering data is viewable only on their Single User Profile in User Management, for overview purposes, as disclosed in the Terms & Conditions every student agrees to at sign-up. |
+| **Preconditions**  | Admin is authenticated with the Admin role.                                                                                                                                                                                                                                                                        |
+| **Main Flow**      | 1\. Admin opens Analytics dashboard2. System aggregates usage & pilot-study data3. System displays reports without exposing individual identifiable data4. End                                                                                                                                                     |
+| **Postconditions** | Admin has visibility into system-wide usage and pilot-study outcomes.                                                                                                                                                                                                                                              |
 
 - ##### _Activity Diagram_
 
@@ -598,7 +598,7 @@ Figure AD-5.4: Activity diagram — Analytics & Reporting
 
 - Role-based access control restricts Student and Admin routes via signed, server-verified JWTs; client-supplied role claims are never trusted.
 - Passwords are hashed with bcrypt; Google OAuth accounts default to the Student role only, preventing self-service privilege escalation to Admin.
-- Individual student practice data is not exposed outside consented pilot-study contexts in Admin analytics.
+- Admins may view an individual student's answering data (answers and correctness, mastery estimates, Pre-Test and Mock Exam results, roadmap progress, session activity) for overview purposes only. Students are informed of this in the Terms & Conditions shown at sign-up — signing up constitutes agreement. This data is never shown to other students, and passwords are never exposed.
 - All traffic between client, backend, and third-party services (Judge0, draw.io, AI API) is encrypted via HTTPS.
 - The backend API layer shall remain stateless — session state lives in the JWT and Redis, not in server memory — so that authentication and authorization behave identically regardless of which backend instance handles a given concurrent request.
 

@@ -39,11 +39,8 @@ const ACTIVE_ITEM_ID = 'user-management';
 
 /**
  * Single User Profile: the template every "View" click in User Management lands on. Data comes
- * from `useUserProfile`, which calls a per-student `admin/users/:id` endpoint — not yet built on
- * the backend (same `auth/` module gap as the User Management list), so every section below
- * renders a skeleton then falls back to its own empty state. The header card is the exception: it
- * reads back the row the list table already fetched (see `user-profile-preview.ts`) so identity
- * isn't blank while the rest of the page waits on a backend that doesn't exist yet.
+ * from `useUserProfile` (`GET /admin/users/:id`). The header card falls back to the row the list
+ * table already fetched (see `user-profile-preview.ts`) while loading or if the request fails.
  */
 export default function AdminUserProfilePage(): React.JSX.Element {
   const router = useRouter();

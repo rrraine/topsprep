@@ -17,6 +17,7 @@ import type {
   NotificationsOverview,
   SyllabusTaxonomyArea,
   UserManagementListResponse,
+  UserProfileDetail,
 } from '@topsprep/types';
 import {
   CurrentUser,
@@ -27,6 +28,7 @@ import {
 } from '../auth/index.js';
 import { AdminNotificationsService } from './admin-notifications.service.js';
 import { AdminService } from './admin.service.js';
+import { AdminUserProfileService } from './admin-user-profile.service.js';
 import { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import { ListUsersDto } from './dto/list-users.dto.js';
@@ -36,6 +38,7 @@ export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly adminNotifications: AdminNotificationsService,
+    private readonly adminUserProfile: AdminUserProfileService,
   ) {}
 
   @Get('status')
@@ -107,6 +110,15 @@ export class AdminController {
   @Get('users')
   getUsers(@Query() query: ListUsersDto): Promise<UserManagementListResponse> {
     return this.adminService.getUsers(query);
+  }
+
+  // Single User Profile — account info plus the student's answering data, which students agree
+  // to at sign-up (see AdminUserProfileService).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('users/:id')
+  getUserProfile(@Param('id', ParseUUIDPipe) id: string): Promise<UserProfileDetail> {
+    return this.adminUserProfile.getUserProfile(id);
   }
 
   // Forced session invalidation (docs/ARCHITECTURE.md §9): ends every session the target user

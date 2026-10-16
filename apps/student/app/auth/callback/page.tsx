@@ -58,7 +58,9 @@ function GoogleAuthCallbackContent(): React.JSX.Element {
           return;
         }
 
-        router.replace('/onboarding');
+        // No goal level yet means a brand-new Google account — show it the Terms & Conditions
+        // first, same as an email sign-up. (Nothing is stored, so this is the only signal.)
+        router.replace(user.goalLevel === null ? '/terms?next=/onboarding' : '/onboarding');
       })
       .catch((exchangeError: unknown) => {
         console.error('Google sign-in exchange failed', exchangeError);

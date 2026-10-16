@@ -8,6 +8,7 @@ import type {
   ChangePasswordRequest,
   UpdateAdminProfileRequest,
 } from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import {
   ADMIN_PROFILE_ENDPOINT,
@@ -89,6 +90,7 @@ function mapProfileOverviewResponse(raw: unknown): AdminProfileOverview {
 export async function fetchAdminProfile(signal?: AbortSignal): Promise<AdminProfileOverview> {
   const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_ENDPOINT}`, {
     credentials: 'include',
+    headers: { ...authHeader() },
     signal,
   });
 
@@ -138,7 +140,7 @@ export async function updateAdminProfile(
   const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_ENDPOINT}`, {
     method: 'PATCH',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify(payload),
     signal,
   });
@@ -156,7 +158,7 @@ export async function changeAdminPassword(
   const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_PASSWORD_ENDPOINT}`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify(payload),
     signal,
   });
@@ -171,7 +173,7 @@ export async function updateAdminTwoFactor(enabled: boolean, signal?: AbortSigna
   const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_SECURITY_ENDPOINT}`, {
     method: 'PATCH',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify({ twoFactorEnabled: enabled }),
     signal,
   });
@@ -188,6 +190,7 @@ export async function revokeAdminSession(sessionId: string, signal?: AbortSignal
     {
       method: 'DELETE',
       credentials: 'include',
+      headers: { ...authHeader() },
       signal,
     },
   );
@@ -205,7 +208,7 @@ export async function updateAdminNotificationPreferences(
   const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_NOTIFICATIONS_ENDPOINT}`, {
     method: 'PUT',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify({ preferences }),
     signal,
   });

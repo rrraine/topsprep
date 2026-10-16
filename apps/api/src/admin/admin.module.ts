@@ -7,6 +7,7 @@ import { ProgressSyncModule } from '../progress-sync/index.js';
 import { RoadmapModule } from '../roadmap/index.js';
 import { AdminController } from './admin.controller.js';
 import { AdminNotificationsService } from './admin-notifications.service.js';
+import { AdminUserProfileService } from './admin-user-profile.service.js';
 import { AdminService } from './admin.service.js';
 
 @Module({
@@ -19,7 +20,7 @@ import { AdminService } from './admin.service.js';
     RoadmapModule,
   ],
   controllers: [AdminController],
-  providers: [AdminService, AdminNotificationsService],
+  providers: [AdminService, AdminNotificationsService, AdminUserProfileService],
   exports: [AdminService],
 })
 export class AdminModule {}

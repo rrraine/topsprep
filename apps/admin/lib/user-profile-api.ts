@@ -9,6 +9,7 @@ import type {
   UserProfileStudyInfo,
   UserProfileWeeklyActivity,
 } from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { userProfileDetailEndpoint } from '../app/constants/user-management.constant';
 import { API_BASE_URL } from './env';
@@ -121,7 +122,7 @@ function mapUserProfileDetailResponse(raw: unknown): UserProfileDetail {
  * `UserProfileDetail` via `mapUserProfileDetailResponse` (empty arrays/stats/studyInfo on a
  * malformed field, a thrown error if `header` is absent). Still throws on a network failure,
  * non-OK response, or missing header, since those are distinct from "the backend has partial
- * data" — currently always, since `userProfileDetailEndpoint` isn't built yet.
+ * data".
  * @param userId - The student's id, from the `/user-management/[userId]` route param.
  * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
  */
@@ -131,6 +132,7 @@ export async function fetchUserProfileDetail(
 ): Promise<UserProfileDetail> {
   const response = await authorizedFetch(`${API_BASE_URL}${userProfileDetailEndpoint(userId)}`, {
     credentials: 'include',
+    headers: { ...authHeader() },
     signal,
   });
 

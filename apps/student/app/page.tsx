@@ -125,7 +125,9 @@ function SignInPage(): React.JSX.Element {
           return;
         }
 
-        router.push(user.goalLevel === null ? '/onboarding' : '/dashboard');
+        // No goal level yet = never finished onboarding (e.g. declined the terms right after
+        // sign-up) — show the Terms & Conditions again before onboarding.
+        router.push(user.goalLevel === null ? '/terms?next=/onboarding' : '/dashboard');
       })
       .catch((error: unknown) => {
         // AuthApiError (401/429/etc.) is an expected outcome already shown to the user — only log
@@ -157,7 +159,8 @@ function SignInPage(): React.JSX.Element {
           firstName: details.firstName,
           lastName: details.lastName,
         });
-        router.push('/onboarding');
+        // Every new account reads the Terms & Conditions first — signing up means agreeing to them.
+        router.push('/terms?next=/onboarding');
       })
       .catch((error: unknown) => {
         if (!(error instanceof AuthApiError)) console.error('Sign-up failed', error);

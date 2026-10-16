@@ -13,8 +13,7 @@ export const USER_MANAGEMENT_LIST_ENDPOINT = '/admin/users';
 
 /**
  * Path of the Single User Profile detail endpoint for one student, relative to `API_BASE_URL`.
- * Same not-yet-built `auth/` module as the list endpoint above — every request 404s until it
- * ships, so the profile page falls back to its section-level empty states.
+ * Served by `AdminController` (`AdminUserProfileService`): account info plus answering data.
  * @param userId - The student's id, as routed via `/user-management/[userId]`.
  */
 export function userProfileDetailEndpoint(userId: string): string {
