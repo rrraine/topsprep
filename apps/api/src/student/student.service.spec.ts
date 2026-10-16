@@ -263,7 +263,7 @@ describe('StudentService', () => {
       expect(gradingService.grade).not.toHaveBeenCalled();
     });
 
-    it('keeps Description responses out of the mastery model', async () => {
+    it('counts Description responses toward mastery', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
         type: 'DESCRIPTION',
@@ -277,7 +277,7 @@ describe('StudentService', () => {
       });
 
       expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
-        expect.objectContaining({ countsTowardMastery: false }),
+        expect.objectContaining({ countsTowardMastery: true }),
       );
       expect(result.mastery).toBeNull();
       expect(result.reveal.modelAnswer).toBe(mcqItem.explanation);

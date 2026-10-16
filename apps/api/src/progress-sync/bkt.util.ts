@@ -10,6 +10,13 @@ export const BKT_GUESS = 0.25;
 export const BKT_GUESS_SHORT_ANSWER = 0.05;
 
 /**
+ * Share of a rubric-graded item's points (Description, Performance) that counts as a "correct"
+ * observation for BKT. These items are partial-credit, so full marks would be too strict; the
+ * score itself is still stored and shown as-is — this only derives the binary evidence.
+ */
+export const BKT_RUBRIC_PASS_RATIO = 0.7;
+
+/**
  * P(T), the learning-transition probability: the chance a student who didn't know the skill learns
  * it between two practice observations. Applies only after Study Area/Zen responses, which show
  * the answer, reference lesson, and explanation right away. The diagnostic pretest (and Mock Exam)
@@ -69,4 +76,12 @@ export function computeInitialMasteryEstimate(orderedIsCorrect: boolean[]): numb
  */
 export function computeMasteryEstimate(observations: BktObservation[]): number {
   return observations.reduce(bktUpdate, BKT_PRIOR_L0);
+}
+
+/**
+ * @description Binary BKT evidence from a rubric score: `true` once the student earned at least
+ * `BKT_RUBRIC_PASS_RATIO` of the item's points.
+ */
+export function isRubricPass(pointsAwarded: number, maxPoints: number): boolean {
+  return maxPoints > 0 && pointsAwarded / maxPoints >= BKT_RUBRIC_PASS_RATIO;
 }

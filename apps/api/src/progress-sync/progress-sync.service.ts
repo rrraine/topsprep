@@ -15,6 +15,7 @@ import { PrismaService } from '../prisma/index.js';
 import {
   BKT_GUESS,
   BKT_GUESS_SHORT_ANSWER,
+  isRubricPass,
   computeMasteryEstimate,
   type BktObservation,
 } from './bkt.util.js';
@@ -51,7 +52,7 @@ export interface PracticeResponseInput {
   itemId: string;
   /** The item's topic — the mastery estimate this response may move. */
   topicId: string;
-  /** MCQ/short-answer only (the binary evidence BKT models). */
+  /** Every graded item type feeds BKT; rubric types are reduced to pass/fail by score. */
   countsTowardMastery: boolean;
   /** `null` when grading couldn't complete — recorded, but never moves mastery. */
   isCorrect: boolean | null;
@@ -197,6 +198,8 @@ async function loadTopicObservations(
     orderBy: { recordedAt: 'asc' },
     select: {
       isCorrect: true,
+      pointsAwarded: true,
+      maxPoints: true,
       item: { select: { topicId: true, type: true } },
       session: { select: { mode: true } },
     },
@@ -206,9 +209,16 @@ async function loadTopicObservations(
   for (const row of rows) {
     if (row.isCorrect === null) continue;
     const bucket = byTopicId.get(row.item.topicId) ?? [];
+    const isRubricType =
+      row.item.type === ItemType.DESCRIPTION || row.item.type === ItemType.PERFORMANCE;
     bucket.push({
-      isCorrect: row.isCorrect,
-      guess: row.item.type === ItemType.SHORT_ANSWER ? BKT_GUESS_SHORT_ANSWER : BKT_GUESS,
+      // Rubric items are partial-credit: derive pass/fail from the score, not the full-marks flag.
+      isCorrect:
+        isRubricType && row.pointsAwarded !== null && row.maxPoints !== null
+          ? isRubricPass(Number(row.pointsAwarded), row.maxPoints)
+          : row.isCorrect,
+      // Typed/constructed answers can't be picked by chance from a visible list.
+      guess: row.item.type === ItemType.MCQ ? BKT_GUESS : BKT_GUESS_SHORT_ANSWER,
       isLearningOpportunity: LEARNING_MODES.has(row.session.mode),
     });
     byTopicId.set(row.item.topicId, bucket);
