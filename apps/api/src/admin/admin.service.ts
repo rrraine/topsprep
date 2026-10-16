@@ -4,12 +4,13 @@ import type {
   AdminDashboardOverview,
   ContentBankListResponse,
   DashboardActivityItem,
+  DashboardTopicDistribution,
   SyllabusTaxonomyArea,
   UserManagementListResponse,
   UserManagementRow,
 } from '@topsprep/types';
 import { AuthService } from '../auth/index.js';
-import { ContentBankService } from '../content-bank/index.js';
+import { ContentBankService, type TopicSummary } from '../content-bank/index.js';
 import { ProgressSyncService, startOfStudyWeek } from '../progress-sync/index.js';
 import type { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import type { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
@@ -103,9 +104,7 @@ export class AdminService {
         label,
         value: activity.sessionsByDay[index] ?? 0,
       })),
-      contentDistribution: topics
-        .filter((topic) => topic.itemCount > 0)
-        .map((topic) => ({ topic: topic.name, count: topic.itemCount })),
+      contentDistribution: toContentDistribution(topics),
       recentActivity,
       quickStats: [
         {
@@ -225,4 +224,27 @@ export class AdminService {
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
       .slice(0, RECENT_ACTIVITY_LIMIT);
   }
+}
+
+/**
+ * @description Content Distribution rows: topics with at least one published item. Topic names
+ * repeat across the syllabus (e.g. "Requirements Management" sits in both M1 and M4), so a
+ * repeated name gets its syllabus number appended — "Requirements Management (1.4.1)" — to keep
+ * the two rows distinguishable. Every topic name is checked, not just the listed ones, so a label
+ * doesn't change when its twin gains or loses items.
+ */
+function toContentDistribution(topics: TopicSummary[]): DashboardTopicDistribution[] {
+  const nameCounts = new Map<string, number>();
+  for (const topic of topics) nameCounts.set(topic.name, (nameCounts.get(topic.name) ?? 0) + 1);
+
+  return topics
+    .filter((topic) => topic.itemCount > 0)
+    .map((topic) => ({
+      id: topic.id,
+      topic:
+        (nameCounts.get(topic.name) ?? 0) > 1
+          ? `${topic.name} (${topic.code.split('__')[0]})`
+          : topic.name,
+      count: topic.itemCount,
+    }));
 }

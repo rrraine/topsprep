@@ -22,6 +22,11 @@ export interface DashboardChartPoint {
 
 /** One row of the Content Distribution breakdown, one per competency domain topic. */
 export interface DashboardTopicDistribution {
+  /** The syllabus topic's id — unique, unlike `topic` (see below). */
+  id: string;
+  /** Display label. Topic names repeat across the syllabus (e.g. "Requirements Management" is in
+   *  both M1 and M4), so a repeated name carries its syllabus number: "Requirements Management
+   *  (1.4.1)". */
   topic: string;
   count: number;
 }
