@@ -6,6 +6,7 @@ import { SignInScreen, type SignInCredentials, type SignUpDetails } from '@topsp
 import { buildHandoffHash, setAccessToken } from '@topsprep/ui/auth-token';
 import { setSessionCookie } from '@topsprep/ui/session';
 import { AuthApiError, login, register, startGoogleSignIn } from '../lib/auth-api';
+import { onboardingEntryPath } from '../lib/terms-acceptance';
 
 const ADMIN_APP_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? 'http://localhost:3001';
 
@@ -125,9 +126,9 @@ function SignInPage(): React.JSX.Element {
           return;
         }
 
-        // No goal level yet = never finished onboarding (e.g. declined the terms right after
-        // sign-up) — show the Terms & Conditions again before onboarding.
-        router.push(user.goalLevel === null ? '/terms?next=/onboarding' : '/dashboard');
+        // No goal level yet = never finished onboarding. Terms come first only if this device
+        // hasn't seen them accepted (e.g. they declined right after sign-up).
+        router.push(user.goalLevel === null ? onboardingEntryPath(user.email) : '/dashboard');
       })
       .catch((error: unknown) => {
         // AuthApiError (401/429/etc.) is an expected outcome already shown to the user — only log

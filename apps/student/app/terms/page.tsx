@@ -3,8 +3,9 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie } from '@topsprep/ui/session';
+import { clearSessionCookie, getSessionIdentity } from '@topsprep/ui/session';
 import { logout } from '../../lib/auth-api';
+import { rememberTermsAccepted } from '../../lib/terms-acceptance';
 import { TERMS_NEXT_ALLOWED_PATHS, TERMS_SECTIONS } from '../constants/terms.constant';
 
 // Pixels of slack when deciding the student has scrolled to the end of the terms.
@@ -14,7 +15,8 @@ const SCROLL_END_TOLERANCE_PX = 8;
  * @description Terms & Conditions page, shown once right after sign-up — signing up means
  * agreeing to these terms. The student must scroll to the end and tick the checkbox before
  * Accept enables. Nothing is stored server-side: the terms describe what admins can always see,
- * they don't unlock anything. Wrapped in `Suspense` since `useSearchParams` (reading `?next=`)
+ * they don't unlock anything. Acceptance is remembered on this device only
+ * (`lib/terms-acceptance.ts`) so a later sign-in before onboarding finishes doesn't re-show it. Wrapped in `Suspense` since `useSearchParams` (reading `?next=`)
  * requires a boundary in Next.js.
  */
 export default function TermsPage(): React.JSX.Element {
@@ -48,6 +50,9 @@ function TermsContent(): React.JSX.Element {
 
   function handleAccept(): void {
     if (!hasReadToEnd || !isChecked) return;
+    // Read in the click handler (not during render), so there's no hydration concern here.
+    const email = getSessionIdentity()?.email;
+    if (email) rememberTermsAccepted(email);
     router.replace(nextPath);
   }
 

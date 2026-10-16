@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { setAccessToken } from '@topsprep/ui/auth-token';
 import { setSessionCookie } from '@topsprep/ui/session';
 import { exchangeGoogleCode } from '../../../lib/auth-api';
+import { onboardingEntryPath } from '../../../lib/terms-acceptance';
 
 const ADMIN_APP_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? 'http://localhost:3001';
 
@@ -58,9 +59,9 @@ function GoogleAuthCallbackContent(): React.JSX.Element {
           return;
         }
 
-        // No goal level yet means a brand-new Google account — show it the Terms & Conditions
-        // first, same as an email sign-up. (Nothing is stored, so this is the only signal.)
-        router.replace(user.goalLevel === null ? '/terms?next=/onboarding' : '/onboarding');
+        // No goal level yet means a new (or never-onboarded) Google account — Terms & Conditions
+        // first unless this device already saw them accept, same rule as an email sign-in.
+        router.replace(user.goalLevel === null ? onboardingEntryPath(user.email) : '/onboarding');
       })
       .catch((exchangeError: unknown) => {
         console.error('Google sign-in exchange failed', exchangeError);
