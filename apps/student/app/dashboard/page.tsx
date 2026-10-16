@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import {
   AppSidebar,
   DEFAULT_STUDENT_NAV_GROUPS,
@@ -17,7 +17,7 @@ import { logout } from '../../lib/auth-api';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
-import { clearAccessToken, consumeHandoffToken } from '@topsprep/ui/auth-token';
+import { clearAccessToken, consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import {
   clearSessionCookie,
   deriveSidebarIdentity,
@@ -52,6 +52,8 @@ export default function StudentDashboardPage(): React.JSX.Element {
   // `consumeHandoffToken`'s docs on why this has to be a synchronous render-body call, not a
   // `useEffect`.
   consumeHandoffToken();
+  // URL cleanup can't happen during render (see `stripHandoffHash`) — do it after commit.
+  useEffect(stripHandoffHash, []);
   const router = useRouter();
   const identityCookiePresent = useSyncExternalStore(
     NOOP_SUBSCRIBE,

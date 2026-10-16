@@ -49,22 +49,34 @@ export function buildHandoffHash(accessToken: string): string {
 }
 
 /**
- * @description Reads a `#token=` fragment left by `buildHandoffHash` off the current URL, stores
- * it as this origin's access token, and strips the fragment so a refresh/share of the URL doesn't
- * re-expose it. Call this synchronously in the landing page's component body (not inside a
- * `useEffect`) so it runs during the render phase, before any child component's effect fires a
- * guarded fetch — effects only run after the whole tree commits, so a same-render synchronous call
- * here is guaranteed to win that race regardless of nesting. A no-op (including on every
- * re-render after the first, and under React Strict Mode's double-render) once the fragment has
- * already been consumed. Browser-only.
+ * @description Reads a `#token=` fragment left by `buildHandoffHash` off the current URL and
+ * stores it as this origin's access token. Call this synchronously in the landing page's component
+ * body (not inside a `useEffect`) so it runs during the render phase, before any child component's
+ * effect fires a guarded fetch — effects only run after the whole tree commits, so a same-render
+ * synchronous call here is guaranteed to win that race regardless of nesting. Only touches
+ * `sessionStorage`, which is safe during render; removing the fragment from the URL is
+ * `stripHandoffHash`'s job, in an effect. Idempotent — re-renders before the strip just store the
+ * same token again. Browser-only.
  */
 export function consumeHandoffToken(): void {
   if (typeof window === 'undefined') return;
   const { hash } = window.location;
   if (!hash.startsWith(HANDOFF_HASH_PREFIX)) return;
 
-  const token = decodeURIComponent(hash.slice(HANDOFF_HASH_PREFIX.length));
-  setAccessToken(token);
+  setAccessToken(decodeURIComponent(hash.slice(HANDOFF_HASH_PREFIX.length)));
+}
+
+/**
+ * @description Removes a `#token=` fragment from the URL so a refresh/share doesn't re-expose the
+ * token. Call it from a `useEffect` in the same page that calls `consumeHandoffToken`, never
+ * during render: Next.js syncs its router state on `history.replaceState`, and that state update
+ * during another component's render triggers React's "Cannot update a component (`Router`) while
+ * rendering a different component" error. A no-op when there's no fragment. Browser-only.
+ */
+export function stripHandoffHash(): void {
+  if (typeof window === 'undefined') return;
+  if (!window.location.hash.startsWith(HANDOFF_HASH_PREFIX)) return;
+
   window.history.replaceState(null, '', window.location.pathname + window.location.search);
 }
 

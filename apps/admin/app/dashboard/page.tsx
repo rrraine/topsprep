@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import {
   AppSidebar,
   DashboardBarChart,
@@ -13,7 +14,7 @@ import {
   DashboardStatCard,
   DEFAULT_ADMIN_NAV_GROUPS,
 } from '@topsprep/ui';
-import { clearAccessToken, consumeHandoffToken } from '@topsprep/ui/auth-token';
+import { clearAccessToken, consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import {
   clearSessionCookie,
   deriveSidebarIdentity,
@@ -81,6 +82,8 @@ export default function AdminDashboardPage(): React.JSX.Element {
   // a missing token and gets bounced to sign-in by `authorizedFetch` — see `consumeHandoffToken`'s
   // docs on why this has to be a synchronous render-body call, not a `useEffect`.
   consumeHandoffToken();
+  // URL cleanup can't happen during render (see `stripHandoffHash`) — do it after commit.
+  useEffect(stripHandoffHash, []);
   const router = useRouter();
   const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Administrator');
   const { data, isLoading, error } = useAdminDashboardOverview();
