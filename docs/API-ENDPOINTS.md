@@ -108,16 +108,15 @@ Returns `ContentBankListResponse`. Merges two tables per D1 (`practice_items` = 
 
 `@Roles('ADMIN')`, always the caller's own record (`user.id` from the JWT — no id parameter).
 
-`GET` returns `AdminProfileOverview`. Real: `account.fullName` (`firstName + ' ' + lastName`),
-`email`, `role`, `avatarInitials`, `accountDetails.memberSince`. Empty, not fabricated — no column
-or table backs them yet: `phoneNumber`, `department`, `accountDetails.lastLogin`,
+`GET` returns `AdminProfileOverview`. Real: `account.firstName`/`lastName` (`''` when unset),
+`fullName` (the two joined, for display), `email`, `role`, `avatarInitials`,
+`accountDetails.memberSince`. Empty, not fabricated — no column or table backs them yet: `phoneNumber`, `department`, `accountDetails.lastLogin`,
 `security.twoFactorEnabled` (`false`), `security.activeSessions` (`[]`),
 `notificationPreferences` (`[]`).
 
-`PATCH` body `UpdateAdminProfileDto` (`fullName`/`email`/`phoneNumber`, each optional), 204.
-`fullName` is split on the first space into `firstName`/`lastName` ("Ana Dela Cruz" → "Ana" /
-"Dela Cruz") so it round-trips exactly through `GET`. Same write and 409-on-taken-email as
-`PATCH /auth/profile`. `phoneNumber` is accepted but not stored.
+`PATCH` body `UpdateAdminProfileDto` (`firstName`/`lastName`/`email`/`phoneNumber`, each
+optional), 204. Same write and 409-on-taken-email as `PATCH /auth/profile`; names are trimmed.
+`phoneNumber` is accepted but not stored.
 
 **Password change** isn't an admin route: the Admin client calls the shared
 `POST /auth/change-password`, which revokes every older token and returns a new session — the
@@ -145,6 +144,18 @@ fields don't exist on `User` yet and fall back to placeholders rather than fabri
 The `level` filter group (`USER_MANAGEMENT_FILTER_GROUPS`, Level 1–6) is not implemented
 server-side — every row's `level` is always `null`, so a level filter would only ever return
 empty. Add it once `MasteryEstimate` and a level-tier mapping (A2/D2 follow-through) exist.
+
+### `POST /admin/users` — Add User modal
+
+`@Roles('ADMIN')`, body `CreateUserDto` (mirrors `CreateUserInput`), 201, no body. Creates a
+`STUDENT` or `ADMIN` account (`role: 'student' | 'admin'`) through `AuthService.createAccount` —
+the same bcrypt hashing, password rules (`RegisterDto`'s length + upper/lower/digit), and
+409-on-taken-email as `POST /auth/register`. Unlike registration it issues **no session**: the
+Admin stays signed in as themselves, and the new user signs in with the password they were given.
+Taking `role` from the body is safe only because the route is Admin-only — self-registration
+still never accepts one. Names and email are trimmed. `studentId`/`yearLevel`/`program` are
+validated but not stored (no columns — docs/TO-RESOLVE.md #14). A new Admin won't appear in
+`GET /admin/users`, which lists students only.
 
 ### `GET /admin/users/:id` — Single User Profile
 

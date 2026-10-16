@@ -16,7 +16,8 @@ const TABS: { value: NewUserRole; label: string }[] = [
 ];
 
 interface FormState {
-  fullName: string;
+  firstName: string;
+  lastName: string;
   email: string;
   password: string;
   confirmPassword: string;
@@ -26,7 +27,8 @@ interface FormState {
 }
 
 const EMPTY_FORM: FormState = {
-  fullName: '',
+  firstName: '',
+  lastName: '',
   email: '',
   password: '',
   confirmPassword: '',
@@ -84,9 +86,14 @@ export function AddUserModal({
   }
 
   function validate(): string | null {
-    if (!form.fullName.trim()) return 'Full name is required.';
+    if (!form.firstName.trim()) return 'First name is required.';
+    if (!form.lastName.trim()) return 'Last name is required.';
     if (!form.email.trim()) return 'Email address is required.';
-    if (form.password.length < 8) return 'Password must be at least 8 characters.';
+    // Same rule the backend enforces (RegisterDto/CreateUserDto) — caught here so the admin
+    // doesn't wait on a round trip to learn the password is too weak.
+    if (form.password.length < 8 || !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(form.password)) {
+      return 'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a number.';
+    }
     if (form.password !== form.confirmPassword) return 'Passwords do not match.';
     if (isStudent && !form.program) return 'Program is required.';
     return null;
@@ -103,7 +110,8 @@ export function AddUserModal({
     try {
       await onSubmit({
         role: activeTab,
-        fullName: form.fullName.trim(),
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
         email: form.email.trim(),
         password: form.password,
         ...(isStudent
@@ -177,27 +185,36 @@ export function AddUserModal({
           </p>
           <div className="grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2">
             <FieldInput
-              label="Full Name"
+              label="First Name"
               required
-              value={form.fullName}
-              onChange={(value) => updateForm('fullName', value)}
-              placeholder="e.g. Maria Santos"
+              value={form.firstName}
+              onChange={(value) => updateForm('firstName', value)}
+              placeholder="e.g. Maria"
             />
             <FieldInput
-              label="Email Address"
+              label="Last Name"
               required
-              type="email"
-              value={form.email}
-              onChange={(value) => updateForm('email', value)}
-              placeholder="you@university.edu.ph"
+              value={form.lastName}
+              onChange={(value) => updateForm('lastName', value)}
+              placeholder="e.g. Dela Cruz"
             />
+            <div className="sm:col-span-2">
+              <FieldInput
+                label="Email Address"
+                required
+                type="email"
+                value={form.email}
+                onChange={(value) => updateForm('email', value)}
+                placeholder="you@university.edu.ph"
+              />
+            </div>
             <FieldInput
               label="Password"
               required
               type={showPassword ? 'text' : 'password'}
               value={form.password}
               onChange={(value) => updateForm('password', value)}
-              placeholder="Min. 8 characters"
+              placeholder="8+ chars, A–Z, a–z, 0–9"
               endAdornment={
                 <button
                   type="button"

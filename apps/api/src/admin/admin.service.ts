@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ReviewStatus } from '@topsprep/db';
+import { ReviewStatus, Role } from '@topsprep/db';
 import type {
   AdminDashboardOverview,
   AdminProfileOverview,
@@ -14,6 +14,7 @@ import { ContentBankService } from '../content-bank/index.js';
 import { ProgressSyncService, startOfStudyWeek } from '../progress-sync/index.js';
 import { toContentDistribution } from './content-distribution.util.js';
 import type { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
+import type { CreateUserDto } from './dto/create-user.dto.js';
 import type { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import type { ListUsersDto } from './dto/list-users.dto.js';
 import type { UpdateAdminProfileDto } from './dto/update-admin-profile.dto.js';
@@ -33,15 +34,6 @@ const MEMBER_SINCE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   day: 'numeric',
   year: 'numeric',
 });
-
-/** "Ana Dela Cruz" → { firstName: 'Ana', lastName: 'Dela Cruz' }; a blank name clears both. */
-export function splitFullName(fullName: string): { firstName: string; lastName: string } {
-  const trimmed = fullName.trim().replace(/\s+/g, ' ');
-  const spaceAt = trimmed.indexOf(' ');
-  return spaceAt === -1
-    ? { firstName: trimmed, lastName: '' }
-    : { firstName: trimmed.slice(0, spaceAt), lastName: trimmed.slice(spaceAt + 1) };
-}
 
 @Injectable()
 export class AdminService {
@@ -194,6 +186,8 @@ export class AdminService {
     return {
       account: {
         fullName,
+        firstName: user.firstName ?? '',
+        lastName: user.lastName ?? '',
         email: user.email,
         role: user.role,
         phoneNumber: '',
@@ -214,17 +208,37 @@ export class AdminService {
   }
 
   /**
-   * @description Saves the Admin Profile's Account tab. `User` stores first/last name separately
-   * but the form has one Full Name field, so it splits on the first space ("Ana Dela Cruz" →
-   * "Ana" / "Dela Cruz"); `getAdminProfile` joins them back with a space, so the full name always
-   * round-trips exactly. Reuses `AuthService.updateProfile` — the same write (and 409 on a taken
-   * email) as `PATCH /auth/profile`. `phoneNumber` is ignored: no column for it yet.
+   * @description Saves the Admin Profile's Account tab (First Name, Last Name, Email). Reuses
+   * `AuthService.updateProfile` — the same write (and 409 on a taken email) as
+   * `PATCH /auth/profile`. `phoneNumber` is ignored: no column for it yet.
    * @param userId - The authenticated Admin's id (from the JWT, never the request body).
    * @param dto - Validated `UpdateAdminProfileDto`.
    */
   async updateAdminProfile(userId: string, dto: UpdateAdminProfileDto): Promise<void> {
-    const name = dto.fullName === undefined ? {} : splitFullName(dto.fullName);
-    await this.authService.updateProfile(userId, { ...name, email: dto.email });
+    await this.authService.updateProfile(userId, {
+      firstName: dto.firstName?.trim(),
+      lastName: dto.lastName?.trim(),
+      email: dto.email,
+    });
+  }
+
+  /**
+   * @description Creates an account from the Admin's Add User modal via
+   * `AuthService.createAccount` — the same hashing and 409-on-taken-email as self-registration,
+   * but no session is issued (the Admin stays signed in as themselves). Names and email are
+   * trimmed. `studentId`/`yearLevel`/`program` aren't stored: no columns for them yet.
+   * @param dto - Validated `CreateUserDto`.
+   */
+  async createUser(dto: CreateUserDto): Promise<void> {
+    await this.authService.createAccount(
+      {
+        email: dto.email.trim(),
+        password: dto.password,
+        firstName: dto.firstName.trim(),
+        lastName: dto.lastName.trim(),
+      },
+      dto.role === 'admin' ? Role.ADMIN : Role.STUDENT,
+    );
   }
 
   async getUsers(query: ListUsersDto): Promise<UserManagementListResponse> {

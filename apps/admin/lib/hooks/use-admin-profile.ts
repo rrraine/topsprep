@@ -14,6 +14,8 @@ export interface UseAdminProfileResult {
 const EMPTY_OVERVIEW: AdminProfileOverview = {
   account: {
     fullName: '',
+    firstName: '',
+    lastName: '',
     email: '',
     role: 'ADMIN',
     phoneNumber: '',

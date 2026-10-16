@@ -31,6 +31,7 @@ import { AdminNotificationsService } from './admin-notifications.service.js';
 import { AdminService } from './admin.service.js';
 import { AdminUserProfileService } from './admin-user-profile.service.js';
 import { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
+import { CreateUserDto } from './dto/create-user.dto.js';
 import { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import { ListUsersDto } from './dto/list-users.dto.js';
 import { UpdateAdminProfileDto } from './dto/update-admin-profile.dto.js';
@@ -134,6 +135,15 @@ export class AdminController {
   @Get('users')
   getUsers(@Query() query: ListUsersDto): Promise<UserManagementListResponse> {
     return this.adminService.getUsers(query);
+  }
+
+  // Add User modal. Creates a Student or Admin account; the new account isn't signed in.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('users')
+  @HttpCode(HttpStatus.CREATED)
+  createUser(@Body() dto: CreateUserDto): Promise<void> {
+    return this.adminService.createUser(dto);
   }
 
   // Single User Profile — account info plus the student's answering data, which students agree

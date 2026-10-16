@@ -23,6 +23,8 @@ import { API_BASE_URL } from './env';
 
 const EMPTY_ACCOUNT: AdminProfileAccount = {
   fullName: '',
+  firstName: '',
+  lastName: '',
   email: '',
   role: 'ADMIN',
   phoneNumber: '',
@@ -57,6 +59,8 @@ function mapProfileOverviewResponse(raw: unknown): AdminProfileOverview {
   return {
     account: {
       fullName: account.fullName ?? EMPTY_ACCOUNT.fullName,
+      firstName: account.firstName ?? EMPTY_ACCOUNT.firstName,
+      lastName: account.lastName ?? EMPTY_ACCOUNT.lastName,
       email: account.email ?? EMPTY_ACCOUNT.email,
       role: account.role ?? EMPTY_ACCOUNT.role,
       phoneNumber: account.phoneNumber ?? EMPTY_ACCOUNT.phoneNumber,
@@ -130,7 +134,7 @@ export function mergeAdminNotificationPreferences(
 }
 
 /**
- * @description Submits the editable Account tab fields (Full Name, Email, Phone Number) to the
+ * @description Submits the editable Account tab fields (First Name, Last Name, Email, Phone Number) to the
  * backend. Throws on any non-OK response — the caller (`ProfileHeaderCard`'s Save Changes flow)
  * decides whether to still apply the edit locally when the request fails.
  */

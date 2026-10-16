@@ -2,6 +2,7 @@
 
 import type {
   AdminNotificationPreference,
+  AdminProfileAccount,
   AdminProfileOverview,
   ChangePasswordRequest,
   UpdateAdminProfileRequest,
@@ -48,13 +49,32 @@ const EMPTY_PASSWORD_FORM: SecurityPasswordFormState = {
 type Notice = { type: 'success' | 'error'; message: string };
 
 /**
+ * @description The account fields a saved draft changes, including the derived display name and
+ * initials the header card and sidebar show — so the optimistic update looks exactly like the
+ * reloaded profile will.
+ * @param draft - The submitted Account tab values.
+ */
+function toAccountPatch(draft: UpdateAdminProfileRequest): Partial<AdminProfileAccount> {
+  const firstName = draft.firstName.trim();
+  const lastName = draft.lastName.trim();
+  return {
+    firstName,
+    lastName,
+    fullName: [firstName, lastName].filter(Boolean).join(' '),
+    avatarInitials: [firstName[0], lastName[0]].filter(Boolean).join('').toUpperCase(),
+    email: draft.email.trim(),
+    phoneNumber: draft.phoneNumber,
+  };
+}
+
+/**
  * Admin Profile: Account / Security / Notifications tabs under one shared header, wrapped in the
  * shared AppSidebar. Data comes from `useAdminProfile` (`GET /admin/profile`); name, email, and
  * member-since are real, while phone, department, 2FA, sessions, and notification preferences
  * have no backing data yet, so those render their fallback copy. The header's single Edit Profile
- * control lives outside the tab panels, so it (and its Cancel/Save Changes state) stays visible and functional no matter
- * which tab is active; only the Account tab's Full Name/Email/Phone fields actually turn into
- * inputs while editing. The Security and Notifications tabs manage their own save flows
+ * control lives outside the tab panels, so it (and its Cancel/Save Changes state) stays visible
+ * and functional no matter which tab is active; only the Account tab's First Name/Last Name/
+ * Email/Phone fields actually turn into inputs while editing. The Security and Notifications tabs manage their own save flows
  * (password change, 2FA, session revoke, preference toggles) independently of that edit state.
  *
  * `profile` mirrors the fetched overview locally so those tab actions can update it optimistically
@@ -85,7 +105,8 @@ export default function AdminProfilePage(): React.JSX.Element {
 
   const [isEditing, setIsEditing] = useState(false);
   const [accountDraft, setAccountDraft] = useState<UpdateAdminProfileRequest>({
-    fullName: '',
+    firstName: '',
+    lastName: '',
     email: '',
     phoneNumber: '',
   });
@@ -117,7 +138,8 @@ export default function AdminProfilePage(): React.JSX.Element {
   const handleEditClick = (): void => {
     if (!profile) return;
     setAccountDraft({
-      fullName: profile.account.fullName,
+      firstName: profile.account.firstName,
+      lastName: profile.account.lastName,
       email: profile.account.email,
       phoneNumber: profile.account.phoneNumber,
     });
@@ -132,7 +154,9 @@ export default function AdminProfilePage(): React.JSX.Element {
     mutationFn: (draft: UpdateAdminProfileRequest) => updateAdminProfile(draft),
     onMutate: (draft: UpdateAdminProfileRequest) => {
       const previousProfile = profile;
-      setProfile((prev) => (prev ? { ...prev, account: { ...prev.account, ...draft } } : prev));
+      setProfile((prev) =>
+        prev ? { ...prev, account: { ...prev.account, ...toAccountPatch(draft) } } : prev,
+      );
       setIsEditing(false);
       return { previousProfile };
     },
@@ -142,14 +166,11 @@ export default function AdminProfilePage(): React.JSX.Element {
       toast.error("Couldn't save your profile changes. Please try again.");
     },
     onSuccess: (_data, draft) => {
-      // Keep the session cookie in step so every other page's sidebar shows the new name. Same
-      // first-space split the backend stores (`splitFullName` in apps/api/src/admin).
-      const name = draft.fullName.trim().replace(/\s+/g, ' ');
-      const spaceAt = name.indexOf(' ');
+      // Keep the session cookie in step so every other page's sidebar shows the new name.
       setSessionCookie('admin', {
-        email: draft.email,
-        firstName: (spaceAt === -1 ? name : name.slice(0, spaceAt)) || null,
-        lastName: (spaceAt === -1 ? '' : name.slice(spaceAt + 1)) || null,
+        email: draft.email.trim(),
+        firstName: draft.firstName.trim() || null,
+        lastName: draft.lastName.trim() || null,
       });
       toast.success('Profile updated.');
     },

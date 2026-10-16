@@ -68,7 +68,12 @@ export default function AdminUserManagementPage(): React.JSX.Element {
     await createUser(input);
     setIsAddUserOpen(false);
     refetch();
-    toast.success('User created.');
+    // This table lists students only (`GET /admin/users`), so say why a new admin won't show up.
+    toast.success(
+      input.role === 'admin'
+        ? 'Admin account created. Admins aren’t listed here — they can sign in right away.'
+        : 'Student account created.',
+    );
   };
 
   const handleNavigate = (id: string): void => {

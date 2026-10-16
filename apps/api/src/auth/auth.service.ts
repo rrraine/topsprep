@@ -341,17 +341,33 @@ export class AuthService {
    * @param dto - Validated email/password registration payload.
    */
   async register(dto: RegisterDto): Promise<IssuedSession> {
-    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_SALT_ROUNDS);
+    const user = await this.createAccount(dto, Role.STUDENT);
+    return this.issueSession(user);
+  }
 
-    let user: SafeUserRecord;
+  /**
+   * @description Creates an email/password account — the shared write behind self-service
+   * registration (always `STUDENT`) and Admin-created accounts (`POST /admin/users`). Hashes the
+   * password with bcrypt and maps a duplicate email to a 409. Issues no session: the caller
+   * decides whether the new account gets signed in (registration) or not (an Admin creating
+   * someone else's account). `role` must come from server-side code, never a raw request field.
+   * @param input - Already-validated email/password/name fields.
+   * @param role - The role to create the account with.
+   */
+  async createAccount(
+    input: { email: string; password: string; firstName: string; lastName: string },
+    role: Role,
+  ): Promise<SafeUserRecord> {
+    const passwordHash = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS);
+
     try {
-      user = await this.prisma.user.create({
+      return await this.prisma.user.create({
         data: {
-          email: dto.email,
+          email: input.email,
           password: passwordHash,
-          role: Role.STUDENT,
-          firstName: dto.firstName,
-          lastName: dto.lastName,
+          role,
+          firstName: input.firstName,
+          lastName: input.lastName,
         },
         select: userSafeSelect,
       });
@@ -361,8 +377,6 @@ export class AuthService {
       }
       throw error;
     }
-
-    return this.issueSession(user);
   }
 
   /**

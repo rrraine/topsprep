@@ -60,10 +60,34 @@ export async function fetchUserManagementList(
 }
 
 /**
- * @description Submits a newly-created account from the Add User modal. Throws on any non-OK
- * response — the modal's caller decides what that means for the UI (currently: show it inline as
- * a submit error and let the admin retry), since `USER_MANAGEMENT_LIST_ENDPOINT` has no POST
- * handler yet either.
+ * @description Maps a failed `POST /admin/users` to copy the Add User modal can show as-is. A 400
+ * carries class-validator messages (`message` is a string or string array) — matched by field,
+ * the same approach as the Student sign-up form's `toAuthErrorMessage`.
+ * @param response - The non-OK response.
+ */
+async function toCreateUserErrorMessage(response: Response): Promise<string> {
+  if (response.status === 409) return 'An account with this email already exists.';
+  if (response.status === 403) return "You don't have permission to create accounts.";
+  if (response.status === 400) {
+    const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
+    const message = (
+      Array.isArray(body?.message) ? body.message.join(' ') : String(body?.message ?? '')
+    ).toLowerCase();
+    if (message.includes('password')) {
+      return 'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a number.';
+    }
+    if (message.includes('email')) return 'Please enter a valid email address.';
+    if (message.includes('firstname')) return 'Please enter a first name.';
+    if (message.includes('lastname')) return 'Please enter a last name.';
+    return 'Please check the details and try again.';
+  }
+  return 'Could not create the account. Please try again.';
+}
+
+/**
+ * @description Submits a newly-created account from the Add User modal (`POST /admin/users`).
+ * Throws an `Error` whose message is user-facing (see `toCreateUserErrorMessage`) — the modal
+ * shows it inline and lets the admin retry.
  */
 export async function createUser(payload: CreateUserInput, signal?: AbortSignal): Promise<void> {
   const response = await authorizedFetch(`${API_BASE_URL}${USER_MANAGEMENT_LIST_ENDPOINT}`, {
@@ -75,6 +99,6 @@ export async function createUser(payload: CreateUserInput, signal?: AbortSignal)
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to create user: ${response.status}`);
+    throw new Error(await toCreateUserErrorMessage(response));
   }
 }
