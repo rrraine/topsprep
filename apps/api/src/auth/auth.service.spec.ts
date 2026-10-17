@@ -37,6 +37,7 @@ describe('AuthService', () => {
     jwtRefreshSecret: string;
     refreshTokenExpiresIn: string;
     frontendUrl: string;
+    adminFrontendUrl: string;
     passwordResetTokenTtlMinutes: number;
   };
   let tokenRevocation: {
@@ -74,6 +75,7 @@ describe('AuthService', () => {
       jwtRefreshSecret: 'a'.repeat(32),
       refreshTokenExpiresIn: '7d',
       frontendUrl: 'https://app.topsprep.io',
+      adminFrontendUrl: 'https://admin.topsprep.io',
       passwordResetTokenTtlMinutes: 30,
     };
     tokenRevocation = {
@@ -584,6 +586,24 @@ describe('AuthService', () => {
         );
       });
       expect(passwordReset.createResetToken).toHaveBeenCalledWith(safeUser.id);
+    });
+
+    it("points an ADMIN account's reset link at the Admin app", async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        role: Role.ADMIN,
+        password: 'some-hash',
+      });
+
+      await service.requestPasswordReset(safeUser.email);
+
+      await vi.waitFor(() => {
+        expect(mail.sendPasswordResetEmail).toHaveBeenCalledWith(
+          safeUser.email,
+          'https://admin.topsprep.io/reset-password?token=raw-reset-token',
+          30,
+        );
+      });
     });
 
     it('is a silent no-op for an unknown email (anti-enumeration)', async () => {

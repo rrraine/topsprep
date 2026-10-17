@@ -214,19 +214,23 @@ export class AuthService {
       return;
     }
 
-    void this.sendResetEmail(user.id, user.email);
+    void this.sendResetEmail(user.id, user.email, user.role);
   }
 
   /**
    * @description The token-mint + email-send half of `requestPasswordReset`, run without being
    * awaited by it (see that method's doc comment for why). Never throws — `MailService` already
    * never throws, and `PasswordResetService`/Prisma failures here are logged rather than
-   * propagated, since there is no caller left listening by the time this runs.
+   * propagated, since there is no caller left listening by the time this runs. The link points at
+   * the app the account actually signs in to — the Admin app for an ADMIN, the Student PWA for
+   * everyone else — so an admin finishing a reset lands on their own sign-in screen.
    */
-  private async sendResetEmail(userId: string, email: string): Promise<void> {
+  private async sendResetEmail(userId: string, email: string, role: Role): Promise<void> {
     try {
       const token = await this.passwordReset.createResetToken(userId);
-      const resetLink = `${this.appConfig.frontendUrl}/reset-password?token=${token}`;
+      const appUrl =
+        role === Role.ADMIN ? this.appConfig.adminFrontendUrl : this.appConfig.frontendUrl;
+      const resetLink = `${appUrl}/reset-password?token=${token}`;
       await this.mail.sendPasswordResetEmail(
         email,
         resetLink,
