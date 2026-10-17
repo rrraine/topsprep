@@ -1,10 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { AUTH_COOKIE_NAME } from '@topsprep/ui/session';
+import { OPEN_AUTH_PATHS, SIGN_IN_PATH } from './app/constants/auth-routes.constant';
 
 const ADMIN_APP_URL = process.env.ADMIN_APP_URL ?? 'http://localhost:3001';
-
-// The sign-in screen itself — no session required to view it.
-const PUBLIC_PATHS = ['/'];
 
 /**
  * @description Route guard for the Student app. Unauthenticated visitors are sent to the
@@ -17,7 +15,14 @@ export function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
   const role = request.cookies.get(AUTH_COOKIE_NAME)?.value;
 
-  if (PUBLIC_PATHS.includes(pathname)) {
+  // Forgot/reset password: open to everyone, and never redirected away from — the cookie may be
+  // stale or for the other role, and a reset link has to work regardless.
+  if (OPEN_AUTH_PATHS.includes(pathname)) {
+    return NextResponse.next();
+  }
+
+  // The sign-in screen itself — no session required to view it.
+  if (pathname === SIGN_IN_PATH) {
     // A bare "/" with no query string means landing on the sign-in screen with nothing else to
     // show — safe to skip past it. A query string (e.g. `?googleError=...`, set by the backend's
     // OAuth redirect filter — see apps/student/app/page.tsx's toGoogleErrorMessage) means the
@@ -42,7 +47,7 @@ export function proxy(request: NextRequest): NextResponse {
   }
 
   if (role !== 'student') {
-    return NextResponse.redirect(new URL('/', request.url));
+    return NextResponse.redirect(new URL(SIGN_IN_PATH, request.url));
   }
 
   return NextResponse.next();
