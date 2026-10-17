@@ -228,7 +228,11 @@ this doc. Decide these explicitly before implementation, not during it:
   invalidates any earlier unused one. `POST /auth/reset-password` (token + new password in,
   per-IP throttled) consumes the token, rehashes the password, and revokes every existing session
   — same as `changePassword`. Flow is reset → login, not reset → auto sign-in: no session is
-  issued on success.
+  issued on success. The emailed link is role-aware: `${ADMIN_FRONTEND_URL}/reset-password` for
+  an ADMIN account, `${FRONTEND_URL}/reset-password` for everyone else. Both apps serve
+  `/forgot-password` and `/reset-password`. Their route guards never redirect away from these
+  pages, even with a session cookie, and the reset page strips the token from the address bar and
+  sends no Referer.
 - **CORS.** Lock the Auth API's CORS policy to the known client origins (Student PWA, Admin
   Panel) — a public auth endpoint with an open CORS policy is an easy target.
 

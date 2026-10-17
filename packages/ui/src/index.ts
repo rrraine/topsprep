@@ -4,6 +4,13 @@ export { PasswordField } from './components/PasswordField';
 export type { PasswordFieldProps } from './components/PasswordField';
 
 export { SignInScreen } from './components/auth/SignInScreen';
+export { ForgotPasswordScreen } from './components/auth/ForgotPasswordScreen';
+export type { ForgotPasswordScreenProps } from './components/auth/ForgotPasswordScreen';
+export { ResetPasswordScreen } from './components/auth/ResetPasswordScreen';
+export type {
+  ResetPasswordScreenProps,
+  ResetPasswordScreenStatus,
+} from './components/auth/ResetPasswordScreen';
 export type {
   SignInScreenProps,
   SignInFeatureItem,
@@ -177,7 +184,11 @@ export type {
 } from './components/profile/SecurityTabPanel';
 export { NotificationsTabPanel } from './components/profile/NotificationsTabPanel';
 export type { NotificationsTabPanelProps } from './components/profile/NotificationsTabPanel';
-export { PASSWORD_REQUIREMENTS, meetsPasswordRequirements } from './constants/security.constant';
+export {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_REQUIREMENTS,
+  meetsPasswordRequirements,
+} from './constants/security.constant';
 export type { PasswordRequirement } from './constants/security.constant';
 
 export { USER_LEVEL_META } from './constants/user-management.constant';

@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { SignInScreen, type SignInCredentials } from '@topsprep/ui';
 import { buildHandoffHash, setAccessToken } from '@topsprep/ui/auth-token';
 import { setSessionCookie } from '@topsprep/ui/session';
-import { ADMIN_SIGN_IN_FEATURES } from './constants/sign-in.constant';
+import { FORGOT_PASSWORD_PATH } from './constants/auth-routes.constant';
+import { ADMIN_AUTH_BRAND } from './constants/sign-in.constant';
 import { AuthApiError, login } from '../lib/auth-api';
 
 const STUDENT_APP_URL = process.env.NEXT_PUBLIC_STUDENT_APP_URL ?? 'http://localhost:3000';
@@ -61,16 +62,14 @@ export default function Home(): React.JSX.Element {
 
   return (
     <SignInScreen
-      logoLabel="TOPSPREP Admin"
-      heading="Admin Panel for TOPSPREP"
-      subheading="Manage the content bank, review AI-drafted items, and oversee student progress analytics for TOPCIT exam prep."
-      features={ADMIN_SIGN_IN_FEATURES}
+      {...ADMIN_AUTH_BRAND}
       welcomeSubheading="Sign in to manage TOPSPREP content and students"
       allowSignUp={false}
       registrationHref="/register"
       signInError={signInError}
       signInSubmitting={isSigningIn}
       onSignIn={handleSignIn}
+      onForgotPasswordClick={() => router.push(FORGOT_PASSWORD_PATH)}
     />
   );
 }

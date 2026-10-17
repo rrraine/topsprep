@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { SignInScreen, type SignInCredentials, type SignUpDetails } from '@topsprep/ui';
 import { buildHandoffHash, setAccessToken } from '@topsprep/ui/auth-token';
 import { setSessionCookie } from '@topsprep/ui/session';
+import { FORGOT_PASSWORD_PATH } from './constants/auth-routes.constant';
 import { AuthApiError, login, register, startGoogleSignIn } from '../lib/auth-api';
 import { onboardingEntryPath } from '../lib/terms-acceptance';
 
@@ -178,6 +179,7 @@ function SignInPage(): React.JSX.Element {
       signUpSubmitting={isSigningUp}
       onSignIn={handleSignIn}
       onGoogleSignIn={startGoogleSignIn}
+      onForgotPasswordClick={() => router.push(FORGOT_PASSWORD_PATH)}
       onSignUp={handleSignUp}
     />
   );

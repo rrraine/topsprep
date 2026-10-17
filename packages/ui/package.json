@@ -10,7 +10,8 @@
     "./session": "./src/lib/session.ts",
     "./auth-token": "./src/lib/auth-token.ts",
     "./authorized-fetch": "./src/lib/authorized-fetch.ts",
-    "./password-change": "./src/lib/password-change.ts"
+    "./password-change": "./src/lib/password-change.ts",
+    "./password-reset": "./src/lib/password-reset.ts"
   },
   "peerDependencies": {
     "react": "^19.0.0",

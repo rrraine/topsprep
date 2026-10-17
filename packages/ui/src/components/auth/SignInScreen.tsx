@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { DEFAULT_SIGN_IN_FEATURES } from '../../constants/sign-in-screen.constant';
 import { AuthCard } from './AuthCard';
+import { AuthPageLayout } from './AuthPageLayout';
 import type { AuthTab } from './AuthTabs';
-import { BrandPanel, type SignInFeatureItem } from './BrandPanel';
+import type { SignInFeatureItem } from './BrandPanel';
 import { SignInForm, type SignInCredentials } from './SignInForm';
 import { SignUpForm, type SignUpDetails } from './SignUpForm';
 
@@ -49,10 +49,10 @@ export interface SignInScreenProps {
  * @param props - Optional copy overrides, feature flags, and auth callbacks.
  */
 export function SignInScreen({
-  logoLabel = 'TOPSPREP',
-  heading = 'AI-Adaptive Reviewer for TOPCIT Certification',
-  subheading = 'Personalized study paths, adaptive practice, and intelligent progress tracking — built specifically for Filipino IT students preparing for TOPCIT.',
-  features = DEFAULT_SIGN_IN_FEATURES,
+  logoLabel,
+  heading,
+  subheading,
+  features,
   welcomeHeading = 'Welcome back',
   welcomeSubheading = 'Sign in to continue your TOPCIT preparation',
   emailPlaceholder = 'you@university.edu.ph',
@@ -75,44 +75,41 @@ export function SignInScreen({
   const effectiveTab = allowSignUp ? activeTab : 'sign-in';
 
   return (
-    <div className="flex min-h-screen w-full items-stretch bg-cream">
-      <BrandPanel
-        logoLabel={logoLabel}
-        heading={heading}
-        subheading={subheading}
-        features={features}
-      />
-      <div className="flex flex-1 items-center justify-center bg-white p-8">
-        <AuthCard activeTab={effectiveTab} allowSignUp={allowSignUp} onTabChange={setActiveTab}>
-          {effectiveTab === 'sign-in' ? (
-            <SignInForm
-              welcomeHeading={welcomeHeading}
-              welcomeSubheading={welcomeSubheading}
-              emailPlaceholder={emailPlaceholder}
-              allowSignUp={allowSignUp}
-              registrationHref={registrationHref}
-              errorMessage={signInError}
-              isSubmitting={signInSubmitting}
-              onSignIn={onSignIn}
-              onGoogleSignIn={onGoogleSignIn}
-              onForgotPasswordClick={onForgotPasswordClick}
-              onSignUpLinkClick={() => setActiveTab('create-account')}
-            />
-          ) : (
-            <SignUpForm
-              welcomeHeading={createAccountHeading}
-              welcomeSubheading={createAccountSubheading}
-              firstNamePlaceholder={firstNamePlaceholder}
-              lastNamePlaceholder={lastNamePlaceholder}
-              emailPlaceholder={emailPlaceholder}
-              errorMessage={signUpError}
-              isSubmitting={signUpSubmitting}
-              onSignUp={onSignUp}
-              onSignInLinkClick={() => setActiveTab('sign-in')}
-            />
-          )}
-        </AuthCard>
-      </div>
-    </div>
+    <AuthPageLayout
+      logoLabel={logoLabel}
+      heading={heading}
+      subheading={subheading}
+      features={features}
+    >
+      <AuthCard activeTab={effectiveTab} allowSignUp={allowSignUp} onTabChange={setActiveTab}>
+        {effectiveTab === 'sign-in' ? (
+          <SignInForm
+            welcomeHeading={welcomeHeading}
+            welcomeSubheading={welcomeSubheading}
+            emailPlaceholder={emailPlaceholder}
+            allowSignUp={allowSignUp}
+            registrationHref={registrationHref}
+            errorMessage={signInError}
+            isSubmitting={signInSubmitting}
+            onSignIn={onSignIn}
+            onGoogleSignIn={onGoogleSignIn}
+            onForgotPasswordClick={onForgotPasswordClick}
+            onSignUpLinkClick={() => setActiveTab('create-account')}
+          />
+        ) : (
+          <SignUpForm
+            welcomeHeading={createAccountHeading}
+            welcomeSubheading={createAccountSubheading}
+            firstNamePlaceholder={firstNamePlaceholder}
+            lastNamePlaceholder={lastNamePlaceholder}
+            emailPlaceholder={emailPlaceholder}
+            errorMessage={signUpError}
+            isSubmitting={signUpSubmitting}
+            onSignUp={onSignUp}
+            onSignInLinkClick={() => setActiveTab('sign-in')}
+          />
+        )}
+      </AuthCard>
+    </AuthPageLayout>
   );
 }
