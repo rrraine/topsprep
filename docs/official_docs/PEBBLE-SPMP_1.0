@@ -1,0 +1,726 @@
+# 
+
+## **CEBU INSTITUTE OF TECHNOLOGY**
+
+**UNIVERSITY**
+
+COLLEGE OF COMPUTER STUDIES
+
+# 
+
+# 
+
+## 
+
+## 
+
+# **Software Project Management Plan**
+
+## *for*
+
+## PEBBLE
+
+## An AI-Adaptive Web App Reviewer for TOPCIT Certification Preparation
+
+**TABLE OF CONTENTS**
+
+**[1\.  Overview	4](#overview)**
+
+[1.1.  Project Summary	4](#heading=)
+
+[1.1.1.  Purpose, scope and objectives	4](#heading=)
+
+[1.1.2.  Assumptions and constraints	5](#heading=)
+
+[1.1.3.  Project deliverables	6](#heading=)
+
+[1.1.4.  Schedule and budget summary	6](#heading=)
+
+[1.2.  Evolution of plan	8](#evolution-of-plan)
+
+[**2\.  References	9**](#heading=)
+
+[**3\.  Definitions	10**](#heading=)
+
+[**4\.  Project organization	12**](#project-organization)
+
+[4.1.  External structure	12](#heading=)
+
+[4.2.  Internal structure	12](#heading=)
+
+[4.3.  Roles and responsibilities	12](#heading=)
+
+[**5\.  Managerial process plans	14**](#heading=)
+
+[5.1.  Start-up plan	14](#heading=)
+
+[5.1.1.  Estimation plan	14](#heading=)
+
+[5.1.2.  Staffing plan	14](#heading=)
+
+[5.1.3. Resource acquisition plan	15](#heading=)
+
+[5.1.4. Project staff training plan	16](#heading=)
+
+[5.2.  Work plan	17](#heading=)
+
+[5.2.1.  Work activities	17](#heading=)
+
+[5.2.2.  Schedule allocation	18](#heading=)
+
+[5.2.3.  Resource allocation	19](#heading=)
+
+[5.2.4.  Budget allocation	19](#heading=)
+
+[5.3.  Control plan	19](#heading=)
+
+[5.3.1. Requirements control plan	19](#heading=)
+
+[5.3.2. Schedule control plan	20](#heading=)
+
+[5.3.3. Budget control plan	20](#heading=)
+
+[5.3.4. Quality control plan	20](#heading=)
+
+[5.3.5. Reporting plan	20](#heading=)
+
+[5.3.6. Metrics collection plan	21](#heading=)
+
+[5.3.7  Risk management plan	22](#heading=)
+
+[5.3.8  Project closeout plan	23](#heading=)
+
+[6.1  Process Model	24](#heading=)
+
+[6.2  Methods, tools, and techniques	24](#heading=)
+
+[6.3  Infrastructure Plan	26](#heading=)
+
+[6.3  Product Acceptance Plan	26](#heading=)
+
+[7.1. Configuration management plan	27](#heading=)
+
+[7.2. Verification and validation plan	27](#heading=)
+
+[7.3. Documentation plan	28](#heading=)
+
+[7.4. Quality assurance plan	29](#heading=)
+
+[7.5. Reviews and audits	29](#heading=)
+
+[7.6. Problem resolution plan	30](#heading=)
+
+[7.7. Subcontractor management plan	30](#heading=)
+
+[7.8. Process improvement plan	30](#heading=)
+
+[8.0  Additional Plans	30](#heading=)
+
+1. # **Overview** {#overview}
+
+   1. ## ***Project Summary***
+
+### ***1.1.1.  Purpose, scope and objectives***
+
+TOPSPrep is an AI-adaptive web application that helps Filipino BSIT and BSCS students prepare for the TOPCIT (Test of Practical Competency in IT) certification exam. It is the capstone project of the TOPSPrep team (course code 2526-sem2-cs342-03/2526-sem1-cs441-03).
+
+**Business need.** No real past TOPCIT items are available to students, and existing review materials are static. TOPSPrep gives each student a diagnostic placement, an adaptive study roadmap, and practice with real code execution and diagramming. Its technical contribution is confidence-aware knowledge tracing: BKT/IRT mastery models extended with a Certainty of Response Index (CRI) confidence signal alongside correctness.
+
+The following are the MVP Features of Pebble.
+
+Student side:
+
+* Diagnostic Placement Assessment (all-MCQ; diagram items as pseudocode-to-diagram matching)  
+* AI-Guided Study Roadmap organized by the official TOPCIT syllabus divisions, with a per-topic mastery indicator  
+* Study Plan Generator (exam date and days-off based pacing estimate)  
+* Study Area (topic-scoped questions with immediate feedback) and Zen Mode (endless mixed questions with real-time adaptive difficulty)  
+* Mock Exam (timed, percentage-scored, with Judge0 code execution, draw.io diagramming, and an AI performance report)  
+* Study Profile Radar and Session History Log  
+* Practical Task Practice Module (Judge0 sandbox and embedded [draw.io](http://draw.io))  
+* AI grading of MCQ, Short Answer, Programming, and Diagramming items
+
+Admin side:
+
+* Question Bank (CRUD)  
+* AI-assisted item generation with a human review queue,   
+* Student account management   
+* Aggregate analytics
+
+**Out of scope:** 
+
+* PhilNITS content; a mobile-native app; the Knowledge Map node graph (removed from MVP); a faculty role (listed as Future Work); email notifications in Release 1 (in-app only); polytomous GRM or confidence-conditioned BKT parameters (Future Work).
+
+**Objectives:**
+
+* Deliver all MVP features listed above within the four-sprint development window  
+* Fulfil the requirements in the SRS and the 7 general and 13 specific objectives in the Baseline Software Proposal  
+* Validate the system with a pilot of about 30 users using ISO 9241-11 (usability), TAM (acceptance), and GQM (traceability)  
+* Submit all required capstone documents on the course schedule
+
+**Relationship to other work.** A prior PhilNITS study from the same university uses KNN-based static classification with CRI. TOPSPrep is independent of it and differs by using BKT/IRT with confidence-aware updates.
+
+### ***1.1.2.  Assumptions and constraints***
+
+The project shall be finished on November 10, 2026, the assumption on which the project followed its timeline of development. All codes are written in TypeScript. And the project will be planned with the following assumptions:
+
+* Five team members are available through the project period and keep a consistent weekly schedule.  
+* The official TOPCIT syllabus is available and can be linked externally; the content bank is authored against it.  
+* A free-tier external AI API and free-tier hosting remain available for the pilot.  
+* About 30 pilot users can be recruited from the CIT-U BSIT/BSCS population.
+
+The following are the assumpted constraints of the project.
+
+| FACTOR | CONSTRAINT |
+| :---- | :---- |
+| Budget | No funding; free tiers only (Vercel, AWS EC2 Free \$100 Credit, Neon, Free Tier Resend) |
+| Technology | Next.js (two apps), NestJS modular monolith, PostgreSQL with Prisma, Redis, self-hosted Judge0, draw.io via iframe, external AI API (the code currently calls Gemini), Turborepo monorepo |
+| Question Bank | Reproduction of the TOPCIT syllabus is unverified with ITPEC; reference lessons show external links, not in-app excerpts, until confirmed |
+| User Roles | Two system roles only: Student and Admin |
+| Platform | Web application, PWA/offline-capable |
+| Statistical | The \~30-user pilot limits how heavy the CRI integration can be; the lighter weighting/dampening multiplier is the working choice |
+
+### ***1.1.3.  Project deliverables***
+
+The following are the list of the deliverables required by the course CS441 Software Engineering 2\. As expected, the team should deliver the following to the course and to its user.
+
+* A deployed, working version of PEBBLE for Students  
+* Source code repository and supporting documentation (architecture, conventions, features, and deployment guides)  
+* Software Proposal  
+* Software Requirements Specification (SRS)  
+* Software Project Management Plan (this document)  
+* Software Design Specification, Test Plan, QA Plan  
+* MVP and MVP validation report  
+* Proof of usage and payments, and usage analytics report  
+* Report of pilot study results (usability, TAM, GQM traceability)  
+* Final capstone manuscript and presentation (Document)
+
+
+### ***1.1.4.  Schedule and budget summary***
+
+This subclause gives a high-level view of the major milestones and the effort and cost behind them.
+
+The project has no monetary budget; effort comes from five student team members. The schedule follows the course timeline: 18 weeks in Software Engineering I (planning, research, design, and the MVP core) and 18 weeks in Software Engineering II (validation, full implementation, deployment, testing, actual usage, and defense). 
+
+| MILESTONE | TARGET/DATE |
+| :---- | :---- |
+| Project Initiation | August 12, 2026 (As the previous project was changed due to stakeholder decisions. The team decided to pivot on the course’s project.) |
+| Baseline proposal and SRS aligned with latest scope decisions | Before Sprint 1  |
+| Scaffold the Project’s Repository and Project’s Database | Before Sprint 1 |
+| Sprint 1:  All screens against empty/zero-data states;  Auth backend ships | Sprint 1 (August 24 – September 1\) |
+| Sprint 2:  Remaining screens against empty/zero-data states in Student side Integration of Judg0 and draw.io  Grading Pipeline for each question type Create the Question Bank  | Sprint 2: (September 1 – September 9\) |
+| Sprint 3 Exam-taking Backend logic Integration Build the process on Student’s Mastery | Sprint 3 (September 14 – September 25\) |
+| Sprint 4: Remaining backend integration Deploy the project | Sprint 4 (September 28 – October 12\) |
+
+Current status (October 17, 2026\)
+
+Shows how far each feature has progressed today, so the plan can be re-baselined against it. Known fixes are in progress.
+
+| AREA | STATUS | NOTE |
+| :---- | :---: | :---- |
+| Auth (email, Google OAuth, reset, refresh rotation) and consent | Live | Terms page records consent for admin analytics |
+| Onboarding (exam date, goal level) | Live | Saves goal; pre-test step leads to the demo diagnostic |
+| Student dashboard, Study Plan, Concepts | Live | Plan ranks topics weakest-first against the goal level |
+| Study Area and Zen Mode | Live | Server-side grading, adaptive routing, immediate feedback |
+| Mock Exam (75 items, 150 min, 1000 pts) | Live | One attempt per Mon–Sun week; AI narrative report |
+| Progress: Knowledge Map and Study Profile Radar | Live | Self-referential only |
+| Notifications (student and admin) | Live | In-app; idempotent; 30-day retention |
+| Admin dashboard and single-user profile | Live | Aggregate KPIs; per-student view under consent |
+| Content Bank (list, add, CSV import) | Live, partial | Short Answer is not importable by CSV |
+| Diagnostic placement | Placeholder | Backend built; frontend is a static demo; backend trusts client |
+| Review queue approve/reject; AI-drafted items | Not built | Drafts can be saved and counted only |
+| User Management list; Admin profile | Partial | Stub columns; 2FA and session revoke disabled |
+
+The plan's schedule assumed a UI-first build over four sprints; the codebase is now largely past that point, so the remaining sprints should be re-planned around the gaps above. BKT parameters and goal-level mastery targets are assumption-based and will be revisited with pilot data.
+
+2. ## ***Evolution of plan*** {#evolution-of-plan}
+
+This SPMP is updated at the end of each sprint and whenever a scope decision changes the plan. The team lead edits the master copy, and the revised version is shared with the team and the adviser. Changes are tracked through the repository's commit history and the version table below.
+
+| Version | Primary Author(s) | Description of Version | Date Expected |
+| :---- | :---- | :---- | ----- |
+| Draft | Lorraine Quezada | Initial draft for team review | Oct 17, 2026 |
+| Preliminary | Team | Incorporates team review comments | TBD |
+| Final | Team | Baselined and placed under change control | TBD |
+| Revision 1 | TBD | Sem 2, Weeks 1–2 update (validation) | TBD |
+| Revision 2 | TBD | Sem 2, Week 18 final update | TBD |
+
+Table 1.2 Evolution  Plan
+
+2. # **References**
+
+Lists every document and source this plan refers to.
+
+\[1\] IEEE Standard for Software Project Management Plans, IEEE Std 1058-1998, IEEE, New York, NY, USA, Dec. 1998\.
+
+\[2\] L. B. Quezada, V. J. Juarez, A. D. Jatayna, G. K. Carreon, and I. J. M. Paradero, "Pebble project proposal," Coll. Comput. Stud., Cebu Inst. Technol.–Univ., Cebu City, Philippines, Aug. 2026, unpublished.
+
+\[3\] L. B. Quezada, V. J. Juarez, A. D. Jatayna, G. K. Carreon, and I. J. M. Paradero, "Pebble software requirements specification," Coll. Comput. Stud., Cebu Inst. Technol.–Univ., Cebu City, Philippines, 2026, unpublished.
+
+\[4\] Institute of Information & Communications Technology Planning & Evaluation (IITP), "TOPCIT: Test of Practical Competency in IT," TOPCIT Official Website. Accessed: Oct. 17, 2026\. \[Online\]. Available: https\://www\.topcit.or.kr/main/main.do?lang=US
+
+\[5\] Ergonomics of Human-System Interaction—Part 11: Usability: Definitions and Concepts, ISO 9241-11:2018, International Organization for Standardization, Geneva, Switzerland, 2018\.
+
+\[6\] F. D. Davis, "Perceived usefulness, perceived ease of use, and user acceptance of information technology," MIS Quarterly, vol. 13, no. 3, pp. 319–340, Sep. 1989, doi: 10.2307/249008.
+
+\[7\] Pebble Team, "Pebble repository documentation: Architecture, conventions, features, and deployment guides," Coll. Comput. Stud., Cebu Inst. Technol.–Univ., Cebu City, Philippines, 2026, unpublished.
+
+\[8\] Pebble Team, "Pebble project backlog and sprint plan," Jira, Coll. Comput. Stud., Cebu Inst. Technol.–Univ., Cebu City, Philippines, 2026, unpublished.
+
+\[9\] Pebble Team, "Pebble user interface designs," Figma design file, Coll. Comput. Stud., Cebu Inst. Technol.–Univ., Cebu City, Philippines, 2026, unpublished.
+
+The full 25-item reference list is in the Project Proposal \[2\]. This SPMP follows IEEE Std 1058-1998 \[1\] as adapted for CIT-U capstone use, with no other deviations.
+
+3. # **Definitions** 
+
+This clause of the SPMP shall define, or provide references to, documents containing the definition of all terms and acronyms required to properly understand the SPMP.
+
+| TERM | MEANING |
+| :---- | :---- |
+| BFF | Backend for Frontend |
+| BKT | Bayesian Knowledge Tracing |
+| CIT-U | Cebu Institute of Technology – University |
+| CRI | Certainty of Response Index, a confidence signal paired with answer correctness |
+| GQM | Goal-Question-Metric |
+| GRM | Graded Response Model |
+| IRT | Item Response Theory |
+| ITPEC | Information Technology Professionals Examination Council |
+| JWT | JSON Web Token |
+| Judge0 | Open-source sandboxed code execution service |
+| MCQ | Multiple-Choice Question |
+| MVP | Minimum Viable Product |
+| PWA | Progressive Web App |
+| SDS | Software Design Specification |
+| SPMP | Software Project Management Plan |
+| SRS | Software Requirements Specification |
+| TAM | Technology Acceptance Model |
+| TOPCIT | Test of Practical Competency in IT |
+| TOPSPrep | The system described in this plan (formerly NITSPrep) |
+| AI-Adaptive Review Engine | Umbrella term for the system's adaptive question selection, mastery tracking, and review logic |
+
+4. # **Project organization** {#project-organization}
+
+This clause of the SPMP shall identify interfaces to organizational entities external to the project; describe the project’s internal organizational structure; and define roles and responsibilities for the project.
+
+1. ## ***External structure*** 
+
+![][image1]
+
+There are no subcontracted organizations.
+
+2. ## ***Internal structure*** 
+
+Pebble is built by a five-person student team with a flat structure. The team lead makes architecture and documentation decisions; other members own modules and documents and work in weekly sprints tracked in Jira. Decisions are finalized in team discussion first, then documented. The course adviser monitors progress and provides guidance. Supporting processes (configuration management, QA, V\&V) are carried out by team members in addition to their development roles; there is no separate QA or CM organization.
+
+## ***4.3.  Roles and responsibilities***
+
+Each member's role comes from the team introduction. The responsibilities listed for each half of the calendar are proposed; confirm them with the team before baselining. Weeks 1–9 cover validation, design refactoring, and the main build; Weeks 10–18 cover testing, enhancement, usage, research, and defense.
+
+s
+
+| TEAM MEMBER | ROLE & RESPONSIBILITIES |  |
+| ----- | ----- | ----- |
+|  | **SEM 1** | **SEM 2** |
+| Lorraine B. Quezada (Raine): Project Manager, AI/ML Engineer, Frontend Engineer | Plans and tracks the project; owns the proposal, SRS, and SPMP; makes architecture and documentation decisions; designs the mastery-tracking model | Leads sprints and reports to the adviser; builds the adaptive engine and AI Gateway integration; contributes to the student and admin frontends; keeps documents in sync |
+| Venice Jonah Juarez: Frontend Developer, UI/UX Designer | Designs screens and user flows in Figma; defines the shared UI components | Builds the student and admin frontends from the designs; runs usability checks with pilot users |
+| Aaron Dei Jatayna: Full Stack Developer | Helps define the data model and the contracts between frontend and backend | Builds features end to end across frontend and backend; picks up cross-module stories |
+| Gianna Katrin Carreon: Backend Developer, QA/Tester | Designs the backend modules and database schema; drafts the test plan | Builds backend modules and APIs; writes and runs tests; logs and tracks defects |
+| Ivann James M. Paradero: AI/ML Engineer, Full Stack Developer | Researches the mastery-tracking and AI grading approach; helps define the data model | Builds and tunes the AI/ML features (mastery estimates, AI grading); contributes full stack work |
+
+*Table 4.3.1 Role and Responsibilities*
+
+5. # **Managerial process plans**
+
+This clause of the SPMP shall specify the project management processes for the project. This clause shall be consistent with the statement of project scope and shall include the project start-up plan, risk management plan, project work plan, project control plan, and project closeout plan.
+
+1. ## ***Start-up plan***  
+
+This subclause of the SPMP shall specify the estimation plan, staffing plan, resource acquisition plan, and training plan. Depending on the size and scope of the project, these plans may be incorporated directly or by reference to other plans.
+
+1. ### ***Estimation plan*** 
+
+Work is divided into four one-week sprints. Effort is estimated at the story level in Jira: the Jira backlog holds 8 epics (Adhoc, Auth, Assessment, AI, Review, Practice, Progress, Admin) and 86 active stories. Each story is sized by the team in sprint planning using story points, informed by the team's velocity from earlier sprints and by analogy with similar stories already completed. Because the schedule is fixed, scope is the variable: when a sprint overruns, the lowest-priority stories move to the next sprint or out of the MVP.
+
+Re-estimation happens at the end of every sprint (sprint review and retrospective). The team lead updates remaining story points, checks them against the remaining weeks, and informs the adviser of any change that affects a deliverable date. Initial estimates have a wide confidence range (about \+/- 40%) because the team has not yet measured its own velocity on this stack.
+
+2. ### ***Staffing plan*** 
+
+All staff come from the student team; no hiring or contracting is planned. Weekly hours per member are to be confirmed by the team. Skills needed: full-stack TypeScript (Next.js, NestJS), PostgreSQL and Prisma, Docker (Judge0), AI/ML (BKT/IRT), UI design (Figma), and technical writing.
+
+| TEAM MEMBER | AFFILIATION | SEM 1 | SEM 2 |
+| ----- | ----- | ----- | ----- |
+| Lorraine B. Quezada (Raine): Project Manager, AI/ML Engineer, Frontend Engineer | CS student, team lead | Part time | Part time |
+| Venice Jonah Juarez: Frontend Developer, UI/UX Designer | CS student, team member | Part time | Part time |
+| Aaron Dei Jatayna: Full Stack Developer | CS student, team member | Part time | Part time |
+| Gianna Katrin Carreon: Backend Developer, QA/Tester | CS student, team member | Part time | Part time |
+| Ivann James M. Paradero: AI/ML Engineer, Full Stack Developer | CS student, team member | Part time | Part time |
+| Course adviser | Faculty mentor | As scheduled | As scheduled |
+
+### ***5.1.3. Resource acquisition plan*** 
+
+No purchases are planned. The team lead is responsible for setting up and tracking accounts for all free-tier resources before Sprint 1\. 
+
+| RESOURCE | SOURCE | NEEDED BY | CONSTRAINT |
+| ----- | ----- | ----- | ----- |
+| Frontend hosting | Vercel free tier | Sprint 4 | Two Next.js apps; usage limits |
+| Backend VM | AWS cloud, \$100 free credit | Sprint 3 | Must allow privileged Docker for Judge0 |
+| PostgreSQL | Neon free tier (dev and prod instances) | Sprint 1 | Storage and compute limits |
+| Redis | Upstash free tier | Sprint 3 | Request limits |
+| AI API | External provider, free or low-cost | Sprint 3 | Rate limits; cost caps during the pilot |
+| Project tools | Jira, Figma, GitHub | Before Sprint 1 | Free plans |
+| Pilot participants | CIT-U students | After Sprint 4 | About 30 volunteers |
+
+### ***5.1.4. Project staff training plan*** 
+
+No formal training program is planned; members are CS students with working knowledge of the stack. Gaps are covered by peer teaching and documentation in the repository.
+
+| TOPIC | METHOD | WHO | EXIT CRITERION |
+| ----- | ----- | ----- | ----- |
+| Repo conventions (Husky, commitlint, JSDoc, Prisma) | Walkthrough of the repository conventions guide | All members | First commit passes the hooks |
+| NestJS modules and Prisma | Peer mentoring by backend-experienced members | Members new to NestJS | Completes one module story |
+| Judge0 and draw.io integration | Spike and short demo | Practice module owners | Working demo in staging |
+| BKT/IRT and CRI weighting | Team reading session and worked example | All members | Can explain how a mastery update is computed |
+| Pilot study methods (ISO 9241-11, TAM, GQM) | Adviser consultation | All members | Approved pilot instrument |
+
+2. ## ***Work plan*** 
+
+This clause of the SPMP shall specify the work activities, schedule, resources, and budget details for the software project.
+
+1. ### ***Work activities***
+
+The work breakdown structure follows the Jira epics, plus project management and documentation.
+
+| WBS | METHOD | WHO | EXIT CRITERION |
+| ----- | ----- | ----- | ----- |
+| 1 | Project management | SPMP, status reports, sprint plans | Approved by the adviser; updated each sprint |
+| 2 | Requirements and design | Baseline proposal, SRS, SDS, Figma screens | Aligned with latest scope decisions; reviewed by the team |
+| 3 | Foundation and Auth | Turborepo monorepo, Prisma schema, Auth module (local and Google OAuth) | Users can register, log in, and receive JWTs |
+| 4 | Assessment | Diagnostic Placement, Mock Exam, AI performance report | Timed attempt scores correctly; report generated after submission |
+| 5 | AI-Adaptive Review Engine | BKT/IRT mastery model with CRI weighting, AI Gateway, roadmap re-ranking | Mastery updates after each response; roadmap re-ranks |
+| 6 | Review and study | Study Area, Zen Mode, Study Plan Generator, Review Queue | Scoped questions with immediate feedback; pacing estimate computed |
+| 7 | Practice | Execution Service (Judge0), embedded draw.io diagram editor | Code runs in the sandbox; diagrams save and grade |
+| 8 | Progress | Roadmap, Study Profile Radar, Session History Log, notifications (in-app) | Radar and history reflect session data |
+| 9 | Admin | Content bank CRUD, AI-assisted item generation with review queue, student management, analytics | Admin can approve items and view aggregate analytics |
+| 10 | Deployment | Vercel, backend VM, Neon, Upstash, CI | Both apps live in production |
+| 11 | Pilot and evaluation | About 30-user pilot; ISO 9241-11, TAM, GQM results | Data collected and analyzed |
+| 12 | Closeout | Final manuscript, presentation, lessons learned | Submitted per course calendar |
+
+2. ### ***Schedule allocation***
+
+Work follows the Semester 2 course calendar in 1.1.4. The team delivers in one-week sprints, UI-first: screens are built against empty or zero-data states before backend logic is wired, with the Auth backend as the one exception. Milestone gates are the course outputs, each checked by a demo or an adviser review. Calendar dates are to be filled in once the course schedule is confirmed.
+
+| PHASE | WEEKS | FOCUS | MILESTONEGATE |
+| ----- | ----- | ----- | ----- |
+| Validation and refactoring | 1–3 | Validate the MVP; update SPMP, SRS, SDD; planning outputs | Validation report; updated documents |
+| Build | 4–7 | Remaining features; performance, security, scalability | Feature-complete system |
+| Deploy and test | 8–10 | Test documents, deployment, enhancement | Deployed, tested system |
+| Usage and research | 11–15 | Paying customers, usage evidence, research paper, commercialization | Proof of usage; paper draft; pitch deck |
+| Defense | 16–18 | Final defense, demo, revisions, endorsement | Final manuscript; endorsement |
+
+### ***5.2.3.  Resource allocation***
+
+Five team members contribute part time each week. Detailed hours per member are to be confirmed. Sprint capacity equals available member-hours times a focus factor, set after Sprint 1 from observed velocity. Non-human resources are the free-tier services in 5.1.3 and members' own development machines.
+
+### ***5.2.4.  Budget allocation***
+
+The project has no cash budget. Cost is student effort, free-tier services, and the \$100 AWS free credit that covers deployment. If usage exceeds the free-tier limits or the credit (most likely the external AI API or the backend VM during the pilot), the team lead sets a spending cap with the adviser before any paid use.
+
+## ***5.3.  Control plan*** 
+
+### ***5.3.1. Requirements control plan*** 
+
+Requirements live in the SRS and the Baseline Software Proposal, with a traceability matrix linking objectives, MVP features, and Jira stories. A scope change (for example the Knowledge Map removal or the Study Plan Generator addition) is first discussed and decided by the team, then propagated in one pass to the proposal, SRS, traceability matrix, backlog, sprint plan, and ticket files. The team lead acts as change control board of one: the team agrees on the change, the lead assesses its impact on schedule and quality, and the adviser is informed of changes to deliverables. Pending propagations are tracked in Jira so none are missed.
+
+### ***5.3.2. Schedule control plan*** 
+
+Progress is measured by Jira stories completed per sprint against the sprint plan. The team holds a short sync at least twice a week and a sprint review and retrospective at each sprint end. If a sprint is behind, the team lead cuts or defers the lowest-priority stories instead of extending the sprint. Each milestone gate in 5.2.2 is checked by a demo of working functionality.
+
+### ***5.3.3. Budget control plan*** 
+
+There is no cash budget, so cost control means tracking effort, free-tier usage, and the remaining AWS credit. Each member logs hours in Jira or the weekly status. The team lead checks free-tier dashboards (Vercel, Neon, Upstash, AI API) and the AWS credit balance at each sprint review and raises any projected overage to the adviser before it happens.
+
+### ***5.3.4. Quality control plan*** 
+
+Quality is controlled at three levels. Commits are checked automatically (Husky pre-commit hooks: no console.log, required JSDoc, commitlint message format). Code goes through peer review in GitHub pull requests before merge. Features are demonstrated against their acceptance criteria at each sprint review. Terminology in formal documents stays consistent; "AI-Adaptive Review Engine" is the single umbrella term. Usability and acceptance are measured in the pilot (ISO 9241-11, TAM).
+
+### ***5.3.5. Reporting plan*** 
+
+| Report | Audience | Frequence | Format |
+| ----- | ----- | ----- | ----- |
+| Sprint status (done, in progress, blocked, risks) | Team | Per sprint, with a weekly check-in | Jira dashboard plus short written summary |
+| Progress report | Adviser | Per sprint, or on request | Short document or meeting |
+| Change notice (deliverable dates or scope) | Adviser | When it happens | Message |
+| Final report and defense | Panel | End of project | Manuscript and presentation |
+
+.
+
+### ***5.3.6. Metrics collection plan*** 
+
+| Metric | Source | Frequence | Use |
+| ----- | ----- | ----- | ----- |
+| Story points completed vs planned | Jira | Per sprint | Velocity and re-estimation |
+| Open vs closed defects | Jira | Per sprint | Quality trend |
+| Hours spent per member | Weekly status | Weekly | Effort tracking |
+| Free-tier usage | Provider dashboards | Per sprint | Budget control |
+| Usability (ISO 9241-11: effectiveness, efficiency, satisfaction) | Pilot tasks and survey | Once, after Sprint 4 | Validation |
+| Acceptance (TAM: perceived usefulness and ease of use) | Pilot survey | Once, after Sprint 4 | Validation |
+| Objective-to-test traceability (GQM) | Traceability matrix | Per sprint | Coverage check |
+
+### ***5.3.7  Risk management plan***
+
+| Metric | Source | Frequence | Use |
+| ----- | ----- | ----- | ----- |
+| Four one-week sprints are too short for 86 stories | High | High | UI-first sequencing; cut lowest-priority stories; keep a defined MVP core |
+| Judge0 needs privileged Docker and a VM that may be unavailable | Medium | High | Set up the AWS VM early (spike in Sprint 1); monitor credit usage |
+| TOPCIT syllabus reproduction rights unverified | Medium | Medium | Link to external sources; seek ITPEC confirmation before showing excerpts |
+| No real past exam items; content must be authored | High | High | AI-assisted drafts with human approve/reject; start authoring in Sprint 1 |
+| Free-tier limits (AI API, Neon, Upstash) hit during the pilot | Medium | Medium | Rate limiting with Redis; usage alerts; spending cap agreed with the adviser |
+| Open CRI design question (core mastery vs parallel layer) delays the engine | Medium | Medium | Use the lighter weighting/dampening multiplier; defer heavier models to Future Work |
+| Documents drift out of sync (backlog, sprint plan, ticket files) | High | Medium | Update all three together; sync checklist at each sprint review |
+| Scope creep (for example notifications or the admin site) | Medium | Medium | Changes go through 5.3.1; Release 1 limited to in-app notifications |
+| Team member unavailable | Medium | High | Shared module ownership; pair on critical modules |
+| Low pilot recruitment | Medium | Medium | Recruit early through the GDG on Campus network and classes |
+
+### ***5.3.8  Project closeout plan***
+
+At closeout the team will: complete the pilot analysis and final manuscript; archive the repository, Jira export, Figma file, and all documents; hold a retrospective that records lessons learned and process improvements; hand over the deployed system and credentials to the adviser, or shut down free-tier resources if the adviser prefers; and submit the final report. Target date follows the course calendar (to be confirmed).
+
+**6\.   Technical process plans** 
+
+## ***6.1  Process Model***
+
+The team uses an agile, sprint-based process with a UI-first strategy: one-week sprints within the semester, each planned from the Jira backlog and closed with a review and retrospective. Design decisions are made in team discussion first and documented afterward. The engineering workflow follows requirements, design (Figma and architecture), implementation, testing, and deployment; these overlap across sprints rather than running as separate phases.
+
+| Phase | Output | Review Gate |
+| ----- | ----- | ----- |
+| Requirements | Proposal, SRS, traceability matrix | Team and adviser review |
+| Design | Figma screens, architecture guide, data model | Team review; Figma grounding check |
+| Implementation (Sprints 1-4) | Working modules per sprint | Pull request review; sprint demo |
+| Test | Test results, defect log | Acceptance criteria met |
+| Deployment | Live student and admin apps | Smoke test in production |
+| Pilot | Usability and TAM data | Analysis with the adviser |
+
+## ***6.2  Methods, tools, and techniques***
+
+| Category | Methods and Techniques |
+| ----- | ----- |
+| Requirements | SRS with traceability matrix; user stories in Jira |
+| Design | Figma grounding (via the Figma MCP) before building screens; modular monolith design; BFF-lite API modules |
+| Adaptive modeling | BKT/IRT mastery estimation with a CRI confidence weighting/dampening multiplier |
+| Estimation | Story points and sprint velocity |
+| Validation | ISO 9241-11, TAM, GQM |
+
+Table 6.2.1 Methods and Techniques
+
+| Category | Methods and Techniques |
+| ----- | ----- |
+| Monorepo | Turborepo: apps/student, apps/admin, packages/ui, packages/types, packages/db |
+| Frontend | Next.js (two apps) |
+| Backend | NestJS modular monolith: Auth, Content Bank, Progress Sync, Roadmap, AI Gateway, Execution Service, Review Queue |
+| Data | PostgreSQL with Prisma, Redis |
+| Code execution and diagrams | Self-hosted Judge0; draw.io embedded via iframe |
+| Authentication | NestJS Passport (local and optional Google OAuth 2.0), backend-issued JWTs |
+| Quality | Husky, commitlint, JSDoc enforcement, GitHub pull requests |
+| Planning and design | Jira, Figma |
+| Documents | Documents kept under version control; Word format for formal submissions |
+
+Table 6.2.2 Category and Tools
+
+## ***6.3  Infrastructure Plan***
+
+The production setup is Vercel for both Next.js apps, a backend VM on AWS (funded by the \$100 free credit) running the NestJS service and Judge0 in privileged Docker, Neon for PostgreSQL, and Upstash for Redis. PostgreSQL uses one logical schema on two physical instances (dev and prod). Source control is on GitHub (user rrraine); repository conventions and deployment steps are documented in the project's guides. Members use their own computers for development.
+
+## ***6.3  Product Acceptance Plan***
+
+The course adviser and panel accept the product at each milestone and at final defense. Acceptance criteria are the SRS requirements and the per-story acceptance criteria in Jira. Methods: sprint demos for each milestone; test cases traced to requirements; the pilot, in which about 30 users complete representative tasks and answer ISO 9241-11 and TAM instruments. The adviser's sign-off confirms each acceptance.
+
+**7\.  Supporting process plans** 
+
+All supporting plans below are short and incorporated directly. Separate plan documents (SCMP, SQAP, SVVP) are listed as deliverables and expand on them.
+
+## ***7.1. Configuration management plan*** 
+
+All source and documents are in one GitHub monorepo (Turborepo). Branches are short-lived and merged through pull requests with at least one peer review. Commit messages follow the commitlint format; Husky hooks block non-conforming commits. Automatic AI-tool attribution trailers are disabled through project tool settings, with a commit-message hook as a team-wide backstop. Baselines are tagged at each sprint end and at final release. The Jira backlog, Sprint Plan, and ticket files are kept in sync: a change to any one is applied to all three in the same pass. Every change to the SPMP, SRS, or proposal is recorded in that document's version table.
+
+## ***7.2. Verification and validation plan*** 
+
+**Verification (building it right):** pull request review, automated hooks, traceability from objectives to SRS to stories to tests, and sprint demos against acceptance criteria. Validation (building the right thing): the pilot with about 30 users, measured with ISO 9241-11 \[5\] and TAM \[6\], and GQM traceability from goals to metrics. 
+
+**Test levels:**
+
+| Level | Scope | Responsible |
+| ----- | ----- | ----- |
+| Component / unit | Single module or function (for example the mastery update) | Module owner |
+| Integration | Module-to-module and API-to-database flows | Module owners |
+| System | End-to-end flows in staging (placement, study, mock exam, admin) | Whole team |
+| Acceptance | Pilot tasks and adviser demo | Team with pilot users and adviser |
+
+Table 7.2.2 V\&V Plan
+
+## ***7.3. Documentation plan*** 
+
+| Document | Owner | Reviewer | Due |
+| ----- | ----- | ----- | ----- |
+| Baseline Software Proposal | Team | Adviser and Course Instructor | Update before Sprint 1 |
+| SRS | Team | Adviser and Course Instructor | Before Sprint 1 |
+| SPMP | Team | Adviser and Course Instructor | Draft Oct 17, 2026 |
+| SDS and architecture guide | Team | Adviser and Course Instructor | Sprint 2 |
+| Test Plan, SQAP, SCMP, SVVP | Team | Adviser and Course Instructor | Sprint 3 |
+| Repository guides (conventions, features, deployment, and AI-assistant guidance) | Team | Team | Continuous; assistant guidance synced manually |
+| Jira backlog, Sprint Plan, ticket files | Team | Team | Each sprint |
+| Pilot report and final manuscript | Team | Adviser and Course Instructor | Per course calendar (TBD) |
+| Review of related literature and existing-solutions analysis | Team | Adviser | Review of related literature and existing-solutions analysis |
+| Research framework and success metrics | Team | Adviser | Research framework and success metrics |
+| MVP validation report | Team | Adviser | MVP validation report |
+| Proof of usage and payments, usage analytics report | Team | Adviser | Proof of usage and payments, usage analytics report |
+| Research paper | Team | Adviser | Research paper |
+| Business model canvas and pitch deck | Team | Adviser | Business model canvas and pitch deck |
+
+## ***7.4. Quality assurance plan*** 
+
+QA covers both process and product. Process: sprint planning and retrospectives, the pull request checklist, and the document sync checklist. Product: automated hooks, peer review, acceptance criteria checks, and the pilot evaluation. Findings are logged in Jira and reviewed at each sprint end. QA, V\&V, and configuration management share the same tools (GitHub and Jira), so audits can sample commits, pull requests, and stories directly.
+
+## ***7.5. Reviews and audits***
+
+• Peer reviews: every pull request.
+
+• Sprint review and retrospective: end of each sprint, with demo and process review.
+
+• Document review: team review before each document goes to the adviser.
+
+• Adviser reviews: at proposal, progress checkpoints, and final defense (dates per the course calendar).
+
+• Document sync audit: at each sprint end, confirm backlog, sprint plan, and ticket files match.
+
+• External agencies: none approve the product; ITPEC permission is needed only if syllabus excerpts are reproduced.
+
+## ***7.6. Problem resolution plan*** 
+
+Problems are logged as Jira issues with severity and an owner. Blocking problems are raised in the team channel immediately; others are triaged at the next sync. Fixes go through the normal pull request flow and are verified against the original acceptance criteria. Time spent on rework is logged so it can be reviewed at each retrospective. Unresolved issues are raised to the adviser. Scope-affecting problems follow the change process in 5.3.1.
+
+## ***7.7. Subcontractor management plan*** 
+
+Not applicable. No subcontractors contribute work products. External services (AI API, hosting, database) are third-party tools, not subcontracts, and are managed under 5.1.3 and 5.3.3.
+
+## ***7.8. Process improvement plan*** 
+
+The team improves its process at every sprint retrospective: what worked, what did not, and one change to try next sprint. Recurring problems (for example documents falling out of sync, which has happened before) get a root-cause note and a standing checklist item. A final lessons-learned review at closeout feeds the final manuscript.
+
+## ***8.0  Additional Plans***
+
+**Security and privacy.** Authentication uses NestJS Passport with backend-issued JWTs; Redis provides rate limiting; Judge0 runs in an isolated sandbox. Only data needed for the pilot is collected, with informed consent from participants. Only Student and Admin accounts exist. Confirm compliance with the Data Privacy Act of 2012 with the adviser before the pilot.
+
+**Content licensing.** Reference lessons link to external sources until ITPEC confirms rights to reproduce syllabus material in-app.
+
+**Installation and deployment.** Deployment follows the project's deployment guide: Vercel for both apps, a backend VM with Docker for the API and Judge0, Neon and Upstash for data.
+
+**User training.** A short in-app onboarding for students and a one-page guide for admins; no formal training sessions.
+
+**Maintenance.** After the final defense, maintenance depends on the adviser's decision at closeout; the repository and documentation are archived so the project can be resumed.
+
+**9\.  Plan Annexes**
+
+Annexes may be included, either directly or by reference to other documents, to provide supporting details that could detract from the SPMP if included in the body of the SPMP.
+
+**10\.  Index**
+
+[**1\.  Overview	4**](#overview)
+
+[1.1.  Project Summary	4](#heading=)
+
+[1.1.1.  Purpose, scope and objectives	4](#heading=)
+
+[1.1.2.  Assumptions and constraints	5](#heading=)
+
+[1.1.3.  Project deliverables	6](#heading=)
+
+[1.1.4.  Schedule and budget summary	6](#heading=)
+
+[1.2.  Evolution of plan	8](#evolution-of-plan)
+
+[**2\.  References	9**](#heading=)
+
+[**3\.  Definitions	10**](#heading=)
+
+[**4\.  Project organization	12**](#project-organization)
+
+[4.1.  External structure	12](#heading=)
+
+[4.2.  Internal structure	12](#heading=)
+
+[4.3.  Roles and responsibilities	12](#heading=)
+
+[**5\.  Managerial process plans	14**](#heading=)
+
+[5.1.  Start-up plan	14](#heading=)
+
+[5.1.1.  Estimation plan	14](#heading=)
+
+[5.1.2.  Staffing plan	14](#heading=)
+
+[5.1.3. Resource acquisition plan	15](#heading=)
+
+[5.1.4. Project staff training plan	16](#heading=)
+
+[5.2.  Work plan	17](#heading=)
+
+[5.2.1.  Work activities	17](#heading=)
+
+[5.2.2.  Schedule allocation	19](#heading=)
+
+[5.2.3.  Resource allocation	19](#heading=)
+
+[5.2.4.  Budget allocation	19](#heading=)
+
+[5.3.  Control plan	19](#heading=)
+
+[5.3.1. Requirements control plan	19](#heading=)
+
+[5.3.2. Schedule control plan	20](#heading=)
+
+[5.3.3. Budget control plan	20](#heading=)
+
+[5.3.4. Quality control plan	20](#heading=)
+
+[5.3.5. Reporting plan	20](#heading=)
+
+[5.3.6. Metrics collection plan	20](#heading=)
+
+[5.3.7  Risk management plan	21](#heading=)
+
+[5.3.8  Project closeout plan	23](#heading=)
+
+[6.1  Process Model	24](#heading=)
+
+[6.2  Methods, tools, and techniques	24](#heading=)
+
+[6.3  Infrastructure Plan	26](#heading=)
+
+[6.3  Product Acceptance Plan	26](#heading=)
+
+[7.1. Configuration management plan	27](#heading=)
+
+[7.2. Verification and validation plan	27](#heading=)
+
+[Traceability analysis	27](#heading=)
+
+[Evaluation	28](#heading=)
+
+[Interface analysis	28](#heading=)
+
+[Testing	28](#heading=)
+
+[7.3. Documentation plan	29](#heading=)
+
+[7.4. Quality assurance plan	30](#heading=)
+
+[7.5. Reviews and audits	30](#heading=)
+
+[7.6. Problem resolution plan	31](#heading=)
+
+[7.7. Subcontractor management plan	31](#heading=)
+
+[7.8. Process improvement plan	31](#heading=)
+
+[8.0  Additional Plans	31](#heading=)
+
+[image1]: <data:image/png;base64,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nIsJAFA42JsCAHhZwXz77bcD5dOmTUM8AQDqAHtOAChpRo0a5QvmJ598oqsN5eXl5vWrr75SNQAAkAsksxGzYsUK74YbbiCkoPnpT3+60Wf69Ole//79fbmM21Mp7bbYYgszfMghh5h5Caeffro//Pjjj/vDQr5hO+4O/+Mf//CHr7nmGn/4m2++CU1//vnn+8NLly71h227yy67zB/+4IMPQtO7w6+++qo/bOvOPfdc7/e//70Ztt8P4V//+pc/bOvWrFkTaievt9xyS6j8mWeeCU0vfPHFF6Hyhx952B+2dQ8//LA/fMcdd/jDq1evDk0v62qH3fWywzfeeKM//NZbb4Wm//jjj/1htzxqXi+99JI//Oijj/rDsm309Hfeeac/HDUv+Tzt8GeffRaa/oknnvCH5X3bYdvu1ltv9Yfls7fDr7zySmheckcFO2zr/vznP0eu17Jly0LT5xqWbWCHbd1DDz3kvfDCC3472LiJt2eFomDSpEmBH0VCSLqIVNQVmV6uRBekp1PGBX14Pd9w+/bt/WFb17dvX6+srMwMu1e6v//++6Hpt956a394yZIl/nDTpk3NcIsWLfxpbr755tD07vA999zjD8t0QmVlpd/OXcepU6eGphdBtMPDhw/3h2V72GE7zejRo0PTCyIluvzUU0/1h1u2bGmGRfRtu86dO/vDl19+eWh6Kzcy3L17d3942LBhZli2lZ1m0aJFoemtEOnyHXbYwR+2dbvttps/PHToUH9YJE9Pf9hhh/nDtk5eu3btaoble2DL77333tD0Z599tj/89NNP+8MDBgwww/LdstNcdNFF/vCee+4Zmpf8A2OHR4wYYYblO+iulx22Pf+WfMPyz5cdtn8rgwcP9tvJtnWngY0PPt1GQq9evfw/9Ndee01XAyTm5JNP9r9T1157ra4GCCByYYXvxz/+saoFSM7nn3/uy+cZZ5yhamFjAMlsBLj/RQIUghkzZpjvlD3XECAuH330kfnujB8/XlcB1Bn5TtkefNh4wFyKHLkZtPzx2cMhAGmRJ9nwjwukYZttttFFAKl49tlndRFsBPArU8TcddddRgQWLFigqwDqjHyn7Dl7AGngHxUoNG3atPEefPBBXQyNFPYQRQy9TVBoOnXqxHcKCsLatWvNd8leAANQCOQ71aVLF10MjRR+bYoY+WM788wzdTFAneEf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>
