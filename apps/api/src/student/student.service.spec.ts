@@ -29,6 +29,7 @@ describe('StudentService', () => {
     routeNextItemIds: ReturnType<typeof vi.fn>;
     getAnswerStatsSince: ReturnType<typeof vi.fn>;
     getRecentSessions: ReturnType<typeof vi.fn>;
+    getPracticeSessionReview: ReturnType<typeof vi.fn>;
     hasCompletedSessionSince: ReturnType<typeof vi.fn>;
   };
   let mockExamService: { getLatestProjectedScore: ReturnType<typeof vi.fn> };
@@ -40,6 +41,7 @@ describe('StudentService', () => {
     getGradableItem: ReturnType<typeof vi.fn>;
     getStudentItem: ReturnType<typeof vi.fn>;
     getStudentItems: ReturnType<typeof vi.fn>;
+    getGradableItems: ReturnType<typeof vi.fn>;
   };
   let gradingService: { grade: ReturnType<typeof vi.fn> };
   let roadmapService: { buildStudyPlan: ReturnType<typeof vi.fn> };
@@ -75,6 +77,7 @@ describe('StudentService', () => {
       routeNextItemIds: vi.fn(),
       getAnswerStatsSince: vi.fn().mockResolvedValue({ answered: 0, graded: 0, correct: 0 }),
       getRecentSessions: vi.fn().mockResolvedValue([]),
+      getPracticeSessionReview: vi.fn(),
       hasCompletedSessionSince: vi.fn().mockResolvedValue(false),
     };
     mockExamService = { getLatestProjectedScore: vi.fn().mockResolvedValue(null) };
@@ -99,6 +102,7 @@ describe('StudentService', () => {
       getGradableItem: vi.fn(),
       getStudentItem: vi.fn(),
       getStudentItems: vi.fn(),
+      getGradableItems: vi.fn(),
     };
     gradingService = { grade: vi.fn() };
     roadmapService = {
@@ -352,6 +356,8 @@ describe('StudentService', () => {
           answered: 60,
           graded: 60,
           correct: 30,
+          pointsEarned: 455,
+          pointsPossible: 1000,
         },
         {
           id: 'study_1',
@@ -362,6 +368,8 @@ describe('StudentService', () => {
           answered: 8,
           graded: 8,
           correct: 6,
+          pointsEarned: 60,
+          pointsPossible: 80,
         },
         {
           id: 'zen_1',
@@ -372,6 +380,8 @@ describe('StudentService', () => {
           answered: 2,
           graded: 0,
           correct: 0,
+          pointsEarned: 0,
+          pointsPossible: 0,
         },
       ]);
 
@@ -395,7 +405,7 @@ describe('StudentService', () => {
           dateLabel: 'Oct 8, 2026',
           questionCount: 8,
           accuracyPercent: 75,
-          href: null,
+          href: '/practice/sessions/study_1/review',
         },
         {
           id: 'zen_1',
@@ -404,9 +414,100 @@ describe('StudentService', () => {
           dateLabel: 'Oct 7, 2026',
           questionCount: 2,
           accuracyPercent: null,
-          href: null,
+          href: '/practice/sessions/zen_1/review',
         },
       ]);
+    });
+  });
+
+  describe('getPracticeSessionReview', () => {
+    it('calculates the session percentage from earned points across different item types', async () => {
+      progressSyncService.getPracticeSessionReview.mockResolvedValue({
+        id: 'zen_1',
+        mode: 'ZEN',
+        completedAt: new Date('2026-10-07T03:00:00Z'),
+        itemResponses: [
+          {
+            itemId: 'item_1',
+            isCorrect: false,
+            pointsAwarded: 0,
+            maxPoints: 5,
+            responsePayload: { type: 'multiple-choice', selectedOptionId: 'B' },
+            question: 'Which answer is correct?',
+            scenario: null,
+            topicName: 'Networking',
+            explanation: 'Option A is correct because it identifies the network layer.',
+          },
+          {
+            itemId: 'item_2',
+            isCorrect: false,
+            pointsAwarded: 15,
+            maxPoints: 30,
+            responsePayload: { type: 'description', text: 'A partial description.' },
+            question: 'Describe the network architecture.',
+            scenario: null,
+            topicName: 'Networking',
+            explanation: 'A complete description of the network architecture.',
+          },
+        ],
+      });
+      contentBankService.getGradableItems.mockResolvedValue([
+        {
+          id: 'item_1',
+          topicId: 'topic_1',
+          type: 'MCQ',
+          question: 'Which answer is correct?',
+          explanation: 'Option A is correct because it identifies the network layer.',
+          content: {
+            type: 'multiple-choice',
+            data: {
+              options: [
+                { id: 'A', text: 'Network layer' },
+                { id: 'B', text: 'Transport layer' },
+              ],
+              answer: 'A',
+            },
+          },
+        },
+        {
+          id: 'item_2',
+          topicId: 'topic_1',
+          type: 'DESCRIPTION',
+          question: 'Describe the network architecture.',
+          explanation: 'A complete description of the network architecture.',
+          content: {
+            type: 'description',
+            data: { scenario: null, leniencyLevel: 'standard' },
+          },
+        },
+      ]);
+
+      await expect(service.getPracticeSessionReview('user_1', 'zen_1')).resolves.toMatchObject({
+        id: 'zen_1',
+        mode: 'ZEN',
+        scorePercent: 43,
+        scoredCount: 2,
+        pointsEarned: 15,
+        pointsPossible: 35,
+        items: [
+          {
+            itemId: 'item_1',
+            answer: { type: 'multiple-choice', selectedOptionId: 'B' },
+            correctAnswer: 'A. Network layer',
+            isCorrect: false,
+            pointsAwarded: 0,
+            maxPoints: 5,
+          },
+          {
+            itemId: 'item_2',
+            answer: { type: 'description', text: 'A partial description.' },
+            correctAnswer: 'A complete description of the network architecture.',
+            isCorrect: false,
+            pointsAwarded: 15,
+            maxPoints: 30,
+          },
+        ],
+      });
     });
   });
 

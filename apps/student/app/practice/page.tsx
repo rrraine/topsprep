@@ -1,5 +1,6 @@
 'use client';
 
+import { useSyncExternalStore } from 'react';
 import {
   AppSidebar,
   DEFAULT_STUDENT_NAV_GROUPS,
@@ -20,9 +21,20 @@ import {
   clearSessionCookie,
   deriveSidebarIdentity,
   getSessionIdentity,
+  AUTH_IDENTITY_COOKIE_NAME,
 } from '@topsprep/ui/session';
 
 const ACTIVE_ITEM_ID = 'practice';
+const EMPTY_SIDEBAR_IDENTITY = deriveSidebarIdentity(null, 'Student');
+const NOOP_SUBSCRIBE = (): (() => void) => () => {};
+
+function hasIdentityCookie(): boolean {
+  return document.cookie.includes(`${AUTH_IDENTITY_COOKIE_NAME}=`);
+}
+
+function hasNoIdentityCookie(): boolean {
+  return false;
+}
 
 /**
  * Practice Area page: Zen Mode / Mock Exam mode cards plus Recent Sessions — the student's last
@@ -32,6 +44,11 @@ const ACTIVE_ITEM_ID = 'practice';
  */
 export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
+  const identityCookiePresent = useSyncExternalStore(
+    NOOP_SUBSCRIBE,
+    hasIdentityCookie,
+    hasNoIdentityCookie,
+  );
   const { data, isLoading, error } = usePracticeAreaOverview();
   const {
     data: notifications,
@@ -39,7 +56,9 @@ export default function PracticeAreaPage(): React.JSX.Element {
     openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
-  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Student');
+  const sidebarIdentity = identityCookiePresent
+    ? deriveSidebarIdentity(getSessionIdentity(), 'Student')
+    : EMPTY_SIDEBAR_IDENTITY;
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];

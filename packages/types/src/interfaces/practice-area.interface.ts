@@ -9,10 +9,10 @@ export interface PracticeRecentSession {
   /** Pre-formatted display date, e.g. "Aug 20, 2026". */
   dateLabel: string;
   questionCount: number;
-  /** Graded answers correct, or the projected score's share of 1000 for a Mock Exam; `null`
-   *  when nothing in the session was graded. */
+  /** Earned points as a percentage of scored points, or the projected score's share of 1000 for a
+   *  Mock Exam; `null` when nothing in the session was scored. */
   accuracyPercent: number | null;
-  /** Where the row leads — a Mock Exam's result page; `null` for practice sessions. */
+  /** Where the row leads — a result/review page for a completed session. */
   href: string | null;
 }
 

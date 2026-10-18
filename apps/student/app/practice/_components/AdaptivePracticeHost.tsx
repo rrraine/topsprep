@@ -82,8 +82,8 @@ export function AdaptivePracticeHost({
     setCurrentIndex(Math.max(0, Math.min(totalQuestions - 1, index)));
   }
 
-  function exit(): void {
-    session.complete();
+  async function exit(): Promise<void> {
+    await session.complete();
     router.push(exitDestination);
   }
 
@@ -142,7 +142,9 @@ export function AdaptivePracticeHost({
     onPrevious: () => jumpTo(currentIndex - 1),
     // Moving forward past the last loaded question waits for the look-ahead refill.
     onNext: () => jumpTo(currentIndex + 1),
-    onExitConfirmed: exit,
+    onExitConfirmed: () => {
+      void exit();
+    },
   };
 
   if (slot && question?.type === 'short-answer') {

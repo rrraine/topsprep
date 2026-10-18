@@ -29,10 +29,9 @@ export function PracticeZenExitModal({
         <div className="flex size-14 items-center justify-center rounded-full bg-[#eff6ff]">
           <InfoIcon className="size-7 text-[#155dfc]" />
         </div>
-        <p className="pt-4 font-heading text-lg font-bold text-[#101828]">Exit Session?</p>
+        <p className="pt-4 font-heading text-lg font-bold text-[#101828]">Finish Session?</p>
         <p className="pt-1.5 text-sm text-[#6a7282]">
-          Your answers are saved as you go, so nothing is lost — you can pick this session back up
-          later.
+          Your answers are saved as you go. Finish when you&apos;re ready to leave practice.
         </p>
       </div>
 
@@ -42,7 +41,7 @@ export function PracticeZenExitModal({
           onClick={onConfirm}
           className="rounded-xl bg-navy py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-navy-dark active:scale-[0.98]"
         >
-          Exit Session
+          Finish Session
         </button>
         <button
           type="button"

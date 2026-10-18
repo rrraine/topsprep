@@ -28,6 +28,7 @@ import type {
   NotificationsOverview,
   NextPracticeItemsResult,
   PracticeResponseResult,
+  PracticeSessionReview,
   PracticeSessionSummary,
   StudentDashboardOverview,
   StudentPracticeItem,
@@ -183,6 +184,17 @@ export class StudentController {
     @Param('id', ParseUUIDPipe) sessionId: string,
   ): Promise<PracticeSessionSummary> {
     return this.studentService.getPracticeSession(user.id, sessionId);
+  }
+
+  // Completed Study Area/Zen answers and answer explanations, scoped to the owning student.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/sessions/:id/review')
+  getPracticeSessionReview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+  ): Promise<PracticeSessionReview> {
+    return this.studentService.getPracticeSessionReview(user.id, sessionId);
   }
 
   // Adaptive item routing (progress-sync/): the next items for a Study Area/Zen session,

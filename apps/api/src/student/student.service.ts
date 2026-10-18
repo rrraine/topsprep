@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import { ItemType, SessionMode } from '@topsprep/db';
 import type {
@@ -15,6 +15,7 @@ import type {
   MockExamRunResult,
   NextPracticeItemsResult,
   PracticeResponseResult,
+  PracticeSessionReview,
   PracticeSessionSummary,
   RunCodeContext,
   StudentDashboardOverview,
@@ -203,6 +204,87 @@ export class StudentService {
   /** The session header and resume state for a Study Area/Zen page. */
   async getPracticeSession(userId: string, sessionId: string): Promise<PracticeSessionSummary> {
     return this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
+  }
+
+  /** Completed Study Area/Zen answers and item-specific expected answers for the review screen. */
+  async getPracticeSessionReview(
+    userId: string,
+    sessionId: string,
+  ): Promise<PracticeSessionReview> {
+    const record = await this.progressSyncService.getPracticeSessionReview(userId, sessionId);
+    const gradableItems = await this.contentBankService.getGradableItems(
+      record.itemResponses.map((response) => response.itemId),
+    );
+    const itemById = new Map(gradableItems.map((item) => [item.id, item]));
+    const items = record.itemResponses.map((response) => {
+      const item = itemById.get(response.itemId);
+      if (!item) {
+        throw new InternalServerErrorException('A saved practice response has no published item');
+      }
+      let correctAnswer: string | null = null;
+      switch (item.content.type) {
+        case 'multiple-choice': {
+          const content = item.content.data;
+          const option = content.options.find(({ id }) => id === content.answer);
+          correctAnswer = option ? `${option.id}. ${option.text}` : content.answer;
+          break;
+        }
+        case 'short-answer':
+          correctAnswer =
+            item.content.data.subtype === 'IDENTIFICATION'
+              ? item.content.data.answers
+                  .map((answer) =>
+                    answer.aliases.length > 0
+                      ? `${answer.text} (${answer.aliases.join(', ')})`
+                      : answer.text,
+                  )
+                  .join('; ')
+              : item.explanation;
+          break;
+        case 'description':
+          correctAnswer = item.explanation;
+          break;
+        case 'performance':
+          correctAnswer =
+            item.content.data.subtype === 'CASE_ANALYSIS'
+              ? item.content.data.modelAnswer
+              : item.content.data.subtype === 'UML_DIAGRAM'
+                ? item.explanation
+                : null;
+          break;
+      }
+      return {
+        itemId: response.itemId,
+        question: response.question,
+        scenario: response.scenario,
+        topicName: response.topicName,
+        isCorrect: response.isCorrect,
+        pointsAwarded: response.pointsAwarded,
+        maxPoints: response.maxPoints,
+        answer: response.responsePayload,
+        correctAnswer,
+        explanation: response.explanation,
+      };
+    });
+    const scoredItems = items.filter(
+      (item) => item.pointsAwarded !== null && item.maxPoints !== null,
+    );
+    const pointsEarned = scoredItems.reduce((sum, item) => sum + (item.pointsAwarded ?? 0), 0);
+    const pointsPossible = scoredItems.reduce((sum, item) => sum + (item.maxPoints ?? 0), 0);
+    if (record.mode !== SessionMode.STUDY_AREA && record.mode !== SessionMode.ZEN) {
+      throw new InternalServerErrorException('Practice session review mode is invalid');
+    }
+
+    return {
+      id: record.id,
+      mode: record.mode,
+      completedAt: record.completedAt.toISOString(),
+      scoredCount: scoredItems.length,
+      pointsEarned,
+      pointsPossible,
+      scorePercent: pointsPossible > 0 ? Math.round((pointsEarned / pointsPossible) * 100) : null,
+      items,
+    };
   }
 
   /**
@@ -627,8 +709,7 @@ function toCompetencyProfile(
   };
 }
 
-/** One Recent Sessions row: Mock Exams show their projected score's share of 1000 and link to the
- *  result; practice sessions show graded accuracy (`null` when nothing was graded). */
+/** Recent Sessions: Mock Exams show projected score; practice percentages use earned/max points. */
 function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
   const dateLabel = SESSION_DATE_FORMATTER.format(session.completedAt);
   if (session.mode === SessionMode.MOCK_EXAM) {
@@ -656,7 +737,9 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
     dateLabel,
     questionCount: session.answered,
     accuracyPercent:
-      session.graded > 0 ? Math.round((session.correct / session.graded) * 100) : null,
-    href: null,
+      session.pointsPossible > 0
+        ? Math.round((session.pointsEarned / session.pointsPossible) * 100)
+        : null,
+    href: `/practice/sessions/${session.id}/review`,
   };
 }

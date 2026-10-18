@@ -62,8 +62,8 @@ export interface AdaptivePracticeSession {
   /** Grades an answer server-side (or records a peek when `answer` is `null`). */
   grade: (itemId: string, answer: PracticeItemAnswer | null) => Promise<PracticeResponseResult>;
   runSampleCode: (itemId: string, language: string, source: string) => Promise<void>;
-  /** Ends the session (counts toward the Study Streak) — call once, on exit. */
-  complete: () => void;
+  /** Ends the session (counts toward the Study Streak) after pending answers are saved. */
+  complete: () => Promise<void>;
 }
 
 const storageKey = (mode: AdaptivePracticeMode, topicId: string | null): string =>
@@ -155,6 +155,7 @@ export function useAdaptivePracticeSession(
   const [attempt, setAttempt] = useState(0);
 
   const sessionIdRef = useRef<string | null>(null);
+  const pendingGradesRef = useRef(new Set<Promise<PracticeResponseResult>>());
   const slotsRef = useRef<PracticeSlot[]>([]);
   const refillingRef = useRef(false);
   const exhaustedRef = useRef(false);
@@ -241,32 +242,41 @@ export function useAdaptivePracticeSession(
   );
 
   const grade = useCallback(
-    async (itemId: string, answer: PracticeItemAnswer | null): Promise<PracticeResponseResult> => {
+    (itemId: string, answer: PracticeItemAnswer | null): Promise<PracticeResponseResult> => {
       const sessionId = sessionIdRef.current;
       if (!sessionId) throw new Error('No active session');
       updateSlot(itemId, { pending: true });
-      try {
-        const result = answer
-          ? await submitPracticeAnswer(sessionId, itemId, answer)
-          : await revealPracticeItem(sessionId, itemId);
-        setSlots((previous) =>
-          previous.map((slot) =>
-            slot.item.id === itemId
-              ? {
-                  ...slot,
-                  pending: false,
-                  result,
-                  question: applyGradedResult(slot.question, result),
-                }
-              : slot,
-          ),
-        );
-        return result;
-      } catch (caught) {
-        updateSlot(itemId, { pending: false });
-        toast.error(caught instanceof Error ? caught.message : "Couldn't check your answer.");
-        throw caught;
-      }
+
+      const request = (async (): Promise<PracticeResponseResult> => {
+        try {
+          const result = answer
+            ? await submitPracticeAnswer(sessionId, itemId, answer)
+            : await revealPracticeItem(sessionId, itemId);
+          setSlots((previous) =>
+            previous.map((slot) =>
+              slot.item.id === itemId
+                ? {
+                    ...slot,
+                    pending: false,
+                    result,
+                    question: applyGradedResult(slot.question, result),
+                  }
+                : slot,
+            ),
+          );
+          return result;
+        } catch (caught) {
+          updateSlot(itemId, { pending: false });
+          toast.error(caught instanceof Error ? caught.message : "Couldn't check your answer.");
+          throw caught;
+        }
+      })();
+      pendingGradesRef.current.add(request);
+      void request.then(
+        () => pendingGradesRef.current.delete(request),
+        () => pendingGradesRef.current.delete(request),
+      );
+      return request;
     },
     [toast, updateSlot],
   );
@@ -284,15 +294,18 @@ export function useAdaptivePracticeSession(
     [toast],
   );
 
-  const complete = useCallback((): void => {
+  const complete = useCallback(async (): Promise<void> => {
     const sessionId = sessionIdRef.current;
     if (!sessionId) return;
+    await Promise.allSettled([...pendingGradesRef.current.values()]);
     sessionIdRef.current = null;
     writeStoredSessionId(key, null);
-    completePracticeSession(sessionId).catch(() => {
-      // Best-effort — the stale-session sweep closes it eventually either way.
-    });
-  }, [key]);
+    try {
+      await completePracticeSession(sessionId);
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : "Couldn't complete the session.");
+    }
+  }, [key, toast]);
 
   if (missingTopic) {
     return {

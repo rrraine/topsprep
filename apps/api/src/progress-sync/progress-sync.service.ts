@@ -121,6 +121,26 @@ export interface RecentSessionInfo {
   answered: number;
   graded: number;
   correct: number;
+  pointsEarned: number;
+  pointsPossible: number;
+}
+
+/** Persisted answer rows for a student's own completed Study Area/Zen session review. */
+export interface PracticeSessionReviewRecord {
+  id: string;
+  mode: SessionMode;
+  completedAt: Date;
+  itemResponses: {
+    itemId: string;
+    isCorrect: boolean | null;
+    pointsAwarded: number | null;
+    maxPoints: number | null;
+    responsePayload: Prisma.JsonValue | null;
+    question: string;
+    scenario: string | null;
+    topicName: string;
+    explanation: string;
+  }[];
 }
 
 /** A stored per-topic estimate, as the Study Roadmap reads it. */
@@ -610,11 +630,23 @@ export class ProgressSyncService {
     });
     if (sessions.length === 0) return [];
 
-    const counts = await this.prisma.itemResponse.groupBy({
-      by: ['sessionId', 'isCorrect'],
-      where: { sessionId: { in: sessions.map((session) => session.id) } },
-      _count: { _all: true },
-    });
+    const sessionIds = sessions.map((session) => session.id);
+    const [counts, scoreTotals] = await Promise.all([
+      this.prisma.itemResponse.groupBy({
+        by: ['sessionId', 'isCorrect'],
+        where: { sessionId: { in: sessionIds } },
+        _count: { _all: true },
+      }),
+      this.prisma.itemResponse.groupBy({
+        by: ['sessionId'],
+        where: {
+          sessionId: { in: sessionIds },
+          pointsAwarded: { not: null },
+          maxPoints: { not: null },
+        },
+        _sum: { pointsAwarded: true, maxPoints: true },
+      }),
+    ]);
     const tally = new Map<string, { answered: number; graded: number; correct: number }>();
     for (const row of counts) {
       const entry = tally.get(row.sessionId) ?? { answered: 0, graded: 0, correct: 0 };
@@ -623,6 +655,15 @@ export class ProgressSyncService {
       if (row.isCorrect === true) entry.correct += row._count._all;
       tally.set(row.sessionId, entry);
     }
+    const scoreBySession = new Map(
+      scoreTotals.map((row) => [
+        row.sessionId,
+        {
+          pointsEarned: row._sum.pointsAwarded?.toNumber() ?? 0,
+          pointsPossible: row._sum.maxPoints ?? 0,
+        },
+      ]),
+    );
 
     return sessions.map((session) => ({
       id: session.id,
@@ -631,8 +672,77 @@ export class ProgressSyncService {
       topicName: session.topic?.name ?? null,
       projectedScore: session.mockExamReport?.projectedScore ?? null,
       ...(tally.get(session.id) ?? { answered: 0, graded: 0, correct: 0 }),
+      ...(scoreBySession.get(session.id) ?? { pointsEarned: 0, pointsPossible: 0 }),
       ...(session.mockExamReport ? { answered: session.mockExamReport.answeredCount } : {}),
     }));
+  }
+
+  /** The owning student's completed Study Area/Zen answers, in submission order. */
+  async getPracticeSessionReview(
+    userId: string,
+    sessionId: string,
+  ): Promise<PracticeSessionReviewRecord> {
+    const session = await this.prisma.practiceSession.findFirst({
+      where: {
+        id: sessionId,
+        userId,
+        status: SessionStatus.SUBMITTED,
+        mode: { in: [SessionMode.STUDY_AREA, SessionMode.ZEN] },
+      },
+      select: {
+        id: true,
+        mode: true,
+        completedAt: true,
+        itemResponses: {
+          orderBy: { recordedAt: 'asc' },
+          select: {
+            itemId: true,
+            isCorrect: true,
+            pointsAwarded: true,
+            maxPoints: true,
+            responsePayload: true,
+            item: {
+              select: {
+                question: true,
+                contentData: true,
+                explanation: true,
+                topic: { select: { name: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!session || !session.completedAt) {
+      throw new NotFoundException('Completed practice session not found');
+    }
+
+    return {
+      id: session.id,
+      mode: session.mode,
+      completedAt: session.completedAt,
+      itemResponses: session.itemResponses.map((response) => {
+        const contentData = response.item.contentData;
+        const scenario =
+          contentData &&
+          typeof contentData === 'object' &&
+          !Array.isArray(contentData) &&
+          'scenario' in contentData
+            ? contentData.scenario
+            : null;
+        return {
+          itemId: response.itemId,
+          isCorrect: response.isCorrect,
+          pointsAwarded: response.pointsAwarded?.toNumber() ?? null,
+          maxPoints: response.maxPoints,
+          responsePayload: response.responsePayload,
+          question: response.item.question,
+          scenario: typeof scenario === 'string' ? scenario : null,
+          topicName: response.item.topic.name,
+          explanation: response.item.explanation,
+        };
+      }),
+    };
   }
 
   /** Whether the student completed a Zen session since `since` — drives the Zen "Recommended" tag. */

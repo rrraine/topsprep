@@ -143,6 +143,32 @@ export interface PracticeResponseResult {
   mastery: TopicMasteryEstimate | null;
 }
 
+/** One answered item in a completed Study Area/Zen review. */
+export interface PracticeSessionReviewItem {
+  itemId: string;
+  question: string;
+  scenario: string | null;
+  topicName: string;
+  isCorrect: boolean | null;
+  pointsAwarded: number | null;
+  maxPoints: number | null;
+  answer: unknown;
+  correctAnswer: string | null;
+  explanation: string;
+}
+
+/** The student's own saved answers and score for a completed practice session. */
+export interface PracticeSessionReview {
+  id: string;
+  mode: 'STUDY_AREA' | 'ZEN';
+  completedAt: string;
+  scorePercent: number | null;
+  scoredCount: number;
+  pointsEarned: number;
+  pointsPossible: number;
+  items: PracticeSessionReviewItem[];
+}
+
 /** `GET /student/practice/sessions/:id` — the session header and resume state. */
 export interface PracticeSessionSummary {
   id: string;

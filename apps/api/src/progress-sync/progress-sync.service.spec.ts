@@ -436,22 +436,89 @@ describe('ProgressSyncService', () => {
           mockExamReport: { projectedScore: 455, answeredCount: 70 },
         },
       ]);
-      prisma.itemResponse.groupBy.mockResolvedValueOnce([
-        { sessionId: 's1', isCorrect: true, _count: { _all: 3 } },
-        { sessionId: 's1', isCorrect: false, _count: { _all: 1 } },
-        { sessionId: 's1', isCorrect: null, _count: { _all: 2 } },
-        { sessionId: 'm1', isCorrect: true, _count: { _all: 40 } },
-      ]);
+      prisma.itemResponse.groupBy
+        .mockResolvedValueOnce([
+          { sessionId: 's1', isCorrect: true, _count: { _all: 3 } },
+          { sessionId: 's1', isCorrect: false, _count: { _all: 1 } },
+          { sessionId: 's1', isCorrect: null, _count: { _all: 2 } },
+          { sessionId: 'm1', isCorrect: true, _count: { _all: 40 } },
+        ])
+        .mockResolvedValueOnce([
+          {
+            sessionId: 's1',
+            _sum: { pointsAwarded: { toNumber: () => 25 }, maxPoints: 40 },
+          },
+          {
+            sessionId: 'm1',
+            _sum: { pointsAwarded: { toNumber: () => 455 }, maxPoints: 1000 },
+          },
+        ]);
 
       const sessions = await service.getRecentSessions('user_1', 5);
 
-      expect(sessions[0]).toMatchObject({ id: 's1', answered: 6, graded: 4, correct: 3 });
+      expect(sessions[0]).toMatchObject({
+        id: 's1',
+        answered: 6,
+        graded: 4,
+        correct: 3,
+        pointsEarned: 25,
+        pointsPossible: 40,
+      });
       expect(sessions[1]).toMatchObject({ id: 'm1', answered: 70, projectedScore: 455 });
       expect(prisma.practiceSession.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({ userId: 'user_1', status: 'SUBMITTED' }),
           take: 5,
         }),
+      );
+    });
+  });
+
+  describe('getPracticeSessionReview', () => {
+    it('returns saved answers only for the owning student’s completed practice session', async () => {
+      prisma.practiceSession.findFirst.mockResolvedValue({
+        id: 'session_1',
+        mode: 'ZEN',
+        completedAt: new Date('2026-10-15T10:00:00Z'),
+        itemResponses: [
+          {
+            itemId: 'item_1',
+            isCorrect: false,
+            pointsAwarded: null,
+            maxPoints: 5,
+            responsePayload: { type: 'multiple-choice', selectedOptionId: 'B' },
+            item: {
+              question: 'Which option is correct?',
+              contentData: null,
+              explanation: 'The first option is correct.',
+              topic: { name: 'Networking' },
+            },
+          },
+        ],
+      });
+
+      await expect(service.getPracticeSessionReview('user_1', 'session_1')).resolves.toMatchObject({
+        id: 'session_1',
+        mode: 'ZEN',
+        itemResponses: [{ itemId: 'item_1', question: 'Which option is correct?' }],
+      });
+      expect(prisma.practiceSession.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: 'session_1',
+            userId: 'user_1',
+            status: 'SUBMITTED',
+            mode: { in: ['STUDY_AREA', 'ZEN'] },
+          },
+        }),
+      );
+    });
+
+    it('does not expose an in-progress, unsupported, or another student’s session', async () => {
+      prisma.practiceSession.findFirst.mockResolvedValue(null);
+
+      await expect(service.getPracticeSessionReview('user_1', 'session_1')).rejects.toThrow(
+        NotFoundException,
       );
     });
   });

@@ -82,7 +82,7 @@ export function PracticeModeCard({
 
 export interface RecentSessionsListProps {
   readonly sessions: PracticeRecentSession[];
-  /** Opens a session that has somewhere to go (`href` — a Mock Exam's result). */
+  /** Opens a completed session's result/review page when it has an `href`. */
   readonly onOpenSession?: (session: PracticeRecentSession) => void;
 }
 
@@ -92,8 +92,8 @@ const MAX_VISIBLE_SESSIONS = 5;
 
 /**
  * @description "Recent Sessions" list: one row per past session with an icon, session label,
- * mode/date/question-count meta, and an accuracy percentage (`—` when nothing was graded). Rows
- * with an `href` (Mock Exams) open their result. Renders its empty state — no fabricated history —
+ * mode/date/question-count meta, and a score percentage (`—` when nothing was graded). Rows
+ * with an `href` open their result or answer review. Renders its empty state — no fabricated history —
  * until the student completes a Study Area, Zen Mode, or Mock Exam session.
  * Shows at most `MAX_VISIBLE_SESSIONS` rows, most-recent first as given by the backend.
  * @param props - The student's recent sessions (empty by default).

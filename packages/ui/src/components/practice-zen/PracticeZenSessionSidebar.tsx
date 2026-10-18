@@ -59,7 +59,7 @@ export interface PracticeZenSessionSidebarProps {
  * @description Study Area/Zen Mode's session sidebar (Figma 520:128 and equivalents on all three
  * Short Answer frames) — "Session" label, session title/mode/position, a numbered question-nav
  * grid decorated with a per-item-type color dot (Zen sessions mix item types), a
- * Current/Answered/Flagged legend, an Item Types legend, and a single Exit Session action. No
+ * Current/Answered/Flagged legend, an Item Types legend, and a single Finish Session action. No
  * Submit button — unlike Mock Exam, there's no attempt to submit; progress saves per item.
  *
  * Renders as a fixed ~200px rail at desktop widths (`lg:`), and collapses into a right-anchored
@@ -170,7 +170,7 @@ function SidebarContent({
           onClick={onExit}
           className="h-9 w-full rounded-lg border border-[#e5e7eb] text-xs font-semibold text-[#4a5565] transition-colors duration-150 hover:bg-[#f9fafb] active:scale-[0.98]"
         >
-          Exit Session
+          Finish Session
         </button>
       </div>
     </div>

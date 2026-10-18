@@ -9,6 +9,7 @@ export type {
   MockExamSubmission,
   PracticeResponseInput,
   PracticeSessionInfo,
+  PracticeSessionReviewRecord,
   RecentSessionInfo,
   StoredMasterySnapshot,
   RoutedItemIds,

@@ -1,4 +1,8 @@
-import type { PracticeAreaOverview, PracticeRecentSession } from '@topsprep/types';
+import type {
+  PracticeAreaOverview,
+  PracticeRecentSession,
+  PracticeSessionReview,
+} from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { PRACTICE_AREA_OVERVIEW_ENDPOINT } from '../app/constants/practice.constant';
@@ -75,4 +79,19 @@ export async function fetchPracticeAreaOverview(
 
   const raw: unknown = await response.json();
   return mapPracticeAreaOverviewResponse(raw);
+}
+
+/** Loads this student's saved answers and score for a completed Study Area/Zen session. */
+export async function fetchPracticeSessionReview(
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<PracticeSessionReview> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/student/practice/sessions/${sessionId}/review`,
+    { credentials: 'include', headers: { ...authHeader() }, signal },
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to fetch practice session review: ${response.status}`);
+  }
+  return (await response.json()) as PracticeSessionReview;
 }
