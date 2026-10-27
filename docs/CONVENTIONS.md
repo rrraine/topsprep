@@ -265,8 +265,11 @@ The proposal specifies **Agile/Scrum with iterative sprints** across five phases
 construction, adaptive engine development, web app development, practical-task tool integration,
 system evaluation. Suggested mapping to git practice:
 
-- `main` — always deployable to the pilot environment.
-- `develop` (optional) — integration branch if the team wants a buffer before `main`.
+- `main` — production. Auto-deploys to prod, and the only branch that gets `vX.Y.Z` release tags.
+- `development` — integration branch, auto-deploys to the dev environment. Merges into `main`
+  through a release PR (see `docs/RELEASING.md`).
+- `release/<version>` (optional, short-lived) — freeze branch cut from `development` for a big or
+  risky release; fix-only PRs target it, then it merges into `main` (`docs/RELEASING.md` §4a).
 - Feature branches off `develop`/`main`, named `feat/<author>/<description>` or
   `fix/<author>/<description>` (kebab-case, ≤50 chars, `<author>` = first initial + last name,
   e.g. `lquezada`).
@@ -290,6 +293,12 @@ Examples:
 A short consistent prefix (`[AUTH]`, `[CONTENT-BANK]`, `[PROGRESS-SYNC]`, `[ROADMAP]`,
 `[AI-GATEWAY]`, `[EXECUTION]`, `[REVIEW-QUEUE]`, `[ADMIN]`, `[SETUP]`) stands in for a formal
 ticket ID unless the team adopts one.
+
+### Versioning & releases
+
+SemVer, versioned by release (not sprint). Release commits use
+`[RELEASE] chore: Release vX.Y.Z`. Tags are created only on `main`, by the Release workflow. Full
+process and `CHANGELOG.md` format rules: `docs/RELEASING.md`.
 
 ### Commit attribution
 
@@ -336,6 +345,8 @@ Before requesting review, confirm:
 - [ ] Mock Exam feedback-suppression logic lives in the caller (Student API), not in Execution
       Service itself
 - [ ] New env vars added to `.env.example` with a one-line comment
+- [ ] User-facing change? Added a line under `## [Unreleased]` in `CHANGELOG.md`
+      (`docs/RELEASING.md` §3). Don't touch version numbers or tags in a feature PR.
 - [ ] Every new function has an explicit return type and JSDoc (Husky will block this on commit,
       but check before pushing to avoid a rejected commit mid-PR)
 - [ ] Tests added/updated for the changed logic (unit tests for Progress Sync/Roadmap logic are

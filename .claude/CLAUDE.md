@@ -118,6 +118,10 @@ pnpm test
 
 # Build
 pnpm build
+
+# Changelog / releases (docs/RELEASING.md)
+pnpm changelog:check                              # also runs in CI
+pnpm release <patch|minor|major|X.Y.Z> [--title "…"] [--dry-run]
 ```
 
 > Commands above are the team's intended shape based on the Turborepo/Prisma setup — verify
@@ -137,6 +141,22 @@ pnpm build
 - Commit format: `[MODULE] <type>: <Sentence case description>` — e.g.
   `[ROADMAP] feat: Re-rank topics after mock exam submission`. Enforced by commitlint/Husky.
 - Branch names: `feat/<author>/<description>` or `fix/<author>/<description>`.
+
+## Versioning & releases (full process: `docs/RELEASING.md`)
+
+- SemVer (`MAJOR.MINOR.PATCH`), versioned **by release, not by sprint**. Pre-1.0 now; `1.0.0` is
+  reserved for the Pebble rebrand. Root + `apps/*` `package.json` share one version.
+- Any PR with a user-facing change adds a `- ` line under `## [Unreleased]` in `CHANGELOG.md`,
+  inside one of the six allowed groups (`Everyone`, `Student`, `Admin`, `Mastery`, `Security`,
+  `Under the hood`), plain-language, with `(PR #N)`. It's rendered publicly at the Student app's
+  `/changelog` page, so CI (`pnpm changelog:check`) rejects any other shape.
+- Never hand-edit versions, release headings or link refs. Use `pnpm release`. Never create or push
+  `v*` tags by hand: the Release workflow tags `main` after merge. Tags exist only on `main`.
+- Release commits: `[RELEASE] chore: Release vX.Y.Z`, PR `development` → `main`, then merge `main`
+  back into `development`.
+- Big or risky releases (e.g. `1.0.0`) use a short-lived freeze branch `release/<version>`, cut
+  **from** `development`, fixes only, then PR → `main` (`docs/RELEASING.md` §4a). Its `-rc.N` tags
+  are plain tags with no changelog entry; never run `pnpm release` with an `-rc` version.
 
 ## Terminology (use these exact terms, not synonyms)
 
@@ -159,6 +179,7 @@ decided constraints, not open questions.
 - `docs/CONVENTIONS.md` — full backend/frontend conventions, PR checklist, Husky hook detail
 - `docs/DEPLOYMENT.md` — environments (`dev`/`prod`), scale targets, hosting choices, per-env config
 - `docs/FEATURES.md` — condensed MVP feature reference
+- `CHANGELOG.md`, `docs/RELEASING.md` — release history; versioning rules and release steps
 - `docs/API-ENDPOINTS.md` — finalized Student/Admin dashboard endpoint contract against schema
   Phase 1, incl. auth model and the exact schema decisions each deferred endpoint is blocked on
 - `topsprep-context` skill — same project context as this file, for use outside Claude Code (e.g.
