@@ -1,0 +1,196 @@
+# Changelog
+
+All notable changes to TOPSPREP are recorded here, newest first. Versions follow
+[Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
+
+- The project is **pre-1.0** — expect features to still be changing.
+- Versions `0.1.0`–`0.7.0` were **assigned retroactively** (2026-10-27) from the merged-PR history.
+  Each one is a git tag on the commit where that group of PRs landed (`v0.7.0` on `main` once
+  `development` is merged in).
+- `1.0.0` is planned for the **Pebble rebrand** release.
+
+Each entry lists what a student or admin can now do, then the behind-the-scenes work.
+
+**Contributing:** add user-facing changes under `[Unreleased]` in the same PR. Format rules and
+the release process are in [`docs/RELEASING.md`](docs/RELEASING.md). `pnpm changelog:check`
+validates this file in CI.
+
+---
+
+## [Unreleased]
+
+Nothing yet. Add new work here until the next version is cut.
+
+---
+
+## [0.7.0] — 2026-10-16 → 2026-10-18 — Accounts, profiles & password recovery
+
+Students can recover their own accounts, admins can manage profiles, and written answers now count toward mastery.
+
+### Student
+
+- Forgot-password and reset-password pages (shared screens, PR #44).
+- Silent token refresh — students are no longer logged out after 1 hour.
+- Device-level Terms & Conditions acceptance tracking.
+- Change-password flow with clear error messages.
+
+### Admin
+
+- Admin profile view/edit endpoints and a single-user profile endpoint.
+- Admin user creation endpoint (first/last name fields split).
+- Admin password-reset links now go to the Admin app, not the Student app.
+- Content Distribution card is scrollable/responsive and handles duplicate topic names.
+
+### Mastery
+
+- **Description and Performance rubric scores now count toward mastery** (PR #43). Previously only
+  MCQ and short-answer results fed the mastery estimate.
+
+### Security
+
+- Cross-app login handoff via URL fragments (Student ⇄ Admin).
+- Refresh-token session-chain tracking and atomic token claiming (safer rotation).
+
+### Under the hood
+
+- `useSessionIdentity` hook for hydration-safe identity reads.
+- Docs updated for the Pebble rebrand; SRS diagrams and official TOPCIT standards added.
+
+## [0.6.0] — 2026-10-15 → 2026-10-16 — Deployment
+
+The app goes live, with production and dev environments that deploy themselves.
+
+### Under the hood
+
+- Production stack for the API and self-hosted Judge0 (PR #35).
+- Auto-deploy to production on merge to `main`, with a separate Vercel token per project
+  (PR #37).
+- Separate **dev environment** deployed from the `development` branch (PR #39).
+- Fixes: workspace packages build before `vercel build` (PR #38); public app URLs set at deploy
+  time instead of pulling sensitive vars (PR #41).
+- Root README with project overview and setup guide.
+
+## [0.5.0] — 2026-10-14 → 2026-10-15 — Notifications & question-bank import
+
+In-app notifications for students and admins, and bulk import for every question type.
+
+### Student
+
+- **In-app notifications** — the header bell polls, opens, and marks notifications read; items are
+  clickable (PR #32).
+- Roadmap ⇄ Concepts tab navigation.
+- Study-plan sessions route by topic.
+- "Zen Mode" exit button renamed **Finish Session**.
+
+### Admin
+
+- Live notification bell on every admin page, showing the full week of platform activity.
+- **Bulk question import** for Short Answer, Description, Coding (with test-case builder),
+  Diagram (with reference-diagram upload), and Case Analysis (PR #33).
+- AI-assisted short-answer grading with rubric scoring.
+- Expanded syllabus taxonomy (SQL-injection subtopic, extended C++).
+
+### Under the hood
+
+- New `Notification` table, notification rules, and student/admin notification routes.
+- Current question-bank breakdown added to the PREPCIT proposal.
+
+## [0.4.0] — 2026-09-30 → 2026-10-13 — Mastery tracking & item types
+
+Mastery tracking arrives, along with every TOPCIT question type in the Content Bank.
+
+### Student
+
+- **Bayesian mastery tracking and Knowledge Map** (PR #27).
+- Export Mock Exam results as a PDF (PR #26).
+- Sign-up form: first/last name, live password-requirement checklist, inline feedback
+  (PR #25, #29, #30).
+- Concepts moved to its own sidebar page; study-plan tabs removed (PR #31).
+
+### Admin
+
+- Admin registration details page.
+- Question modal gains context fields and fixed rubrics.
+- **New content-bank item types** (PR #28): formalized MCQ schema, Short Answer (Identification +
+  Written), Description, and Performance (Coding via Judge0 + AI, Diagram, Case Analysis).
+- Cascading taxonomy selector, searchable Topic filter, real syllabus taxonomy seeded.
+- MCQ import script for the question-bank spreadsheet.
+
+## [0.3.0] — 2026-09-15 — Practice & Mock Exam UI, AI explanations, auth hardening
+
+Practice and Mock Exam screens, AI explanations, and a hardened sign-in.
+
+### Student
+
+- Mock Exam UI (shell, question panels, sidebar) plus Practice/Zen templates for MCQ, Short
+  Answer, Diagramming and Programming (PR #20).
+- Live draw.io diagram canvas; Mock Exam **Run** wired to Judge0 with redacted results; wider
+  code editor with expand toggle.
+- **AI explanations** in the Reveal Answer panels (new AI Gateway module, Gemini-backed).
+- Refreshed Study Plan UI and password visibility toggle (PR #21).
+- Forgot-password / reset-password backend (PR #23), with the user-enumeration timing leak closed.
+
+### Security
+
+- Refresh-token rotation via `/auth/refresh` (PR #22).
+- CSRF protection and exchange-code handoff on Google OAuth; rate limits on OAuth routes.
+- Distinct JWT secrets with token-type claim; fail-safe revocation checks on Redis outage.
+- Cost-aware rate limit on run-code; API rejects malformed/nonexistent IDs.
+- Student profile and password update; editable exam goal.
+
+## [0.2.0] — 2026-09-07 → 2026-09-09 — Code execution, streaks & countdown
+
+Run code with Judge0, keep a study streak, and count down to exam day.
+
+### Student
+
+- **Study Streak** and profile endpoints; practice-session lifecycle (sessions now complete on
+  every exit path, including hard closes) (PR #17).
+- **TOPCIT Countdown** with persisted exam date and goal level; dashboard polls every 60s
+  (PR #18).
+
+### Admin
+
+- Toast notification system (Admin and Student apps), with countdown bar and pause-on-hover.
+- **CSV import** for Content Bank questions (PR #16).
+
+### Under the hood
+
+- Self-hosted **Judge0** execution module and run-code endpoint (PR #15).
+- Redis-backed **rate limiting**, per-IP and per-account, fail-open on Redis errors (PR #19).
+- `PracticeSession` table and enums.
+
+## [0.1.0] — 2026-08-27 → 2026-09-06 — Foundation
+
+The first build: sign-in, onboarding, and the student and admin dashboards.
+
+### Everyone
+
+- Turborepo monorepo: `apps/student`, `apps/admin`, `apps/api`, shared `ui` / `types` / `db`
+  packages; Husky, commitlint, lint-staged, and a GitHub Actions CI pipeline.
+- Landing page, shared sign-in/sign-up screen, official brand icons, favicons and PWA manifest
+  (PR #3).
+- Auth: Student registration, email/password login, Google OAuth (Student only), JWT sessions,
+  Redis-backed logout/revocation, typed env config (PR #4, #7, #14).
+- NestJS modular monolith; Prisma 7 + PostgreSQL (local Docker and Neon), data model for users,
+  practice items, drafts, and the competency/topic taxonomy (PR #2, #5).
+
+### Student
+
+- Onboarding wizard (exam date → goal level → pre-test) and role-based route guarding (PR #6).
+- Dashboard, Study Plan, Practice Area, Study Session page, Profile page, shared notification
+  panel (PR #11, #13).
+
+### Admin
+
+- Dashboard, User Management and Content Bank pages (PR #8, #10).
+- Student/Admin dashboard API endpoints wired to real auth (PR #9).
+
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/rrraine/topsprep/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/rrraine/topsprep/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/rrraine/topsprep/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/rrraine/topsprep/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/rrraine/topsprep/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/rrraine/topsprep/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/rrraine/topsprep/releases/tag/v0.1.0
