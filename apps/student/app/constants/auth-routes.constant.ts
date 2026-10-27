@@ -9,3 +9,9 @@ export const RESET_PASSWORD_PATH = '/reset-password';
  * redirects away from — a stale or other-role cookie must not break a password-reset link.
  */
 export const OPEN_AUTH_PATHS = [FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH];
+
+/** Public release history, built from CHANGELOG.md. */
+export const CHANGELOG_PATH = '/changelog';
+
+/** Public pages anyone can read, signed in (either role) or not. */
+export const PUBLIC_PAGE_PATHS = [CHANGELOG_PATH];
