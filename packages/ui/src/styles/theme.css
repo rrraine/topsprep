@@ -7,6 +7,48 @@
   --color-navy: #26334d;
   --color-navy-dark: #1a2840;
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  /* Pebble rebrand palette (Pebble v3 color scheme report). `pb-` keeps it apart from the current
+   * TOPSPREP tokens above until the rebrand replaces them. Used by /changelog first. */
+
+  /* Neutrals */
+  --color-pb-ink: #353535; /* text, primary buttons, selected + hover borders */
+  --color-pb-ink-hover: #474747; /* hover on black buttons */
+  --color-pb-muted: #737373; /* secondary text, captions, labels */
+  --color-pb-dashed: #a3a3a3; /* dashed outlines for not-done / not-started */
+  --color-pb-separator: #bdbdbd; /* muted separators, not-started topic ring */
+  --color-pb-border-strong: #dcdcdc; /* inputs, radio rings, empty bars */
+  --color-pb-border: #eaeaea; /* default border on cards and dividers */
+  --color-pb-hairline: #f0f0f0; /* hairline row dividers, chart tracks */
+  --color-pb-shade-3: #eeeeec; /* table headers, progress tracks, disabled buttons */
+  --color-pb-shade-2: #f3f3f1; /* hover on off-white cards, side rails */
+  --color-pb-surface: #f9f9f7; /* base surface, text on black — replaces pure white */
+
+  /* Green: brand, success, progress */
+  --color-pb-green-700: #137a3c; /* green text, positive deltas, links on hover */
+  --color-pb-green-400: #6cc487; /* correct answers, done checks, score bars */
+  --color-pb-green-300: #a8d5b0; /* mid-progress, roadmap lines */
+  --color-pb-green-200: #cde8d2; /* border on green cards */
+  --color-pb-green-100: #ddf7e7; /* hover on green cards, "Strong" chips */
+  --color-pb-green-50: #eef8f0; /* green card surface, selected options */
+
+  /* Red: errors, wrong answers, flags, weak areas */
+  --color-pb-red-500: #d3253f; /* wrong answers, flags, form errors, unread badge */
+  --color-pb-red-600: #b91f36; /* hover on filled red flag button */
+  --color-pb-red-700: #b03a4d; /* "Weak" chip text */
+  --color-pb-red-300: #e0848f; /* weak-topic bars and rings */
+  --color-pb-red-100: #fbe9eb; /* "Weak" chip surface */
+  --color-pb-red-50: #fdf0f2; /* wrong-answer surface, flag hover */
+
+  /* Chart and domain accents */
+  --color-pb-accent-dev: #25d366; /* Software Dev domain, toggles, completed onboarding steps */
+  --color-pb-accent-data: #c98ad6; /* Data domain */
+  --color-pb-accent-arch: #7cc6d6; /* Architecture domain */
+  --color-pb-accent-attempt: #d3eedb; /* attempt legend swatch */
+  --color-pb-accent-negative-dark: #ff8a9b; /* negative delta on dark nodes */
+
+  /* The only shadow — floating panels (tools, dropdowns) */
+  --shadow-pb-float: 0 4px 16px rgba(0, 0, 0, 0.08);
 }
 
 @keyframes brand-bubble-drift {
