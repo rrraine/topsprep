@@ -29,9 +29,9 @@ export function FieldInput({
 }: FieldInputProps): React.JSX.Element {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-xs font-semibold text-[#4a5565]">
+      <span className="pl-3.5 text-xs font-semibold text-pb-ink">
         {label}
-        {required ? <span className="text-[#ff6467]"> *</span> : null}
+        {required ? <span className="text-pb-red-600"> *</span> : null}
       </span>
       <div className="relative">
         <input
@@ -39,12 +39,12 @@ export function FieldInput({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
-          className={`h-[37px] w-full rounded-lg border border-[#e5e7eb] px-3 text-sm text-[#111827] placeholder:text-[#111827]/40 focus:outline-none ${
-            endAdornment ? 'pr-9' : ''
+          className={`h-11 w-full rounded-full border border-pb-border bg-pb-surface px-[18px] text-[13px] text-pb-ink outline-none transition-[border-color] duration-200 placeholder:text-pb-faint focus:border-pb-ink ${
+            endAdornment ? 'pr-12' : ''
           }`}
         />
         {endAdornment ? (
-          <div className="absolute top-1/2 right-2.5 -translate-y-1/2">{endAdornment}</div>
+          <div className="absolute top-1/2 right-3 -translate-y-1/2">{endAdornment}</div>
         ) : null}
       </div>
     </label>

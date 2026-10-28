@@ -16,21 +16,21 @@ export function DashboardBarChart({ points }: DashboardBarChartProps): React.JSX
   return (
     <ResponsiveContainer width="100%" height={176}>
       <BarChart data={points} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-        <CartesianGrid vertical={false} stroke="#f3f4f6" />
+        <CartesianGrid vertical={false} stroke="var(--pb-divider)" />
         <XAxis
           dataKey="label"
           axisLine={false}
           tickLine={false}
-          tick={{ fill: '#9ca3af', fontSize: 11 }}
+          tick={{ fill: 'var(--pb-muted)', fontSize: 11 }}
         />
-        <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} />
+        <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--pb-muted)', fontSize: 11 }} />
         <Tooltip
           content={<DashboardChartTooltip valueSuffix=" sessions" />}
-          cursor={{ fill: '#6366f1', fillOpacity: 0.08 }}
+          cursor={{ fill: 'var(--pb-green-500)', fillOpacity: 0.08 }}
         />
         <Bar
           dataKey="value"
-          fill="#6366f1"
+          fill="var(--pb-green-500)"
           radius={[4, 4, 0, 0]}
           animationDuration={700}
           animationEasing="ease-out"

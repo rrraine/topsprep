@@ -19,13 +19,13 @@ export function UserProfileRadarCard({
     <DashboardCard title="Study Profile Radar" subtitle="Competency coverage by domain">
       <ResponsiveContainer width="100%" height={200}>
         <RadarChart data={domainScores} outerRadius="70%">
-          <PolarGrid stroke="#e5e7eb" />
-          <PolarAngleAxis dataKey="domain" tick={{ fill: '#6a7282', fontSize: 11 }} />
+          <PolarGrid stroke="var(--pb-border)" />
+          <PolarAngleAxis dataKey="domain" tick={{ fill: 'var(--pb-muted)', fontSize: 11 }} />
           <Radar
             dataKey="score"
-            stroke="#f5b731"
+            stroke="var(--pb-green-500)"
             strokeWidth={2}
-            fill="#f5b731"
+            fill="var(--pb-green-500)"
             fillOpacity={0.35}
             animationDuration={900}
             animationEasing="ease-out"
@@ -36,14 +36,14 @@ export function UserProfileRadarCard({
       <div className="flex flex-col gap-2 pt-4">
         {domainScores.map((domain) => (
           <div key={domain.domain} className="flex items-center gap-2">
-            <span className="w-16 shrink-0 text-[11px] text-[#6a7282]">{domain.domain}</span>
-            <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#f3f4f6]">
+            <span className="w-16 shrink-0 text-[11px] text-pb-muted">{domain.domain}</span>
+            <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-pb-surface-3">
               <div
-                className="h-full rounded-full bg-[#c9940a]"
+                className="h-full rounded-full bg-pb-green-500"
                 style={{ width: `${Math.min(100, Math.max(0, domain.score))}%` }}
               />
             </div>
-            <span className="w-6 shrink-0 text-right text-[11px] font-semibold text-[#c9940a]">
+            <span className="w-6 shrink-0 text-right text-[11px] font-semibold text-pb-green-700">
               {domain.score}
             </span>
           </div>

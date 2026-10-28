@@ -12,10 +12,10 @@ const ICONS: Record<DashboardActivityIcon, React.ComponentType<{ className?: str
 };
 
 const BADGE_CLASSES: Record<DashboardActivityIcon, { badge: string; icon: string }> = {
-  assessment: { badge: 'bg-[#fef9eb]', icon: 'text-[#f5b731]' },
-  content: { badge: 'bg-[#eef2ff]', icon: 'text-[#6366f1]' },
-  user: { badge: 'bg-[#fef9eb]', icon: 'text-[#f5b731]' },
-  review: { badge: 'bg-[#fffbeb]', icon: 'text-[#f59e0b]' },
+  assessment: { badge: 'bg-pb-green-50', icon: 'text-pb-green-700' },
+  content: { badge: 'bg-pb-surface-3', icon: 'text-pb-ink' },
+  user: { badge: 'bg-pb-green-50', icon: 'text-pb-green-700' },
+  review: { badge: 'bg-pb-surface-3', icon: 'text-pb-ink' },
 };
 
 export interface DashboardRecentActivityProps {
@@ -43,10 +43,10 @@ export function DashboardRecentActivity({
               <Icon className={`size-[13px] ${tone.icon}`} />
             </div>
             <div className="flex min-w-0 flex-1 flex-col">
-              <p className="truncate text-xs font-medium text-[#1e2939]">{item.title}</p>
-              <p className="truncate text-[11px] text-[#99a1af]">{item.subtitle}</p>
+              <p className="truncate text-xs font-medium text-pb-ink">{item.title}</p>
+              <p className="truncate text-[11px] text-pb-muted">{item.subtitle}</p>
             </div>
-            <p className="shrink-0 pt-0.5 text-[10px] text-[#99a1af]">{item.timestamp}</p>
+            <p className="shrink-0 pt-0.5 text-[10px] text-pb-muted">{item.timestamp}</p>
           </div>
         );
       })}

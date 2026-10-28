@@ -24,13 +24,13 @@ export function UserProfileStudyInfoCard({
 
   return (
     <DashboardCard title="Study Information">
-      <div className="flex flex-col divide-y divide-[#f9fafb]">
+      <div className="flex flex-col divide-y divide-pb-divider">
         {rows.map((row) => (
           <div key={row.label} className="flex items-center justify-between gap-3 py-2.5">
-            <span className="text-xs text-[#99a1af]">{row.label}</span>
+            <span className="text-xs text-pb-muted">{row.label}</span>
             <span
               className={`text-right text-xs font-semibold ${
-                row.tone === 'green' ? 'text-[#14532d]' : 'text-[#364153]'
+                row.tone === 'green' ? 'text-pb-green-700' : 'text-pb-ink'
               }`}
             >
               {row.value}

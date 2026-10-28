@@ -59,13 +59,13 @@ function NumberField({
 }): React.JSX.Element {
   return (
     <label className="flex items-center gap-2">
-      <span className="text-xs font-semibold text-[#4a5565]">{label}</span>
+      <span className="text-xs font-semibold text-pb-ink">{label}</span>
       <input
         type="number"
         min={min}
         value={value}
         onChange={(event) => onChange(Number(event.target.value) || min)}
-        className="h-[29px] w-14 rounded-lg border border-[#e5e7eb] px-2 text-center text-sm text-[#111827] focus:outline-none"
+        className="h-9 w-14 rounded-full border border-pb-border bg-pb-surface px-2 text-center text-sm text-pb-ink outline-none transition-[border-color] duration-200 focus:border-pb-ink"
       />
     </label>
   );
@@ -95,13 +95,13 @@ function TagListEditor({
               onChange(values.map((v, i) => (i === index ? event.target.value : v)))
             }
             placeholder={placeholder}
-            className="h-[29px] flex-1 rounded-lg border border-[#e5e7eb] px-2.5 text-xs text-[#111827] placeholder:text-[#d1d5dc] focus:outline-none"
+            className="h-9 flex-1 rounded-full border border-pb-border bg-pb-surface px-4 text-xs text-pb-ink placeholder:text-pb-faint outline-none transition-[border-color] duration-200 focus:border-pb-ink"
           />
           <button
             type="button"
             onClick={() => onChange(values.filter((_, i) => i !== index))}
             aria-label="Remove"
-            className="flex size-6 shrink-0 items-center justify-center rounded text-[#99a1af] hover:bg-[#f3f4f6]"
+            className="pb-hit flex size-8 shrink-0 items-center justify-center rounded-full text-pb-muted transition-colors duration-200 hover:bg-pb-surface-3"
           >
             <XIcon className="size-3" />
           </button>
@@ -111,7 +111,7 @@ function TagListEditor({
         type="button"
         onClick={() => onChange([...values, ''])}
         disabled={max !== undefined && values.length >= max}
-        className="flex w-fit items-center gap-1.5 text-xs font-semibold text-[#c9940a] hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline"
+        className="flex w-fit items-center gap-1.5 text-xs font-semibold text-pb-green-700 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline"
       >
         <PlusIcon className="size-3" />
         Add
@@ -159,11 +159,11 @@ export function IdentificationEditor({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3">
-        <span className="text-xs font-semibold text-[#4a5565]">Model Answers</span>
+        <span className="text-xs font-semibold text-pb-ink">Model Answers</span>
         {value.answers.map((answer) => (
-          <div key={answer.id} className="rounded-xl border border-[#e5e7eb] p-3">
+          <div key={answer.id} className="rounded-xl border border-pb-border-strong p-3">
             <div className="flex items-center gap-2">
-              <span className="w-5 shrink-0 text-center text-xs font-semibold text-[#99a1af]">
+              <span className="w-5 shrink-0 text-center text-xs font-semibold text-pb-ink">
                 {answer.id}
               </span>
               <input
@@ -171,20 +171,20 @@ export function IdentificationEditor({
                 value={answer.text}
                 onChange={(event) => updateAnswer(answer.id, { text: event.target.value })}
                 placeholder="Model answer (e.g. encapsulation)"
-                className="h-[35px] flex-1 rounded-lg border border-[#e5e7eb] px-3 text-sm text-[#111827] placeholder:text-[#111827]/40 focus:outline-none"
+                className="h-10 flex-1 rounded-full border border-pb-border bg-pb-surface px-4 text-sm text-pb-ink placeholder:text-pb-faint outline-none transition-[border-color] duration-200 focus:border-pb-ink"
               />
               <button
                 type="button"
                 onClick={() => removeAnswer(answer.id)}
                 disabled={value.answers.length <= MIN_MODEL_ANSWERS}
                 aria-label="Remove model answer"
-                className="flex size-6 shrink-0 items-center justify-center rounded text-[#99a1af] hover:bg-[#f3f4f6] disabled:cursor-not-allowed disabled:opacity-40"
+                className="pb-hit flex size-8 shrink-0 items-center justify-center rounded-full text-pb-muted transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <XIcon className="size-3.5" />
               </button>
             </div>
             <div className="mt-2 pl-7">
-              <span className="text-[10px] font-semibold tracking-wider text-[#99a1af] uppercase">
+              <span className="text-[10px] font-semibold tracking-wider text-pb-muted uppercase">
                 Aliases (true synonyms only, up to {MAX_ALIASES})
               </span>
               <div className="mt-1.5">
@@ -201,7 +201,7 @@ export function IdentificationEditor({
         <button
           type="button"
           onClick={addAnswer}
-          className="flex w-fit items-center gap-1.5 text-xs font-semibold text-[#c9940a] hover:underline"
+          className="flex w-fit items-center gap-1.5 text-xs font-semibold text-pb-green-700 hover:underline"
         >
           <PlusIcon className="size-3" />
           Add model answer
