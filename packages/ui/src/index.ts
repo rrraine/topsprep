@@ -393,5 +393,6 @@ export { MenuIcon } from './components/icons/MenuIcon';
 export { PencilIcon } from './components/icons/PencilIcon';
 export { TrashIcon } from './components/icons/TrashIcon';
 export { InfoIcon } from './components/icons/InfoIcon';
+export { ArrowRightIcon } from './components/icons/ArrowRightIcon';
 export { GoogleIcon } from './components/icons/GoogleIcon';
 export { useClickOutside } from './hooks/useClickOutside';

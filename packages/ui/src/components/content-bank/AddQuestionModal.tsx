@@ -3,6 +3,7 @@
 import type {
   CodeTestCase,
   ContentBankDifficulty,
+  ContentBankItemOrigin,
   ContentBankItemType,
   ContentBankRubricCriterion,
   ContentBankStatus,
@@ -193,6 +194,8 @@ interface FormState {
   type: ContentBankItemType;
   difficulty: ContentBankDifficulty;
   status: ContentBankStatus;
+  /** "Made with AI": stored as `origin: 'ai-drafted'`. */
+  madeWithAi: boolean;
   options: PracticeMcqOption[];
   correctOptionId: string;
   explanation: string;
@@ -213,8 +216,10 @@ interface FormState {
 
 function buildDefaultFormState(
   taxonomy: SyllabusTaxonomyArea[],
-  initialValues?: CreateContentBankItemInput,
+  initialValues: CreateContentBankItemInput | undefined,
+  statusOptions: ContentBankStatus[],
 ): FormState {
+  const initialStatus = initialValues?.status ?? 'draft';
   const shortAnswer = initialValues?.shortAnswer;
   const performance = initialValues?.performance;
   const caseAnalysis = performance?.subtype === 'CASE_ANALYSIS' ? performance : undefined;
@@ -230,7 +235,10 @@ function buildDefaultFormState(
     subtopicId: initialValues?.subtopicId ?? '',
     type: initialValues?.type ?? 'multiple-choice',
     difficulty: initialValues?.difficulty ?? 'medium',
-    status: initialValues?.status ?? 'draft',
+    // A status this author can't pick (e.g. Published for an Admin reviewer) falls back to the
+    // first one they can.
+    status: statusOptions.includes(initialStatus) ? initialStatus : (statusOptions[0] ?? 'draft'),
+    madeWithAi: initialValues?.origin === 'ai-drafted',
     options: initialValues?.options ?? [createBlankOption(0), createBlankOption(1)],
     correctOptionId: initialValues?.correctAnswer ?? '',
     explanation: initialValues?.explanation ?? '',
@@ -272,6 +280,7 @@ function toCreateInput(
     difficulty: form.difficulty,
     status: form.status,
     explanation: form.explanation.trim(),
+    origin: (form.madeWithAi ? 'ai-drafted' : 'human-authored') satisfies ContentBankItemOrigin,
   };
 
   if (form.type === 'multiple-choice') {
@@ -533,9 +542,18 @@ export interface AddQuestionModalProps {
   /** The full Area → Section → Subsection → Topic → Subtopic tree backing the cascading
    *  selector — an empty array (e.g. still loading) disables submission until it arrives. */
   taxonomy: SyllabusTaxonomyArea[];
-  /** Pre-fills the form — used to restore a failed attempt when the admin retries. */
+  /** Pre-fills the form — used to restore a failed attempt when the admin retries, and to load
+   *  the question being edited. */
   initialValues?: CreateContentBankItemInput;
+  /** Statuses the author may pick, in order. Defaults to all three; the Admin reviewer gets Draft
+   *  and Under review only, since publishing needs a second person's approval. */
+  statusOptions?: ContentBankStatus[];
+  /** `edit` retitles the modal and hides Status: an edit never changes where the question is in
+   *  review (that's what Approve, Reject and Send for review are for). Defaults to `add`. */
+  mode?: 'add' | 'edit';
 }
+
+const ALL_STATUSES: ContentBankStatus[] = STATUS_OPTIONS.map((option) => option.value);
 
 /**
  * @description The Content Bank item editor modal. One Type dropdown drives which body renders:
@@ -559,15 +577,21 @@ export function AddQuestionModal({
   onSubmit,
   taxonomy,
   initialValues,
+  statusOptions = ALL_STATUSES,
+  mode = 'add',
 }: AddQuestionModalProps): React.JSX.Element {
-  const [form, setForm] = useState<FormState>(() => buildDefaultFormState(taxonomy, initialValues));
+  const isEdit = mode === 'edit';
+  const statusChoices = STATUS_OPTIONS.filter((option) => statusOptions.includes(option.value));
+  const [form, setForm] = useState<FormState>(() =>
+    buildDefaultFormState(taxonomy, initialValues, statusOptions),
+  );
   const [submitting, setSubmitting] = useState(false);
 
   // Only reset when the modal transitions open — not on every keystroke re-render, so `taxonomy`
   // and `initialValues` are deliberately left out of the dependency list.
   useEffect(() => {
     if (open) {
-      setForm(buildDefaultFormState(taxonomy, initialValues));
+      setForm(buildDefaultFormState(taxonomy, initialValues, statusOptions));
       setSubmitting(false);
     }
   }, [open]);
@@ -667,7 +691,9 @@ export function AddQuestionModal({
       backdropClassName="bg-[rgba(var(--pb-shade),0.32)]"
     >
       <div className="flex shrink-0 items-center justify-between border-b border-pb-divider px-6 py-5">
-        <h2 className="text-[17px] font-bold text-pb-ink">Add question</h2>
+        <h2 className="text-[17px] font-bold text-pb-ink">
+          {isEdit ? 'Edit question' : 'Add question'}
+        </h2>
         <button
           type="button"
           onClick={onClose}
@@ -739,7 +765,7 @@ export function AddQuestionModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className={`grid grid-cols-1 gap-3 ${isEdit ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
           <FieldSelect
             label="Question Type"
             value={form.type}
@@ -752,13 +778,31 @@ export function AddQuestionModal({
             options={DIFFICULTY_OPTIONS}
             onChange={(value) => updateForm('difficulty', value)}
           />
-          <FieldSelect
-            label="Status"
-            value={form.status}
-            options={STATUS_OPTIONS}
-            onChange={(value) => updateForm('status', value)}
-          />
+          {isEdit ? null : (
+            <FieldSelect
+              label="Status"
+              value={form.status}
+              options={statusChoices}
+              onChange={(value) => updateForm('status', value)}
+            />
+          )}
         </div>
+
+        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-pb-border px-4 py-3">
+          <input
+            type="checkbox"
+            checked={form.madeWithAi}
+            onChange={(event) => updateForm('madeWithAi', event.target.checked)}
+            className="mt-0.5 size-4 shrink-0 accent-pb-green-700"
+          />
+          <span className="flex flex-col gap-0.5">
+            <span className="text-xs font-semibold text-pb-ink">Made with AI</span>
+            <span className="text-xs text-pb-muted">
+              Tick this if AI wrote or helped write this question. It&apos;s tagged AI-drafted so
+              reviewers check it carefully.
+            </span>
+          </span>
+        </label>
 
         {form.type === 'multiple-choice' ? (
           <>
@@ -944,7 +988,13 @@ export function AddQuestionModal({
           disabled={!isValid || submitting}
           className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-ink px-[18px] py-2.5 text-sm font-semibold text-pb-surface transition-[background-color] duration-200 hover:bg-pb-ink-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {submitting ? 'Adding…' : 'Add Question'}
+          {isEdit
+            ? submitting
+              ? 'Saving…'
+              : 'Save changes'
+            : submitting
+              ? 'Adding…'
+              : 'Add Question'}
         </button>
       </div>
     </Modal>

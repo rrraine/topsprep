@@ -2,6 +2,7 @@
 
 import type {
   ContentBankDifficulty,
+  ContentBankItemOrigin,
   ContentBankItemType,
   ContentBankStatus,
   CreateContentBankItemInput,
@@ -43,6 +44,16 @@ const PERFORMANCE_SUBTYPE_ALIASES: Record<string, PerformanceSubtype> = {
   case_analysis: 'CASE_ANALYSIS',
 };
 
+/** `origin` cells that mean "AI wrote or helped write this" (case-insensitive). Blank or anything
+ *  else is human-authored. */
+const AI_ORIGIN_VALUES = ['ai', 'ai-drafted', 'ai_drafted', 'ai-assisted', 'yes', 'true'];
+
+const STATUS_LABEL: Record<ContentBankStatus, string> = {
+  draft: 'Draft',
+  'under-review': 'Under review',
+  published: 'Published',
+};
+
 const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
   published: 'bg-pb-green-100 text-pb-green-700',
   'under-review': 'bg-pb-surface-3 text-pb-ink',
@@ -53,10 +64,10 @@ const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
 const OPTION_SEPARATOR = '|';
 
 const TEMPLATE_CSV = [
-  'question,topic,type,performanceSubtype,difficulty,status,options,correctAnswer,modelAnswer,explanation,scenario,leniencyLevel',
-  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,,easy,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,',
-  '"Recommend how a bakery should respond to a supplier that keeps delivering late.","IT Business Fundamentals",performance,case-analysis,medium,under-review,,,"Identify the root cause, compare switching vs. renegotiating, and recommend one with its trade-offs.",,',
-  '"Explain how you would design a rate limiter for a public API.","Software Engineering",description,,hard,under-review,,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A public API is receiving abusive traffic from a small number of clients.",standard',
+  'question,topic,type,performanceSubtype,difficulty,status,options,correctAnswer,modelAnswer,explanation,scenario,leniencyLevel,origin',
+  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,,easy,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,,',
+  '"Recommend how a bakery should respond to a supplier that keeps delivering late.","IT Business Fundamentals",performance,case-analysis,medium,under-review,,,"Identify the root cause, compare switching vs. renegotiating, and recommend one with its trade-offs.",,,,ai',
+  '"Explain how you would design a rate limiter for a public API.","Software Engineering",description,,hard,under-review,,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A public API is receiving abusive traffic from a small number of clients.",standard,',
 ].join('\n');
 
 /** @description Maps a raw `status` cell to a `ContentBankStatus`, tolerating spaces/underscores in place of the hyphen (`"Under Review"`, `under_review`); falls back to `DEFAULT_STATUS` when blank or unrecognized. */
@@ -79,6 +90,10 @@ interface ParsedRow {
   typeLabel: string;
   difficultyLabel: string;
   status: ContentBankStatus;
+  /** Set when the file's status isn't one this author may use and the row was moved, e.g.
+   *  "Published isn't available to you, so it imports as Under review." */
+  statusNote: string | null;
+  origin: ContentBankItemOrigin;
 }
 
 /**
@@ -91,14 +106,33 @@ interface ParsedRow {
  * @param rowNumber - 1-based row number as shown to the admin (row 1 is the first data row, after
  * the header).
  * @param raw - The record's normalized-header fields, from `parseCsvRecords`.
+ * @param allowedStatuses - Statuses this author may use. A row asking for another one (Published,
+ * for an Admin reviewer) imports as Under review, or the first allowed status, with a note.
  */
-function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedRow {
+function buildRowResult(
+  rowNumber: number,
+  raw: Record<string, string>,
+  allowedStatuses: ContentBankStatus[],
+): ParsedRow {
   const errors: string[] = [];
   const question = raw.question ?? '';
   const topic = raw.topic ?? '';
   const typeRaw = (raw.type ?? '').toLowerCase();
   const difficultyRaw = (raw.difficulty ?? '').toLowerCase();
-  const status = normalizeStatus(raw.status ?? '');
+  const requestedStatus = normalizeStatus(raw.status ?? '');
+  const fallbackStatus: ContentBankStatus = allowedStatuses.includes('under-review')
+    ? 'under-review'
+    : (allowedStatuses[0] ?? DEFAULT_STATUS);
+  const status = allowedStatuses.includes(requestedStatus) ? requestedStatus : fallbackStatus;
+  const statusNote =
+    status === requestedStatus
+      ? null
+      : `${STATUS_LABEL[requestedStatus]} isn't available to you, so it imports as ${STATUS_LABEL[status]}.`;
+  const origin: ContentBankItemOrigin = AI_ORIGIN_VALUES.includes(
+    (raw.origin ?? '').trim().toLowerCase(),
+  )
+    ? 'ai-drafted'
+    : 'human-authored';
 
   if (!question) errors.push('Missing question');
   if (!topic) errors.push('Missing topic');
@@ -190,6 +224,7 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
           type,
           difficulty,
           status,
+          origin,
           explanation: raw.explanation ?? '',
           ...typeSpecific,
         }
@@ -204,6 +239,8 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
     typeLabel: raw.type ?? '—',
     difficultyLabel: raw.difficulty ?? '—',
     status,
+    statusNote,
+    origin,
   };
 }
 
@@ -224,7 +261,12 @@ export interface ImportCsvModalProps {
   /** Called with every row that parsed successfully — the caller owns submitting each one and
    * reporting the outcome (toast, refetch, etc). */
   onImport: (inputs: CreateContentBankItemInput[]) => Promise<void>;
+  /** Statuses this author may import as. Defaults to all three; the Admin reviewer gets Draft and
+   *  Under review, so a `published` row imports as Under review instead. */
+  allowedStatuses?: ContentBankStatus[];
 }
+
+const ALL_STATUSES: ContentBankStatus[] = ['draft', 'under-review', 'published'];
 
 /**
  * @description The Content Bank CSV import modal: a drag-and-drop/browse dropzone, a downloadable
@@ -241,7 +283,9 @@ export function ImportCsvModal({
   open,
   onClose,
   onImport,
+  allowedStatuses = ALL_STATUSES,
 }: ImportCsvModalProps): React.JSX.Element {
+  const canPublish = allowedStatuses.includes('published');
   const toast = useToast();
   const [fileName, setFileName] = useState<string | null>(null);
   const [rows, setRows] = useState<ParsedRow[]>([]);
@@ -280,7 +324,7 @@ export function ImportCsvModal({
         toast.warning(message);
         return;
       }
-      setRows(records.map((record, index) => buildRowResult(index + 1, record)));
+      setRows(records.map((record, index) => buildRowResult(index + 1, record, allowedStatuses)));
     } catch {
       setRows([]);
       const message = "Couldn't read that file — make sure it's a plain CSV export.";
@@ -322,7 +366,10 @@ export function ImportCsvModal({
           <h2 className="text-[17px] font-bold text-pb-ink">Import questions from CSV</h2>
           <p className="pt-0.5 text-xs text-pb-muted">
             For Mock Exam, Practice, or Zen Mode questions. Rows without a status default to Under
-            Review.
+            review.
+            {canPublish
+              ? ''
+              : ' Published rows import as Under review, for a second person to approve.'}
           </p>
         </div>
         <button
@@ -413,8 +460,16 @@ export function ImportCsvModal({
                   — defaults to standard)
                 </li>
                 <li>
-                  <span className="font-semibold">status</span> is optional (draft / under-review /
-                  published) — blank or unrecognized values default to Under Review
+                  <span className="font-semibold">status</span> is optional (
+                  {allowedStatuses.join(' / ')}) — blank or unrecognized values default to Under
+                  review
+                  {canPublish ? null : ', and published rows import as Under review'}
+                </li>
+                <li>
+                  <span className="font-semibold">origin</span> is optional: write{' '}
+                  <span className="font-semibold">ai</span> if AI wrote or helped write the
+                  question, so it&apos;s tagged AI-drafted for reviewers. Blank means written by a
+                  person
                 </li>
                 <li>
                   <span className="font-semibold">explanation</span> is optional for every type
@@ -476,17 +531,27 @@ export function ImportCsvModal({
                       <td className="px-3 py-2 text-pb-muted">{row.rowNumber}</td>
                       <td className="max-w-[220px] px-3 py-2 text-pb-ink">
                         <p className="line-clamp-2">{row.question || '—'}</p>
+                        {row.origin === 'ai-drafted' ? (
+                          <span className="mt-1 inline-block rounded-full bg-pb-red-50 px-2 py-0.5 text-[10px] font-semibold text-pb-red-700">
+                            AI-drafted
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-pb-muted">{row.typeLabel}</td>
                       <td className="px-3 py-2 whitespace-nowrap text-pb-muted">
                         {row.difficultyLabel}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
+                      <td className="px-3 py-2">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_BADGE_CLASSES[row.status]}`}
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${STATUS_BADGE_CLASSES[row.status]}`}
                         >
-                          {row.status}
+                          {STATUS_LABEL[row.status]}
                         </span>
+                        {row.statusNote ? (
+                          <p className="mt-1 max-w-[160px] text-[11px] text-pb-muted">
+                            {row.statusNote}
+                          </p>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2">
                         {row.input ? (
