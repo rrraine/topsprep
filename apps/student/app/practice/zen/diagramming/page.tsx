@@ -4,6 +4,7 @@ import { DiagrammingPractice, type AnswerSaveState } from '@topsprep/ui';
 import type { PracticeDiagrammingQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { explainItem } from '../../../../lib/explain-item-api';
 import { usePracticeDiagrammingSession } from '../../../../lib/hooks/use-practice-diagramming';
 
 /**
@@ -120,6 +121,7 @@ export default function ZenDiagrammingPage(): React.JSX.Element {
       onSelfAssessmentChange={(value) => {
         if (currentQuestion) setSelfAssessment(currentQuestion.id, value);
       }}
+      onExplainAnswer={explainItem}
       onJumpTo={jumpTo}
       onPrevious={() => jumpTo(currentIndex - 1)}
       onNext={() => jumpTo(currentIndex + 1)}

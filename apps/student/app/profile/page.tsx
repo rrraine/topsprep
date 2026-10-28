@@ -19,14 +19,10 @@ import {
   type StudentProfileTabId as ProfileTabId,
   type SecurityFormValues,
   type SettingsTabValues,
+  useSessionIdentity,
 } from '@topsprep/ui';
-import { setAccessToken, clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-  setSessionCookie,
-} from '@topsprep/ui/session';
+import { clearAccessToken } from '@topsprep/ui/auth-token';
+import { clearSessionCookie, deriveSidebarIdentity, setSessionCookie } from '@topsprep/ui/session';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
@@ -35,6 +31,7 @@ import { useNotificationsOverview } from '../../lib/hooks/use-notifications-over
 import { useStudentProfileOverview } from '../../lib/hooks/use-student-profile-overview';
 import { saveExamGoal } from '../../lib/onboarding-api';
 import { changeStudentPassword, updateStudentProfile } from '../../lib/profile-api';
+import { PasswordChangeError } from '@topsprep/ui/password-change';
 
 const EMPTY_PERSONAL_INFO: PersonalInformationFormValues = {
   firstName: '',
@@ -75,7 +72,7 @@ export default function ProfilePage(): React.JSX.Element {
     openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
-  const sessionIdentity = getSessionIdentity();
+  const sessionIdentity = useSessionIdentity();
 
   const identity = {
     firstName: data.identity.firstName ?? sessionIdentity?.firstName ?? null,
@@ -84,12 +81,8 @@ export default function ProfilePage(): React.JSX.Element {
   };
 
   const [activeTab, setActiveTab] = useState<ProfileTabId>('account');
-  const [personalInfo, setPersonalInfo] = useState<PersonalInformationFormValues>(() => ({
-    ...EMPTY_PERSONAL_INFO,
-    firstName: sessionIdentity?.firstName ?? '',
-    lastName: sessionIdentity?.lastName ?? '',
-    email: sessionIdentity?.email ?? '',
-  }));
+  const [personalInfo, setPersonalInfo] =
+    useState<PersonalInformationFormValues>(EMPTY_PERSONAL_INFO);
   const [personalInfoEdited, setPersonalInfoEdited] = useState(false);
   const [security, setSecurity] = useState<SecurityFormValues>(EMPTY_SECURITY);
   const [isSavingAccount, setIsSavingAccount] = useState(false);
@@ -120,9 +113,11 @@ export default function ProfilePage(): React.JSX.Element {
     ? personalInfo
     : {
         ...personalInfo,
-        firstName: data.identity.firstName ?? personalInfo.firstName,
-        lastName: data.identity.lastName ?? personalInfo.lastName,
-        email: data.identity.email ?? personalInfo.email,
+        // Session cookie fills the gap until the overview loads — read via `useSessionIdentity`
+        // (hydration-safe), not as the `useState` seed, which runs before the cookie is readable.
+        firstName: data.identity.firstName ?? sessionIdentity?.firstName ?? personalInfo.firstName,
+        lastName: data.identity.lastName ?? sessionIdentity?.lastName ?? personalInfo.lastName,
+        email: data.identity.email ?? sessionIdentity?.email ?? personalInfo.email,
         examDate: personalInfo.examDate,
       };
 
@@ -200,22 +195,18 @@ export default function ProfilePage(): React.JSX.Element {
 
     if (wantsPasswordChange) {
       try {
-        const session = await changeStudentPassword({
+        // Also stores the re-issued access token — the backend just revoked every prior one.
+        await changeStudentPassword({
           currentPassword: security.currentPassword,
           newPassword: security.newPassword,
         });
-        // The backend just revoked every prior session, including the one that authorized this
-        // very request — storing the new token immediately is required, not optional.
-        setAccessToken(session.accessToken);
         setSecurity(EMPTY_SECURITY);
         successes.push('Password changed.');
       } catch (caught: unknown) {
         failures.push(
-          caught instanceof AuthApiError && caught.status === 401
-            ? 'Current password is incorrect.'
-            : caught instanceof AuthApiError && caught.status === 400
-              ? "This account signed in with Google and doesn't have a password to change."
-              : "Couldn't change your password — please try again.",
+          caught instanceof PasswordChangeError
+            ? caught.message
+            : "Couldn't change your password — please try again.",
         );
       }
     }

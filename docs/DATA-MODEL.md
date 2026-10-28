@@ -344,11 +344,12 @@ FEATURES.md (Evaluation plan) · PREPCIT.md Part 6
 of the system, adaptive-vs-control group design, use of practice data for the
 pilot study, or consent for practice-data use specifically.
 
-A security requirement states that individual practice data is not exposed
-outside "consented pilot-study contexts". That implies a recorded, per-user
-consent state that admin analytics queries must respect — but no document
-defines when consent is captured, what it covers, or whether it can be
-withdrawn. `User.analyticsConsentAt` in Part 4 stays gated on this.
+**Update 2026-10-16:** the SRS Security NFR no longer gates Admin access on
+recorded consent. Admins may view a student's answering data for overview
+purposes; students are told so in the Terms & Conditions shown at sign-up, and
+signing up is the agreement — no consent column is stored. What remains open
+here is consent for _research_ use of practice data in the pilot study.
+`User.analyticsConsentAt` in Part 4 stays gated on that.
 
 SRS Non-functional · Security
 

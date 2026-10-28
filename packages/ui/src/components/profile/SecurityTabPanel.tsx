@@ -20,6 +20,11 @@ export interface SecurityTabPanelProps {
   isSubmittingPassword?: boolean;
   onToggleTwoFactor: () => void;
   onRevokeSession: (sessionId: string) => void;
+  /** `false` disables the 2FA Enable/Disable button with a "Coming soon" note — for a host whose
+   *  backend can't store 2FA yet. Defaults to `true`. */
+  twoFactorAvailable?: boolean;
+  /** `false` disables per-session Revoke the same way. Defaults to `true`. */
+  sessionRevokeAvailable?: boolean;
 }
 
 const INPUT_CLASSES =
@@ -44,6 +49,8 @@ export function SecurityTabPanel({
   isSubmittingPassword = false,
   onToggleTwoFactor,
   onRevokeSession,
+  twoFactorAvailable = true,
+  sessionRevokeAvailable = true,
 }: SecurityTabPanelProps): React.JSX.Element {
   const unmetRequirements = PASSWORD_REQUIREMENTS.filter(
     (requirement) => !requirement.test(passwordForm.newPassword),
@@ -157,13 +164,19 @@ export function SecurityTabPanel({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onToggleTwoFactor}
-            className="shrink-0 rounded-lg border border-[#f5b731] px-3 py-1.5 text-xs font-medium text-[#f5b731] hover:bg-[#fef9eb]"
-          >
-            {security.twoFactorEnabled ? 'Disable' : 'Enable'}
-          </button>
+          <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+            <button
+              type="button"
+              onClick={onToggleTwoFactor}
+              disabled={!twoFactorAvailable}
+              className="rounded-lg border border-[#f5b731] px-3 py-1.5 text-xs font-medium text-[#f5b731] hover:bg-[#fef9eb] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+            >
+              {security.twoFactorEnabled ? 'Disable' : 'Enable'}
+            </button>
+            {twoFactorAvailable ? null : (
+              <span className="text-[10px] text-[#99a1af]">Coming soon</span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -196,7 +209,9 @@ export function SecurityTabPanel({
                   <button
                     type="button"
                     onClick={() => onRevokeSession(session.id)}
-                    className="shrink-0 text-xs text-[#fb2c36] hover:underline"
+                    disabled={!sessionRevokeAvailable}
+                    title={sessionRevokeAvailable ? undefined : 'Coming soon'}
+                    className="shrink-0 text-xs text-[#fb2c36] hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:no-underline"
                   >
                     Revoke
                   </button>

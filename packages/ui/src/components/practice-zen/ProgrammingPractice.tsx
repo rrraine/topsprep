@@ -351,7 +351,7 @@ export function ProgrammingPractice({
                 </div>
 
                 <div className="flex flex-col gap-6 rounded-2xl border border-[#f3f4f6] bg-white p-6 mt-4 shadow-[0_1px_1.5px_rgba(0,0,0,0.1),0_1px_1px_rgba(0,0,0,0.1)] sm:p-7">
-                  <p className="font-heading text-base font-semibold text-navy sm:text-[17px]">
+                  <p className="whitespace-pre-line font-heading text-base font-semibold text-navy sm:text-[17px]">
                     {question.prompt}
                   </p>
 

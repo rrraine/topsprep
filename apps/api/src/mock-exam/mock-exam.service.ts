@@ -57,8 +57,6 @@ const GRADING_CONCURRENCY = 4;
 const CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascript'];
 const DEFAULT_CODE_LANGUAGE = 'python';
 
-const MASTERY_ITEM_TYPES: ReadonlySet<ItemType> = new Set([ItemType.MCQ, ItemType.SHORT_ANSWER]);
-
 const MOCK_EXAM_TITLE = 'TOPCIT Mock Exam';
 
 /** `MockExamItem.answer` — the autosaved value, plus the language for coding items. */
@@ -497,7 +495,7 @@ export class MockExamService {
       .map((entry) => ({
         itemId: entry.item.id,
         topicId: entry.item.topicId,
-        countsTowardMastery: MASTERY_ITEM_TYPES.has(entry.item.type),
+        countsTowardMastery: true,
         isCorrect: entry.grading!.isCorrect,
         pointsAwarded: entry.grading!.pointsAwarded,
         maxPoints: entry.maxPoints,

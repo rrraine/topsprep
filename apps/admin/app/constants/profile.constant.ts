@@ -1,10 +1,10 @@
 /**
- * Path of the Admin profile endpoint, relative to `API_BASE_URL`. Owned by the `admin/` backend
- * module — not yet implemented there (see `apps/api/src/admin/`), so requests to it currently
- * 404 and the page falls back to its empty state until the endpoint ships.
+ * Path of the Admin profile endpoint (`GET` + `PATCH`), relative to `API_BASE_URL`. Served by
+ * `AdminController`; only name/email/member-since are real — department, last login, and
+ * the Security/Notifications tabs have no backing data yet and come back empty.
  */
 export const ADMIN_PROFILE_ENDPOINT = '/admin/profile';
-export const ADMIN_PROFILE_PASSWORD_ENDPOINT = '/admin/profile/password';
+// Not built on the backend yet — no 2FA, session listing, or notification-preference storage.
 export const ADMIN_PROFILE_SECURITY_ENDPOINT = '/admin/profile/security';
 export const ADMIN_PROFILE_SESSIONS_ENDPOINT = '/admin/profile/sessions';
 export const ADMIN_PROFILE_NOTIFICATIONS_ENDPOINT = '/admin/profile/notifications';

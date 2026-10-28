@@ -16,7 +16,8 @@ const TABS: { value: NewUserRole; label: string }[] = [
 ];
 
 interface FormState {
-  fullName: string;
+  firstName: string;
+  lastName: string;
   email: string;
   password: string;
   confirmPassword: string;
@@ -26,7 +27,8 @@ interface FormState {
 }
 
 const EMPTY_FORM: FormState = {
-  fullName: '',
+  firstName: '',
+  lastName: '',
   email: '',
   password: '',
   confirmPassword: '',
@@ -84,9 +86,14 @@ export function AddUserModal({
   }
 
   function validate(): string | null {
-    if (!form.fullName.trim()) return 'Full name is required.';
+    if (!form.firstName.trim()) return 'First name is required.';
+    if (!form.lastName.trim()) return 'Last name is required.';
     if (!form.email.trim()) return 'Email address is required.';
-    if (form.password.length < 8) return 'Password must be at least 8 characters.';
+    // Same rule the backend enforces (RegisterDto/CreateUserDto) — caught here so the admin
+    // doesn't wait on a round trip to learn the password is too weak.
+    if (form.password.length < 8 || !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(form.password)) {
+      return 'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a number.';
+    }
     if (form.password !== form.confirmPassword) return 'Passwords do not match.';
     if (isStudent && !form.program) return 'Program is required.';
     return null;
@@ -103,7 +110,8 @@ export function AddUserModal({
     try {
       await onSubmit({
         role: activeTab,
-        fullName: form.fullName.trim(),
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
         email: form.email.trim(),
         password: form.password,
         ...(isStudent
@@ -127,16 +135,17 @@ export function AddUserModal({
     <Modal
       open={open}
       onClose={onClose}
-      panelClassName="flex max-h-[85vh] w-full max-w-[512px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+      panelClassName="flex max-h-[85vh] w-full max-w-[512px] flex-col overflow-hidden rounded-[24px] border border-pb-border bg-pb-surface shadow-pb-modal"
+      backdropClassName="bg-[rgba(var(--pb-shade),0.32)]"
     >
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#f3f4f6] px-5 py-4">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-pb-divider px-6 py-5">
         <div className="flex items-center gap-3">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#fef9eb] text-[#f5b731]">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-pb-green-50 text-pb-green-700">
             <UserPlusIcon className="size-4" />
           </span>
           <div>
-            <p className="font-heading text-sm font-bold text-[#101828]">Create New User</p>
-            <p className="text-[11px] text-[#99a1af]">
+            <h2 className="text-[17px] font-bold text-pb-ink">Create new user</h2>
+            <p className="text-[11px] text-pb-muted">
               Fill in the details to register a new student or admin.
             </p>
           </div>
@@ -145,16 +154,16 @@ export function AddUserModal({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="flex size-6 shrink-0 items-center justify-center rounded text-[#99a1af] hover:bg-[#f3f4f6]"
+          className="pb-hit flex size-8 shrink-0 items-center justify-center rounded-full text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3"
         >
           <XIcon className="size-4" />
         </button>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
-        <div className="relative flex rounded-xl bg-[#f3f4f6] p-1">
+        <div className="relative flex rounded-full bg-pb-surface-3 p-1">
           <div
-            className="absolute inset-y-1 w-[calc(50%-4px)] rounded-lg bg-white shadow-sm transition-transform duration-200 ease-out"
+            className="absolute inset-y-1 w-[calc(50%-4px)] rounded-full border border-pb-border bg-pb-surface transition-transform duration-200 ease-out"
             style={{ transform: isStudent ? 'translateX(0)' : 'translateX(calc(100% + 8px))' }}
           />
           {TABS.map((tab) => (
@@ -162,8 +171,8 @@ export function AddUserModal({
               key={tab.value}
               type="button"
               onClick={() => setActiveTab(tab.value)}
-              className={`relative z-10 flex-1 rounded-lg py-2 text-xs font-semibold transition-colors duration-200 ${
-                activeTab === tab.value ? 'text-[#101828]' : 'text-[#6a7282]'
+              className={`relative z-10 flex-1 rounded-full py-2.5 text-xs font-semibold transition-colors duration-200 ${
+                activeTab === tab.value ? 'text-pb-ink' : 'text-pb-muted'
               }`}
             >
               {tab.label}
@@ -172,38 +181,45 @@ export function AddUserModal({
         </div>
 
         <div>
-          <p className="text-[10px] font-bold tracking-[1px] text-[#99a1af] uppercase">
-            Account Details
-          </p>
+          <p className="text-xs font-bold text-pb-ink">Account Details</p>
           <div className="grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2">
             <FieldInput
-              label="Full Name"
+              label="First Name"
               required
-              value={form.fullName}
-              onChange={(value) => updateForm('fullName', value)}
-              placeholder="e.g. Maria Santos"
+              value={form.firstName}
+              onChange={(value) => updateForm('firstName', value)}
+              placeholder="e.g. Maria"
             />
             <FieldInput
-              label="Email Address"
+              label="Last Name"
               required
-              type="email"
-              value={form.email}
-              onChange={(value) => updateForm('email', value)}
-              placeholder="you@university.edu.ph"
+              value={form.lastName}
+              onChange={(value) => updateForm('lastName', value)}
+              placeholder="e.g. Dela Cruz"
             />
+            <div className="sm:col-span-2">
+              <FieldInput
+                label="Email Address"
+                required
+                type="email"
+                value={form.email}
+                onChange={(value) => updateForm('email', value)}
+                placeholder="you@university.edu.ph"
+              />
+            </div>
             <FieldInput
               label="Password"
               required
               type={showPassword ? 'text' : 'password'}
               value={form.password}
               onChange={(value) => updateForm('password', value)}
-              placeholder="Min. 8 characters"
+              placeholder="8+ chars, A–Z, a–z, 0–9"
               endAdornment={
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="text-[#99a1af] hover:text-[#6a7282]"
+                  className="text-pb-muted hover:text-pb-muted"
                 >
                   {showPassword ? (
                     <EyeOffIcon className="size-3.5" />
@@ -225,7 +241,7 @@ export function AddUserModal({
                   type="button"
                   onClick={() => setShowConfirmPassword((prev) => !prev)}
                   aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                  className="text-[#99a1af] hover:text-[#6a7282]"
+                  className="text-pb-muted hover:text-pb-muted"
                 >
                   {showConfirmPassword ? (
                     <EyeOffIcon className="size-3.5" />
@@ -248,9 +264,7 @@ export function AddUserModal({
               isStudent ? 'opacity-100 delay-100' : 'opacity-0'
             }`}
           >
-            <p className="text-[10px] font-bold tracking-[1px] text-[#99a1af] uppercase">
-              Academic Info
-            </p>
+            <p className="text-xs font-bold text-pb-ink">Academic Info</p>
             <div className="grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2">
               <FieldInput
                 label="Student ID"
@@ -281,14 +295,14 @@ export function AddUserModal({
           </div>
         </div>
 
-        {formError ? <p className="text-xs text-[#ef4444]">{formError}</p> : null}
+        {formError ? <p className="text-xs text-pb-red-600">{formError}</p> : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-t border-[#f3f4f6] px-5 py-4">
+      <div className="flex shrink-0 items-center gap-2 border-t border-pb-divider px-6 py-4">
         <button
           type="button"
           onClick={onClose}
-          className="flex-1 rounded-xl border border-[#e5e7eb] py-2.5 text-sm font-medium text-[#4a5565] hover:bg-[#f9fafb]"
+          className="pb-hit flex-1 rounded-full border-[1.5px] border-pb-ink py-2.5 text-sm font-semibold text-pb-ink transition-[background-color] duration-200 hover:bg-pb-surface-3"
         >
           Cancel
         </button>
@@ -296,7 +310,7 @@ export function AddUserModal({
           type="button"
           onClick={handleSubmit}
           disabled={submitting}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#f5b731] py-2.5 text-sm font-semibold text-[#101828] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex flex-1 items-center justify-center gap-2 rounded-full bg-pb-ink py-2.5 text-sm font-semibold text-pb-surface transition-[background-color] duration-200 hover:bg-pb-ink-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           <UserPlusIcon className="size-3.5" />
           {submitting ? 'Creating…' : isStudent ? 'Create Student' : 'Create Admin'}

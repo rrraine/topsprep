@@ -8,11 +8,12 @@ import type {
   ChangePasswordRequest,
   UpdateAdminProfileRequest,
 } from '@topsprep/types';
+import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
+import { changePassword } from '@topsprep/ui/password-change';
 import {
   ADMIN_PROFILE_ENDPOINT,
   ADMIN_PROFILE_NOTIFICATIONS_ENDPOINT,
-  ADMIN_PROFILE_PASSWORD_ENDPOINT,
   ADMIN_PROFILE_SECURITY_ENDPOINT,
   ADMIN_PROFILE_SESSIONS_ENDPOINT,
   type AdminNotificationPreferenceDefinition,
@@ -21,9 +22,10 @@ import { API_BASE_URL } from './env';
 
 const EMPTY_ACCOUNT: AdminProfileAccount = {
   fullName: '',
+  firstName: '',
+  lastName: '',
   email: '',
   role: 'ADMIN',
-  phoneNumber: '',
   department: '',
   avatarInitials: '',
 };
@@ -55,9 +57,10 @@ function mapProfileOverviewResponse(raw: unknown): AdminProfileOverview {
   return {
     account: {
       fullName: account.fullName ?? EMPTY_ACCOUNT.fullName,
+      firstName: account.firstName ?? EMPTY_ACCOUNT.firstName,
+      lastName: account.lastName ?? EMPTY_ACCOUNT.lastName,
       email: account.email ?? EMPTY_ACCOUNT.email,
       role: account.role ?? EMPTY_ACCOUNT.role,
-      phoneNumber: account.phoneNumber ?? EMPTY_ACCOUNT.phoneNumber,
       department: account.department ?? EMPTY_ACCOUNT.department,
       avatarInitials: account.avatarInitials ?? EMPTY_ACCOUNT.avatarInitials,
     },
@@ -89,6 +92,7 @@ function mapProfileOverviewResponse(raw: unknown): AdminProfileOverview {
 export async function fetchAdminProfile(signal?: AbortSignal): Promise<AdminProfileOverview> {
   const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_ENDPOINT}`, {
     credentials: 'include',
+    headers: { ...authHeader() },
     signal,
   });
 
@@ -127,7 +131,7 @@ export function mergeAdminNotificationPreferences(
 }
 
 /**
- * @description Submits the editable Account tab fields (Full Name, Email, Phone Number) to the
+ * @description Submits the editable Account tab fields (First Name, Last Name, Email) to the
  * backend. Throws on any non-OK response — the caller (`ProfileHeaderCard`'s Save Changes flow)
  * decides whether to still apply the edit locally when the request fails.
  */
@@ -138,7 +142,7 @@ export async function updateAdminProfile(
   const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_ENDPOINT}`, {
     method: 'PATCH',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify(payload),
     signal,
   });
@@ -148,22 +152,14 @@ export async function updateAdminProfile(
   }
 }
 
-/** @description Submits a Change Password form. Throws on any non-OK response. */
-export async function changeAdminPassword(
-  payload: ChangePasswordRequest,
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_PASSWORD_ENDPOINT}`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal,
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to update password: ${response.status}`);
-  }
+/**
+ * @description Changes the admin's password — a thin wrapper over the shared `changePassword`
+ * (`@topsprep/ui/password-change`), the same call the Student app makes: it stores the re-issued
+ * access token and signs out only on a genuinely expired session. Throws `PasswordChangeError`,
+ * whose `message` is the on-form copy.
+ */
+export async function changeAdminPassword(payload: ChangePasswordRequest): Promise<void> {
+  await changePassword(API_BASE_URL, payload);
 }
 
 /** @description Enables/disables the Authenticator App 2FA method. Throws on any non-OK response. */
@@ -171,7 +167,7 @@ export async function updateAdminTwoFactor(enabled: boolean, signal?: AbortSigna
   const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_SECURITY_ENDPOINT}`, {
     method: 'PATCH',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify({ twoFactorEnabled: enabled }),
     signal,
   });
@@ -188,6 +184,7 @@ export async function revokeAdminSession(sessionId: string, signal?: AbortSignal
     {
       method: 'DELETE',
       credentials: 'include',
+      headers: { ...authHeader() },
       signal,
     },
   );
@@ -205,7 +202,7 @@ export async function updateAdminNotificationPreferences(
   const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_PROFILE_NOTIFICATIONS_ENDPOINT}`, {
     method: 'PUT',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify({ preferences }),
     signal,
   });

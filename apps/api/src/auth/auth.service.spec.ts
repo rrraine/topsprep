@@ -37,12 +37,15 @@ describe('AuthService', () => {
     jwtRefreshSecret: string;
     refreshTokenExpiresIn: string;
     frontendUrl: string;
+    adminFrontendUrl: string;
     passwordResetTokenTtlMinutes: number;
   };
   let tokenRevocation: {
     revokeToken: ReturnType<typeof vi.fn>;
     revokeAllSessionsForUser: ReturnType<typeof vi.fn>;
-    isTokenRevoked: ReturnType<typeof vi.fn>;
+    revokeSession: ReturnType<typeof vi.fn>;
+    claimToken: ReturnType<typeof vi.fn>;
+    isSessionRevoked: ReturnType<typeof vi.fn>;
     isUserSessionRevoked: ReturnType<typeof vi.fn>;
   };
   let passwordReset: {
@@ -72,12 +75,15 @@ describe('AuthService', () => {
       jwtRefreshSecret: 'a'.repeat(32),
       refreshTokenExpiresIn: '7d',
       frontendUrl: 'https://app.topsprep.io',
+      adminFrontendUrl: 'https://admin.topsprep.io',
       passwordResetTokenTtlMinutes: 30,
     };
     tokenRevocation = {
       revokeToken: vi.fn(),
-      revokeAllSessionsForUser: vi.fn(),
-      isTokenRevoked: vi.fn().mockResolvedValue(false),
+      revokeAllSessionsForUser: vi.fn().mockResolvedValue(1_700_000_000_000),
+      revokeSession: vi.fn(),
+      claimToken: vi.fn().mockResolvedValue(true),
+      isSessionRevoked: vi.fn().mockResolvedValue(false),
       isUserSessionRevoked: vi.fn().mockResolvedValue(false),
     };
     passwordReset = {
@@ -108,7 +114,7 @@ describe('AuthService', () => {
       const result = await service.register(dto);
 
       expect(prisma.user.create).toHaveBeenCalledTimes(1);
-      const createArgs = prisma.user.create.mock.calls[0][0];
+      const createArgs = prisma.user.create.mock.calls[0]?.[0];
       expect(createArgs.data.email).toBe(dto.email);
       expect(createArgs.data.role).toBe(Role.STUDENT);
       expect(createArgs.data.password).not.toBe(dto.password);
@@ -133,8 +139,8 @@ describe('AuthService', () => {
 
       // Both tokens carry a `jti` (the revocation-list handle), and the two ids differ so each
       // token can be revoked independently.
-      const accessPayload = jwt.sign.mock.calls[0][0];
-      const refreshPayload = jwt.sign.mock.calls[1][0];
+      const accessPayload = jwt.sign.mock.calls[0]?.[0];
+      const refreshPayload = jwt.sign.mock.calls[1]?.[0];
       expect(typeof accessPayload.jti).toBe('string');
       expect(typeof refreshPayload.jti).toBe('string');
       expect(accessPayload.jti).not.toBe(refreshPayload.jti);
@@ -151,7 +157,7 @@ describe('AuthService', () => {
 
       await service.register({ ...dto, role: 'ADMIN' } as unknown as RegisterDto);
 
-      const createArgs = prisma.user.create.mock.calls[0][0];
+      const createArgs = prisma.user.create.mock.calls[0]?.[0];
       expect(createArgs.data.role).toBe(Role.STUDENT);
     });
 
@@ -277,7 +283,7 @@ describe('AuthService', () => {
         where: { email: googleProfile.email },
       });
 
-      const createArgs = prisma.user.create.mock.calls[0][0];
+      const createArgs = prisma.user.create.mock.calls[0]?.[0];
       expect(createArgs.data.email).toBe(googleProfile.email);
       expect(createArgs.data.googleId).toBe(googleProfile.googleId);
       expect(createArgs.data.role).toBe(Role.STUDENT);
@@ -314,12 +320,14 @@ describe('AuthService', () => {
     const validPayload = {
       sub: safeUser.id,
       jti: 'refresh-jti-1',
+      sid: 'sid-1',
       type: 'refresh' as const,
       iat: 1_700_000_000,
+      iatMs: 1_700_000_000_123,
       exp: 1_900_000_000,
     };
 
-    it('verifies, revokes the old refresh token, and issues a brand-new pair', async () => {
+    it('verifies, claims the old refresh token, and issues a brand-new pair', async () => {
       jwt.verifyAsync.mockResolvedValue(validPayload);
       prisma.user.findUnique.mockResolvedValue(safeUser);
 
@@ -328,12 +336,16 @@ describe('AuthService', () => {
       expect(jwt.verifyAsync).toHaveBeenCalledWith('raw.refresh.token', {
         secret: appConfig.jwtRefreshSecret,
       });
-      expect(tokenRevocation.isTokenRevoked).toHaveBeenCalledWith('refresh-jti-1');
       expect(tokenRevocation.isUserSessionRevoked).toHaveBeenCalledWith(
         safeUser.id,
-        validPayload.iat,
+        validPayload.iatMs,
       );
-      expect(tokenRevocation.revokeToken).toHaveBeenCalledWith('refresh-jti-1', validPayload.exp);
+      expect(tokenRevocation.isSessionRevoked).toHaveBeenCalledWith('sid-1');
+      expect(tokenRevocation.claimToken).toHaveBeenCalledWith('refresh-jti-1', validPayload.exp);
+      // The rotated pair continues the same session chain, so a later logout still ends it.
+      for (const [claims] of jwt.sign.mock.calls) {
+        expect(claims).toMatchObject({ sid: 'sid-1' });
+      }
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(result.refreshToken).toBe('signed.jwt.token');
       expect(result.user).toEqual(safeUser);
@@ -345,7 +357,7 @@ describe('AuthService', () => {
       await expect(service.refreshSession('bad.token')).rejects.toBeInstanceOf(
         UnauthorizedException,
       );
-      expect(tokenRevocation.isTokenRevoked).not.toHaveBeenCalled();
+      expect(tokenRevocation.claimToken).not.toHaveBeenCalled();
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
     });
 
@@ -365,15 +377,43 @@ describe('AuthService', () => {
       );
     });
 
-    it('rejects a revoked refresh token without rotating it or issuing a new pair', async () => {
+    // Covers both a replayed token and two concurrent requests racing the same token — the claim
+    // is atomic, so only one of them can get `true`.
+    it('rejects an already-used refresh token without issuing a new pair', async () => {
       jwt.verifyAsync.mockResolvedValue(validPayload);
-      tokenRevocation.isTokenRevoked.mockResolvedValue(true);
+      prisma.user.findUnique.mockResolvedValue(safeUser);
+      tokenRevocation.claimToken.mockResolvedValue(false);
 
       await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
         UnauthorizedException,
       );
-      expect(tokenRevocation.revokeToken).not.toHaveBeenCalled();
       expect(jwt.sign).not.toHaveBeenCalled();
+    });
+
+    it('rejects a refresh token whose session chain was logged out', async () => {
+      jwt.verifyAsync.mockResolvedValue(validPayload);
+      tokenRevocation.isSessionRevoked.mockResolvedValue(true);
+
+      await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(tokenRevocation.claimToken).not.toHaveBeenCalled();
+      expect(jwt.sign).not.toHaveBeenCalled();
+    });
+
+    it('starts a new session chain for a legacy token with no sid', async () => {
+      jwt.verifyAsync.mockResolvedValue({ ...validPayload, sid: undefined, iatMs: undefined });
+      prisma.user.findUnique.mockResolvedValue(safeUser);
+
+      await service.refreshSession('raw.refresh.token');
+
+      expect(tokenRevocation.isSessionRevoked).not.toHaveBeenCalled();
+      // Falls back to the start of the `iat` second — the conservative reading.
+      expect(tokenRevocation.isUserSessionRevoked).toHaveBeenCalledWith(
+        safeUser.id,
+        validPayload.iat * 1000,
+      );
+      expect(jwt.sign.mock.calls[0]?.[0].sid).toEqual(expect.any(String));
     });
 
     it('rejects a token issued before a logout-all cutoff', async () => {
@@ -383,19 +423,30 @@ describe('AuthService', () => {
       await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
         UnauthorizedException,
       );
-      expect(tokenRevocation.revokeToken).not.toHaveBeenCalled();
+      expect(tokenRevocation.claimToken).not.toHaveBeenCalled();
     });
 
     // Fail-closed — same posture as JwtStrategy#validate (docs/TO-RESOLVE.md #28): a Redis outage
     // must deny refresh, never silently treat an unverifiable token as valid.
     it('fails closed with ServiceUnavailableException when the revocation check itself errors', async () => {
       jwt.verifyAsync.mockResolvedValue(validPayload);
-      tokenRevocation.isTokenRevoked.mockRejectedValue(new Error('connect ECONNREFUSED'));
+      tokenRevocation.isUserSessionRevoked.mockRejectedValue(new Error('connect ECONNREFUSED'));
 
       await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
         ServiceUnavailableException,
       );
-      expect(tokenRevocation.revokeToken).not.toHaveBeenCalled();
+      expect(tokenRevocation.claimToken).not.toHaveBeenCalled();
+    });
+
+    it('fails closed with ServiceUnavailableException when the claim itself errors', async () => {
+      jwt.verifyAsync.mockResolvedValue(validPayload);
+      prisma.user.findUnique.mockResolvedValue(safeUser);
+      tokenRevocation.claimToken.mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+      await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(jwt.sign).not.toHaveBeenCalled();
     });
 
     it('rejects when the account no longer exists', async () => {
@@ -405,7 +456,7 @@ describe('AuthService', () => {
       await expect(service.refreshSession('raw.refresh.token')).rejects.toBeInstanceOf(
         UnauthorizedException,
       );
-      expect(tokenRevocation.revokeToken).not.toHaveBeenCalled();
+      expect(tokenRevocation.claimToken).not.toHaveBeenCalled();
     });
   });
 
@@ -462,7 +513,7 @@ describe('AuthService', () => {
         where: { id: 'user_1' },
         select: { password: true },
       });
-      const updateArgs = prisma.user.update.mock.calls[0][0];
+      const updateArgs = prisma.user.update.mock.calls[0]?.[0];
       expect(updateArgs.where).toEqual({ id: 'user_1' });
       expect(updateArgs.data.password).not.toBe(changePasswordDto.newPassword);
       expect(updateArgs.data.password).not.toBe(currentPasswordHash);
@@ -474,12 +525,28 @@ describe('AuthService', () => {
       expect(result.refreshToken).toBe('signed.jwt.token');
     });
 
+    // Regression: the new session used to share the cutoff's wall-clock second and be revoked by
+    // it, signing the user out on their very next request after changing their password.
+    it('stamps the new session strictly after the cutoff it just wrote', async () => {
+      const cutoffMs = Date.now() + 60_000; // even a cutoff "ahead" of the clock is post-dated
+      prisma.user.findUnique.mockResolvedValue({ password: currentPasswordHash });
+      prisma.user.update.mockResolvedValue(safeUser);
+      tokenRevocation.revokeAllSessionsForUser.mockResolvedValue(cutoffMs);
+
+      await service.changePassword('user_1', changePasswordDto);
+
+      expect(jwt.sign).toHaveBeenCalledTimes(2);
+      for (const [claims] of jwt.sign.mock.calls) {
+        expect(claims.iatMs).toBeGreaterThan(cutoffMs);
+      }
+    });
+
     it('rejects an incorrect current password without touching the stored hash', async () => {
       prisma.user.findUnique.mockResolvedValue({ password: currentPasswordHash });
 
       await expect(
         service.changePassword('user_1', { ...changePasswordDto, currentPassword: 'WrongOne1!' }),
-      ).rejects.toBeInstanceOf(UnauthorizedException);
+      ).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.user.update).not.toHaveBeenCalled();
       expect(tokenRevocation.revokeAllSessionsForUser).not.toHaveBeenCalled();
     });
@@ -521,6 +588,24 @@ describe('AuthService', () => {
       expect(passwordReset.createResetToken).toHaveBeenCalledWith(safeUser.id);
     });
 
+    it("points an ADMIN account's reset link at the Admin app", async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        role: Role.ADMIN,
+        password: 'some-hash',
+      });
+
+      await service.requestPasswordReset(safeUser.email);
+
+      await vi.waitFor(() => {
+        expect(mail.sendPasswordResetEmail).toHaveBeenCalledWith(
+          safeUser.email,
+          'https://admin.topsprep.io/reset-password?token=raw-reset-token',
+          30,
+        );
+      });
+    });
+
     it('is a silent no-op for an unknown email (anti-enumeration)', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
 
@@ -560,7 +645,7 @@ describe('AuthService', () => {
       await service.resetPassword(resetDto);
 
       expect(passwordReset.consumeResetToken).toHaveBeenCalledWith(resetDto.token);
-      const updateArgs = prisma.user.update.mock.calls[0][0];
+      const updateArgs = prisma.user.update.mock.calls[0]?.[0];
       expect(updateArgs.where).toEqual({ id: 'user_1' });
       expect(updateArgs.data.password).not.toBe(resetDto.newPassword);
       expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');
@@ -595,11 +680,20 @@ describe('AuthService', () => {
   });
 
   describe('logout', () => {
-    it('revokes the single access token by its jti, bounded by its own expiry', async () => {
+    it('revokes the access token by jti and its whole session chain by sid', async () => {
+      await service.logout({ jti: 'jti-abc', sid: 'sid-abc', expiresAt: 1_900_000_000 });
+
+      expect(tokenRevocation.revokeToken).toHaveBeenCalledWith('jti-abc', 1_900_000_000);
+      // The sid revocation is what kills the paired refresh token (the cookie never reaches here).
+      expect(tokenRevocation.revokeSession).toHaveBeenCalledWith('sid-abc');
+      expect(tokenRevocation.revokeAllSessionsForUser).not.toHaveBeenCalled();
+    });
+
+    it('still revokes the jti for a legacy token with no sid', async () => {
       await service.logout({ jti: 'jti-abc', expiresAt: 1_900_000_000 });
 
       expect(tokenRevocation.revokeToken).toHaveBeenCalledWith('jti-abc', 1_900_000_000);
-      expect(tokenRevocation.revokeAllSessionsForUser).not.toHaveBeenCalled();
+      expect(tokenRevocation.revokeSession).not.toHaveBeenCalled();
     });
   });
 

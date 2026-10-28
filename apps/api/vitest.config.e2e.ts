@@ -1,8 +1,8 @@
 import { defineConfig } from 'vitest/config';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 export default defineConfig({
-  plugins: [tsconfigPaths()],
+  // Resolves tsconfig.json path aliases — built into Vite now, no plugin needed.
+  resolve: { tsconfigPaths: true },
   test: {
     globals: true,
     root: './',

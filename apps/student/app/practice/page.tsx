@@ -8,6 +8,7 @@ import {
   PulseIcon,
   RecentSessionsList,
   SquareCheckIcon,
+  useSessionIdentity,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
@@ -15,11 +16,7 @@ import { logout } from '../../lib/auth-api';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-} from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 
 const ACTIVE_ITEM_ID = 'practice';
 
@@ -38,7 +35,8 @@ export default function PracticeAreaPage(): React.JSX.Element {
     openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
-  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Student');
+  const sessionIdentity = useSessionIdentity();
+  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
 
   const handleNavigate = (id: string): void => {
     const route = STUDENT_NAV_ROUTES[id];

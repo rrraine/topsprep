@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
-import { ItemType, SessionMode } from '@topsprep/db';
+import { SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
   CodeExecutionResult,
@@ -70,11 +70,6 @@ const SESSION_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
 });
 const MISSION_MINUTES = 20;
 
-// The item types whose binary correctness feeds BKT. Description and Performance responses are
-// graded and stored but stay out of the mastery model — combining a rubric score with a
-// probabilistic MCQ estimate is still an open measurement question (FEATURES.md).
-const MASTERY_ITEM_TYPES: ReadonlySet<ItemType> = new Set([ItemType.MCQ, ItemType.SHORT_ANSWER]);
-
 // Per-account AI-grading budget — a little above AiCallThrottleGuard's 20/5min, since a practice
 // session answers items back-to-back, but still a hard ceiling on billed AI calls per account.
 const AI_GRADING_WINDOW_MS = 300_000;
@@ -143,12 +138,34 @@ export class StudentService {
   }
 
   /**
-   * @description Thin pass-through to the AI Gateway for a per-item explanation. Same
-   * demo/stepping-stone caveat as `runCode`: the item's question/correct-answer text comes
+   * @description Per-item explanation. Three-step cascade, cheapest first: (1) the item's own
+   * authored rationale, if it has one — never needs AI at all; (2) the `ItemExplanation` AI
+   * cache (DATA-MODEL.md A4 — one shared explanation per item, reused by every student, not
+   * regenerated per answer); (3) only then the AI Gateway, whose result gets written to that
+   * cache for every later student to reuse. The client-facing shape is identical either way — the
+   * UI shows whatever comes back in the same AI Explanation panel, authored or AI-generated. Same
+   * demo/stepping-stone caveat as `runCode`: the item's question/correct-answer text still comes
    * straight from the client for now rather than a Content Bank lookup by `itemId`.
    */
   async explainItem(request: ExplanationRequest): Promise<ExplanationResult> {
-    return this.aiGatewayService.explainItem(request);
+    const authored = await this.contentBankService.getAuthoredExplanation(request.itemId);
+    if (authored) return { succeeded: true, explanation: authored };
+
+    const cached = await this.contentBankService.getCachedExplanation(
+      request.itemId,
+      this.appConfig.aiModel,
+    );
+    if (cached) return { succeeded: true, explanation: cached };
+
+    const result = await this.aiGatewayService.explainItem(request);
+    if (result.succeeded) {
+      await this.contentBankService.cacheExplanation(
+        request.itemId,
+        result.explanation,
+        this.appConfig.aiModel,
+      );
+    }
+    return result;
   }
 
   async startPracticeSession(
@@ -260,7 +277,7 @@ export class StudentService {
       sessionId,
       itemId,
       topicId: item.topicId,
-      countsTowardMastery: MASTERY_ITEM_TYPES.has(item.type),
+      countsTowardMastery: true,
       isCorrect: false,
       pointsAwarded: 0,
       maxPoints,
@@ -307,7 +324,7 @@ export class StudentService {
       sessionId,
       itemId,
       topicId: item.topicId,
-      countsTowardMastery: MASTERY_ITEM_TYPES.has(item.type),
+      countsTowardMastery: true,
       isCorrect: grading.isCorrect,
       pointsAwarded: grading.pointsAwarded,
       maxPoints: grading.maxPoints,

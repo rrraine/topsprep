@@ -12,10 +12,10 @@ const ICONS: Record<DashboardKpiIcon, React.ComponentType<{ className?: string }
 };
 
 const TONE_CLASSES: Record<DashboardKpiTone, { badge: string; icon: string; delta: string }> = {
-  gold: { badge: 'bg-[#fef9eb]', icon: 'text-[#f5b731]', delta: 'text-[#f5b731]' },
-  indigo: { badge: 'bg-[#eef2ff]', icon: 'text-[#6366f1]', delta: 'text-[#6366f1]' },
-  amber: { badge: 'bg-[#fffbeb]', icon: 'text-[#f59e0b]', delta: 'text-[#f59e0b]' },
-  red: { badge: 'bg-[#fef2f2]', icon: 'text-[#ef4444]', delta: 'text-[#ef4444]' },
+  gold: { badge: 'bg-pb-green-50', icon: 'text-pb-green-700', delta: 'text-pb-green-700' },
+  indigo: { badge: 'bg-pb-surface-3', icon: 'text-pb-ink', delta: 'text-pb-ink' },
+  amber: { badge: 'bg-pb-surface-3', icon: 'text-pb-ink', delta: 'text-pb-ink' },
+  red: { badge: 'bg-pb-red-50', icon: 'text-pb-red-600', delta: 'text-pb-red-600' },
 };
 
 export interface DashboardStatCardProps {
@@ -39,16 +39,20 @@ export function DashboardStatCard({
   const tone = TONE_CLASSES[card.tone];
 
   return (
-    <div className="flex w-full min-w-0 items-start gap-3 rounded-xl border-[0.6px] border-[#f3f4f6] bg-white p-4">
-      <div className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${tone.badge}`}>
+    <div className="flex w-full min-w-0 items-start gap-3 rounded-[22px] border border-pb-border bg-pb-surface px-[22px] py-5">
+      <div
+        className={`flex size-11 shrink-0 items-center justify-center rounded-[14px] ${tone.badge}`}
+      >
         <Icon className={`size-[18px] ${tone.icon}`} />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <p className="truncate text-xs text-[#99a1af]">{card.label}</p>
-        <p className="font-heading truncate pt-0.5 text-2xl font-bold text-[#101828]">
+        <p className="truncate text-xs font-medium text-pb-muted">{card.label}</p>
+        <p className="truncate pt-1 text-[30px] leading-none font-bold tracking-[-0.02em] text-pb-ink tabular-nums">
           {card.value.toLocaleString()}
         </p>
-        <p className={`truncate pt-1 text-[11px] ${isEmpty ? 'text-[#99a1af]' : tone.delta}`}>
+        <p
+          className={`truncate pt-2 text-[11px] font-semibold ${isEmpty ? 'text-pb-muted' : tone.delta}`}
+        >
           {card.deltaLabel}
         </p>
       </div>

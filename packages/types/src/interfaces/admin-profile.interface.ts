@@ -2,10 +2,14 @@ import type { Role } from '../types/role.type.js';
 
 /** Editable + display identity fields shown in the Account tab and the shared profile header. */
 export interface AdminProfileAccount {
+  /** Display name — `firstName + ' ' + lastName`, for the header card. */
   fullName: string;
+  /** Empty string when not on record. */
+  firstName: string;
+  /** Empty string when not on record. */
+  lastName: string;
   email: string;
   role: Role;
-  phoneNumber: string;
   /** Shown as a secondary badge in the header card, e.g. "College of Information Technology". */
   department: string;
   avatarInitials: string;
@@ -55,9 +59,9 @@ export interface AdminProfileOverview {
 
 /** Request payload for updating the editable Account tab fields. */
 export interface UpdateAdminProfileRequest {
-  fullName: string;
+  firstName: string;
+  lastName: string;
   email: string;
-  phoneNumber: string;
 }
 
 /** Request payload for the Change Password form. */

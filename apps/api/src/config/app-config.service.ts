@@ -89,6 +89,14 @@ export class AppConfigService {
   }
 
   /**
+   * @description Base URL of the Admin panel, trailing slash stripped like `frontendUrl`. Only
+   * used for an ADMIN account's password-reset link — everything else lands on the Student PWA.
+   */
+  get adminFrontendUrl(): string {
+    return this.config.get('ADMIN_FRONTEND_URL', { infer: true }).replace(/\/+$/, '');
+  }
+
+  /**
    * @description Parsed, trimmed list of allowed client origins from the comma-separated
    * `CORS_ALLOWED_ORIGINS` env var, ready to hand straight to `app.enableCors({ origin })`.
    */

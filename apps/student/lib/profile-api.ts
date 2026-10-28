@@ -7,6 +7,7 @@ import type {
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
+import { changePassword } from '@topsprep/ui/password-change';
 import { STUDENT_PROFILE_OVERVIEW_ENDPOINT } from '../app/constants/profile.constant';
 import { AuthApiError } from './auth-api';
 import { API_BASE_URL } from './env';
@@ -120,29 +121,12 @@ export interface ChangePasswordDetails {
 }
 
 /**
- * @description Calls `POST /auth/change-password`. On success the backend has already rotated
- * every session (docs/TO-RESOLVE.md #14's "token/session handling" requirement) — the caller MUST
- * store the returned `accessToken` (`setAccessToken`) immediately, since every token issued before
- * this call, including the one that authorized this very request, is now revoked. Throws
- * `AuthApiError` on an incorrect current password (401), a Google-only account with no password to
- * change (400), or a weak new password (400).
- *
- * Deliberately plain `fetch`, not `authorizedFetch` — same reasoning as `login`/`register`
- * (`auth-api.ts`): this route's 401 means "the current password you typed is wrong," a normal
- * validation failure, not an expired session. `authorizedFetch` treats every 401 as the latter and
- * force-clears the session, which would otherwise log the student out just for a typo.
+ * @description Changes the student's password — a thin wrapper over the shared `changePassword`
+ * (`@topsprep/ui/password-change`), which also stores the re-issued access token and signs out
+ * only on a genuinely expired session. Throws `PasswordChangeError`, whose `message` is the
+ * on-form copy (incorrect current password, Google-only account, weak new password, too many
+ * attempts, expired session).
  */
 export async function changeStudentPassword(details: ChangePasswordDetails): Promise<AuthSession> {
-  const response = await fetch(`${API_BASE_URL}/auth/change-password`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...authHeader() },
-    body: JSON.stringify(details),
-  });
-
-  if (!response.ok) {
-    throw new AuthApiError(response.status, `Failed to change password: ${response.status}`);
-  }
-
-  return (await response.json()) as AuthSession;
+  return changePassword(API_BASE_URL, details);
 }

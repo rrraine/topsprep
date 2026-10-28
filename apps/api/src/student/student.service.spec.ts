@@ -40,6 +40,9 @@ describe('StudentService', () => {
     getGradableItem: ReturnType<typeof vi.fn>;
     getStudentItem: ReturnType<typeof vi.fn>;
     getStudentItems: ReturnType<typeof vi.fn>;
+    getAuthoredExplanation: ReturnType<typeof vi.fn>;
+    getCachedExplanation: ReturnType<typeof vi.fn>;
+    cacheExplanation: ReturnType<typeof vi.fn>;
   };
   let gradingService: { grade: ReturnType<typeof vi.fn> };
   let roadmapService: { buildStudyPlan: ReturnType<typeof vi.fn> };
@@ -99,6 +102,9 @@ describe('StudentService', () => {
       getGradableItem: vi.fn(),
       getStudentItem: vi.fn(),
       getStudentItems: vi.fn(),
+      getAuthoredExplanation: vi.fn().mockResolvedValue(null),
+      getCachedExplanation: vi.fn().mockResolvedValue(null),
+      cacheExplanation: vi.fn(),
     };
     gradingService = { grade: vi.fn() };
     roadmapService = {
@@ -137,7 +143,7 @@ describe('StudentService', () => {
         { provide: GradingService, useValue: gradingService },
         { provide: RoadmapService, useValue: roadmapService },
         { provide: RedisRateLimiterService, useValue: rateLimiter },
-        { provide: AppConfigService, useValue: { isTest: false } },
+        { provide: AppConfigService, useValue: { isTest: false, aiModel: 'gemini-2.5-flash' } },
         { provide: MockExamService, useValue: mockExamService },
         { provide: ProgressInsightsService, useValue: progressInsightsService },
       ],
@@ -257,7 +263,7 @@ describe('StudentService', () => {
       expect(gradingService.grade).not.toHaveBeenCalled();
     });
 
-    it('keeps Description responses out of the mastery model', async () => {
+    it('counts Description responses toward mastery', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
         type: 'DESCRIPTION',
@@ -271,7 +277,7 @@ describe('StudentService', () => {
       });
 
       expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
-        expect.objectContaining({ countsTowardMastery: false }),
+        expect.objectContaining({ countsTowardMastery: true }),
       );
       expect(result.mastery).toBeNull();
       expect(result.reveal.modelAnswer).toBe(mcqItem.explanation);
@@ -914,19 +920,67 @@ describe('StudentService', () => {
   });
 
   describe('explainItem', () => {
-    it('passes the request straight through to the AI Gateway and returns its result', async () => {
-      const request = {
-        itemId: 'item_1',
-        itemType: 'multiple-choice' as const,
-        question: 'Which HTTP status code means "Not Found"?',
-        correctAnswer: '404',
-        studentAnswer: '403',
-      };
+    const request = {
+      itemId: 'item_1',
+      itemType: 'multiple-choice' as const,
+      question: 'Which HTTP status code means "Not Found"?',
+      correctAnswer: '404',
+      studentAnswer: '403',
+    };
+
+    it('returns the authored explanation without touching the AI cache or Gateway', async () => {
+      contentBankService.getAuthoredExplanation.mockResolvedValue(
+        'A 404 response means the server could not find the requested resource.',
+      );
+
+      await expect(service.explainItem(request)).resolves.toEqual({
+        succeeded: true,
+        explanation: 'A 404 response means the server could not find the requested resource.',
+      });
+      expect(contentBankService.getAuthoredExplanation).toHaveBeenCalledWith('item_1');
+      expect(contentBankService.getCachedExplanation).not.toHaveBeenCalled();
+      expect(aiGatewayService.explainItem).not.toHaveBeenCalled();
+      expect(contentBankService.cacheExplanation).not.toHaveBeenCalled();
+    });
+
+    it('calls the AI Gateway and caches the result when there is no authored explanation and no cache hit', async () => {
+      contentBankService.getCachedExplanation.mockResolvedValue(null);
       const result = { succeeded: true, explanation: '404 means the resource was not found.' };
       aiGatewayService.explainItem.mockResolvedValue(result);
 
       await expect(service.explainItem(request)).resolves.toEqual(result);
+      expect(contentBankService.getCachedExplanation).toHaveBeenCalledWith(
+        'item_1',
+        'gemini-2.5-flash',
+      );
       expect(aiGatewayService.explainItem).toHaveBeenCalledWith(request);
+      expect(contentBankService.cacheExplanation).toHaveBeenCalledWith(
+        'item_1',
+        result.explanation,
+        'gemini-2.5-flash',
+      );
+    });
+
+    it('returns the cached explanation without calling the AI Gateway on a cache hit', async () => {
+      contentBankService.getCachedExplanation.mockResolvedValue(
+        '404 means the resource was not found.',
+      );
+
+      await expect(service.explainItem(request)).resolves.toEqual({
+        succeeded: true,
+        explanation: '404 means the resource was not found.',
+      });
+      expect(aiGatewayService.explainItem).not.toHaveBeenCalled();
+      expect(contentBankService.cacheExplanation).not.toHaveBeenCalled();
+    });
+
+    it('does not cache a failed AI Gateway result', async () => {
+      contentBankService.getCachedExplanation.mockResolvedValue(null);
+      const result = { succeeded: false, explanation: "We couldn't generate an explanation..." };
+      aiGatewayService.explainItem.mockResolvedValue(result);
+
+      await expect(service.explainItem(request)).resolves.toEqual(result);
+      expect(contentBankService.cacheExplanation).not.toHaveBeenCalled();
     });
   });
 });

@@ -13,10 +13,12 @@ import {
 } from '@nestjs/common';
 import type {
   AdminDashboardOverview,
+  AdminProfileOverview,
   ContentBankListResponse,
   NotificationsOverview,
   SyllabusTaxonomyArea,
   UserManagementListResponse,
+  UserProfileDetail,
 } from '@topsprep/types';
 import {
   CurrentUser,
@@ -27,15 +29,19 @@ import {
 } from '../auth/index.js';
 import { AdminNotificationsService } from './admin-notifications.service.js';
 import { AdminService } from './admin.service.js';
+import { AdminUserProfileService } from './admin-user-profile.service.js';
 import { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
+import { CreateUserDto } from './dto/create-user.dto.js';
 import { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import { ListUsersDto } from './dto/list-users.dto.js';
+import { UpdateAdminProfileDto } from './dto/update-admin-profile.dto.js';
 
 @Controller('admin')
 export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly adminNotifications: AdminNotificationsService,
+    private readonly adminUserProfile: AdminUserProfileService,
   ) {}
 
   @Get('status')
@@ -102,11 +108,51 @@ export class AdminController {
     return this.adminService.getSyllabusTaxonomy();
   }
 
+  // The signed-in Admin's own Profile page. Always the caller's own record (`user.id` from the
+  // verified JWT) — there is no id parameter to point it at anyone else.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('profile')
+  getProfile(@CurrentUser() user: AuthenticatedUser): Promise<AdminProfileOverview> {
+    return this.adminService.getAdminProfile(user.id);
+  }
+
+  // Password changes go through `POST /auth/change-password` (shared with students), since that
+  // route already re-issues the session after revoking the old tokens.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Patch('profile')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  updateProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateAdminProfileDto,
+  ): Promise<void> {
+    return this.adminService.updateAdminProfile(user.id, dto);
+  }
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @Get('users')
   getUsers(@Query() query: ListUsersDto): Promise<UserManagementListResponse> {
     return this.adminService.getUsers(query);
+  }
+
+  // Add User modal. Creates a Student or Admin account; the new account isn't signed in.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('users')
+  @HttpCode(HttpStatus.CREATED)
+  createUser(@Body() dto: CreateUserDto): Promise<void> {
+    return this.adminService.createUser(dto);
+  }
+
+  // Single User Profile — account info plus the student's answering data, which students agree
+  // to at sign-up (see AdminUserProfileService).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('users/:id')
+  getUserProfile(@Param('id', ParseUUIDPipe) id: string): Promise<UserProfileDetail> {
+    return this.adminUserProfile.getUserProfile(id);
   }
 
   // Forced session invalidation (docs/ARCHITECTURE.md §9): ends every session the target user

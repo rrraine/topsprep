@@ -9,6 +9,156 @@
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Pebble rebrand tokens (UI Design Standards §2.5–2.6). Every value lives in a `--pb-*` custom
+ * property so it can flip for dark mode, which turns on with `data-theme="dark"` on <html>. Only
+ * the Admin app sets that attribute today, so the Student app always gets the light values.
+ * `@theme inline` exposes them as Tailwind colors (`bg-pb-surface`, `text-pb-ink`, ...) that read
+ * the variable at use time instead of baking in the light hex. */
+:root {
+  --pb-surface: #f9f9f7;
+  --pb-surface-2: #f3f3f1;
+  --pb-surface-3: #eeeeec;
+  --pb-border: #eaeaea;
+  --pb-border-strong: #dcdcdc;
+  --pb-divider: #f0f0f0;
+  --pb-ink: #353535;
+  --pb-ink-hover: #474747;
+  --pb-muted: #737373;
+  --pb-faint: #a3a3a3;
+  --pb-disabled: #bdbdbd;
+  --pb-green-800: #0f6531;
+  --pb-green-700: #137a3c;
+  --pb-green-500: #6cc487;
+  --pb-green-300: #a8d5b0;
+  --pb-green-200: #cde8d2;
+  --pb-green-150: #d3eedb;
+  --pb-green-100: #ddf7e7;
+  --pb-green-50: #eef8f0;
+  --pb-red-700: #b03a4d;
+  --pb-red-600: #d3253f;
+  --pb-red-300: #e0848f;
+  --pb-red-50: #fdf0f2;
+  /* rgb triplet for shadows and scrims: rgba(var(--pb-shade), 0.32) */
+  --pb-shade: 53, 53, 53;
+}
+
+:root[data-theme='dark'] {
+  --pb-surface: #1b1b1a;
+  --pb-surface-2: #232322;
+  --pb-surface-3: #2b2b2a;
+  --pb-border: #333332;
+  --pb-border-strong: #444443;
+  --pb-divider: #2a2a29;
+  --pb-ink: #ececea;
+  --pb-ink-hover: #d4d4d2;
+  --pb-muted: #a6a6a4;
+  --pb-faint: #787877;
+  --pb-disabled: #5c5c5b;
+  --pb-green-800: #8ad3a0;
+  --pb-green-700: #6cc487;
+  --pb-green-500: #4dae6c;
+  --pb-green-300: #3f7a52;
+  --pb-green-200: #2f5a3d;
+  --pb-green-150: #2a4d35;
+  --pb-green-100: #264430;
+  --pb-green-50: #1f3327;
+  --pb-red-700: #f59aa5;
+  --pb-red-600: #f0707f;
+  --pb-red-300: #a8505c;
+  --pb-red-50: #3a2226;
+  --pb-shade: 6, 6, 6;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-pb-surface: var(--pb-surface);
+  --color-pb-surface-2: var(--pb-surface-2);
+  --color-pb-surface-3: var(--pb-surface-3);
+  --color-pb-border: var(--pb-border);
+  --color-pb-border-strong: var(--pb-border-strong);
+  --color-pb-divider: var(--pb-divider);
+  --color-pb-ink: var(--pb-ink);
+  --color-pb-ink-hover: var(--pb-ink-hover);
+  --color-pb-muted: var(--pb-muted);
+  --color-pb-faint: var(--pb-faint);
+  --color-pb-disabled: var(--pb-disabled);
+  --color-pb-green-800: var(--pb-green-800);
+  --color-pb-green-700: var(--pb-green-700);
+  --color-pb-green-500: var(--pb-green-500);
+  --color-pb-green-300: var(--pb-green-300);
+  --color-pb-green-200: var(--pb-green-200);
+  --color-pb-green-150: var(--pb-green-150);
+  --color-pb-green-100: var(--pb-green-100);
+  --color-pb-green-50: var(--pb-green-50);
+  --color-pb-red-700: var(--pb-red-700);
+  --color-pb-red-600: var(--pb-red-600);
+  --color-pb-red-300: var(--pb-red-300);
+  --color-pb-red-50: var(--pb-red-50);
+
+  /* Older names from the first palette commit, kept so existing Student pages keep working. */
+  --color-pb-dashed: var(--pb-faint);
+  --color-pb-separator: var(--pb-disabled);
+  --color-pb-hairline: var(--pb-divider);
+  --color-pb-shade-2: var(--pb-surface-2);
+  --color-pb-shade-3: var(--pb-surface-3);
+  --color-pb-green-400: var(--pb-green-500);
+  --color-pb-red-500: var(--pb-red-600);
+  --color-pb-red-100: var(--pb-red-50);
+
+  /* Floating layers only (menus, popovers, toasts, dialogs). Cards never get a shadow. */
+  --shadow-pb-pop: 0 12px 32px rgba(var(--pb-shade), 0.08);
+  --shadow-pb-modal: 0 24px 64px rgba(var(--pb-shade), 0.16);
+  --shadow-pb-float: 0 12px 32px rgba(var(--pb-shade), 0.08);
+}
+
+/* Domain chart fills. Fixed in both themes, fills only, never text. */
+@theme {
+  --color-pb-domain-sw: #25d366;
+  --color-pb-domain-data: #c98ad6;
+  --color-pb-domain-arch: #7cc6d6;
+  --color-pb-domain-sec: #e3b36a;
+  --color-pb-domain-biz: #8ea3df;
+  --color-pb-domain-comm: #a8d5b0;
+  --color-pb-domain-mix: #dcdcdc;
+  --color-pb-accent-dev: #25d366;
+  --color-pb-accent-data: #c98ad6;
+  --color-pb-accent-arch: #7cc6d6;
+  --color-pb-accent-attempt: #d3eedb;
+  --color-pb-accent-negative-dark: #ff8a9b;
+}
+
+/* In the components layer so Tailwind utilities on the same element (e.g. `absolute`) win. */
+@layer components {
+  /* The dotted page texture behind the app shell and auth screens. */
+  .pb-dots {
+    background-image: radial-gradient(var(--pb-ink) 1.2px, transparent 1.7px);
+    background-size: 26px 26px;
+    background-position: 13px 13px;
+    opacity: 0.1;
+    pointer-events: none;
+  }
+
+  /* Lets a button smaller than 44px still offer a 44px hit area (Standards §6.1). */
+  .pb-hit {
+    position: relative;
+  }
+  .pb-hit::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+@keyframes pbspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes brand-bubble-drift {
   0% {
     transform: translate(0, 0);

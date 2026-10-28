@@ -4,6 +4,13 @@ export { PasswordField } from './components/PasswordField';
 export type { PasswordFieldProps } from './components/PasswordField';
 
 export { SignInScreen } from './components/auth/SignInScreen';
+export { ForgotPasswordScreen } from './components/auth/ForgotPasswordScreen';
+export type { ForgotPasswordScreenProps } from './components/auth/ForgotPasswordScreen';
+export { ResetPasswordScreen } from './components/auth/ResetPasswordScreen';
+export type {
+  ResetPasswordScreenProps,
+  ResetPasswordScreenStatus,
+} from './components/auth/ResetPasswordScreen';
 export type {
   SignInScreenProps,
   SignInFeatureItem,
@@ -73,7 +80,7 @@ export { WarningIcon } from './components/icons/WarningIcon';
 export { Toast } from './components/toast/Toast';
 export type { ToastData, ToastProps, ToastVariant } from './components/toast/Toast';
 export { ToastProvider, useToast } from './components/toast/ToastProvider';
-export type { ToastApi, ToastOptions } from './components/toast/ToastProvider';
+export type { ToastApi, ToastOptions, ToastProviderProps } from './components/toast/ToastProvider';
 export type { ToastAction } from './components/toast/Toast';
 
 export { DashboardCard } from './components/dashboard/DashboardCard';
@@ -177,7 +184,11 @@ export type {
 } from './components/profile/SecurityTabPanel';
 export { NotificationsTabPanel } from './components/profile/NotificationsTabPanel';
 export type { NotificationsTabPanelProps } from './components/profile/NotificationsTabPanel';
-export { PASSWORD_REQUIREMENTS, meetsPasswordRequirements } from './constants/security.constant';
+export {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_REQUIREMENTS,
+  meetsPasswordRequirements,
+} from './constants/security.constant';
 export type { PasswordRequirement } from './constants/security.constant';
 
 export { USER_LEVEL_META } from './constants/user-management.constant';
@@ -372,3 +383,13 @@ export type {
 export { StudyProfileRadarCard } from './components/progress/StudyProfileRadarCard';
 export type { StudyProfileRadarCardProps } from './components/progress/StudyProfileRadarCard';
 export { NodesIcon } from './components/icons/NodesIcon';
+export { useSessionIdentity } from './hooks/useSessionIdentity';
+export * from './constants/pebble.constant';
+export { CheckIcon } from './components/icons/CheckIcon';
+export { XIcon } from './components/icons/XIcon';
+export { ChevronDownIcon } from './components/icons/ChevronDownIcon';
+export { LogoutIcon } from './components/icons/LogoutIcon';
+export { MenuIcon } from './components/icons/MenuIcon';
+export { PencilIcon } from './components/icons/PencilIcon';
+export { GoogleIcon } from './components/icons/GoogleIcon';
+export { useClickOutside } from './hooks/useClickOutside';

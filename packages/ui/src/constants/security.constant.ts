@@ -14,6 +14,10 @@ export const PASSWORD_REQUIREMENTS: PasswordRequirement[] = [
   { id: 'number', label: 'One number', test: (password) => /[0-9]/.test(password) },
 ];
 
+/** Upper bound from the backend's PASSWORD_MAX_LENGTH (bcrypt ignores bytes past 72). Not part of
+ * the live checklist above — almost nobody hits it — so forms check it on submit instead. */
+export const PASSWORD_MAX_LENGTH = 72;
+
 /** True once `password` satisfies every entry in `PASSWORD_REQUIREMENTS`. */
 export function meetsPasswordRequirements(password: string): boolean {
   return PASSWORD_REQUIREMENTS.every((requirement) => requirement.test(password));

@@ -100,7 +100,9 @@ function QuestionCard({ children }: { children: React.ReactNode }): React.JSX.El
 
 function QuestionPrompt({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <p className="font-heading text-base font-semibold text-navy sm:text-[17px]">{children}</p>
+    <p className="whitespace-pre-line font-heading text-base font-semibold text-navy sm:text-[17px]">
+      {children}
+    </p>
   );
 }
 

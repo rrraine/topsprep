@@ -25,29 +25,29 @@ export function DashboardLineChart({ points }: DashboardLineChartProps): React.J
       <AreaChart data={points} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
         <defs>
           <linearGradient id="dashboard-user-growth-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#f5b731" stopOpacity={0.35} />
-            <stop offset="100%" stopColor="#f5b731" stopOpacity={0} />
+            <stop offset="0%" stopColor="var(--pb-green-500)" stopOpacity={0.35} />
+            <stop offset="100%" stopColor="var(--pb-green-500)" stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid vertical={false} stroke="#f3f4f6" />
+        <CartesianGrid vertical={false} stroke="var(--pb-divider)" />
         <XAxis
           dataKey="label"
           axisLine={false}
           tickLine={false}
-          tick={{ fill: '#9ca3af', fontSize: 11 }}
+          tick={{ fill: 'var(--pb-muted)', fontSize: 11 }}
         />
-        <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} />
+        <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--pb-muted)', fontSize: 11 }} />
         <Tooltip
           content={<DashboardChartTooltip valueSuffix=" users" />}
-          cursor={{ stroke: '#f5b731', strokeWidth: 1, strokeDasharray: '4 4' }}
+          cursor={{ stroke: 'var(--pb-ink)', strokeWidth: 1, strokeDasharray: '4 4' }}
         />
         <Area
           type="monotone"
           dataKey="value"
-          stroke="#f5b731"
+          stroke="var(--pb-ink)"
           strokeWidth={2}
           fill="url(#dashboard-user-growth-fill)"
-          activeDot={{ r: 5, fill: '#f5b731', stroke: '#fff', strokeWidth: 2 }}
+          activeDot={{ r: 5, fill: 'var(--pb-ink)', stroke: 'var(--pb-surface)', strokeWidth: 2 }}
           animationDuration={900}
           animationEasing="ease-out"
         />

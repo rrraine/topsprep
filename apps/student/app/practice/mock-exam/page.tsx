@@ -1,13 +1,9 @@
 'use client';
 
 import type { MockExamEligibility } from '@topsprep/types';
-import { AppSidebar, DEFAULT_STUDENT_NAV_GROUPS, Modal } from '@topsprep/ui';
+import { AppSidebar, DEFAULT_STUDENT_NAV_GROUPS, Modal, useSessionIdentity } from '@topsprep/ui';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import {
-  clearSessionCookie,
-  deriveSidebarIdentity,
-  getSessionIdentity,
-} from '@topsprep/ui/session';
+import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { logout } from '../../../lib/auth-api';
@@ -29,7 +25,8 @@ const NEXT_AVAILABLE_FORMATTER = new Intl.DateTimeFormat('en-US', {
  */
 export default function MockExamOverviewPage(): React.JSX.Element {
   const router = useRouter();
-  const sidebarIdentity = deriveSidebarIdentity(getSessionIdentity(), 'Student');
+  const sessionIdentity = useSessionIdentity();
+  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
   const [eligibility, setEligibility] = useState<MockExamEligibility | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);

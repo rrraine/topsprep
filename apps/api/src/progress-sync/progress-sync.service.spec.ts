@@ -176,7 +176,7 @@ describe('ProgressSyncService', () => {
 
       const summary = await service.getStudyActivitySummary('user_1');
 
-      const lastWeek = summary.heatmap[summary.heatmap.length - 1];
+      const lastWeek = summary.heatmap[summary.heatmap.length - 1] ?? [];
       const todayIntensity = Math.max(...lastWeek);
       expect(todayIntensity).toBe(3);
       expect(summary.activeDaysThisWeek).toBe(1);

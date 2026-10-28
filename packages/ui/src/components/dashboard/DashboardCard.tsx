@@ -25,24 +25,24 @@ export function DashboardCard({
 }: DashboardCardProps): React.JSX.Element {
   return (
     <div
-      className={`w-full min-w-0 rounded-xl border-[0.6px] border-[#f3f4f6] bg-white p-5 ${className}`}
+      className={`w-full min-w-0 rounded-[22px] border border-pb-border bg-pb-surface px-5 py-5 sm:px-[26px] sm:py-6 ${className}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <p className="font-heading truncate text-sm font-semibold text-[#101828]">{title}</p>
-          {subtitle ? <p className="truncate text-xs text-[#99a1af]">{subtitle}</p> : null}
+          <h2 className="truncate text-[17px] font-bold tracking-[-0.01em] text-pb-ink">{title}</h2>
+          {subtitle ? <p className="mt-1 truncate text-xs text-pb-muted">{subtitle}</p> : null}
         </div>
         {actionLabel ? (
           <button
             type="button"
             onClick={onAction}
-            className="shrink-0 text-xs font-medium text-[#f5b731] hover:underline"
+            className="pb-hit shrink-0 text-xs font-semibold text-pb-ink transition-colors hover:text-pb-green-700"
           >
             {actionLabel}
           </button>
         ) : null}
       </div>
-      <div className="min-w-0 pt-4">{children}</div>
+      <div className="min-w-0 pt-5">{children}</div>
     </div>
   );
 }

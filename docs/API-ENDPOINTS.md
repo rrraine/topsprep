@@ -104,6 +104,30 @@ Returns `ContentBankListResponse`. Merges two tables per D1 (`practice_items` = 
   slice) rather than one cross-table SQL query — correct at this project's pilot scale (NFR
   target: ≥600 items), not built to scale past it.
 
+### `GET /admin/profile` / `PATCH /admin/profile` — the Admin's own Profile page
+
+`@Roles('ADMIN')`, always the caller's own record (`user.id` from the JWT — no id parameter).
+
+`GET` returns `AdminProfileOverview`. Real: `account.firstName`/`lastName` (`''` when unset),
+`fullName` (the two joined, for display), `email`, `role`, `avatarInitials`,
+`accountDetails.memberSince`. Empty, not fabricated — no column or table backs them yet: `department`, `accountDetails.lastLogin`,
+`security.twoFactorEnabled` (`false`), `security.activeSessions` (`[]`),
+`notificationPreferences` (`[]`).
+
+`PATCH` body `UpdateAdminProfileDto` (`firstName`/`lastName`/`email`, each optional), 204. Same
+write and 409-on-taken-email as `PATCH /auth/profile`; names are trimmed.
+
+**Password change** isn't an admin route: the Admin client calls the shared
+`POST /auth/change-password`, which revokes every older token and returns a new session — the
+client must store the returned `accessToken`. Both apps call it through the shared
+`changePassword` (`@topsprep/ui/password-change`), which does that and maps each failure to its
+own message. Status contract: **401 only means the session expired** (the client signs out); a
+wrong current password is a **400** "Current password is incorrect" — not a 401, so it never
+looks like an expired session; a Google-only account and a weak `newPassword` are also 400s, told
+apart by message; 429 is the per-IP throttle (5 per 15 min). Still unbuilt: `PATCH /admin/profile/security` (2FA),
+`DELETE /admin/profile/sessions/:id`, `PATCH /admin/profile/notifications` — the Admin Profile
+page disables those controls ("Coming soon") until they exist; see docs/TO-RESOLVE.md #40.
+
 ### `GET /admin/users`
 
 Query: `page` (default 1), `pageSize` (default 20, max 100), `search` (email substring, optional).
@@ -124,6 +148,34 @@ fields don't exist on `User` yet and fall back to placeholders rather than fabri
 The `level` filter group (`USER_MANAGEMENT_FILTER_GROUPS`, Level 1–6) is not implemented
 server-side — every row's `level` is always `null`, so a level filter would only ever return
 empty. Add it once `MasteryEstimate` and a level-tier mapping (A2/D2 follow-through) exist.
+
+### `POST /admin/users` — Add User modal
+
+`@Roles('ADMIN')`, body `CreateUserDto` (mirrors `CreateUserInput`), 201, no body. Creates a
+`STUDENT` or `ADMIN` account (`role: 'student' | 'admin'`) through `AuthService.createAccount` —
+the same bcrypt hashing, password rules (`RegisterDto`'s length + upper/lower/digit), and
+409-on-taken-email as `POST /auth/register`. Unlike registration it issues **no session**: the
+Admin stays signed in as themselves, and the new user signs in with the password they were given.
+Taking `role` from the body is safe only because the route is Admin-only — self-registration
+still never accepts one. Names and email are trimmed. `studentId`/`yearLevel`/`program` are
+validated but not stored (no columns — docs/TO-RESOLVE.md #14). A new Admin won't appear in
+`GET /admin/users`, which lists students only.
+
+### `GET /admin/users/:id` — Single User Profile
+
+`@Roles('ADMIN')`, `:id` is a UUID. Returns `UserProfileDetail` for a `STUDENT` account (404 for
+an unknown id or an Admin account). Served by `AdminUserProfileService`.
+
+Students agree to this view at sign-up (the Student app's `/terms` page — PREPCIT-SRS.md
+Security NFR); nothing is stored per student.
+
+`domainScores`/`strengths`/`focusAreas` come from the Study Profile Radar (subject
+mastery percent vs. the student's own goal target); `stats.preTestScore`/`currentScore` are the
+mean baseline/current subject mastery (0–100); `scoreTrajectory`/`scoreHistory` are Mock Exam
+projected scores (0–1000); `roadmapProgress` is the Study Plan's per-module questions completed;
+weekly figures bucket completed sessions by study week (Mon–Sun, Asia/Manila) numbered from the
+enrollment week. `header.studentId`/`program`/`year` stay `''` and `level` stays `null` (not
+modeled on `User`); `status` is always `'active'` (no suspension column yet).
 
 ## Student Dashboard
 

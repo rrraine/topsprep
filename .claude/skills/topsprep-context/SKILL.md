@@ -146,7 +146,8 @@ grant Admin; role checks are always server-verified against signed JWTs.
 grading" scoping):** MCQ (5 pts), Short Answer — Identification/Written (10), Description (30),
 Performance — Coding/UML Diagram/Case Analysis (40–100). Description and Performance are
 AI-rubric-graded through `ai-gateway/`; the AI returns per-criterion match percentages only and
-points are computed in code via leniency thresholds.
+points are computed in code via leniency thresholds. All four types feed BKT mastery; Description/Performance
+are reduced to pass/fail at ≥70% of points (`BKT_RUBRIC_PASS_RATIO`), the score itself is kept as-is.
 
 **Scoped out for MVP:** feeding Description/Performance scores into the knowledge-tracing mastery
 score (graded and shown, but only MCQ/short-answer feed BKT — combining a rubric score with a
@@ -163,8 +164,9 @@ probabilistic estimate is an open measurement question, explicitly future work).
   instead of a hanging/unresponsive UI.
 - Scale target: ≥1,000 registered accounts, ≥600 practice items, single-instance deployment —
   don't over-engineer for scale beyond this without a stated reason.
-- Security: bcrypt password hashing; RBAC via server-verified signed JWTs only; individual
-  student practice data never exposed outside consented pilot contexts in Admin analytics.
+- Security: bcrypt password hashing; RBAC via server-verified signed JWTs only; Admins may
+  view an individual student's answering data (overview only, Single User Profile) — disclosed in
+  the Terms & Conditions students agree to at sign-up; never shown to other students.
   Auth-specific requirements (rate-limit dimensions, refresh-token storage/rotation,
   registration-abuse protection, CORS) are detailed in `docs/ARCHITECTURE.md` §9 and
   `docs/CONVENTIONS.md` §4 — treat these as required, not optional hardening, since `/auth/*` is
@@ -204,6 +206,9 @@ these all contradict explicit, deliberate decisions already made by the team.
 - `docs/FEATURES.md` — condensed MVP feature reference table.
 - `docs/API-ENDPOINTS.md` — finalized Student/Admin dashboard endpoint contract against schema
   Phase 1, incl. auth model and the exact schema decisions each deferred endpoint is blocked on.
+- `CHANGELOG.md` + `docs/RELEASING.md` — release history and the versioning/release process.
+  SemVer by release, not sprint. Pre-1.0 now, `1.0.0` = Pebble rebrand. Tags only on `main`
+  (automatic). User-facing changes go under `[Unreleased]` in the same PR.
 
 Other skills for this project (backend/NestJS conventions, frontend/Next.js conventions,
 content-authoring rules) can be split out from this one once the team's actual codebase

@@ -3,9 +3,11 @@
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { SignInScreen, type SignInCredentials, type SignUpDetails } from '@topsprep/ui';
-import { setAccessToken } from '@topsprep/ui/auth-token';
+import { buildHandoffHash, setAccessToken } from '@topsprep/ui/auth-token';
 import { setSessionCookie } from '@topsprep/ui/session';
+import { FORGOT_PASSWORD_PATH } from './constants/auth-routes.constant';
 import { AuthApiError, login, register, startGoogleSignIn } from '../lib/auth-api';
+import { onboardingEntryPath } from '../lib/terms-acceptance';
 
 const ADMIN_APP_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? 'http://localhost:3001';
 
@@ -118,12 +120,16 @@ function SignInPage(): React.JSX.Element {
 
         if (role === 'admin') {
           // An Admin account signed in from the Student app — hand off to the Admin app instead
-          // of routing internally, since the Student app has no admin routes.
-          window.location.href = ADMIN_APP_URL;
+          // of routing internally, since the Student app has no admin routes. The access token
+          // rides along in the URL fragment since sessionStorage doesn't cross origins (see
+          // `buildHandoffHash`'s docs).
+          window.location.href = ADMIN_APP_URL + buildHandoffHash(accessToken);
           return;
         }
 
-        router.push(user.goalLevel === null ? '/onboarding' : '/dashboard');
+        // No goal level yet = never finished onboarding. Terms come first only if this device
+        // hasn't seen them accepted (e.g. they declined right after sign-up).
+        router.push(user.goalLevel === null ? onboardingEntryPath(user.email) : '/dashboard');
       })
       .catch((error: unknown) => {
         // AuthApiError (401/429/etc.) is an expected outcome already shown to the user — only log
@@ -155,7 +161,8 @@ function SignInPage(): React.JSX.Element {
           firstName: details.firstName,
           lastName: details.lastName,
         });
-        router.push('/onboarding');
+        // Every new account reads the Terms & Conditions first — signing up means agreeing to them.
+        router.push('/terms?next=/onboarding');
       })
       .catch((error: unknown) => {
         if (!(error instanceof AuthApiError)) console.error('Sign-up failed', error);
@@ -172,6 +179,7 @@ function SignInPage(): React.JSX.Element {
       signUpSubmitting={isSigningUp}
       onSignIn={handleSignIn}
       onGoogleSignIn={startGoogleSignIn}
+      onForgotPasswordClick={() => router.push(FORGOT_PASSWORD_PATH)}
       onSignUp={handleSignUp}
     />
   );

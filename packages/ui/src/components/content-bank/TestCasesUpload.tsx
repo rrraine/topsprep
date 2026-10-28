@@ -70,14 +70,14 @@ export function TestCasesUpload({ testCases, onChange }: TestCasesUploadProps): 
 
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-semibold text-[#4a5565]">
+      <span className="text-xs font-semibold text-pb-ink">
         Test Cases (JSON file, exactly {CODING_TEST_CASE_COUNT})
       </span>
       <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="flex items-center gap-1.5 rounded-lg border border-[#e5e7eb] px-3 py-2 text-xs font-semibold text-[#4a5565] hover:bg-[#f9fafb]"
+          className="pb-hit flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-4 text-xs font-semibold text-pb-ink transition-[background-color] duration-200 hover:bg-pb-surface-3"
         >
           <UploadIcon className="size-3.5" />
           Upload JSON
@@ -94,14 +94,14 @@ export function TestCasesUpload({ testCases, onChange }: TestCasesUploadProps): 
           }}
         />
         {testCases.length > 0 && !error ? (
-          <span className="flex items-center gap-1.5 text-xs font-medium text-[#16a34a]">
+          <span className="flex items-center gap-1.5 text-xs font-medium text-pb-green-700">
             <CheckCircleIcon className="size-3.5" />
             {testCases.length} test cases loaded
           </span>
         ) : null}
       </div>
       {error ? (
-        <span className="flex items-start gap-1.5 text-xs text-[#ef4444]">
+        <span className="flex items-start gap-1.5 text-xs text-pb-red-600">
           <XCircleIcon className="mt-0.5 size-3.5 shrink-0" />
           {error}
         </span>

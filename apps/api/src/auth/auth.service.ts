@@ -24,7 +24,7 @@ import type { UpdateProfileDto } from './dto/update-profile.dto.js';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
 import { PasswordResetService } from './password-reset.service.js';
-import { TokenRevocationService } from './token-revocation.service.js';
+import { TokenRevocationService, tokenIssuedAtMs } from './token-revocation.service.js';
 
 interface ModuleStatus {
   module: string;
@@ -42,9 +42,22 @@ interface RefreshTokenPayload {
   /** Same defense-in-depth check as `JwtStrategy`'s `AccessTokenPayload.type`: rejects an access
    * token presented here, and a pre-this-claim token, the same way a missing `jti` is rejected. */
   type?: 'access' | 'refresh';
+  /** Session-chain id, carried over on rotation. Absent on pre-this-claim tokens — a new one is
+   * minted for them on their next rotation. */
+  sid?: string;
+  /** Millisecond-precision issue time (see `TokenRevocationService#isUserSessionRevoked`). */
+  iatMs?: number;
   /** Standard claims `jsonwebtoken` stamps automatically, epoch seconds. */
   iat: number;
   exp: number;
+}
+
+interface IssueSessionOptions {
+  /** Continue an existing session chain (refresh rotation) instead of starting a new one. */
+  sid?: string;
+  /** A per-user revocation cutoff (epoch ms) just written — the new tokens are stamped strictly
+   * after it, so they can't be caught by it even if minted within the same millisecond. */
+  issuedAfterMs?: number;
 }
 
 type SafeUserRecord = Prisma.UserGetPayload<{ select: typeof userSafeSelect }>;
@@ -143,10 +156,10 @@ export class AuthService {
    * @description Verifies the current password, hashes and stores the new one, then rotates every
    * session (docs/TO-RESOLVE.md #14's "token/session handling after a successful password change"
    * — a password change is exactly the moment a stolen/leaked access or refresh token needs to
-   * stop working, on every device). `revokeAllSessionsForUser` records "now" as a cutoff, which
-   * would also invalidate the fresh session `issueSession` mints right after it — but that new
-   * session's `iat` is later than the cutoff instant, so it comes through unaffected; every
-   * *other* token issued before this call is dead.
+   * stop working, on every device). `revokeAllSessionsForUser` records "now" (epoch ms) as a
+   * cutoff; the fresh session minted right after is stamped strictly after that cutoff
+   * (`issuedAfterMs`), so it comes through unaffected while every *other* token issued before
+   * this call is dead.
    * @param id - The authenticated user's id.
    * @param dto - Validated `ChangePasswordDto`.
    */
@@ -163,7 +176,10 @@ export class AuthService {
 
     const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.password);
     if (!currentPasswordMatches) {
-      throw new UnauthorizedException('Current password is incorrect');
+      // 400, not 401: the request *is* authenticated (JwtAuthGuard passed) — the form input is
+      // wrong. Clients treat a 401 here as "session expired" and sign the user out, so a wrong
+      // current password must never look like one.
+      throw new BadRequestException('Current password is incorrect');
     }
 
     const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);
@@ -173,8 +189,8 @@ export class AuthService {
       select: userSafeSelect,
     });
 
-    await this.tokenRevocation.revokeAllSessionsForUser(id);
-    return this.issueSession(updated);
+    const cutoffMs = await this.tokenRevocation.revokeAllSessionsForUser(id);
+    return this.issueSession(updated, { issuedAfterMs: cutoffMs });
   }
 
   /**
@@ -198,19 +214,23 @@ export class AuthService {
       return;
     }
 
-    void this.sendResetEmail(user.id, user.email);
+    void this.sendResetEmail(user.id, user.email, user.role);
   }
 
   /**
    * @description The token-mint + email-send half of `requestPasswordReset`, run without being
    * awaited by it (see that method's doc comment for why). Never throws — `MailService` already
    * never throws, and `PasswordResetService`/Prisma failures here are logged rather than
-   * propagated, since there is no caller left listening by the time this runs.
+   * propagated, since there is no caller left listening by the time this runs. The link points at
+   * the app the account actually signs in to — the Admin app for an ADMIN, the Student PWA for
+   * everyone else — so an admin finishing a reset lands on their own sign-in screen.
    */
-  private async sendResetEmail(userId: string, email: string): Promise<void> {
+  private async sendResetEmail(userId: string, email: string, role: Role): Promise<void> {
     try {
       const token = await this.passwordReset.createResetToken(userId);
-      const resetLink = `${this.appConfig.frontendUrl}/reset-password?token=${token}`;
+      const appUrl =
+        role === Role.ADMIN ? this.appConfig.adminFrontendUrl : this.appConfig.frontendUrl;
+      const resetLink = `${appUrl}/reset-password?token=${token}`;
       await this.mail.sendPasswordResetEmail(
         email,
         resetLink,
@@ -341,17 +361,33 @@ export class AuthService {
    * @param dto - Validated email/password registration payload.
    */
   async register(dto: RegisterDto): Promise<IssuedSession> {
-    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_SALT_ROUNDS);
+    const user = await this.createAccount(dto, Role.STUDENT);
+    return this.issueSession(user);
+  }
 
-    let user: SafeUserRecord;
+  /**
+   * @description Creates an email/password account — the shared write behind self-service
+   * registration (always `STUDENT`) and Admin-created accounts (`POST /admin/users`). Hashes the
+   * password with bcrypt and maps a duplicate email to a 409. Issues no session: the caller
+   * decides whether the new account gets signed in (registration) or not (an Admin creating
+   * someone else's account). `role` must come from server-side code, never a raw request field.
+   * @param input - Already-validated email/password/name fields.
+   * @param role - The role to create the account with.
+   */
+  async createAccount(
+    input: { email: string; password: string; firstName: string; lastName: string },
+    role: Role,
+  ): Promise<SafeUserRecord> {
+    const passwordHash = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS);
+
     try {
-      user = await this.prisma.user.create({
+      return await this.prisma.user.create({
         data: {
-          email: dto.email,
+          email: input.email,
           password: passwordHash,
-          role: Role.STUDENT,
-          firstName: dto.firstName,
-          lastName: dto.lastName,
+          role,
+          firstName: input.firstName,
+          lastName: input.lastName,
         },
         select: userSafeSelect,
       });
@@ -361,8 +397,6 @@ export class AuthService {
       }
       throw error;
     }
-
-    return this.issueSession(user);
   }
 
   /**
@@ -392,6 +426,10 @@ export class AuthService {
    * replayed at most once, and only until whichever request gets there first; the legitimate
    * client and an attacker racing the same token both can't succeed.
    *
+   * The single-use claim is atomic (`TokenRevocationService#claimToken`, Redis `SET NX`), so two
+   * concurrent requests presenting the same token can't both slip through a check-then-revoke
+   * gap. The new pair keeps the presented token's `sid`, so a later logout still ends the chain.
+   *
    * Same fail-closed posture as `JwtStrategy#validate` for the revocation checks: a Redis outage
    * denies refresh rather than silently treating an unrevoked-but-unverifiable token as valid.
    * @param refreshToken - The raw JWT read from the `refreshToken` cookie.
@@ -413,12 +451,12 @@ export class AuthService {
       throw new UnauthorizedException('Token is not a refresh token; sign in again');
     }
 
-    let tokenRevoked: boolean;
     let userSessionRevoked: boolean;
+    let sessionChainRevoked: boolean;
     try {
-      [tokenRevoked, userSessionRevoked] = await Promise.all([
-        this.tokenRevocation.isTokenRevoked(payload.jti),
-        this.tokenRevocation.isUserSessionRevoked(payload.sub, payload.iat),
+      [userSessionRevoked, sessionChainRevoked] = await Promise.all([
+        this.tokenRevocation.isUserSessionRevoked(payload.sub, tokenIssuedAtMs(payload)),
+        payload.sid ? this.tokenRevocation.isSessionRevoked(payload.sid) : Promise.resolve(false),
       ]);
     } catch (error) {
       this.logger.error(
@@ -427,7 +465,7 @@ export class AuthService {
       throw new ServiceUnavailableException('Unable to verify session status; try again shortly');
     }
 
-    if (tokenRevoked || userSessionRevoked) {
+    if (userSessionRevoked || sessionChainRevoked) {
       throw new UnauthorizedException('Session has ended; sign in again');
     }
 
@@ -439,9 +477,22 @@ export class AuthService {
       throw new UnauthorizedException('Account no longer exists; sign in again');
     }
 
-    await this.tokenRevocation.revokeToken(payload.jti, payload.exp);
+    // Claimed last, right before issuing: `false` means this token was already used or revoked —
+    // including by a concurrent request that claimed it a moment ago.
+    let claimed: boolean;
+    try {
+      claimed = await this.tokenRevocation.claimToken(payload.jti, payload.exp);
+    } catch (error) {
+      this.logger.error(
+        `Refresh token claim failed, denying: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new ServiceUnavailableException('Unable to verify session status; try again shortly');
+    }
+    if (!claimed) {
+      throw new UnauthorizedException('Session has ended; sign in again');
+    }
 
-    return this.issueSession(user);
+    return this.issueSession(user, { sid: payload.sid });
   }
 
   /**
@@ -499,11 +550,17 @@ export class AuthService {
    * @description Ends the single session an access token represents (`POST /auth/logout`): its
    * `jti` goes on the Redis revocation list, so `JwtStrategy#validate` rejects it from the next
    * request on — even though the signature is still cryptographically valid — until it would
-   * have expired anyway. Idempotent; a second logout with the same token is a no-op.
-   * @param session - The `jti`/`expiresAt` from `request.user` (see `AuthenticatedUser`).
+   * have expired anyway. Its `sid` is revoked too, which kills the paired refresh token (and any
+   * older access token from the same chain) — the refresh cookie is path-scoped to
+   * `/auth/refresh`, so this route never sees it to revoke it directly. Idempotent; a second
+   * logout with the same token is a no-op.
+   * @param session - The `jti`/`sid`/`expiresAt` from `request.user` (see `AuthenticatedUser`).
    */
-  async logout(session: Pick<AuthenticatedUser, 'jti' | 'expiresAt'>): Promise<void> {
-    await this.tokenRevocation.revokeToken(session.jti, session.expiresAt);
+  async logout(session: Pick<AuthenticatedUser, 'jti' | 'sid' | 'expiresAt'>): Promise<void> {
+    await Promise.all([
+      this.tokenRevocation.revokeToken(session.jti, session.expiresAt),
+      session.sid ? this.tokenRevocation.revokeSession(session.sid) : Promise.resolve(),
+    ]);
   }
 
   /**
@@ -540,13 +597,18 @@ export class AuthService {
   /**
    * @description Signs the access + refresh JWT pair for an already-authenticated user record.
    * @param user - The safe (password-excluded) user record to embed in the token payload.
+   * @param options - Session chain to continue, and/or a cutoff the new tokens must post-date.
    */
-  private issueSession(user: SafeUserRecord): IssuedSession {
+  private issueSession(user: SafeUserRecord, options: IssueSessionOptions = {}): IssuedSession {
     // `jti` (unique per token) is the handle the Redis revocation list keys on — without it a
     // single token couldn't be logged out. Access and refresh tokens get distinct ids so each
     // can be revoked on its own (refresh-token rotation, a later ticket, needs this). The `iat`
     // and `exp` claims are added by `jsonwebtoken` itself.
-    const basePayload = { sub: user.id, role: user.role };
+    // `sid` ties the pair (and every pair rotated from it) into one revocable session chain;
+    // `iatMs` is the millisecond issue time the per-user cutoff compares against (`iat` is whole
+    // seconds — too coarse when a cutoff and a new session land in the same second).
+    const iatMs = Math.max(Date.now(), (options.issuedAfterMs ?? 0) + 1);
+    const basePayload = { sub: user.id, role: user.role, sid: options.sid ?? randomUUID(), iatMs };
     // Access token uses JwtModule's configured default secret/expiry (JWT_ACCESS_SECRET). The
     // `type` claim is defense-in-depth on top of the distinct signing secret below: JwtStrategy
     // rejects anything but `type: 'access'`, so even a signature that somehow validated against

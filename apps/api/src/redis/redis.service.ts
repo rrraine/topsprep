@@ -130,6 +130,26 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * @description Sets `key` (with TTL) only if it doesn't already exist (Redis `SET NX EX`), in
+   * one round trip. Returns `true` if this call wrote it, `false` if the key was already there.
+   * The claim-once primitive for single-use tokens: two concurrent callers racing the same key
+   * can't both get `true`, unlike a separate `exists()` then `setWithTtl()` pair.
+   * @param key - Redis key.
+   * @param value - String value to store.
+   * @param ttlSeconds - Time to live in seconds; the key is gone once it elapses.
+   */
+  async setIfAbsent(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+    const result = await this.client.set(
+      key,
+      value,
+      'EX',
+      Math.max(1, Math.ceil(ttlSeconds)),
+      'NX',
+    );
+    return result === 'OK';
+  }
+
+  /**
    * @description Atomically reads and deletes `key` (Redis `GETDEL`), returning its value or
    * `null` if it was already unset/expired. For one-time-use tokens (e.g. an OAuth exchange
    * code) — a second call for the same key always returns `null`, so a code can't be replayed.

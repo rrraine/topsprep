@@ -96,6 +96,11 @@ export class EnvironmentVariables {
   @IsUrl({ require_tld: false })
   FRONTEND_URL = 'http://localhost:3000';
 
+  // Base URL of the Admin panel — an ADMIN account's password-reset link points here instead of
+  // FRONTEND_URL, so the admin finishes the reset on the app they actually sign in to.
+  @IsUrl({ require_tld: false })
+  ADMIN_FRONTEND_URL = 'http://localhost:3001';
+
   @IsOptional()
   @IsString()
   AI_API_KEY = '';

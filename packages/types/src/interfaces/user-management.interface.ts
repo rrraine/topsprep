@@ -40,7 +40,8 @@ export type NewUserRole = 'student' | 'admin';
  */
 export interface CreateUserInput {
   role: NewUserRole;
-  fullName: string;
+  firstName: string;
+  lastName: string;
   email: string;
   password: string;
   /** studentId is optional on the form; yearLevel is optional; program is required for students. */
