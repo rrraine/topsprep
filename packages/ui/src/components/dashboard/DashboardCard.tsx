@@ -5,6 +5,8 @@ export interface DashboardCardProps {
   subtitle?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** Controls shown on the header's right, e.g. filter pills. Rendered after `actionLabel`. */
+  headerContent?: ReactNode;
   children: ReactNode;
   className?: string;
 }
@@ -20,6 +22,7 @@ export function DashboardCard({
   subtitle,
   actionLabel,
   onAction,
+  headerContent,
   children,
   className = '',
 }: DashboardCardProps): React.JSX.Element {
@@ -27,10 +30,12 @@ export function DashboardCard({
     <div
       className={`w-full min-w-0 rounded-[22px] border border-pb-border bg-pb-surface px-5 py-5 sm:px-[26px] sm:py-6 ${className}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-3">
         <div className="min-w-0">
           <h2 className="truncate text-[17px] font-bold tracking-[-0.01em] text-pb-ink">{title}</h2>
-          {subtitle ? <p className="mt-1 truncate text-xs text-pb-muted">{subtitle}</p> : null}
+          {subtitle ? (
+            <p className="mt-1 text-xs leading-relaxed text-pb-muted text-pretty">{subtitle}</p>
+          ) : null}
         </div>
         {actionLabel ? (
           <button
@@ -41,6 +46,7 @@ export function DashboardCard({
             {actionLabel}
           </button>
         ) : null}
+        {headerContent}
       </div>
       <div className="min-w-0 pt-5">{children}</div>
     </div>
