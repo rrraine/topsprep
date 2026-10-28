@@ -10,17 +10,20 @@ import {
 } from '@topsprep/ui';
 import { useRef, useState } from 'react';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
+import { NotificationDetailModal } from './NotificationDetailModal';
 
 /**
  * @description The Admin header bell (Pebble shell, 48px round button), wired to
  * `useNotificationsOverview`: one shared, polled notification list across every Admin page.
- * Clicking a notification marks it read and opens it. The panel opens 10px under the button,
+ * Clicking a notification marks it read and shows its full message in `NotificationDetailModal`,
+ * without navigating anywhere. The panel opens 10px under the button,
  * right-aligned, and closes on an outside click, Escape, or after picking an item. Below 640px it
  * spans the viewport width minus the 16px gutters instead.
  */
 export function AdminNotificationBell(): React.JSX.Element {
-  const { data, markAllRead, openItem, error } = useNotificationsOverview();
+  const { data, markAllRead, markItemRead, error } = useNotificationsOverview();
   const [open, setOpen] = useState(false);
+  const [viewing, setViewing] = useState<NotificationItem | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   useClickOutside(rootRef, () => setOpen(false), open);
 
@@ -35,7 +38,8 @@ export function AdminNotificationBell(): React.JSX.Element {
 
   function handleItemClick(item: NotificationItem): void {
     setOpen(false);
-    openItem(item);
+    markItemRead(item);
+    setViewing(item);
   }
 
   return (
@@ -112,7 +116,7 @@ export function AdminNotificationBell(): React.JSX.Element {
                       {item.title}
                     </span>
                     {item.description ? (
-                      <span className="text-xs leading-relaxed text-pb-muted">
+                      <span className="line-clamp-2 text-xs leading-relaxed text-pb-muted">
                         {item.description}
                       </span>
                     ) : null}
@@ -124,6 +128,8 @@ export function AdminNotificationBell(): React.JSX.Element {
           </div>
         </div>
       ) : null}
+
+      <NotificationDetailModal item={viewing} onClose={() => setViewing(null)} />
     </div>
   );
 }
