@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { AUTH_COOKIE_NAME } from '@topsprep/ui/session';
+import { AUTH_COOKIE_NAME, isStaffRole, parseSessionRole } from '@topsprep/ui/session';
 import {
   OPEN_AUTH_PATHS,
   PUBLIC_PAGE_PATHS,
@@ -17,7 +17,7 @@ const ADMIN_APP_URL = process.env.ADMIN_APP_URL ?? 'http://localhost:3001';
  */
 export function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
-  const role = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+  const role = parseSessionRole(request.cookies.get(AUTH_COOKIE_NAME)?.value);
 
   // Forgot/reset password: open to everyone, and never redirected away from — the cookie may be
   // stale or for the other role, and a reset link has to work regardless.
@@ -44,14 +44,14 @@ export function proxy(request: NextRequest): NextResponse {
       if (role === 'student') {
         return NextResponse.redirect(new URL('/dashboard', request.url));
       }
-      if (role === 'admin') {
+      if (isStaffRole(role)) {
         return NextResponse.redirect(ADMIN_APP_URL);
       }
     }
     return NextResponse.next();
   }
 
-  if (role === 'admin') {
+  if (isStaffRole(role)) {
     return NextResponse.redirect(ADMIN_APP_URL);
   }
 
