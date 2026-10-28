@@ -1,6 +1,6 @@
 'use client';
 
-import type { ContentBankItem, ContentBankListResponse } from '@topsprep/types';
+import type { ContentBankListResponse } from '@topsprep/types';
 import { useCallback, useEffect, useState } from 'react';
 import { fetchContentBankItems } from '../content-bank-api';
 
@@ -8,14 +8,9 @@ export interface UseContentBankItemsResult {
   data: ContentBankListResponse | null;
   isLoading: boolean;
   error: Error | null;
-  /** Re-runs the fetch — used after a successful Add Question submit. */
+  /** Re-runs the fetch in the background (the current rows stay up, no skeleton) — used after an
+   *  add, import, status change or delete. */
   refetch: () => void;
-  /** Prepends `items` to the current list and bumps `total` to match, without a round trip.
-   * `admin/content-bank/items` has no create route yet (`content-bank-api.ts`'s `createContentBankItem`
-   * always throws), so a `refetch()` after a create attempt can never show what was just added —
-   * the Import CSV flow uses this instead so the table reflects an import immediately rather than
-   * silently doing nothing until the backend ships. */
-  addLocalItems: (items: ContentBankItem[]) => void;
 }
 
 const EMPTY_RESPONSE: ContentBankListResponse = { items: [], total: 0 };
@@ -54,13 +49,5 @@ export function useContentBankItems(): UseContentBankItemsResult {
 
   const refetch = useCallback(() => setReloadToken((token) => token + 1), []);
 
-  const addLocalItems = useCallback((items: ContentBankItem[]) => {
-    if (items.length === 0) return;
-    setData((prev) => {
-      const base = prev ?? EMPTY_RESPONSE;
-      return { items: [...items, ...base.items], total: base.total + items.length };
-    });
-  }, []);
-
-  return { data, isLoading, error, refetch, addLocalItems };
+  return { data, isLoading, error, refetch };
 }
