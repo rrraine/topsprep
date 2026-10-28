@@ -11,13 +11,14 @@ import {
   PB_SPINNER,
 } from '@topsprep/ui';
 import { buildHandoffHash, setAccessToken } from '@topsprep/ui/auth-token';
-import { setSessionCookie } from '@topsprep/ui/session';
+import { isStaffRole, setSessionCookie, toSessionRole } from '@topsprep/ui/session';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AdminAuthLayout } from './_components/auth/AdminAuthLayout';
 import { PasswordInput } from './_components/auth/PasswordInput';
 import { FORGOT_PASSWORD_PATH } from './constants/auth-routes.constant';
+import { ROLE_HOME } from './constants/role-access.constant';
 import { AuthApiError, login } from '../lib/auth-api';
 
 const STUDENT_APP_URL = process.env.NEXT_PUBLIC_STUDENT_APP_URL ?? 'http://localhost:3000';
@@ -84,10 +85,10 @@ export default function Home(): React.JSX.Element {
     login({ email, password })
       .then(({ user, accessToken }) => {
         setAccessToken(accessToken);
-        const role = user.role === 'ADMIN' ? 'admin' : 'student';
+        const role = toSessionRole(user.role);
         setSessionCookie(role);
 
-        if (role === 'student') {
+        if (!isStaffRole(role)) {
           // A Student account signed in from the Admin app: hand off to the Student app instead
           // of routing internally, since the Admin app has no student routes. The access token
           // rides along in the URL fragment since sessionStorage doesn't cross origins (see
@@ -96,7 +97,7 @@ export default function Home(): React.JSX.Element {
           return;
         }
 
-        router.push('/dashboard');
+        router.push(ROLE_HOME[role]);
       })
       .catch((error: unknown) => {
         console.error('Sign-in failed', error);

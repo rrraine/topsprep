@@ -20,6 +20,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { AdminShell } from '../_components/AdminShell';
+import { useAdminRole } from '../_components/AdminRoleProvider';
 import { PebbleIcon } from '../_components/brand/PebbleIcon';
 import { SETTINGS_TABS, settingsHref, type SettingsTabId } from '../constants/nav-routes.constant';
 import { useAdminProfile } from '../../lib/hooks/use-admin-profile';
@@ -100,6 +101,7 @@ export default function AdminProfilePage(): React.JSX.Element {
 function AdminProfileContent(): React.JSX.Element {
   const router = useRouter();
   const toast = useToast();
+  const role = useAdminRole();
   const { data, isLoading, error } = useAdminProfile();
 
   const searchParams = useSearchParams();
@@ -163,7 +165,7 @@ function AdminProfileContent(): React.JSX.Element {
     },
     onSuccess: (_data, draft) => {
       // Keep the session cookie in step so every other page's sidebar shows the new name.
-      setSessionCookie('admin', {
+      setSessionCookie(role, {
         email: draft.email.trim(),
         firstName: draft.firstName.trim() || null,
         lastName: draft.lastName.trim() || null,

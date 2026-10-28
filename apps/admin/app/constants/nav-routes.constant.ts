@@ -3,7 +3,8 @@ import type { PebbleIconName } from '../_components/brand/PebbleIcon';
 /** Where the account/settings screen lives. Its tab comes from `?tab=` (see `SETTINGS_TABS`). */
 export const SETTINGS_PATH = '/profile';
 
-export type AdminNavId = 'dashboard' | 'content-bank' | 'user-management' | 'settings';
+export type AdminNavId =
+  'dashboard' | 'content-bank' | 'review-queue' | 'user-management' | 'settings';
 
 export interface AdminNavItem {
   id: AdminNavId;
@@ -14,11 +15,13 @@ export interface AdminNavItem {
 
 /**
  * Sidebar order. Settings opens the account screen on its Settings tab and stays highlighted on
- * every tab of that screen; the profile menu also links to each tab directly.
+ * every tab of that screen; the profile menu also links to each tab directly. Each role only sees
+ * the items `canAccessPath` (`role-access.constant.ts`) allows, the same list the route guard uses.
  */
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: 'home', href: '/dashboard' },
   { id: 'content-bank', label: 'Content Bank', icon: 'lib', href: '/content-bank' },
+  { id: 'review-queue', label: 'Review queue', icon: 'plan', href: '/review-queue' },
   { id: 'user-management', label: 'User Management', icon: 'users', href: '/user-management' },
   { id: 'settings', label: 'Settings', icon: 'gear', href: `${SETTINGS_PATH}?tab=settings` },
 ];
