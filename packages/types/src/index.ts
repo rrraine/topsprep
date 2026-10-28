@@ -16,6 +16,7 @@ export type {
   StudentProfileOverview,
 } from './interfaces/student-profile.interface.js';
 export * from './interfaces/content-bank-item.interface.js';
+export * from './interfaces/review-queue.interface.js';
 export * from './interfaces/syllabus-taxonomy.interface.js';
 export * from './interfaces/short-answer-item.interface.js';
 export * from './interfaces/description-item.interface.js';

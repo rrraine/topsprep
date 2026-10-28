@@ -90,6 +90,11 @@ export interface CreateContentBankItemInput {
    * worth an admin-set 40–100 points) or UML/Diagram or Case Analysis (rubric-graded). See
    * `PerformanceContentData`. */
   performance?: PerformanceContentData;
+  /** The author's own declaration that AI wrote or helped write this question ("Made with AI" in
+   *  Add Question, the `origin` CSV column). Omitted means human-authored. It's a label telling
+   *  reviewers to check carefully, not a security control: every question still needs a second
+   *  person's approval to go live, however it was written. */
+  origin?: ContentBankItemOrigin;
 }
 
 /** Where an item came from — design rule #3: AI drafts can only go live through an approval. */
