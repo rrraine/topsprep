@@ -65,14 +65,14 @@ export function ReferenceDiagramUpload({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-semibold text-[#4a5565]">
+      <span className="text-xs font-semibold text-pb-ink">
         Reference Diagram (draw.io .xml or Mermaid .mmd)
       </span>
       <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="flex items-center gap-1.5 rounded-lg border border-[#e5e7eb] px-3 py-2 text-xs font-semibold text-[#4a5565] hover:bg-[#f9fafb]"
+          className="pb-hit flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-4 text-xs font-semibold text-pb-ink transition-[background-color] duration-200 hover:bg-pb-surface-3"
         >
           <UploadIcon className="size-3.5" />
           Upload Diagram
@@ -89,13 +89,13 @@ export function ReferenceDiagramUpload({
           }}
         />
         {value && !error ? (
-          <span className="flex items-center gap-1.5 text-xs font-medium text-[#16a34a]">
+          <span className="flex items-center gap-1.5 text-xs font-medium text-pb-green-700">
             <CheckCircleIcon className="size-3.5" />
             {value.fileName} ({value.format === 'drawio' ? 'draw.io' : 'Mermaid'})
             <button
               type="button"
               onClick={() => onChange(null)}
-              className="ml-1 font-semibold text-[#6a7282] hover:text-[#ef4444]"
+              className="ml-1 font-semibold text-pb-muted hover:text-pb-red-600"
             >
               Remove
             </button>
@@ -103,7 +103,7 @@ export function ReferenceDiagramUpload({
         ) : null}
       </div>
       {error ? (
-        <span className="flex items-start gap-1.5 text-xs text-[#ef4444]">
+        <span className="flex items-start gap-1.5 text-xs text-pb-red-600">
           <XCircleIcon className="mt-0.5 size-3.5 shrink-0" />
           {error}
         </span>

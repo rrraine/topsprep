@@ -37,15 +37,15 @@ function typeMetaFor(item: ContentBankItem): TypeMeta {
 }
 
 const DIFFICULTY_META: Record<ContentBankDifficulty, { label: string; classes: string }> = {
-  easy: { label: 'Easy', classes: 'bg-[#fef9eb] text-[#c9940a]' },
-  medium: { label: 'Medium', classes: 'bg-[#fffbeb] text-[#92400e]' },
-  hard: { label: 'Hard', classes: 'bg-[#fef2f2] text-[#991b1b]' },
+  easy: { label: 'Easy', classes: 'bg-pb-green-50 text-pb-green-700' },
+  medium: { label: 'Medium', classes: 'bg-pb-surface-3 text-pb-ink' },
+  hard: { label: 'Hard', classes: 'bg-pb-red-50 text-pb-red-700' },
 };
 
 const STATUS_META: Record<ContentBankStatus, { label: string; classes: string }> = {
-  published: { label: 'Published', classes: 'bg-[#eff6ff] text-[#1e40af]' },
-  draft: { label: 'Draft', classes: 'bg-[#f3f4f6] text-[#6a7282]' },
-  'under-review': { label: 'Under Review', classes: 'bg-[#fffbeb] text-[#92400e]' },
+  published: { label: 'Published', classes: 'bg-pb-green-100 text-pb-green-700' },
+  draft: { label: 'Draft', classes: 'bg-pb-surface-3 text-pb-muted' },
+  'under-review': { label: 'Under Review', classes: 'bg-pb-surface-3 text-pb-ink' },
 };
 
 /** @description Formats an ISO timestamp as e.g. "Aug 20, 2026". */
@@ -98,12 +98,12 @@ export function ContentBankTable({
 
   return (
     <div
-      className={`flex min-w-0 flex-col overflow-hidden rounded-xl border-[0.6px] border-[#e5e7eb] bg-white ${className}`}
+      className={`flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-pb-border bg-pb-surface ${className}`}
     >
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
         <table className="w-full min-w-[640px] table-auto border-collapse text-left">
-          <thead className="sticky top-0 z-10 bg-[#faf8f2]">
-            <tr className="border-b border-[#e5e7eb] text-[11px] font-semibold tracking-[0.275px] text-[#99a1af] uppercase">
+          <thead className="sticky top-0 z-10 bg-pb-surface-3">
+            <tr className="text-xs font-semibold text-pb-ink">
               {visibleColumns.map((column) => (
                 <th key={column.id} className="px-5 py-3 font-semibold whitespace-nowrap">
                   {column.label}
@@ -115,10 +115,10 @@ export function ContentBankTable({
           <tbody>
             {isLoading ? (
               Array.from({ length: SKELETON_ROW_COUNT }).map((_, index) => (
-                <tr key={index} className="border-b border-[#f3f4f6]">
+                <tr key={index} className="border-b border-pb-divider">
                   {Array.from({ length: columnCount }).map((__, cellIndex) => (
                     <td key={cellIndex} className="px-5 py-4">
-                      <div className="h-4 w-full max-w-[160px] animate-pulse rounded bg-[#f3f4f6]" />
+                      <div className="h-4 w-full max-w-[160px] animate-pulse rounded bg-pb-surface-3" />
                     </td>
                   ))}
                 </tr>
@@ -136,33 +136,36 @@ export function ContentBankTable({
                 const statusMeta = STATUS_META[item.status];
 
                 return (
-                  <tr key={item.id} className="border-b border-[#f3f4f6] hover:bg-[#f9fafb]">
+                  <tr
+                    key={item.id}
+                    className="border-b border-pb-divider transition-colors duration-200 hover:bg-pb-surface-2"
+                  >
                     {visibleColumnIds.includes('question') ? (
                       <td className="px-5 py-3 align-top">
-                        <p className="line-clamp-2 max-w-[320px] text-sm text-[#1e2939]">
+                        <p className="line-clamp-2 max-w-[320px] text-sm text-pb-ink">
                           {item.question}
                         </p>
                       </td>
                     ) : null}
                     {visibleColumnIds.includes('topic') ? (
-                      <td className="px-5 py-3 align-top text-xs whitespace-nowrap text-[#6a7282]">
+                      <td className="px-5 py-3 align-top text-xs whitespace-nowrap text-pb-muted">
                         {item.topic}
                       </td>
                     ) : null}
                     {visibleColumnIds.includes('type') ? (
                       <td className="px-5 py-3 align-top whitespace-nowrap">
                         <div className="flex items-center gap-2">
-                          <span className="rounded bg-[#f3f4f6] px-1.5 py-0.5 font-mono text-xs text-[#4a5565]">
+                          <span className="rounded bg-pb-surface-3 px-1.5 py-0.5 font-mono text-xs text-pb-muted">
                             {typeMeta.code}
                           </span>
-                          <span className="text-xs text-[#6a7282]">{typeMeta.label}</span>
+                          <span className="text-xs text-pb-muted">{typeMeta.label}</span>
                         </div>
                       </td>
                     ) : null}
                     {visibleColumnIds.includes('difficulty') ? (
                       <td className="px-5 py-3 align-top whitespace-nowrap">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${difficultyMeta.classes}`}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${difficultyMeta.classes}`}
                         >
                           {difficultyMeta.label}
                         </span>
@@ -171,14 +174,14 @@ export function ContentBankTable({
                     {visibleColumnIds.includes('status') ? (
                       <td className="px-5 py-3 align-top whitespace-nowrap">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusMeta.classes}`}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusMeta.classes}`}
                         >
                           {statusMeta.label}
                         </span>
                       </td>
                     ) : null}
                     {visibleColumnIds.includes('lastUpdated') ? (
-                      <td className="px-5 py-3 align-top text-xs whitespace-nowrap text-[#99a1af]">
+                      <td className="px-5 py-3 align-top text-xs whitespace-nowrap text-pb-muted">
                         {formatLastUpdated(item.lastUpdated)}
                       </td>
                     ) : null}
@@ -188,7 +191,7 @@ export function ContentBankTable({
                           type="button"
                           onClick={() => onEditItem?.(item)}
                           aria-label={`Edit "${item.question}"`}
-                          className="flex size-7 items-center justify-center rounded-md text-[#6a7282] hover:bg-[#f3f4f6]"
+                          className="pb-hit flex size-8 items-center justify-center rounded-full transition-colors duration-200 text-pb-muted hover:bg-pb-surface-3"
                         >
                           <PencilIcon className="size-3.5" />
                         </button>
@@ -196,7 +199,7 @@ export function ContentBankTable({
                           type="button"
                           onClick={() => onDeleteItem?.(item)}
                           aria-label={`Delete "${item.question}"`}
-                          className="flex size-7 items-center justify-center rounded-md text-[#991b1b] hover:bg-[#fef2f2]"
+                          className="pb-hit flex size-8 items-center justify-center rounded-full transition-colors duration-200 text-pb-red-700 hover:bg-pb-red-50"
                         >
                           <TrashIcon className="size-3.5" />
                         </button>
@@ -210,16 +213,16 @@ export function ContentBankTable({
         </table>
       </div>
 
-      <div className="flex shrink-0 items-center justify-between border-t border-[#f3f4f6] bg-[#f9fafb] px-5 py-3">
-        <p className="text-xs text-[#99a1af]">
-          Showing <span className="font-semibold text-[#4a5565]">{items.length}</span> out of{' '}
-          <span className="font-semibold text-[#4a5565]">{total}</span> questions
+      <div className="flex shrink-0 items-center justify-between border-t border-pb-divider bg-pb-surface px-5 py-3">
+        <p className="text-xs text-pb-muted">
+          Showing <span className="font-semibold text-pb-ink">{items.length}</span> out of{' '}
+          <span className="font-semibold text-pb-ink">{total}</span> questions
         </p>
         {canShowMore ? (
           <button
             type="button"
             onClick={onShowMore}
-            className="flex items-center gap-1 text-xs font-semibold text-[#c9940a] hover:underline"
+            className="pb-hit flex items-center gap-1 text-xs font-semibold text-pb-ink transition-colors hover:text-pb-green-700"
           >
             Show More
             <ChevronDownIcon className="size-3" />

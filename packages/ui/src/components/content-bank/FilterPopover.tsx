@@ -63,26 +63,26 @@ export function FilterPopover({
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="flex h-[30px] items-center gap-2 rounded-lg border border-[#e5e7eb] px-3 text-xs font-semibold text-[#4a5565] hover:bg-[#f9fafb]"
+        className="pb-hit flex h-9 items-center gap-2 rounded-full border border-pb-border bg-pb-surface px-3.5 text-xs font-semibold text-pb-ink transition-[border-color] duration-200 hover:border-pb-ink"
       >
         <FunnelIcon className="size-3.5" />
         Filter by
         {activeCount > 0 ? (
-          <span className="flex size-4 items-center justify-center rounded-full bg-[#f5b731] text-[10px] font-bold text-[#101828]">
+          <span className="flex size-4 items-center justify-center rounded-full bg-pb-green-500 text-[10px] font-bold text-pb-ink">
             {activeCount}
           </span>
         ) : null}
       </button>
 
       {open ? (
-        <div className="absolute top-[calc(100%+8px)] left-0 z-20 flex w-80 flex-col rounded-xl bg-white shadow-xl">
-          <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
-            <p className="font-heading text-base font-semibold text-[#101828]">Filters</p>
+        <div className="absolute top-[calc(100%+10px)] left-0 z-[21] flex w-[min(320px,calc(100vw-2rem))] flex-col rounded-[20px] border border-pb-border bg-pb-surface shadow-pb-pop">
+          <div className="flex items-center justify-between border-b border-pb-divider px-5 py-4">
+            <p className="text-[13px] font-bold text-pb-ink">Filters</p>
             <button
               type="button"
               onClick={onClearAll}
               disabled={activeCount === 0}
-              className="text-xs font-medium text-[#f5b731] hover:underline disabled:cursor-not-allowed disabled:text-[#d1d5db] disabled:hover:no-underline"
+              className="pb-hit text-xs font-medium text-pb-green-700 hover:underline disabled:pointer-events-none disabled:opacity-40"
             >
               Clear all
             </button>
@@ -100,23 +100,23 @@ export function FilterPopover({
                   : group.options;
 
               return (
-                <div key={group.id} className="border-b border-[#f3f4f6] last:border-b-0">
+                <div key={group.id} className="border-b border-pb-border last:border-b-0">
                   <button
                     type="button"
                     onClick={() => toggleExpanded(group.id)}
                     aria-expanded={expanded}
-                    className="flex w-full items-center justify-between px-5 py-4 text-left"
+                    className="flex w-full items-center justify-between px-5 py-3.5 text-left transition-colors duration-200 hover:bg-pb-surface-2"
                   >
-                    <span className="flex items-center gap-2 text-base text-[#364153]">
+                    <span className="flex items-center gap-2 text-[13px] font-semibold text-pb-ink">
                       {group.label}
                       {groupSelectedCount > 0 ? (
-                        <span className="rounded-full bg-[#fef9eb] px-1.5 py-0.5 text-[11px] font-semibold text-[#c9940a]">
+                        <span className="rounded-full bg-pb-green-50 px-1.5 py-0.5 text-[11px] font-semibold text-pb-green-700">
                           {groupSelectedCount}
                         </span>
                       ) : null}
                     </span>
                     <PlusIcon
-                      className={`size-4 shrink-0 text-[#99a1af] transition-transform duration-150 ${
+                      className={`size-4 shrink-0 text-pb-muted transition-transform duration-150 ${
                         expanded ? 'rotate-45' : ''
                       }`}
                     />
@@ -135,7 +135,7 @@ export function FilterPopover({
                             }))
                           }
                           placeholder={`Search ${group.label.toLowerCase()}…`}
-                          className="h-[30px] w-full rounded-lg border border-[#e5e7eb] px-2.5 text-xs text-[#111827] placeholder:text-[#111827]/40 focus:outline-none"
+                          className="h-9 w-full rounded-full border border-pb-border bg-pb-surface px-4 text-xs text-pb-ink outline-none transition-[border-color] duration-200 placeholder:text-pb-faint focus:border-pb-ink"
                         />
                       ) : null}
                       <div className="flex max-h-56 flex-col gap-2.5 overflow-y-auto">
@@ -149,7 +149,7 @@ export function FilterPopover({
                             />
                           ))
                         ) : (
-                          <p className="py-1 text-xs text-[#99a1af]">No matches.</p>
+                          <p className="py-1 text-xs text-pb-muted">No matches.</p>
                         )}
                       </div>
                     </div>

@@ -1,6 +1,8 @@
 'use client';
 
+import { PB_BUTTON_BASE, PB_BUTTON_SIZE, PB_BUTTON_VARIANT } from '@topsprep/ui';
 import Link from 'next/link';
+import { AdminAuthLayout } from '../_components/auth/AdminAuthLayout';
 
 /**
  * Admin accounts are provisioned out-of-band. The public auth registration endpoint intentionally
@@ -9,21 +11,20 @@ import Link from 'next/link';
  */
 export default function AdminRegistrationPage(): React.JSX.Element {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-cream px-6 py-12">
-      <section className="w-full max-w-lg rounded-2xl border border-[#f3f4f6] bg-white p-8 text-center shadow">
-        <p className="text-sm font-semibold tracking-[0.3px] text-[#f5b731]">TOPSPREP Admin</p>
-        <h1 className="pt-3 font-heading text-2xl font-bold text-[#101828]">Admin registration</h1>
-        <p className="pt-3 text-sm leading-6 text-[#667085]">
-          Admin accounts are created by the TOPSPREP team. Ask an existing administrator to
-          provision your account, then sign in with the credentials they provide.
-        </p>
-        <Link
-          href="/"
-          className="mt-7 inline-flex h-10 items-center justify-center rounded-lg bg-[#f5b731] px-5 text-sm font-semibold text-[#101828] hover:brightness-95"
-        >
-          Back to sign in
-        </Link>
-      </section>
-    </main>
+    <AdminAuthLayout>
+      <h1 className="text-center text-[32px] leading-tight font-bold tracking-[-0.02em] sm:text-[38px]">
+        Admin <span className="rounded bg-pb-green-100 px-1.5 text-pb-green-700">registration</span>
+      </h1>
+      <p className="mx-auto mt-4 mb-9 max-w-[320px] text-center text-[13px] leading-relaxed text-pb-muted text-pretty">
+        Admin accounts are created by the Pebble team. Ask an existing administrator to provision
+        your account, then sign in with the credentials they provide.
+      </p>
+      <Link
+        href="/"
+        className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.lg} ${PB_BUTTON_VARIANT.primary} w-full font-semibold hover:text-pb-surface`}
+      >
+        Back to sign in
+      </Link>
+    </AdminAuthLayout>
   );
 }

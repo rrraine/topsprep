@@ -3,27 +3,36 @@
 
 @source "../../../packages/ui/src/**/*.{ts,tsx}";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* `dark:` follows the Pebble theme attribute (set from Settings → Dark mode), not the OS. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
-  --font-heading: var(--font-dm-sans);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  /* Pebble uses Inter everywhere; headings are Inter too (UI Design Standards §3.1). */
+  --font-heading: var(--font-inter), system-ui, sans-serif;
+  /* Sour Gummy is for the "pebble" wordmark only. */
+  --font-brand: var(--font-sour-gummy), var(--font-inter), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--pb-surface);
+  color: var(--pb-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+/* Visible focus on every interactive element (Standards §6.1). Never override it per component. */
+button:focus-visible,
+a:focus-visible,
+[role='button']:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--pb-ink);
+  outline-offset: 2px;
 }

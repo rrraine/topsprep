@@ -19,7 +19,14 @@ validates this file in CI.
 
 ## [Unreleased]
 
-Nothing yet. Add new work here until the next version is cut.
+### Admin
+
+- **The Admin app has the new Pebble look**: new sign-in screens, sidebar, dashboard, Content Bank,
+  User Management and student profile pages, all of which work on phones too.
+- New Settings page (Profile, Privacy and Settings tabs), reachable from the sidebar and the profile
+  menu.
+- Dark mode for the Admin app, switched on from Settings or the sign-in screen and remembered on
+  each device.
 
 ---
 

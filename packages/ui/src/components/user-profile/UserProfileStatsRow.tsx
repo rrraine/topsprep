@@ -14,29 +14,33 @@ export interface UserProfileStatsRowProps {
  */
 export function UserProfileStatsRow({ stats }: UserProfileStatsRowProps): React.JSX.Element {
   const items: { label: string; value: string; classes: string }[] = [
-    { label: 'Pre-Test Score', value: String(stats.preTestScore), classes: 'text-[#f59e0b]' },
-    { label: 'Current Score', value: String(stats.currentScore), classes: 'text-[#14532d]' },
+    { label: 'Pre-Test Score', value: String(stats.preTestScore), classes: 'text-pb-ink' },
+    { label: 'Current Score', value: String(stats.currentScore), classes: 'text-pb-green-700' },
     {
       label: 'Score Gain',
       value: `${stats.scoreGain >= 0 ? '+' : ''}${stats.scoreGain}`,
-      classes: 'text-[#6366f1]',
+      classes: 'text-pb-ink',
     },
-    { label: 'Sessions', value: String(stats.sessions), classes: 'text-[#111827]' },
-    { label: 'Mock Exams', value: String(stats.mockExams), classes: 'text-[#111827]' },
-    { label: 'Roadmap', value: `${stats.roadmapPercent}%`, classes: 'text-[#f5b731]' },
+    { label: 'Sessions', value: String(stats.sessions), classes: 'text-pb-ink' },
+    { label: 'Mock Exams', value: String(stats.mockExams), classes: 'text-pb-ink' },
+    { label: 'Roadmap', value: `${stats.roadmapPercent}%`, classes: 'text-pb-green-700' },
     {
       label: 'Active Weeks',
       value: `${stats.activeWeeks}/${stats.totalWeeks}`,
-      classes: 'text-[#111827]',
+      classes: 'text-pb-ink',
     },
   ];
 
   return (
-    <div className="grid grid-cols-2 divide-x divide-y divide-[#f3f4f6] rounded-xl border border-[#f3f4f6] bg-white sm:grid-cols-4 sm:divide-y-0 lg:grid-cols-7">
+    <div className="grid grid-cols-2 divide-x divide-y divide-pb-divider rounded-[22px] border border-pb-border bg-pb-surface sm:grid-cols-4 sm:divide-y-0 lg:grid-cols-7">
       {items.map((item) => (
         <div key={item.label} className="flex flex-col items-center justify-center px-3 py-4">
-          <p className={`font-heading text-xl font-bold ${item.classes}`}>{item.value}</p>
-          <p className="pt-1 text-center text-[10px] text-[#99a1af]">{item.label}</p>
+          <p
+            className={`text-[22px] leading-tight font-bold tracking-[-0.02em] tabular-nums ${item.classes}`}
+          >
+            {item.value}
+          </p>
+          <p className="pt-1.5 text-center text-[11px] font-medium text-pb-muted">{item.label}</p>
         </div>
       ))}
     </div>

@@ -15,16 +15,18 @@ export function DashboardMiniStatCard({
   onAction,
 }: DashboardMiniStatCardProps): React.JSX.Element {
   return (
-    <div className="w-full min-w-0 rounded-xl border-[0.6px] border-[#f3f4f6] bg-white p-4">
-      <p className="truncate text-xs text-[#99a1af]">{stat.label}</p>
-      <p className="font-heading truncate pt-1 text-2xl font-bold text-[#101828]">{stat.value}</p>
+    <div className="w-full min-w-0 rounded-[22px] border border-pb-border bg-pb-surface px-[22px] py-5">
+      <p className="truncate text-xs font-medium text-pb-muted">{stat.label}</p>
+      <p className="truncate pt-1.5 text-[22px] leading-tight font-bold tracking-[-0.02em] text-pb-ink tabular-nums">
+        {stat.value}
+      </p>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-1">
-        <p className="min-w-0 truncate text-[11px] text-[#99a1af]">{stat.sublabel}</p>
+        <p className="min-w-0 truncate text-[11px] text-pb-muted">{stat.sublabel}</p>
         {stat.actionLabel ? (
           <button
             type="button"
             onClick={onAction}
-            className="shrink-0 text-[11px] font-medium text-[#f5b731] hover:underline"
+            className="pb-hit shrink-0 text-[11px] font-semibold text-pb-ink transition-colors hover:text-pb-green-700"
           >
             {stat.actionLabel}
           </button>

@@ -2,11 +2,9 @@
 
 import {
   AddQuestionModal,
-  AppSidebar,
   ColumnVisibilityPopover,
   CONTENT_BANK_TOGGLEABLE_COLUMNS,
   ContentBankTable,
-  DEFAULT_ADMIN_NAV_GROUPS,
   DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
   FilterPopover,
   ImportCsvModal,
@@ -16,29 +14,25 @@ import {
   SearchIcon,
   UploadIcon,
   useToast,
-  useSessionIdentity,
+  PB_BUTTON_BASE,
+  PB_BUTTON_SIZE,
+  PB_BUTTON_VARIANT,
+  PB_INPUT_SM,
 } from '@topsprep/ui';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import type {
   ContentBankItem,
   ContentBankStatus,
   CreateContentBankItemInput,
   SyllabusTaxonomyArea,
 } from '@topsprep/types';
-import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
   buildTopicFilterGroup,
   CONTENT_BANK_FILTER_GROUPS,
 } from '../constants/content-bank.constant';
-import { AdminNotificationBell } from '../_components/AdminNotificationBell';
-import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
-import { logout } from '../../lib/auth-api';
+import { AdminShell } from '../_components/AdminShell';
 import { createContentBankItem, fetchSyllabusTaxonomy } from '../../lib/content-bank-api';
 import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
-
-const ACTIVE_ITEM_ID = 'content-bank';
 
 /** @description Builds the table-row shape for an item the admin just submitted — used to show a
  * Content Bank create attempt in the table immediately, since there's no server response to read
@@ -57,16 +51,13 @@ function buildOptimisticItem(input: CreateContentBankItemInput): ContentBankItem
 
 /**
  * Admin Content Bank: search + filter + column-visibility toolbar over a sticky-header,
- * internally-scrolling item table, wrapped in the shared AppSidebar. Data comes from
+ * internally-scrolling item table, wrapped in the Pebble `AdminShell`. Data comes from
  * `useContentBankItems`, which calls the `admin/content-bank/items` endpoint — not yet built on
  * the backend (`content-bank/` is a provider-only scaffold, see `apps/api/src/content-bank/`), so
  * the table renders its empty state until that endpoint ships real items. Filtering/search happen
  * client-side against whatever `items` the endpoint returns.
  */
 export default function AdminContentBankPage(): React.JSX.Element {
-  const router = useRouter();
-  const sessionIdentity = useSessionIdentity();
-  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Administrator');
   const toast = useToast();
   const { data, isLoading, error, refetch, addLocalItems } = useContentBankItems();
 
@@ -146,25 +137,6 @@ export default function AdminContentBankPage(): React.JSX.Element {
     setIsAddQuestionOpen(true);
   };
 
-  const handleNavigate = (id: string): void => {
-    const route = ADMIN_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
-
-  const handleProfileClick = (): void => {
-    router.push('/profile');
-  };
-
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
-
   const handleToggleFilterOption = (groupId: string, value: string): void => {
     setSelectedFilters((prev) => {
       const current = prev[groupId] ?? [];
@@ -203,90 +175,79 @@ export default function AdminContentBankPage(): React.JSX.Element {
   const displayTotal = isFiltering ? filteredItems.length : (data?.total ?? 0);
 
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="admin"
-        navGroups={DEFAULT_ADMIN_NAV_GROUPS}
-        activeItemId={ACTIVE_ITEM_ID}
-        onNavigate={handleNavigate}
-        onProfileClick={handleProfileClick}
-        onLogoutClick={handleLogoutClick}
-        user={{ ...sidebarIdentity, subtitle: 'Administrator' }}
-      />
+    <AdminShell
+      activeNavId="content-bank"
+      title="Content Bank"
+      description="Every practice item, its status, and where it sits in the TOPCIT syllabus."
+      fillHeight
+    >
+      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
+        {error ? (
+          <p role="alert" className="shrink-0 text-xs text-pb-red-600">
+            Couldn&apos;t reach the Content Bank service — showing empty data below.
+          </p>
+        ) : null}
 
-      <div className="flex h-screen min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">
-        <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-5 sm:px-6">
-          <p className="text-sm font-semibold text-[#f5b731]">Content Bank</p>
-          <AdminNotificationBell />
-        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <FilterPopover
+            groups={filterGroups}
+            selected={selectedFilters}
+            onToggleOption={handleToggleFilterOption}
+            onClearAll={() => setSelectedFilters({})}
+          />
 
-        <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 sm:p-6">
-          {error ? (
-            <p className="shrink-0 text-xs text-[#ef4444]">
-              Couldn&apos;t reach the Content Bank service — showing empty data below.
-            </p>
-          ) : null}
+          <div className="hidden h-0 sm:block sm:flex-1" />
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <FilterPopover
-              groups={filterGroups}
-              selected={selectedFilters}
-              onToggleOption={handleToggleFilterOption}
-              onClearAll={() => setSelectedFilters({})}
-            />
-
-            <div className="hidden h-0 sm:block sm:flex-1" />
-
-            <div className="relative min-w-[220px] w-full sm:w-[288px]">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#99a1af]" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search questions or topics…"
-                className="h-[30px] w-full rounded-lg border border-[#e5e7eb] bg-white pr-3 pl-8 text-xs text-[#111827] placeholder:text-[#111827]/50 focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleOpenAddQuestion}
-              className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg bg-[#f5b731] px-3 text-xs font-medium text-[#101828] hover:brightness-95"
-            >
-              <PlusIcon className="size-3" />
-              Add Question
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsImportCsvOpen(true)}
-              className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg border border-[#e5e7eb] px-3 text-xs font-semibold text-[#4a5565] hover:bg-[#f9fafb]"
-            >
-              <UploadIcon className="size-3.5" />
-              Import CSV
-            </button>
-
-            <ColumnVisibilityPopover
-              columns={CONTENT_BANK_TOGGLEABLE_COLUMNS}
-              visibleColumnIds={visibleColumnIds}
-              onToggleColumn={handleToggleColumn}
-              onReset={() => setVisibleColumnIds(DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS)}
-              minVisible={MIN_VISIBLE_CONTENT_BANK_COLUMNS}
+          <div className="relative w-full sm:w-[288px]">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2 text-pb-muted" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search questions or topics…"
+              aria-label="Search"
+              className={`${PB_INPUT_SM} pl-9`}
             />
           </div>
 
-          <ContentBankTable
-            items={filteredItems}
-            total={displayTotal}
+          <button
+            type="button"
+            onClick={handleOpenAddQuestion}
+            className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.primary}`}
+          >
+            <PlusIcon className="size-3" />
+            Add Question
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsImportCsvOpen(true)}
+            className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.secondary}`}
+          >
+            <UploadIcon className="size-3.5" />
+            Import CSV
+          </button>
+
+          <ColumnVisibilityPopover
+            columns={CONTENT_BANK_TOGGLEABLE_COLUMNS}
             visibleColumnIds={visibleColumnIds}
-            isLoading={isLoading}
-            emptyMessage={
-              isFiltering
-                ? 'No questions match these filters.'
-                : 'No questions in the Content Bank yet.'
-            }
-            className="min-h-0 flex-1"
+            onToggleColumn={handleToggleColumn}
+            onReset={() => setVisibleColumnIds(DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS)}
+            minVisible={MIN_VISIBLE_CONTENT_BANK_COLUMNS}
           />
         </div>
+
+        <ContentBankTable
+          items={filteredItems}
+          total={displayTotal}
+          visibleColumnIds={visibleColumnIds}
+          isLoading={isLoading}
+          emptyMessage={
+            isFiltering
+              ? 'No questions match these filters.'
+              : 'No questions in the Content Bank yet.'
+          }
+          className="min-h-0 flex-1"
+        />
       </div>
 
       <AddQuestionModal
@@ -311,6 +272,6 @@ export default function AdminContentBankPage(): React.JSX.Element {
         onAddAnother={handleAddAnotherQuestion}
         onRetry={handleRetryQuestion}
       />
-    </div>
+    </AdminShell>
   );
 }

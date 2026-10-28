@@ -6,16 +6,21 @@ type RubricLevelKey = 'excellent' | 'satisfactory' | 'unsatisfactory' | 'poor' |
 
 const LEVEL_COLUMNS: { key: RubricLevelKey; label: string; percent: string; textClass: string }[] =
   [
-    { key: 'excellent', label: 'Excellent', percent: '(100%)', textClass: 'text-[#c9940a]' },
-    { key: 'satisfactory', label: 'Satisfactory', percent: '(85%)', textClass: 'text-[#f5b731]' },
+    { key: 'excellent', label: 'Excellent', percent: '(100%)', textClass: 'text-pb-green-700' },
+    {
+      key: 'satisfactory',
+      label: 'Satisfactory',
+      percent: '(85%)',
+      textClass: 'text-pb-green-700',
+    },
     {
       key: 'unsatisfactory',
       label: 'Unsatisfactory',
       percent: '(70%)',
-      textClass: 'text-[#f59e0b]',
+      textClass: 'text-pb-ink',
     },
-    { key: 'poor', label: 'Poor', percent: '(55%)', textClass: 'text-[#ef4444]' },
-    { key: 'incorrect', label: 'Incorrect', percent: '(0%)', textClass: 'text-[#9ca3af]' },
+    { key: 'poor', label: 'Poor', percent: '(55%)', textClass: 'text-pb-red-600' },
+    { key: 'incorrect', label: 'Incorrect', percent: '(0%)', textClass: 'text-pb-muted' },
   ];
 
 const GRADING_LEVELS: { value: ContentBankGradingLevel; label: string }[] = [
@@ -74,19 +79,19 @@ export function RubricEditor({
   }
 
   return (
-    <div className="w-full border-t border-[#f3f4f6] pt-5">
+    <div className="w-full border-t border-pb-divider pt-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-heading text-sm font-semibold text-[#101828]">Rubric</p>
-          <p className="pt-0.5 text-xs text-[#99a1af]">
+          <p className="text-sm font-semibold text-pb-ink">Rubric</p>
+          <p className="pt-0.5 text-xs text-pb-muted">
             Define criteria and performance levels. AI will use this rubric to grade student
             responses.
           </p>
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-[#6a7282]">Grading level:</span>
-            <div className="flex overflow-hidden rounded-lg border border-[#e5e7eb]">
+            <span className="text-xs font-semibold text-pb-ink">Grading level:</span>
+            <div className="flex overflow-hidden rounded-full border border-pb-border-strong">
               {GRADING_LEVELS.map((level) => {
                 const active = level.value === gradingLevel;
                 return (
@@ -95,7 +100,7 @@ export function RubricEditor({
                     type="button"
                     onClick={() => onGradingLevelChange(level.value)}
                     className={`px-2.5 py-1.5 text-xs font-medium ${
-                      active ? 'bg-[#f5b731] text-[#101828]' : 'text-[#6a7282] hover:bg-[#f9fafb]'
+                      active ? 'bg-pb-green-500 text-pb-ink' : 'text-pb-muted hover:bg-pb-surface-2'
                     }`}
                   >
                     {level.label}
@@ -105,30 +110,30 @@ export function RubricEditor({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-[#6a7282]">Max pts</span>
+            <span className="text-xs font-semibold text-pb-ink">Max pts</span>
             <input
               type="number"
               min={0}
               value={maxPoints}
               onChange={(event) => onMaxPointsChange(Number(event.target.value) || 0)}
-              className="h-[29px] w-14 rounded-lg border border-[#e5e7eb] px-2 text-center text-sm text-[#111827] focus:outline-none"
+              className="h-9 w-14 rounded-full border border-pb-border bg-pb-surface px-2 text-center text-sm text-pb-ink outline-none transition-[border-color] duration-200 focus:border-pb-ink"
             />
           </div>
         </div>
       </div>
 
-      <div className="mt-4 overflow-x-auto rounded-xl border border-[#e5e7eb]">
+      <div className="mt-4 overflow-x-auto rounded-xl border border-pb-border-strong">
         <table className="w-full min-w-[900px] table-fixed border-collapse text-left">
           <thead>
-            <tr className="border-b border-[#e5e7eb] bg-[#faf8f2]">
-              <th className="w-[130px] px-4 py-3 text-xs font-semibold text-[#4a5565]">Rubric</th>
-              <th className="w-[70px] px-2 py-3 text-center text-[11px] font-semibold text-[#99a1af]">
+            <tr className="border-b border-pb-border-strong bg-pb-surface-3">
+              <th className="w-[130px] px-4 py-3 text-xs font-semibold text-pb-ink">Rubric</th>
+              <th className="w-[70px] px-2 py-3 text-center text-[11px] font-semibold text-pb-muted">
                 Pts
               </th>
               {LEVEL_COLUMNS.map((column) => (
-                <th key={column.key} className="border-l border-[#f3f4f6] px-4 py-3 align-top">
+                <th key={column.key} className="border-l border-pb-border px-4 py-3 align-top">
                   <p className={`text-xs font-bold ${column.textClass}`}>{column.label}</p>
-                  <p className="text-[11px] font-semibold text-[#99a1af]">{column.percent}</p>
+                  <p className="text-[11px] font-semibold text-pb-muted">{column.percent}</p>
                 </th>
               ))}
               <th className="w-8" />
@@ -136,7 +141,7 @@ export function RubricEditor({
           </thead>
           <tbody>
             {criteria.map((criterion) => (
-              <tr key={criterion.id} className="border-b border-[#f3f4f6] last:border-b-0">
+              <tr key={criterion.id} className="border-b border-pb-border last:border-b-0">
                 <td className="px-4 py-3 align-top">
                   <input
                     type="text"
@@ -145,7 +150,7 @@ export function RubricEditor({
                       updateCriterion(criterion.id, { label: event.target.value })
                     }
                     placeholder="e.g. Accuracy"
-                    className="h-[29px] w-full rounded-lg border border-[#e5e7eb] px-2.5 text-xs text-[#111827] placeholder:text-[#d1d5dc] focus:outline-none"
+                    className="h-9 w-full rounded-full border border-pb-border bg-pb-surface px-4 text-xs text-pb-ink placeholder:text-pb-faint outline-none transition-[border-color] duration-200 focus:border-pb-ink"
                   />
                 </td>
                 <td className="px-2 py-3 align-top">
@@ -156,11 +161,11 @@ export function RubricEditor({
                     onChange={(event) =>
                       updateCriterion(criterion.id, { points: Number(event.target.value) || 0 })
                     }
-                    className="h-[29px] w-14 rounded-lg border border-[#e5e7eb] px-2 text-center text-xs text-[#111827] focus:outline-none"
+                    className="h-9 w-14 rounded-full border border-pb-border bg-pb-surface px-2 text-center text-xs text-pb-ink outline-none transition-[border-color] duration-200 focus:border-pb-ink"
                   />
                 </td>
                 {LEVEL_COLUMNS.map((column) => (
-                  <td key={column.key} className="border-l border-[#f3f4f6] px-4 py-3 align-top">
+                  <td key={column.key} className="border-l border-pb-border px-4 py-3 align-top">
                     <p className={`pb-1.5 text-sm font-bold ${column.textClass}`}>—</p>
                     <textarea
                       value={criterion[column.key]}
@@ -169,7 +174,7 @@ export function RubricEditor({
                       }
                       placeholder={`Describe ${column.label.toLowerCase()} performance…`}
                       rows={2}
-                      className="w-full resize-none rounded-lg border border-[#f3f4f6] bg-[#f9fafb] px-2.5 py-1.5 text-xs text-[#374151] placeholder:text-[#d1d5dc] focus:outline-none"
+                      className="w-full resize-none rounded-2xl border border-pb-border bg-pb-surface px-2.5 py-1.5 text-xs text-pb-ink placeholder:text-pb-faint outline-none transition-[border-color] duration-200 focus:border-pb-ink"
                     />
                   </td>
                 ))}
@@ -178,7 +183,7 @@ export function RubricEditor({
                     type="button"
                     onClick={() => removeCriterion(criterion.id)}
                     aria-label="Remove criterion"
-                    className="flex size-7 items-center justify-center rounded text-[#99a1af] hover:bg-[#f3f4f6] hover:text-[#991b1b]"
+                    className="pb-hit flex size-8 items-center justify-center rounded-full text-pb-muted transition-colors duration-200 hover:bg-pb-surface-3 hover:text-pb-red-700"
                   >
                     <XIcon className="size-3" />
                   </button>
@@ -188,19 +193,19 @@ export function RubricEditor({
           </tbody>
         </table>
 
-        <div className="flex items-center justify-between border-t border-[#f3f4f6] bg-[#faf8f2] px-4 py-3">
+        <div className="flex items-center justify-between border-t border-pb-border bg-pb-surface-3 px-4 py-3">
           <button
             type="button"
             onClick={() => onCriteriaChange([...criteria, createBlankCriterion()])}
-            className="flex items-center gap-1.5 text-xs font-semibold text-[#c9940a] hover:underline"
+            className="flex items-center gap-1.5 text-xs font-semibold text-pb-green-700 hover:underline"
           >
             <PlusIcon className="size-3" />
             Add Criterion
           </button>
-          <p className="text-xs text-[#99a1af]">
-            Total allocated: <span className="font-bold text-[#364153]">{totalAllocated}</span>
-            <span className="text-[#d1d5dc]"> / </span>
-            <span className="font-bold text-[#364153]">{maxPoints} pts</span>
+          <p className="text-xs text-pb-muted">
+            Total allocated: <span className="font-bold text-pb-ink">{totalAllocated}</span>
+            <span className="text-pb-faint"> / </span>
+            <span className="font-bold text-pb-ink">{maxPoints} pts</span>
           </p>
         </div>
       </div>

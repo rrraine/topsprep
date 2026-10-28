@@ -412,7 +412,7 @@ function TotalScoreInput({
 }): React.JSX.Element {
   return (
     <label className="flex items-center gap-2">
-      <span className="text-xs font-semibold text-[#4a5565]">
+      <span className="text-xs font-semibold text-pb-ink">
         Total Score ({MIN_CODING_TOTAL_SCORE}–{MAX_CODING_TOTAL_SCORE})
       </span>
       <input
@@ -421,7 +421,7 @@ function TotalScoreInput({
         max={MAX_CODING_TOTAL_SCORE}
         value={value}
         onChange={(event) => onChange(Number(event.target.value) || MIN_CODING_TOTAL_SCORE)}
-        className="h-[29px] w-16 rounded-lg border border-[#e5e7eb] px-2 text-center text-sm text-[#111827] focus:outline-none"
+        className="h-9 w-16 rounded-full border border-pb-border bg-pb-surface px-2 text-center text-sm text-pb-ink outline-none transition-[border-color] duration-200 focus:border-pb-ink"
       />
     </label>
   );
@@ -442,13 +442,13 @@ function FieldTextarea({
 }): React.JSX.Element {
   return (
     <label className="flex w-full flex-col gap-1.5">
-      <span className="text-xs font-semibold text-[#4a5565]">{label}</span>
+      <span className="text-xs font-semibold text-pb-ink">{label}</span>
       <textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         rows={rows}
-        className="w-full resize-none rounded-lg border border-[#e5e7eb] px-3 py-2 text-sm text-[#111827] placeholder:text-[#111827]/40 focus:outline-none"
+        className="w-full resize-none rounded-2xl border border-pb-border bg-pb-surface px-4 py-3 text-sm text-pb-ink placeholder:text-pb-faint outline-none transition-[border-color] duration-200 focus:border-pb-ink"
       />
     </label>
   );
@@ -477,8 +477,8 @@ function McqOptionsEditor({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-[#4a5565]">Options</span>
-        <span className="text-[10px] text-[#99a1af]">Select the radio for the correct answer</span>
+        <span className="text-xs font-semibold text-pb-ink">Options</span>
+        <span className="text-[10px] text-pb-muted">Select the radio for the correct answer</span>
       </div>
       <div className="flex flex-col gap-2">
         {options.map((option) => (
@@ -489,9 +489,9 @@ function McqOptionsEditor({
               aria-label={`Mark option ${option.id} as correct`}
               checked={option.id === correctOptionId}
               onChange={() => onCorrectOptionChange(option.id)}
-              className="size-4 shrink-0 accent-[#f5b731]"
+              className="size-4 shrink-0 accent-pb-green-700"
             />
-            <span className="w-5 shrink-0 text-center text-xs font-semibold text-[#99a1af]">
+            <span className="w-5 shrink-0 text-center text-xs font-semibold text-pb-ink">
               {option.id}
             </span>
             <input
@@ -499,14 +499,14 @@ function McqOptionsEditor({
               value={option.text}
               onChange={(event) => onOptionTextChange(option.id, event.target.value)}
               placeholder={`Option ${option.id}`}
-              className="h-[35px] flex-1 rounded-lg border border-[#e5e7eb] px-3 text-sm text-[#111827] placeholder:text-[#111827]/40 focus:outline-none"
+              className="h-10 flex-1 rounded-full border border-pb-border bg-pb-surface px-4 text-sm text-pb-ink placeholder:text-pb-faint outline-none transition-[border-color] duration-200 focus:border-pb-ink"
             />
             <button
               type="button"
               onClick={() => onRemoveOption(option.id)}
               disabled={options.length <= MIN_OPTIONS}
               aria-label={`Remove option ${option.id}`}
-              className="flex size-6 shrink-0 items-center justify-center rounded text-[#99a1af] hover:bg-[#f3f4f6] disabled:cursor-not-allowed disabled:opacity-40"
+              className="pb-hit flex size-8 shrink-0 items-center justify-center rounded-full text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <XIcon className="size-3.5" />
             </button>
@@ -517,7 +517,7 @@ function McqOptionsEditor({
         type="button"
         onClick={onAddOption}
         disabled={options.length >= MAX_OPTIONS}
-        className="flex w-fit items-center gap-1.5 rounded-lg px-1 py-1 text-xs font-semibold text-[#4a5565] hover:bg-[#f3f4f6] disabled:cursor-not-allowed disabled:opacity-40"
+        className="flex w-fit items-center gap-1.5 pb-hit rounded-full px-2.5 py-1.5 text-xs font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
       >
         <PlusIcon className="size-3" />
         Add option
@@ -661,17 +661,18 @@ export function AddQuestionModal({
     <Modal
       open={open}
       onClose={onClose}
-      panelClassName={`flex max-h-[85vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${
+      panelClassName={`flex max-h-[85vh] w-full flex-col overflow-hidden rounded-[24px] border border-pb-border bg-pb-surface shadow-pb-modal ${
         WIDE_TYPES[form.type] ? 'max-w-[1024px]' : 'max-w-[672px]'
       }`}
+      backdropClassName="bg-[rgba(var(--pb-shade),0.32)]"
     >
-      <div className="flex shrink-0 items-center justify-between border-b border-[#f3f4f6] px-6 py-4">
-        <p className="font-heading text-sm font-semibold text-[#101828]">Add Question</p>
+      <div className="flex shrink-0 items-center justify-between border-b border-pb-divider px-6 py-5">
+        <h2 className="text-[17px] font-bold text-pb-ink">Add question</h2>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="flex size-6 items-center justify-center rounded text-[#99a1af] hover:bg-[#f3f4f6]"
+          className="pb-hit flex size-8 items-center justify-center rounded-full text-pb-muted transition-colors duration-200 hover:bg-pb-surface-3"
         >
           <XIcon className="size-4" />
         </button>
@@ -686,7 +687,7 @@ export function AddQuestionModal({
         />
 
         <div className="flex flex-col gap-2">
-          <span className="text-xs font-semibold text-[#4a5565]">Syllabus Location</span>
+          <span className="text-xs font-semibold text-pb-ink">Syllabus Location</span>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FieldSelect
               label="Area"
@@ -774,9 +775,9 @@ export function AddQuestionModal({
               value={form.explanation}
               onChange={(value) => updateForm('explanation', value)}
             />
-            <div className="border-t border-[#f3f4f6] pt-5">
-              <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
-              <p className="pt-0.5 text-xs text-[#99a1af]">
+            <div className="border-t border-pb-divider pt-5">
+              <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
+              <p className="pt-0.5 text-xs text-pb-muted">
                 Binary, all-or-nothing — an exact match on the correct option earns the full 5
                 points, otherwise 0.
               </p>
@@ -805,9 +806,9 @@ export function AddQuestionModal({
               value={form.explanation}
               onChange={(value) => updateForm('explanation', value)}
             />
-            <div className="border-t border-[#f3f4f6] pt-5">
-              <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
-              <p className="pt-0.5 text-xs text-[#99a1af]">
+            <div className="border-t border-pb-divider pt-5">
+              <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
+              <p className="pt-0.5 text-xs text-pb-muted">
                 {form.shortAnswerSubtype === 'IDENTIFICATION'
                   ? 'Deterministic, no AI — (10 / requiredCount) × matched model answers.'
                   : 'Scored entirely by AI against the Explanation above, same rubric style as Description — worth a fixed 10 points, standard leniency (not admin-editable).'}
@@ -832,9 +833,9 @@ export function AddQuestionModal({
               options={LENIENCY_OPTIONS}
               onChange={(value) => updateForm('leniencyLevel', value)}
             />
-            <div className="border-t border-[#f3f4f6] pt-5">
-              <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
-              <p className="pt-0.5 text-xs text-[#99a1af]">
+            <div className="border-t border-pb-divider pt-5">
+              <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
+              <p className="pt-0.5 text-xs text-pb-muted">
                 Weight-based on the chosen leniency level, scored entirely by AI against the
                 Explanation above — worth a fixed 30 points. The grading pipeline itself isn&apos;t
                 wired up yet; this only saves the question for when it is.
@@ -869,9 +870,9 @@ export function AddQuestionModal({
                   value={form.totalScore}
                   onChange={(value) => updateForm('totalScore', value)}
                 />
-                <div className="border-t border-[#f3f4f6] pt-5">
-                  <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
-                  <p className="pt-0.5 text-xs text-[#99a1af]">
+                <div className="border-t border-pb-divider pt-5">
+                  <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
+                  <p className="pt-0.5 text-xs text-pb-muted">
                     40% correctness (Judge0 pass rate) + 60% quality (AI review) × Total Score. The
                     Judge0/AI pipeline itself isn&apos;t wired up yet; this only saves the question
                     and its test cases for when it is.
@@ -893,9 +894,9 @@ export function AddQuestionModal({
                   value={form.totalScore}
                   onChange={(value) => updateForm('totalScore', value)}
                 />
-                <div className="border-t border-[#f3f4f6] pt-5">
-                  <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
-                  <p className="pt-0.5 text-xs text-[#99a1af]">
+                <div className="border-t border-pb-divider pt-5">
+                  <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
+                  <p className="pt-0.5 text-xs text-pb-muted">
                     Scored entirely by AI against the Explanation and Reference Diagram above, using
                     the fixed TOPCIT Diagramming rubric (Notation 20%, Elements 30%, Relationships
                     30%, Requirement Coverage 15%, Layout 5%) × Total Score, standard leniency. The
@@ -929,11 +930,11 @@ export function AddQuestionModal({
         )}
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#f3f4f6] px-6 py-4">
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-pb-divider px-6 py-4">
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg border border-[#e5e7eb] px-4 py-2 text-sm text-[#4a5565] hover:bg-[#f9fafb]"
+          className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-[18px] py-2.5 text-sm font-semibold text-pb-ink transition-[background-color] duration-200 hover:bg-pb-surface-3"
         >
           Cancel
         </button>
@@ -941,7 +942,7 @@ export function AddQuestionModal({
           type="button"
           onClick={handleSubmit}
           disabled={!isValid || submitting}
-          className="rounded-lg bg-[#f5b731] px-4 py-2 text-sm font-medium text-[#101828] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+          className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-ink px-[18px] py-2.5 text-sm font-semibold text-pb-surface transition-[background-color] duration-200 hover:bg-pb-ink-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {submitting ? 'Adding…' : 'Add Question'}
         </button>

@@ -1,8 +1,8 @@
 export type UserManagementStatTone = 'gold' | 'indigo';
 
 const TONE_CLASSES: Record<UserManagementStatTone, string> = {
-  gold: 'text-[#f5b731]',
-  indigo: 'text-[#6366f1]',
+  gold: 'text-pb-green-700',
+  indigo: 'text-pb-ink',
 };
 
 export interface UserManagementStatCardProps {
@@ -22,11 +22,13 @@ export function UserManagementStatCard({
   tone,
 }: UserManagementStatCardProps): React.JSX.Element {
   return (
-    <div className="rounded-xl border-[0.6px] border-[#f3f4f6] bg-white px-4 py-3">
-      <p className={`font-heading text-lg font-bold ${TONE_CLASSES[tone]}`}>
+    <div className="rounded-[22px] border border-pb-border bg-pb-surface px-[22px] py-4">
+      <p
+        className={`text-[26px] leading-none font-bold tracking-[-0.02em] tabular-nums ${TONE_CLASSES[tone]}`}
+      >
         {value.toLocaleString()}
       </p>
-      <p className="truncate pt-1 text-[11px] text-[#99a1af]">{label}</p>
+      <p className="truncate pt-2 text-xs font-medium text-pb-muted">{label}</p>
     </div>
   );
 }

@@ -16,10 +16,10 @@ export function DashboardEmptyState({
 }: DashboardEmptyStateProps): React.JSX.Element {
   return (
     <div
-      className="flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#e5e7eb] text-center"
+      className="flex w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-pb-border-strong bg-pb-surface-2 px-4 py-7 text-center"
       style={{ minHeight }}
     >
-      <p className="text-xs text-[#99a1af]">{message}</p>
+      <p className="max-w-[280px] text-xs leading-relaxed text-pb-muted text-pretty">{message}</p>
     </div>
   );
 }

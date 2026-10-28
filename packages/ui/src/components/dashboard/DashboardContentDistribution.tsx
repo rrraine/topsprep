@@ -30,12 +30,12 @@ export function DashboardContentDistribution({
       {topics.map((topic) => (
         <div key={topic.id} className="flex shrink-0 flex-col gap-1">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="min-w-0 truncate text-[#4a5565]">{topic.topic}</span>
-            <span className="shrink-0 font-semibold text-[#364153]">{topic.count}</span>
+            <span className="min-w-0 truncate text-pb-muted">{topic.topic}</span>
+            <span className="shrink-0 font-semibold text-pb-ink">{topic.count}</span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#f3f4f6]">
+          <div className="h-2 w-full overflow-hidden rounded-full border border-pb-border bg-pb-surface-3">
             <div
-              className="h-1.5 rounded-full bg-[#f5b731] transition-[width] duration-700 ease-out"
+              className="h-full rounded-full bg-pb-green-500 transition-[width] duration-700 ease-out"
               style={{ width: mounted ? `${(topic.count / maxCount) * 100}%` : '0%' }}
             />
           </div>
