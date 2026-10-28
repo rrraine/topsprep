@@ -38,7 +38,11 @@ import {
   importContentBankItems,
 } from '../../lib/content-bank-api';
 import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
-import { QUESTION_STATUS_META } from '../constants/content-bank.constant';
+import { useAdminRole } from '../_components/AdminRoleProvider';
+import {
+  QUESTION_STATUS_META,
+  REVIEWER_AUTHORING_STATUSES,
+} from '../constants/content-bank.constant';
 import {
   DeleteQuestionConfirmModal,
   type DeleteQuestionTarget,
@@ -57,6 +61,10 @@ import { QuestionDetailModal } from './_components/QuestionDetailModal';
  */
 export default function AdminContentBankPage(): React.JSX.Element {
   const toast = useToast();
+  // Admin reviewers add and import questions but can't delete them or publish directly: they
+  // reject a question instead, and publishing needs a second person's approval.
+  const isAdmin = useAdminRole() === 'admin';
+  const authoringStatuses = isAdmin ? undefined : REVIEWER_AUTHORING_STATUSES;
   const { data, isLoading, error, refetch } = useContentBankItems();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -300,7 +308,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
           }
           className="min-h-0 flex-1"
           onViewItem={(item) => setViewingId(item.id)}
-          onDeleteItem={handleDeleteFromTable}
+          onDeleteItem={isAdmin ? handleDeleteFromTable : undefined}
         />
       </div>
 
@@ -310,18 +318,20 @@ export default function AdminContentBankPage(): React.JSX.Element {
         onSubmit={handleSubmitQuestion}
         taxonomy={taxonomy}
         initialValues={pendingRetryValues}
+        statusOptions={authoringStatuses}
       />
 
       <ImportCsvModal
         open={isImportCsvOpen}
         onClose={() => setIsImportCsvOpen(false)}
         onImport={handleImportCsv}
+        allowedStatuses={authoringStatuses}
       />
 
       <QuestionDetailModal
         itemId={viewingId}
         onClose={() => setViewingId(null)}
-        onRequestDelete={handleDeleteFromView}
+        onRequestDelete={isAdmin ? handleDeleteFromView : undefined}
         onStatusChanged={handleStatusChanged}
       />
 

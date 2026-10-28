@@ -45,8 +45,9 @@ export interface QuestionDetailModalProps {
   /** The question to show; `null` closes the modal. */
   itemId: string | null;
   onClose: () => void;
-  /** The admin asked to delete this question; the page shows the confirmation. */
-  onRequestDelete: (item: ContentBankItemDetail) => void;
+  /** The admin asked to delete this question; the page shows the confirmation. Omit it (Admin
+   *  reviewer) to hide Delete entirely: reviewers reject questions instead of deleting them. */
+  onRequestDelete?: (item: ContentBankItemDetail) => void;
   /**
    * A status change was saved. `id` is the question's id from now on: approving an Under review
    * question publishes it as a new live item with its own id.
@@ -214,7 +215,7 @@ export function QuestionDetailModal({
                   {item.question}
                 </p>
               </QuestionSection>
-              <QuestionContentView item={item} />
+              <QuestionContentView content={item.content} />
               <QuestionSection
                 label={item.type === 'description' ? 'Model answer · explanation' : 'Explanation'}
               >
@@ -252,7 +253,7 @@ export function QuestionDetailModal({
                 <span>{item.statusNote}</span>
               </p>
             ) : null}
-            {item.deleteBlockedReason ? (
+            {onRequestDelete && item.deleteBlockedReason ? (
               <p className="flex items-start gap-2 text-xs text-pb-muted">
                 <InfoIcon className="mt-px size-3.5 shrink-0" />
                 <span>{item.deleteBlockedReason}</span>
@@ -264,15 +265,17 @@ export function QuestionDetailModal({
               </p>
             ) : null}
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onRequestDelete(item)}
-                disabled={item.deleteBlockedReason !== null || pendingStatus !== null}
-                className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.dangerOutline}`}
-              >
-                <TrashIcon className="size-3.5" />
-                Delete
-              </button>
+              {onRequestDelete ? (
+                <button
+                  type="button"
+                  onClick={() => onRequestDelete(item)}
+                  disabled={item.deleteBlockedReason !== null || pendingStatus !== null}
+                  className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.dangerOutline}`}
+                >
+                  <TrashIcon className="size-3.5" />
+                  Delete
+                </button>
+              ) : null}
               <div className="hidden flex-1 sm:block" />
               {item.allowedStatuses.map((status) => (
                 <button

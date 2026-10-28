@@ -1,4 +1,4 @@
-import type { ContentBankItemDetail } from '@topsprep/types';
+import type { ContentBankItemContent } from '@topsprep/types';
 import { PB_CHIP, PB_CHIP_TONE } from '@topsprep/ui';
 import type { ReactNode } from 'react';
 
@@ -34,11 +34,14 @@ function Scenario({ scenario }: { scenario: string | null }): React.JSX.Element 
  * @description The answer side of a question, laid out per type: MCQ options with the correct one
  * marked, Identification answers with their accepted aliases, Coding test cases, the reference
  * diagram source, or a Case analysis rubric. Read-only — the View question modal has no editing.
- * @param props - The full question from `GET /admin/content-bank/items/:id`.
+ * Used by the Content Bank's View question pop-up and the Review queue.
+ * @param props - The question's content, with its answer keys.
  */
-export function QuestionContentView({ item }: { item: ContentBankItemDetail }): React.JSX.Element {
-  const { content } = item;
-
+export function QuestionContentView({
+  content,
+}: {
+  content: ContentBankItemContent;
+}): React.JSX.Element {
   switch (content.type) {
     case 'multiple-choice':
       return (

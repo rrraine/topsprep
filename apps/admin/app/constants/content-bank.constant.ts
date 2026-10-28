@@ -82,6 +82,10 @@ export function buildTopicFilterGroup(taxonomy: SyllabusTaxonomyArea[]): FilterG
   return { id: 'topic', label: 'Topic', options };
 }
 
+/** Statuses an Admin reviewer can add or import a question as. Publishing needs a second
+ *  person's approval in the Review queue, so it isn't one of them. */
+export const REVIEWER_AUTHORING_STATUSES: ContentBankStatus[] = ['draft', 'under-review'];
+
 /** Status names as admins see them, and the chip tone each uses (published reads as "done"). */
 export const QUESTION_STATUS_META: Record<
   ContentBankStatus,
