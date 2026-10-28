@@ -303,6 +303,8 @@ export function ImportCsvModal({
       await onImport(validRows.map((row) => row.input!));
       reset();
       onClose();
+    } catch {
+      // The caller reports the failure; keep the file and preview so the admin can retry.
     } finally {
       setIsSubmitting(false);
     }
