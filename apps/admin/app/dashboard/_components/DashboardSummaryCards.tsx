@@ -81,6 +81,9 @@ function Figure({ value, children }: { value: number; children: ReactNode }): Re
 export interface DashboardSummaryCardsProps {
   summary: AdminDashboardSummary | null;
   isLoading: boolean;
+  /** Shows the Students card's "View students" link. Off for the Admin reviewer, who can't open
+   *  User Management. */
+  showStudentsLink?: boolean;
 }
 
 /**
@@ -92,6 +95,7 @@ export interface DashboardSummaryCardsProps {
 export function DashboardSummaryCards({
   summary,
   isLoading,
+  showStudentsLink = true,
 }: DashboardSummaryCardsProps): React.JSX.Element {
   if (isLoading) {
     return (
@@ -123,7 +127,7 @@ export function DashboardSummaryCards({
               ]
             : []
         }
-        link={{ href: '/user-management', label: 'View students' }}
+        link={showStudentsLink ? { href: '/user-management', label: 'View students' } : undefined}
       />
       <SummaryCard
         label="Question bank"
@@ -157,10 +161,10 @@ export function DashboardSummaryCards({
         }
         details={[
           pending === 0
-            ? 'No AI-drafted items are waiting.'
-            : 'AI-drafted items waiting for approval before they go live.',
+            ? 'No questions are waiting.'
+            : 'Questions waiting for a second person to approve them before they go live.',
         ]}
-        link={{ href: '/content-bank', label: 'Open Content Bank' }}
+        link={{ href: '/review-queue', label: 'Open review queue' }}
       />
     </div>
   );

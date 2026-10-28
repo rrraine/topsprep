@@ -14,9 +14,11 @@ import {
 } from '@topsprep/ui';
 import { consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import { useRouter } from 'next/navigation';
+import type { DashboardActivityItem } from '@topsprep/types';
 import { useEffect, type ReactNode } from 'react';
 import { useAdminDashboardOverview } from '../../lib/hooks/use-admin-dashboard-overview';
 import { AdminShell } from '../_components/AdminShell';
+import { useAdminRole } from '../_components/AdminRoleProvider';
 import { DashboardSectionError } from './_components/DashboardSectionError';
 import { DashboardSummaryCards } from './_components/DashboardSummaryCards';
 import { StudentMasteryCard } from './_components/StudentMasteryCard';
@@ -56,6 +58,9 @@ function SectionState({
   return <>{children}</>;
 }
 
+/** Recent Activity kinds an Admin reviewer sees: question-bank events, not student sign-ups. */
+const REVIEWER_ACTIVITY_ICONS: DashboardActivityItem['icon'][] = ['content', 'review'];
+
 /**
  * Admin dashboard, top to bottom:
  * 1. Three summary cards: Students, Question bank, Awaiting review.
@@ -66,6 +71,11 @@ function SectionState({
  * Everything comes from one `GET /admin/dashboard/overview` call (`useAdminDashboardOverview`).
  * Each section has its own loading, error (with Try again) and empty state, so one missing
  * figure never blanks the whole page. Rows stack into one column on phones.
+ *
+ * The Admin reviewer gets a trimmed version: the Students card without its "View students" link,
+ * no User Growth or Weekly Sessions, and Recent Activity limited to question-bank events. The
+ * backend should also leave those parts out of a reviewer's response; until it does, they're
+ * filtered here.
  */
 export default function AdminDashboardPage(): React.JSX.Element {
   // Must run before any guarded fetch below (e.g. `useAdminDashboardOverview`'s effect) picks up
@@ -75,7 +85,11 @@ export default function AdminDashboardPage(): React.JSX.Element {
   // URL cleanup can't happen during render (see `stripHandoffHash`) — do it after commit.
   useEffect(stripHandoffHash, []);
   const router = useRouter();
+  const isAdmin = useAdminRole() === 'admin';
   const { data, isLoading, error, retry } = useAdminDashboardOverview();
+  const recentActivity = isAdmin
+    ? (data?.recentActivity ?? [])
+    : (data?.recentActivity ?? []).filter((item) => REVIEWER_ACTIVITY_ICONS.includes(item.icon));
   const hasError = error !== null;
   const avgSessions = data?.summary?.avgSessionsPerStudent;
 
@@ -85,7 +99,11 @@ export default function AdminDashboardPage(): React.JSX.Element {
     <AdminShell
       activeNavId="dashboard"
       title="Dashboard"
-      description="How Pebble is doing: students, study sessions, and where students need help."
+      description={
+        isAdmin
+          ? 'How Pebble is doing: students, study sessions, and where students need help.'
+          : 'The question bank at a glance, and the topics where students need help.'
+      }
     >
       <div className="flex flex-col gap-5">
         {hasError ? (
@@ -109,46 +127,52 @@ export default function AdminDashboardPage(): React.JSX.Element {
           </div>
         ) : null}
 
-        <DashboardSummaryCards summary={data?.summary ?? null} isLoading={isLoading} />
+        <DashboardSummaryCards
+          summary={data?.summary ?? null}
+          isLoading={isLoading}
+          showStudentsLink={isAdmin}
+        />
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
-          <div className="min-w-0 lg:col-span-3">
-            <DashboardCard
-              title="User Growth"
-              subtitle="Registered students over the last 6 months"
-              actionLabel="View students →"
-              onAction={() => router.push('/user-management')}
-            >
-              <SectionState
-                {...sectionProps}
-                hasData={(data?.userGrowth.length ?? 0) > 0}
-                what="user growth"
-                emptyMessage="No registrations in the last 6 months yet."
+        {isAdmin ? (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
+            <div className="min-w-0 lg:col-span-3">
+              <DashboardCard
+                title="User Growth"
+                subtitle="Registered students over the last 6 months"
+                actionLabel="View students →"
+                onAction={() => router.push('/user-management')}
               >
-                <DashboardLineChart points={data?.userGrowth ?? []} />
-              </SectionState>
-            </DashboardCard>
-          </div>
-          <div className="min-w-0 lg:col-span-2">
-            <DashboardCard
-              title="Weekly Sessions"
-              subtitle={
-                typeof avgSessions === 'number'
-                  ? `Study sessions this week · ${avgSessions.toFixed(1)} per student on average`
-                  : 'Study sessions this week'
-              }
-            >
-              <SectionState
-                {...sectionProps}
-                hasData={(data?.weeklySessions.length ?? 0) > 0}
-                what="weekly sessions"
-                emptyMessage="No study sessions this week yet."
+                <SectionState
+                  {...sectionProps}
+                  hasData={(data?.userGrowth.length ?? 0) > 0}
+                  what="user growth"
+                  emptyMessage="No registrations in the last 6 months yet."
+                >
+                  <DashboardLineChart points={data?.userGrowth ?? []} />
+                </SectionState>
+              </DashboardCard>
+            </div>
+            <div className="min-w-0 lg:col-span-2">
+              <DashboardCard
+                title="Weekly Sessions"
+                subtitle={
+                  typeof avgSessions === 'number'
+                    ? `Study sessions this week · ${avgSessions.toFixed(1)} per student on average`
+                    : 'Study sessions this week'
+                }
               >
-                <DashboardBarChart points={data?.weeklySessions ?? []} />
-              </SectionState>
-            </DashboardCard>
+                <SectionState
+                  {...sectionProps}
+                  hasData={(data?.weeklySessions.length ?? 0) > 0}
+                  what="weekly sessions"
+                  emptyMessage="No study sessions this week yet."
+                >
+                  <DashboardBarChart points={data?.weeklySessions ?? []} />
+                </SectionState>
+              </DashboardCard>
+            </div>
           </div>
-        </div>
+        ) : null}
 
         <StudentMasteryCard
           mastery={data?.studentMastery ?? null}
@@ -178,10 +202,14 @@ export default function AdminDashboardPage(): React.JSX.Element {
             </DashboardCard>
           </div>
           <div className="min-w-0 lg:col-span-3">
-            <DashboardCard title="Recent Activity" className="h-full">
+            <DashboardCard
+              title="Recent Activity"
+              subtitle={isAdmin ? undefined : 'Question bank changes'}
+              className="h-full"
+            >
               <SectionState
                 {...sectionProps}
-                hasData={(data?.recentActivity.length ?? 0) > 0}
+                hasData={recentActivity.length > 0}
                 what="recent activity"
                 emptyMessage="No recent activity yet."
                 minHeight={270}
@@ -192,7 +220,7 @@ export default function AdminDashboardPage(): React.JSX.Element {
                   aria-label="Recent activity"
                   className="max-h-[270px] overflow-y-auto overscroll-contain rounded-xl pr-2 [scrollbar-gutter:stable] sm:max-h-[320px] lg:max-h-[360px]"
                 >
-                  <DashboardRecentActivity items={data?.recentActivity ?? []} />
+                  <DashboardRecentActivity items={recentActivity} />
                 </div>
               </SectionState>
             </DashboardCard>
