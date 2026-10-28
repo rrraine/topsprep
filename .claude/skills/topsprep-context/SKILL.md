@@ -206,6 +206,9 @@ these all contradict explicit, deliberate decisions already made by the team.
 - `docs/FEATURES.md` — condensed MVP feature reference table.
 - `docs/API-ENDPOINTS.md` — finalized Student/Admin dashboard endpoint contract against schema
   Phase 1, incl. auth model and the exact schema decisions each deferred endpoint is blocked on.
+- `CHANGELOG.md` + `docs/RELEASING.md` — release history and the versioning/release process.
+  SemVer by release, not sprint. Pre-1.0 now, `1.0.0` = Pebble rebrand. Tags only on `main`
+  (automatic). User-facing changes go under `[Unreleased]` in the same PR.
 
 Other skills for this project (backend/NestJS conventions, frontend/Next.js conventions,
 content-authoring rules) can be split out from this one once the team's actual codebase

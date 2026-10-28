@@ -1,5 +1,6 @@
 {
   "name": "topsprep",
+  "version": "0.7.0",
   "private": true,
   "packageManager": "pnpm@11.24.0",
   "engines": {
@@ -13,6 +14,8 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "changelog:check": "node scripts/changelog.mjs check",
+    "release": "node scripts/changelog.mjs release",
     "prepare": "husky",
     "import:mcq-items": "tsx docs/question_bank/scripts/import-mcq-items.ts",
     "import:short-answer-items": "tsx docs/question_bank/scripts/import-short-answer-identification.ts",
