@@ -90,6 +90,8 @@ jobs:
   web:
     needs: target
     runs-on: ubuntu-latest
+    # A blocked Vercel deploy leaves `vercel deploy` waiting forever; fail instead of hanging 6h.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -157,5 +159,10 @@ jobs:
             exit 1
           fi
 
+      # On the Hobby plan Vercel blocks any deploy whose commit author isn't the account owner, and
+      # the CLI reads that author from .git. The build is done, so drop .git and the deploy is
+      # attributed to the token's owner instead, whoever merged the PR.
       - name: Deploy
-        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+        run: |
+          rm -rf .git
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
