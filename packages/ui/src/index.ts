@@ -279,6 +279,7 @@ export type {
 
 export { PulseIcon } from './components/icons/PulseIcon';
 export { SquareCheckIcon } from './components/icons/SquareCheckIcon';
+export { CheckIcon } from './components/icons/CheckIcon';
 
 export {
   StudySessionTopBar,

@@ -66,3 +66,18 @@ export interface LibraryDomain {
 export interface LibraryOverview {
   domains: LibraryDomain[];
 }
+
+/**
+ * The Practice setup page's payload (design_handoff_library_practice's `PracticeConfig`),
+ * `subtopicIds` is this schema's Topic ids (see `LibrarySubtopic`'s doc comment). `types: []`
+ * means "All types". Not yet sent anywhere real — `POST /student/practice/sessions` only
+ * supports `SessionMode`'s existing modes; wiring this in is the rebuild plan's Phase 2.4.
+ */
+export interface PracticeConfig {
+  domain: string;
+  subtopicIds: string[];
+  types: LibraryQuestionType[];
+  count: number;
+  timeLimitMin: 0 | 5 | 10 | 20 | 30 | 60;
+  check: 'each' | 'end';
+}
