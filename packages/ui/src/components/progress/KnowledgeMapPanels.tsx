@@ -8,7 +8,8 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { XIcon } from '../icons/XIcon';
-import { MASTERY_STATUS_ORDER, MASTERY_STATUS_STYLE, useAfterFirstPaint } from './mastery-style';
+import { PbMasteryBar } from '../pebble/PbMastery';
+import { MASTERY_STATUS_ORDER, MASTERY_STATUS_STYLE } from './mastery-style';
 
 /** "Priority", "Strong", … as a small colored pill. */
 export function MasteryStatusPill({ status }: { status: MasteryStatus }): React.JSX.Element {
@@ -26,7 +27,11 @@ export function MasteryStatusPill({ status }: { status: MasteryStatus }): React.
 
 /**
  * A mastery bar that grows from 0 on first paint, with a tick at the student's own target — the
- * only reference line progress is ever drawn against (design rule #1).
+ * only reference line progress is ever drawn against (design rule #1). Thin wrapper around the
+ * shared `PbMasteryBar` (packages/ui/src/components/pebble/PbMastery.tsx): this one colors by a
+ * discrete `MasteryStatus` rather than `PbMasteryBar`'s default pct-threshold coloring, since
+ * "not started" can have `percent === 0`, which the threshold logic would otherwise read as
+ * "weak" and color red.
  */
 export function MasteryBar({
   percent,
@@ -39,24 +44,15 @@ export function MasteryBar({
   targetPercent: number;
   delayMs?: number;
 }): React.JSX.Element {
-  const ready = useAfterFirstPaint();
   return (
-    <div className="relative h-1.5 w-full rounded-full bg-pb-surface-3">
-      <div
-        className="h-full rounded-full motion-safe:transition-[width] motion-safe:duration-700"
-        style={{
-          width: `${ready ? (percent ?? 0) : 0}%`,
-          backgroundColor: MASTERY_STATUS_STYLE[status].color,
-          transitionTimingFunction: 'cubic-bezier(0.22,1,0.36,1)',
-          transitionDelay: `${delayMs}ms`,
-        }}
-      />
-      <span
-        aria-hidden="true"
-        className="absolute -top-0.5 h-2.5 w-px bg-pb-ink/40"
-        style={{ left: `${targetPercent}%` }}
-      />
-    </div>
+    <PbMasteryBar
+      pct={percent}
+      colorOverride={MASTERY_STATUS_STYLE[status].color}
+      targetPct={targetPercent}
+      delayMs={delayMs}
+      heightClassName="h-1.5"
+      maxWidthPx={null}
+    />
   );
 }
 
