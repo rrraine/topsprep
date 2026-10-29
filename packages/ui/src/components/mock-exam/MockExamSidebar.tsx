@@ -17,10 +17,10 @@ function questionNavState(
 }
 
 const NAV_BUTTON_CLASSES: Record<MockExamQuestionNavState, string> = {
-  current: 'bg-gold text-white shadow-sm',
-  flagged: 'bg-[#fffbeb] text-[#8a6a1f] border border-[#fee685] hover:bg-[#fef3c7]',
-  answered: 'bg-[#fff1c9] text-[#8a6a1f] border border-gold/30 hover:bg-[#ffe9a8]',
-  unanswered: 'bg-[#f3f4f6] text-[#99a1af] hover:bg-[#e5e7eb]',
+  current: 'bg-pb-green-700 text-pb-surface',
+  flagged: 'bg-pb-red-50 text-pb-red-700 border border-pb-red-300 hover:brightness-95',
+  answered: 'bg-pb-green-100 text-pb-green-700 border border-pb-green-300 hover:bg-pb-green-150',
+  unanswered: 'bg-pb-surface-3 text-pb-faint hover:bg-pb-border',
 };
 
 export interface MockExamSidebarProps {
@@ -55,7 +55,7 @@ export function MockExamSidebar(props: MockExamSidebarProps): React.JSX.Element 
 
   return (
     <>
-      <aside className="hidden h-full w-[200px] shrink-0 flex-col border-l border-[#f3f4f6] bg-white lg:flex">
+      <aside className="hidden h-full w-[200px] shrink-0 flex-col border-l border-pb-border bg-pb-surface lg:flex">
         <SidebarContent {...props} />
       </aside>
 
@@ -80,21 +80,21 @@ function SidebarContent({
 }: Omit<MockExamSidebarProps, 'drawerOpen' | 'onDrawerClose'>): React.JSX.Element {
   return (
     <div className="flex h-full w-full flex-col">
-      <div className="flex h-[52px] shrink-0 items-end border-b border-[#f3f4f6] px-4 pb-3">
-        <p className="text-[10px] font-bold tracking-wider text-[#d1d5dc] uppercase">Mock Exam</p>
+      <div className="flex h-[52px] shrink-0 items-end border-b border-pb-border px-4 pb-3">
+        <p className="text-[10px] font-bold tracking-wider text-pb-faint uppercase">Mock Exam</p>
       </div>
 
-      <div className="flex shrink-0 flex-col border-b border-[#f3f4f6] px-4 py-3">
-        <p className="text-xs font-semibold text-navy">{examTitle}</p>
-        <p className="pt-0.5 text-[11px] text-[#99a1af]">{examSubtitle}</p>
-        <p className="pt-2 text-[10px] text-[#99a1af]">
-          <span className="font-semibold text-navy">{answeredCount}</span> / {totalQuestions}{' '}
+      <div className="flex shrink-0 flex-col border-b border-pb-border px-4 py-3">
+        <p className="text-xs font-semibold text-pb-ink">{examTitle}</p>
+        <p className="pt-0.5 text-[11px] text-pb-faint">{examSubtitle}</p>
+        <p className="pt-2 text-[10px] text-pb-faint">
+          <span className="font-semibold text-pb-ink">{answeredCount}</span> / {totalQuestions}{' '}
           answered
         </p>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
-        <p className="text-[10px] font-bold tracking-wider text-[#99a1af] uppercase">Questions</p>
+        <p className="text-[10px] font-bold tracking-wider text-pb-faint uppercase">Questions</p>
 
         <div className="grid grid-cols-5 gap-1.5 pt-3">
           {Array.from({ length: totalQuestions }, (_, index) => {
@@ -115,24 +115,27 @@ function SidebarContent({
         </div>
 
         <div className="flex flex-col gap-1.5 pt-4">
-          <LegendRow swatchClassName="bg-gold" label="Current" />
-          <LegendRow swatchClassName="border border-gold/30 bg-[#fff1c9]" label="Answered" />
-          <LegendRow swatchClassName="border border-[#fee685] bg-[#fffbeb]" label="Flagged" />
+          <LegendRow swatchClassName="bg-pb-green-700" label="Current" />
+          <LegendRow
+            swatchClassName="border border-pb-green-300 bg-pb-green-100"
+            label="Answered"
+          />
+          <LegendRow swatchClassName="border border-pb-red-300 bg-pb-red-50" label="Flagged" />
         </div>
       </div>
 
-      <div className="flex shrink-0 flex-col gap-2 border-t border-[#f3f4f6] p-4">
+      <div className="flex shrink-0 flex-col gap-2 border-t border-pb-border p-4">
         <button
           type="button"
           onClick={onSubmit}
-          className="h-9 rounded-lg bg-navy text-xs font-bold text-white transition-colors duration-150 hover:bg-navy-dark active:scale-[0.98]"
+          className="h-9 rounded-lg bg-pb-ink text-xs font-bold text-pb-surface transition-colors duration-150 hover:bg-pb-ink-hover active:scale-[0.98]"
         >
           Submit Exam
         </button>
         <button
           type="button"
           onClick={onExit}
-          className="h-9 rounded-lg border border-[#e5e7eb] text-xs font-semibold text-[#4a5565] transition-colors duration-150 hover:bg-[#f9fafb] active:scale-[0.98]"
+          className="h-9 rounded-lg border border-pb-border text-xs font-semibold text-pb-muted transition-colors duration-150 hover:bg-pb-surface-2 active:scale-[0.98]"
         >
           Exit
         </button>
@@ -149,7 +152,7 @@ function LegendRow({
   label: string;
 }): React.JSX.Element {
   return (
-    <span className="flex items-center gap-2 text-[10px] text-[#99a1af]">
+    <span className="flex items-center gap-2 text-[10px] text-pb-faint">
       <span className={`size-3 rounded ${swatchClassName}`} />
       {label}
     </span>

@@ -23,14 +23,14 @@ export function PracticeZenExitModal({
     <Modal
       open={open}
       onClose={onClose}
-      panelClassName="flex w-full max-w-[400px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+      panelClassName="flex w-full max-w-[400px] flex-col overflow-hidden rounded-2xl border border-pb-border bg-pb-surface"
     >
       <div className="flex flex-col items-center px-6 pt-8 pb-2 text-center">
-        <div className="flex size-14 items-center justify-center rounded-full bg-[#eff6ff]">
-          <InfoIcon className="size-7 text-[#155dfc]" />
+        <div className="flex size-14 items-center justify-center rounded-full bg-pb-green-100">
+          <InfoIcon className="size-7 text-pb-green-700" />
         </div>
-        <p className="pt-4 font-heading text-lg font-bold text-[#101828]">Finish Session?</p>
-        <p className="pt-1.5 text-sm text-[#6a7282]">
+        <p className="pt-4 text-lg font-bold text-pb-ink">Finish Session?</p>
+        <p className="pt-1.5 text-sm text-pb-muted">
           Your answers are saved as you go, so nothing is lost — you can pick this session back up
           later.
         </p>
@@ -40,14 +40,14 @@ export function PracticeZenExitModal({
         <button
           type="button"
           onClick={onConfirm}
-          className="rounded-xl bg-navy py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-navy-dark active:scale-[0.98]"
+          className="rounded-xl bg-pb-green-700 py-2.5 text-sm font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-green-800 active:scale-[0.98]"
         >
           Finish Session
         </button>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-xl border border-[#e5e7eb] py-2.5 text-sm font-medium text-[#364153] transition-colors duration-150 hover:bg-[#f9fafb] active:scale-[0.98]"
+          className="rounded-xl border border-pb-border py-2.5 text-sm font-medium text-pb-ink transition-colors duration-150 hover:bg-pb-surface-2 active:scale-[0.98]"
         >
           Cancel
         </button>

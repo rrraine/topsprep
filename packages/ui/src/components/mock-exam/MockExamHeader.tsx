@@ -60,22 +60,22 @@ export function MockExamHeader({
   }
 
   return (
-    <div className="flex w-full shrink-0 items-center gap-3 border-b border-[#f3f4f6] bg-white/95 px-4 py-2.5 backdrop-blur-sm sm:px-6">
+    <div className="flex w-full shrink-0 items-center gap-3 border-b border-pb-border bg-pb-surface/95 px-4 py-2.5 backdrop-blur-sm sm:px-6">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#f3f4f6]">
+        <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-pb-surface-3">
           <div
-            className="h-1.5 rounded-full bg-gold transition-[width] duration-300 ease-out motion-reduce:transition-none"
+            className="h-1.5 rounded-full bg-pb-green-700 transition-[width] duration-300 ease-out motion-reduce:transition-none"
             style={{ width: `${percent}%` }}
           />
         </div>
-        <span className="shrink-0 text-xs font-semibold text-[#99a1af]">
+        <span className="shrink-0 text-xs font-semibold text-pb-faint">
           {Math.min(currentIndex + 1, totalQuestions)} / {totalQuestions}
         </span>
       </div>
 
       <div
         className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${
-          lowTime ? 'bg-[#fee2e2] text-[#c0392b]' : 'bg-[#f3f4f6] text-[#4a5565]'
+          lowTime ? 'bg-pb-red-50 text-pb-red-700' : 'bg-pb-surface-3 text-pb-muted'
         }`}
       >
         <ClockIcon className="size-3" />
@@ -86,7 +86,7 @@ export function MockExamHeader({
         <button
           type="button"
           onClick={onOpenQuestionNav}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#f3f4f6] px-2.5 py-1.5 text-xs font-semibold text-[#4a5565] transition-colors duration-150 hover:bg-[#e5e7eb] active:scale-95 lg:hidden"
+          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-pb-surface-3 px-2.5 py-1.5 text-xs font-semibold text-pb-muted transition-colors duration-150 hover:bg-pb-border-strong active:scale-95 lg:hidden"
         >
           <GridIcon className="size-3" />
           {answeredCount} / {totalQuestions}
@@ -98,7 +98,7 @@ export function MockExamHeader({
         onClick={handleToggleFlag}
         aria-pressed={flagged}
         className={`flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 active:scale-95 ${
-          flagged ? 'bg-[#fee2e2] text-[#c0392b]' : 'text-[#99a1af] hover:bg-[#f3f4f6]'
+          flagged ? 'bg-pb-red-50 text-pb-red-700' : 'text-pb-faint hover:bg-pb-surface-3'
         }`}
       >
         <FlagIcon
@@ -111,7 +111,7 @@ export function MockExamHeader({
       <button
         type="button"
         onClick={onExit}
-        className="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#99a1af] transition-colors duration-150 hover:bg-[#f3f4f6] active:scale-95"
+        className="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-pb-faint transition-colors duration-150 hover:bg-pb-surface-3 active:scale-95"
       >
         <XIcon className="size-3" />
         Exit
@@ -141,10 +141,10 @@ export function MockExamBanner({
   if (dismissed) return null;
 
   return (
-    <div className="flex w-full shrink-0 items-center justify-between gap-3 bg-[#fff6d4] px-3 py-2">
+    <div className="flex w-full shrink-0 items-center justify-between gap-3 bg-pb-green-50 px-3 py-2">
       <div className="flex items-center gap-2.5">
-        <InfoIcon className="size-3 shrink-0 text-[#bb4d00]" />
-        <p className="text-xs font-medium text-[#bb4d00]">
+        <InfoIcon className="size-3 shrink-0 text-pb-green-700" />
+        <p className="text-xs font-medium text-pb-green-700">
           Mock Exam mode — feedback and explanations are revealed after you submit.
         </p>
       </div>
@@ -152,7 +152,7 @@ export function MockExamBanner({
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss"
-        className="shrink-0 rounded p-0.5 text-[#bb4d00] transition-colors duration-150 hover:bg-black/5 active:scale-95"
+        className="shrink-0 rounded p-0.5 text-pb-green-700 transition-colors duration-150 hover:bg-pb-green-100 active:scale-95"
       >
         <XIcon className="size-3" />
       </button>

@@ -27,14 +27,14 @@ export function MockExamExitModal({
     <Modal
       open={open}
       onClose={onClose}
-      panelClassName="flex w-full max-w-[400px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+      panelClassName="flex w-full max-w-[400px] flex-col overflow-hidden rounded-2xl border border-pb-border bg-pb-surface"
     >
       <div className="flex flex-col items-center px-6 pt-8 pb-2 text-center">
-        <div className="flex size-14 items-center justify-center rounded-full bg-[#fef2f2]">
-          <ExclamationTriangleIcon className="size-7 text-[#ef4444]" />
+        <div className="flex size-14 items-center justify-center rounded-full bg-pb-red-50">
+          <ExclamationTriangleIcon className="size-7 text-pb-red-600" />
         </div>
-        <p className="pt-4 font-heading text-lg font-bold text-[#101828]">Exit Mock Exam?</p>
-        <p className="pt-1.5 text-sm text-[#6a7282]">
+        <p className="pt-4 text-lg font-bold text-pb-ink">Exit Mock Exam?</p>
+        <p className="pt-1.5 text-sm text-pb-muted">
           Leaving now may lose your progress on the current timer, or your attempt may count as
           incomplete. This isn&apos;t like Study Area or Zen Mode, where progress saves per item.
         </p>
@@ -44,14 +44,14 @@ export function MockExamExitModal({
         <button
           type="button"
           onClick={onConfirm}
-          className="rounded-xl bg-[#ef4444] py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#dc2626] active:scale-[0.98]"
+          className="rounded-xl bg-pb-red-600 py-2.5 text-sm font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-red-700 active:scale-[0.98]"
         >
           Exit Mock Exam
         </button>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-xl border border-[#e5e7eb] py-2.5 text-sm font-medium text-[#364153] transition-colors duration-150 hover:bg-[#f9fafb] active:scale-[0.98]"
+          className="rounded-xl border border-pb-border py-2.5 text-sm font-medium text-pb-ink transition-colors duration-150 hover:bg-pb-surface-2 active:scale-[0.98]"
         >
           Cancel
         </button>
@@ -93,24 +93,24 @@ export function MockExamSubmitModal({
       open={open}
       onClose={submitting ? () => {} : onClose}
       closeOnBackdropClick={!submitting}
-      panelClassName="flex w-full max-w-[400px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+      panelClassName="flex w-full max-w-[400px] flex-col overflow-hidden rounded-2xl border border-pb-border bg-pb-surface"
     >
       <div className="flex flex-col items-center px-6 pt-8 pb-2 text-center">
         <div
           className={`flex size-14 items-center justify-center rounded-full ${
-            hasUnanswered ? 'bg-[#fff6d4]' : 'bg-[#fef9eb]'
+            hasUnanswered ? 'bg-pb-red-50' : 'bg-pb-green-50'
           }`}
         >
           <ExclamationTriangleIcon
-            className={`size-7 ${hasUnanswered ? 'text-[#bb4d00]' : 'text-gold'}`}
+            className={`size-7 ${hasUnanswered ? 'text-pb-red-700' : 'text-pb-green-700'}`}
           />
         </div>
-        <p className="pt-4 font-heading text-lg font-bold text-[#101828]">Submit Exam?</p>
-        <p className="pt-1.5 text-sm text-[#6a7282]">
+        <p className="pt-4 text-lg font-bold text-pb-ink">Submit Exam?</p>
+        <p className="pt-1.5 text-sm text-pb-muted">
           {hasUnanswered ? (
             <>
               You have{' '}
-              <span className="font-semibold text-[#bb4d00]">
+              <span className="font-semibold text-pb-red-700">
                 {unansweredCount} unanswered question{unansweredCount === 1 ? '' : 's'}
               </span>{' '}
               out of {totalQuestions}. Submit anyway?
@@ -126,7 +126,7 @@ export function MockExamSubmitModal({
           type="button"
           onClick={onConfirm}
           disabled={submitting}
-          className="rounded-xl bg-navy py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-navy-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-xl bg-pb-ink py-2.5 text-sm font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-ink-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? 'Submitting…' : 'Submit Exam'}
         </button>
@@ -134,7 +134,7 @@ export function MockExamSubmitModal({
           type="button"
           onClick={onClose}
           disabled={submitting}
-          className="rounded-xl border border-[#e5e7eb] py-2.5 text-sm font-medium text-[#364153] transition-colors duration-150 hover:bg-[#f9fafb] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-xl border border-pb-border py-2.5 text-sm font-medium text-pb-ink transition-colors duration-150 hover:bg-pb-surface-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
         >
           Keep Reviewing
         </button>
