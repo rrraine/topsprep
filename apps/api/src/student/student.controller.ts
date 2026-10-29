@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Patch,
   Post,
@@ -20,6 +21,7 @@ import type {
   LibraryOverview,
   PracticeAreaOverview,
   SessionResult,
+  SessionResultItemDetail,
   StudyProfileRadar,
   MockExamAttempt,
   MockExamEligibility,
@@ -203,6 +205,19 @@ export class StudentController {
     @Param('id', ParseUUIDPipe) sessionId: string,
   ): Promise<SessionResult> {
     return this.studentService.getSessionResults(user.id, sessionId);
+  }
+
+  // The Results page's read-only question view (Standards §6.18) — one question, in the live
+  // session's own shape, so the client re-reveals it with the same functions a live session uses.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/sessions/:id/results/:index')
+  getSessionResultItemDetail(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+    @Param('index', ParseIntPipe) index: number,
+  ): Promise<SessionResultItemDetail> {
+    return this.studentService.getSessionResultItemDetail(user.id, sessionId, index);
   }
 
   // Adaptive item routing (progress-sync/): the next items for a Study Area/Zen session,

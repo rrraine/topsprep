@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import { SessionMode } from '@topsprep/db';
 import type {
@@ -20,6 +20,7 @@ import type {
   PracticeSessionSummary,
   RunCodeContext,
   SessionResult,
+  SessionResultItemDetail,
   StudentDashboardOverview,
   StudentPracticeItem,
   StudentProfileOverview,
@@ -58,7 +59,7 @@ import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 import { buildLibraryOverview } from './library-overview.util.js';
-import { buildSessionResult } from './session-result.util.js';
+import { buildSessionResult, buildSessionResultItemDetail } from './session-result.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
 
@@ -473,6 +474,33 @@ export class StudentService {
       responses,
       domainDeltas,
     });
+  }
+
+  /**
+   * @description The Results page's read-only question view (Standards §6.18) — one question
+   * from a completed Study Area/Zen/Targeted session, in the exact shape a *live* session already
+   * works with (`StudentPracticeItem`/`PracticeResponseResult`), so the client re-reveals it with
+   * the same `toPracticeQuestion`/`applyGradedResult` functions the live templates use.
+   * `index` is 1-based, matching `SessionResultItem.index`'s answer-order position.
+   */
+  async getSessionResultItemDetail(
+    userId: string,
+    sessionId: string,
+    index: number,
+  ): Promise<SessionResultItemDetail> {
+    const summary = await this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
+    if (summary.mode !== 'ZEN' && summary.mode !== 'STUDY_AREA' && summary.mode !== 'TARGETED') {
+      throw new BadRequestException('This session type has its own results page');
+    }
+
+    const responses = await this.progressSyncService.getSessionResponseDetails(userId, sessionId);
+    const response = responses[index - 1];
+    if (!response) throw new NotFoundException('Question not found in this session');
+
+    const [item] = await this.contentBankService.getStudentItems([response.itemId]);
+    if (!item) throw new NotFoundException('Practice item not found');
+
+    return buildSessionResultItemDetail(index, response, item);
   }
 
   /**

@@ -155,6 +155,9 @@ export interface SessionResponseDetail {
    *  against a known max). */
   maxPoints: number | null;
   responsePayload: Prisma.JsonValue;
+  /** `ItemGradingResult` in @topsprep/types, or `null` on a response recorded before this column
+   *  existed — the read-only detail view falls back to the summary fields above it then. */
+  gradingDetail: Prisma.JsonValue | null;
   type: ItemType;
   question: string;
   explanation: string;
@@ -838,6 +841,7 @@ export class ProgressSyncService {
         pointsAwarded: true,
         maxPoints: true,
         responsePayload: true,
+        gradingDetail: true,
         item: {
           select: {
             type: true,
@@ -865,6 +869,7 @@ export class ProgressSyncService {
       pointsAwarded: row.pointsAwarded === null ? null : Number(row.pointsAwarded),
       maxPoints: row.maxPoints,
       responsePayload: row.responsePayload,
+      gradingDetail: row.gradingDetail,
       type: row.item.type,
       question: row.item.question,
       explanation: row.item.explanation,

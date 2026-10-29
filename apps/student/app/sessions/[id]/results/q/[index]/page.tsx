@@ -1,22 +1,46 @@
 'use client';
 
-import { PbBadge, PbButton, PebbleStudentShell } from '@topsprep/ui';
+import type { PracticeItemAnswer, PracticeQuestion } from '@topsprep/types';
+import {
+  DiagrammingPractice,
+  McqPractice,
+  PbButton,
+  PebbleStudentShell,
+  ProgrammingPractice,
+  ShortAnswerPractice,
+} from '@topsprep/ui';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { LIBRARY_QUESTION_TYPE_LABEL } from '../../../../../constants/library.constant';
+import {
+  applyGradedResult,
+  gradeSummaryOf,
+  toPracticeQuestion,
+} from '../../../../../../lib/practice-routing-api';
 import { useSessionResult } from '../../../../../../lib/hooks/use-session-result';
+import { useSessionResultItem } from '../../../../../../lib/hooks/use-session-result-item';
 import { useStudentShellProps } from '../../../../../../lib/hooks/use-student-shell';
+
+/** The submitted answer's native draft value for whichever template renders this question —
+ *  the reverse of `toFreeTextAnswer`/the host's own `onSelectOption`/`submitCode` mappings. */
+function shortAnswerValueOf(answer: PracticeItemAnswer | null): string {
+  if (!answer) return '';
+  if (answer.type === 'short-answer') return answer.answers.join('\n');
+  if (answer.type === 'description') return answer.text;
+  if (answer.type === 'performance' && answer.subtype === 'CASE_ANALYSIS') return answer.text;
+  return '';
+}
+
+const noop = (): void => undefined;
+const asyncNoop = async (): Promise<void> => undefined;
 
 /**
  * @description The Results page's read-only step-through (Standards §6.18 "Read-only question
- * view"). TODO(design): the handoff asks to reuse the live Zen/Mock question templates
- * (MCQ option grid, diagram canvas, code editor) in a locked state — those templates are driven
- * by the live session hook (`useAdaptivePracticeSession`) and the full `StudentPracticeItem`
- * shape (answer options, rubric, starter code), none of which a finished session still has
- * loaded. Doing that properly means a new "full item detail for a past response" endpoint, which
- * is more than this pass covers. This instead renders the same answer/correct/why detail the
- * Results Questions card already has, as a single read-only card, with the same "Read-only · Qn
- * of N" header, Previous/Next within the current filtered/sorted order, and a Back to results
- * link that preserves the filter/sort/page it came from.
+ * view") — opens the real Zen template the question came from (`readOnly` prop on each of the
+ * four, see their own docs), pre-filled from the stored answer and always revealed, instead of a
+ * separate standalone card. `useSessionResultItem` fetches the live-session-shaped detail payload
+ * (`StudentPracticeItem`/`PracticeResponseResult`), re-revealed with the exact same
+ * `toPracticeQuestion`/`applyGradedResult` functions a live session uses. Previous/Next and the
+ * page's own nav order come from `useSessionResult`'s already-loaded list, filtered/sorted the
+ * same way the Results page itself was — unchanged from before this rewrite.
  */
 export default function SessionResultQuestionPage(): React.JSX.Element {
   const router = useRouter();
@@ -29,11 +53,20 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
   const page = searchParams.get('page') ?? '1';
 
   const shellProps = useStudentShellProps('progress');
-  const { data, error, isLoading } = useSessionResult(sessionId);
+  const {
+    data: session,
+    error: sessionError,
+    isLoading: sessionLoading,
+  } = useSessionResult(sessionId);
+  const {
+    data: detail,
+    error: detailError,
+    isLoading: detailLoading,
+  } = useSessionResultItem(sessionId, currentIndex);
 
   const backHref = `/sessions/${sessionId}/results?filter=${filter}&sort=${sort}&page=${page}`;
 
-  if (isLoading) {
+  if (sessionLoading || detailLoading) {
     return (
       <PebbleStudentShell {...shellProps}>
         <div className="py-16 text-center text-[13px] text-pb-muted">Loading…</div>
@@ -41,7 +74,7 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
     );
   }
 
-  if (error || !data) {
+  if (sessionError || detailError || !session || !detail) {
     return (
       <PebbleStudentShell {...shellProps}>
         <div className="flex flex-col items-center gap-3 py-16 text-center">
@@ -56,25 +89,17 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
 
   const orderedIds =
     sort === 'type'
-      ? [...data.items].sort((a, b) => a.type.localeCompare(b.type)).map((item) => item.index)
-      : data.items.map((item) => item.index);
+      ? [...session.items].sort((a, b) => a.type.localeCompare(b.type)).map((item) => item.index)
+      : session.items.map((item) => item.index);
   const visibleIds =
     filter === 'all'
       ? orderedIds
-      : data.items.filter((item) => item.status === filter).map((item) => item.index);
+      : session.items.filter((item) => item.status === filter).map((item) => item.index);
   const navOrder =
     sort === 'type' ? orderedIds.filter((id) => visibleIds.includes(id)) : visibleIds;
-
-  const item = data.items.find((candidate) => candidate.index === currentIndex);
   const positionInNav = navOrder.indexOf(currentIndex);
 
-  function goTo(index: number): void {
-    router.push(
-      `/sessions/${sessionId}/results/q/${index}?filter=${filter}&sort=${sort}&page=${page}`,
-    );
-  }
-
-  if (!item) {
+  if (positionInNav === -1) {
     return (
       <PebbleStudentShell {...shellProps}>
         <div className="flex flex-col items-center gap-3 py-16 text-center">
@@ -89,70 +114,121 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
     );
   }
 
+  function goTo(index: number): void {
+    router.push(
+      `/sessions/${sessionId}/results/q/${index}?filter=${filter}&sort=${sort}&page=${page}`,
+    );
+  }
+
+  const question: PracticeQuestion = applyGradedResult(
+    toPracticeQuestion(detail.item),
+    detail.result,
+  );
+
+  // Standins for the "n of total" chrome, sized to the current filtered/sorted nav order
+  // (Standards: "Previous and Next step through the Questions list in its current filter and
+  // sort") — not the live session's own question list, which no longer exists. The session-nav
+  // sidebar that would normally consume `questions` is hidden in `readOnly` mode, so only its
+  // length matters here.
+  const navQuestions = navOrder.map((index) => ({ id: String(index), type: question.type }));
+
+  const sharedProps = {
+    status: 'success' as const,
+    error: null,
+    onRetry: noop,
+    sessionTitle: session.title,
+    modeLabel: 'Review',
+    sessionNumber: 1,
+    questions: navQuestions,
+    currentIndex: positionInNav,
+    answeredQuestionIds: [],
+    flaggedQuestionIds: [],
+    notesValue: '',
+    onNotesChange: noop,
+    notesSaveState: 'idle' as const,
+    flagged: false,
+    onToggleFlag: noop,
+    selfAssessment: null,
+    onSelfAssessmentChange: noop,
+    onExplainAnswer: async () => ({ succeeded: false, explanation: '' }),
+    onJumpTo: noop,
+    onPrevious: () => goTo(navOrder[positionInNav - 1]!),
+    onNext: () => goTo(navOrder[positionInNav + 1]!),
+    onExitConfirmed: noop,
+    readOnly: true as const,
+    onBackToResults: () => router.push(backHref),
+  };
+  if (question.type === 'short-answer') {
+    return (
+      <PebbleStudentShell {...shellProps}>
+        <ShortAnswerPractice
+          {...sharedProps}
+          question={question}
+          answerValue={shortAnswerValueOf(detail.submittedAnswer)}
+          onAnswerChange={noop}
+          answerSaveState="saved"
+          answerLocked
+          gradeSummary={gradeSummaryOf(detail.result)}
+        />
+      </PebbleStudentShell>
+    );
+  }
+
+  if (question.type === 'diagramming') {
+    return (
+      <PebbleStudentShell {...shellProps}>
+        <DiagrammingPractice
+          {...sharedProps}
+          question={question}
+          diagramXml={
+            detail.submittedAnswer?.type === 'performance' &&
+            detail.submittedAnswer.subtype === 'UML_DIAGRAM'
+              ? detail.submittedAnswer.diagramXml
+              : null
+          }
+          onDiagramChange={noop}
+          markedAsDone
+          markAsDoneSaveState="saved"
+          onToggleMarkedAsDone={noop}
+        />
+      </PebbleStudentShell>
+    );
+  }
+
+  if (question.type === 'programming') {
+    return (
+      <PebbleStudentShell {...shellProps}>
+        <ProgrammingPractice
+          {...sharedProps}
+          question={question}
+          code={
+            detail.submittedAnswer?.type === 'performance' &&
+            detail.submittedAnswer.subtype === 'CODING'
+              ? detail.submittedAnswer.sourceCode
+              : ''
+          }
+          onCodeChange={noop}
+          codeSaveState="saved"
+          runCode={asyncNoop}
+          submitCode={asyncNoop}
+        />
+      </PebbleStudentShell>
+    );
+  }
+
   return (
     <PebbleStudentShell {...shellProps}>
-      <div className="mx-auto flex max-w-[720px] flex-col gap-5 pt-4 pb-10">
-        <div className="flex items-center justify-between">
-          <span className="rounded-full bg-pb-surface-3 px-3 py-1.5 text-[12px] font-semibold text-pb-ink">
-            Read-only · Q{positionInNav + 1} of {navOrder.length}
-          </span>
-          <button
-            type="button"
-            onClick={() => router.push(backHref)}
-            className="text-[13px] font-semibold text-pb-ink underline decoration-[0.5px] underline-offset-[3px] hover:text-pb-green-700"
-          >
-            Back to results
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-4 rounded-[24px] border border-pb-border bg-pb-surface p-7">
-          <div className="flex items-center gap-2">
-            <PbBadge tone="neutral">{LIBRARY_QUESTION_TYPE_LABEL[item.type]}</PbBadge>
-            <PbBadge
-              tone={
-                item.status === 'right' ? 'strong' : item.status === 'wrong' ? 'weak' : 'neutral'
-              }
-            >
-              {item.status === 'right'
-                ? 'Correct'
-                : item.status === 'wrong'
-                  ? 'Wrong'
-                  : 'Self-check'}
-            </PbBadge>
-          </div>
-
-          <p className="text-[18px] font-bold leading-[1.45] text-pb-ink">{item.questionText}</p>
-
-          <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-2.5 border-t border-pb-divider pt-4 text-[13px] leading-[1.6]">
-            <span
-              className={`font-semibold ${item.status === 'wrong' ? 'text-pb-red-700' : 'text-pb-ink'}`}
-            >
-              Your answer
-            </span>
-            <span className="text-pb-ink">{item.yourAnswer}</span>
-            <span className="font-semibold text-pb-green-700">Correct</span>
-            <span className="text-pb-ink">{item.correctAnswer || '—'}</span>
-            <span className="font-semibold text-pb-ink">Why</span>
-            <span className="text-pb-muted">{item.why}</span>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between">
-          <PbButton
-            variant="secondary"
-            disabled={positionInNav <= 0}
-            onClick={() => goTo(navOrder[positionInNav - 1]!)}
-          >
-            Previous
-          </PbButton>
-          <PbButton
-            disabled={positionInNav >= navOrder.length - 1}
-            onClick={() => goTo(navOrder[positionInNav + 1]!)}
-          >
-            Next
-          </PbButton>
-        </div>
-      </div>
+      <McqPractice
+        {...sharedProps}
+        question={question}
+        selectedOptionId={
+          detail.submittedAnswer?.type === 'multiple-choice'
+            ? detail.submittedAnswer.selectedOptionId
+            : null
+        }
+        onSelectOption={noop}
+        answerSaveState="saved"
+      />
     </PebbleStudentShell>
   );
 }

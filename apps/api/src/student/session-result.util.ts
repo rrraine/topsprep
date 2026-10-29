@@ -5,7 +5,15 @@ import {
   toAnswerReveal,
   type GradableContent,
 } from '../content-bank/index.js';
-import type { SessionResult, SessionResultDomainDelta, SessionResultItem } from '@topsprep/types';
+import type {
+  ItemGradingResult,
+  PracticeItemAnswer,
+  SessionResult,
+  SessionResultDomainDelta,
+  SessionResultItem,
+  SessionResultItemDetail,
+  StudentPracticeItem,
+} from '@topsprep/types';
 
 const MODE_TITLE: Record<'ZEN' | 'STUDY_AREA' | 'TARGETED', string> = {
   ZEN: 'Zen Session',
@@ -107,6 +115,49 @@ export function buildSessionResultItems(responses: SessionResponseDetail[]): Ses
       questionText: response.question,
     };
   });
+}
+
+/**
+ * @description Builds the read-only question view's detail payload (Standards §6.18) for one
+ * response — reusing `response`'s already-fetched row (same one `buildSessionResultItems` maps
+ * into the flattened `SessionResultItem`) plus the item's full student-facing shape. Returns
+ * `item`/`result` in exactly the shape a *live* session already produces
+ * (`StudentPracticeItem`/`PracticeResponseResult`), so the client re-reveals this question with
+ * `toPracticeQuestion` + `applyGradedResult` — the same functions the live templates use — rather
+ * than a second, parallel mapping living only on the backend.
+ */
+export function buildSessionResultItemDetail(
+  index: number,
+  response: SessionResponseDetail,
+  item: StudentPracticeItem,
+): SessionResultItemDetail {
+  const content = readGradableContent(response.type, response.contentData);
+
+  // Older rows predate the `gradingDetail` column — fall back to the summary fields every row
+  // has always carried (full detail like rubric breakdowns is simply unavailable for those).
+  const grading: ItemGradingResult = (response.gradingDetail as ItemGradingResult | null) ?? {
+    status: response.isCorrect === null ? 'ungraded' : 'graded',
+    pointsAwarded: response.pointsAwarded,
+    maxPoints: response.maxPoints ?? 0,
+    isCorrect: response.isCorrect,
+    methods: [],
+    rubric: [],
+    matchedAnswers: [],
+    testCases: null,
+    feedback: null,
+  };
+
+  return {
+    index,
+    item,
+    submittedAnswer: (response.responsePayload as PracticeItemAnswer | null) ?? null,
+    result: {
+      grading,
+      reveal: toAnswerReveal(content, response.explanation),
+      explanation: response.explanation,
+      mastery: null,
+    },
+  };
 }
 
 /** Rounds each delta row's `from`/`to` to a whole percent — the raw rows carry float precision

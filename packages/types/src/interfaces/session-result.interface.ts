@@ -1,3 +1,8 @@
+import type {
+  PracticeItemAnswer,
+  PracticeResponseResult,
+  StudentPracticeItem,
+} from './item-grading.interface.js';
 import type { LibraryQuestionType } from './library.interface.js';
 
 /**
@@ -54,4 +59,21 @@ export interface SessionResult {
   mode: 'ZEN' | 'STUDY_AREA' | 'TARGETED';
   items: SessionResultItem[];
   domainDeltas: SessionResultDomainDelta[];
+}
+
+/**
+ * `GET /student/practice/sessions/:id/results/:index` response (Standards §6.18's "Read-only
+ * question view") — the one `SessionResultItem` at `index`, but with everything the live
+ * Zen templates need to re-render it, not the flattened display strings `SessionResultItem`
+ * carries. `item`/`result` are in the exact shape the live session already works with
+ * (`StudentPracticeItem`, `PracticeResponseResult`), so the client reuses `toPracticeQuestion` +
+ * `applyGradedResult` — the same functions a live session uses to reveal feedback — instead of a
+ * second, parallel mapping.
+ */
+export interface SessionResultItemDetail {
+  index: number;
+  item: StudentPracticeItem;
+  /** `null` only for a reveal-as-miss response with nothing submitted. */
+  submittedAnswer: PracticeItemAnswer | null;
+  result: PracticeResponseResult;
 }

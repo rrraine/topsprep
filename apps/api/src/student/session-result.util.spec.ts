@@ -14,6 +14,7 @@ function mcqResponse(overrides: Partial<SessionResponseDetail> = {}): SessionRes
     pointsAwarded: 5,
     maxPoints: 5,
     responsePayload: { type: 'multiple-choice', selectedOptionId: 'a' },
+    gradingDetail: null,
     type: ItemType.MCQ,
     question: 'What does encapsulation mean?',
     explanation: 'It hides internal state. Clients only see the public interface.',
