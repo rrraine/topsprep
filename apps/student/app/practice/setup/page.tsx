@@ -1,7 +1,16 @@
 'use client';
 
 import type { LibraryQuestionType, LibrarySection, LibrarySubtopic } from '@topsprep/types';
-import { CheckIcon, PbButton, PbIconButton, PebbleStudentShell, PlayIcon } from '@topsprep/ui';
+import {
+  CheckIcon,
+  PbButton,
+  PbChoiceGridCell,
+  PbChoiceChip,
+  PbIconButton,
+  PbRadioCard,
+  PebbleStudentShell,
+  PlayIcon,
+} from '@topsprep/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import {
@@ -11,7 +20,6 @@ import {
 import { useLibraryOverview } from '../../../lib/hooks/use-library-overview';
 import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
 import { writePendingTargetedConfig } from '../../../lib/targeted-practice-config';
-import { SetupCell, SetupChip } from './_components/SetupOption';
 
 const QUESTION_TYPES: LibraryQuestionType[] = LIBRARY_TYPE_FILTER_OPTIONS.slice(1).map(
   (option) => option.value as LibraryQuestionType,
@@ -187,7 +195,7 @@ function PracticeSetupContent(): React.JSX.Element {
               {section.subtopics.map((subtopic) => {
                 const selected = selectedSubtopicIds.has(subtopic.id);
                 return (
-                  <SetupChip
+                  <PbChoiceChip
                     key={subtopic.id}
                     selected={selected}
                     onClick={() => toggleSubtopic(subtopic.id)}
@@ -197,7 +205,7 @@ function PracticeSetupContent(): React.JSX.Element {
                       subtopic={subtopic}
                       count={questionCountForTypes(subtopic, selectedTypes)}
                     />
-                  </SetupChip>
+                  </PbChoiceChip>
                 );
               })}
             </div>
@@ -211,18 +219,21 @@ function PracticeSetupContent(): React.JSX.Element {
           <section>
             <h2 className="text-[15px] font-bold text-pb-ink">Question type</h2>
             <div className="mt-3 flex flex-wrap gap-2">
-              <SetupChip selected={selectedTypes.length === 0} onClick={() => setSelectedTypes([])}>
+              <PbChoiceChip
+                selected={selectedTypes.length === 0}
+                onClick={() => setSelectedTypes([])}
+              >
                 All types
-              </SetupChip>
+              </PbChoiceChip>
               {QUESTION_TYPES.map((type) => (
-                <SetupChip
+                <PbChoiceChip
                   key={type}
                   selected={selectedTypes.includes(type)}
                   disabled={!availableTypesInSelection.has(type)}
                   onClick={() => toggleType(type)}
                 >
                   {LIBRARY_QUESTION_TYPE_LABEL[type]}
-                </SetupChip>
+                </PbChoiceChip>
               ))}
             </div>
           </section>
@@ -231,91 +242,61 @@ function PracticeSetupContent(): React.JSX.Element {
             <h2 className="text-[15px] font-bold text-pb-ink">Number of questions</h2>
             <div className="mt-3 grid grid-cols-5 gap-2">
               {COUNT_OPTIONS.map((option) => (
-                <SetupCell
+                <PbChoiceGridCell
                   key={option}
                   selected={count !== 'all' && count === option && option <= pool.length}
                   disabled={option > pool.length}
                   onClick={() => setCount(option)}
                 >
                   {option}
-                </SetupCell>
+                </PbChoiceGridCell>
               ))}
-              <SetupCell
+              <PbChoiceGridCell
                 selected={count === 'all' || effectiveCount === pool.length}
                 onClick={() => setCount('all')}
               >
                 All ({pool.length})
-              </SetupCell>
+              </PbChoiceGridCell>
             </div>
           </section>
 
           <section>
             <h2 className="text-[15px] font-bold text-pb-ink">Time limit</h2>
             <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-2">
-              <SetupCell selected={timeLimitMin === 0} onClick={() => setTimeLimitMin(0)}>
+              <PbChoiceGridCell selected={timeLimitMin === 0} onClick={() => setTimeLimitMin(0)}>
                 No limit
-              </SetupCell>
+              </PbChoiceGridCell>
               {TIME_LIMIT_OPTIONS.map((option) => (
-                <SetupCell
+                <PbChoiceGridCell
                   key={option}
                   selected={timeLimitMin === option}
                   onClick={() => setTimeLimitMin(option)}
                 >
                   {option} min
-                </SetupCell>
+                </PbChoiceGridCell>
               ))}
             </div>
           </section>
 
           <section>
             <h2 className="text-[15px] font-bold text-pb-ink">Check answers</h2>
-            <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-2">
-              <button
-                type="button"
+            <div
+              role="radiogroup"
+              aria-label="Check answers"
+              className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-2"
+            >
+              <PbRadioCard
+                selected={check === 'each'}
                 onClick={() => setCheck('each')}
-                className={`flex flex-col gap-1.5 rounded-2xl border p-4 text-left transition-[background,border-color] duration-200 ${
-                  check === 'each'
-                    ? 'border-pb-ink bg-pb-surface-2'
-                    : 'border-pb-border bg-pb-surface hover:border-pb-ink'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <span
-                    className={`flex size-[18px] shrink-0 items-center justify-center rounded-full border-2 ${
-                      check === 'each' ? 'border-pb-ink' : 'border-pb-border-strong'
-                    }`}
-                  >
-                    {check === 'each' ? <span className="size-2 rounded-full bg-pb-ink" /> : null}
-                  </span>
-                  <span className="text-[14px] font-bold text-pb-ink">After each question</span>
-                </span>
-                <span className="pl-[26px] text-[12px] leading-[1.5] text-pb-muted">
-                  See the answer and explanation right away, like Zen Mode.
-                </span>
-              </button>
-              <button
-                type="button"
+                title="After each question"
+                description="See the answer and explanation right away, like Zen Mode."
+              />
+              <PbRadioCard
+                selected={check === 'end'}
                 onClick={() => setCheck('end')}
-                className={`flex flex-col gap-1.5 rounded-2xl border p-4 text-left transition-[background,border-color] duration-200 ${
-                  check === 'end'
-                    ? 'border-pb-ink bg-pb-surface-2'
-                    : 'border-pb-border bg-pb-surface hover:border-pb-ink'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <span
-                    className={`flex size-[18px] shrink-0 items-center justify-center rounded-full border-2 ${
-                      check === 'end' ? 'border-pb-ink' : 'border-pb-border-strong'
-                    }`}
-                  >
-                    {check === 'end' ? <span className="size-2 rounded-full bg-pb-ink" /> : null}
-                  </span>
-                  <span className="text-[14px] font-bold text-pb-ink">At the end</span>
-                </span>
-                <span className="pl-[26px] text-[12px] leading-[1.5] text-pb-muted">
-                  Answer everything first, then review your results, like a Mock Exam.
-                </span>
-              </button>
+                title="At the end"
+                description="Answer everything first, then review your results, like a Mock Exam."
+              />
             </div>
           </section>
         </div>

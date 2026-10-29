@@ -418,3 +418,22 @@ export { PbProfileMenu } from './components/pebble/PbProfileMenu';
 export type { PbProfileMenuProps } from './components/pebble/PbProfileMenu';
 export { PebbleStudentShell } from './components/pebble/PebbleStudentShell';
 export type { PebbleStudentShellProps } from './components/pebble/PebbleStudentShell';
+export { PbPasswordField } from './components/pebble/PbPasswordField';
+export type { PbPasswordFieldProps } from './components/pebble/PbPasswordField';
+export { PbPopover } from './components/pebble/PbPopover';
+export type { PbPopoverProps } from './components/pebble/PbPopover';
+export { PbToast, PbToastProvider, usePbToast } from './components/pebble/PbToast';
+export type {
+  PbToastVariant,
+  PbToastData,
+  PbToastApi,
+  PbToastProps,
+} from './components/pebble/PbToast';
+export { PbEmptyState } from './components/pebble/PbEmptyState';
+export type { PbEmptyStateProps } from './components/pebble/PbEmptyState';
+export { PbChoiceChip, PbChoiceGridCell, PbRadioCard } from './components/pebble/PbChoice';
+export type {
+  PbChoiceChipProps,
+  PbChoiceGridCellProps,
+  PbRadioCardProps,
+} from './components/pebble/PbChoice';
