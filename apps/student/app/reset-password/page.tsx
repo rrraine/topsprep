@@ -81,6 +81,7 @@ function ResetPasswordContent(): React.JSX.Element {
 
   return (
     <ResetPasswordScreen
+      brand="pebble"
       status={status}
       errorMessage={errorMessage}
       isSubmitting={isSubmitting}

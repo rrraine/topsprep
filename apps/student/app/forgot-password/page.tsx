@@ -37,6 +37,7 @@ export default function ForgotPasswordPage(): React.JSX.Element {
 
   return (
     <ForgotPasswordScreen
+      brand="pebble"
       isSent={isSent}
       errorMessage={errorMessage}
       isSubmitting={isSubmitting}

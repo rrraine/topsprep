@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { PASSWORD_REQUIREMENTS } from '../../constants/security.constant';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
 import { PasswordField } from '../PasswordField';
+import { AUTH_BRAND_TOKENS, type AuthBrand } from './auth-brand';
 
 export interface SignUpDetails {
   firstName: string;
@@ -14,6 +15,7 @@ export interface SignUpDetails {
 }
 
 export interface SignUpFormProps {
+  brand: AuthBrand;
   welcomeHeading: string;
   welcomeSubheading: string;
   firstNamePlaceholder: string;
@@ -37,6 +39,7 @@ export interface SignUpFormProps {
  * @param props - Copy and event callbacks.
  */
 export function SignUpForm({
+  brand,
   welcomeHeading,
   welcomeSubheading,
   firstNamePlaceholder,
@@ -47,6 +50,7 @@ export function SignUpForm({
   onSignUp,
   onSignInLinkClick,
 }: SignUpFormProps): React.JSX.Element {
+  const tokens = AUTH_BRAND_TOKENS[brand];
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -97,17 +101,14 @@ export function SignUpForm({
   return (
     <>
       <div className="flex flex-col">
-        <h2 className="font-heading text-xl font-bold text-[#101828]">{welcomeHeading}</h2>
-        <p className="pt-1 text-sm text-[#99a1af]">{welcomeSubheading}</p>
+        <h2 className={tokens.heading}>{welcomeHeading}</h2>
+        <p className={tokens.subheading}>{welcomeSubheading}</p>
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col pt-6">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col">
-            <label
-              htmlFor="firstName"
-              className="pb-1.5 text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
-            >
+            <label htmlFor="firstName" className={`pb-1.5 ${tokens.label}`}>
               First Name
             </label>
             <input
@@ -117,14 +118,11 @@ export function SignUpForm({
               value={firstName}
               onChange={(event) => setFirstName(event.target.value)}
               placeholder={firstNamePlaceholder}
-              className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+              className={tokens.input}
             />
           </div>
           <div className="flex flex-col">
-            <label
-              htmlFor="lastName"
-              className="pb-1.5 text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
-            >
+            <label htmlFor="lastName" className={`pb-1.5 ${tokens.label}`}>
               Last Name
             </label>
             <input
@@ -134,16 +132,13 @@ export function SignUpForm({
               value={lastName}
               onChange={(event) => setLastName(event.target.value)}
               placeholder={lastNamePlaceholder}
-              className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+              className={tokens.input}
             />
           </div>
         </div>
 
         <div className="flex flex-col pt-4">
-          <label
-            htmlFor="signUpEmail"
-            className="pb-1.5 text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
-          >
+          <label htmlFor="signUpEmail" className={`pb-1.5 ${tokens.label}`}>
             Email address
           </label>
           <input
@@ -153,7 +148,7 @@ export function SignUpForm({
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder={emailPlaceholder}
-            className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            className={tokens.input}
           />
         </div>
 
@@ -165,9 +160,9 @@ export function SignUpForm({
             value={password}
             onChange={setPassword}
             placeholder="••••••••"
-            labelClassName="text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
-            inputClassName="h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
-            toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+            labelClassName={tokens.label}
+            inputClassName={`w-full ${tokens.input}`}
+            toggleClassName={tokens.toggle}
           />
           {hasFocusedPassword ? (
             <ul
@@ -179,7 +174,7 @@ export function SignUpForm({
                 return (
                   <li
                     key={requirement.id}
-                    className={`flex items-center gap-1.5 text-[11px] ${isMet ? 'text-[#16a34a]' : 'text-[#99a1af]'}`}
+                    className={`flex items-center gap-1.5 text-[11px] ${isMet ? tokens.requirementMetText : tokens.mutedText}`}
                   >
                     <CheckCircleIcon className="size-3.5 shrink-0" />
                     {requirement.label}
@@ -198,34 +193,26 @@ export function SignUpForm({
             value={confirmPassword}
             onChange={setConfirmPassword}
             placeholder="••••••••"
-            labelClassName="text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
-            inputClassName="h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
-            toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+            labelClassName={tokens.label}
+            inputClassName={`w-full ${tokens.input}`}
+            toggleClassName={tokens.toggle}
           />
         </div>
 
         {formError || errorMessage ? (
-          <p role="alert" className="pb-2 text-xs text-[#ef4444]">
+          <p role="alert" className={`pb-2 text-xs ${tokens.errorText}`}>
             {formError ?? errorMessage}
           </p>
         ) : null}
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="mt-2 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <button type="submit" disabled={isSubmitting} className={`mt-2 ${tokens.primaryButton}`}>
           {isSubmitting ? 'Creating account…' : 'Create Account'}
         </button>
       </form>
 
-      <p className="pt-6 text-center text-xs text-[#99a1af]">
+      <p className={`pt-6 text-center text-xs ${tokens.mutedText}`}>
         {'Already have an account? '}
-        <button
-          type="button"
-          onClick={onSignInLinkClick}
-          className="font-medium text-navy hover:underline"
-        >
+        <button type="button" onClick={onSignInLinkClick} className={tokens.link}>
           Sign in
         </button>
       </p>

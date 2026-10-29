@@ -173,6 +173,7 @@ function SignInPage(): React.JSX.Element {
 
   return (
     <SignInScreen
+      brand="pebble"
       signInError={signInError ?? googleError}
       signUpError={signUpError}
       signInSubmitting={isSigningIn}

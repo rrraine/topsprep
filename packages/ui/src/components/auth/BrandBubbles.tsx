@@ -1,6 +1,8 @@
 import type { ParallaxOffset } from '../../hooks/usePanelParallax';
+import type { AuthBrand } from './auth-brand';
 
 export interface BrandBubblesProps {
+  brand: AuthBrand;
   /** Raw pixel cursor offset from the panel's center, from `usePanelParallax`. */
   parallax: ParallaxOffset;
 }
@@ -16,7 +18,8 @@ export interface BrandBubblesProps {
  * `usePanelParallax` never attaches its listener in either case.
  * @param props - Current parallax offset to apply to each bubble.
  */
-export function BrandBubbles({ parallax }: BrandBubblesProps): React.JSX.Element {
+export function BrandBubbles({ brand, parallax }: BrandBubblesProps): React.JSX.Element {
+  const bubbleBg = brand === 'pebble' ? 'bg-pb-surface' : 'bg-white';
   return (
     <div
       className="pointer-events-none absolute inset-0 overflow-hidden opacity-10"
@@ -29,7 +32,7 @@ export function BrandBubbles({ parallax }: BrandBubblesProps): React.JSX.Element
       >
         <div className="h-full w-full rounded-full opacity-70 will-change-transform motion-safe:animate-[brand-bubble-breathe_14s_ease-in-out_infinite_alternate] [animation-delay:0s]">
           <div
-            className="h-full w-full rounded-full bg-white transition-transform duration-500 ease-out will-change-transform"
+            className={`h-full w-full rounded-full ${bubbleBg} transition-transform duration-500 ease-out will-change-transform`}
             style={{ transform: `translate(${parallax.x * 0.02}px, ${parallax.y * 0.02}px)` }}
           />
         </div>
@@ -42,7 +45,7 @@ export function BrandBubbles({ parallax }: BrandBubblesProps): React.JSX.Element
       >
         <div className="h-full w-full rounded-full opacity-70 will-change-transform motion-safe:animate-[brand-bubble-breathe_13s_ease-in-out_infinite_alternate] [animation-delay:2s]">
           <div
-            className="h-full w-full rounded-full bg-white transition-transform duration-500 ease-out will-change-transform"
+            className={`h-full w-full rounded-full ${bubbleBg} transition-transform duration-500 ease-out will-change-transform`}
             style={{ transform: `translate(${parallax.x * 0.05}px, ${parallax.y * 0.05}px)` }}
           />
         </div>
@@ -55,7 +58,7 @@ export function BrandBubbles({ parallax }: BrandBubblesProps): React.JSX.Element
       >
         <div className="h-full w-full rounded-full opacity-70 will-change-transform motion-safe:animate-[brand-bubble-breathe_14s_ease-in-out_infinite_alternate] [animation-delay:1s]">
           <div
-            className="h-full w-full rounded-full bg-white transition-transform duration-500 ease-out will-change-transform"
+            className={`h-full w-full rounded-full ${bubbleBg} transition-transform duration-500 ease-out will-change-transform`}
             style={{ transform: `translate(${parallax.x * 0.08}px, ${parallax.y * 0.08}px)` }}
           />
         </div>

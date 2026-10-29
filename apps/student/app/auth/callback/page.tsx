@@ -74,8 +74,8 @@ function GoogleAuthCallbackContent(): React.JSX.Element {
 
 function CallbackFallback(): React.JSX.Element {
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-cream">
-      <p className="text-sm text-neutral-500">Finishing sign-in…</p>
+    <div className="flex min-h-screen w-full items-center justify-center bg-pb-surface">
+      <p className="text-sm text-pb-faint">Finishing sign-in…</p>
     </div>
   );
 }

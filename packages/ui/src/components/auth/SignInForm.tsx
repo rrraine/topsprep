@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { GoogleIcon } from '../icons/GoogleIcon';
 import { PasswordField } from '../PasswordField';
+import { AUTH_BRAND_TOKENS, type AuthBrand } from './auth-brand';
 
 export interface SignInCredentials {
   email: string;
@@ -10,6 +11,7 @@ export interface SignInCredentials {
 }
 
 export interface SignInFormProps {
+  brand: AuthBrand;
   welcomeHeading: string;
   welcomeSubheading: string;
   emailPlaceholder: string;
@@ -35,6 +37,7 @@ export interface SignInFormProps {
  * @param props - Copy, feature flags, and event callbacks.
  */
 export function SignInForm({
+  brand,
   welcomeHeading,
   welcomeSubheading,
   emailPlaceholder,
@@ -49,6 +52,7 @@ export function SignInForm({
 }: SignInFormProps): React.JSX.Element {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const tokens = AUTH_BRAND_TOKENS[brand];
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -59,16 +63,13 @@ export function SignInForm({
   return (
     <>
       <div className="flex flex-col">
-        <h2 className="font-heading text-xl font-bold text-[#101828]">{welcomeHeading}</h2>
-        <p className="pt-1 text-sm text-[#99a1af]">{welcomeSubheading}</p>
+        <h2 className={tokens.heading}>{welcomeHeading}</h2>
+        <p className={tokens.subheading}>{welcomeSubheading}</p>
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col pt-6">
         <div className="flex flex-col">
-          <label
-            htmlFor="email"
-            className="pb-1.5 text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
-          >
+          <label htmlFor="email" className={`pb-1.5 ${tokens.label}`}>
             Email address
           </label>
           <input
@@ -77,22 +78,19 @@ export function SignInForm({
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder={emailPlaceholder}
-            className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+            className={tokens.input}
           />
         </div>
 
         <div className="flex flex-col py-4">
           <div className="flex items-center justify-between pb-1.5">
-            <label
-              htmlFor="password"
-              className="text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
-            >
+            <label htmlFor="password" className={tokens.label}>
               Password
             </label>
             <button
               type="button"
               onClick={onForgotPasswordClick}
-              className="text-xs font-medium text-navy hover:underline"
+              className={`text-xs ${tokens.link}`}
             >
               Forgot password?
             </button>
@@ -104,53 +102,41 @@ export function SignInForm({
             onChange={setPassword}
             placeholder="••••••••"
             labelClassName="hidden"
-            inputClassName="h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
-            toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+            inputClassName={`w-full ${tokens.input}`}
+            toggleClassName={tokens.toggle}
           />
         </div>
 
-        {errorMessage ? <p className="pb-2 text-xs text-[#ef4444]">{errorMessage}</p> : null}
+        {errorMessage ? <p className={`pb-2 text-xs ${tokens.errorText}`}>{errorMessage}</p> : null}
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="mt-2 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <button type="submit" disabled={isSubmitting} className={`mt-2 ${tokens.primaryButton}`}>
           {isSubmitting ? 'Signing in…' : 'Sign In'}
         </button>
       </form>
 
       <div className="flex items-center gap-3 pt-4">
-        <div className="h-px flex-1 bg-[#f3f4f6]" />
-        <p className="text-xs text-[#d1d5dc]">or</p>
-        <div className="h-px flex-1 bg-[#f3f4f6]" />
+        <div className={`h-px flex-1 ${tokens.divider}`} />
+        <p className={`text-xs ${tokens.dividerText}`}>or</p>
+        <div className={`h-px flex-1 ${tokens.divider}`} />
       </div>
 
-      <button
-        type="button"
-        onClick={onGoogleSignIn}
-        className="mt-4 flex h-[42px] items-center justify-center gap-2 rounded-lg border border-[#e5e7eb] text-sm font-medium text-[#4a5565] hover:bg-gray-50"
-      >
+      <button type="button" onClick={onGoogleSignIn} className={`mt-4 ${tokens.googleButton}`}>
         <GoogleIcon className="size-4" />
         Continue with Google
       </button>
 
       {allowSignUp && (
-        <p className="pt-6 text-center text-xs text-[#99a1af]">
+        <p className={`pt-6 text-center text-xs ${tokens.mutedText}`}>
           {"Don't have an account? "}
-          <button
-            type="button"
-            onClick={onSignUpLinkClick}
-            className="font-medium text-navy hover:underline"
-          >
+          <button type="button" onClick={onSignUpLinkClick} className={tokens.link}>
             Sign up
           </button>
         </p>
       )}
       {!allowSignUp && registrationHref ? (
-        <p className="pt-6 text-center text-xs text-[#99a1af]">
+        <p className={`pt-6 text-center text-xs ${tokens.mutedText}`}>
           {'Need admin access? '}
-          <a href={registrationHref} className="font-medium text-navy hover:underline">
+          <a href={registrationHref} className={tokens.link}>
             Registration details
           </a>
         </p>

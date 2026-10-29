@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import type { AuthBrand } from './auth-brand';
 import { AuthCard } from './AuthCard';
 import { AuthPageLayout } from './AuthPageLayout';
 import type { AuthTab } from './AuthTabs';
@@ -11,6 +12,9 @@ import { SignUpForm, type SignUpDetails } from './SignUpForm';
 export type { SignInFeatureItem, SignInCredentials, SignUpDetails };
 
 export interface SignInScreenProps {
+  /** Visual variant — defaults to `'topsprep'` (Admin's look). The Student app passes
+   * `'pebble'`. */
+  brand?: AuthBrand;
   logoLabel?: string;
   heading?: string;
   subheading?: string;
@@ -49,6 +53,7 @@ export interface SignInScreenProps {
  * @param props - Optional copy overrides, feature flags, and auth callbacks.
  */
 export function SignInScreen({
+  brand = 'topsprep',
   logoLabel,
   heading,
   subheading,
@@ -76,14 +81,21 @@ export function SignInScreen({
 
   return (
     <AuthPageLayout
+      brand={brand}
       logoLabel={logoLabel}
       heading={heading}
       subheading={subheading}
       features={features}
     >
-      <AuthCard activeTab={effectiveTab} allowSignUp={allowSignUp} onTabChange={setActiveTab}>
+      <AuthCard
+        brand={brand}
+        activeTab={effectiveTab}
+        allowSignUp={allowSignUp}
+        onTabChange={setActiveTab}
+      >
         {effectiveTab === 'sign-in' ? (
           <SignInForm
+            brand={brand}
             welcomeHeading={welcomeHeading}
             welcomeSubheading={welcomeSubheading}
             emailPlaceholder={emailPlaceholder}
@@ -98,6 +110,7 @@ export function SignInScreen({
           />
         ) : (
           <SignUpForm
+            brand={brand}
             welcomeHeading={createAccountHeading}
             welcomeSubheading={createAccountSubheading}
             firstNamePlaceholder={firstNamePlaceholder}

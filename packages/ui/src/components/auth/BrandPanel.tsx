@@ -3,7 +3,9 @@
 import { useRef } from 'react';
 import { usePanelParallax } from '../../hooks/usePanelParallax';
 import { CheckIcon } from '../icons/CheckIcon';
+import { PebbleMarkIcon } from '../icons/PebbleMarkIcon';
 import { TopsPrepMark } from '../icons/TopsPrepMark';
+import { AUTH_BRAND_TOKENS, type AuthBrand } from './auth-brand';
 import { BrandBubbles } from './BrandBubbles';
 
 export interface SignInFeatureItem {
@@ -12,6 +14,7 @@ export interface SignInFeatureItem {
 }
 
 export interface BrandPanelProps {
+  brand: AuthBrand;
   logoLabel: string;
   heading: string;
   subheading: string;
@@ -20,11 +23,12 @@ export interface BrandPanelProps {
 
 /**
  * @description Left-hand marketing panel for the sign-in screen: brand mark, headline, and a
- * short feature list over a gold-to-navy gradient. Hidden below the `lg` breakpoint since the
+ * short feature list over a brand-colored gradient. Hidden below the `lg` breakpoint since the
  * source design is desktop-only.
- * @param props - Panel copy and feature list.
+ * @param props - Brand variant, panel copy, and feature list.
  */
 export function BrandPanel({
+  brand,
   logoLabel,
   heading,
   subheading,
@@ -32,39 +36,46 @@ export function BrandPanel({
 }: BrandPanelProps): React.JSX.Element {
   const panelRef = useRef<HTMLDivElement>(null);
   const parallax = usePanelParallax(panelRef);
+  const tokens = AUTH_BRAND_TOKENS[brand];
 
   return (
     <div
       ref={panelRef}
-      className="relative hidden w-[420px] shrink-0 overflow-hidden bg-[linear-gradient(123deg,var(--color-gold)_6%,var(--color-navy)_59%,var(--color-navy-dark)_94%)] lg:flex lg:flex-col"
+      className={`relative hidden w-[420px] shrink-0 overflow-hidden lg:flex lg:flex-col ${tokens.panelGradient}`}
     >
-      <BrandBubbles parallax={parallax} />
+      <BrandBubbles brand={brand} parallax={parallax} />
 
       <div className="relative flex flex-col gap-12 p-12">
         <div className="flex items-center gap-2.5">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-white/20">
-            <TopsPrepMark className="size-5" />
+          <span
+            className={`flex size-8 items-center justify-center rounded-lg ${tokens.panelLogoBadge}`}
+          >
+            {brand === 'pebble' ? (
+              <PebbleMarkIcon className="size-5" />
+            ) : (
+              <TopsPrepMark className="size-5" />
+            )}
           </span>
-          <p className="font-heading text-lg font-bold tracking-tight text-white">{logoLabel}</p>
+          <p className={tokens.panelLogoText}>{logoLabel}</p>
         </div>
 
         <div className="flex flex-col gap-4">
-          <h1 className="font-heading text-[30px] leading-[1.25] font-bold text-white">
-            {heading}
-          </h1>
-          <p className="text-sm leading-relaxed text-white/80">{subheading}</p>
+          <h1 className={tokens.panelHeading}>{heading}</h1>
+          <p className={tokens.panelSubheading}>{subheading}</p>
         </div>
       </div>
 
       <div className="relative mt-auto flex flex-col gap-4 p-12">
         {features.map((feature) => (
           <div key={feature.title} className="flex items-start gap-3">
-            <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-white/20 text-white">
+            <span
+              className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full ${tokens.panelFeatureBadge}`}
+            >
               <CheckIcon className="size-2.5" />
             </span>
             <div className="flex flex-col">
-              <p className="text-sm font-medium text-white">{feature.title}</p>
-              <p className="text-xs text-white/60">{feature.description}</p>
+              <p className={tokens.panelFeatureTitle}>{feature.title}</p>
+              <p className={tokens.panelFeatureDesc}>{feature.description}</p>
             </div>
           </div>
         ))}
