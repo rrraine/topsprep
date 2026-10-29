@@ -78,6 +78,16 @@ export async function logout(): Promise<void> {
 }
 
 /**
+ * @description Calls `POST /auth/logout?scope=all` — revokes every one of the student's sessions,
+ * not just this device's (Account's "Sign out of all devices", SCREEN_SPECS.md §S14). Same
+ * recovery/cleanup contract as `logout()`: callers should still clear local state even if this
+ * throws.
+ */
+export async function logoutAllDevices(): Promise<void> {
+  await logoutSession(API_BASE_URL, 'all');
+}
+
+/**
  * @description Calls the real backend `POST /auth/google/exchange`, trading the one-time code
  * `/auth/callback` received on `?code=` for the real `AuthSession`. `googleAuth()` (the "Continue
  * with Google" button) never calls this directly — it's a full top-level navigation to

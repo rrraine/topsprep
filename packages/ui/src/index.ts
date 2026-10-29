@@ -184,6 +184,20 @@ export type {
 } from './components/profile/SecurityTabPanel';
 export { NotificationsTabPanel } from './components/profile/NotificationsTabPanel';
 export type { NotificationsTabPanelProps } from './components/profile/NotificationsTabPanel';
+export { AccountShell } from './components/profile/AccountShell';
+export type { AccountShellProps } from './components/profile/AccountShell';
+export { ProfileTab } from './components/profile/ProfileTab';
+export type { ProfileTabProps, ProfileTabPersonalInfo } from './components/profile/ProfileTab';
+export { StudyGoalTab } from './components/profile/StudyGoalTab';
+export type { StudyGoalTabProps, StudyGoalTabValue } from './components/profile/StudyGoalTab';
+export { AccountSettingsTab } from './components/profile/AccountSettingsTab';
+export type {
+  AccountSettingsTabProps,
+  AccountSettingsTabPreferences,
+  AccountSettingsTabReportPayload,
+} from './components/profile/AccountSettingsTab';
+export { PrivacyTab } from './components/profile/PrivacyTab';
+export type { PrivacyTabProps } from './components/profile/PrivacyTab';
 export {
   PASSWORD_MAX_LENGTH,
   PASSWORD_REQUIREMENTS,
@@ -233,32 +247,6 @@ export type {
   NotificationBellProps,
   NotificationPanelProps,
 } from './components/notifications/NotificationBell';
-
-export {
-  ProfileHeaderCard as StudentProfileHeaderCard,
-  ProfileTabs as StudentProfileTabs,
-  AccountTab,
-  ExamGoalCard,
-  PreferencesTab,
-  SettingsTab,
-  ComingSoonPanel,
-} from './components/profile/StudentProfileCards';
-export type {
-  ProfileHeaderCardProps as StudentProfileHeaderCardProps,
-  ProfileTabsProps as StudentProfileTabsProps,
-  ProfileTabId as StudentProfileTabId,
-  AccountTabProps,
-  ExamGoalCardProps,
-  ExamGoalFormValues,
-  PreferencesTabProps,
-  PreferencesTabValues,
-  StudyMode,
-  PersonalInformationFormValues,
-  SecurityFormValues,
-  SettingsTabProps,
-  SettingsTabValues,
-  ComingSoonPanelProps,
-} from './components/profile/StudentProfileCards';
 
 export { PracticeModeCard, RecentSessionsList } from './components/practice/PracticeAreaCards';
 export type {
@@ -415,7 +403,7 @@ export { PbA11yGlobalKeys } from './components/pebble/PbA11yGlobalKeys';
 export { PbSidebarNav } from './components/pebble/PbSidebarNav';
 export type { PbSidebarNavProps, PbSidebarNavItem } from './components/pebble/PbSidebarNav';
 export { PbProfileMenu } from './components/pebble/PbProfileMenu';
-export type { PbProfileMenuProps } from './components/pebble/PbProfileMenu';
+export type { PbProfileMenuProps, PbAccountTabId } from './components/pebble/PbProfileMenu';
 export { PebbleStudentShell } from './components/pebble/PebbleStudentShell';
 export type { PebbleStudentShellProps } from './components/pebble/PebbleStudentShell';
 export { PbPasswordField } from './components/pebble/PbPasswordField';

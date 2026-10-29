@@ -6,7 +6,7 @@ import { NotificationBell } from '../notifications/NotificationBell';
 import { PbA11yGlobalKeys } from './PbA11yGlobalKeys';
 import { PbBrandMark, PbWordmark } from './PbBrand';
 import { PbIconButton } from './PbIconButton';
-import { PbProfileMenu } from './PbProfileMenu';
+import { PbProfileMenu, type PbAccountTabId } from './PbProfileMenu';
 import { PbSidebarNav, type PbSidebarNavItem } from './PbSidebarNav';
 
 export interface PebbleStudentShellProps {
@@ -20,7 +20,8 @@ export interface PebbleStudentShellProps {
   onMarkAllNotificationsRead?: () => void;
   onNotificationItemClick?: (item: NotificationItem) => void;
   notificationsHaveError?: boolean;
-  onProfileClick?: () => void;
+  /** Opens `/account/:tab` on that tab from the profile menu (Standards §G). */
+  onProfileTabClick?: (tab: PbAccountTabId) => void;
   onLogoutClick?: () => void;
   children: React.ReactNode;
 }
@@ -64,7 +65,7 @@ export function PebbleStudentShell({
   onMarkAllNotificationsRead,
   onNotificationItemClick,
   notificationsHaveError = false,
-  onProfileClick,
+  onProfileTabClick,
   onLogoutClick,
   children,
 }: PebbleStudentShellProps): React.JSX.Element {
@@ -167,7 +168,7 @@ export function PebbleStudentShell({
             initials={identity.initials}
             dark={dark}
             onToggleDark={onToggleDark}
-            onProfileClick={onProfileClick}
+            onTabClick={onProfileTabClick}
             onLogoutClick={onLogoutClick}
           />
         </div>

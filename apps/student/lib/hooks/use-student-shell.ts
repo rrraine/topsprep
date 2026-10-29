@@ -65,7 +65,7 @@ export function useStudentShellProps(activeNavId: string): StudentShellProps {
     onMarkAllNotificationsRead: markAllRead,
     onNotificationItemClick: openNotification,
     notificationsHaveError: Boolean(notificationsError),
-    onProfileClick: () => router.push('/profile'),
+    onProfileTabClick: (tab) => router.push(`/account/${tab}`),
     onLogoutClick: handleLogoutClick,
   };
 }

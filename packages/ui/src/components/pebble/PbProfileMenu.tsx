@@ -3,10 +3,15 @@
 import { useRef, useState } from 'react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { GearIcon } from '../icons/GearIcon';
+import { LockIcon } from '../icons/LockIcon';
 import { LogoutIcon } from '../icons/LogoutIcon';
 import { MoonIcon } from '../icons/MoonIcon';
+import { StarIcon } from '../icons/StarIcon';
 import { SunIcon } from '../icons/SunIcon';
+import { UserIcon } from '../icons/UserIcon';
 import { PbToggle } from './PbToggle';
+
+export type PbAccountTabId = 'profile' | 'study-goal' | 'settings' | 'privacy';
 
 export interface PbProfileMenuProps {
   name: string;
@@ -14,18 +19,29 @@ export interface PbProfileMenuProps {
   initials: string;
   dark: boolean;
   onToggleDark: (dark: boolean) => void;
-  onProfileClick?: () => void;
+  /** Opens `/account/:tab` on that tab — Profile, Study Goal, Settings and Privacy (Standards
+   * §G). */
+  onTabClick?: (tab: PbAccountTabId) => void;
   onLogoutClick?: () => void;
 }
 
+const TAB_ITEMS: Array<{
+  id: PbAccountTabId;
+  label: string;
+  Icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'profile', label: 'Profile', Icon: UserIcon },
+  { id: 'study-goal', label: 'Study Goal', Icon: StarIcon },
+  { id: 'settings', label: 'Settings', Icon: GearIcon },
+  { id: 'privacy', label: 'Privacy', Icon: LockIcon },
+];
+
 /**
- * @description Top-right profile avatar + dropdown (prototype's `isApp` header menu): a
- * `green-200` circular avatar button opening a panel with the signed-in identity, a "Profile"
- * row, the Night mode toggle (`role="switch"`, Standards §6.1), and Logout in red. The
- * prototype's menu also lists Study Goal/Settings/Privacy as separate account tabs — this app's
- * `/profile` page already holds those as tabs on one page, so they collapse into the single
- * "Profile" row below (TODO(design): revisit if `/profile` ever needs direct deep links from
- * here, README §"Screen" nav table doesn't specify one).
+ * @description Top-right profile avatar + dropdown (prototype's `isApp` header menu, Standards
+ * §G): a `green-200` circular avatar button (no chevron) opening a panel with the signed-in
+ * identity (not clickable), the four Account tabs (Profile/Study Goal/Settings/Privacy — each
+ * opens `/account/:tab`), the Night mode toggle (`role="switch"`, Standards §6.1) below Privacy,
+ * and Logout in red below a divider.
  */
 export function PbProfileMenu({
   name,
@@ -33,7 +49,7 @@ export function PbProfileMenu({
   initials,
   dark,
   onToggleDark,
-  onProfileClick,
+  onTabClick,
   onLogoutClick,
 }: PbProfileMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
@@ -69,19 +85,22 @@ export function PbProfileMenu({
             </div>
           </div>
 
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              onProfileClick?.();
-            }}
-            className="flex h-11 w-full items-center gap-3 rounded-xl px-2.5 text-left text-[13px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3"
-          >
-            <GearIcon className="size-5 shrink-0" />
-            <span className="flex-1">Profile</span>
-            <span className="text-[14px] text-pb-faint">›</span>
-          </button>
+          {TAB_ITEMS.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onTabClick?.(id);
+              }}
+              className="flex h-11 w-full items-center gap-3 rounded-xl px-2.5 text-left text-[13px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3"
+            >
+              <Icon className="size-5 shrink-0" />
+              <span className="flex-1">{label}</span>
+              <span className="text-[14px] text-pb-faint">›</span>
+            </button>
+          ))}
 
           <div
             role="menuitem"

@@ -1,0 +1,216 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { PbButton } from '../pebble/PbButton';
+import { PbDialog } from '../pebble/PbDialog';
+import { PbInput } from '../pebble/PbInput';
+
+export interface ProfileTabPersonalInfo {
+  firstName: string;
+  lastName: string;
+  email: string;
+}
+
+export interface ProfileTabProps {
+  initials: string;
+  fullName: string | null;
+  memberSinceLabel: string | null;
+  personalInfo: ProfileTabPersonalInfo;
+  /** Saves first/last name (email is read-only, Standards §S14). Resolving ends the "Saving…"
+   * state and flashes "Saved"; rejecting keeps the form open with `errorMessage`. */
+  onSave: (values: { firstName: string; lastName: string }) => Promise<void>;
+  errorMessage?: string | null;
+  onSignOutAllDevices: () => void;
+  isSigningOutAllDevices?: boolean;
+  signOutAllDevicesResult?: string | null;
+  onDeleteAccount: () => void;
+}
+
+/** How long the "Saved" flash stays up after a successful save. */
+const SAVED_FLASH_MS = 2500;
+
+/**
+ * @description Profile tab (SCREEN_SPECS.md §S14): a locked→Edit→Cancel/Save "Personal info"
+ * card (avatar, name, "Member since …", First/Last name fields, read-only Email, a "Change
+ * photo" button that only appears while editing) and a "Security" card (Google account/This
+ * device rows — both mocked, there's no backend field for either — "Sign out of all devices",
+ * and a danger "Delete account" button that opens a confirmation dialog).
+ */
+export function ProfileTab({
+  initials,
+  fullName,
+  memberSinceLabel,
+  personalInfo,
+  onSave,
+  errorMessage,
+  onSignOutAllDevices,
+  isSigningOutAllDevices = false,
+  signOutAllDevicesResult,
+  onDeleteAccount,
+}: ProfileTabProps): React.JSX.Element {
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [draft, setDraft] = useState(personalInfo);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+
+  useEffect(() => {
+    if (!editing) setDraft(personalInfo);
+  }, [personalInfo, editing]);
+
+  useEffect(() => {
+    if (!saved) return;
+    const timeout = setTimeout(() => setSaved(false), SAVED_FLASH_MS);
+    return () => clearTimeout(timeout);
+  }, [saved]);
+
+  async function handleSave(): Promise<void> {
+    setSaving(true);
+    try {
+      await onSave({ firstName: draft.firstName, lastName: draft.lastName });
+      setEditing(false);
+      setSaved(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5 rounded-[20px] border border-pb-border bg-pb-surface p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[15px] font-bold text-pb-ink">Personal info</h2>
+            <p className="text-[12px] text-pb-muted">How you appear in Pebble.</p>
+          </div>
+          {editing ? (
+            <div className="flex items-center gap-2">
+              {saved ? (
+                <span className="text-[12px] font-semibold text-pb-green-700">Saved</span>
+              ) : null}
+              <PbButton
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setDraft(personalInfo);
+                  setEditing(false);
+                }}
+              >
+                Cancel
+              </PbButton>
+              <PbButton size="sm" busy={saving} onClick={handleSave}>
+                {saving ? 'Saving…' : 'Save'}
+              </PbButton>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              {saved ? (
+                <span className="text-[12px] font-semibold text-pb-green-700">Saved</span>
+              ) : null}
+              <PbButton variant="secondary" size="sm" onClick={() => setEditing(true)}>
+                Edit
+              </PbButton>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3.5">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-pb-green-200 text-[18px] font-bold text-pb-ink">
+            {initials}
+          </span>
+          <div>
+            <p className="text-[15px] font-bold text-pb-ink">{fullName ?? 'Add your name'}</p>
+            <p className="text-[12px] text-pb-muted">Member since {memberSinceLabel ?? '—'}</p>
+            {editing ? (
+              <button
+                type="button"
+                disabled
+                title="Photo updates aren't supported yet"
+                className="mt-1.5 text-[12px] font-semibold text-pb-ink underline decoration-pb-border-strong underline-offset-2 disabled:cursor-not-allowed disabled:text-pb-faint"
+              >
+                Change photo
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {errorMessage ? <p className="text-[12px] text-pb-red-600">{errorMessage}</p> : null}
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <PbInput
+            label="First name"
+            value={editing ? draft.firstName : personalInfo.firstName}
+            disabled={!editing}
+            onChange={(event) => setDraft((prev) => ({ ...prev, firstName: event.target.value }))}
+          />
+          <PbInput
+            label="Last name"
+            value={editing ? draft.lastName : personalInfo.lastName}
+            disabled={!editing}
+            onChange={(event) => setDraft((prev) => ({ ...prev, lastName: event.target.value }))}
+          />
+        </div>
+        <PbInput
+          label="Email"
+          value={personalInfo.email}
+          disabled
+          title="Email can't be changed here"
+        />
+      </div>
+
+      <div className="flex flex-col gap-4 rounded-[20px] border border-pb-border bg-pb-surface p-6">
+        <div>
+          <h2 className="text-[15px] font-bold text-pb-ink">Security</h2>
+          <p className="text-[12px] text-pb-muted">Sign-in and sessions.</p>
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl border border-pb-border px-4 py-3">
+          <span className="text-[13px] font-semibold text-pb-ink">Google account</span>
+          <span className="text-[12px] font-semibold text-pb-green-700">Connected</span>
+        </div>
+        <div className="flex items-center justify-between rounded-xl border border-pb-border px-4 py-3">
+          <span className="text-[13px] font-semibold text-pb-ink">This device</span>
+          <span className="text-[12px] text-pb-muted">Chrome on Windows · Manila · active now</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <PbButton variant="secondary" busy={isSigningOutAllDevices} onClick={onSignOutAllDevices}>
+            Sign out of all devices
+          </PbButton>
+          {signOutAllDevicesResult ? (
+            <span className="text-[12px] text-pb-muted">{signOutAllDevicesResult}</span>
+          ) : null}
+        </div>
+
+        <div className="border-t border-pb-divider pt-4">
+          <PbButton variant="danger-ghost" onClick={() => setDeleteDialogOpen(true)}>
+            Delete account
+          </PbButton>
+        </div>
+      </div>
+
+      <PbDialog
+        open={deleteDialogOpen}
+        onClose={() => setDeleteDialogOpen(false)}
+        title="Delete your account?"
+        description="This permanently removes your study history, sessions and roadmap. This can't be undone."
+        footer={
+          <>
+            <PbButton variant="green" onClick={() => setDeleteDialogOpen(false)}>
+              Keep my account
+            </PbButton>
+            <PbButton
+              variant="danger"
+              onClick={() => {
+                setDeleteDialogOpen(false);
+                onDeleteAccount();
+              }}
+            >
+              Delete account
+            </PbButton>
+          </>
+        }
+      />
+    </div>
+  );
+}

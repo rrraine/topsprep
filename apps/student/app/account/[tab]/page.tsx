@@ -1,0 +1,266 @@
+'use client';
+
+import {
+  AccountSettingsTab,
+  AccountShell,
+  DEFAULT_EXAM_DATE_OPTIONS,
+  DEFAULT_GOAL_LEVEL_OPTIONS,
+  PebbleStudentShell,
+  PrivacyTab,
+  ProfileTab,
+  StudyGoalTab,
+  UNDECIDED_EXAM_DATE_ID,
+  useSessionIdentity,
+  useToast,
+  type PbAccountTabId,
+  type StudyGoalTabValue,
+} from '@topsprep/ui';
+import { deriveSidebarIdentity, setSessionCookie } from '@topsprep/ui/session';
+import { PasswordChangeError } from '@topsprep/ui/password-change';
+import { useParams, useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { AuthApiError } from '../../../lib/auth-api';
+import { logoutAllDevices } from '../../../lib/auth-api';
+import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
+import { useStudentProfileOverview } from '../../../lib/hooks/use-student-profile-overview';
+import { useTheme } from '../../../lib/hooks/use-theme';
+import { saveExamGoal } from '../../../lib/onboarding-api';
+import { changeStudentPassword, updateStudentProfile } from '../../../lib/profile-api';
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  REPORT_PROBLEM_PAGES,
+  REPORT_PROBLEM_TYPES,
+  buildStudyDataCsv,
+  deleteAccountMock,
+  submitProblemReportMock,
+  type ReportProblemType,
+  type StudentNotificationPreferences,
+} from '../../../lib/mock-data/account.mock';
+
+const VALID_TABS: PbAccountTabId[] = ['profile', 'study-goal', 'settings', 'privacy'];
+
+function downloadTextFile(filename: string, contents: string, mimeType: string): void {
+  const blob = new Blob([contents], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Account (SCREEN_SPECS.md §S14): Profile, Study Goal, Settings and Privacy, each a vertical tab
+ * under the shared `AccountShell` chrome. Reached from the sidebar's Settings item (→ `settings`
+ * tab) and the profile menu's four tab rows. `/profile` redirects here (see `app/profile/page.tsx`).
+ *
+ * Settings/export/report-a-problem run on mock data (CLOSED_DECISIONS.md § API-ENDPOINTS) — there's
+ * no backend field for notification prefs, reminder time/days, study-data export or a support
+ * inbox yet. Profile/Study Goal/Privacy are real: `PATCH /auth/profile`,
+ * `PATCH profile/exam-goal`, and `POST /auth/change-password` respectively.
+ */
+export default function AccountPage(): React.JSX.Element {
+  const router = useRouter();
+  const params = useParams<{ tab: string }>();
+  const activeTab: PbAccountTabId = VALID_TABS.includes(params.tab as PbAccountTabId)
+    ? (params.tab as PbAccountTabId)
+    : 'profile';
+
+  const shellProps = useStudentShellProps('settings');
+  const { data } = useStudentProfileOverview();
+  const sessionIdentity = useSessionIdentity();
+  const { dark, setDark } = useTheme();
+  const toast = useToast();
+
+  const identity = {
+    firstName: data.identity.firstName ?? sessionIdentity?.firstName ?? null,
+    lastName: data.identity.lastName ?? sessionIdentity?.lastName ?? null,
+    email: data.identity.email ?? sessionIdentity?.email ?? null,
+  };
+  const { name: fullNameOrFallback, initials } = deriveSidebarIdentity(identity, 'Student');
+  const fullName = identity.firstName || identity.lastName ? fullNameOrFallback : null;
+
+  // Local overrides so the UI reflects a save immediately — `useStudentProfileOverview` fetches
+  // once on mount with no refetch, same reasoning the pre-existing `/profile` page used.
+  const [personalInfoOverride, setPersonalInfoOverride] = useState<{
+    firstName: string;
+    lastName: string;
+  } | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  const [examGoalOverride, setExamGoalOverride] = useState<StudyGoalTabValue | null>(null);
+  const [examGoalError, setExamGoalError] = useState<string | null>(null);
+
+  const [isSigningOutAllDevices, setIsSigningOutAllDevices] = useState(false);
+  const [signOutAllDevicesResult, setSignOutAllDevicesResult] = useState<string | null>(null);
+
+  const [preferences, setPreferences] = useState<StudentNotificationPreferences>(
+    DEFAULT_NOTIFICATION_PREFERENCES,
+  );
+  const [exportResult, setExportResult] = useState<string | null>(null);
+
+  function handleTabChange(tab: PbAccountTabId): void {
+    router.push(`/account/${tab}`);
+  }
+
+  const matchedExamDateId = data.examGoal.targetExamDate
+    ? (DEFAULT_EXAM_DATE_OPTIONS.find((option) => option.isoDate === data.examGoal.targetExamDate)
+        ?.id ?? null)
+    : null;
+  const matchedGoalLevelId =
+    data.examGoal.goalLevel !== null
+      ? (DEFAULT_GOAL_LEVEL_OPTIONS.find((option) => option.level === data.examGoal.goalLevel)
+          ?.id ?? null)
+      : null;
+  const examGoalValue: StudyGoalTabValue = examGoalOverride ?? {
+    examDateId: matchedExamDateId,
+    goalLevelId: matchedGoalLevelId,
+  };
+
+  return (
+    <PebbleStudentShell {...shellProps}>
+      <AccountShell
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        onBack={() => router.back()}
+      >
+        {activeTab === 'profile' ? (
+          <ProfileTab
+            initials={initials}
+            fullName={fullName}
+            memberSinceLabel={data.stats.memberSinceLabel}
+            personalInfo={{
+              firstName: personalInfoOverride?.firstName ?? identity.firstName ?? '',
+              lastName: personalInfoOverride?.lastName ?? identity.lastName ?? '',
+              email: identity.email ?? '',
+            }}
+            errorMessage={profileError}
+            onSave={async ({ firstName, lastName }) => {
+              setProfileError(null);
+              try {
+                const updated = await updateStudentProfile({ firstName, lastName });
+                setPersonalInfoOverride({
+                  firstName: updated.firstName ?? '',
+                  lastName: updated.lastName ?? '',
+                });
+                setSessionCookie('student', {
+                  email: updated.email ?? '',
+                  firstName: updated.firstName,
+                  lastName: updated.lastName,
+                });
+              } catch (caught: unknown) {
+                setProfileError(
+                  caught instanceof AuthApiError && caught.status === 409
+                    ? 'That email is already in use.'
+                    : "Couldn't save — please try again.",
+                );
+                throw caught;
+              }
+            }}
+            onSignOutAllDevices={async () => {
+              setIsSigningOutAllDevices(true);
+              setSignOutAllDevicesResult(null);
+              try {
+                await logoutAllDevices();
+                setSignOutAllDevicesResult('Signed out everywhere else.');
+              } catch {
+                setSignOutAllDevicesResult("Couldn't sign out other devices — please try again.");
+              } finally {
+                setIsSigningOutAllDevices(false);
+              }
+            }}
+            isSigningOutAllDevices={isSigningOutAllDevices}
+            signOutAllDevicesResult={signOutAllDevicesResult}
+            onDeleteAccount={() => {
+              void deleteAccountMock();
+              toast.info("Account deletion isn't available yet — we've noted your request.");
+            }}
+          />
+        ) : null}
+
+        {activeTab === 'study-goal' ? (
+          <StudyGoalTab
+            value={examGoalValue}
+            errorMessage={examGoalError}
+            onSave={async (value) => {
+              setExamGoalError(null);
+              const goalOption = DEFAULT_GOAL_LEVEL_OPTIONS.find(
+                (option) => option.id === value.goalLevelId,
+              );
+              if (!goalOption) {
+                setExamGoalError('Pick a target level first.');
+                return;
+              }
+              const targetExamDate =
+                value.examDateId === UNDECIDED_EXAM_DATE_ID
+                  ? null
+                  : (DEFAULT_EXAM_DATE_OPTIONS.find((option) => option.id === value.examDateId)
+                      ?.isoDate ?? null);
+              try {
+                await saveExamGoal(targetExamDate, goalOption.level);
+                setExamGoalOverride(value);
+              } catch {
+                setExamGoalError("Couldn't save your exam goal — please try again.");
+              }
+            }}
+          />
+        ) : null}
+
+        {activeTab === 'settings' ? (
+          <AccountSettingsTab
+            preferences={preferences}
+            onPreferencesChange={setPreferences}
+            dark={dark}
+            onToggleDark={setDark}
+            onExportCsv={() => {
+              downloadTextFile(
+                'pebble-study-data.csv',
+                buildStudyDataCsv({
+                  memberSinceLabel: data.stats.memberSinceLabel,
+                  studyStreakDays: data.stats.studyStreakDays,
+                  sessionCount: data.stats.sessionCount,
+                  targetExamDate: data.examGoal.targetExamDate,
+                  goalLevel: data.examGoal.goalLevel,
+                }),
+                'text/csv',
+              );
+              setExportResult('Downloaded pebble-study-data.csv.');
+            }}
+            onExportPdf={() => {
+              window.print();
+              setExportResult('Use your browser’s print dialog to save as PDF.');
+            }}
+            exportResult={exportResult}
+            reportProblemTypes={REPORT_PROBLEM_TYPES}
+            reportProblemPages={REPORT_PROBLEM_PAGES}
+            onSubmitProblemReport={async (payload) => {
+              // `payload.type` always comes from `REPORT_PROBLEM_TYPES`'s own ids (the dialog's
+              // pills render exactly those options) — `AccountSettingsTab` only widens it to
+              // `string` so packages/ui doesn't import this app's mock module (see that
+              // component's doc comment).
+              await submitProblemReportMock({
+                ...payload,
+                type: payload.type as ReportProblemType,
+              });
+              toast.success("Thanks — we'll look into it.");
+            }}
+          />
+        ) : null}
+
+        {activeTab === 'privacy' ? (
+          <PrivacyTab
+            onUpdatePassword={async ({ currentPassword, newPassword }) => {
+              try {
+                await changeStudentPassword({ currentPassword, newPassword });
+              } catch (caught: unknown) {
+                throw caught instanceof PasswordChangeError
+                  ? caught
+                  : new Error("Couldn't update your password — please try again.");
+              }
+            }}
+          />
+        ) : null}
+      </AccountShell>
+    </PebbleStudentShell>
+  );
+}
