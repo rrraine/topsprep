@@ -14,6 +14,7 @@ import {
   pickAutoSwitchDomain,
   type LibraryTypeFilter,
 } from '../../lib/library-filter';
+import { writePendingTargetedConfig } from '../../lib/targeted-practice-config';
 import { DomainTabs } from './_components/DomainTabs';
 import { LibraryEmptyState } from './_components/LibraryEmptyState';
 import { SectionRow } from './_components/SectionRow';
@@ -210,13 +211,26 @@ export default function LibraryPage(): React.JSX.Element {
     );
   }
 
-  // TODO(design): single-question Practice should start a session on just that question
-  // (README "Clicking a question starts a session on that question"), but the session engine
-  // only supports Study Area/Zen/Mock Exam modes today — a one-off "TARGETED" session needs the
-  // schema/session-engine work described in the rebuild plan's Phase 2.4. Route to the existing
-  // coming-soon placeholder (apps/student/app/practice/coming-soon) rather than a dead link.
-  function handleStartQuestion(): void {
-    router.push('/practice/coming-soon');
+  // README: "Clicking a question starts a session on that question" — a TARGETED session scoped
+  // to just its Subtopic and type, one item.
+  function handleStartQuestion(questionId: string): void {
+    if (!activeDomain) return;
+    for (const section of activeDomain.sections) {
+      for (const subtopic of section.subtopics) {
+        const question = subtopic.questions.find((candidate) => candidate.id === questionId);
+        if (!question) continue;
+        writePendingTargetedConfig({
+          domain: activeDomain.code,
+          subtopicIds: [subtopic.id],
+          types: [question.type],
+          count: 1,
+          timeLimitMin: 0,
+          check: 'each',
+        });
+        router.push('/practice/targeted');
+        return;
+      }
+    }
   }
 
   return (

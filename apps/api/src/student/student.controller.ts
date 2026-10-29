@@ -141,7 +141,7 @@ export class StudentController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: StartPracticeSessionDto,
   ): Promise<{ id: string; startedAt: Date }> {
-    return this.studentService.startPracticeSession(user.id, dto.mode, dto.topicId);
+    return this.studentService.startPracticeSession(user.id, dto.mode, dto.topicId, dto.config);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

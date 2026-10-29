@@ -146,7 +146,7 @@ export interface PracticeResponseResult {
 /** `GET /student/practice/sessions/:id` — the session header and resume state. */
 export interface PracticeSessionSummary {
   id: string;
-  mode: 'DIAGNOSTIC' | 'STUDY_AREA' | 'ZEN' | 'MOCK_EXAM';
+  mode: 'DIAGNOSTIC' | 'STUDY_AREA' | 'ZEN' | 'MOCK_EXAM' | 'TARGETED';
   status: 'IN_PROGRESS' | 'SUBMITTED' | 'ABANDONED';
   /** Study Area only. */
   topicId: string | null;

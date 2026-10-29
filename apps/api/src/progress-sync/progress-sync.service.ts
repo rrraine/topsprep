@@ -11,6 +11,7 @@ import {
   type PracticeSession,
   type Prisma,
 } from '@topsprep/db';
+import type { ContentBankItemType, PracticeConfig } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 import {
   BKT_GUESS,
@@ -176,8 +177,30 @@ const TOPIC_DOMAIN_SELECT = {
 } as const satisfies Prisma.TopicSelect;
 
 // Modes whose responses are followed by immediate feedback — the BKT learning transition applies
-// after them. Diagnostic (a pretest) and Mock Exam (no feedback during the attempt) don't qualify.
-const LEARNING_MODES: ReadonlySet<SessionMode> = new Set([SessionMode.STUDY_AREA, SessionMode.ZEN]);
+// after them. Diagnostic (a pretest) and Mock Exam (no feedback during the attempt) don't
+// qualify. TARGETED (Library Practice setup) does, regardless of its own check:'each'/'end'
+// choice — it's deliberate practice on chosen subtopics either way, not a withheld-feedback exam.
+const LEARNING_MODES: ReadonlySet<SessionMode> = new Set([
+  SessionMode.STUDY_AREA,
+  SessionMode.ZEN,
+  SessionMode.TARGETED,
+]);
+
+/** `ContentBankItemType`/`LibraryQuestionType` → `ItemType` — the same mapping
+ *  `ContentBankService`'s (private) `fromContentBankItemType` makes, duplicated here in miniature
+ *  rather than importing across modules (progress-sync has no other content-bank dependency). */
+function itemTypeFor(type: ContentBankItemType): ItemType {
+  switch (type) {
+    case 'multiple-choice':
+      return ItemType.MCQ;
+    case 'short-answer':
+      return ItemType.SHORT_ANSWER;
+    case 'description':
+      return ItemType.DESCRIPTION;
+    case 'performance':
+      return ItemType.PERFORMANCE;
+  }
+}
 
 /**
  * Loads each topic's mastery-counting, gradable responses in answer order as BKT observations.
@@ -319,17 +342,19 @@ export class ProgressSyncService {
 
   /**
    * @description Starts a new practice session for `userId`. `topicId` is required for Study Area
-   * and forbidden for every other mode; passing one for any other mode is rejected
-   * rather than silently stored (the DB's `practice_sessions_topic_id_scoped` CHECK constraint
-   * backstops this at the schema level too). Before creating the row, lazily flips any of this
-   * user's stale `IN_PROGRESS` sessions to `ABANDONED` — a cheap self-healing sweep (no
-   * scheduler/cron) that bounds unbounded growth from sessions the student never explicitly
-   * completed (closed tab, browser back, etc.).
+   * and forbidden for every other mode; `config` (the Library Practice setup's `PracticeConfig`)
+   * is required for TARGETED and forbidden for every other mode. Passing either on the wrong mode
+   * is rejected rather than silently stored (the DB's `practice_sessions_topic_id_scoped`/
+   * `practice_sessions_config_scoped` CHECK constraints backstop this at the schema level too).
+   * Before creating the row, lazily flips any of this user's stale `IN_PROGRESS` sessions to
+   * `ABANDONED` — a cheap self-healing sweep (no scheduler/cron) that bounds unbounded growth
+   * from sessions the student never explicitly completed (closed tab, browser back, etc.).
    */
   async startSession(
     userId: string,
     mode: SessionMode,
     topicId?: string,
+    config?: PracticeConfig,
   ): Promise<PracticeSession> {
     if (mode !== SessionMode.STUDY_AREA && topicId) {
       throw new BadRequestException('topicId is only valid for STUDY_AREA sessions');
@@ -338,6 +363,12 @@ export class ProgressSyncService {
     // route within.
     if (mode === SessionMode.STUDY_AREA && !topicId) {
       throw new BadRequestException('STUDY_AREA sessions need a topicId');
+    }
+    if (mode !== SessionMode.TARGETED && config) {
+      throw new BadRequestException('config is only valid for TARGETED sessions');
+    }
+    if (mode === SessionMode.TARGETED && !config) {
+      throw new BadRequestException('TARGETED sessions need a config');
     }
 
     const staleThreshold = new Date(Date.now() - STALE_SESSION_HOURS * 60 * 60 * 1000);
@@ -354,7 +385,12 @@ export class ProgressSyncService {
     });
 
     return this.prisma.practiceSession.create({
-      data: { userId, mode, topicId: topicId ?? null },
+      data: {
+        userId,
+        mode,
+        topicId: topicId ?? null,
+        config: config ? (config as unknown as Prisma.InputJsonValue) : undefined,
+      },
     });
   }
 
@@ -746,6 +782,10 @@ export class ProgressSyncService {
    */
   async routeNextItemIds(input: RouteNextItemsInput): Promise<RoutedItemIds> {
     const session = await this.loadOpenPracticeSession(input.userId, input.sessionId);
+    if (session.mode === SessionMode.TARGETED) {
+      return this.routeTargetedItemIds(session, input);
+    }
+
     const topicScope = session.mode === SessionMode.STUDY_AREA ? session.topicId : null;
 
     const [items, answeredInSession, lastAnswered, estimates] = await Promise.all([
@@ -812,7 +852,51 @@ export class ProgressSyncService {
     return { itemIds: picked.map((item) => item.id), exhausted: picked.length < input.count };
   }
 
-  /** Owner + in-progress + practice-mode check shared by every Study Area/Zen operation. */
+  /**
+   * @description The TARGETED counterpart to the adaptive branch above: a fixed pool drawn from
+   * the session's stored `PracticeConfig` (`subtopicIds`/`types`), in creation order, capped at
+   * `config.count` items total for the whole session — not just this batch. `servedItemIds`/
+   * already-answered items are excluded the same way the adaptive path excludes them, so
+   * `ensureLookahead`'s repeated calls never repeat or overrun the configured count.
+   */
+  private async routeTargetedItemIds(
+    session: PracticeSession,
+    input: RouteNextItemsInput,
+  ): Promise<RoutedItemIds> {
+    const config = session.config as unknown as PracticeConfig;
+
+    const [answeredInSession, items] = await Promise.all([
+      this.prisma.itemResponse.findMany({
+        where: { sessionId: input.sessionId },
+        select: { itemId: true },
+      }),
+      this.prisma.practiceItem.findMany({
+        where: {
+          topicId: { in: config.subtopicIds },
+          ...(config.types.length > 0 ? { type: { in: config.types.map(itemTypeFor) } } : {}),
+        },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+
+    const excludedItemIds = new Set([
+      ...answeredInSession.map((row) => row.itemId),
+      ...input.servedItemIds,
+    ]);
+    const remainingTowardConfig = Math.max(0, config.count - excludedItemIds.size);
+    const available = items.filter((item) => !excludedItemIds.has(item.id));
+    const take = Math.min(input.count, remainingTowardConfig, available.length);
+
+    return {
+      itemIds: available.slice(0, take).map((item) => item.id),
+      exhausted: take < input.count,
+    };
+  }
+
+  /** Owner + in-progress + practice-mode check shared by every Study Area/Zen/Targeted
+   *  operation. TARGETED (the Library's Practice setup) reuses this same routing/response
+   *  pipeline rather than a forked one — see `routeNextItemIds`'s TARGETED branch. */
   private async loadOpenPracticeSession(
     userId: string,
     sessionId: string,
@@ -821,9 +905,13 @@ export class ProgressSyncService {
     if (!session || session.userId !== userId) {
       throw new NotFoundException('Practice session not found');
     }
-    if (session.mode !== SessionMode.STUDY_AREA && session.mode !== SessionMode.ZEN) {
+    if (
+      session.mode !== SessionMode.STUDY_AREA &&
+      session.mode !== SessionMode.ZEN &&
+      session.mode !== SessionMode.TARGETED
+    ) {
       throw new BadRequestException(
-        'Only Study Area and Zen Mode sessions accept practice answers',
+        'Only Study Area, Zen Mode and Targeted sessions accept practice answers',
       );
     }
     if (session.status !== SessionStatus.IN_PROGRESS) {

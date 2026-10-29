@@ -545,6 +545,140 @@ describe('ProgressSyncService', () => {
         data: { status: 'ABANDONED' },
       });
     });
+
+    const targetedConfig = {
+      domain: 'M1',
+      subtopicIds: ['topic_1', 'topic_2'],
+      types: [] as never[],
+      count: 10,
+      timeLimitMin: 0 as const,
+      check: 'each' as const,
+    };
+
+    it('rejects a config on a non-TARGETED mode instead of silently storing it', async () => {
+      await expect(
+        service.startSession('user_1', 'ZEN' as never, undefined, targetedConfig),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.practiceSession.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a TARGETED session with no config — it has nothing to route from', async () => {
+      await expect(service.startSession('user_1', 'TARGETED' as never)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.practiceSession.create).not.toHaveBeenCalled();
+    });
+
+    it('stores the config on a TARGETED session', async () => {
+      await service.startSession('user_1', 'TARGETED' as never, undefined, targetedConfig);
+
+      expect(prisma.practiceSession.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'user_1',
+          mode: 'TARGETED',
+          topicId: null,
+          config: targetedConfig,
+        },
+      });
+    });
+  });
+
+  describe('routeNextItemIds (TARGETED)', () => {
+    function targetedSessionWith(count: number) {
+      return {
+        id: 'session_1',
+        userId: 'user_1',
+        mode: 'TARGETED',
+        status: 'IN_PROGRESS',
+        config: {
+          domain: 'M1',
+          subtopicIds: ['topic_1'],
+          types: [] as never[],
+          count,
+          timeLimitMin: 0,
+          check: 'each',
+        },
+      };
+    }
+    const targetedSession = targetedSessionWith(10);
+
+    beforeEach(() => {
+      prisma.practiceSession.findUnique.mockResolvedValue(targetedSession);
+      prisma.itemResponse.findMany.mockResolvedValue([]);
+    });
+
+    it('scopes the pool to the config topics/types, in creation order', async () => {
+      prisma.practiceItem.findMany.mockResolvedValue([{ id: 'item_1' }, { id: 'item_2' }]);
+
+      const result = await service.routeNextItemIds({
+        userId: 'user_1',
+        sessionId: 'session_1',
+        count: 5,
+        servedItemIds: [],
+        targetMastery: 0.75,
+      });
+
+      expect(prisma.practiceItem.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { topicId: { in: ['topic_1'] } } }),
+      );
+      expect(result.itemIds).toEqual(['item_1', 'item_2']);
+    });
+
+    it('excludes answered and already-served items', async () => {
+      prisma.itemResponse.findMany.mockResolvedValue([{ itemId: 'item_1' }]);
+      prisma.practiceItem.findMany.mockResolvedValue([
+        { id: 'item_1' },
+        { id: 'item_2' },
+        { id: 'item_3' },
+      ]);
+
+      const result = await service.routeNextItemIds({
+        userId: 'user_1',
+        sessionId: 'session_1',
+        count: 5,
+        servedItemIds: ['item_3'],
+        targetMastery: 0.75,
+      });
+
+      expect(result.itemIds).toEqual(['item_2']);
+    });
+
+    it('never routes more than config.count items in total across calls', async () => {
+      // config.count is 2 here; 1 already answered + 1 already served leaves 0 remaining.
+      prisma.practiceSession.findUnique.mockResolvedValue(targetedSessionWith(2));
+      prisma.itemResponse.findMany.mockResolvedValue([{ itemId: 'item_1' }]);
+      prisma.practiceItem.findMany.mockResolvedValue([
+        { id: 'item_1' },
+        { id: 'item_2' },
+        { id: 'item_3' },
+      ]);
+
+      const result = await service.routeNextItemIds({
+        userId: 'user_1',
+        sessionId: 'session_1',
+        count: 5,
+        servedItemIds: ['item_2'],
+        targetMastery: 0.75,
+      });
+
+      expect(result.itemIds).toEqual([]);
+      expect(result.exhausted).toBe(true);
+    });
+
+    it('marks exhausted once fewer than requested are left, same convention as the adaptive path', async () => {
+      prisma.practiceItem.findMany.mockResolvedValue([{ id: 'item_1' }]);
+
+      const result = await service.routeNextItemIds({
+        userId: 'user_1',
+        sessionId: 'session_1',
+        count: 5,
+        servedItemIds: [],
+        targetMastery: 0.75,
+      });
+
+      expect(result.itemIds).toEqual(['item_1']);
+      expect(result.exhausted).toBe(true);
+    });
   });
 
   describe('recordDiagnosticResponses', () => {

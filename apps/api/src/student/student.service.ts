@@ -11,6 +11,7 @@ import type {
   KnowledgeMapOverview,
   LibraryOverview,
   PracticeAreaOverview,
+  PracticeConfig,
   PracticeRecentSession,
   StudyProfileRadar,
   MockExamRunResult,
@@ -174,13 +175,14 @@ export class StudentService {
     userId: string,
     mode: SessionMode,
     topicId?: string,
+    config?: PracticeConfig,
   ): Promise<StartedSession> {
     // A Mock Exam starts only through the mock-exam routes, which enforce the weekly limit and
     // assemble the fixed TOPCIT blueprint — never as a bare session here.
     if (mode === SessionMode.MOCK_EXAM) {
       throw new BadRequestException('Start a Mock Exam from the Mock Exam page');
     }
-    const session = await this.progressSyncService.startSession(userId, mode, topicId);
+    const session = await this.progressSyncService.startSession(userId, mode, topicId, config);
     return { id: session.id, startedAt: session.startedAt };
   }
 

@@ -7,7 +7,7 @@ import {
   ShortAnswerPractice,
   type AnswerSaveState,
 } from '@topsprep/ui';
-import type { PracticeMcqQuestion } from '@topsprep/types';
+import type { PracticeConfig, PracticeMcqQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { explainItem } from '../../../lib/explain-item-api';
@@ -22,6 +22,8 @@ export interface AdaptivePracticeHostProps {
   readonly mode: AdaptivePracticeMode;
   /** Study Area only. */
   readonly topicId: string | null;
+  /** Targeted only — the Library Practice setup's `PracticeConfig`. */
+  readonly config?: PracticeConfig;
   /** Where exiting the session returns to. */
   readonly exitDestination: string;
 }
@@ -29,6 +31,7 @@ export interface AdaptivePracticeHostProps {
 const MODE_LABEL: Record<AdaptivePracticeMode, string> = {
   ZEN: 'Zen Mode',
   STUDY_AREA: 'Study Area',
+  TARGETED: 'Practice',
 };
 
 /** Typed stand-in while nothing is loaded — every template renders its skeleton/error state
@@ -64,10 +67,11 @@ function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
 export function AdaptivePracticeHost({
   mode,
   topicId,
+  config,
   exitDestination,
 }: AdaptivePracticeHostProps): React.JSX.Element {
   const router = useRouter();
-  const session = useAdaptivePracticeSession(mode, topicId);
+  const session = useAdaptivePracticeSession(mode, topicId, config);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const { slots, ensureLookahead } = session;

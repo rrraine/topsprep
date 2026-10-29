@@ -10,6 +10,7 @@ import {
 } from '../../constants/library.constant';
 import { useLibraryOverview } from '../../../lib/hooks/use-library-overview';
 import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
+import { writePendingTargetedConfig } from '../../../lib/targeted-practice-config';
 import { SetupCell, SetupChip } from './_components/SetupOption';
 
 const QUESTION_TYPES: LibraryQuestionType[] = LIBRARY_TYPE_FILTER_OPTIONS.slice(1).map(
@@ -43,8 +44,9 @@ function SetupChipLabel({
  * @description Practice setup (Standards §6.17). Reached from the Library's Practice buttons via
  * `?domain=&section=&subtopics=&type=` — see `handlePracticeSection`/`handlePracticeSubtopic` in
  * `app/library/page.tsx`. Builds a `PracticeConfig` the same way the handoff describes; "Start
- * practice" doesn't call the session engine yet (that needs the schema/session-engine work in
- * the rebuild plan's Phase 2.4), so it routes to the existing coming-soon placeholder for now.
+ * practice" hands it to `/practice/targeted` (via `writePendingTargetedConfig`), which starts the
+ * real TARGETED session on `AdaptivePracticeHost` — see that page's own TODO(design) note for
+ * what isn't wired yet (the time limit bar, check:'end').
  */
 function PracticeSetupContent(): React.JSX.Element {
   const router = useRouter();
@@ -137,10 +139,16 @@ function PracticeSetupContent(): React.JSX.Element {
   }
 
   function handleStartPractice(): void {
-    if (pool.length === 0) return;
-    // TODO(design): wire the real PracticeConfig payload to the session engine once Phase 2.4
-    // (schema + routing changes for a TARGETED session) lands — see library.interface.ts.
-    router.push('/practice/coming-soon');
+    if (pool.length === 0 || !domain) return;
+    writePendingTargetedConfig({
+      domain: domain.code,
+      subtopicIds: [...selectedSubtopicIds],
+      types: selectedTypes,
+      count: effectiveCount,
+      timeLimitMin,
+      check,
+    });
+    router.push('/practice/targeted');
   }
 
   return (

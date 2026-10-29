@@ -306,6 +306,10 @@ enum SessionMode {
   STUDY_AREA
   ZEN
   MOCK_EXAM
+  /// Pebble rebrand Phase 2.4: a one-off session built from the Library's Practice setup page
+  /// (`PracticeConfig` in @topsprep/types) — a fixed pool drawn from `config.subtopicIds`/
+  /// `types`/`count`, not the adaptive BKT routing Study Area/Zen use.
+  TARGETED
 }
 
 enum SessionStatus {
@@ -334,6 +338,10 @@ model PracticeSession {
   timeLimitSeconds Int?          @map("time_limit_seconds")
   /// Mock Exam only — percentage-scored per the SRS.
   scorePercent     Decimal?      @map("score_percent") @db.Decimal(5, 2)
+  /// TARGETED only — the `PracticeConfig` (@topsprep/types) it was started from. Same
+  /// nullable-column cost as `topicId`/the Mock Exam fields above (D4 option A), backstopped by
+  /// the `practice_sessions_config_scoped` CHECK constraint.
+  config           Json?
 
   startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
   /// Set when status leaves IN_PROGRESS. The Study Streak computation's only input.

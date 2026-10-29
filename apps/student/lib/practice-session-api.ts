@@ -1,9 +1,10 @@
+import type { PracticeConfig } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { PRACTICE_SESSIONS_ENDPOINT } from '../app/constants/study-plan.constant';
 import { API_BASE_URL } from './env';
 
-export type PracticeSessionMode = 'DIAGNOSTIC' | 'STUDY_AREA' | 'ZEN' | 'MOCK_EXAM';
+export type PracticeSessionMode = 'DIAGNOSTIC' | 'STUDY_AREA' | 'ZEN' | 'MOCK_EXAM' | 'TARGETED';
 
 export interface StartedPracticeSession {
   id: string;
@@ -14,17 +15,19 @@ export interface StartedPracticeSession {
  * @description Starts a practice session for the current student — the write side of the Study
  * Streak feature (`POST /student/practice/sessions`). Callers should treat this as best-effort:
  * a failed request shouldn't block the student from starting to study, it just means this
- * attempt won't count toward the streak.
+ * attempt won't count toward the streak. `config` is TARGETED-only (the Library Practice setup's
+ * `PracticeConfig`) — see `StartPracticeSessionDto` on the backend.
  */
 export async function startPracticeSession(
   mode: PracticeSessionMode,
   topicId?: string,
+  config?: PracticeConfig,
 ): Promise<StartedPracticeSession> {
   const response = await authorizedFetch(`${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...authHeader() },
-    body: JSON.stringify({ mode, ...(topicId ? { topicId } : {}) }),
+    body: JSON.stringify({ mode, ...(topicId ? { topicId } : {}), ...(config ? { config } : {}) }),
   });
 
   if (!response.ok) {
