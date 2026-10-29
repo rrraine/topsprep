@@ -1,3 +1,6 @@
+import type { LibraryQuestionType } from '@topsprep/types';
+import type { LibraryTypeFilter } from '../../lib/library-filter';
+
 /**
  * Path of the Library overview endpoint, relative to `API_BASE_URL`. Owned by `student/`
  * (`apps/api/src/student/student.controller.ts#getLibraryOverview`) — returns the whole
@@ -5,6 +8,28 @@
  * result. See `LibraryOverview` in `@topsprep/types` for the exact response shape.
  */
 export const LIBRARY_OVERVIEW_ENDPOINT = '/student/library';
+
+/**
+ * Display labels for `LibraryQuestionType` (docs/UI Design Standards.md §6A — "Multiple choice ·
+ * Short answer · Descriptive · Performance", used verbatim per AGENT_INSTRUCTIONS' "copy is
+ * final"). A presentation-layer map, not the type itself — other screens (e.g. the Admin Content
+ * Bank) label the same values differently ("MCQ").
+ */
+export const LIBRARY_QUESTION_TYPE_LABEL: Record<LibraryQuestionType, string> = {
+  'multiple-choice': 'Multiple choice',
+  'short-answer': 'Short answer',
+  description: 'Descriptive',
+  performance: 'Performance',
+};
+
+/** The Library search row's type `<select>` options (README "Search row"). */
+export const LIBRARY_TYPE_FILTER_OPTIONS: Array<{ value: LibraryTypeFilter; label: string }> = [
+  { value: 'all', label: 'All question types' },
+  { value: 'multiple-choice', label: 'Multiple choice' },
+  { value: 'short-answer', label: 'Short answer' },
+  { value: 'description', label: 'Descriptive' },
+  { value: 'performance', label: 'Performance' },
+];
 
 /** Mastery below this percent is "Weak" (docs/UI Design Standards.md §2.3's `weakThreshold`,
  *  default 55). Not yet admin-configurable — see the Standards doc's note on the default. */

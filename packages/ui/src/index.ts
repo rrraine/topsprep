@@ -214,6 +214,7 @@ export type { UserProfileRecentSessionsCardProps } from './components/user-profi
 export { UserProfileWeeklyActivityCard } from './components/user-profile/UserProfileWeeklyActivityCard';
 export type { UserProfileWeeklyActivityCardProps } from './components/user-profile/UserProfileWeeklyActivityCard';
 export { ChevronLeftIcon } from './components/icons/ChevronLeftIcon';
+export { ChevronDownIcon } from './components/icons/ChevronDownIcon';
 export { EyeIcon } from './components/icons/EyeIcon';
 export { EyeOffIcon } from './components/icons/EyeOffIcon';
 export { UserPlusIcon } from './components/icons/UserPlusIcon';

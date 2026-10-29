@@ -1,0 +1,119 @@
+'use client';
+
+import type { LibraryQuestion, LibrarySubtopic } from '@topsprep/types';
+import { ChevronDownIcon, PbBadge, PbButton, PlayIcon } from '@topsprep/ui';
+import { LIBRARY_QUESTION_TYPE_LABEL } from '../../constants/library.constant';
+import { LibraryHighlightedText } from './LibraryHighlightedText';
+
+const LAST_RESULT_DOT: Record<LibraryQuestion['lastResult'], { className: string; label: string }> =
+  {
+    none: { className: 'bg-pb-border-strong', label: 'Not tried' },
+    correct: { className: 'bg-pb-green-500', label: 'Correct' },
+    wrong: { className: 'bg-pb-red-300', label: 'Wrong' },
+  };
+
+export interface SubtopicCardProps {
+  subtopic: LibrarySubtopic;
+  questions: LibraryQuestion[];
+  questionsOpen: boolean;
+  onToggleQuestions: () => void;
+  keyword: string;
+  onPracticeSubtopic: () => void;
+  onStartQuestion: (questionId: string) => void;
+}
+
+/**
+ * @description One Subtopic card inside an open Section (Standards §6.16): number, name + (when
+ * present) description, a "Questions" toggle and an outlined "Practice" button, and — when
+ * expanded — the inline question list. `questions` is already filtered/counted by the caller
+ * (search + type filter); this component only renders what it's given.
+ */
+export function SubtopicCard({
+  subtopic,
+  questions,
+  questionsOpen,
+  onToggleQuestions,
+  keyword,
+  onPracticeSubtopic,
+  onStartQuestion,
+}: SubtopicCardProps): React.JSX.Element {
+  const filtered = questions.length !== subtopic.questions.length;
+
+  return (
+    <div className="ml-12 rounded-2xl border border-pb-border bg-pb-surface">
+      <div className="flex flex-wrap items-center gap-3 p-3 pl-4">
+        <span className="min-w-10 text-[12px] font-bold text-pb-muted">{subtopic.num}</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[14px] font-bold text-pb-ink">
+            <LibraryHighlightedText text={subtopic.name} keyword={keyword} />
+          </p>
+          {subtopic.desc ? (
+            <p className="truncate text-[12px] text-pb-muted">{subtopic.desc}</p>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleQuestions}
+            aria-expanded={questionsOpen}
+            className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3"
+          >
+            {filtered
+              ? `${questions.length} of ${subtopic.questions.length} questions`
+              : `${subtopic.questions.length} questions`}
+            <ChevronDownIcon
+              className={`size-3.5 transition-transform duration-200 ${questionsOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+          <PbButton
+            variant="secondary"
+            size="sm"
+            onClick={onPracticeSubtopic}
+            disabled={questions.length === 0}
+            iconLeft={<PlayIcon className="size-3.5" />}
+            title={questions.length === 0 ? 'No matching questions' : undefined}
+          >
+            Practice
+          </PbButton>
+        </div>
+      </div>
+
+      {questionsOpen ? (
+        <div className="flex flex-col gap-1 border-t border-pb-divider p-1.5">
+          {questions.length === 0 ? (
+            <p className="px-3 py-3 text-[12px] text-pb-muted">No questions here.</p>
+          ) : (
+            questions.map((question) => {
+              const dot = LAST_RESULT_DOT[question.lastResult];
+              return (
+                <button
+                  key={question.id}
+                  type="button"
+                  onClick={() => onStartQuestion(question.id)}
+                  className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl p-2.5 text-left transition-colors duration-200 hover:bg-pb-surface-2"
+                >
+                  <span className="text-[12px] font-bold tabular-nums text-pb-muted">
+                    {question.num}
+                  </span>
+                  <span className="line-clamp-2 text-[13px] leading-[1.5] text-pb-ink">
+                    <LibraryHighlightedText text={question.text} keyword={keyword} />
+                  </span>
+                  <span className="flex items-center gap-3 justify-self-end">
+                    <PbBadge size="chip" tone="neutral">
+                      {LIBRARY_QUESTION_TYPE_LABEL[question.type]}
+                    </PbBadge>
+                    <span className="flex items-center gap-1.5">
+                      <span className={`size-[7px] shrink-0 rounded-full ${dot.className}`} />
+                      <span className="text-[11px] text-pb-muted">{dot.label}</span>
+                    </span>
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
