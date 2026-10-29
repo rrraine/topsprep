@@ -79,6 +79,24 @@ export interface DiagrammingPracticeProps {
   readonly onPrevious: () => void;
   readonly onNext: () => void;
   readonly onExitConfirmed: () => void;
+
+  /** A TARGETED session's "Check answers: At the end" setting (Standards §6.17) — when `false`,
+   *  the Reveal Answer accordion (reference-diagram comparison + rationale) stays hidden for the
+   *  whole attempt; "Mark as Done" keeps working so the item still gets self-assessed/graded, and
+   *  feedback first appears on the Results page. Defaults to `true` (today's behavior). */
+  readonly revealFeedback?: boolean;
+  /** Forwarded to `<PracticeZenHeader>` — see its own prop doc. */
+  readonly remainingSeconds?: number | null;
+
+  /** The Results page's read-only question view (Standards §6.18) — "Mark as Done" is inert, the
+   *  session-nav sidebar is hidden, and the rationale panel is always open with no toggle.
+   *  `<DiagramCanvasSlot />`'s draw.io embed has no read-only mode of its own (TODO(design): the
+   *  embed protocol would need a `edit=0`-equivalent param); the caller is expected to pass a
+   *  no-op `onDiagramChange` here so any in-embed edits simply never persist. Defaults to `false`
+   *  (today's live-session behavior). */
+  readonly readOnly?: boolean;
+  /** Read-only only: renders a floating "Back to results" button (Standards §6.18). */
+  readonly onBackToResults?: () => void;
 }
 
 /**
@@ -129,11 +147,15 @@ export function DiagrammingPractice({
   onPrevious,
   onNext,
   onExitConfirmed,
+  revealFeedback = true,
+  remainingSeconds = null,
+  readOnly = false,
+  onBackToResults,
 }: DiagrammingPracticeProps): React.JSX.Element {
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useState(() => readOnly);
   const [activeTab, setActiveTab] = useState<FeedbackTab>('rationale');
   const [explainStatus, setExplainStatus] = useState<AiExplanationStatus>('idle');
   const [explanation, setExplanation] = useState<string | null>(null);
@@ -167,7 +189,7 @@ export function DiagrammingPractice({
     setNotesDraft(notesValue);
     setDisplayNotesSaveState('idle');
     setDisplayMarkAsDoneSaveState('idle');
-    setRevealed(false);
+    setRevealed(readOnly);
     setActiveTab('rationale');
     setExplainStatus('idle');
     setExplanation(null);
@@ -242,8 +264,12 @@ export function DiagrammingPractice({
         flagged={flagged}
         onToggleFlag={onToggleFlag}
         onExit={() => setExitModalOpen(true)}
-        onOpenSessionNav={() => setDrawerOpen(true)}
+        onOpenSessionNav={readOnly ? undefined : () => setDrawerOpen(true)}
         answeredCount={answeredSet.size}
+        remainingSeconds={remainingSeconds}
+        readOnlyLabel={
+          readOnly ? `Read-only · Q${currentIndex + 1} of ${totalQuestions}` : undefined
+        }
       />
 
       <div className="flex min-h-0 flex-1">
@@ -292,7 +318,11 @@ export function DiagrammingPractice({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={onToggleMarkedAsDone}
+                        onClick={() => {
+                          if (readOnly) return;
+                          onToggleMarkedAsDone();
+                        }}
+                        disabled={readOnly}
                         aria-pressed={markedAsDone}
                         className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
                           markedAsDone
@@ -303,100 +333,117 @@ export function DiagrammingPractice({
                         {markedAsDone ? <CircleCheckIcon className="size-3.5" /> : null}
                         {markedAsDone ? 'Marked as Done' : 'Mark as Done'}
                       </button>
-                      <span className="text-[10px] text-pb-faint">
-                        Then use Reveal Answer below to compare your diagram.
-                      </span>
+                      {revealFeedback ? (
+                        <span className="text-[10px] text-pb-faint">
+                          Then use Reveal Answer below to compare your diagram.
+                        </span>
+                      ) : null}
                       <SaveIndicator state={displayMarkAsDoneSaveState} />
                     </div>
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-col">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !revealed;
-                      setRevealed(next);
-                      if (next) requestExplanation();
-                    }}
-                    className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
-                      revealed
-                        ? 'border-pb-green-300 bg-pb-green-50'
-                        : 'border-dashed border-pb-border hover:border-pb-border-strong'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <InfoIcon
-                        className={`size-3.5 ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
+                {readOnly ? (
+                  <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
+                    <div className="p-5">
+                      <RationaleTab
+                        question={question}
+                        selfAssessment={null}
+                        onSelfAssessmentChange={() => undefined}
+                        explainStatus="idle"
+                        explanation={null}
                       />
-                      <span
-                        className={`text-sm font-medium ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
-                      >
-                        {revealed ? 'Hide Answer & Explanation' : 'Reveal Answer'}
-                      </span>
-                    </span>
-                    <ChevronDownIcon
-                      className={`size-3.5 shrink-0 text-pb-faint transition-transform duration-150 ${revealed ? '-rotate-180 text-pb-green-700' : ''}`}
-                    />
-                  </button>
-
-                  {revealed ? (
-                    <div className="mt-2 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
-                      <div className="relative flex border-b border-pb-border">
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('rationale')}
-                          className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
-                            activeTab === 'rationale'
-                              ? 'text-pb-green-700'
-                              : 'text-pb-faint hover:text-pb-ink'
-                          }`}
-                        >
-                          Rationale
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('notes')}
-                          className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
-                            activeTab === 'notes'
-                              ? 'text-pb-green-700'
-                              : 'text-pb-faint hover:text-pb-ink'
-                          }`}
-                        >
-                          Notes
-                        </button>
-                        <div
-                          className="absolute bottom-0 left-0 h-[1.75px] w-1/2 bg-pb-green-700 transition-transform duration-150 ease-out motion-reduce:transition-none"
-                          style={{
-                            transform: activeTab === 'notes' ? 'translateX(100%)' : 'translateX(0)',
-                          }}
-                        />
-                      </div>
-
-                      <div
-                        key={activeTab}
-                        className="p-5 motion-safe:animate-[fade-in_150ms_ease-out]"
-                      >
-                        {activeTab === 'rationale' ? (
-                          <RationaleTab
-                            question={question}
-                            selfAssessment={selfAssessment}
-                            onSelfAssessmentChange={onSelfAssessmentChange}
-                            explainStatus={explainStatus}
-                            explanation={explanation}
-                          />
-                        ) : (
-                          <NotesTab
-                            questionId={question.id}
-                            value={notesDraft}
-                            onChange={handleNotesDraftChange}
-                            saveState={displayNotesSaveState}
-                          />
-                        )}
-                      </div>
                     </div>
-                  ) : null}
-                </div>
+                  </div>
+                ) : revealFeedback ? (
+                  <div className="mt-4 flex flex-col">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !revealed;
+                        setRevealed(next);
+                        if (next) requestExplanation();
+                      }}
+                      className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
+                        revealed
+                          ? 'border-pb-green-300 bg-pb-green-50'
+                          : 'border-dashed border-pb-border hover:border-pb-border-strong'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <InfoIcon
+                          className={`size-3.5 ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
+                        />
+                        <span
+                          className={`text-sm font-medium ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
+                        >
+                          {revealed ? 'Hide Answer & Explanation' : 'Reveal Answer'}
+                        </span>
+                      </span>
+                      <ChevronDownIcon
+                        className={`size-3.5 shrink-0 text-pb-faint transition-transform duration-150 ${revealed ? '-rotate-180 text-pb-green-700' : ''}`}
+                      />
+                    </button>
+
+                    {revealed ? (
+                      <div className="mt-2 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
+                        <div className="relative flex border-b border-pb-border">
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('rationale')}
+                            className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
+                              activeTab === 'rationale'
+                                ? 'text-pb-green-700'
+                                : 'text-pb-faint hover:text-pb-ink'
+                            }`}
+                          >
+                            Rationale
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('notes')}
+                            className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
+                              activeTab === 'notes'
+                                ? 'text-pb-green-700'
+                                : 'text-pb-faint hover:text-pb-ink'
+                            }`}
+                          >
+                            Notes
+                          </button>
+                          <div
+                            className="absolute bottom-0 left-0 h-[1.75px] w-1/2 bg-pb-green-700 transition-transform duration-150 ease-out motion-reduce:transition-none"
+                            style={{
+                              transform:
+                                activeTab === 'notes' ? 'translateX(100%)' : 'translateX(0)',
+                            }}
+                          />
+                        </div>
+
+                        <div
+                          key={activeTab}
+                          className="p-5 motion-safe:animate-[fade-in_150ms_ease-out]"
+                        >
+                          {activeTab === 'rationale' ? (
+                            <RationaleTab
+                              question={question}
+                              selfAssessment={selfAssessment}
+                              onSelfAssessmentChange={onSelfAssessmentChange}
+                              explainStatus={explainStatus}
+                              explanation={explanation}
+                            />
+                          ) : (
+                            <NotesTab
+                              questionId={question.id}
+                              value={notesDraft}
+                              onChange={handleNotesDraftChange}
+                              saveState={displayNotesSaveState}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
 
               <QuestionBottomNav
@@ -409,23 +456,35 @@ export function DiagrammingPractice({
           </div>
         </div>
 
-        <PracticeZenSessionSidebar
-          sessionTitle={sessionTitle}
-          modeLabel={modeLabel}
-          sessionNumber={sessionNumber}
-          questions={questions}
-          currentQuestionId={question.id}
-          answeredQuestionIds={answeredSet}
-          flaggedQuestionIds={flaggedSet}
-          onJumpTo={(questionId) => {
-            const index = questions.findIndex((item) => item.id === questionId);
-            if (index !== -1) onJumpTo(index);
-          }}
-          onExit={() => setExitModalOpen(true)}
-          drawerOpen={drawerOpen}
-          onDrawerClose={() => setDrawerOpen(false)}
-        />
+        {readOnly ? null : (
+          <PracticeZenSessionSidebar
+            sessionTitle={sessionTitle}
+            modeLabel={modeLabel}
+            sessionNumber={sessionNumber}
+            questions={questions}
+            currentQuestionId={question.id}
+            answeredQuestionIds={answeredSet}
+            flaggedQuestionIds={flaggedSet}
+            onJumpTo={(questionId) => {
+              const index = questions.findIndex((item) => item.id === questionId);
+              if (index !== -1) onJumpTo(index);
+            }}
+            onExit={() => setExitModalOpen(true)}
+            drawerOpen={drawerOpen}
+            onDrawerClose={() => setDrawerOpen(false)}
+          />
+        )}
       </div>
+
+      {readOnly && onBackToResults ? (
+        <button
+          type="button"
+          onClick={onBackToResults}
+          className="fixed bottom-6 right-6 z-20 rounded-full bg-pb-green-700 px-5 py-3 text-sm font-semibold text-pb-surface shadow-[var(--pb-shadow-pop)] transition-colors duration-150 hover:bg-pb-green-800 active:scale-95"
+        >
+          Back to results
+        </button>
+      ) : null}
 
       <PracticeZenExitModal
         open={exitModalOpen}

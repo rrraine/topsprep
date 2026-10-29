@@ -20,11 +20,9 @@ const readServerConfigSnapshot = (): null => null;
  * `useSessionIdentity`) rather than an effect + `setState`, so the server render and the client's
  * hydration render agree — there's nothing to read on the server — instead of mismatching.
  *
- * TODO(design): `config.timeLimitMin` (the Mock-style timer bar) and `config.check === 'end'`
- * (withholding feedback until the results review, Standards §6.17) aren't wired yet —
- * `AdaptivePracticeHost`'s templates always reveal feedback per item today, and building a
- * deferred-feedback mode would mean changing those shared templates rather than reusing them.
- * Flagged for a follow-up rather than forking them.
+ * `config.timeLimitMin` (the Mock-style timer bar) and `config.check === 'end'` (withholding
+ * feedback until the results review, Standards §6.17) are both handled inside
+ * `AdaptivePracticeHost` itself.
  */
 export default function TargetedPracticePage(): React.JSX.Element | null {
   const router = useRouter();

@@ -9,7 +9,7 @@ import {
 } from '@topsprep/ui';
 import type { PracticeConfig, PracticeMcqQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { explainItem } from '../../../lib/explain-item-api';
 import {
   useAdaptivePracticeSession,
@@ -95,6 +95,38 @@ export function AdaptivePracticeHost({
     router.push(sessionId ? `/sessions/${sessionId}/results` : exitDestination);
   }
 
+  // Practice setup's "Time limit" group (TARGETED only) — same countdown pattern as the Mock
+  // Exam attempt page, owned here rather than in the session hook since `config` never changes
+  // once this host mounts. `timeLimitMin === 0` (the default, and every ZEN/STUDY_AREA session)
+  // means no timer at all: `remainingSeconds` stays `null` and `<PracticeZenHeader>` renders no
+  // countdown chip.
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(() =>
+    config?.timeLimitMin ? config.timeLimitMin * 60 : null,
+  );
+  const timeUpHandled = useRef(false);
+
+  useEffect(() => {
+    if (!config?.timeLimitMin) return;
+    const interval = setInterval(() => {
+      setRemainingSeconds((seconds) => (seconds === null ? null : Math.max(0, seconds - 1)));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [config?.timeLimitMin]);
+
+  // Time's up — exit straight to Results, exactly once.
+  useEffect(() => {
+    if (remainingSeconds === 0 && !timeUpHandled.current) {
+      timeUpHandled.current = true;
+      exit();
+    }
+  });
+
+  // Practice setup's "Check answers" group: "At the end" (Standards §6.17) withholds every
+  // reveal/correctness affordance for the whole TARGETED attempt — grading still happens
+  // immediately on each answer (unchanged below), only the templates' own reveal UI is gated by
+  // this flag. Feedback first appears on the Results page, not by returning to this session.
+  const revealFeedback = !(mode === 'TARGETED' && config?.check === 'end');
+
   if (session.status === 'success' && totalQuestions === 0) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-cream p-6 text-center">
@@ -151,6 +183,8 @@ export function AdaptivePracticeHost({
     // Moving forward past the last loaded question waits for the look-ahead refill.
     onNext: () => jumpTo(currentIndex + 1),
     onExitConfirmed: exit,
+    remainingSeconds,
+    revealFeedback,
   };
 
   if (slot && question?.type === 'short-answer') {
