@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { PebbleAuthScreen } from '../pebble/PebbleAuthScreen';
 import type { AuthBrand } from './auth-brand';
 import { AuthCard } from './AuthCard';
 import { AuthPageLayout } from './AuthPageLayout';
@@ -13,8 +14,14 @@ export type { SignInFeatureItem, SignInCredentials, SignUpDetails };
 
 export interface SignInScreenProps {
   /** Visual variant — defaults to `'topsprep'` (Admin's look). The Student app passes
-   * `'pebble'`. */
+   * `'pebble'`, which renders `PebbleAuthScreen` instead of this file's own layout (see that
+   * component's doc comment for why: the Pebble screen isn't a re-themed version of Admin's
+   * two-tab card, it's a structurally different screen per SCREEN_SPECS.md §S1). Every prop below
+   * except `dark`/the error/submitting/callback props is `'topsprep'`-only as a result. */
   brand?: AuthBrand;
+  /** `'pebble'` only — picks the brand panel's `-dark` illustration. The host page owns the
+   * theme toggle itself. */
+  dark?: boolean;
   logoLabel?: string;
   heading?: string;
   subheading?: string;
@@ -54,6 +61,7 @@ export interface SignInScreenProps {
  */
 export function SignInScreen({
   brand = 'topsprep',
+  dark = false,
   logoLabel,
   heading,
   subheading,
@@ -78,6 +86,22 @@ export function SignInScreen({
 }: SignInScreenProps): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<AuthTab>('sign-in');
   const effectiveTab = allowSignUp ? activeTab : 'sign-in';
+
+  if (brand === 'pebble') {
+    return (
+      <PebbleAuthScreen
+        dark={dark}
+        signInError={signInError}
+        signUpError={signUpError}
+        signInSubmitting={signInSubmitting}
+        signUpSubmitting={signUpSubmitting}
+        onSignIn={onSignIn}
+        onGoogleSignIn={onGoogleSignIn}
+        onForgotPasswordClick={onForgotPasswordClick}
+        onSignUp={onSignUp}
+      />
+    );
+  }
 
   return (
     <AuthPageLayout

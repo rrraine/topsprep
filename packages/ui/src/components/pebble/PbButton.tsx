@@ -27,7 +27,7 @@ const VARIANT_CLASSES: Record<PbButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<PbButtonSize, string> = {
-  lg: 'h-12 px-[22px] text-[14px] font-bold',
+  lg: 'h-12 px-[22px] text-[14px] font-semibold',
   md: 'h-[42px] px-[18px] text-[13px] font-bold',
   sm: 'h-9 px-4 text-[12px] font-semibold',
   xs: 'h-[34px] px-4 text-[12px] font-semibold',

@@ -37,28 +37,14 @@ export {
   DEFAULT_GOAL_LEVEL_OPTIONS,
 } from './constants/onboarding.constant';
 
-export { PreAssessmentQuiz } from './components/pre-assessment/PreAssessmentQuiz';
-export type {
-  PreAssessmentQuizProps,
-  PreAssessmentAnswers,
-} from './components/pre-assessment/PreAssessmentQuiz';
-export type {
-  PreAssessmentQuestion,
-  PreAssessmentQuestionOption,
-} from './components/pre-assessment/PreAssessmentQuestionCard';
-
 export { StudyRoadmapScreen } from './components/roadmap/StudyRoadmapScreen';
 export type { StudyRoadmapScreenProps } from './components/roadmap/StudyRoadmapScreen';
-export type {
-  FocusAreaSummaryItem,
-  FocusAreaStatus,
-} from './components/roadmap/FocusAreaSummaryList';
+export type { FocusAreaSummaryItem } from './components/roadmap/FocusAreaSummaryList';
 export type {
   StudySequenceItemData,
   StudySequenceTag,
 } from './components/roadmap/StudySequenceList';
 
-export { DEFAULT_PRE_ASSESSMENT_QUESTIONS } from './constants/pre-assessment.constant';
 export { DEFAULT_FOCUS_AREA_OPTIONS } from './constants/focus-area.constant';
 export {
   DEFAULT_FOCUS_AREA_SUMMARY,
@@ -103,19 +89,17 @@ export { DashboardSkeleton } from './components/dashboard/DashboardSkeleton';
 export type { DashboardSkeletonProps } from './components/dashboard/DashboardSkeleton';
 export {
   StreakHeatmapCard,
-  TodaysMissionCard,
+  UpNextCard,
   TopcitCountdownCard,
   TopcitProfileCard,
   WeeklyProgressCard,
-  WelcomeGoalCard,
 } from './components/dashboard/StudentDashboardCards';
 export type {
   StreakHeatmapCardProps,
-  TodaysMissionCardProps,
+  UpNextCardProps,
   TopcitCountdownCardProps,
   TopcitProfileCardProps,
   WeeklyProgressCardProps,
-  WelcomeGoalCardProps,
 } from './components/dashboard/StudentDashboardCards';
 
 export { FilterPopover } from './components/content-bank/FilterPopover';
@@ -229,6 +213,9 @@ export { UserProfileWeeklyActivityCard } from './components/user-profile/UserPro
 export type { UserProfileWeeklyActivityCardProps } from './components/user-profile/UserProfileWeeklyActivityCard';
 export { ChevronLeftIcon } from './components/icons/ChevronLeftIcon';
 export { ChevronDownIcon } from './components/icons/ChevronDownIcon';
+export { DiagnosticIcon } from './components/icons/DiagnosticIcon';
+export { RoadmapIcon } from './components/icons/RoadmapIcon';
+export { AdaptiveReviewIcon } from './components/icons/AdaptiveReviewIcon';
 export { EyeIcon } from './components/icons/EyeIcon';
 export { EyeOffIcon } from './components/icons/EyeOffIcon';
 export { UserPlusIcon } from './components/icons/UserPlusIcon';
@@ -293,8 +280,11 @@ export type {
 export { MockExamSidebar } from './components/mock-exam/MockExamSidebar';
 export type {
   MockExamSidebarProps,
+  MockExamSidebarSubject,
   MockExamQuestionNavState,
 } from './components/mock-exam/MockExamSidebar';
+export { MockExamModuleTabs } from './components/mock-exam/MockExamModuleTabs';
+export type { MockExamModuleTabsProps } from './components/mock-exam/MockExamModuleTabs';
 export { QuestionBottomNav } from './components/shared/QuestionBottomNav';
 export type { QuestionBottomNavProps } from './components/shared/QuestionBottomNav';
 export { MockExamExitModal, MockExamSubmitModal } from './components/mock-exam/MockExamModals';
@@ -330,7 +320,14 @@ export type {
 export { ExternalLinkIcon } from './components/icons/ExternalLinkIcon';
 
 export { PracticeZenHeader } from './components/practice-zen/PracticeZenHeader';
-export type { PracticeZenHeaderProps } from './components/practice-zen/PracticeZenHeader';
+export type {
+  PracticeZenHeaderProps,
+  QuestionDotStatus,
+} from './components/practice-zen/PracticeZenHeader';
+export { QuestionHeaderCard } from './components/practice-zen/QuestionHeaderCard';
+export type { QuestionHeaderCardProps } from './components/practice-zen/QuestionHeaderCard';
+export { ExampleCodeBlock } from './components/practice-zen/ExampleCodeBlock';
+export type { ExampleCodeBlockProps } from './components/practice-zen/ExampleCodeBlock';
 export { PracticeZenSessionSidebar } from './components/practice-zen/PracticeZenSessionSidebar';
 export type {
   PracticeZenSessionSidebarProps,
@@ -365,7 +362,11 @@ export { NodesIcon } from './components/icons/NodesIcon';
 export { useSessionIdentity } from './hooks/useSessionIdentity';
 
 // --- Pebble design system (student app rebrand) ---------------------------------------------
+export { CalendarIcon } from './components/icons/CalendarIcon';
+export { CodeIcon } from './components/icons/CodeIcon';
+export { DatabaseIcon } from './components/icons/DatabaseIcon';
 export { GearIcon } from './components/icons/GearIcon';
+export { HelpIcon } from './components/icons/HelpIcon';
 export { LibraryIcon } from './components/icons/LibraryIcon';
 export { PebbleMarkIcon } from './components/icons/PebbleMarkIcon';
 
@@ -419,6 +420,10 @@ export type {
 } from './components/pebble/PbToast';
 export { PbEmptyState } from './components/pebble/PbEmptyState';
 export type { PbEmptyStateProps } from './components/pebble/PbEmptyState';
+export { PbSkeleton } from './components/pebble/PbSkeleton';
+export type { PbSkeletonProps } from './components/pebble/PbSkeleton';
+export { PbErrorState } from './components/pebble/PbErrorState';
+export type { PbErrorStateProps } from './components/pebble/PbErrorState';
 export { PbChoiceChip, PbChoiceGridCell, PbRadioCard } from './components/pebble/PbChoice';
 export type {
   PbChoiceChipProps,
@@ -427,6 +432,20 @@ export type {
 } from './components/pebble/PbChoice';
 export { PbSectionRow } from './components/pebble/PbSectionRow';
 export type { PbSectionRowProps } from './components/pebble/PbSectionRow';
+export { PbDomainStackedBar } from './components/pebble/PbDomainStackedBar';
+export type {
+  PbDomainStackedBarProps,
+  PbDomainStackedBarSegment,
+} from './components/pebble/PbDomainStackedBar';
+export { PbScoreTrendChart } from './components/pebble/PbScoreTrendChart';
+export type {
+  PbScoreTrendChartProps,
+  PbScoreTrendPoint,
+} from './components/pebble/PbScoreTrendChart';
+export { PebbleAuthScreen } from './components/pebble/PebbleAuthScreen';
+export type { PebbleAuthScreenProps } from './components/pebble/PebbleAuthScreen';
+export { PebbleMinimalTopBar } from './components/pebble/PebbleMinimalTopBar';
+export type { PebbleMinimalTopBarProps } from './components/pebble/PebbleMinimalTopBar';
 export { PbTimelineList } from './components/pebble/PbTimelineList';
 export type { PbTimelineListProps, PbTimelineEntry } from './components/pebble/PbTimelineList';
 export { PbStreakMark, PbDoneCheck } from './components/pebble/PbStreak';
@@ -435,3 +454,5 @@ export { PbChartPopup } from './components/pebble/PbChartPopup';
 export type { PbChartPopupProps } from './components/pebble/PbChartPopup';
 export { PbLevelMeter } from './components/pebble/PbLevelMeter';
 export type { PbLevelMeterProps } from './components/pebble/PbLevelMeter';
+export { PbGuidedTour } from './components/pebble/PbGuidedTour';
+export type { PbGuidedTourProps, PbGuidedTourStep } from './components/pebble/PbGuidedTour';

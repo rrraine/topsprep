@@ -194,6 +194,7 @@ function SignInPage(): React.JSX.Element {
 
       <SignInScreen
         brand="pebble"
+        dark={dark}
         signInError={signInError ?? googleError}
         signUpError={signUpError}
         signInSubmitting={isSigningIn}
