@@ -1,7 +1,7 @@
 'use client';
 
 import type { NotificationItem } from '@topsprep/types';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { PbA11yGlobalKeys } from './PbA11yGlobalKeys';
 import { PbBrandMark, PbWordmark } from './PbBrand';
@@ -23,6 +23,25 @@ export interface PebbleStudentShellProps {
   onProfileClick?: () => void;
   onLogoutClick?: () => void;
   children: React.ReactNode;
+}
+
+const SIDEBAR_COLLAPSED_KEY = 'pebble-sidebar-collapsed';
+
+function readStoredCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredCollapsed(collapsed: boolean): void {
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0');
+  } catch {
+    // Storage may be unavailable (private mode, blocked site data) — the toggle still works for
+    // this page load, it just won't be remembered.
+  }
 }
 
 /**
@@ -49,15 +68,34 @@ export function PebbleStudentShell({
   onLogoutClick,
   children,
 }: PebbleStudentShellProps): React.JSX.Element {
+  // Starts false (uncollapsed) for a deterministic SSR/first-paint markup, then syncs from
+  // localStorage right after mount — matches the THEME_INIT_SCRIPT pattern used for dark mode,
+  // just without a pre-paint script since a one-frame width snap is harmless here.
   const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    setCollapsed(readStoredCollapsed());
+  }, []);
+
+  const toggleCollapsed = (): void => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      writeStoredCollapsed(next);
+      return next;
+    });
+  };
 
   return (
     <div className="flex min-h-screen bg-pb-surface">
       <PbA11yGlobalKeys />
 
       <aside
+        onClick={(event) => {
+          // Clicking empty sidebar space (not a nav row, button or the logo) also toggles it.
+          if (event.target === event.currentTarget) toggleCollapsed();
+        }}
         className={`sticky top-0 flex h-screen shrink-0 flex-col gap-7 overflow-y-auto border-r border-pb-divider bg-pb-surface py-7 transition-[width] duration-200 print:hidden ${
-          collapsed ? 'w-[88px] px-3' : 'w-[240px] px-5'
+          collapsed ? 'w-[84px] px-3' : 'w-[236px] px-5'
         }`}
       >
         <div className={`flex items-center gap-2.5 ${collapsed ? 'justify-center px-0' : 'px-1'}`}>
@@ -74,12 +112,15 @@ export function PebbleStudentShell({
           onNavigate={onNavigate}
         />
 
-        <div className="flex-1" />
+        {/* Empty space below the nav — also toggles the sidebar on click, same as the icon
+         * button below it. Decorative only (the icon button is the real control), so it's not
+         * in the tab order. */}
+        <div aria-hidden="true" onClick={toggleCollapsed} className="flex-1 cursor-pointer" />
 
         <PbIconButton
           size={30}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          onClick={() => setCollapsed((prev) => !prev)}
+          onClick={toggleCollapsed}
           className={collapsed ? 'self-center' : 'self-end'}
         >
           <svg

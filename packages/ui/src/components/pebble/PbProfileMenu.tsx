@@ -21,7 +21,7 @@ export interface PbProfileMenuProps {
 /**
  * @description Top-right profile avatar + dropdown (prototype's `isApp` header menu): a
  * `green-200` circular avatar button opening a panel with the signed-in identity, a "Profile"
- * row, the dark-mode toggle (`role="switch"`, Standards §6.1), and Logout in red. The
+ * row, the Night mode toggle (`role="switch"`, Standards §6.1), and Logout in red. The
  * prototype's menu also lists Study Goal/Settings/Privacy as separate account tabs — this app's
  * `/profile` page already holds those as tabs on one page, so they collapse into the single
  * "Profile" row below (TODO(design): revisit if `/profile` ever needs direct deep links from
@@ -92,8 +92,8 @@ export function PbProfileMenu({
             ) : (
               <SunIcon className="size-5 shrink-0" />
             )}
-            <span className="flex-1">Dark mode</span>
-            <PbToggle checked={dark} onChange={onToggleDark} aria-label="Dark mode" />
+            <span className="flex-1">Night mode</span>
+            <PbToggle checked={dark} onChange={onToggleDark} aria-label="Night mode" />
           </div>
 
           <div className="my-1.5 h-px bg-pb-border" />
