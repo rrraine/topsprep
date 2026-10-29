@@ -276,7 +276,7 @@ export function MockExamShell({
       : 'motion-safe:animate-[question-panel-in-backward_180ms_ease-out]';
 
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-cream">
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface">
       <MockExamHeader
         currentIndex={currentIndex}
         totalQuestions={totalQuestions}
@@ -374,29 +374,29 @@ export function MockExamShell({
 
 function MockExamShellSkeleton(): React.JSX.Element {
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-cream" aria-busy="true">
-      <div className="flex w-full shrink-0 items-center gap-3 border-b border-[#f3f4f6] bg-white/95 px-4 py-2.5 sm:px-6">
-        <div className="h-1.5 flex-1 animate-pulse rounded-full bg-[#f3f4f6]" />
-        <div className="h-5 w-16 shrink-0 animate-pulse rounded bg-[#f3f4f6]" />
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface" aria-busy="true">
+      <div className="flex w-full shrink-0 items-center gap-3 border-b border-pb-border bg-pb-surface/95 px-4 py-2.5 sm:px-6">
+        <div className="h-1.5 flex-1 animate-pulse rounded-full bg-pb-surface-3" />
+        <div className="h-5 w-16 shrink-0 animate-pulse rounded bg-pb-surface-3" />
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 justify-center px-4 py-8 sm:px-6">
           <div className="flex w-full max-w-[1000px] flex-col gap-5">
-            <div className="flex flex-col gap-5 rounded-2xl border border-[#f3f4f6] bg-white p-7">
-              <div className="h-5 w-3/4 animate-pulse rounded bg-[#f3f4f6]" />
+            <div className="flex flex-col gap-5 rounded-2xl border border-pb-border bg-pb-surface p-7">
+              <div className="h-5 w-3/4 animate-pulse rounded bg-pb-surface-3" />
               <div className="flex flex-col gap-3">
                 {[0, 1, 2, 3].map((index) => (
-                  <div key={index} className="h-12 animate-pulse rounded-xl bg-[#f9fafb]" />
+                  <div key={index} className="h-12 animate-pulse rounded-xl bg-pb-surface-2" />
                 ))}
               </div>
             </div>
           </div>
         </div>
-        <div className="hidden w-[200px] shrink-0 border-l border-[#f3f4f6] bg-white p-4 lg:block">
-          <div className="h-4 w-20 animate-pulse rounded bg-[#f3f4f6]" />
+        <div className="hidden w-[200px] shrink-0 border-l border-pb-border bg-pb-surface p-4 lg:block">
+          <div className="h-4 w-20 animate-pulse rounded bg-pb-surface-3" />
           <div className="mt-6 grid grid-cols-5 gap-1.5">
             {Array.from({ length: 10 }, (_, index) => (
-              <div key={index} className="aspect-square animate-pulse rounded-md bg-[#f3f4f6]" />
+              <div key={index} className="aspect-square animate-pulse rounded-md bg-pb-surface-3" />
             ))}
           </div>
         </div>
@@ -413,15 +413,15 @@ function MockExamShellError({
   onRetry: () => void;
 }): React.JSX.Element {
   return (
-    <div className="flex h-screen w-full flex-col items-center justify-center gap-3 bg-cream px-6 text-center">
-      <p className="text-sm font-semibold text-[#101828]">Couldn&apos;t load this exam</p>
-      <p className="max-w-[360px] text-xs text-[#6a7282]">
+    <div className="flex h-screen w-full flex-col items-center justify-center gap-3 bg-pb-surface px-6 text-center">
+      <p className="text-sm font-semibold text-pb-ink">Couldn&apos;t load this exam</p>
+      <p className="max-w-[360px] text-xs text-pb-muted">
         {error?.message ?? 'Something went wrong while reaching the exam service.'}
       </p>
       <button
         type="button"
         onClick={onRetry}
-        className="mt-1 rounded-xl bg-gold px-5 py-2.5 text-sm font-semibold text-navy transition-colors duration-150 hover:bg-gold/90 active:scale-95"
+        className="mt-1 rounded-xl bg-pb-green-700 px-5 py-2.5 text-sm font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-green-800 active:scale-95"
       >
         Retry
       </button>
