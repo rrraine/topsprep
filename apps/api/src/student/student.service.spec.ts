@@ -401,7 +401,7 @@ describe('StudentService', () => {
           dateLabel: 'Oct 8, 2026',
           questionCount: 8,
           accuracyPercent: 75,
-          href: null,
+          href: '/sessions/study_1/results',
         },
         {
           id: 'zen_1',
@@ -410,7 +410,7 @@ describe('StudentService', () => {
           dateLabel: 'Oct 7, 2026',
           questionCount: 2,
           accuracyPercent: null,
-          href: null,
+          href: '/sessions/zen_1/results',
         },
       ]);
     });

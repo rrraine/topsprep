@@ -19,6 +19,7 @@ import type {
   KnowledgeMapOverview,
   LibraryOverview,
   PracticeAreaOverview,
+  SessionResult,
   StudyProfileRadar,
   MockExamAttempt,
   MockExamEligibility,
@@ -191,6 +192,17 @@ export class StudentController {
     @Param('id', ParseUUIDPipe) sessionId: string,
   ): Promise<PracticeSessionSummary> {
     return this.studentService.getPracticeSession(user.id, sessionId);
+  }
+
+  // Results page (Study Area/Zen/Targeted only — Mock Exam has its own result route).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/sessions/:id/results')
+  getSessionResults(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+  ): Promise<SessionResult> {
+    return this.studentService.getSessionResults(user.id, sessionId);
   }
 
   // Adaptive item routing (progress-sync/): the next items for a Study Area/Zen session,

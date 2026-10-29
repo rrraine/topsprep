@@ -13,6 +13,8 @@ export type {
   StoredMasterySnapshot,
   RoutedItemIds,
   RouteNextItemsInput,
+  SessionDomainDeltaRow,
+  SessionResponseDetail,
   StoredMasteryEstimate,
   TopicMasteryResult,
 } from './progress-sync.service.js';

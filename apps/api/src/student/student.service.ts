@@ -19,6 +19,7 @@ import type {
   PracticeResponseResult,
   PracticeSessionSummary,
   RunCodeContext,
+  SessionResult,
   StudentDashboardOverview,
   StudentPracticeItem,
   StudentProfileOverview,
@@ -57,6 +58,7 @@ import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 import { buildLibraryOverview } from './library-overview.util.js';
+import { buildSessionResult } from './session-result.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
 
@@ -449,6 +451,31 @@ export class StudentService {
   }
 
   /**
+   * @description The Results page for a completed Study Area/Zen/Targeted session (Standards
+   * §6.18) — Mock Exam keeps its own existing result page/shape. Rejects a mode this page
+   * doesn't cover, same defensiveness as `startPracticeSession`'s Mock Exam guard.
+   */
+  async getSessionResults(userId: string, sessionId: string): Promise<SessionResult> {
+    const summary = await this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
+    if (summary.mode !== 'ZEN' && summary.mode !== 'STUDY_AREA' && summary.mode !== 'TARGETED') {
+      throw new BadRequestException('This session type has its own results page');
+    }
+
+    const [responses, domainDeltas] = await Promise.all([
+      this.progressSyncService.getSessionResponseDetails(userId, sessionId),
+      this.progressSyncService.getSessionDomainDeltas(userId, sessionId),
+    ]);
+
+    return buildSessionResult({
+      id: summary.id,
+      mode: summary.mode,
+      sessionNumber: summary.sessionNumber,
+      responses,
+      domainDeltas,
+    });
+  }
+
+  /**
    * @description Persists the onboarding exam-date/goal-level pick (and any later edit). Both
    * fields are independently optional — a field left `undefined` in `dto` leaves the existing
    * value untouched; `targetExamDate: null` explicitly records "haven't decided yet".
@@ -686,17 +713,27 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
       href: `/practice/mock-exam/${session.id}/result`,
     };
   }
+  const modeLabel =
+    session.mode === SessionMode.STUDY_AREA
+      ? 'Study Area'
+      : session.mode === SessionMode.TARGETED
+        ? 'Practice'
+        : 'Zen Mode';
   return {
     id: session.id,
     label:
       session.mode === SessionMode.STUDY_AREA
         ? (session.topicName ?? 'Study Area')
-        : 'Mixed practice',
-    mode: session.mode === SessionMode.STUDY_AREA ? 'Study Area' : 'Zen Mode',
+        : session.mode === SessionMode.TARGETED
+          ? 'Targeted practice'
+          : 'Mixed practice',
+    mode: modeLabel,
     dateLabel,
     questionCount: session.answered,
     accuracyPercent:
       session.graded > 0 ? Math.round((session.correct / session.graded) * 100) : null,
-    href: null,
+    // Standards §6.18/the handoff README: Recent sessions open the same generic Results page a
+    // just-finished session lands on — see apps/student/app/sessions/[id]/results/page.tsx.
+    href: `/sessions/${session.id}/results`,
   };
 }

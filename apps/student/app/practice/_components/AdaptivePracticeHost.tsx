@@ -87,8 +87,12 @@ export function AdaptivePracticeHost({
   }
 
   function exit(): void {
+    // README/Standards §6.18: finishing a Zen/Targeted/Study Area session goes to its Results
+    // page, not straight back to where it was launched from — captured before `complete()`
+    // clears the hook's own session-id ref.
+    const sessionId = session.summary?.id;
     session.complete();
-    router.push(exitDestination);
+    router.push(sessionId ? `/sessions/${sessionId}/results` : exitDestination);
   }
 
   if (session.status === 'success' && totalQuestions === 0) {

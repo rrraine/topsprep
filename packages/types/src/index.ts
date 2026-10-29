@@ -18,6 +18,7 @@ export type {
 export * from './interfaces/content-bank-item.interface.js';
 export * from './interfaces/syllabus-taxonomy.interface.js';
 export * from './interfaces/library.interface.js';
+export * from './interfaces/session-result.interface.js';
 export * from './interfaces/short-answer-item.interface.js';
 export * from './interfaces/description-item.interface.js';
 export * from './interfaces/coding-item.interface.js';

@@ -146,6 +146,35 @@ export interface PracticeSessionInfo {
   answeredItemIds: string[];
 }
 
+/** One answered item's raw data for the Results page — see `getSessionResponseDetails`. */
+export interface SessionResponseDetail {
+  itemId: string;
+  isCorrect: boolean | null;
+  pointsAwarded: number | null;
+  /** `null` only for a Diagnostic row (not possible here — Study Area/Zen/Targeted always grade
+   *  against a known max). */
+  maxPoints: number | null;
+  responsePayload: Prisma.JsonValue;
+  type: ItemType;
+  question: string;
+  explanation: string;
+  contentData: Prisma.JsonValue;
+  /** Area code, e.g. `M1`. */
+  domainCode: string;
+  /** Area name, e.g. `Software Development`. */
+  domainName: string;
+}
+
+/** One domain's mastery change for the Results page — see `getSessionDomainDeltas`. `from`/`to`
+ *  are already 0–100 (not the raw 0–1 estimate). */
+export interface SessionDomainDeltaRow {
+  code: string;
+  name: string;
+  from: number;
+  to: number;
+  inSession: boolean;
+}
+
 export interface RouteNextItemsInput {
   userId: string;
   sessionId: string;
@@ -275,6 +304,13 @@ const STALE_SESSION_HOURS = 6;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /** Monday-start weekday index (0 = Monday … 6 = Sunday) for a UTC-anchored calendar date. */
+/** Plain average — `0` for an empty list rather than `NaN`, since every caller only hits that
+ *  case when a domain truly has no measured topics yet. */
+function average(values: number[]): number {
+  if (values.length === 0) return 0;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
 function mondayIndex(anchor: Date): number {
   return (anchor.getUTCDay() + 6) % 7;
 }
@@ -641,7 +677,14 @@ export class ProgressSyncService {
       where: {
         userId,
         status: SessionStatus.SUBMITTED,
-        mode: { in: [SessionMode.STUDY_AREA, SessionMode.ZEN, SessionMode.MOCK_EXAM] },
+        mode: {
+          in: [
+            SessionMode.STUDY_AREA,
+            SessionMode.ZEN,
+            SessionMode.MOCK_EXAM,
+            SessionMode.TARGETED,
+          ],
+        },
       },
       orderBy: { completedAt: 'desc' },
       take: limit,
@@ -771,6 +814,162 @@ export class ProgressSyncService {
       sessionNumber,
       answeredItemIds: answered.map((row) => row.itemId),
     };
+  }
+
+  /** Every answered/revealed item in a session, in answer order, with everything
+   *  `student/session-result.util.ts` needs to build the Results Questions card — content-bank
+   *  specific parsing (answer keys, readable rendering) happens there, this is just the raw
+   *  rows. Owner-checked the same way `getPracticeSessionSummary` is. */
+  async getSessionResponseDetails(
+    userId: string,
+    sessionId: string,
+  ): Promise<SessionResponseDetail[]> {
+    const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+
+    const rows = await this.prisma.itemResponse.findMany({
+      where: { sessionId },
+      orderBy: { recordedAt: 'asc' },
+      select: {
+        itemId: true,
+        isCorrect: true,
+        pointsAwarded: true,
+        maxPoints: true,
+        responsePayload: true,
+        item: {
+          select: {
+            type: true,
+            question: true,
+            explanation: true,
+            contentData: true,
+            // The Results page's "domain" is the Area (M1–M4, same as the Library's), not the
+            // CompetencyDomain TOPIC_DOMAIN_SELECT resolves (that one's for the Zen two-tier
+            // routing's Technology/Business&Strategy split) — selected directly here instead.
+            topic: {
+              select: {
+                subsection: {
+                  select: { section: { select: { area: { select: { code: true, name: true } } } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return rows.map((row) => ({
+      itemId: row.itemId,
+      isCorrect: row.isCorrect,
+      pointsAwarded: row.pointsAwarded === null ? null : Number(row.pointsAwarded),
+      maxPoints: row.maxPoints,
+      responsePayload: row.responsePayload,
+      type: row.item.type,
+      question: row.item.question,
+      explanation: row.item.explanation,
+      contentData: row.item.contentData,
+      domainCode: row.item.topic.subsection.section.area.code,
+      domainName: row.item.topic.subsection.section.area.name,
+    }));
+  }
+
+  /**
+   * @description This session's per-domain mastery change, for the Results "This session" card
+   * (Standards §6.18). `from` is the most recent `MasterySnapshot` recorded for that Topic
+   * strictly before the session started (0 if the topic was never snapshotted before — i.e. this
+   * was its first-ever evidence); `to` is the snapshot `completeSession` wrote for this session.
+   * Every other domain (no item answered in this session) is included too, `inSession: false`,
+   * using its current `MasteryEstimate` for both `from` and `to` — the Results page shows these
+   * muted, last, as "Not in this session".
+   */
+  async getSessionDomainDeltas(
+    userId: string,
+    sessionId: string,
+  ): Promise<SessionDomainDeltaRow[]> {
+    const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+
+    const [ownSnapshots, areas] = await Promise.all([
+      this.prisma.masterySnapshot.findMany({
+        where: { userId, sessionId },
+        select: { topicId: true, estimate: true },
+      }),
+      this.prisma.area.findMany({
+        orderBy: { displayOrder: 'asc' },
+        select: {
+          code: true,
+          name: true,
+          sections: {
+            select: {
+              subsections: { select: { topics: { select: { id: true } } } },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const touchedTopicIds = ownSnapshots.map((row) => row.topicId);
+    const priorSnapshots = await Promise.all(
+      touchedTopicIds.map((topicId) =>
+        this.prisma.masterySnapshot.findFirst({
+          where: { userId, topicId, recordedAt: { lt: session.startedAt } },
+          orderBy: { recordedAt: 'desc' },
+          select: { estimate: true },
+        }),
+      ),
+    );
+    const toByTopicId = new Map(ownSnapshots.map((row) => [row.topicId, row.estimate]));
+    const fromByTopicId = new Map(
+      touchedTopicIds.map((topicId, index) => [topicId, priorSnapshots[index]?.estimate ?? 0]),
+    );
+
+    const touchedAreaCodes = new Set<string>();
+    const results: SessionDomainDeltaRow[] = [];
+    for (const area of areas) {
+      const topicIds = area.sections.flatMap((section) =>
+        section.subsections.flatMap((subsection) => subsection.topics.map((topic) => topic.id)),
+      );
+      const touched = topicIds.filter((topicId) => toByTopicId.has(topicId));
+      if (touched.length === 0) continue;
+      touchedAreaCodes.add(area.code);
+      results.push({
+        code: area.code,
+        name: area.name,
+        from: average(touched.map((topicId) => fromByTopicId.get(topicId) ?? 0)) * 100,
+        to: average(touched.map((topicId) => toByTopicId.get(topicId) ?? 0)) * 100,
+        inSession: true,
+      });
+    }
+
+    const untouchedAreas = areas.filter((area) => !touchedAreaCodes.has(area.code));
+    if (untouchedAreas.length > 0) {
+      const untouchedTopicIds = untouchedAreas.flatMap((area) =>
+        area.sections.flatMap((section) =>
+          section.subsections.flatMap((subsection) => subsection.topics.map((topic) => topic.id)),
+        ),
+      );
+      const estimates = await this.prisma.masteryEstimate.findMany({
+        where: { userId, topicId: { in: untouchedTopicIds } },
+        select: { topicId: true, estimate: true },
+      });
+      const estimateByTopicId = new Map(estimates.map((row) => [row.topicId, row.estimate]));
+      for (const area of untouchedAreas) {
+        const topicIds = area.sections.flatMap((section) =>
+          section.subsections.flatMap((subsection) => subsection.topics.map((topic) => topic.id)),
+        );
+        const known = topicIds.filter((topicId) => estimateByTopicId.has(topicId));
+        const pct =
+          known.length > 0
+            ? average(known.map((topicId) => estimateByTopicId.get(topicId)!)) * 100
+            : 0;
+        results.push({ code: area.code, name: area.name, from: pct, to: pct, inSession: false });
+      }
+    }
+
+    return results;
   }
 
   /**

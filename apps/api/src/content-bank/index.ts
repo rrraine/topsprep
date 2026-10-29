@@ -18,6 +18,7 @@ export type { GradableItem } from './grading/grading.service.js';
 export {
   maxPointsFor,
   parsePracticeItemAnswer,
+  readGradableContent,
   toAnswerReveal,
   type GradableContent,
 } from './grading/item-content.util.js';
