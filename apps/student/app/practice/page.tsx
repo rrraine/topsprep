@@ -1,5 +1,6 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import {
   PageHeader,
   PebbleStudentShell,
@@ -10,10 +11,16 @@ import {
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
-import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
+import { fetchMockExamEligibility } from '../../lib/mock-exam-api';
 
 const ACTIVE_ITEM_ID = 'practice';
+
+const NEXT_RESET_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+});
 
 /**
  * Practice Area page: Zen Mode / Mock Exam mode cards plus Recent Sessions — the student's last
@@ -24,26 +31,21 @@ const ACTIVE_ITEM_ID = 'practice';
 export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = usePracticeAreaOverview();
-  const {
-    data: notifications,
-    markAllRead,
-    openItem: openNotification,
-    error: notificationsError,
-  } = useNotificationsOverview();
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
+  const { data: eligibility } = useQuery({
+    queryKey: ['mock-exam-eligibility'],
+    queryFn: fetchMockExamEligibility,
+  });
+
+  const mockUsedThisWeek = eligibility?.availability === 'weekly-limit';
+  const nextAvailableLabel = eligibility?.nextAvailableAt
+    ? NEXT_RESET_FORMATTER.format(new Date(eligibility.nextAvailableAt))
+    : null;
 
   return (
     <PebbleStudentShell {...shellProps}>
       <div className="flex min-w-0 flex-1 flex-col gap-6 pt-4">
-        {/* TODO(design): same PageHeader/NotificationBell duplication noted on /progress. */}
-        <PageHeader
-          title="Practice Area"
-          subtitle="Choose a mode to get started."
-          notificationItems={notifications.items}
-          onMarkAllRead={markAllRead}
-          onNotificationClick={openNotification}
-          notificationsHaveError={Boolean(notificationsError)}
-        />
+        <PageHeader title="Review" subtitle="Pick how you want to study today." />
 
         {error ? (
           <p className="text-[12px] text-pb-red-600">
@@ -69,7 +71,19 @@ export default function PracticeAreaPage(): React.JSX.Element {
             tagLabel="Timed"
             tagColorClasses="bg-pb-surface-3 text-pb-ink"
             description="Practice with an exam-like set of questions."
-            helperText="Simulate the actual TOPCIT exam experience with timed, full-length practice tests. One Mock Exam per week."
+            helperText={
+              mockUsedThisWeek && nextAvailableLabel
+                ? `Next mock unlocks ${nextAvailableLabel}.`
+                : 'Simulate the actual TOPCIT exam experience with timed, full-length practice tests. Once a week.'
+            }
+            allowanceChip={
+              eligibility
+                ? mockUsedThisWeek
+                  ? { label: 'Used this week', tone: 'used' }
+                  : { label: '1 of 1 left this week', tone: 'available' }
+                : undefined
+            }
+            disabled={mockUsedThisWeek}
             ctaLabel="Start Mock Exam"
             onStart={() => router.push('/practice/mock-exam')}
           />

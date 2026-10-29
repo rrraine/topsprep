@@ -14,7 +14,6 @@ import { useRouter } from 'next/navigation';
 import { consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
-import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 
 const ACTIVE_ITEM_ID = 'home';
@@ -40,19 +39,9 @@ export default function StudentDashboardPage(): React.JSX.Element {
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
   const { data, error } = useStudentDashboardOverview();
   const countdown = useExamCountdown(data.countdown);
-  const {
-    data: notifications,
-    markAllRead,
-    openItem: openNotification,
-    error: notificationsError,
-  } = useNotificationsOverview();
 
   return (
     <PebbleStudentShell {...shellProps}>
-      {/* TODO(design): WelcomeGoalCard still renders its own "inverted" NotificationBell in its
-          navy hero — a leftover from before the shell had one of its own. Phase 3 (dashboard
-          restyle) should drop it from the hero once that card is rebuilt to the Pebble look, so
-          there's only ever one bell. */}
       <div className="flex min-w-0 flex-1 flex-col gap-4 pt-4">
         {error ? (
           <p className="text-[12px] text-pb-red-600">
@@ -64,10 +53,6 @@ export default function StudentDashboardPage(): React.JSX.Element {
           <WelcomeGoalCard
             studentName={null}
             daysUntilExam={data.daysUntilExam}
-            notificationItems={notifications.items}
-            onMarkAllRead={markAllRead}
-            onNotificationClick={openNotification}
-            notificationsHaveError={Boolean(notificationsError)}
             goalLevelLabel={data.goal.levelLabel}
             goalCurrentPoints={data.goal.currentPoints}
             goalTargetPoints={data.goal.targetPoints}

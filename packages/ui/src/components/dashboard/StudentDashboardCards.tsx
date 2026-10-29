@@ -1,5 +1,4 @@
 import type {
-  NotificationItem,
   StudentDashboardModuleCompetency,
   StudentDashboardWeeklyDay,
   TopcitModuleCode,
@@ -14,7 +13,6 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { ArrowRightIcon } from '../icons/ArrowRightIcon';
-import { NotificationBell } from '../notifications/NotificationBell';
 import { useAfterFirstPaint } from '../progress/mastery-style';
 
 interface DashboardCardShellProps {
@@ -38,25 +36,20 @@ function DashboardCardShell({
 export interface WelcomeGoalCardProps {
   studentName: string | null;
   daysUntilExam: number | null;
-  notificationItems: NotificationItem[];
-  onMarkAllRead?: () => void;
-  /** See `NotificationBellProps.onItemClick`. */
-  onNotificationClick?: (item: NotificationItem) => void;
-  /** Set when the notifications fetch itself failed. See `NotificationBellProps.hasError`. */
-  notificationsHaveError?: boolean;
   goalLevelLabel: string | null;
   goalCurrentPoints: number;
   goalTargetPoints: number;
   goalPointsToNextLevel: number;
 }
 
+/**
+ * Doesn't render its own notification bell — `PebbleStudentShell` already renders the one bell
+ * every in-app page gets (Standards §G). An earlier version had its own "inverted" bell here,
+ * from before the shell had one; that meant the Dashboard showed two.
+ */
 export function WelcomeGoalCard({
   studentName,
   daysUntilExam,
-  notificationItems,
-  onMarkAllRead,
-  onNotificationClick,
-  notificationsHaveError = false,
   goalLevelLabel,
   goalCurrentPoints,
   goalTargetPoints,
@@ -67,22 +60,13 @@ export function WelcomeGoalCard({
 
   return (
     <DashboardCardShell className="flex flex-1 flex-col justify-between gap-6 !bg-pb-ink text-pb-surface">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-[13px] text-pb-surface/70">
-            Welcome back{studentName ? `, ${studentName}` : ''}
-          </p>
-          <h1 className="mt-1 text-[22px] font-bold tracking-[-0.02em]">
-            Ready for your next session?
-          </h1>
-        </div>
-        <NotificationBell
-          items={notificationItems}
-          onMarkAllRead={onMarkAllRead}
-          onItemClick={onNotificationClick}
-          hasError={notificationsHaveError}
-          variant="pebble"
-        />
+      <div>
+        <p className="text-[13px] text-pb-surface/70">
+          Welcome back{studentName ? `, ${studentName}` : ''}
+        </p>
+        <h1 className="mt-1 text-[22px] font-bold tracking-[-0.02em]">
+          Ready for your next session?
+        </h1>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>

@@ -13,7 +13,6 @@ import {
 } from '@topsprep/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useState } from 'react';
-import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { fetchKnowledgeMap, fetchStudyProfileRadar } from '../../lib/progress-api';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 
@@ -71,12 +70,6 @@ function ProgressContent(): React.JSX.Element {
   const searchParams = useSearchParams();
   const tab: ProgressTab = searchParams.get('tab') === 'radar' ? 'radar' : 'map';
   const shellProps = useStudentShellProps('progress');
-  const {
-    data: notifications,
-    markAllRead,
-    openItem: openNotification,
-    error: notificationsError,
-  } = useNotificationsOverview();
 
   const mapQuery = useQuery({
     queryKey: ['progress', 'knowledge-map'],
@@ -108,17 +101,7 @@ function ProgressContent(): React.JSX.Element {
   return (
     <PebbleStudentShell {...shellProps}>
       <main className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
-        {/* TODO(design): PageHeader's own NotificationBell duplicates the shell's — fold this
-            into a plain Pebble page title in Phase 3 (progress-screen restyle), same note as
-            `/dashboard`, `/practice`. */}
-        <PageHeader
-          title="Progress"
-          subtitle="Where you stand across the TOPCIT syllabus — measured against your own goal."
-          notificationItems={notifications.items}
-          onMarkAllRead={markAllRead}
-          onNotificationClick={openNotification}
-          notificationsHaveError={Boolean(notificationsError)}
-        />
+        <PageHeader title="Progress" subtitle="Measured against your previous performance." />
 
         <div
           role="tablist"
