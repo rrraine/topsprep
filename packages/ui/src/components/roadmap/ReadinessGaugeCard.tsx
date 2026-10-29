@@ -31,43 +31,50 @@ export function ReadinessGaugeCard({
   const progressPercent = Math.min(100, (progressCurrent / progressTarget) * 100);
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-5">
-      <p className="text-xs font-semibold tracking-[0.3px] text-[#99a1af] uppercase">{label}</p>
+    <div className="flex flex-col gap-4 rounded-2xl border border-pb-border bg-pb-surface p-5">
+      <p className="text-xs font-semibold tracking-[0.3px] text-pb-faint uppercase">{label}</p>
 
       <div className="flex items-center gap-4">
         <div className="relative flex size-20 shrink-0 items-center justify-center">
           <svg viewBox="0 0 80 80" className="size-20 -rotate-90">
-            <circle cx="40" cy="40" r={RADIUS} fill="none" stroke="#f3f4f6" strokeWidth="8" />
             <circle
               cx="40"
               cy="40"
               r={RADIUS}
               fill="none"
-              stroke="var(--color-gold)"
+              stroke="var(--pb-surface-3)"
+              strokeWidth="8"
+            />
+            <circle
+              cx="40"
+              cy="40"
+              r={RADIUS}
+              fill="none"
+              stroke="var(--pb-green-700)"
               strokeWidth="8"
               strokeLinecap="round"
               strokeDasharray={`${filled} ${CIRCUMFERENCE}`}
             />
           </svg>
-          <span className="absolute text-lg font-bold text-[#101828]">{percent}%</span>
+          <span className="absolute text-lg font-bold text-pb-ink">{percent}%</span>
         </div>
 
         <div className="flex flex-col gap-0.5">
-          <p className="text-sm font-bold text-[#b45309]">{readinessLabel}</p>
-          <p className="text-xs leading-relaxed text-[#6a7282]">{description}</p>
+          <p className="text-sm font-bold text-pb-green-700">{readinessLabel}</p>
+          <p className="text-xs leading-relaxed text-pb-muted">{description}</p>
         </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-[#6a7282]">{progressLabel}</span>
-          <span className="font-semibold text-[#101828]">
+          <span className="text-pb-muted">{progressLabel}</span>
+          <span className="font-semibold text-pb-ink">
             {progressCurrent} / {progressTarget}
           </span>
         </div>
-        <div className="h-1.5 w-full rounded-full bg-[#f3f4f6]">
+        <div className="h-1.5 w-full rounded-full bg-pb-surface-3">
           <div
-            className="h-full rounded-full bg-gold transition-[width] duration-300 ease-out"
+            className="h-full rounded-full bg-pb-green-700 transition-[width] duration-300 ease-out"
             style={{ width: `${progressPercent}%` }}
           />
         </div>

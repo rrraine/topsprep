@@ -14,8 +14,8 @@ export interface StudySequenceListProps {
 }
 
 const TAG_CLASSES: Record<StudySequenceTag, string> = {
-  'Start Here': 'bg-gold text-[#101828]',
-  Priority: 'bg-[#fbe4ef] text-[#a3184f]',
+  'Start Here': 'bg-pb-green-700 text-pb-surface',
+  Priority: 'bg-pb-red-50 text-pb-red-700',
 };
 
 /**
@@ -31,11 +31,11 @@ export function StudySequenceList({
   items,
 }: StudySequenceListProps): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-[#f3f4f6] bg-white p-5">
+    <div className="flex flex-col gap-3 rounded-2xl border border-pb-border bg-pb-surface p-5">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold tracking-[0.3px] text-[#99a1af] uppercase">{heading}</p>
+        <p className="text-xs font-semibold tracking-[0.3px] text-pb-faint uppercase">{heading}</p>
         {sessionsPlannedLabel ? (
-          <p className="text-xs text-[#99a1af]">{sessionsPlannedLabel}</p>
+          <p className="text-xs text-pb-faint">{sessionsPlannedLabel}</p>
         ) : null}
       </div>
 
@@ -43,14 +43,14 @@ export function StudySequenceList({
         {items.map((item, index) => (
           <div
             key={item.id}
-            className="flex items-center gap-3 rounded-xl border border-[#f3f4f6] px-3.5 py-3"
+            className="flex items-center gap-3 rounded-xl border border-pb-border px-3.5 py-3"
           >
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#f3f4f6] text-xs font-bold text-[#6a7282]">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-pb-surface-3 text-xs font-bold text-pb-muted">
               {index + 1}
             </span>
             <div className="flex min-w-0 flex-1 flex-col">
-              <p className="truncate text-sm font-semibold text-[#101828]">{item.title}</p>
-              <p className="text-xs text-[#99a1af]">{item.subtitle}</p>
+              <p className="truncate text-sm font-semibold text-pb-ink">{item.title}</p>
+              <p className="text-xs text-pb-faint">{item.subtitle}</p>
             </div>
             {item.tag ? (
               <span

@@ -42,7 +42,7 @@ export interface StudyRoadmapScreenProps {
  * @param props - Optional copy/data overrides and the CTA handler.
  */
 export function StudyRoadmapScreen({
-  logoLabel = 'TOPSPREP',
+  logoLabel = 'PEBBLE',
   heading = 'Your TOPCIT Study Roadmap',
   subheading = 'Based on your assessment, here is your personalized study path. Areas with lower scores are prioritized first.',
   overallReadinessPercent = MOCK_OVERALL_READINESS_PERCENT,
@@ -58,17 +58,17 @@ export function StudyRoadmapScreen({
   onStartStudying,
 }: StudyRoadmapScreenProps): React.JSX.Element {
   return (
-    <div className="flex min-h-screen w-full flex-col bg-cream">
+    <div className="flex min-h-screen w-full flex-col bg-pb-surface">
       <StudyRoadmapTopBar logoLabel={logoLabel} pageLabel="Study Roadmap" />
 
       <div className="flex flex-1 justify-center px-6 py-8">
         <div className="flex w-full max-w-[840px] flex-col gap-6">
           <div className="flex flex-col gap-3">
-            <span className="w-fit rounded-full bg-gold/15 px-2.5 py-1 text-[11px] font-semibold text-[#8a5a24]">
+            <span className="w-fit rounded-full bg-pb-green-150 px-2.5 py-1 text-[11px] font-semibold text-pb-green-700">
               ● AI-Generated · Based on your assessment
             </span>
-            <h1 className="font-heading text-2xl font-bold text-[#101828]">{heading}</h1>
-            <p className="max-w-[560px] text-sm leading-relaxed text-[#6a7282]">{subheading}</p>
+            <h1 className="text-2xl font-bold text-pb-ink">{heading}</h1>
+            <p className="max-w-[560px] text-sm leading-relaxed text-pb-muted">{subheading}</p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
@@ -91,15 +91,15 @@ export function StudyRoadmapScreen({
           </div>
 
           <div className="flex flex-col gap-4 pt-2">
-            <p className="text-xs text-[#6a7282]">
-              <span className="font-semibold text-[#101828]">Recommended next action: </span>
+            <p className="text-xs text-pb-muted">
+              <span className="font-semibold text-pb-ink">Recommended next action: </span>
               {recommendedNextAction}
             </p>
 
             <button
               type="button"
               onClick={onStartStudying}
-              className="flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-gold text-sm font-semibold text-[#101828] transition-colors hover:bg-gold/90"
+              className="flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-pb-green-700 text-sm font-semibold text-pb-surface transition-colors hover:bg-pb-green-800"
             >
               {ctaLabel}
               <ArrowRightIcon className="size-4" />

@@ -1,3 +1,5 @@
+import { MASTERY_STATUS_STYLE } from '../progress/mastery-style';
+
 export type FocusAreaStatus = 'Weak' | 'Developing' | 'Solid';
 
 export interface FocusAreaSummaryItem {
@@ -11,16 +13,18 @@ export interface FocusAreaSummaryListProps {
   areas: FocusAreaSummaryItem[];
 }
 
-const STATUS_TEXT_CLASSES: Record<FocusAreaStatus, string> = {
-  Weak: 'text-[#c0392b]',
-  Developing: 'text-[#b45309]',
-  Solid: 'text-[#1f7a3d]',
+// Same color language as the Knowledge Map/Study Plan's mastery statuses — Weak maps to
+// `priority`, Developing to `developing`, Solid to `strong` (see `mastery-style.ts`).
+const STATUS_COLOR_VAR: Record<FocusAreaStatus, string> = {
+  Weak: MASTERY_STATUS_STYLE.priority.color,
+  Developing: MASTERY_STATUS_STYLE.developing.color,
+  Solid: MASTERY_STATUS_STYLE.strong.color,
 };
 
-const STATUS_BAR_CLASSES: Record<FocusAreaStatus, string> = {
-  Weak: 'bg-[#e7645a]',
-  Developing: 'bg-[#e3a53f]',
-  Solid: 'bg-[#3fae5e]',
+const STATUS_TEXT_VAR: Record<FocusAreaStatus, string> = {
+  Weak: MASTERY_STATUS_STYLE.priority.text,
+  Developing: MASTERY_STATUS_STYLE.developing.text,
+  Solid: MASTERY_STATUS_STYLE.strong.text,
 };
 
 /**
@@ -34,19 +38,22 @@ export function FocusAreaSummaryList({
   areas,
 }: FocusAreaSummaryListProps): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-[#f3f4f6] bg-white p-5">
-      <p className="text-xs font-semibold tracking-[0.3px] text-[#99a1af] uppercase">{heading}</p>
+    <div className="flex flex-col gap-3 rounded-2xl border border-pb-border bg-pb-surface p-5">
+      <p className="text-xs font-semibold tracking-[0.3px] text-pb-faint uppercase">{heading}</p>
 
       <div className="flex flex-col gap-3">
         {areas.map((area) => (
           <div key={area.id} className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-[#364153]">{area.label}</span>
-              <span className={`font-semibold ${STATUS_TEXT_CLASSES[area.status]}`}>
+              <span className="font-medium text-pb-ink">{area.label}</span>
+              <span className="font-semibold" style={{ color: STATUS_TEXT_VAR[area.status] }}>
                 {area.status}
               </span>
             </div>
-            <div className={`h-1 w-full rounded-full ${STATUS_BAR_CLASSES[area.status]}`} />
+            <div
+              className="h-1 w-full rounded-full"
+              style={{ backgroundColor: STATUS_COLOR_VAR[area.status] }}
+            />
           </div>
         ))}
       </div>

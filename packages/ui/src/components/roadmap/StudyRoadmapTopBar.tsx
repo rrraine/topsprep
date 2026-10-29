@@ -1,4 +1,4 @@
-import { TopsPrepMark } from '../icons/TopsPrepMark';
+import { PbBrandMark } from '../pebble/PbBrand';
 
 export interface StudyRoadmapTopBarProps {
   logoLabel: string;
@@ -16,19 +16,15 @@ export function StudyRoadmapTopBar({
   pageLabel,
 }: StudyRoadmapTopBarProps): React.JSX.Element {
   return (
-    <div className="w-full shrink-0 bg-white">
+    <div className="w-full shrink-0 bg-pb-surface">
       <div className="flex h-14 items-center px-6">
-        <span className="flex size-6 items-center justify-center rounded-md bg-gold/15">
-          <TopsPrepMark className="size-4" />
-        </span>
-        <p className="pl-2 font-heading text-sm font-bold tracking-tight text-[#101828]">
-          {logoLabel}
-        </p>
-        <span className="px-2 text-sm text-[#d1d5dc]">/</span>
-        <p className="text-sm text-[#6a7282]">{pageLabel}</p>
+        <PbBrandMark size={24} />
+        <p className="pl-2 text-sm font-bold tracking-tight text-pb-ink">{logoLabel}</p>
+        <span className="px-2 text-sm text-pb-border-strong">/</span>
+        <p className="text-sm text-pb-muted">{pageLabel}</p>
       </div>
 
-      <div className="h-[3px] w-full bg-gold" />
+      <div className="h-[3px] w-full bg-pb-green-700" />
     </div>
   );
 }

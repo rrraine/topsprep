@@ -27,7 +27,7 @@ export interface PreAssessmentQuizProps {
  * @param props - Optional data/copy overrides and the completion callback.
  */
 export function PreAssessmentQuiz({
-  logoLabel = 'TOPSPREP',
+  logoLabel = 'PEBBLE',
   questions = DEFAULT_PRE_ASSESSMENT_QUESTIONS,
   onComplete,
 }: PreAssessmentQuizProps): React.JSX.Element {
@@ -77,7 +77,7 @@ export function PreAssessmentQuiz({
       : 'motion-safe:animate-[onboarding-step-in-backward_280ms_ease-out]';
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-cream">
+    <div className="flex min-h-screen w-full flex-col bg-pb-surface">
       <PreAssessmentTopBar
         logoLabel={logoLabel}
         pageLabel="Pre-Assessment"

@@ -1,4 +1,4 @@
-import { TopsPrepMark } from '../icons/TopsPrepMark';
+import { PbBrandMark } from '../pebble/PbBrand';
 
 export interface PreAssessmentTopBarProps {
   logoLabel: string;
@@ -25,29 +25,25 @@ export function PreAssessmentTopBar({
   const progressPercent = (currentStep / totalSteps) * 100;
 
   return (
-    <div className="w-full shrink-0 bg-white">
+    <div className="w-full shrink-0 bg-pb-surface">
       <div className="flex h-14 items-center justify-between px-6">
         <div className="flex items-center gap-2">
-          <span className="flex size-6 items-center justify-center rounded-md bg-gold/15">
-            <TopsPrepMark className="size-4" />
-          </span>
-          <p className="font-heading text-sm font-bold tracking-tight text-[#101828]">
-            {logoLabel}
-          </p>
-          <span className="text-sm text-[#d1d5dc]">/</span>
-          <p className="text-sm text-[#6a7282]">{pageLabel}</p>
+          <PbBrandMark size={24} />
+          <p className="text-sm font-bold tracking-tight text-pb-ink">{logoLabel}</p>
+          <span className="text-sm text-pb-border-strong">/</span>
+          <p className="text-sm text-pb-muted">{pageLabel}</p>
         </div>
 
-        <div className="text-sm text-[#99a1af]">
+        <div className="text-sm text-pb-faint">
           {'Question '}
-          <span className="font-semibold text-[#101828]">{currentStep}</span>
+          <span className="font-semibold text-pb-ink">{currentStep}</span>
           {` of ${totalSteps}`}
         </div>
       </div>
 
-      <div className="h-[3px] w-full bg-[#f3f4f6]">
+      <div className="h-[3px] w-full bg-pb-divider">
         <div
-          className="h-full bg-gold transition-[width] duration-300 ease-out"
+          className="h-full bg-pb-green-700 transition-[width] duration-300 ease-out"
           style={{ width: `${progressPercent}%` }}
         />
       </div>

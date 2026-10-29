@@ -22,14 +22,14 @@ export interface PreAssessmentQuestionCardProps {
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
-const CATEGORY_COLOR_CLASSES: Record<string, string> = {
-  'Software Development': 'bg-[#fbe4ef] text-[#a3184f]',
-  'Data Management': 'bg-[#e3f5e6] text-[#1f7a3d]',
-  'Systems Architecture & Information Security': 'bg-[#e3f0fb] text-[#1f5f9e]',
-  'IT Business': 'bg-[#f5ead9] text-[#8a5a24]',
+// Same M1–M4 domain accent tokens StudyPlanCards uses (`MODULE_DOMAIN_VAR`), keyed by the
+// TOPCIT module name shown on this card's badge instead of the module code.
+const CATEGORY_DOMAIN_VAR: Record<string, string> = {
+  'Software Development': 'var(--pb-domain-sw)',
+  'Data Management': 'var(--pb-domain-data)',
+  'Systems Architecture & Information Security': 'var(--pb-domain-sec)',
+  'IT Business': 'var(--pb-domain-biz)',
 };
-
-const DEFAULT_CATEGORY_COLOR = 'bg-[#f3f4f6] text-[#6a7282]';
 
 /**
  * @description Single quiz question card: a colored category badge (with the question's overall
@@ -44,20 +44,27 @@ export function PreAssessmentQuestionCard({
   selectedOptionId,
   onSelectOption,
 }: PreAssessmentQuestionCardProps): React.JSX.Element {
-  const categoryClasses = CATEGORY_COLOR_CLASSES[question.category] ?? DEFAULT_CATEGORY_COLOR;
+  const domainColor = CATEGORY_DOMAIN_VAR[question.category];
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-5 shadow-sm">
+    <div className="flex flex-col gap-4 rounded-2xl border border-pb-border bg-pb-surface p-5">
       <div className="flex items-center gap-2">
-        <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${categoryClasses}`}>
+        <span
+          className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-pb-ink"
+          style={
+            domainColor
+              ? { backgroundColor: domainColor, opacity: 0.9 }
+              : { backgroundColor: 'var(--pb-surface-3)', color: 'var(--pb-muted)' }
+          }
+        >
           {question.category}
         </span>
-        <span className="text-xs text-[#99a1af]">
+        <span className="text-xs text-pb-faint">
           {questionNumber}/{totalQuestions}
         </span>
       </div>
 
-      <p className="text-base leading-snug font-bold text-[#101828]">{question.prompt}</p>
+      <p className="text-base leading-snug font-bold text-pb-ink">{question.prompt}</p>
 
       <div className="flex flex-col gap-2.5">
         {question.options.map((option, index) => {
@@ -70,13 +77,13 @@ export function PreAssessmentQuestionCard({
               onClick={() => onSelectOption(option.id)}
               className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-sm transition-colors duration-150 ${
                 selected
-                  ? 'border-gold/50 bg-gold/15 text-[#101828]'
-                  : 'border-[#f3f4f6] bg-white text-[#364153] hover:border-[#e5e7eb]'
+                  ? 'border-pb-green-300 bg-pb-green-50 text-pb-ink'
+                  : 'border-pb-border bg-pb-surface text-pb-ink hover:border-pb-border-strong'
               }`}
             >
               <span
                 className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-colors duration-150 ${
-                  selected ? 'bg-gold text-white' : 'bg-[#f3f4f6] text-[#6a7282]'
+                  selected ? 'bg-pb-green-700 text-pb-surface' : 'bg-pb-surface-3 text-pb-muted'
                 }`}
               >
                 {letter}
