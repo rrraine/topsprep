@@ -676,6 +676,18 @@ export class ProgressSyncService {
     return counts;
   }
 
+  /** This student's most recent `isCorrect` per item, any mode — the Library's "last result" dot
+   *  (Standards §6.16). `orderBy` + `distinct` together keep only the latest row per item. */
+  async getLatestResultByItem(userId: string): Promise<Map<string, boolean | null>> {
+    const latest = await this.prisma.itemResponse.findMany({
+      where: { userId },
+      orderBy: { recordedAt: 'desc' },
+      distinct: ['itemId'],
+      select: { itemId: true, isCorrect: true },
+    });
+    return new Map(latest.map((response) => [response.itemId, response.isCorrect]));
+  }
+
   /**
    * @description Guards a Study Area/Zen answer before it's graded — run first so an invalid
    * submission never spends an AI or Judge0 call. The session must be this student's, in progress,

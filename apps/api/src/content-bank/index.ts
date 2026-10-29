@@ -8,6 +8,8 @@ export type {
   GradableItemRecord,
   MockExamCandidate,
   PendingReviewSummary,
+  RawLibraryItem,
+  RawLibraryTopic,
   SyllabusTopicEntry,
   TopicSummary,
 } from './content-bank.service.js';

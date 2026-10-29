@@ -1,0 +1,68 @@
+import type { ContentBankItemType } from './content-bank-item.interface.js';
+
+/**
+ * The Library's question-type discriminant (Pebble handoff's `QType`). Reuses the single source
+ * of truth `ContentBankItemType` rather than the handoff's `'mc'|'short'|'desc'|'perf'` shorthand
+ * — one type union for "what kind of item is this" across the whole app, not a second one coined
+ * for this screen. Display labels ("Multiple choice" · "Short answer" · "Descriptive" ·
+ * "Performance", docs/UI Design Standards.md §6A) are a separate presentation-layer map, since
+ * other screens (e.g. the Admin Content Bank) label the same values differently ("MCQ").
+ */
+export type LibraryQuestionType = ContentBankItemType;
+
+/** One practice item in the Library's inline question list under a Subtopic. */
+export interface LibraryQuestion {
+  id: string;
+  /** `questionCode` when the item was sourced from the official bank (e.g. `M3-3.3.1.1-001`),
+   *  else a derived `"<topic code>-NN"` — see `library-overview.util.ts`. Never the mockup's
+   *  exact `"1.1.1-03"` depth, since the real syllabus has one more level (see `LibrarySubtopic`). */
+  num: string;
+  type: LibraryQuestionType;
+  /** The item's `question` text, shown clamped to 2 lines — not truncated server-side. */
+  text: string;
+  lastResult: 'none' | 'correct' | 'wrong';
+}
+
+/**
+ * The handoff's "Subtopic" (Section row → Subtopic card → Question list, Standards §6.16) maps
+ * to this schema's `Topic`, not its `Subtopic` model — `Topic` is where `PracticeItem`s and
+ * `MasteryEstimate` actually attach (schema.prisma's `Area` doc comment); the schema's own
+ * `Subsection` layer in between is flattened away here, same as `SyllabusTopicEntry` already does
+ * for the Knowledge Map. `desc` is always `''`: `Topic` has no description field and design rule
+ * #4 forbids writing new syllabus-excerpt copy — TODO(design): Standards §6.16 "Subtopic card"
+ * wants a one-line description; revisit if/when Topic gains a real one.
+ */
+export interface LibrarySubtopic {
+  id: string;
+  /** The Topic's official syllabus code, e.g. `1.2.1.1`. */
+  num: string;
+  name: string;
+  desc: string;
+  /** 0–100, or `null` if the student has no `MasteryEstimate` row for this Topic yet. */
+  pct: number | null;
+  questions: LibraryQuestion[];
+}
+
+/** The handoff's "Section" — this schema's `Section` (same word, same grain). */
+export interface LibrarySection {
+  id: string;
+  /** Official syllabus section code, e.g. `1.2`. */
+  num: string;
+  name: string;
+  /** Rollup of its Subtopics' `pct`, `null` if none has a mastery estimate yet. */
+  pct: number | null;
+  subtopics: LibrarySubtopic[];
+}
+
+/** The handoff's "Domain" (M1–M4) — this schema's `Area`. */
+export interface LibraryDomain {
+  code: string;
+  name: string;
+  pct: number | null;
+  sections: LibrarySection[];
+}
+
+/** `GET /student/library` response — the whole published question bank, syllabus-ordered. */
+export interface LibraryOverview {
+  domains: LibraryDomain[];
+}

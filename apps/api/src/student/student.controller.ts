@@ -17,6 +17,7 @@ import type {
   DiagnosticBaselineResult,
   ExplanationResult,
   KnowledgeMapOverview,
+  LibraryOverview,
   PracticeAreaOverview,
   StudyProfileRadar,
   MockExamAttempt,
@@ -113,6 +114,13 @@ export class StudentController {
   @Get('profile/overview')
   getProfileOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudentProfileOverview> {
     return this.studentService.getProfileOverview(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('library')
+  getLibraryOverview(@CurrentUser() user: AuthenticatedUser): Promise<LibraryOverview> {
+    return this.studentService.getLibraryOverview(user.id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

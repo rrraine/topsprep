@@ -14,6 +14,7 @@ import {
   type ContentBankItemType,
   type ContentBankStatus,
   type CreateContentBankItemInput,
+  type LibraryQuestionType,
   type PerformanceContentData,
   type PerformanceSubtype,
   type ShortAnswerContentData,
@@ -90,6 +91,32 @@ export interface SyllabusTopicEntry {
   subsectionName: string;
   /** Published items only (design rule #3). */
   itemCount: number;
+}
+
+/** One item under a Topic, Library-safe (no answer key) — see `ContentBankService.listLibraryTopics`. */
+export interface RawLibraryItem {
+  id: string;
+  /** The official bank's stable code, when the item was sourced from it — see
+   *  `PracticeItem.questionCode`'s doc comment. */
+  questionCode: string | null;
+  type: LibraryQuestionType;
+  question: string;
+  createdAt: Date;
+}
+
+/** One Topic (the Library's "Subtopic" — see `library.interface.ts` for why Topic, not the
+ *  schema's own `Subsection`/`Subtopic`) with its Area/Section context and published items, in
+ *  syllabus order. Consumed by `student/library-overview.util.ts`. */
+export interface RawLibraryTopic {
+  topicId: string;
+  topicCode: string;
+  topicName: string;
+  sectionId: string;
+  sectionCode: string;
+  sectionName: string;
+  areaCode: string;
+  areaName: string;
+  items: RawLibraryItem[];
 }
 
 export interface PendingReviewSummary {
@@ -749,6 +776,68 @@ export class ContentBankService {
               sectionName: section.name,
               subsectionName: subsection.name,
               itemCount: topic._count.practiceItems,
+            });
+          }
+        }
+      }
+    }
+    return entries;
+  }
+
+  /** One published item, Library-safe (no answer key) — see `RawLibraryTopic`. */
+  async listLibraryTopics(): Promise<RawLibraryTopic[]> {
+    const areas = await this.prisma.area.findMany({
+      orderBy: { displayOrder: 'asc' },
+      include: {
+        sections: {
+          orderBy: { displayOrder: 'asc' },
+          include: {
+            subsections: {
+              orderBy: { displayOrder: 'asc' },
+              include: {
+                topics: {
+                  orderBy: { displayOrder: 'asc' },
+                  include: {
+                    practiceItems: {
+                      orderBy: { createdAt: 'asc' },
+                      select: {
+                        id: true,
+                        questionCode: true,
+                        type: true,
+                        question: true,
+                        createdAt: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const entries: RawLibraryTopic[] = [];
+    for (const area of areas) {
+      for (const section of area.sections) {
+        for (const subsection of section.subsections) {
+          for (const topic of subsection.topics) {
+            entries.push({
+              topicId: topic.id,
+              topicCode: topic.code,
+              topicName: topic.name,
+              sectionId: section.id,
+              sectionCode: section.code,
+              sectionName: section.name,
+              areaCode: area.code,
+              areaName: area.name,
+              items: topic.practiceItems.map((item) => ({
+                id: item.id,
+                questionCode: item.questionCode,
+                type: toContentBankItemType(item.type),
+                question: item.question,
+                createdAt: item.createdAt,
+              })),
             });
           }
         }

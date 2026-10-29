@@ -9,6 +9,7 @@ import type {
   ExplanationResult,
   ItemGradingResult,
   KnowledgeMapOverview,
+  LibraryOverview,
   PracticeAreaOverview,
   PracticeRecentSession,
   StudyProfileRadar,
@@ -54,6 +55,7 @@ import { MockExamService } from '../mock-exam/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
+import { buildLibraryOverview } from './library-overview.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
 
@@ -423,6 +425,25 @@ export class StudentService {
         goalLevel: user.goalLevel,
       },
     };
+  }
+
+  /**
+   * @description The Library's whole published question bank, syllabus-ordered, with this
+   * student's own mastery (`MasteryEstimate`) and per-item last result overlaid — see
+   * `library-overview.util.ts` for the Topic-as-"Subtopic" mapping this builds on.
+   */
+  async getLibraryOverview(userId: string): Promise<LibraryOverview> {
+    const [topics, masteryEstimates, lastResultByItem] = await Promise.all([
+      this.contentBankService.listLibraryTopics(),
+      this.progressSyncService.getMasteryEstimates(userId),
+      this.progressSyncService.getLatestResultByItem(userId),
+    ]);
+
+    const masteryPercentByTopic = new Map(
+      masteryEstimates.map((estimate) => [estimate.topicId, Math.round(estimate.estimate * 100)]),
+    );
+
+    return buildLibraryOverview(topics, masteryPercentByTopic, lastResultByItem);
   }
 
   /**
