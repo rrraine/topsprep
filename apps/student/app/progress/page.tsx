@@ -3,27 +3,72 @@
 import { useQuery } from '@tanstack/react-query';
 import type { TopcitModuleCode } from '@topsprep/types';
 import {
+  TOPCIT_GOAL_LEVEL_LABELS,
+  TOPCIT_LEVEL_SCORE_FLOORS,
+  topcitLevelForScore,
+} from '@topsprep/types';
+import {
   KnowledgeMapGraph,
   KnowledgeMapLegend,
   KnowledgeMapSectionPanel,
   KnowledgeMapSubjectList,
   PageHeader,
+  PbFileTabs,
+  PbGuidedTour,
+  PbLevelMeter,
+  PbPagination,
+  PbScoreTrendChart,
+  PbSectionRow,
+  PbSegmented,
+  PbSelect,
+  PbTimelineList,
   PebbleStudentShell,
   StudyProfileRadarCard,
+  type PbScoreTrendPoint,
+  type PbTimelineEntry,
 } from '@topsprep/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useState } from 'react';
+import { Suspense, useCallback, useMemo, useState } from 'react';
+import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { fetchKnowledgeMap, fetchStudyProfileRadar } from '../../lib/progress-api';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
+import {
+  MOCK_BIGGEST_GAIN_TOPIC,
+  MOCK_MOCK_EXAM_SCORES,
+  MOCK_SCORE_CARD,
+  mockByDomainChange,
+} from '../../lib/mock-data/progress.mock';
 
-type ProgressTab = 'map' | 'radar';
+type AnalysisTab = 'trend' | 'map' | 'radar';
+type LowerTab = 'by-domain' | 'mock-scores';
 
 const TOPCIT_MODULE_CODES: ReadonlySet<string> = new Set(['M1', 'M2', 'M3', 'M4']);
 
-const TABS: Array<{ id: ProgressTab; label: string }> = [
-  { id: 'map', label: 'Knowledge Map' },
-  { id: 'radar', label: 'Study Profile Radar' },
+const ANALYSIS_TABS: Array<{ id: AnalysisTab; label: string }> = [
+  { id: 'trend', label: 'Score trend' },
+  { id: 'map', label: 'Knowledge map' },
+  { id: 'radar', label: 'Study radar' },
 ];
+
+const LOWER_TABS: Array<{ id: LowerTab; label: string }> = [
+  { id: 'by-domain', label: 'By domain' },
+  { id: 'mock-scores', label: 'Mock Exam scores' },
+];
+
+/** Shared "card with file tabs on top" panel radius (Standards §6.9: top-left radius 0). */
+const FILE_TAB_PANEL_CLASS =
+  'rounded-tr-[22px] rounded-br-[22px] rounded-bl-[22px] rounded-tl-none border border-pb-border bg-pb-surface p-4 sm:p-6';
+
+const TREND_Y_MIN = 400;
+const TREND_Y_MAX = 700;
+
+const MOCK_SCORES_PAGE_SIZE = 3;
+
+const SCORE_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const SCORE_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  hour: 'numeric',
+  minute: '2-digit',
+});
 
 const UPDATED_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 const UPDATED_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
@@ -68,8 +113,76 @@ function ErrorNote({ onRetry }: { onRetry: () => void }): React.JSX.Element {
 function ProgressContent(): React.JSX.Element {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const tab: ProgressTab = searchParams.get('tab') === 'radar' ? 'radar' : 'map';
   const shellProps = useStudentShellProps('progress');
+
+  // `?focus=M2` (from the dashboard's TOPCIT Profile) should land on Knowledge map, not the
+  // default Score trend tab, since the focus state only means anything on that tab.
+  const focusParam = searchParams.get('focus');
+  const hasFocus = Boolean(focusParam && TOPCIT_MODULE_CODES.has(focusParam));
+  const tabParam = searchParams.get('tab');
+  const analysisTab: AnalysisTab =
+    tabParam === 'radar' || tabParam === 'map' || tabParam === 'trend'
+      ? tabParam
+      : hasFocus
+        ? 'map'
+        : 'trend';
+  const lowerParam = searchParams.get('lower');
+  const lowerTab: LowerTab = lowerParam === 'mock-scores' ? 'mock-scores' : 'by-domain';
+
+  function setAnalysisTab(id: string): void {
+    const next = new URLSearchParams(searchParams.toString());
+    if (id === 'trend') next.delete('tab');
+    else next.set('tab', id);
+    router.replace(next.size > 0 ? `/progress?${next.toString()}` : '/progress', {
+      scroll: false,
+    });
+  }
+
+  function setLowerTab(id: string): void {
+    const next = new URLSearchParams(searchParams.toString());
+    if (id === 'by-domain') next.delete('lower');
+    else next.set('lower', id);
+    router.replace(next.size > 0 ? `/progress?${next.toString()}` : '/progress', {
+      scroll: false,
+    });
+  }
+
+  const [tourOpen, setTourOpen] = useState(false);
+  const [scoreSort, setScoreSort] = useState<'desc' | 'asc'>('desc');
+  const [scorePage, setScorePage] = useState(1);
+  const newestAttemptId = MOCK_MOCK_EXAM_SCORES[0]?.attemptId;
+  const oldestAttemptId = MOCK_MOCK_EXAM_SCORES[MOCK_MOCK_EXAM_SCORES.length - 1]?.attemptId;
+  const sortedScores = useMemo(
+    () => (scoreSort === 'desc' ? MOCK_MOCK_EXAM_SCORES : [...MOCK_MOCK_EXAM_SCORES].reverse()),
+    [scoreSort],
+  );
+  const scoreEntries: PbTimelineEntry[] = sortedScores
+    .slice((scorePage - 1) * MOCK_SCORES_PAGE_SIZE, scorePage * MOCK_SCORES_PAGE_SIZE)
+    .map((entry) => {
+      const attemptNumber = MOCK_MOCK_EXAM_SCORES.length - MOCK_MOCK_EXAM_SCORES.indexOf(entry);
+      const submitted = new Date(entry.submittedAt);
+      return {
+        id: entry.attemptId,
+        dateLabel: SCORE_DATE_FORMATTER.format(submitted),
+        timeLabel: SCORE_TIME_FORMATTER.format(submitted),
+        title: `Mock Session #${attemptNumber}`,
+        isNewest: entry.attemptId === newestAttemptId,
+        meta: `${entry.projectedScore} / 1000 · ${entry.readinessLabel}`,
+        result:
+          entry.changeFromPrevious === null ? (
+            entry.attemptId === oldestAttemptId ? (
+              'First attempt'
+            ) : null
+          ) : (
+            <span
+              className={entry.changeFromPrevious >= 0 ? 'text-pb-green-700' : 'text-pb-red-600'}
+            >
+              {entry.changeFromPrevious >= 0 ? '↑' : '↓'} {Math.abs(entry.changeFromPrevious)}
+            </span>
+          ),
+        onClick: () => router.push(`/sessions/${entry.attemptId}/results`),
+      };
+    });
 
   const mapQuery = useQuery({
     queryKey: ['progress', 'knowledge-map'],
@@ -81,10 +194,8 @@ function ProgressContent(): React.JSX.Element {
   });
 
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
-  // `?focus=M2` (from the dashboard's TOPCIT Profile) opens the map focused on that subject.
-  const focusParam = searchParams.get('focus');
   const [focusedAreaCode, setFocusedAreaCode] = useState<TopcitModuleCode | null>(
-    focusParam && TOPCIT_MODULE_CODES.has(focusParam) ? (focusParam as TopcitModuleCode) : null,
+    hasFocus ? (focusParam as TopcitModuleCode) : null,
   );
   const closePanel = useCallback(() => setSelectedSectionId(null), []);
 
@@ -95,158 +206,359 @@ function ProgressContent(): React.JSX.Element {
   const selectedSection =
     selectedArea?.sections.find((section) => section.id === selectedSectionId) ?? null;
 
+  const [byDomainCode, setByDomainCode] = useState<TopcitModuleCode | null>(null);
+  const selectedByDomainCode: TopcitModuleCode = byDomainCode ?? focusedAreaCode ?? 'M1';
+  const byDomainArea = map?.areas.find((area) => area.code === selectedByDomainCode) ?? null;
+  const previousMockAttempt = MOCK_MOCK_EXAM_SCORES[1];
+  const previousMockAttemptNumber = previousMockAttempt
+    ? MOCK_MOCK_EXAM_SCORES.length - MOCK_MOCK_EXAM_SCORES.indexOf(previousMockAttempt)
+    : null;
+
   const practiceTopic = (topicId: string): void =>
     router.push(`/study-plan/session?topicId=${encodeURIComponent(topicId)}`);
 
+  const currentLevel = topcitLevelForScore(MOCK_SCORE_CARD.estimatedScore);
+  const nextLevelFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel];
+  const pointsToNextLevel =
+    nextLevelFloor !== undefined ? nextLevelFloor - MOCK_SCORE_CARD.estimatedScore : null;
+
+  const bestScore = Math.max(...MOCK_MOCK_EXAM_SCORES.map((entry) => entry.projectedScore));
+  const trendPoints: PbScoreTrendPoint[] = [...MOCK_MOCK_EXAM_SCORES].reverse().map((entry) => {
+    const attemptNumber = MOCK_MOCK_EXAM_SCORES.length - MOCK_MOCK_EXAM_SCORES.indexOf(entry);
+    return {
+      id: entry.attemptId,
+      label: `Mock Session #${attemptNumber}`,
+      dateLabel: SCORE_DATE_FORMATTER.format(new Date(entry.submittedAt)),
+      value: entry.projectedScore,
+      changeFromPrevious: entry.changeFromPrevious,
+      isBest: entry.projectedScore === bestScore,
+      onClick: () => router.push(`/sessions/${entry.attemptId}/results`),
+    };
+  });
+  const trendLevelBand = {
+    label: `Level ${currentLevel}`,
+    low: TOPCIT_LEVEL_SCORE_FLOORS[currentLevel - 1] ?? TREND_Y_MIN,
+    high: (TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? TREND_Y_MAX + 1) - 1,
+  };
+
   return (
-    <PebbleStudentShell {...shellProps}>
+    <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
       <main className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
         <PageHeader title="Progress" subtitle="Measured against your previous performance." />
 
-        <div
-          role="tablist"
-          aria-label="Progress views"
-          className="flex gap-1 border-b border-pb-border"
+        {/* MOCK: backend endpoint not built yet — see `lib/mock-data/progress.mock.ts`. */}
+        <section
+          id="g-head"
+          className="rounded-2xl border border-pb-green-200 bg-pb-green-50 p-4 sm:p-6"
         >
-          {TABS.map((entry) => {
-            const active = entry.id === tab;
-            return (
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
+                Your estimated TOPCIT score
+              </p>
+              <p className="mt-1 text-[32px] font-bold text-pb-ink tabular-nums">
+                {MOCK_SCORE_CARD.estimatedScore}
+                <span className="text-[16px] font-semibold text-pb-muted"> / 1000</span>
+              </p>
+              <p className="text-[12px] text-pb-muted">
+                Range: {MOCK_SCORE_CARD.rangeLow}–{MOCK_SCORE_CARD.rangeHigh}
+              </p>
+            </div>
+            <div className="flex flex-col items-end gap-1.5">
+              <span className="inline-flex items-center rounded-full bg-pb-green-100 px-[10px] py-1 text-[11px] font-semibold text-pb-green-700">
+                ↑ {MOCK_SCORE_CARD.changeFromPrevious} vs last attempt
+              </span>
               <button
-                key={entry.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() =>
-                  router.replace(entry.id === 'radar' ? '/progress?tab=radar' : '/progress', {
-                    scroll: false,
-                  })
-                }
-                className={`relative px-3 pb-3 text-sm font-semibold transition-colors duration-200 sm:px-4 ${
-                  active ? 'text-pb-ink' : 'text-pb-faint hover:text-pb-ink'
-                }`}
+                onClick={() => router.push('/practice/mock-exam')}
+                className="pb-link text-[12px] font-semibold text-pb-green-700"
               >
-                {entry.label}
-                <span
-                  aria-hidden="true"
-                  className={`absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-pb-green-700 transition-[opacity,scale] duration-300 ${
-                    active ? 'scale-x-100 opacity-100' : 'scale-x-0 opacity-0'
-                  }`}
-                />
+                Go to Mock Exam
               </button>
-            );
-          })}
-        </div>
+            </div>
+          </div>
 
-        {tab === 'map' ? (
-          <div
-            key="map"
-            className="flex flex-col gap-5 motion-safe:animate-[progress-fade-up_260ms_ease-out_both]"
-          >
-            {mapQuery.isPending ? (
-              <>
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  {[0, 1, 2, 3].map((index) => (
-                    <SkeletonBlock key={index} className="h-[68px]" />
-                  ))}
-                </div>
-                <SkeletonBlock className="mx-auto aspect-square w-full max-w-[640px]" />
-              </>
-            ) : mapQuery.isError || !map ? (
-              <ErrorNote onRetry={() => void mapQuery.refetch()} />
-            ) : (
-              <>
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  <Stat
-                    value={map.overallPercent === null ? '—' : `${map.overallPercent}%`}
-                    label="Overall mastery"
-                  />
-                  <Stat
-                    value={`${map.practicedTopicCount} / ${map.totalTopicCount}`}
-                    label="Topics practiced"
-                  />
-                  <Stat value={`${map.targetPercent}%`} label="Your goal per topic" />
-                  <Stat
-                    value={
-                      map.lastUpdatedAt
-                        ? UPDATED_DATE_FORMATTER.format(new Date(map.lastUpdatedAt))
-                        : 'Not yet'
-                    }
-                    label={
-                      map.lastUpdatedAt
-                        ? `Last updated · ${UPDATED_TIME_FORMATTER.format(new Date(map.lastUpdatedAt))}`
-                        : 'Last updated'
-                    }
-                  />
-                </div>
+          <div className="mt-5">
+            <div className="flex items-baseline justify-between">
+              <p className="text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
+                Level progress
+              </p>
+              <p className="text-[12px] font-semibold text-pb-ink">
+                {pointsToNextLevel !== null
+                  ? `${pointsToNextLevel} pts to Level ${currentLevel + 1}`
+                  : TOPCIT_GOAL_LEVEL_LABELS[currentLevel as keyof typeof TOPCIT_GOAL_LEVEL_LABELS]}
+              </p>
+            </div>
+            <PbLevelMeter
+              className="mt-2"
+              score={MOCK_SCORE_CARD.estimatedScore}
+              rangeLow={MOCK_SCORE_CARD.rangeLow}
+              rangeHigh={MOCK_SCORE_CARD.rangeHigh}
+            />
+          </div>
 
-                <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
-                  <div className="flex min-w-0 flex-col gap-4">
-                    <section className="rounded-2xl border border-pb-border bg-pb-surface p-3 sm:p-6">
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-                        <p className="text-xs text-pb-muted">
-                          {focusedAreaCode
-                            ? `Showing ${focusedAreaCode} — tap it again to show all subjects.`
-                            : 'Tap a subject to focus it, or a section to see its topics.'}
-                        </p>
-                        {focusedAreaCode ? (
-                          <button
-                            type="button"
-                            onClick={() => setFocusedAreaCode(null)}
-                            className="text-xs font-semibold text-pb-green-700 hover:opacity-75"
-                          >
-                            Show all
-                          </button>
-                        ) : null}
-                      </div>
-                      <KnowledgeMapGraph
-                        overview={map}
-                        selectedSectionId={selectedSectionId}
-                        onSelectSection={setSelectedSectionId}
-                        focusedAreaCode={focusedAreaCode}
-                        onFocusArea={setFocusedAreaCode}
-                      />
-                      <div className="mt-3 px-1">
-                        <KnowledgeMapLegend targetPercent={map.targetPercent} />
-                      </div>
-                    </section>
+          <div className="mt-6">
+            <p className="mb-2 text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
+              Biggest gain
+            </p>
+            <PbSectionRow
+              domainCode={MOCK_BIGGEST_GAIN_TOPIC.domainCode}
+              sectionNumber={MOCK_BIGGEST_GAIN_TOPIC.sectionNumber}
+              title={MOCK_BIGGEST_GAIN_TOPIC.title}
+              subline={MOCK_BIGGEST_GAIN_TOPIC.subline}
+              statusLabel={`${MOCK_BIGGEST_GAIN_TOPIC.masteryPercent}% mastery`}
+              onClick={() => practiceTopic(MOCK_BIGGEST_GAIN_TOPIC.topicId)}
+            />
+          </div>
+        </section>
 
-                    <section className="flex flex-col gap-3">
-                      <p className="text-sm font-bold text-pb-ink">All subjects</p>
-                      <KnowledgeMapSubjectList
-                        areas={map.areas}
-                        targetPercent={map.targetPercent}
-                        selectedSectionId={selectedSectionId}
-                        onSelectSection={setSelectedSectionId}
-                      />
-                    </section>
+        {/* Analysis card (SCREEN_SPECS §S13): Score trend / Knowledge map / Study radar. */}
+        <div id="g-trend">
+          <PbFileTabs
+            aria-label="Progress analysis"
+            items={ANALYSIS_TABS}
+            activeId={analysisTab}
+            onChange={setAnalysisTab}
+          />
+
+          {analysisTab === 'trend' ? (
+            <div
+              key="trend"
+              className={`${FILE_TAB_PANEL_CLASS} motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
+            >
+              <p className="mb-4 text-sm font-bold text-pb-ink">Score trend</p>
+              <PbScoreTrendChart
+                points={trendPoints}
+                yMin={TREND_Y_MIN}
+                yMax={TREND_Y_MAX}
+                levelBand={trendLevelBand}
+              />
+            </div>
+          ) : analysisTab === 'map' ? (
+            <div
+              key="map"
+              className={`${FILE_TAB_PANEL_CLASS} flex flex-col gap-5 motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
+            >
+              {mapQuery.isPending ? (
+                <>
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    {[0, 1, 2, 3].map((index) => (
+                      <SkeletonBlock key={index} className="h-[68px]" />
+                    ))}
+                  </div>
+                  <SkeletonBlock className="mx-auto aspect-square w-full max-w-[640px]" />
+                </>
+              ) : mapQuery.isError || !map ? (
+                <ErrorNote onRetry={() => void mapQuery.refetch()} />
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <Stat
+                      value={map.overallPercent === null ? '—' : `${map.overallPercent}%`}
+                      label="Overall mastery"
+                    />
+                    <Stat
+                      value={`${map.practicedTopicCount} / ${map.totalTopicCount}`}
+                      label="Topics practiced"
+                    />
+                    <Stat value={`${map.targetPercent}%`} label="Your goal per topic" />
+                    <Stat
+                      value={
+                        map.lastUpdatedAt
+                          ? UPDATED_DATE_FORMATTER.format(new Date(map.lastUpdatedAt))
+                          : 'Not yet'
+                      }
+                      label={
+                        map.lastUpdatedAt
+                          ? `Last updated · ${UPDATED_TIME_FORMATTER.format(new Date(map.lastUpdatedAt))}`
+                          : 'Last updated'
+                      }
+                    />
                   </div>
 
-                  <KnowledgeMapSectionPanel
-                    section={selectedSection}
-                    area={selectedArea}
-                    targetPercent={map.targetPercent}
-                    onClose={closePanel}
-                    onPracticeTopic={practiceTopic}
-                  />
+                  <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
+                    <div className="flex min-w-0 flex-col gap-4">
+                      <section className="rounded-2xl border border-pb-border bg-pb-surface p-3 sm:p-6">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+                          <p className="text-xs text-pb-muted">
+                            {focusedAreaCode
+                              ? `Showing ${focusedAreaCode} — tap it again to show all subjects.`
+                              : 'Tap a subject to focus it, or a section to see its topics.'}
+                          </p>
+                          {focusedAreaCode ? (
+                            <button
+                              type="button"
+                              onClick={() => setFocusedAreaCode(null)}
+                              className="text-xs font-semibold text-pb-green-700 hover:opacity-75"
+                            >
+                              Show all
+                            </button>
+                          ) : null}
+                        </div>
+                        <KnowledgeMapGraph
+                          overview={map}
+                          selectedSectionId={selectedSectionId}
+                          onSelectSection={setSelectedSectionId}
+                          focusedAreaCode={focusedAreaCode}
+                          onFocusArea={setFocusedAreaCode}
+                        />
+                        <div className="mt-3 px-1">
+                          <KnowledgeMapLegend targetPercent={map.targetPercent} />
+                        </div>
+                      </section>
+
+                      <section className="flex flex-col gap-3">
+                        <p className="text-sm font-bold text-pb-ink">All subjects</p>
+                        <KnowledgeMapSubjectList
+                          areas={map.areas}
+                          targetPercent={map.targetPercent}
+                          selectedSectionId={selectedSectionId}
+                          onSelectSection={setSelectedSectionId}
+                        />
+                      </section>
+                    </div>
+
+                    <KnowledgeMapSectionPanel
+                      section={selectedSection}
+                      area={selectedArea}
+                      targetPercent={map.targetPercent}
+                      onClose={closePanel}
+                      onPracticeTopic={practiceTopic}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <div
+              key="radar"
+              className={`${FILE_TAB_PANEL_CLASS} motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
+            >
+              {radarQuery.isPending ? (
+                <SkeletonBlock className="h-[420px] w-full" />
+              ) : radarQuery.isError || !radarQuery.data ? (
+                <ErrorNote onRetry={() => void radarQuery.refetch()} />
+              ) : (
+                <StudyProfileRadarCard
+                  radar={radarQuery.data}
+                  onStartPractice={() => router.push('/practice/zen')}
+                />
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Lower card (SCREEN_SPECS §S13): By domain / Mock Exam scores. */}
+        <div id="g-lower">
+          <PbFileTabs
+            aria-label="Progress breakdown"
+            items={LOWER_TABS}
+            activeId={lowerTab}
+            onChange={setLowerTab}
+          />
+
+          {lowerTab === 'by-domain' ? (
+            <div
+              key="by-domain"
+              className={`${FILE_TAB_PANEL_CLASS} flex flex-col gap-4 motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
+            >
+              {/* MOCK: the per-section change vs. a previous attempt — see
+                  `lib/mock-data/progress.mock.ts`'s `mockByDomainChange`. The domain/section
+                  names and mastery % below are real Knowledge Map data. */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <PbSelect
+                  aria-label="Domain"
+                  value={selectedByDomainCode}
+                  onChange={(value) => setByDomainCode(value as TopcitModuleCode)}
+                  options={
+                    map?.areas.map((area) => ({
+                      value: area.code,
+                      label: `${area.code} — ${area.name}`,
+                    })) ?? [{ value: selectedByDomainCode, label: selectedByDomainCode }]
+                  }
+                  size={38}
+                />
+                {previousMockAttemptNumber !== null ? (
+                  <p className="text-[11px] text-pb-muted">
+                    vs. Mock Session #{previousMockAttemptNumber}
+                  </p>
+                ) : null}
+              </div>
+
+              {mapQuery.isPending ? (
+                <SkeletonBlock className="h-[220px] w-full" />
+              ) : mapQuery.isError || !byDomainArea ? (
+                <ErrorNote onRetry={() => void mapQuery.refetch()} />
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {byDomainArea.sections.map((section, index) => {
+                    const change = mockByDomainChange(index);
+                    return (
+                      <div
+                        key={section.id}
+                        className="flex items-center gap-3 rounded-xl border border-pb-border bg-pb-surface-2 px-3.5 py-2.5"
+                      >
+                        <span className="w-10 shrink-0 text-[12px] font-bold text-pb-ink">
+                          {section.code}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-pb-ink">
+                          {section.name}
+                        </span>
+                        <span className="shrink-0 text-[12px] font-bold text-pb-ink tabular-nums">
+                          {section.masteryPercent === null ? '—' : `${section.masteryPercent}%`}
+                        </span>
+                        <span
+                          className={`w-12 shrink-0 text-right text-[11px] font-semibold tabular-nums ${
+                            change >= 0 ? 'text-pb-green-700' : 'text-pb-red-600'
+                          }`}
+                        >
+                          {change >= 0 ? '↑' : '↓'} {Math.abs(change)}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
-              </>
-            )}
-          </div>
-        ) : (
-          <div key="radar" className="motion-safe:animate-[progress-fade-up_260ms_ease-out_both]">
-            {radarQuery.isPending ? (
-              <SkeletonBlock className="h-[420px] w-full" />
-            ) : radarQuery.isError || !radarQuery.data ? (
-              <ErrorNote onRetry={() => void radarQuery.refetch()} />
-            ) : (
-              <StudyProfileRadarCard
-                radar={radarQuery.data}
-                onStartPractice={() => router.push('/practice/zen')}
+              )}
+            </div>
+          ) : (
+            <div
+              key="mock-scores"
+              className={`${FILE_TAB_PANEL_CLASS} flex flex-col gap-4 motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
+            >
+              {/* MOCK: backend endpoint not built yet — see `lib/mock-data/progress.mock.ts`. */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm font-bold text-pb-ink">Mock Exam scores</p>
+                <PbSegmented
+                  aria-label="Sort by date"
+                  options={[
+                    { id: 'desc', label: 'Newest first' },
+                    { id: 'asc', label: 'Oldest first' },
+                  ]}
+                  activeId={scoreSort}
+                  onChange={(id) => {
+                    setScoreSort(id as 'desc' | 'asc');
+                    setScorePage(1);
+                  }}
+                />
+              </div>
+              <PbTimelineList aria-label="Mock Exam scores" entries={scoreEntries} />
+              <PbPagination
+                className="mt-4"
+                page={scorePage}
+                pageSize={MOCK_SCORES_PAGE_SIZE}
+                totalItems={MOCK_MOCK_EXAM_SCORES.length}
+                onPageChange={setScorePage}
               />
-            )}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </main>
+
+      <PbGuidedTour
+        steps={GUIDED_TOURS.progress}
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+      />
     </PebbleStudentShell>
   );
 }

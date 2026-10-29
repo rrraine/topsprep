@@ -1,10 +1,11 @@
 'use client';
 
 import type { LibraryDomain } from '@topsprep/types';
-import { PbSearchInput, PbSelect, PebbleStudentShell } from '@topsprep/ui';
+import { PbGuidedTour, PbSearchInput, PbSelect, PebbleStudentShell } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { LIBRARY_TYPE_FILTER_OPTIONS } from '../constants/library.constant';
+import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { useLibraryOverview } from '../../lib/hooks/use-library-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import {
@@ -62,6 +63,7 @@ export default function LibraryPage(): React.JSX.Element {
   // away from and back to.
   const [manualDomainCode, setManualDomainCode] = useState<string | null>(null);
   const [browseOpen, setBrowseOpen] = useState<Record<string, BrowseOpenState>>({});
+  const [tourOpen, setTourOpen] = useState(false);
   const [searchCollapse, setSearchCollapse] = useState<SearchCollapseState>({
     keyword: '',
     closedSectionIds: new Set(),
@@ -234,7 +236,7 @@ export default function LibraryPage(): React.JSX.Element {
   }
 
   return (
-    <PebbleStudentShell {...shellProps}>
+    <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
       <div className="flex flex-col gap-6 pt-4">
         <div className="pr-0 sm:pr-[212px]">
           <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">Library</h1>
@@ -248,18 +250,22 @@ export default function LibraryPage(): React.JSX.Element {
         ) : null}
 
         <div className="flex flex-wrap items-start gap-2.5">
-          <PbSearchInput
-            value={keyword}
-            onChange={setKeyword}
-            placeholder="Search questions, sections or a number like 1.1.1-03"
-            aria-label="Search the question bank"
-          />
-          <PbSelect
-            value={typeFilter}
-            onChange={(value) => setTypeFilter(value as LibraryTypeFilter)}
-            options={LIBRARY_TYPE_FILTER_OPTIONS}
-            aria-label="Filter by question type"
-          />
+          <div id="l-search">
+            <PbSearchInput
+              value={keyword}
+              onChange={setKeyword}
+              placeholder="Search questions, sections or a number like 1.1.1-03"
+              aria-label="Search the question bank"
+            />
+          </div>
+          <div id="l-type">
+            <PbSelect
+              value={typeFilter}
+              onChange={(value) => setTypeFilter(value as LibraryTypeFilter)}
+              options={LIBRARY_TYPE_FILTER_OPTIONS}
+              aria-label="Filter by question type"
+            />
+          </div>
         </div>
 
         {jumpNote ? (
@@ -270,14 +276,19 @@ export default function LibraryPage(): React.JSX.Element {
 
         {domains.length > 0 && activeDomainCode ? (
           <div>
-            <DomainTabs
-              domains={domains}
-              activeDomainCode={activeDomainCode}
-              keyword={keyword}
-              typeFilter={typeFilter}
-              onChange={handleDomainChange}
-            />
-            <div className="rounded-b-2xl rounded-tr-2xl border border-pb-border bg-pb-surface px-6 py-1.5">
+            <div id="l-syl">
+              <DomainTabs
+                domains={domains}
+                activeDomainCode={activeDomainCode}
+                keyword={keyword}
+                typeFilter={typeFilter}
+                onChange={handleDomainChange}
+              />
+            </div>
+            <div
+              id="l-topics"
+              className="rounded-b-2xl rounded-tr-2xl border border-pb-border bg-pb-surface px-6 py-1.5"
+            >
               {!activeDomain || activeDomain.sections.length === 0 || globalNoMatches ? (
                 <LibraryEmptyState keyword={keyword} onClear={handleClearSearch} />
               ) : (
@@ -301,6 +312,12 @@ export default function LibraryPage(): React.JSX.Element {
           </div>
         ) : null}
       </div>
+
+      <PbGuidedTour
+        steps={GUIDED_TOURS.library}
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+      />
     </PebbleStudentShell>
   );
 }

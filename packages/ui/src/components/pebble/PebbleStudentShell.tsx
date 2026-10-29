@@ -2,6 +2,7 @@
 
 import type { NotificationItem } from '@topsprep/types';
 import { useEffect, useState } from 'react';
+import { HelpIcon } from '../icons/HelpIcon';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { PbA11yGlobalKeys } from './PbA11yGlobalKeys';
 import { PbBrandMark, PbWordmark } from './PbBrand';
@@ -23,6 +24,10 @@ export interface PebbleStudentShellProps {
   /** Opens `/account/:tab` on that tab from the profile menu (Standards §G). */
   onProfileTabClick?: (tab: PbAccountTabId) => void;
   onLogoutClick?: () => void;
+  /** The header's "?" button, present in nearly every screenshot — entry point for the guided
+   * tour. Optional until that feature exists; the button still renders (it's part of the shell's
+   * chrome), just does nothing without a handler. */
+  onHelpClick?: () => void;
   children: React.ReactNode;
 }
 
@@ -67,6 +72,7 @@ export function PebbleStudentShell({
   notificationsHaveError = false,
   onProfileTabClick,
   onLogoutClick,
+  onHelpClick,
   children,
 }: PebbleStudentShellProps): React.JSX.Element {
   // Starts false (uncollapsed) for a deterministic SSR/first-paint markup, then syncs from
@@ -150,6 +156,12 @@ export function PebbleStudentShell({
             backgroundPosition: '13px 13px',
           }}
         />
+
+        <div className="absolute top-10 right-[152px] z-[2] print:hidden">
+          <PbIconButton aria-label="Help" onClick={onHelpClick}>
+            <HelpIcon className="size-[18px]" />
+          </PbIconButton>
+        </div>
 
         <div className="absolute top-10 right-[92px] z-[2] print:hidden">
           <NotificationBell
