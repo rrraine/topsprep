@@ -15,10 +15,18 @@ import type {
 } from '../shared/CodeExecutionPanelSlot';
 import { MockExamBanner, MockExamHeader } from './MockExamHeader';
 import { MockExamExitModal, MockExamSubmitModal } from './MockExamModals';
+import { MockExamModuleTabs } from './MockExamModuleTabs';
 import type { AnswerSaveState } from './MockExamQuestionPanels';
 import { MockExamQuestion } from './MockExamQuestionPanels';
-import { MockExamSidebar } from './MockExamSidebar';
+import { MockExamSidebar, type MockExamSidebarSubject } from './MockExamSidebar';
 import { QuestionBottomNav } from '../shared/QuestionBottomNav';
+
+const QUESTION_TYPE_LABEL: Record<MockExamQuestionData['type'], string> = {
+  mcq: 'Multiple choice',
+  'short-answer': 'Short answer',
+  diagramming: 'Performance',
+  programming: 'Performance',
+};
 
 const AUTOSAVE_DEBOUNCE_MS = 600;
 /** Programming and Diagramming get the same wider column Practice/Zen's equivalent templates
@@ -37,6 +45,10 @@ export interface MockExamShellProps {
 
   readonly meta: MockExamMeta;
   readonly questions: MockExamQuestionData[];
+  /** Enables the sidebar's module-grouped question list + tracking table + the right-edge module
+   *  tabs (`screenshots/15-mock-exam.jpg`) — see `MockExamSidebar`'s doc comment on why this is
+   *  optional (real attempts don't carry per-question subject tags yet). */
+  readonly subjects?: readonly MockExamSidebarSubject[];
   /** Keyed by question id — absent entries are unanswered. */
   readonly answers: Record<string, MockExamAnswer>;
   readonly flaggedQuestionIds: readonly string[];
@@ -106,6 +118,7 @@ export function MockExamShell({
   onRetry,
   meta,
   questions,
+  subjects,
   answers,
   flaggedQuestionIds,
   remainingSeconds,
@@ -183,6 +196,22 @@ export function MockExamShell({
     }, []),
   );
   const unansweredCount = totalQuestions - answeredIndexes.size;
+  const questionTypeLabels = questions.map((question) => QUESTION_TYPE_LABEL[question.type]);
+
+  // Module boundaries, derived from `subjects`' contiguous item counts — the same assumption
+  // `MockExamSidebar`'s grouping uses.
+  let activeSubjectCode: string | undefined;
+  const subjectStartIndex = new Map<string, number>();
+  if (subjects) {
+    let cursor = 0;
+    for (const subject of subjects) {
+      subjectStartIndex.set(subject.code, cursor);
+      if (currentIndex >= cursor && currentIndex < cursor + subject.itemCount) {
+        activeSubjectCode = subject.code;
+      }
+      cursor += subject.itemCount;
+    }
+  }
 
   function jumpTo(index: number): void {
     const clamped = Math.max(0, Math.min(totalQuestions - 1, index));
@@ -343,12 +372,22 @@ export function MockExamShell({
           currentIndex={currentIndex}
           answeredIndexes={answeredIndexes}
           flaggedIndexes={flaggedIndexes}
+          questionTypeLabels={questionTypeLabels}
+          subjects={subjects}
           onJumpTo={jumpTo}
           onSubmit={() => setSubmitModalOpen(true)}
           onExit={() => setExitModalOpen(true)}
           drawerOpen={drawerOpen}
           onDrawerClose={() => setDrawerOpen(false)}
         />
+
+        {subjects && activeSubjectCode ? (
+          <MockExamModuleTabs
+            subjects={subjects}
+            activeCode={activeSubjectCode}
+            onSelect={(code) => jumpTo(subjectStartIndex.get(code) ?? 0)}
+          />
+        ) : null}
       </div>
 
       <MockExamExitModal

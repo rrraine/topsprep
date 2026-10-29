@@ -13,6 +13,8 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { ArrowRightIcon } from '../icons/ArrowRightIcon';
+import { DatabaseIcon } from '../icons/DatabaseIcon';
+import { HourglassIcon } from '../icons/HourglassIcon';
 import { useAfterFirstPaint } from '../progress/mastery-style';
 
 interface DashboardCardShellProps {
@@ -33,126 +35,64 @@ function DashboardCardShell({
   );
 }
 
-export interface WelcomeGoalCardProps {
-  studentName: string | null;
-  daysUntilExam: number | null;
-  goalLevelLabel: string | null;
-  goalCurrentPoints: number;
-  goalTargetPoints: number;
-  goalPointsToNextLevel: number;
+export interface UpNextCardProps {
+  moduleLabel: string | null;
+  description: string | null;
+  reasonText: string | null;
+  /** Light/dark illustration src, e.g. `/pebble/welcome.svg` / `/pebble/welcome-dark.svg`. */
+  illustrationSrc: string;
+  onStartSession?: () => void;
+  onViewPlan?: () => void;
 }
 
 /**
- * Doesn't render its own notification bell — `PebbleStudentShell` already renders the one bell
- * every in-app page gets (Standards §G). An earlier version had its own "inverted" bell here,
- * from before the shell had one; that meant the Dashboard showed two.
+ * @description "Up next" (`screenshots/08-dashboard.jpg`, Standards §6.8's one primary action for
+ * this screen): a green card with a database icon + eyebrow, the recommended lesson title, the
+ * reason it was picked, an ink "Start session" button, a "View plan" link, and an illustration.
  */
-export function WelcomeGoalCard({
-  studentName,
-  daysUntilExam,
-  goalLevelLabel,
-  goalCurrentPoints,
-  goalTargetPoints,
-  goalPointsToNextLevel,
-}: Readonly<WelcomeGoalCardProps>): React.JSX.Element {
-  const progressPercent =
-    goalTargetPoints > 0 ? Math.min(100, (goalCurrentPoints / goalTargetPoints) * 100) : 0;
-
-  return (
-    <DashboardCardShell className="flex flex-1 flex-col justify-between gap-6 !bg-pb-ink text-pb-surface">
-      <div>
-        <p className="text-[13px] text-pb-surface/70">
-          Welcome back{studentName ? `, ${studentName}` : ''}
-        </p>
-        <h1 className="mt-1 text-[22px] font-bold tracking-[-0.02em]">
-          Ready for your next session?
-        </h1>
-      </div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[12px] text-pb-surface/70">Your goal</p>
-          <p className="mt-1 text-[16px] font-bold text-pb-green-500">
-            {goalLevelLabel ?? 'Set a goal'}
-          </p>
-          <p className="mt-1 text-[12px] text-pb-surface/70">
-            {goalTargetPoints > 0
-              ? `${goalPointsToNextLevel} points to your next level`
-              : 'Complete your profile to set a target'}
-          </p>
-        </div>
-        <div className="w-full max-w-[220px]">
-          <div className="mb-1 flex justify-between text-[11px] text-pb-surface/70">
-            <span>{goalCurrentPoints} points</span>
-            <span>{goalTargetPoints || '--'}</span>
-          </div>
-          <div className="h-2 rounded-full bg-pb-surface/15">
-            <div
-              className="h-2 rounded-full bg-pb-green-500"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-          <p className="mt-2 text-right text-[11px] text-pb-surface/70">
-            {daysUntilExam === null ? 'Exam date not set' : `${daysUntilExam} days until TOPCIT`}
-          </p>
-        </div>
-      </div>
-    </DashboardCardShell>
-  );
-}
-
-export interface TodaysMissionCardProps {
-  moduleLabel: string | null;
-  isPriority: boolean;
-  description: string | null;
-  reasonText: string | null;
-  activityCount: number;
-  estimatedMinutes: number;
-  onStartMission?: () => void;
-}
-
-export function TodaysMissionCard({
+export function UpNextCard({
   moduleLabel,
-  isPriority,
   description,
   reasonText,
-  activityCount,
-  estimatedMinutes,
-  onStartMission,
-}: Readonly<TodaysMissionCardProps>): React.JSX.Element {
+  illustrationSrc,
+  onStartSession,
+  onViewPlan,
+}: Readonly<UpNextCardProps>): React.JSX.Element {
   return (
-    <DashboardCardShell className="flex flex-1 flex-col justify-between gap-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold tracking-[0.3px] text-pb-muted uppercase">
-            Today&apos;s Mission
-          </p>
-          <h2 className="mt-2 text-[18px] font-bold text-pb-ink">
-            {moduleLabel ?? 'No mission yet'}
-          </h2>
-        </div>
-        {isPriority ? (
-          <span className="rounded-full bg-pb-red-50 px-2 py-1 text-[10px] font-semibold text-pb-red-700">
-            Priority
-          </span>
-        ) : null}
-      </div>
-      <p className="text-[13px] leading-relaxed text-pb-muted">
-        {description ?? 'Your next recommended activity will appear here.'}
-      </p>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[12px] text-pb-muted">
-          {reasonText ?? 'Based on your study history'} · {activityCount} activities ·{' '}
-          {estimatedMinutes} min
+    <section className="relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-[22px] border border-pb-green-200 bg-pb-green-50 p-6 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <span className="flex items-center gap-1.5 text-[12px] font-semibold text-pb-green-700">
+          <DatabaseIcon className="size-4" />
+          Up next
+        </span>
+        <h2 className="text-[20px] font-bold text-pb-ink">{moduleLabel ?? 'No mission yet'}</h2>
+        <p className="max-w-[420px] text-[13px] leading-relaxed text-pb-muted">
+          {reasonText ?? description ?? 'Your next recommended activity will appear here.'}
         </p>
-        <button
-          type="button"
-          onClick={onStartMission}
-          className="flex items-center gap-1 text-[12px] font-semibold text-pb-green-700 hover:underline"
-        >
-          Start mission <ArrowRightIcon className="size-3.5" />
-        </button>
+        <div className="flex items-center gap-5 pt-1">
+          <button
+            type="button"
+            onClick={onStartSession}
+            className="flex h-11 items-center justify-center rounded-full bg-pb-ink px-5 text-[13px] font-semibold text-pb-surface transition-colors duration-200 hover:bg-pb-ink-hover"
+          >
+            Start session
+          </button>
+          <button
+            type="button"
+            onClick={onViewPlan}
+            className="text-[13px] font-semibold text-pb-ink underline underline-offset-2 hover:text-pb-green-700"
+          >
+            View plan
+          </button>
+        </div>
       </div>
-    </DashboardCardShell>
+
+      <img
+        src={illustrationSrc}
+        alt=""
+        className="h-[160px] w-[200px] shrink-0 object-contain self-end sm:self-auto"
+      />
+    </section>
   );
 }
 
@@ -208,56 +148,45 @@ export function WeeklyProgressCard({
 
 export interface TopcitCountdownCardProps {
   days: number;
-  hours: number;
-  minutes: number;
   examDateLabel: string | null;
-  goalLevelLabel: string | null;
   /** Fires when the student clicks the empty-state prompt — routes into onboarding to set one. */
   onSetExamDateClick?: () => void;
 }
 
+/**
+ * @description "TOPCIT countdown" (`screenshots/08-dashboard.jpg`): a green card with the exam
+ * date, a large day count (`metric` type scale, 48px/700), "days to go", and an hourglass. Only
+ * the day count is shown — the design drops hours/minutes shown by the old 3-counter layout.
+ */
 export function TopcitCountdownCard({
   days,
-  hours,
-  minutes,
   examDateLabel,
-  goalLevelLabel,
   onSetExamDateClick,
 }: Readonly<TopcitCountdownCardProps>): React.JSX.Element {
   return (
-    <DashboardCardShell>
-      <p className="text-[11px] font-semibold tracking-[0.3px] text-pb-muted uppercase">
-        TOPCIT Countdown
-      </p>
-      <div className="mt-4 flex gap-3">
-        <div>
-          <p className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">{days}</p>
-          <p className="text-[10px] text-pb-muted">days</p>
-        </div>
-        <div>
-          <p className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">{hours}</p>
-          <p className="text-[10px] text-pb-muted">hours</p>
-        </div>
-        <div>
-          <p className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">{minutes}</p>
-          <p className="text-[10px] text-pb-muted">minutes</p>
-        </div>
-      </div>
-      {examDateLabel === null && onSetExamDateClick ? (
-        <button
-          type="button"
-          onClick={onSetExamDateClick}
-          className="mt-3 text-left text-[12px] text-pb-muted underline decoration-pb-border-strong underline-offset-2 hover:text-pb-ink"
-        >
-          Choose an exam date
-        </button>
-      ) : (
-        <p className="mt-3 text-[12px] text-pb-muted">
-          {examDateLabel ?? 'Choose an exam date'}
-          {goalLevelLabel ? ` · Goal ${goalLevelLabel}` : ''}
+    <section className="flex w-full max-w-[400px] items-center justify-between gap-3 rounded-[22px] border border-pb-green-200 bg-pb-green-50 p-5">
+      <div>
+        <p className="text-[12px] font-semibold text-pb-green-700">TOPCIT countdown</p>
+        {examDateLabel === null && onSetExamDateClick ? (
+          <button
+            type="button"
+            onClick={onSetExamDateClick}
+            className="mt-1 text-left text-[13px] font-bold text-pb-ink underline decoration-pb-border-strong underline-offset-2"
+          >
+            Choose an exam date
+          </button>
+        ) : (
+          <p className="mt-1 text-[13px] font-bold text-pb-ink">
+            {examDateLabel ?? 'Choose an exam date'}
+          </p>
+        )}
+        <p className="mt-2 text-[48px] leading-none font-bold tracking-[-0.02em] text-pb-ink">
+          {days}
         </p>
-      )}
-    </DashboardCardShell>
+        <p className="mt-1 text-[12px] text-pb-muted">days to go</p>
+      </div>
+      <HourglassIcon className="h-16 w-12 shrink-0 text-pb-ink" />
+    </section>
   );
 }
 

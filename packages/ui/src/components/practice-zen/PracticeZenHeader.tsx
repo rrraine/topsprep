@@ -1,21 +1,31 @@
 'use client';
 
-import { useState } from 'react';
 import { ClockIcon } from '../icons/ClockIcon';
-import { FlagIcon } from '../icons/FlagIcon';
-import { GridIcon } from '../icons/GridIcon';
-import { StarIcon } from '../icons/StarIcon';
+import { PebbleMarkIcon } from '../icons/PebbleMarkIcon';
 import { XIcon } from '../icons/XIcon';
 import { formatCountdown } from '../mock-exam/MockExamHeader';
 
+/** One dot's state in the top bar's per-question progress strip
+ * (`screenshots/14-zen-question.jpg`/`40-readonly-question.jpg`). `'ungraded'` covers both
+ * self-assessed types (Descriptive/Performance) and a response grading didn't produce a
+ * right/wrong verdict for — shown as a neutral tone rather than green/red. */
+export type QuestionDotStatus = 'unanswered' | 'correct' | 'wrong' | 'ungraded';
+
+const DOT_STATUS_CLASS: Record<QuestionDotStatus, string> = {
+  unanswered: 'bg-pb-border-strong',
+  correct: 'bg-pb-green-500',
+  // Standards §S7 specs a striped fill for "wrong" — approximated here with a solid tone; a true
+  // diagonal-stripe fill is a finer-grained follow-up, not core to this pass.
+  wrong: 'bg-pb-red-300',
+  ungraded: 'bg-pb-green-300',
+};
+
 export interface PracticeZenHeaderProps {
-  readonly topicLabel: string;
-  /** Shows the blue "New" badge next to the topic pill — a topic the student hasn't seen much. */
-  readonly isNewTopic: boolean;
+  /** e.g. "Zen Mode", "Study Area", "Diagnostic assessment". */
+  readonly modeLabel: string;
   readonly currentIndex: number;
-  readonly totalQuestions: number;
-  readonly flagged: boolean;
-  readonly onToggleFlag: () => void;
+  /** One entry per question, in question order — drives the progress-dot strip. */
+  readonly questionStatuses: readonly QuestionDotStatus[];
   readonly onExit: () => void;
   /** Renders a session-nav trigger next to Exit — shown only below the desktop breakpoint, where
    *  `<PracticeZenSessionSidebar />` collapses into its own drawer. */
@@ -26,122 +36,93 @@ export interface PracticeZenHeaderProps {
    *  and untimed TARGETED sessions, which render no timer chip at all — unchanged from before. */
   readonly remainingSeconds?: number | null;
   /** Standards §6.18's read-only question view — when set (e.g. "Read-only · Q3 of 12"), this
-   *  replaces the progress bar/counter, countdown and session-nav trigger with just this static
-   *  label, and hides Exit (the caller provides a floating "Back to results" button instead).
-   *  Flag stays visible per the standard's own "Flag does nothing" (not "hidden") — pass a no-op
-   *  `onToggleFlag` for it to genuinely do nothing. */
+   *  shows as a chip next to the mode label and hides Exit (the caller provides a floating "Back
+   *  to results" button instead). The dot strip still renders, showing each question's final
+   *  status rather than live progress. */
   readonly readOnlyLabel?: string;
 }
 
 /**
- * @description Shared Study Area/Zen Mode top bar (Figma 520:26 and equivalents on the other two
- * Short Answer frames — identical across attempt/feedback/notes states): topic pill + "New" badge,
- * overall progress bar + "n / total" counter, an optional countdown badge (Practice setup's Time
- * limit, TARGETED only), Flag toggle, Exit. No inline question-number grid here — that lives in
+ * @description Shared Study Area/Zen Mode/Diagnostic top bar (`screenshots/14-zen-question.jpg`,
+ * `40-readonly-question.jpg`): bare brand mark + mode label (+ a "Read-only · Qn of N" chip in
+ * that mode), a discrete per-question dot strip with the current question widened into a pill,
+ * and Exit. No topic pill here anymore — that copy moved into `<QuestionHeaderCard>`, which sits
+ * below this bar instead. No inline question-number grid here either — that's
  * `<PracticeZenSessionSidebar />`.
  */
 export function PracticeZenHeader({
-  topicLabel,
-  isNewTopic,
+  modeLabel,
   currentIndex,
-  totalQuestions,
-  flagged,
-  onToggleFlag,
+  questionStatuses,
   onExit,
   onOpenSessionNav,
   answeredCount,
   remainingSeconds = null,
   readOnlyLabel,
 }: PracticeZenHeaderProps): React.JSX.Element {
-  const [flagPulseKey, setFlagPulseKey] = useState(0);
-  const percent = totalQuestions > 0 ? ((currentIndex + 1) / totalQuestions) * 100 : 0;
-
-  function handleToggleFlag(): void {
-    setFlagPulseKey((key) => key + 1);
-    onToggleFlag();
-  }
+  const totalQuestions = questionStatuses.length;
 
   return (
     <div className="flex w-full shrink-0 items-center gap-3 border-b border-pb-border bg-pb-surface/95 px-4 py-2.5 backdrop-blur-sm sm:px-6">
-      <div className="flex shrink-0 items-center gap-1.5">
-        <span className="rounded-md bg-pb-green-150 px-2.5 py-1 text-xs font-semibold text-pb-green-700">
-          {topicLabel}
-        </span>
-        {isNewTopic ? (
-          <span className="flex shrink-0 items-center gap-1 rounded-md bg-pb-surface-3 px-2 py-1 text-[10px] font-semibold text-pb-muted">
-            <StarIcon className="size-2.5" />
-            New
+      <div className="flex shrink-0 items-center gap-2">
+        <PebbleMarkIcon className="size-[18px] text-pb-ink" />
+        <p className="text-[14px] font-bold whitespace-nowrap text-pb-ink">{modeLabel}</p>
+        {readOnlyLabel ? (
+          <span className="rounded-full bg-pb-surface-3 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-muted">
+            {readOnlyLabel}
           </span>
         ) : null}
       </div>
 
-      {readOnlyLabel ? (
-        <span className="flex-1 rounded-md bg-pb-surface-3 px-2.5 py-1 text-xs font-semibold text-pb-ink">
-          {readOnlyLabel}
-        </span>
-      ) : (
-        <>
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-pb-surface-3">
-              <div
-                className="h-1.5 rounded-full bg-pb-green-700 transition-[width] duration-300 ease-out motion-reduce:transition-none"
-                style={{ width: `${percent}%` }}
-              />
-            </div>
-            <span className="shrink-0 text-xs font-semibold text-pb-faint">
-              {Math.min(currentIndex + 1, totalQuestions)} / {totalQuestions}
-            </span>
-          </div>
-
-          {remainingSeconds !== null ? (
-            <div
-              className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${
-                remainingSeconds <= 300
-                  ? 'bg-pb-red-50 text-pb-red-700'
-                  : 'bg-pb-surface-3 text-pb-muted'
+      <div className="flex min-w-0 flex-1 items-center justify-center gap-2.5">
+        <div className="flex items-center gap-1">
+          {questionStatuses.map((status, index) => (
+            <span
+              key={index}
+              aria-hidden="true"
+              className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ${
+                index === currentIndex ? 'w-4 bg-pb-ink' : `w-1.5 ${DOT_STATUS_CLASS[status]}`
               }`}
-            >
-              <ClockIcon className="size-3" />
-              <span className="tabular-nums">{formatCountdown(remainingSeconds)}</span>
-            </div>
-          ) : null}
+            />
+          ))}
+        </div>
+        <span className="shrink-0 text-xs font-semibold text-pb-faint tabular-nums">
+          {Math.min(currentIndex + 1, totalQuestions)} / {totalQuestions}
+        </span>
+      </div>
 
-          {onOpenSessionNav ? (
-            <button
-              type="button"
-              onClick={onOpenSessionNav}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-pb-surface-3 px-2.5 py-1.5 text-xs font-semibold text-pb-muted transition-colors duration-150 hover:bg-pb-border-strong active:scale-95 lg:hidden"
-            >
-              <GridIcon className="size-3" />
-              {answeredCount} / {totalQuestions}
-            </button>
-          ) : null}
-        </>
-      )}
+      {remainingSeconds !== null ? (
+        <div
+          className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${
+            remainingSeconds <= 300
+              ? 'bg-pb-red-50 text-pb-red-700'
+              : 'bg-pb-surface-3 text-pb-muted'
+          }`}
+        >
+          <ClockIcon className="size-3" />
+          <span className="tabular-nums">{formatCountdown(remainingSeconds)}</span>
+        </div>
+      ) : null}
 
-      <button
-        type="button"
-        onClick={handleToggleFlag}
-        aria-pressed={flagged}
-        className={`flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 active:scale-95 ${
-          flagged ? 'bg-pb-red-50 text-pb-red-700' : 'text-pb-faint hover:bg-pb-surface-3'
-        }`}
-      >
-        <FlagIcon
-          key={flagPulseKey}
-          className={`size-3 ${flagged ? 'motion-safe:animate-[flag-pulse_260ms_ease-out]' : ''}`}
-        />
-        {flagged ? 'Flagged' : 'Flag'}
-      </button>
+      {onOpenSessionNav ? (
+        <button
+          type="button"
+          onClick={onOpenSessionNav}
+          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-pb-surface-3 px-2.5 py-1.5 text-xs font-semibold text-pb-muted transition-colors duration-150 hover:bg-pb-border-strong active:scale-95 lg:hidden"
+        >
+          {answeredCount} / {totalQuestions}
+        </button>
+      ) : null}
 
       {readOnlyLabel ? null : (
         <button
           type="button"
           onClick={onExit}
-          className="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-pb-faint transition-colors duration-150 hover:bg-pb-surface-3 active:scale-95"
+          aria-label="Exit"
+          title="Exit"
+          className="flex shrink-0 items-center justify-center rounded-full p-1.5 text-pb-faint transition-colors duration-150 hover:bg-pb-surface-3 active:scale-95"
         >
-          <XIcon className="size-3" />
-          Exit
+          <XIcon className="size-4" />
         </button>
       )}
     </div>

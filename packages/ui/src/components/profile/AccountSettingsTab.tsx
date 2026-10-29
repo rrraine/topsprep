@@ -38,6 +38,10 @@ export interface AccountSettingsTabProps {
   reportProblemTypes: Array<{ id: string; label: string }>;
   reportProblemPages: readonly string[];
   onSubmitProblemReport: (payload: AccountSettingsTabReportPayload) => Promise<void>;
+  /** Shown in the Report-a-problem dialog's description (`screenshots/23-report-problem-
+   * dialog.jpg`: "We'll reply to {email} if we need more details."). `null` renders the
+   * description without an email, rather than a blank placeholder. */
+  studentEmail: string | null;
 }
 
 /**
@@ -59,6 +63,7 @@ export function AccountSettingsTab({
   reportProblemTypes,
   reportProblemPages,
   onSubmitProblemReport,
+  studentEmail,
 }: AccountSettingsTabProps): React.JSX.Element {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportType, setReportType] = useState<string>(reportProblemTypes[0]?.id ?? 'bug');
@@ -207,7 +212,11 @@ export function AccountSettingsTab({
         open={reportOpen}
         onClose={() => setReportOpen(false)}
         title="Report a problem"
-        description="We'll reply if we need more details."
+        description={
+          studentEmail
+            ? `We'll reply to ${studentEmail} if we need more details.`
+            : "We'll reply if we need more details."
+        }
       >
         <div className="flex flex-col gap-4">
           <div>

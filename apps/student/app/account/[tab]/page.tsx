@@ -233,6 +233,7 @@ export default function AccountPage(): React.JSX.Element {
             exportResult={exportResult}
             reportProblemTypes={REPORT_PROBLEM_TYPES}
             reportProblemPages={REPORT_PROBLEM_PAGES}
+            studentEmail={identity.email}
             onSubmitProblemReport={async (payload) => {
               // `payload.type` always comes from `REPORT_PROBLEM_TYPES`'s own ids (the dialog's
               // pills render exactly those options) — `AccountSettingsTab` only widens it to

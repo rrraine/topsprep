@@ -35,6 +35,12 @@ export interface PracticeQuestionMeta {
   isTeacherReviewed: boolean;
   reviewer: PracticeReviewer | null;
   referenceLessonUrl: string | null;
+  /** An "Example" block shown above the prompt (SCREEN_SPECS.md §S7: "Optional 'Example' blocks,
+   *  which can be text, code, candidate chips, a table, or a diagram"). Only the code variant is
+   *  modeled so far — `null` when the item has none. Live Study Area/Zen items don't carry this
+   *  content yet (no content-bank field for it), so it's always `null` there; the Diagnostic's
+   *  mock data is the first real consumer. */
+  exampleCode: string | null;
 }
 
 export interface PracticeShortAnswerQuestion extends PracticeQuestionMeta {

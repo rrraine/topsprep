@@ -4,60 +4,56 @@ import type { StudySequenceItemData } from '../components/roadmap/StudySequenceL
 /**
  * Fully static mock results shown after the Pre-Assessment quiz. These numbers are NOT derived
  * from the student's actual quiz answers — this is a UI-only build, so the "AI-generated"
- * roadmap is a fixed mock payload matching the design reference.
+ * roadmap is a fixed mock payload matching the design reference (`screenshots/07-roadmap.jpg`).
  */
-export const MOCK_OVERALL_READINESS_PERCENT = 49;
-export const MOCK_READINESS_LABEL = 'Moderate';
+export const MOCK_OVERALL_READINESS_PERCENT = 50;
+export const MOCK_LEVEL_LABEL = 'Level 3 · Competent';
 export const MOCK_READINESS_DESCRIPTION =
-  "You're on your way. Focus on weak areas to improve your score.";
-export const MOCK_PROGRESS_TO_LEVEL_LABEL = 'Progress to Level 2';
-export const MOCK_PROGRESS_TO_LEVEL_CURRENT = 49;
-export const MOCK_PROGRESS_TO_LEVEL_TARGET = 100;
+  'You have a solid base. Closing the gaps in your priority areas first is the fastest way to reach your goal.';
 
 export const DEFAULT_FOCUS_AREA_SUMMARY: FocusAreaSummaryItem[] = [
-  { id: 'network-security', label: 'Network & Security', status: 'Weak' },
-  { id: 'project-management', label: 'Project Management', status: 'Weak' },
-  { id: 'data-ai', label: 'Data & AI', status: 'Developing' },
-  { id: 'it-management', label: 'IT Management', status: 'Developing' },
+  { id: 'm1', code: 'M1', label: 'Software Development', percent: 62 },
+  { id: 'm2', code: 'M2', label: 'Data Management', percent: 45 },
+  { id: 'm3', code: 'M3', label: 'Systems Architecture & Information Security', percent: 38 },
+  { id: 'm4', code: 'M4', label: 'IT Business', percent: 58 },
 ];
 
 export const DEFAULT_STUDY_SEQUENCE: StudySequenceItemData[] = [
   {
     id: 'network-fundamentals',
     title: 'Network Fundamentals',
-    subtitle: 'Network & Security',
+    subtitle: 'Systems Architecture & Information Security',
     tag: 'Start Here',
   },
   {
     id: 'tcpip-protocols',
     title: 'TCP/IP & Protocols',
-    subtitle: 'Network & Security',
+    subtitle: 'Systems Architecture & Information Security',
     tag: 'Priority',
   },
   {
     id: 'network-security-basics',
     title: 'Network Security Basics',
-    subtitle: 'Network & Security',
+    subtitle: 'Systems Architecture & Information Security',
     tag: 'Priority',
   },
   {
-    id: 'project-management-principles',
-    title: 'Project Management Principles',
-    subtitle: 'Project Management',
+    id: 'data-modeling-principles',
+    title: 'Data Modeling Principles',
+    subtitle: 'Data Management',
     tag: 'Priority',
   },
-  { id: 'agile-scrum-methods', title: 'Agile & Scrum Methods', subtitle: 'Project Management' },
+  { id: 'sql-fundamentals', title: 'SQL Fundamentals', subtitle: 'Data Management' },
   {
-    id: 'machine-learning-foundations',
-    title: 'Machine Learning Foundations',
-    subtitle: 'Data & AI',
+    id: 'it-project-management',
+    title: 'IT Project Management',
+    subtitle: 'IT Business',
   },
   {
-    id: 'data-analysis-visualization',
-    title: 'Data Analysis & Visualization',
-    subtitle: 'Data & AI',
+    id: 'software-testing-basics',
+    title: 'Software Testing Basics',
+    subtitle: 'Software Development',
   },
-  { id: 'database-design', title: 'Database Design', subtitle: 'IT Management' },
 ];
 
 export const MOCK_RECOMMENDED_NEXT_ACTION =

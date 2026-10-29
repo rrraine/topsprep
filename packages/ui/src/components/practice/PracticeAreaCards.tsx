@@ -1,5 +1,6 @@
 import type { PracticeRecentSession } from '@topsprep/types';
 import { useState } from 'react';
+import { PlayIcon } from '../icons/PlayIcon';
 import { PbSegmented } from '../pebble/PbSegmented';
 import { PbTimelineList, type PbTimelineEntry } from '../pebble/PbTimelineList';
 
@@ -10,56 +11,75 @@ import { PbTimelineList, type PbTimelineEntry } from '../pebble/PbTimelineList';
 export interface PracticeModeCardProps {
   readonly icon: React.ReactNode;
   readonly title: string;
-  readonly tagLabel: string;
-  readonly tagColorClasses: string;
+  /** e.g. "No clock · no pressure" (Zen) or "Real TOPCIT simulation" (Mock Exam). */
+  readonly eyebrow: string;
   readonly description: string;
-  readonly helperText: string;
-  readonly ctaLabel: string;
+  /** Short pill labels, e.g. `['Untimed', 'Instant feedback']` or
+   * `['75 questions', '150 min', 'Scored']`. */
+  readonly chips: string[];
+  /** The small muted line under the chips, e.g. "Once a week · resets Mon, Oct 26" or (once
+   * used) "Next mock unlocks Mon, Oct 26". */
+  readonly note?: string;
+  /** Zen Mode is the green card; Mock Exam is a plain surface card (SCREEN_SPECS.md §S6). */
+  readonly tone?: 'green' | 'surface';
   readonly onStart?: () => void;
-  /** Shows a small "Recommended" ribbon in the top-left corner when `true`. */
-  readonly recommended?: boolean;
   /** Mock Exam's weekly allowance chip (SCREEN_SPECS.md §S6), e.g. "1 of 1 left this week"
    * (green) or "Used this week" (neutral). Rendered top-right, next to the icon. */
   readonly allowanceChip?: { label: string; tone: 'available' | 'used' };
-  /** Dims the whole card (0.5 opacity, Standards §6.3) and disables the Start button once the
-   * weekly allowance is used. */
+  /** Dims the whole card (0.5 opacity, Standards §6.3) and disables the click once the weekly
+   * allowance is used. */
   readonly disabled?: boolean;
 }
 
+const TONE_CLASSES: Record<'green' | 'surface', string> = {
+  green: 'border-pb-green-200 bg-pb-green-50 hover:border-pb-ink hover:bg-pb-green-100',
+  surface: 'border-pb-border bg-pb-surface hover:border-pb-ink hover:bg-pb-surface-2',
+};
+
+const CHIP_TONE_CLASSES: Record<'green' | 'surface', string> = {
+  green: 'bg-pb-surface text-pb-ink',
+  surface: 'bg-pb-surface-3 text-pb-ink',
+};
+
 /**
- * @description Generic mode-selection card used for both Zen Mode and Mock Exam: icon, title +
- * tag, description copy, a helper line, and a Start button. This is static marketing/descriptive
- * content (not per-student data), so unlike most other cards in this app it renders fully as
- * designed with no empty state.
- * @param props - Card copy, styling, and the Start handler.
+ * @description Clickable mode-selection card used for both Zen Mode and Mock Exam
+ * (SCREEN_SPECS.md §S6): icon, eyebrow, title, description, a row of feature chips, and a
+ * decorative round play button — the whole card is the click target (clickable-card rule), not
+ * the button. Static marketing/descriptive content (not per-student data), so unlike most other
+ * cards in this app it renders fully as designed with no empty state.
+ * @param props - Card copy, tone, and the Start handler.
  */
 export function PracticeModeCard({
   icon,
   title,
-  tagLabel,
-  tagColorClasses,
+  eyebrow,
   description,
-  helperText,
-  ctaLabel,
+  chips,
+  note,
+  tone = 'surface',
   onStart,
-  recommended = false,
   allowanceChip,
   disabled = false,
 }: PracticeModeCardProps): React.JSX.Element {
   return (
     <div
-      className={`relative flex min-w-0 flex-1 flex-col gap-4 rounded-[22px] border bg-pb-surface p-6 ${
-        recommended ? 'border-pb-green-200' : 'border-pb-border'
-      } ${disabled ? 'pointer-events-none opacity-50' : ''}`}
+      role="button"
+      tabIndex={disabled ? undefined : 0}
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? undefined : onStart}
+      onKeyDown={(event) => {
+        if (disabled) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onStart?.();
+        }
+      }}
+      className={`relative flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-[22px] border p-6 transition-[background,border-color] duration-200 ${TONE_CLASSES[tone]} ${
+        disabled ? 'pointer-events-none opacity-50' : ''
+      }`}
     >
-      {recommended ? (
-        <span className="absolute -top-3 left-5 rounded-full bg-pb-green-100 px-3 py-1 text-[10px] font-bold tracking-wide text-pb-green-700 uppercase">
-          Recommended
-        </span>
-      ) : null}
-
       <div className="flex items-start justify-between gap-3">
-        <span className="flex size-12 items-center justify-center rounded-xl bg-pb-surface-3 text-pb-ink">
+        <span className="flex size-12 items-center justify-center rounded-full bg-pb-surface text-pb-green-700">
           {icon}
         </span>
         {allowanceChip ? (
@@ -75,26 +95,32 @@ export function PracticeModeCard({
         ) : null}
       </div>
 
-      <div className="flex items-center gap-2">
-        <p className="text-[18px] font-bold text-pb-ink">{title}</p>
-        <span
-          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${tagColorClasses}`}
-        >
-          {tagLabel}
-        </span>
+      <div>
+        <p className="text-[12px] text-pb-muted">{eyebrow}</p>
+        <p className="mt-0.5 text-[20px] font-bold text-pb-ink">{title}</p>
       </div>
 
-      <p className="text-[13px] leading-relaxed text-pb-ink">{description}</p>
-      <p className="text-[12px] leading-relaxed text-pb-muted">{helperText}</p>
+      <p className="text-[13px] leading-relaxed text-pb-muted">{description}</p>
 
-      <button
-        type="button"
-        onClick={onStart}
-        disabled={disabled}
-        className="mt-auto flex h-11 w-full items-center justify-center rounded-full border-[1.5px] border-pb-ink text-[13px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-2"
+      <div className="flex flex-wrap gap-1.5">
+        {chips.map((chip) => (
+          <span
+            key={chip}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${CHIP_TONE_CLASSES[tone]}`}
+          >
+            {chip}
+          </span>
+        ))}
+      </div>
+
+      {note ? <p className="text-[11px] text-pb-muted">{note}</p> : null}
+
+      <span
+        aria-hidden="true"
+        className="mt-2 flex size-14 shrink-0 items-center justify-center self-end rounded-full bg-pb-ink text-pb-surface"
       >
-        {ctaLabel}
-      </button>
+        <PlayIcon className="size-4" />
+      </span>
     </div>
   );
 }

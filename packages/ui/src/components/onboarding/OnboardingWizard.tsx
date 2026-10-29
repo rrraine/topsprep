@@ -7,7 +7,6 @@ import {
   DEFAULT_PRE_TEST_MODULES,
 } from '../../constants/onboarding.constant';
 import { DEFAULT_FOCUS_AREA_OPTIONS } from '../../constants/focus-area.constant';
-import { OnboardingStepDots } from './OnboardingStepDots';
 import { OnboardingTopBar } from './OnboardingTopBar';
 import { ExamDateStep, UNDECIDED_EXAM_DATE_ID, type ExamDateOption } from './steps/ExamDateStep';
 import { FocusAreaStep, type FocusAreaOption } from './steps/FocusAreaStep';
@@ -27,7 +26,6 @@ export type OnboardingOutcome = {
 };
 
 export interface OnboardingWizardProps {
-  logoLabel?: string;
   examDateOptions?: ExamDateOption[];
   goalLevelOptions?: GoalLevelOption[];
   preTestModules?: PreTestModule[];
@@ -41,12 +39,10 @@ export interface OnboardingWizardProps {
   onComplete?: (outcome: OnboardingOutcome) => void;
 }
 
-/**
- * Step 4 (Focus Area) only exists on the "Skip for Now" branch — taking the pre-test exits the
- * wizard directly from step 3 — but the shared top bar always counts against 4 so the "Skip for
- * Now" path's step indicator reads "4/4" rather than jumping from "3/3".
- */
-const TOTAL_STEPS = 4;
+/** The displayed step total (`screenshots/03-06-onboarding-*.jpg`: "Step N of 3") — internal
+ * step 4 (Focus Area, the "Skip for Now" branch) shows the same "Step 3 of 3" as step 3's
+ * diagnostic, since they're two branches of the same displayed step, not sequential ones. */
+const DISPLAY_TOTAL_STEPS = 3;
 
 /**
  * @description Single-screen onboarding wizard for new students: exam date → target level →
@@ -60,7 +56,6 @@ const TOTAL_STEPS = 4;
  * @param props - Optional data overrides and the completion callback.
  */
 export function OnboardingWizard({
-  logoLabel = 'PEBBLE',
   examDateOptions = DEFAULT_EXAM_DATE_OPTIONS,
   goalLevelOptions = DEFAULT_GOAL_LEVEL_OPTIONS,
   preTestModules = DEFAULT_PRE_TEST_MODULES,
@@ -119,19 +114,22 @@ export function OnboardingWizard({
       ? 'motion-safe:animate-[onboarding-step-in-forward_280ms_ease-out]'
       : 'motion-safe:animate-[onboarding-step-in-backward_280ms_ease-out]';
 
+  const displayStep = Math.min(step, DISPLAY_TOTAL_STEPS);
+
   return (
     <div className="flex min-h-screen w-full flex-col bg-pb-surface">
-      <OnboardingTopBar
-        logoLabel={logoLabel}
-        currentStep={step}
-        totalSteps={TOTAL_STEPS}
-        onBack={step > 1 ? () => goTo(step - 1, 'backward') : undefined}
-      />
+      <div className="flex justify-center px-6">
+        <div className="w-full max-w-[420px]">
+          <OnboardingTopBar
+            currentStep={displayStep}
+            totalSteps={DISPLAY_TOTAL_STEPS}
+            onBack={step > 1 ? () => goTo(step - 1, 'backward') : undefined}
+          />
+        </div>
+      </div>
 
       <div className="flex flex-1 justify-center px-6">
         <div className="w-full max-w-[420px]">
-          <OnboardingStepDots currentStep={step} totalSteps={TOTAL_STEPS} />
-
           <div key={step} className={animationClass}>
             {step === 1 ? (
               <ExamDateStep

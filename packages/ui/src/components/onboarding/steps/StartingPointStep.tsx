@@ -1,6 +1,5 @@
 import { ArrowRightIcon } from '../../icons/ArrowRightIcon';
-import { CircleCheckIcon } from '../../icons/CircleCheckIcon';
-import { OnboardingStepHeader } from '../OnboardingStepHeader';
+import { OnboardingHighlight, OnboardingStepHeader } from '../OnboardingStepHeader';
 
 export interface PreTestModule {
   id: string;
@@ -9,7 +8,7 @@ export interface PreTestModule {
 }
 
 export interface StartingPointStepProps {
-  heading?: string;
+  heading?: React.ReactNode;
   subheading?: string;
   preTestTitle?: string;
   preTestBadge?: string;
@@ -39,8 +38,12 @@ const MODULE_DOMAIN_VAR: Record<PreTestModule['color'], string> = {
  * @param props - Copy, module chip data, and the two exit callbacks.
  */
 export function StartingPointStep({
-  heading = "Let's find your starting point",
-  subheading = 'Take a short TOPCIT-style assessment to measure your current competency across the four TOPCIT areas.',
+  heading = (
+    <>
+      Let&apos;s find your <OnboardingHighlight>weak areas</OnboardingHighlight>
+    </>
+  ),
+  subheading = 'A quick diagnostic tells Pebble exactly where to focus first.',
   preTestTitle = 'Take Pre-Test',
   preTestBadge = 'Recommended',
   preTestMeta = '~20 questions · About 15 minutes',
@@ -54,11 +57,7 @@ export function StartingPointStep({
 }: StartingPointStepProps): React.JSX.Element {
   return (
     <div className="flex flex-col">
-      <OnboardingStepHeader
-        icon={<CircleCheckIcon className="size-6" />}
-        heading={heading}
-        subheading={subheading}
-      />
+      <OnboardingStepHeader heading={heading} subheading={subheading} />
 
       <button
         type="button"

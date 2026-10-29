@@ -21,9 +21,11 @@ import {
 } from '../shared/CodeExecutionPanelSlot';
 import { QuestionBottomNav } from '../shared/QuestionBottomNav';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
+import { ExampleCodeBlock } from './ExampleCodeBlock';
 import { PracticeZenExitModal } from './PracticeZenExitModal';
-import { PracticeZenHeader } from './PracticeZenHeader';
+import { PracticeZenHeader, type QuestionDotStatus } from './PracticeZenHeader';
 import { PracticeZenSessionSidebar } from './PracticeZenSessionSidebar';
+import { QuestionHeaderCard } from './QuestionHeaderCard';
 
 const CODE_DEBOUNCE_MS = 600;
 const NOTES_DEBOUNCE_MS = 600;
@@ -63,6 +65,10 @@ export interface ProgrammingPracticeProps {
   readonly modeLabel: string;
   readonly sessionNumber: number;
   readonly questions: readonly PracticeQuestionNavItem[];
+  /** One entry per question, in `questions` order — the top bar's dot strip. */
+  readonly questionStatuses: readonly QuestionDotStatus[];
+  /** The current question's point value, for the header card's chip. `0` renders just the type. */
+  readonly currentMaxPoints: number;
   readonly currentIndex: number;
   readonly answeredQuestionIds: readonly string[];
   readonly flaggedQuestionIds: readonly string[];
@@ -141,6 +147,8 @@ export function ProgrammingPractice({
   modeLabel,
   sessionNumber,
   questions,
+  questionStatuses,
+  currentMaxPoints,
   currentIndex,
   answeredQuestionIds,
   flaggedQuestionIds,
@@ -339,12 +347,9 @@ export function ProgrammingPractice({
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface">
       <PracticeZenHeader
-        topicLabel={question.topic}
-        isNewTopic={question.isNewTopic}
+        modeLabel={modeLabel}
         currentIndex={currentIndex}
-        totalQuestions={totalQuestions}
-        flagged={flagged}
-        onToggleFlag={onToggleFlag}
+        questionStatuses={questionStatuses}
         onExit={() => setExitModalOpen(true)}
         onOpenSessionNav={readOnly ? undefined : () => setDrawerOpen(true)}
         answeredCount={answeredSet.size}
@@ -359,27 +364,33 @@ export function ProgrammingPractice({
           <div className="flex flex-1 justify-center px-4 py-6 sm:px-6 sm:py-8">
             <div className={`flex w-full ${WIDE_CONTENT_MAX_WIDTH} flex-col`}>
               <div key={question.id} className={panelTransitionClass}>
-                <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-pb-surface-3 px-2 py-1 text-[10px] font-semibold text-pb-faint">
-                    {question.topic}
-                  </span>
-                  <span className="rounded-md bg-pb-surface-3 px-2 py-1 text-[10px] font-semibold text-pb-faint">
-                    Programming
-                  </span>
-                  <div className="flex-1" />
-                  {question.isTeacherReviewed ? (
+                <QuestionHeaderCard
+                  categoryLabel={question.topic}
+                  questionNumber={currentIndex + 1}
+                  typeAndPointsLabel={`Performance${currentMaxPoints > 0 ? ` · ${currentMaxPoints} pts` : ''}`}
+                  flagged={flagged}
+                  onToggleFlag={onToggleFlag}
+                  readOnly={readOnly}
+                />
+
+                {question.isTeacherReviewed ? (
+                  <div className="mt-2 flex items-center gap-2">
                     <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-pb-green-700">
                       <CircleCheckIcon className="size-2.5" />
                       Teacher-Reviewed
                     </span>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
 
-                <div className="mt-4 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">
-                  <p className="whitespace-pre-line text-base font-semibold text-pb-ink sm:text-[17px]">
-                    {question.prompt}
-                  </p>
+                <p className="mt-4 text-base font-semibold whitespace-pre-line text-pb-ink sm:text-[17px]">
+                  {question.prompt}
+                </p>
 
+                {question.exampleCode ? (
+                  <ExampleCodeBlock code={question.exampleCode} className="mt-5" />
+                ) : null}
+
+                <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">
                   {question.constraints.length > 0 ? (
                     <div className="rounded-xl border border-pb-border bg-pb-surface-2 p-3">
                       <p className="text-[10px] font-bold tracking-wider text-pb-faint uppercase">
@@ -564,6 +575,7 @@ export function ProgrammingPractice({
 
       <PracticeZenExitModal
         open={exitModalOpen}
+        unansweredCount={totalQuestions - answeredSet.size}
         onClose={() => setExitModalOpen(false)}
         onConfirm={() => {
           setExitModalOpen(false);

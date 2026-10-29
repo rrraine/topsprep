@@ -1,7 +1,6 @@
-import { StarIcon } from '../../icons/StarIcon';
 import { OnboardingContinueButton } from '../OnboardingContinueButton';
 import { OnboardingOptionCard } from '../OnboardingOptionCard';
-import { OnboardingStepHeader } from '../OnboardingStepHeader';
+import { OnboardingHighlight, OnboardingStepHeader } from '../OnboardingStepHeader';
 
 export interface GoalLevelOption {
   id: string;
@@ -14,7 +13,7 @@ export interface GoalLevelOption {
 }
 
 export interface GoalLevelStepProps {
-  heading?: string;
+  heading?: React.ReactNode;
   subheading?: string;
   options: GoalLevelOption[];
   selectedId: string | null;
@@ -28,8 +27,12 @@ export interface GoalLevelStepProps {
  * @param props - Level options, current selection, and event callbacks.
  */
 export function GoalLevelStep({
-  heading = 'What level are you aiming for?',
-  subheading = 'Choose the TOPCIT level you want to achieve.',
+  heading = (
+    <>
+      What <OnboardingHighlight>level</OnboardingHighlight> are you aiming for?
+    </>
+  ),
+  subheading = 'You can change this any time.',
   options,
   selectedId,
   onSelect,
@@ -37,11 +40,7 @@ export function GoalLevelStep({
 }: GoalLevelStepProps): React.JSX.Element {
   return (
     <div className="flex flex-col">
-      <OnboardingStepHeader
-        icon={<StarIcon className="size-6" />}
-        heading={heading}
-        subheading={subheading}
-      />
+      <OnboardingStepHeader heading={heading} subheading={subheading} />
 
       <div className="flex flex-col gap-3">
         {options.map((option) => {

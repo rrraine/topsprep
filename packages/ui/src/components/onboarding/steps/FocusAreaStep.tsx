@@ -1,18 +1,17 @@
-import { ListIcon } from '../../icons/ListIcon';
-import { FocusAreaOptionCard, type FocusAreaColor } from '../FocusAreaOptionCard';
-import { OnboardingStepHeader } from '../OnboardingStepHeader';
+import { FocusAreaOptionCard } from '../FocusAreaOptionCard';
+import { OnboardingHighlight, OnboardingStepHeader } from '../OnboardingStepHeader';
 
 export interface FocusAreaOption {
   id: string;
   /** Short module code shown in the leading badge, e.g. "M1". */
   code: string;
   name: string;
+  /** Comma-separated keyword list, rendered as tag chips — see `FocusAreaOptionCard`. */
   description: string;
-  color: FocusAreaColor;
 }
 
 export interface FocusAreaStepProps {
-  heading?: string;
+  heading?: React.ReactNode;
   subheading?: string;
   options: FocusAreaOption[];
   selectedIds: string[];
@@ -30,8 +29,12 @@ export interface FocusAreaStepProps {
  * @param props - Module options, current multi-selection, and event callbacks.
  */
 export function FocusAreaStep({
-  heading = 'What would you like to focus on?',
-  subheading = "Choose the TOPCIT areas you'd like to prioritize for now. You can take the pre-test later to make your roadmap more personalized.",
+  heading = (
+    <>
+      What would you like to <OnboardingHighlight>focus</OnboardingHighlight> on?
+    </>
+  ),
+  subheading = 'Pick one or more areas to prioritize.',
   options,
   selectedIds,
   onToggle,
@@ -43,11 +46,7 @@ export function FocusAreaStep({
 
   return (
     <div className="flex flex-col">
-      <OnboardingStepHeader
-        icon={<ListIcon className="size-6" />}
-        heading={heading}
-        subheading={subheading}
-      />
+      <OnboardingStepHeader heading={heading} subheading={subheading} />
 
       <div className="flex flex-col gap-3">
         {options.map((option) => (
@@ -56,7 +55,6 @@ export function FocusAreaStep({
             selected={selectedIds.includes(option.id)}
             onClick={() => onToggle(option.id)}
             code={option.code}
-            color={option.color}
             name={option.name}
             description={option.description}
           />

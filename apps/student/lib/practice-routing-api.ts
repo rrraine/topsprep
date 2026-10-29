@@ -101,6 +101,8 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
     isTeacherReviewed: false,
     reviewer: null,
     referenceLessonUrl: item.referenceLessonUrl,
+    // MOCK: no content-bank field for this yet — see `PracticeQuestionMeta.exampleCode`'s doc.
+    exampleCode: null,
   };
   const content = item.content;
 

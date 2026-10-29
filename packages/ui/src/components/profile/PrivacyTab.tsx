@@ -5,6 +5,7 @@ import { CheckIcon } from '../icons/CheckIcon';
 import { EyeIcon } from '../icons/EyeIcon';
 import { EyeOffIcon } from '../icons/EyeOffIcon';
 import { PbButton } from '../pebble/PbButton';
+import { PbIconButton } from '../pebble/PbIconButton';
 
 export interface PrivacyTabProps {
   /** Resolves on a successful change (the host clears the fields); rejects with the on-form
@@ -65,14 +66,13 @@ export function PrivacyTab({ onUpdatePassword }: PrivacyTabProps): React.JSX.Ele
             Use at least 8 characters with a number and an uppercase letter.
           </p>
         </div>
-        <button
-          type="button"
+        <PbIconButton
+          aria-label={visible ? 'Hide passwords' : 'Show passwords'}
+          size={36}
           onClick={() => setVisible((prev) => !prev)}
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-pb-border px-3 py-1.5 text-[12px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-2"
         >
-          {visible ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
-          {visible ? 'Hide' : 'Show'}
-        </button>
+          {visible ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+        </PbIconButton>
       </div>
 
       <div className="flex flex-col gap-4">

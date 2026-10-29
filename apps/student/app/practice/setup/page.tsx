@@ -53,8 +53,8 @@ function SetupChipLabel({
  * `?domain=&section=&subtopics=&type=` — see `handlePracticeSection`/`handlePracticeSubtopic` in
  * `app/library/page.tsx`. Builds a `PracticeConfig` the same way the handoff describes; "Start
  * practice" hands it to `/practice/targeted` (via `writePendingTargetedConfig`), which starts the
- * real TARGETED session on `AdaptivePracticeHost` — see that page's own TODO(design) note for
- * what isn't wired yet (the time limit bar, check:'end').
+ * real TARGETED session on `AdaptivePracticeHost` — `timeLimitMin` (the countdown bar) and
+ * `check === 'end'` (withholding feedback until the results review) are both honored there.
  */
 function PracticeSetupContent(): React.JSX.Element {
   const router = useRouter();

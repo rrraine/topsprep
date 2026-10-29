@@ -1,59 +1,54 @@
-import { MASTERY_STATUS_STYLE } from '../progress/mastery-style';
-
-export type FocusAreaStatus = 'Weak' | 'Developing' | 'Solid';
-
 export interface FocusAreaSummaryItem {
   id: string;
+  /** Module code shown in the leading badge, e.g. "M1". */
+  code: string;
   label: string;
-  status: FocusAreaStatus;
+  /** Mastery 0-100 — drives the fill bar's width and color (Standards: `red-300` under 50%,
+   * `green-500` otherwise). */
+  percent: number;
 }
 
 export interface FocusAreaSummaryListProps {
-  heading?: string;
   areas: FocusAreaSummaryItem[];
 }
 
-// Same color language as the Knowledge Map/Study Plan's mastery statuses — Weak maps to
-// `priority`, Developing to `developing`, Solid to `strong` (see `mastery-style.ts`).
-const STATUS_COLOR_VAR: Record<FocusAreaStatus, string> = {
-  Weak: MASTERY_STATUS_STYLE.priority.color,
-  Developing: MASTERY_STATUS_STYLE.developing.color,
-  Solid: MASTERY_STATUS_STYLE.strong.color,
-};
-
-const STATUS_TEXT_VAR: Record<FocusAreaStatus, string> = {
-  Weak: MASTERY_STATUS_STYLE.priority.text,
-  Developing: MASTERY_STATUS_STYLE.developing.text,
-  Solid: MASTERY_STATUS_STYLE.strong.text,
-};
-
 /**
- * @description "Focus areas" card on the roadmap results screen: a compact list of TOPCIT domains
- * with a qualitative status label per domain (Weak / Developing / Solid) and a thin colored bar
- * underneath each row echoing that status. Purely presentational — data comes from the parent.
- * @param props - Optional heading and the list of domain/status pairs.
+ * @description "Focus areas" card on the roadmap results screen (`screenshots/07-roadmap.jpg`,
+ * SCREEN_SPECS.md §S3): one row per TOPCIT domain — a module-code badge, the domain name, a
+ * proportional mastery bar, and the percentage. Purely presentational — data comes from the
+ * parent.
+ * @param props - The list of domain/mastery pairs.
  */
-export function FocusAreaSummaryList({
-  heading = 'Focus Areas',
-  areas,
-}: FocusAreaSummaryListProps): React.JSX.Element {
+export function FocusAreaSummaryList({ areas }: FocusAreaSummaryListProps): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-pb-border bg-pb-surface p-5">
-      <p className="text-xs font-semibold tracking-[0.3px] text-pb-faint uppercase">{heading}</p>
+    <div className="flex flex-col gap-4 rounded-2xl border border-pb-border bg-pb-surface p-5">
+      <div>
+        <p className="text-[15px] font-bold text-pb-ink">Focus areas</p>
+        <p className="text-[12px] text-pb-muted">Readiness across the four TOPCIT domains.</p>
+      </div>
 
       <div className="flex flex-col gap-3">
         {areas.map((area) => (
-          <div key={area.id} className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-pb-ink">{area.label}</span>
-              <span className="font-semibold" style={{ color: STATUS_TEXT_VAR[area.status] }}>
-                {area.status}
-              </span>
+          <div key={area.id} className="flex items-center gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-pb-border bg-pb-surface text-[11px] font-bold text-pb-ink">
+              {area.code}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-semibold text-pb-ink">{area.label}</p>
+              <div className="mt-1.5 h-1.5 w-full rounded-full bg-pb-surface-3">
+                <div
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${area.percent}%`,
+                    backgroundColor:
+                      area.percent < 50 ? 'var(--pb-red-300)' : 'var(--pb-green-500)',
+                  }}
+                />
+              </div>
             </div>
-            <div
-              className="h-1 w-full rounded-full"
-              style={{ backgroundColor: STATUS_COLOR_VAR[area.status] }}
-            />
+            <span className="shrink-0 text-[13px] font-bold text-pb-ink tabular-nums">
+              {area.percent}%
+            </span>
           </div>
         ))}
       </div>

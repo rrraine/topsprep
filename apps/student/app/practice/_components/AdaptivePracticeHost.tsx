@@ -6,6 +6,7 @@ import {
   ProgrammingPractice,
   ShortAnswerPractice,
   type AnswerSaveState,
+  type QuestionDotStatus,
 } from '@topsprep/ui';
 import type { PracticeConfig, PracticeMcqQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
@@ -49,6 +50,7 @@ const EMPTY_MCQ_QUESTION: PracticeMcqQuestion = {
   wrongOptionReasons: {},
   reviewer: null,
   referenceLessonUrl: null,
+  exampleCode: null,
 };
 
 function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
@@ -153,6 +155,17 @@ export function AdaptivePracticeHost({
     session.summary?.topicName ??
     (mode === 'ZEN' ? 'Mixed practice' : (slot?.item.topicName ?? '—'));
 
+  // Drives the top bar's per-question dot strip. Correctness only ever shows when feedback is
+  // allowed for this attempt (`revealFeedback`) — otherwise every answered question reads as the
+  // neutral "ungraded" tone, same as a response grading couldn't produce a right/wrong verdict
+  // for, so the dots never leak an answer the student isn't supposed to see yet.
+  const questionStatuses: QuestionDotStatus[] = slots.map((entry) => {
+    if (!entry.result) return 'unanswered';
+    const isCorrect = entry.result.grading.isCorrect;
+    if (!revealFeedback || isCorrect === null) return 'ungraded';
+    return isCorrect ? 'correct' : 'wrong';
+  });
+
   const sharedProps = {
     status,
     error: session.error,
@@ -161,6 +174,8 @@ export function AdaptivePracticeHost({
     modeLabel: MODE_LABEL[mode],
     sessionNumber: session.summary?.sessionNumber ?? 1,
     questions: slots.map((entry) => ({ id: entry.question.id, type: entry.question.type })),
+    questionStatuses,
+    currentMaxPoints: slot?.item.maxPoints ?? 0,
     currentIndex,
     answeredQuestionIds: slots.filter((entry) => entry.result).map((entry) => entry.item.id),
     flaggedQuestionIds: slots.filter((entry) => entry.flagged).map((entry) => entry.item.id),

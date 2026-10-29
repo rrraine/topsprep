@@ -84,10 +84,11 @@ export function AccountShell({
       </div>
 
       <div className="flex flex-col gap-6 md:flex-row md:items-start">
-        <nav aria-label="Account" className="w-full shrink-0 md:w-[200px]">
-          <p className="mb-2 px-2 text-[11px] font-bold tracking-[0.04em] text-pb-muted uppercase">
-            Account
-          </p>
+        <nav
+          aria-label="Account"
+          className="w-full shrink-0 rounded-2xl border border-pb-border bg-pb-surface p-3 md:w-[200px]"
+        >
+          <p className="mb-2 px-2 text-[12px] font-semibold text-pb-muted">Account</p>
           <ul className="flex flex-row gap-1.5 overflow-x-auto md:flex-col md:overflow-visible">
             {TAB_ORDER.map((tab) => {
               const { label, Icon } = TAB_META[tab];
@@ -98,13 +99,21 @@ export function AccountShell({
                     type="button"
                     onClick={() => onTabChange(tab)}
                     aria-current={selected ? 'page' : undefined}
-                    className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[13px] font-semibold whitespace-nowrap transition-colors duration-200 ${
+                    className={`flex w-full items-center gap-3 rounded-full border px-3 py-2 text-left text-[13px] whitespace-nowrap transition-colors duration-200 ${
                       selected
-                        ? 'border-pb-ink bg-pb-surface text-pb-ink'
-                        : 'border-transparent text-pb-muted hover:bg-pb-surface-2 hover:text-pb-ink'
+                        ? 'border-pb-green-200 bg-pb-green-50 font-bold text-pb-ink'
+                        : 'border-transparent font-semibold text-pb-muted hover:bg-pb-surface-2 hover:text-pb-ink'
                     }`}
                   >
-                    <Icon className="size-4 shrink-0" />
+                    <span
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-full ${
+                        selected
+                          ? 'bg-pb-green-100 text-pb-green-700'
+                          : 'bg-pb-surface-3 text-pb-muted'
+                      }`}
+                    >
+                      <Icon className="size-4" />
+                    </span>
                     {label}
                   </button>
                 </li>

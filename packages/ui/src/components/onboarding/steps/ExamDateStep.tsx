@@ -1,8 +1,7 @@
-import { CalendarIcon } from '../../icons/CalendarIcon';
 import { InfoIcon } from '../../icons/InfoIcon';
 import { OnboardingContinueButton } from '../OnboardingContinueButton';
 import { OnboardingOptionCard } from '../OnboardingOptionCard';
-import { OnboardingStepHeader } from '../OnboardingStepHeader';
+import { OnboardingHighlight, OnboardingStepHeader } from '../OnboardingStepHeader';
 
 export interface ExamDateOption {
   id: string;
@@ -16,7 +15,7 @@ export interface ExamDateOption {
 }
 
 export interface ExamDateStepProps {
-  heading?: string;
+  heading?: React.ReactNode;
   subheading?: string;
   options: ExamDateOption[];
   undecidedLabel?: string;
@@ -36,8 +35,12 @@ export const UNDECIDED_EXAM_DATE_ID = 'undecided';
  * @param props - Exam date options, current selection, and event callbacks.
  */
 export function ExamDateStep({
-  heading = 'When are you taking TOPCIT?',
-  subheading = "We'll use your exam date to help plan your study pace and roadmap.",
+  heading = (
+    <>
+      When are you taking <OnboardingHighlight>TOPCIT</OnboardingHighlight>?
+    </>
+  ),
+  subheading = "We'll pace your study plan to fit the time you have.",
   options,
   undecidedLabel = "I haven't decided yet",
   manualEntryLabel = "Can't find your exam? Enter exam date manually",
@@ -48,11 +51,7 @@ export function ExamDateStep({
 }: ExamDateStepProps): React.JSX.Element {
   return (
     <div className="flex flex-col">
-      <OnboardingStepHeader
-        icon={<CalendarIcon className="size-6" />}
-        heading={heading}
-        subheading={subheading}
-      />
+      <OnboardingStepHeader heading={heading} subheading={subheading} />
 
       <div className="flex flex-col gap-3">
         {options.map((option) => {
