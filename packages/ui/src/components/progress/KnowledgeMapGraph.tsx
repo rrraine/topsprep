@@ -103,7 +103,7 @@ function MasteryRing({
 }): React.JSX.Element {
   return (
     <>
-      <circle cx={x} cy={y} r={r} fill="none" stroke="#eceae7" strokeWidth={width} />
+      <circle cx={x} cy={y} r={r} fill="none" stroke="var(--pb-surface-3)" strokeWidth={width} />
       {percent !== null ? (
         <circle
           cx={x}
@@ -175,13 +175,20 @@ export function KnowledgeMapGraph({
         aria-label={`Knowledge Map: ${overview.practicedTopicCount} of ${overview.totalTopicCount} topics practiced`}
       >
         {/* Guide rings */}
-        <circle cx={CENTER} cy={CENTER} r={R_AREA} fill="none" stroke="#f1eee9" strokeWidth={1} />
+        <circle
+          cx={CENTER}
+          cy={CENTER}
+          r={R_AREA}
+          fill="none"
+          stroke="var(--pb-border)"
+          strokeWidth={1}
+        />
         <circle
           cx={CENTER}
           cy={CENTER}
           r={R_SECTION}
           fill="none"
-          stroke="#f1eee9"
+          stroke="var(--pb-border)"
           strokeWidth={1}
           strokeDasharray="4 6"
         />
@@ -192,7 +199,7 @@ export function KnowledgeMapGraph({
             <path
               key={`edge-${area.code}`}
               d={`M ${CENTER} ${CENTER} L ${x} ${y}`}
-              stroke="#e2ddd5"
+              stroke="var(--pb-border-strong)"
               strokeWidth={2}
               pathLength={1}
               strokeDasharray="1"
@@ -212,7 +219,11 @@ export function KnowledgeMapGraph({
               <path
                 key={`edge-${entry.section.id}`}
                 d={`M ${area.x} ${area.y} Q ${entry.cx} ${entry.cy} ${entry.x} ${entry.y}`}
-                stroke={highlighted ? MASTERY_STATUS_STYLE[entry.section.status].color : '#ebe7e1'}
+                stroke={
+                  highlighted
+                    ? MASTERY_STATUS_STYLE[entry.section.status].color
+                    : 'var(--pb-border)'
+                }
                 strokeWidth={highlighted ? 2.5 : 1.5}
                 pathLength={1}
                 strokeDasharray="1"
@@ -235,13 +246,13 @@ export function KnowledgeMapGraph({
             animationTimingFunction: NODE_EASE,
           }}
         >
-          <circle cx={CENTER} cy={CENTER} r={CENTER_RADIUS} fill="#26334d" />
+          <circle cx={CENTER} cy={CENTER} r={CENTER_RADIUS} fill="var(--pb-ink)" />
           <MasteryRing
             x={CENTER}
             y={CENTER}
             r={CENTER_RADIUS - 9}
             percent={overview.overallPercent}
-            color="#f3c44f"
+            color="var(--pb-green-500)"
             width={6}
             ready={ready}
             delayMs={150}
@@ -250,7 +261,7 @@ export function KnowledgeMapGraph({
             x={CENTER}
             y={CENTER + 4}
             textAnchor="middle"
-            className="fill-white font-heading text-[34px] font-bold"
+            className="fill-pb-surface text-[34px] font-bold"
           >
             {overview.overallPercent === null ? '—' : `${overview.overallPercent}%`}
           </text>
@@ -258,7 +269,7 @@ export function KnowledgeMapGraph({
             x={CENTER}
             y={CENTER + 28}
             textAnchor="middle"
-            className="fill-[#c9cfdb] text-[13px] font-medium"
+            className="fill-pb-surface text-[13px] font-medium opacity-70"
           >
             overall
           </text>
@@ -299,8 +310,8 @@ export function KnowledgeMapGraph({
                   cx={x}
                   cy={y}
                   r={AREA_RADIUS}
-                  fill={focused ? style.softBg : '#ffffff'}
-                  stroke={focused ? style.color : '#e8e4df'}
+                  fill={focused ? style.softBg : 'var(--pb-surface)'}
+                  stroke={focused ? style.color : 'var(--pb-border)'}
                   strokeWidth={focused ? 2.5 : 1.5}
                   className="transition-[fill,stroke] duration-300"
                 />
@@ -318,7 +329,7 @@ export function KnowledgeMapGraph({
                   x={x}
                   y={y - 2}
                   textAnchor="middle"
-                  className="fill-[#101828] font-heading text-[22px] font-bold"
+                  className="fill-pb-ink text-[22px] font-bold"
                 >
                   {area.code}
                 </text>
@@ -394,8 +405,8 @@ export function KnowledgeMapGraph({
                   cx={entry.x}
                   cy={entry.y}
                   r={SECTION_RADIUS}
-                  fill="#ffffff"
-                  stroke={notStarted ? '#d1d5dc' : 'none'}
+                  fill="var(--pb-surface)"
+                  stroke={notStarted ? 'var(--pb-border-strong)' : 'none'}
                   strokeDasharray={notStarted ? '3 3' : undefined}
                   strokeWidth={1.5}
                 />
@@ -414,7 +425,7 @@ export function KnowledgeMapGraph({
                   y={entry.y + 4.5}
                   textAnchor="middle"
                   className="text-[13px] font-bold"
-                  fill={notStarted ? '#99a1af' : '#101828'}
+                  fill={notStarted ? 'var(--pb-faint)' : 'var(--pb-ink)'}
                 >
                   {section.code}
                 </text>
@@ -439,11 +450,12 @@ export function KnowledgeMapGraph({
         >
           <div
             key={hovered.section.id}
-            className="w-max max-w-[220px] rounded-xl bg-navy px-3 py-2 text-white shadow-lg motion-safe:animate-[progress-fade-up_160ms_ease-out_both]"
+            className="w-max max-w-[220px] rounded-xl bg-pb-ink px-3 py-2 text-pb-surface motion-safe:animate-[progress-fade-up_160ms_ease-out_both]"
+            style={{ boxShadow: 'var(--pb-shadow-pop)' }}
           >
-            <p className="text-[11px] font-semibold text-gold">{hovered.section.code}</p>
+            <p className="text-[11px] font-semibold text-pb-green-500">{hovered.section.code}</p>
             <p className="text-xs leading-snug font-semibold">{hovered.section.name}</p>
-            <p className="mt-0.5 text-[11px] text-[#c9cfdb]">
+            <p className="mt-0.5 text-[11px] opacity-70">
               {hovered.section.masteryPercent === null
                 ? 'Not started yet'
                 : `${hovered.section.masteryPercent}% mastery`}{' '}

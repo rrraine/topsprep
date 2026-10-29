@@ -34,25 +34,25 @@ const UPDATED_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
 
 function Stat({ value, label }: { value: string; label: string }): React.JSX.Element {
   return (
-    <div className="min-w-0 rounded-2xl border border-[#e8e4df] bg-white px-4 py-3">
-      <p className="truncate font-heading text-xl font-bold text-[#101828] tabular-nums">{value}</p>
-      <p className="truncate text-xs text-[#6a7282]">{label}</p>
+    <div className="min-w-0 rounded-2xl border border-pb-border bg-pb-surface px-4 py-3">
+      <p className="truncate text-xl font-bold text-pb-ink tabular-nums">{value}</p>
+      <p className="truncate text-xs text-pb-muted">{label}</p>
     </div>
   );
 }
 
 function SkeletonBlock({ className }: { className: string }): React.JSX.Element {
-  return <div className={`animate-pulse rounded-2xl bg-[#efece7] ${className}`} />;
+  return <div className={`animate-pulse rounded-2xl bg-pb-surface-3 ${className}`} />;
 }
 
 function ErrorNote({ onRetry }: { onRetry: () => void }): React.JSX.Element {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[#e5e7eb] bg-white px-6 py-10 text-center">
-      <p className="text-sm font-semibold text-[#101828]">Couldn&apos;t load your progress</p>
+    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-pb-border-strong bg-pb-surface px-6 py-10 text-center">
+      <p className="text-sm font-semibold text-pb-ink">Couldn&apos;t load your progress</p>
       <button
         type="button"
         onClick={onRetry}
-        className="text-xs font-semibold text-[#2b7fff] hover:opacity-75"
+        className="text-xs font-semibold text-pb-green-700 hover:opacity-75"
       >
         Try again
       </button>
@@ -123,7 +123,7 @@ function ProgressContent(): React.JSX.Element {
         <div
           role="tablist"
           aria-label="Progress views"
-          className="flex gap-1 border-b border-[#e8e4df]"
+          className="flex gap-1 border-b border-pb-border"
         >
           {TABS.map((entry) => {
             const active = entry.id === tab;
@@ -139,13 +139,13 @@ function ProgressContent(): React.JSX.Element {
                   })
                 }
                 className={`relative px-3 pb-3 text-sm font-semibold transition-colors duration-200 sm:px-4 ${
-                  active ? 'text-[#101828]' : 'text-[#99a1af] hover:text-[#364153]'
+                  active ? 'text-pb-ink' : 'text-pb-faint hover:text-pb-ink'
                 }`}
               >
                 {entry.label}
                 <span
                   aria-hidden="true"
-                  className={`absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-gold transition-[opacity,scale] duration-300 ${
+                  className={`absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-pb-green-700 transition-[opacity,scale] duration-300 ${
                     active ? 'scale-x-100 opacity-100' : 'scale-x-0 opacity-0'
                   }`}
                 />
@@ -198,9 +198,9 @@ function ProgressContent(): React.JSX.Element {
 
                 <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
                   <div className="flex min-w-0 flex-col gap-4">
-                    <section className="rounded-2xl border border-[#e8e4df] bg-white p-3 sm:p-6">
+                    <section className="rounded-2xl border border-pb-border bg-pb-surface p-3 sm:p-6">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-                        <p className="text-xs text-[#6a7282]">
+                        <p className="text-xs text-pb-muted">
                           {focusedAreaCode
                             ? `Showing ${focusedAreaCode} — tap it again to show all subjects.`
                             : 'Tap a subject to focus it, or a section to see its topics.'}
@@ -209,7 +209,7 @@ function ProgressContent(): React.JSX.Element {
                           <button
                             type="button"
                             onClick={() => setFocusedAreaCode(null)}
-                            className="text-xs font-semibold text-[#2b7fff] hover:opacity-75"
+                            className="text-xs font-semibold text-pb-green-700 hover:opacity-75"
                           >
                             Show all
                           </button>
@@ -228,7 +228,7 @@ function ProgressContent(): React.JSX.Element {
                     </section>
 
                     <section className="flex flex-col gap-3">
-                      <p className="text-sm font-bold text-[#101828]">All subjects</p>
+                      <p className="text-sm font-bold text-pb-ink">All subjects</p>
                       <KnowledgeMapSubjectList
                         areas={map.areas}
                         targetPercent={map.targetPercent}
