@@ -32,6 +32,9 @@ export interface AuthBrandTokens {
   bodyText: string;
   label: string;
   input: string;
+  /** Same as `input`, with the border/focus-ring swapped to the error color — field-level
+   * validation (blur or submit), Standards §6.2. */
+  errorInput: string;
   toggle: string;
   link: string;
   primaryButton: string;
@@ -71,6 +74,8 @@ export const AUTH_BRAND_TOKENS: Record<AuthBrand, AuthBrandTokens> = {
     label: 'text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase',
     input:
       'h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy',
+    errorInput:
+      'h-[42px] rounded-lg border border-[#ef4444] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-[#ef4444]',
     toggle:
       'absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]',
     link: 'font-medium text-navy hover:underline',
@@ -107,6 +112,8 @@ export const AUTH_BRAND_TOKENS: Record<AuthBrand, AuthBrandTokens> = {
     label: 'text-xs font-semibold tracking-[0.3px] text-pb-muted uppercase',
     input:
       'h-[42px] rounded-lg border border-pb-border bg-pb-surface px-3.5 py-2.5 text-sm text-pb-ink placeholder:text-pb-faint outline-none focus:border-pb-ink',
+    errorInput:
+      'h-[42px] rounded-lg border border-pb-red-600 bg-pb-surface px-3.5 py-2.5 text-sm text-pb-ink placeholder:text-pb-faint outline-none focus:border-pb-red-600',
     toggle:
       'absolute inset-y-0 right-0 flex w-11 items-center justify-center text-pb-faint hover:text-pb-muted',
     link: 'font-medium text-pb-green-700 hover:underline',

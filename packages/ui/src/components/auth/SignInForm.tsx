@@ -30,6 +30,26 @@ export interface SignInFormProps {
   onSignUpLinkClick?: () => void;
 }
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface FieldErrors {
+  email?: string;
+  password?: string;
+}
+
+/**
+ * Standards §6.2: "Errors show when a field loses focus or after a submit attempt." Re-run on
+ * every change too, once a field is already flagged, so a correction clears its error immediately
+ * instead of waiting for another blur.
+ */
+function validate(email: string, password: string): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!email.trim()) errors.email = 'Enter your email address.';
+  else if (!EMAIL_PATTERN.test(email.trim())) errors.email = 'Enter a valid email address.';
+  if (!password) errors.password = 'Enter your password.';
+  return errors;
+}
+
 /**
  * @description Sign-in form body: email/password fields, Google sign-in, and (when sign-up is
  * offered) a handoff link to the Create Account tab. Purely presentational — the host app owns
@@ -52,11 +72,19 @@ export function SignInForm({
 }: SignInFormProps): React.JSX.Element {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [touched, setTouched] = useState<{ email?: boolean; password?: boolean }>({});
+  const [submitted, setSubmitted] = useState(false);
   const tokens = AUTH_BRAND_TOKENS[brand];
+
+  const fieldErrors = validate(email, password);
+  const showEmailError = (touched.email || submitted) && fieldErrors.email;
+  const showPasswordError = (touched.password || submitted) && fieldErrors.password;
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (isSubmitting) return;
+    setSubmitted(true);
+    if (Object.keys(validate(email, password)).length > 0) return;
     onSignIn?.({ email, password });
   }
 
@@ -67,7 +95,7 @@ export function SignInForm({
         <p className={tokens.subheading}>{welcomeSubheading}</p>
       </div>
 
-      <form onSubmit={handleSubmit} className="flex flex-col pt-6">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col pt-6">
         <div className="flex flex-col">
           <label htmlFor="email" className={`pb-1.5 ${tokens.label}`}>
             Email address
@@ -77,9 +105,17 @@ export function SignInForm({
             type="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
+            onBlur={() => setTouched((prev) => ({ ...prev, email: true }))}
             placeholder={emailPlaceholder}
-            className={tokens.input}
+            aria-invalid={showEmailError ? true : undefined}
+            aria-describedby={showEmailError ? 'email-error' : undefined}
+            className={showEmailError ? tokens.errorInput : tokens.input}
           />
+          {showEmailError ? (
+            <p id="email-error" role="alert" className={`pt-1.5 text-xs ${tokens.errorText}`}>
+              {fieldErrors.email}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-col py-4">
@@ -100,9 +136,13 @@ export function SignInForm({
             label=""
             value={password}
             onChange={setPassword}
+            onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
             placeholder="••••••••"
+            error={showPasswordError ? fieldErrors.password : null}
             labelClassName="hidden"
             inputClassName={`w-full ${tokens.input}`}
+            errorInputClassName={`w-full ${tokens.errorInput}`}
+            errorTextClassName={tokens.errorText}
             toggleClassName={tokens.toggle}
           />
         </div>

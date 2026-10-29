@@ -2,11 +2,18 @@
 
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { SignInScreen, type SignInCredentials, type SignUpDetails } from '@topsprep/ui';
+import {
+  MoonIcon,
+  SignInScreen,
+  SunIcon,
+  type SignInCredentials,
+  type SignUpDetails,
+} from '@topsprep/ui';
 import { buildHandoffHash, setAccessToken } from '@topsprep/ui/auth-token';
 import { setSessionCookie } from '@topsprep/ui/session';
 import { FORGOT_PASSWORD_PATH } from './constants/auth-routes.constant';
 import { AuthApiError, login, register, startGoogleSignIn } from '../lib/auth-api';
+import { useTheme } from '../lib/hooks/use-theme';
 import { onboardingEntryPath } from '../lib/terms-acceptance';
 
 const ADMIN_APP_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? 'http://localhost:3001';
@@ -95,6 +102,7 @@ export default function Home(): React.JSX.Element {
 function SignInPage(): React.JSX.Element {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { dark, setDark } = useTheme();
   const [signInError, setSignInError] = useState<string | null>(null);
   const [signUpError, setSignUpError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -172,16 +180,29 @@ function SignInPage(): React.JSX.Element {
   }
 
   return (
-    <SignInScreen
-      brand="pebble"
-      signInError={signInError ?? googleError}
-      signUpError={signUpError}
-      signInSubmitting={isSigningIn}
-      signUpSubmitting={isSigningUp}
-      onSignIn={handleSignIn}
-      onGoogleSignIn={startGoogleSignIn}
-      onForgotPasswordClick={() => router.push(FORGOT_PASSWORD_PATH)}
-      onSignUp={handleSignUp}
-    />
+    <div className="relative">
+      {/* Standards §S1: a 44px sun/moon theme toggle pinned to the top-left, 40px inset. */}
+      <button
+        type="button"
+        onClick={() => setDark(!dark)}
+        aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        className="fixed top-10 left-10 z-10 flex size-11 items-center justify-center rounded-full border border-pb-border bg-pb-surface text-pb-ink transition-colors duration-200 hover:border-pb-ink"
+      >
+        {dark ? <MoonIcon className="size-[18px]" /> : <SunIcon className="size-[18px]" />}
+      </button>
+
+      <SignInScreen
+        brand="pebble"
+        signInError={signInError ?? googleError}
+        signUpError={signUpError}
+        signInSubmitting={isSigningIn}
+        signUpSubmitting={isSigningUp}
+        onSignIn={handleSignIn}
+        onGoogleSignIn={startGoogleSignIn}
+        onForgotPasswordClick={() => router.push(FORGOT_PASSWORD_PATH)}
+        onSignUp={handleSignUp}
+      />
+    </div>
   );
 }
