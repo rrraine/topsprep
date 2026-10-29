@@ -145,6 +145,12 @@ pnpm build
 - `contentBank` / `practiceItem` — authored items (never "exam questions" or "past items")
 - `competencyDomain` — Technology vs. Business/Strategy routing tier (not "category")
 
+## Logging developer decisions
+
+If you (the agentic AI) ask the user to decide on something, log that decision in
+`CLOSED_DECISIONS.md` under the matching section (`BACKEND`, `API-ENDPOINTS`, or `DATABASE`) once
+they decide.
+
 ## When something looks off
 
 Flag it, don't silently comply, if a request would: reintroduce gamification/leaderboards, imply
@@ -154,6 +160,8 @@ decided constraints, not open questions.
 
 ## Related files
 
+- `CLOSED_DECISIONS.md` — log of developer decisions made when asked to choose, by section
+  (`BACKEND`, `API-ENDPOINTS`, `DATABASE`)
 - `PREPCIT.md`, `PREPCIT-SRS.md` — source-of-truth proposal and SRS
 - `docs/ARCHITECTURE.md` — full system diagram, module responsibilities, data flows
 - `docs/CONVENTIONS.md` — full backend/frontend conventions, PR checklist, Husky hook detail
