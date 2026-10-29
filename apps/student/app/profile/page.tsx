@@ -2,12 +2,10 @@
 
 import {
   AccountTab,
-  AppSidebar,
   DEFAULT_EXAM_DATE_OPTIONS,
   DEFAULT_GOAL_LEVEL_OPTIONS,
-  DEFAULT_STUDENT_NAV_GROUPS,
   ExamGoalCard,
-  NotificationBell,
+  PebbleStudentShell,
   PreferencesTab,
   StudentProfileHeaderCard as ProfileHeaderCard,
   StudentProfileTabs as ProfileTabs,
@@ -21,13 +19,10 @@ import {
   type SettingsTabValues,
   useSessionIdentity,
 } from '@topsprep/ui';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity, setSessionCookie } from '@topsprep/ui/session';
+import { deriveSidebarIdentity, setSessionCookie } from '@topsprep/ui/session';
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
-import { AuthApiError, logout } from '../../lib/auth-api';
-import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
+import { AuthApiError } from '../../lib/auth-api';
+import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { useStudentProfileOverview } from '../../lib/hooks/use-student-profile-overview';
 import { saveExamGoal } from '../../lib/onboarding-api';
 import { changeStudentPassword, updateStudentProfile } from '../../lib/profile-api';
@@ -50,7 +45,7 @@ const EMPTY_EXAM_GOAL: ExamGoalFormValues = { examDateId: null, goalLevelId: nul
  * Student Profile page: header (avatar, name, program/university, streak/sessions/member-since
  * stats), Account/Preferences/Settings tabs, a Personal Information + Security form, an Exam Goal
  * editor, and a Notifications/Account Actions settings panel. Reachable via the sidebar's
- * "Profile" menu item (see `AppSidebar`'s built-in user-footer popover), not a top-level nav item.
+ * "Profile" menu item (see `PbProfileMenu`'s dropdown), not a top-level nav item.
  *
  * First/Last Name and Email are real, persisted fields (docs/TO-RESOLVE.md #14) — "Save Changes"
  * calls `PATCH /auth/profile` and, when a new password is entered, `POST /auth/change-password`.
@@ -64,14 +59,8 @@ const EMPTY_EXAM_GOAL: ExamGoalFormValues = { examDateId: null, goalLevelId: nul
  * are local-only until a preferences persistence endpoint exists.
  */
 export default function ProfilePage(): React.JSX.Element {
-  const router = useRouter();
   const { data, error } = useStudentProfileOverview();
-  const {
-    data: notifications,
-    markAllRead,
-    openItem: openNotification,
-    error: notificationsError,
-  } = useNotificationsOverview();
+  const shellProps = useStudentShellProps('settings');
   const sessionIdentity = useSessionIdentity();
 
   const identity = {
@@ -133,21 +122,6 @@ export default function ProfilePage(): React.JSX.Element {
   const displayedExamGoal = examGoalEdited
     ? examGoal
     : { examDateId: matchedExamDateId, goalLevelId: matchedGoalLevelId };
-
-  const handleNavigate = (id: string): void => {
-    const route = STUDENT_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
-
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
 
   async function handleSaveAccount(): Promise<void> {
     if (isSavingAccount) return;
@@ -250,27 +224,8 @@ export default function ProfilePage(): React.JSX.Element {
   const fullName = identity.firstName || identity.lastName ? fullNameOrFallback : null;
 
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="student"
-        navGroups={DEFAULT_STUDENT_NAV_GROUPS}
-        activeItemId="profile"
-        onNavigate={handleNavigate}
-        onProfileClick={() => router.push('/profile')}
-        onLogoutClick={handleLogoutClick}
-        user={{ name: fullNameOrFallback, subtitle: data.program ?? '', initials }}
-      />
-
-      <div className="flex min-w-0 flex-1 flex-col gap-5 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
-        <div className="flex justify-end">
-          <NotificationBell
-            items={notifications.items}
-            onMarkAllRead={markAllRead}
-            onItemClick={openNotification}
-            hasError={Boolean(notificationsError)}
-          />
-        </div>
-
+    <PebbleStudentShell {...shellProps}>
+      <div className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
         {error ? (
           <p className="text-xs text-[#ef4444]">
             Couldn&apos;t reach the profile service - showing empty data below.
@@ -330,6 +285,6 @@ export default function ProfilePage(): React.JSX.Element {
 
         {activeTab === 'settings' ? <SettingsTab values={settings} onChange={setSettings} /> : null}
       </div>
-    </div>
+    </PebbleStudentShell>
   );
 }

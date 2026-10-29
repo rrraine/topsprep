@@ -1,14 +1,11 @@
 'use client';
 
 import type { MockExamEligibility } from '@topsprep/types';
-import { AppSidebar, DEFAULT_STUDENT_NAV_GROUPS, Modal, useSessionIdentity } from '@topsprep/ui';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
+import { Modal, PebbleStudentShell } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { logout } from '../../../lib/auth-api';
 import { fetchMockExamEligibility, startMockExam } from '../../../lib/mock-exam-api';
-import { STUDENT_NAV_ROUTES } from '../../constants/dashboard.constant';
+import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
 
 const NEXT_AVAILABLE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   weekday: 'long',
@@ -25,8 +22,7 @@ const NEXT_AVAILABLE_FORMATTER = new Intl.DateTimeFormat('en-US', {
  */
 export default function MockExamOverviewPage(): React.JSX.Element {
   const router = useRouter();
-  const sessionIdentity = useSessionIdentity();
-  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
+  const shellProps = useStudentShellProps('practice');
   const [eligibility, setEligibility] = useState<MockExamEligibility | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -53,37 +49,12 @@ export default function MockExamOverviewPage(): React.JSX.Element {
     }
   }
 
-  const handleNavigate = (id: string): void => {
-    const route = STUDENT_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
-
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
-
   const structure = eligibility?.structure;
   const availability = eligibility?.availability;
 
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="student"
-        navGroups={DEFAULT_STUDENT_NAV_GROUPS}
-        activeItemId="practice"
-        onNavigate={handleNavigate}
-        onProfileClick={() => router.push('/profile')}
-        onLogoutClick={handleLogoutClick}
-        user={{ ...sidebarIdentity, subtitle: '' }}
-      />
-
-      <main className="flex min-w-0 flex-1 flex-col gap-5 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
+    <PebbleStudentShell {...shellProps}>
+      <main className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
         <div className="flex flex-col gap-1">
           <h1 className="font-heading text-2xl font-bold text-[#101828]">Mock Exam</h1>
           <p className="text-sm text-[#6a7282]">
@@ -219,7 +190,7 @@ export default function MockExamOverviewPage(): React.JSX.Element {
           </div>
         </div>
       </Modal>
-    </div>
+    </PebbleStudentShell>
   );
 }
 

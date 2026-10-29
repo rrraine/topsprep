@@ -2,19 +2,10 @@
 
 export const dynamic = 'force-dynamic';
 
-import {
-  AppSidebar,
-  DEFAULT_STUDENT_NAV_GROUPS,
-  NotificationBell,
-  useSessionIdentity,
-} from '@topsprep/ui';
+import { PebbleStudentShell } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
-import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
-import { logout } from '../../lib/auth-api';
 import { useStudyPlanOverview } from '../../lib/hooks/use-study-plan-overview';
-import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
+import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { SYLLABUS_MODULES } from '../constants/study-plan.constant';
 
 const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -85,12 +76,6 @@ function CalendarPanel(): React.JSX.Element {
 export default function StudyPlanPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = useStudyPlanOverview();
-  const {
-    data: notifications,
-    markAllRead,
-    openItem: openNotification,
-    error: notificationsError,
-  } = useNotificationsOverview();
   const activeItemId = 'study-plan';
   const totalQuestionsCompleted = data.moduleSummaries.reduce(
     (total, module) => total + module.questionsCompleted,
@@ -107,37 +92,11 @@ export default function StudyPlanPage(): React.JSX.Element {
   const weakTopics = data.topics.filter(
     (topic) => topic.status === 'priority' || topic.status === 'developing',
   );
-  const sessionIdentity = useSessionIdentity();
-  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
-
-  const handleNavigate = (id: string): void => {
-    const route = STUDENT_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
-
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
+  const shellProps = useStudentShellProps(activeItemId);
 
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="student"
-        navGroups={DEFAULT_STUDENT_NAV_GROUPS}
-        activeItemId={activeItemId}
-        onNavigate={handleNavigate}
-        onProfileClick={() => router.push('/profile')}
-        onLogoutClick={handleLogoutClick}
-        user={{ ...sidebarIdentity, subtitle: '' }}
-      />
-
-      <div className="flex min-w-0 flex-1 flex-col gap-5 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
+    <PebbleStudentShell {...shellProps}>
+      <div className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h1 className="font-heading text-2xl font-bold text-[#101828]">Study Plan</h1>
@@ -164,12 +123,6 @@ export default function StudyPlanPage(): React.JSX.Element {
                 Concepts
               </button>
             </div>
-            <NotificationBell
-              items={notifications.items}
-              onMarkAllRead={markAllRead}
-              onItemClick={openNotification}
-              hasError={Boolean(notificationsError)}
-            />
           </div>
         </div>
 
@@ -321,6 +274,6 @@ export default function StudyPlanPage(): React.JSX.Element {
           </aside>
         </div>
       </div>
-    </div>
+    </PebbleStudentShell>
   );
 }

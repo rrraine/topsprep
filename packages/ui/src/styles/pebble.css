@@ -1,0 +1,224 @@
+/**
+ * Pebble design tokens (docs/UI Design Standards.md §2.5) — student app only.
+ *
+ * Every color token is defined once here as a `--pb-*` CSS variable, light value on `:root` and
+ * dark value under `:root[data-theme="dark"]` (toggled by the Account → Dark mode switch, see
+ * `useTheme` in apps/student/lib/hooks). Components MUST reference colors through these tokens
+ * (via the `@theme inline` Tailwind mappings below, e.g. `bg-pb-surface`) and MUST NOT hard-code
+ * hex literals — see Standards §2.5.
+ *
+ * Domain chart colors and `--pb-green-accent` are NOT themed (Standards §2.5) — same value in
+ * both modes, fills only, never text.
+ */
+
+:root {
+  /* Neutrals */
+  --pb-surface: #f9f9f7;
+  --pb-surface-2: #f3f3f1;
+  --pb-surface-3: #eeeeec;
+  --pb-border: #eaeaea;
+  --pb-border-strong: #dcdcdc;
+  --pb-divider: #f0f0f0;
+  --pb-ink: #353535;
+  --pb-ink-hover: #474747;
+  --pb-muted: #696969;
+  --pb-faint: #a3a3a3;
+  --pb-disabled: #bdbdbd;
+
+  /* Green */
+  --pb-green-700: #137a3c;
+  --pb-green-800: #0f6531;
+  --pb-green-500: #6cc487;
+  --pb-green-300: #a8d5b0;
+  --pb-green-200: #cde8d2;
+  --pb-green-150: #d3eedb;
+  --pb-green-100: #ddf7e7;
+  --pb-green-50: #eef8f0;
+  --pb-green-accent: #25d366; /* decorative only — not themed */
+
+  /* Red */
+  --pb-red-600: #d3253f;
+  --pb-red-700: #b03a4d;
+  --pb-red-300: #e0848f;
+  --pb-red-50: #fdf0f2;
+
+  /* Domain chart colors (fills only, not themed) */
+  --pb-domain-sw: #25d366;
+  --pb-domain-data: #c98ad6;
+  --pb-domain-arch: #7cc6d6;
+  --pb-domain-sec: #e3b36a;
+  --pb-domain-biz: #8ea3df;
+  --pb-domain-comm: #a8d5b0;
+  --pb-domain-mix: #dcdcdc;
+
+  /* Shadow/scrim rgb triplet, consumed as rgba(var(--pb-shade), <alpha>) */
+  --pb-shade: 53, 53, 53;
+
+  --pb-shadow-pop: 0 12px 32px rgba(var(--pb-shade), 0.08);
+  --pb-shadow-modal: 0 24px 64px rgba(var(--pb-shade), 0.16);
+}
+
+:root[data-theme='dark'] {
+  --pb-surface: #1b1b1a;
+  --pb-surface-2: #232322;
+  --pb-surface-3: #2b2b2a;
+  --pb-border: #333332;
+  --pb-border-strong: #444443;
+  --pb-divider: #2a2a29;
+  --pb-ink: #ececea;
+  --pb-ink-hover: #d4d4d2;
+  --pb-muted: #a6a6a4;
+  --pb-faint: #8a8a88;
+  --pb-disabled: #5c5c5b;
+
+  --pb-green-700: #6cc487;
+  --pb-green-800: #8ad3a0;
+  --pb-green-500: #4dae6c;
+  --pb-green-300: #3f7a52;
+  --pb-green-200: #2f5a3d;
+  --pb-green-150: #2a4d35;
+  --pb-green-100: #264430;
+  --pb-green-50: #1f3327;
+
+  --pb-red-600: #f0707f;
+  --pb-red-700: #f59aa5;
+  --pb-red-300: #a8505c;
+  --pb-red-50: #3a2226;
+
+  --pb-shade: 6, 6, 6;
+}
+
+/* Tailwind v4 theme mappings — lets components use e.g. `bg-pb-surface`, `text-pb-muted`,
+ * `border-pb-border-strong`, `rounded-pb-pill` instead of arbitrary-value hex/px. */
+@theme inline {
+  --color-pb-surface: var(--pb-surface);
+  --color-pb-surface-2: var(--pb-surface-2);
+  --color-pb-surface-3: var(--pb-surface-3);
+  --color-pb-border: var(--pb-border);
+  --color-pb-border-strong: var(--pb-border-strong);
+  --color-pb-divider: var(--pb-divider);
+  --color-pb-ink: var(--pb-ink);
+  --color-pb-ink-hover: var(--pb-ink-hover);
+  --color-pb-muted: var(--pb-muted);
+  --color-pb-faint: var(--pb-faint);
+  --color-pb-disabled: var(--pb-disabled);
+
+  --color-pb-green-700: var(--pb-green-700);
+  --color-pb-green-800: var(--pb-green-800);
+  --color-pb-green-500: var(--pb-green-500);
+  --color-pb-green-300: var(--pb-green-300);
+  --color-pb-green-200: var(--pb-green-200);
+  --color-pb-green-150: var(--pb-green-150);
+  --color-pb-green-100: var(--pb-green-100);
+  --color-pb-green-50: var(--pb-green-50);
+  --color-pb-green-accent: var(--pb-green-accent);
+
+  --color-pb-red-600: var(--pb-red-600);
+  --color-pb-red-700: var(--pb-red-700);
+  --color-pb-red-300: var(--pb-red-300);
+  --color-pb-red-50: var(--pb-red-50);
+
+  --color-pb-domain-sw: var(--pb-domain-sw);
+  --color-pb-domain-data: var(--pb-domain-data);
+  --color-pb-domain-arch: var(--pb-domain-arch);
+  --color-pb-domain-sec: var(--pb-domain-sec);
+  --color-pb-domain-biz: var(--pb-domain-biz);
+  --color-pb-domain-comm: var(--pb-domain-comm);
+  --color-pb-domain-mix: var(--pb-domain-mix);
+
+  /* Radii (Standards §4.4) */
+  --radius-pb-pill: 999px;
+  --radius-pb-xl: 24px;
+  --radius-pb-icon: 18px;
+  --radius-pb-lg: 22px;
+  --radius-pb-md: 16px;
+  --radius-pb-sm: 12px;
+  --radius-pb-xs: 10px;
+  --radius-pb-2xs: 4px;
+
+  /* Type scale (Standards §3.2) */
+  --text-pb-display: 38px;
+  --text-pb-page-title: 30px;
+  --text-pb-metric: 48px;
+  --text-pb-stat: 22px;
+  --text-pb-section-title: 17px;
+  --text-pb-lead: 18px;
+  --text-pb-card-title: 15px;
+  --text-pb-body-lg: 14px;
+  --text-pb-body: 13px;
+  --text-pb-small: 12px;
+  --text-pb-caption: 11px;
+  --text-pb-micro: 10px;
+
+  --font-pb-sans: 'Inter', system-ui, sans-serif;
+  --font-pb-wordmark: 'Sour Gummy', 'Inter', system-ui, sans-serif;
+  --font-pb-mono: ui-monospace, Menlo, Consolas, monospace;
+}
+
+/* Global interaction rules (Standards §6.1, §8, §9) — apply once, never per-component. */
+
+:focus-visible {
+  outline: 2px solid var(--pb-ink);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible {
+  outline-offset: 1px;
+}
+
+button:disabled,
+[aria-disabled='true'] {
+  opacity: 0.4;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+.pb-link {
+  color: var(--pb-ink);
+  text-decoration: none;
+  transition:
+    color 0.2s,
+    background 0.2s,
+    border-color 0.2s;
+}
+
+.pb-link:hover {
+  color: var(--pb-green-700);
+}
+
+@keyframes pbspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pb-spinner {
+  animation: pbspin 0.6s linear infinite;
+}
+
+@keyframes pbtoast {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pb-toast-in {
+  animation: pbtoast 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

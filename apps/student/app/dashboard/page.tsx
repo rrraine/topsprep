@@ -2,31 +2,27 @@
 
 import { useEffect } from 'react';
 import {
-  AppSidebar,
-  DEFAULT_STUDENT_NAV_GROUPS,
+  PebbleStudentShell,
   StreakHeatmapCard,
   TodaysMissionCard,
   TopcitCountdownCard,
   TopcitProfileCard,
   WeeklyProgressCard,
   WelcomeGoalCard,
-  useSessionIdentity,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
-import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
-import { logout } from '../../lib/auth-api';
+import { consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
-import { clearAccessToken, consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
+import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 
 const ACTIVE_ITEM_ID = 'home';
 
 /**
  * Student Home dashboard: the welcome/goal hero, Today's Mission, Weekly Progress, TOPCIT
  * Countdown, Study Streak, and the TOPCIT competency profile (radar + per-module bars), wrapped
- * in the shared AppSidebar. Data comes from `useStudentDashboardOverview`, which calls the
+ * in the shared `PebbleStudentShell`. Data comes from `useStudentDashboardOverview`, which calls the
  * `student/dashboard/overview` endpoint — not yet built on the backend (see `apps/api/src/student/`)
  * — so every widget renders its own empty/zero state (see `EMPTY_STUDENT_DASHBOARD_OVERVIEW`)
  * until that endpoint ships real numbers. No peer/leaderboard/aggregate data appears anywhere on
@@ -41,8 +37,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
   // URL cleanup can't happen during render (see `stripHandoffHash`) — do it after commit.
   useEffect(stripHandoffHash, []);
   const router = useRouter();
-  const sessionIdentity = useSessionIdentity();
-  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
+  const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
   const { data, error } = useStudentDashboardOverview();
   const countdown = useExamCountdown(data.countdown);
   const {
@@ -51,34 +46,14 @@ export default function StudentDashboardPage(): React.JSX.Element {
     openItem: openNotification,
     error: notificationsError,
   } = useNotificationsOverview();
-  const handleNavigate = (id: string): void => {
-    const route = STUDENT_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
-
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
 
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="student"
-        navGroups={DEFAULT_STUDENT_NAV_GROUPS}
-        activeItemId={ACTIVE_ITEM_ID}
-        onNavigate={handleNavigate}
-        onProfileClick={() => router.push('/profile')}
-        onLogoutClick={handleLogoutClick}
-        user={{ ...sidebarIdentity, subtitle: '' }}
-      />
-
-      <div className="flex min-w-0 flex-1 flex-col gap-4 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
+    <PebbleStudentShell {...shellProps}>
+      {/* TODO(design): WelcomeGoalCard still renders its own "inverted" NotificationBell in its
+          navy hero — a leftover from before the shell had one of its own. Phase 3 (dashboard
+          restyle) should drop it from the hero once that card is rebuilt to the Pebble look, so
+          there's only ever one bell. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-4 pt-4">
         {error ? (
           <p className="text-xs text-[#ef4444]">
             Couldn&apos;t reach the dashboard service — showing empty data below.
@@ -150,6 +125,6 @@ export default function StudentDashboardPage(): React.JSX.Element {
           />
         </div>
       </div>
-    </div>
+    </PebbleStudentShell>
   );
 }

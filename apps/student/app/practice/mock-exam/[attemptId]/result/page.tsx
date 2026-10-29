@@ -2,24 +2,20 @@
 
 import { useQuery } from '@tanstack/react-query';
 import {
-  AppSidebar,
   ChevronLeftIcon,
-  DEFAULT_STUDENT_NAV_GROUPS,
   DownloadIcon,
+  PebbleStudentShell,
   useSessionIdentity,
 } from '@topsprep/ui';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { logout } from '../../../../../lib/auth-api';
+import { useStudentShellProps } from '../../../../../lib/hooks/use-student-shell';
 import { useStudentProfileOverview } from '../../../../../lib/hooks/use-student-profile-overview';
 import {
   fetchMockExamResult,
   type MockExamCompetencyResult,
   type MockExamResult,
 } from '../../../../../lib/mock-exam-api';
-import { STUDENT_NAV_ROUTES } from '../../../../constants/dashboard.constant';
 
 const AREA_ORDER: MockExamCompetencyResult['area'][] = [
   'Technology',
@@ -304,6 +300,7 @@ function CompetencyRow({ result }: { result: MockExamCompetencyResult }): React.
 export default function MockExamResultPage(): React.JSX.Element {
   const router = useRouter();
   const { attemptId } = useParams<{ attemptId: string }>();
+  const shellProps = useStudentShellProps('practice');
   const sessionIdentity = useSessionIdentity();
   const { data: profile } = useStudentProfileOverview();
   const firstName = profile.identity.firstName || sessionIdentity?.firstName || null;
@@ -316,28 +313,12 @@ export default function MockExamResultPage(): React.JSX.Element {
     program: profile.program,
     university: profile.university,
   };
-  const sidebarIdentity = deriveSidebarIdentity({ firstName, lastName }, 'Student');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [exportError, setExportError] = useState(false);
   const resultQuery = useQuery({
     queryKey: ['mock-exam-result', attemptId],
     queryFn: () => fetchMockExamResult(attemptId),
   });
-
-  const handleLogout = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
-
-  const handleNavigate = (id: string): void => {
-    const route = STUDENT_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
 
   const handleExportPdf = async (): Promise<void> => {
     if (!result || isExportingPdf) return;
@@ -359,20 +340,8 @@ export default function MockExamResultPage(): React.JSX.Element {
   })).filter((group) => group.results.length > 0);
 
   return (
-    <div className="flex min-h-screen w-full bg-[#f3f6f4]">
-      <div className="print:hidden">
-        <AppSidebar
-          role="student"
-          navGroups={DEFAULT_STUDENT_NAV_GROUPS}
-          activeItemId="practice"
-          onNavigate={handleNavigate}
-          onProfileClick={() => router.push('/profile')}
-          onLogoutClick={() => void handleLogout()}
-          user={{ ...sidebarIdentity, subtitle: '' }}
-        />
-      </div>
-
-      <main className="mock-exam-result-page min-w-0 flex-1 px-4 pb-10 pt-20 sm:px-7 lg:px-10 lg:pt-9 print:p-0">
+    <PebbleStudentShell {...shellProps}>
+      <main className="mock-exam-result-page min-w-0 flex-1 bg-[#f3f6f4] px-4 pb-10 sm:px-7 lg:px-10 print:p-0 print:bg-transparent">
         <div className="mx-auto max-w-5xl">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <button
@@ -584,6 +553,6 @@ export default function MockExamResultPage(): React.JSX.Element {
           )}
         </div>
       </main>
-    </div>
+    </PebbleStudentShell>
   );
 }

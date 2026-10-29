@@ -384,3 +384,46 @@ export { StudyProfileRadarCard } from './components/progress/StudyProfileRadarCa
 export type { StudyProfileRadarCardProps } from './components/progress/StudyProfileRadarCard';
 export { NodesIcon } from './components/icons/NodesIcon';
 export { useSessionIdentity } from './hooks/useSessionIdentity';
+
+// --- Pebble design system (student app rebrand) ---------------------------------------------
+export { GearIcon } from './components/icons/GearIcon';
+export { LibraryIcon } from './components/icons/LibraryIcon';
+export { PebbleMarkIcon } from './components/icons/PebbleMarkIcon';
+
+export { PEBBLE_STUDENT_NAV_ITEMS } from './constants/nav.constant';
+
+export { PbButton } from './components/pebble/PbButton';
+export type { PbButtonProps, PbButtonVariant, PbButtonSize } from './components/pebble/PbButton';
+export { PbIconButton } from './components/pebble/PbIconButton';
+export type { PbIconButtonProps, PbIconButtonSize } from './components/pebble/PbIconButton';
+export { PbInput } from './components/pebble/PbInput';
+export type { PbInputProps } from './components/pebble/PbInput';
+export { PbSearchInput } from './components/pebble/PbSearchInput';
+export type { PbSearchInputProps } from './components/pebble/PbSearchInput';
+export { PbSelect } from './components/pebble/PbSelect';
+export type { PbSelectProps, PbSelectOption } from './components/pebble/PbSelect';
+export { PbBadge, masteryTone } from './components/pebble/PbBadge';
+export type { PbBadgeProps, PbStatusTone } from './components/pebble/PbBadge';
+export { PbCard } from './components/pebble/PbCard';
+export type { PbCardProps, PbCardTone } from './components/pebble/PbCard';
+export { PbFileTabs } from './components/pebble/PbFileTabs';
+export type { PbFileTabsProps, PbFileTabItem } from './components/pebble/PbFileTabs';
+export { PbSegmented } from './components/pebble/PbSegmented';
+export type { PbSegmentedProps, PbSegmentedOption } from './components/pebble/PbSegmented';
+export { PbPagination } from './components/pebble/PbPagination';
+export type { PbPaginationProps } from './components/pebble/PbPagination';
+export { PbToggle } from './components/pebble/PbToggle';
+export type { PbToggleProps } from './components/pebble/PbToggle';
+export { PbDialog } from './components/pebble/PbDialog';
+export type { PbDialogProps } from './components/pebble/PbDialog';
+export { PbMasteryRing, PbMasteryBar, masteryFillVar } from './components/pebble/PbMastery';
+export type { PbMasteryRingProps, PbMasteryBarProps } from './components/pebble/PbMastery';
+export { PbBrandMark, PbWordmark } from './components/pebble/PbBrand';
+export type { PbBrandMarkProps, PbWordmarkProps } from './components/pebble/PbBrand';
+export { PbA11yGlobalKeys } from './components/pebble/PbA11yGlobalKeys';
+export { PbSidebarNav } from './components/pebble/PbSidebarNav';
+export type { PbSidebarNavProps, PbSidebarNavItem } from './components/pebble/PbSidebarNav';
+export { PbProfileMenu } from './components/pebble/PbProfileMenu';
+export type { PbProfileMenuProps } from './components/pebble/PbProfileMenu';
+export { PebbleStudentShell } from './components/pebble/PebbleStudentShell';
+export type { PebbleStudentShellProps } from './components/pebble/PebbleStudentShell';

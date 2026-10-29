@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./theme.css": "./src/styles/theme.css",
+    "./pebble.css": "./src/styles/pebble.css",
     "./session": "./src/lib/session.ts",
     "./auth-token": "./src/lib/auth-token.ts",
     "./authorized-fetch": "./src/lib/authorized-fetch.ts",

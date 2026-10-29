@@ -3,24 +3,19 @@
 import { useQuery } from '@tanstack/react-query';
 import type { TopcitModuleCode } from '@topsprep/types';
 import {
-  AppSidebar,
-  DEFAULT_STUDENT_NAV_GROUPS,
   KnowledgeMapGraph,
   KnowledgeMapLegend,
   KnowledgeMapSectionPanel,
   KnowledgeMapSubjectList,
   PageHeader,
+  PebbleStudentShell,
   StudyProfileRadarCard,
-  useSessionIdentity,
 } from '@topsprep/ui';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useState } from 'react';
-import { logout } from '../../lib/auth-api';
 import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
 import { fetchKnowledgeMap, fetchStudyProfileRadar } from '../../lib/progress-api';
-import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
+import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 
 type ProgressTab = 'map' | 'radar';
 
@@ -75,8 +70,7 @@ function ProgressContent(): React.JSX.Element {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab: ProgressTab = searchParams.get('tab') === 'radar' ? 'radar' : 'map';
-  const sessionIdentity = useSessionIdentity();
-  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
+  const shellProps = useStudentShellProps('progress');
   const {
     data: notifications,
     markAllRead,
@@ -108,37 +102,15 @@ function ProgressContent(): React.JSX.Element {
   const selectedSection =
     selectedArea?.sections.find((section) => section.id === selectedSectionId) ?? null;
 
-  const handleNavigate = (id: string): void => {
-    const route = STUDENT_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
-
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
-
   const practiceTopic = (topicId: string): void =>
     router.push(`/study-plan/session?topicId=${encodeURIComponent(topicId)}`);
 
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="student"
-        navGroups={DEFAULT_STUDENT_NAV_GROUPS}
-        activeItemId="progress"
-        onNavigate={handleNavigate}
-        onProfileClick={() => router.push('/profile')}
-        onLogoutClick={handleLogoutClick}
-        user={{ ...sidebarIdentity, subtitle: '' }}
-      />
-
-      <main className="flex min-w-0 flex-1 flex-col gap-5 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
+    <PebbleStudentShell {...shellProps}>
+      <main className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
+        {/* TODO(design): PageHeader's own NotificationBell duplicates the shell's — fold this
+            into a plain Pebble page title in Phase 3 (progress-screen restyle), same note as
+            `/dashboard`, `/practice`. */}
         <PageHeader
           title="Progress"
           subtitle="Where you stand across the TOPCIT syllabus — measured against your own goal."
@@ -292,7 +264,7 @@ function ProgressContent(): React.JSX.Element {
           </div>
         )}
       </main>
-    </div>
+    </PebbleStudentShell>
   );
 }
 
