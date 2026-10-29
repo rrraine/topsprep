@@ -166,7 +166,7 @@ function ResetPasswordForm({
             onChange={setNewPassword}
             placeholder="••••••••"
             labelClassName={tokens.label}
-            inputClassName={tokens.input}
+            inputClassName={`w-full ${tokens.input}`}
             toggleClassName={tokens.toggle}
           />
           <ul
@@ -197,7 +197,7 @@ function ResetPasswordForm({
             onChange={setConfirmPassword}
             placeholder="••••••••"
             labelClassName={tokens.label}
-            inputClassName={tokens.input}
+            inputClassName={`w-full ${tokens.input}`}
             toggleClassName={tokens.toggle}
           />
           {confirmPassword.length > 0 && confirmPassword !== newPassword ? (
