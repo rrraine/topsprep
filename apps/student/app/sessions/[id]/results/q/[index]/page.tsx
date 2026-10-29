@@ -5,9 +5,10 @@ import {
   DiagrammingPractice,
   McqPractice,
   PbButton,
-  PebbleStudentShell,
+  PebbleMinimalTopBar,
   ProgrammingPractice,
   ShortAnswerPractice,
+  type QuestionDotStatus,
 } from '@topsprep/ui';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -17,7 +18,6 @@ import {
 } from '../../../../../../lib/practice-routing-api';
 import { useSessionResult } from '../../../../../../lib/hooks/use-session-result';
 import { useSessionResultItem } from '../../../../../../lib/hooks/use-session-result-item';
-import { useStudentShellProps } from '../../../../../../lib/hooks/use-student-shell';
 
 /** The submitted answer's native draft value for whichever template renders this question —
  *  the reverse of `toFreeTextAnswer`/the host's own `onSelectOption`/`submitCode` mappings. */
@@ -52,7 +52,6 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
   const sort = searchParams.get('sort') ?? 'order';
   const page = searchParams.get('page') ?? '1';
 
-  const shellProps = useStudentShellProps('progress');
   const {
     data: session,
     error: sessionError,
@@ -68,22 +67,24 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
 
   if (sessionLoading || detailLoading) {
     return (
-      <PebbleStudentShell {...shellProps}>
+      <div className="flex min-h-screen w-full flex-col bg-pb-surface">
+        <PebbleMinimalTopBar label="Review" />
         <div className="py-16 text-center text-[13px] text-pb-muted">Loading…</div>
-      </PebbleStudentShell>
+      </div>
     );
   }
 
   if (sessionError || detailError || !session || !detail) {
     return (
-      <PebbleStudentShell {...shellProps}>
+      <div className="flex min-h-screen w-full flex-col bg-pb-surface">
+        <PebbleMinimalTopBar label="Review" />
         <div className="flex flex-col items-center gap-3 py-16 text-center">
           <p className="text-[15px] font-bold text-pb-ink">Couldn&apos;t load this question.</p>
           <PbButton variant="secondary" onClick={() => router.push(backHref)}>
             Back to results
           </PbButton>
         </div>
-      </PebbleStudentShell>
+      </div>
     );
   }
 
@@ -101,7 +102,8 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
 
   if (positionInNav === -1) {
     return (
-      <PebbleStudentShell {...shellProps}>
+      <div className="flex min-h-screen w-full flex-col bg-pb-surface">
+        <PebbleMinimalTopBar label="Review" />
         <div className="flex flex-col items-center gap-3 py-16 text-center">
           <p className="text-[15px] font-bold text-pb-ink">
             That question isn&apos;t in this session.
@@ -110,7 +112,7 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
             Back to results
           </PbButton>
         </div>
-      </PebbleStudentShell>
+      </div>
     );
   }
 
@@ -131,6 +133,13 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
   // sidebar that would normally consume `questions` is hidden in `readOnly` mode, so only its
   // length matters here.
   const navQuestions = navOrder.map((index) => ({ id: String(index), type: question.type }));
+  const statusByIndex = new Map(session.items.map((item) => [item.index, item.status]));
+  const questionStatuses: QuestionDotStatus[] = navOrder.map((index) => {
+    const status = statusByIndex.get(index);
+    if (status === 'right') return 'correct';
+    if (status === 'wrong') return 'wrong';
+    return 'ungraded';
+  });
 
   const sharedProps = {
     status: 'success' as const,
@@ -140,6 +149,8 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
     modeLabel: 'Review',
     sessionNumber: 1,
     questions: navQuestions,
+    questionStatuses,
+    currentMaxPoints: detail.item.maxPoints,
     currentIndex: positionInNav,
     answeredQuestionIds: [],
     flaggedQuestionIds: [],
@@ -160,75 +171,67 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
   };
   if (question.type === 'short-answer') {
     return (
-      <PebbleStudentShell {...shellProps}>
-        <ShortAnswerPractice
-          {...sharedProps}
-          question={question}
-          answerValue={shortAnswerValueOf(detail.submittedAnswer)}
-          onAnswerChange={noop}
-          answerSaveState="saved"
-          answerLocked
-          gradeSummary={gradeSummaryOf(detail.result)}
-        />
-      </PebbleStudentShell>
+      <ShortAnswerPractice
+        {...sharedProps}
+        question={question}
+        answerValue={shortAnswerValueOf(detail.submittedAnswer)}
+        onAnswerChange={noop}
+        answerSaveState="saved"
+        answerLocked
+        gradeSummary={gradeSummaryOf(detail.result)}
+      />
     );
   }
 
   if (question.type === 'diagramming') {
     return (
-      <PebbleStudentShell {...shellProps}>
-        <DiagrammingPractice
-          {...sharedProps}
-          question={question}
-          diagramXml={
-            detail.submittedAnswer?.type === 'performance' &&
-            detail.submittedAnswer.subtype === 'UML_DIAGRAM'
-              ? detail.submittedAnswer.diagramXml
-              : null
-          }
-          onDiagramChange={noop}
-          markedAsDone
-          markAsDoneSaveState="saved"
-          onToggleMarkedAsDone={noop}
-        />
-      </PebbleStudentShell>
+      <DiagrammingPractice
+        {...sharedProps}
+        question={question}
+        diagramXml={
+          detail.submittedAnswer?.type === 'performance' &&
+          detail.submittedAnswer.subtype === 'UML_DIAGRAM'
+            ? detail.submittedAnswer.diagramXml
+            : null
+        }
+        onDiagramChange={noop}
+        markedAsDone
+        markAsDoneSaveState="saved"
+        onToggleMarkedAsDone={noop}
+      />
     );
   }
 
   if (question.type === 'programming') {
     return (
-      <PebbleStudentShell {...shellProps}>
-        <ProgrammingPractice
-          {...sharedProps}
-          question={question}
-          code={
-            detail.submittedAnswer?.type === 'performance' &&
-            detail.submittedAnswer.subtype === 'CODING'
-              ? detail.submittedAnswer.sourceCode
-              : ''
-          }
-          onCodeChange={noop}
-          codeSaveState="saved"
-          runCode={asyncNoop}
-          submitCode={asyncNoop}
-        />
-      </PebbleStudentShell>
+      <ProgrammingPractice
+        {...sharedProps}
+        question={question}
+        code={
+          detail.submittedAnswer?.type === 'performance' &&
+          detail.submittedAnswer.subtype === 'CODING'
+            ? detail.submittedAnswer.sourceCode
+            : ''
+        }
+        onCodeChange={noop}
+        codeSaveState="saved"
+        runCode={asyncNoop}
+        submitCode={asyncNoop}
+      />
     );
   }
 
   return (
-    <PebbleStudentShell {...shellProps}>
-      <McqPractice
-        {...sharedProps}
-        question={question}
-        selectedOptionId={
-          detail.submittedAnswer?.type === 'multiple-choice'
-            ? detail.submittedAnswer.selectedOptionId
-            : null
-        }
-        onSelectOption={noop}
-        answerSaveState="saved"
-      />
-    </PebbleStudentShell>
+    <McqPractice
+      {...sharedProps}
+      question={question}
+      selectedOptionId={
+        detail.submittedAnswer?.type === 'multiple-choice'
+          ? detail.submittedAnswer.selectedOptionId
+          : null
+      }
+      onSelectOption={noop}
+      answerSaveState="saved"
+    />
   );
 }

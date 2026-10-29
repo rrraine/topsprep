@@ -1,18 +1,17 @@
 'use client';
 
-import type { SessionResultItem } from '@topsprep/types';
+import type { SessionResult, SessionResultItem } from '@topsprep/types';
 import {
   PbButton,
   PbPagination,
   PbSegmented,
   PbSelect,
-  PebbleStudentShell,
+  PebbleMinimalTopBar,
   PlayIcon,
 } from '@topsprep/ui';
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useSessionResult } from '../../../../lib/hooks/use-session-result';
-import { useStudentShellProps } from '../../../../lib/hooks/use-student-shell';
 import { DomainDeltaRow } from './_components/DomainDeltaRow';
 import { QuestionRow } from './_components/QuestionRow';
 
@@ -26,13 +25,18 @@ const TYPE_SORT_ORDER: Record<SessionResultItem['type'], number> = {
   performance: 3,
 };
 
+const MODE_LABEL: Record<SessionResult['mode'], string> = {
+  ZEN: 'Zen Mode',
+  STUDY_AREA: 'Study Area',
+  TARGETED: 'Review',
+};
+
 const PAGE_SIZE = 5;
 
 export default function SessionResultsPage(): React.JSX.Element {
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const sessionId = params.id;
-  const shellProps = useStudentShellProps('progress');
   const { data, error, isLoading } = useSessionResult(sessionId);
 
   const [filter, setFilter] = useState<ResultsFilter>('all');
@@ -73,15 +77,17 @@ export default function SessionResultsPage(): React.JSX.Element {
 
   if (isLoading) {
     return (
-      <PebbleStudentShell {...shellProps}>
+      <div className="flex min-h-screen w-full flex-col bg-pb-surface">
+        <PebbleMinimalTopBar label="Results" />
         <div className="py-16 text-center text-[13px] text-pb-muted">Loading results…</div>
-      </PebbleStudentShell>
+      </div>
     );
   }
 
   if (error || !data) {
     return (
-      <PebbleStudentShell {...shellProps}>
+      <div className="flex min-h-screen w-full flex-col bg-pb-surface">
+        <PebbleMinimalTopBar label="Results" />
         <div className="flex flex-col items-center gap-3 py-16 text-center">
           <p className="text-[15px] font-bold text-pb-ink">
             Couldn&apos;t load this session&apos;s results.
@@ -90,7 +96,7 @@ export default function SessionResultsPage(): React.JSX.Element {
             Back to dashboard
           </PbButton>
         </div>
-      </PebbleStudentShell>
+      </div>
     );
   }
 
@@ -107,9 +113,10 @@ export default function SessionResultsPage(): React.JSX.Element {
   }
 
   return (
-    <PebbleStudentShell {...shellProps}>
+    <div className="flex min-h-screen w-full flex-col bg-pb-surface">
+      <PebbleMinimalTopBar label={MODE_LABEL[data.mode]} />
       <div
-        className="mx-auto flex max-w-[820px] flex-col gap-4 pt-4 pb-10"
+        className="mx-auto flex w-full max-w-[820px] flex-col gap-4 px-6 pt-6 pb-10"
         style={{
           backgroundImage: 'radial-gradient(rgba(53,53,53,0.1) 1.2px, transparent 1.7px)',
           backgroundSize: '26px 26px',
@@ -231,6 +238,6 @@ export default function SessionResultsPage(): React.JSX.Element {
           />
         </div>
       </div>
-    </PebbleStudentShell>
+    </div>
   );
 }
