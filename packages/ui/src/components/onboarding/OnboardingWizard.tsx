@@ -60,7 +60,7 @@ const TOTAL_STEPS = 4;
  * @param props - Optional data overrides and the completion callback.
  */
 export function OnboardingWizard({
-  logoLabel = 'TOPSPREP',
+  logoLabel = 'PEBBLE',
   examDateOptions = DEFAULT_EXAM_DATE_OPTIONS,
   goalLevelOptions = DEFAULT_GOAL_LEVEL_OPTIONS,
   preTestModules = DEFAULT_PRE_TEST_MODULES,
@@ -120,7 +120,7 @@ export function OnboardingWizard({
       : 'motion-safe:animate-[onboarding-step-in-backward_280ms_ease-out]';
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-cream">
+    <div className="flex min-h-screen w-full flex-col bg-pb-surface">
       <OnboardingTopBar
         logoLabel={logoLabel}
         currentStep={step}

@@ -57,7 +57,7 @@ export function GoalLevelStep({
               leading={
                 <span
                   className={`flex size-11 shrink-0 items-center justify-center rounded-xl text-base font-bold transition-colors duration-150 ${
-                    selected ? 'bg-gold text-white' : 'bg-[#f3f4f6] text-[#101828]'
+                    selected ? 'bg-pb-green-700 text-pb-surface' : 'bg-pb-surface-3 text-pb-ink'
                   }`}
                 >
                   {option.level}

@@ -4,7 +4,7 @@ export interface OnboardingStepDotsProps {
 }
 
 /**
- * @description Centered row of step indicators: the active step renders as an elongated gold
+ * @description Centered row of step indicators: the active step renders as an elongated green
  * pill, completed and upcoming steps render as small gray dots.
  * @param props - 1-indexed current step and the total step count.
  */
@@ -20,7 +20,7 @@ export function OnboardingStepDots({
           <span
             key={index}
             className={`h-1.5 rounded-full transition-all duration-300 ${
-              isActive ? 'w-6 bg-gold' : 'w-1.5 bg-[#e5e7eb]'
+              isActive ? 'w-6 bg-pb-green-700' : 'w-1.5 bg-pb-border-strong'
             }`}
           />
         );

@@ -16,12 +16,12 @@ export function OnboardingStepHeader({
 }: OnboardingStepHeaderProps): React.JSX.Element {
   return (
     <div className="flex flex-col items-center gap-4 pt-6 pb-8 text-center">
-      <span className="flex size-12 items-center justify-center rounded-2xl bg-gold/20 text-gold">
+      <span className="flex size-12 items-center justify-center rounded-2xl bg-pb-green-100 text-pb-green-700">
         {icon}
       </span>
       <div className="flex flex-col gap-1.5">
-        <h1 className="font-heading text-xl font-bold text-[#101828]">{heading}</h1>
-        <p className="max-w-[340px] text-sm leading-relaxed text-[#99a1af]">{subheading}</p>
+        <h1 className="text-xl font-bold text-pb-ink">{heading}</h1>
+        <p className="max-w-[340px] text-sm leading-relaxed text-pb-faint">{subheading}</p>
       </div>
     </div>
   );

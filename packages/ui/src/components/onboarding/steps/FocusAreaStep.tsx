@@ -65,7 +65,7 @@ export function FocusAreaStep({
 
       <div className="flex flex-col items-center gap-3 pt-4 pb-2">
         {selectedCount > 0 ? (
-          <p className="text-xs text-[#6a7282]">
+          <p className="text-xs text-pb-muted">
             {selectedCount} {selectedCount === 1 ? 'area' : 'areas'} selected
           </p>
         ) : null}
@@ -76,8 +76,8 @@ export function FocusAreaStep({
           onClick={onCreateRoadmap}
           className={`h-11 w-full rounded-full text-sm font-semibold transition-colors duration-150 ${
             disabled
-              ? 'cursor-not-allowed bg-gold/40 text-[#101828]/40'
-              : 'bg-gold text-[#101828] hover:bg-gold/90'
+              ? 'cursor-not-allowed bg-pb-green-100 text-pb-faint'
+              : 'bg-pb-green-700 text-pb-surface hover:bg-pb-green-800'
           }`}
         >
           {ctaLabel}

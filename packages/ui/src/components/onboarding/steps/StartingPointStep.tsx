@@ -23,11 +23,13 @@ export interface StartingPointStepProps {
   onSkip: () => void;
 }
 
-const MODULE_COLOR_CLASSES: Record<PreTestModule['color'], string> = {
-  pink: 'bg-[#fbe4ef] text-[#a3184f]',
-  green: 'bg-[#e3f5e6] text-[#1f7a3d]',
-  blue: 'bg-[#e3f0fb] text-[#1f5f9e]',
-  amber: 'bg-[#f5ead9] text-[#8a5a24]',
+// Same M1–M4 domain accent tokens StudyPlanCards uses (`MODULE_DOMAIN_VAR`) — kept under the
+// legacy pink/green/blue/amber names this step's callers (`onboarding.constant.ts`) already use.
+const MODULE_DOMAIN_VAR: Record<PreTestModule['color'], string> = {
+  pink: 'var(--pb-domain-sw)',
+  green: 'var(--pb-domain-data)',
+  blue: 'var(--pb-domain-sec)',
+  amber: 'var(--pb-domain-biz)',
 };
 
 /**
@@ -61,28 +63,29 @@ export function StartingPointStep({
       <button
         type="button"
         onClick={onTakePreTest}
-        className="flex flex-col gap-3 rounded-2xl bg-gold p-5 text-left transition-colors hover:bg-gold/90"
+        className="flex flex-col gap-3 rounded-2xl bg-pb-green-700 p-5 text-left transition-colors hover:bg-pb-green-800"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-bold text-[#101828]">{preTestTitle}</p>
-            <span className="rounded-full bg-[#101828]/10 px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#101828] uppercase">
+            <p className="text-sm font-bold text-pb-surface">{preTestTitle}</p>
+            <span className="rounded-full bg-pb-surface/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-pb-surface uppercase">
               {preTestBadge}
             </span>
           </div>
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#101828]/15 text-[#101828]">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pb-surface/20 text-pb-surface">
             <ArrowRightIcon className="size-4" />
           </span>
         </div>
 
-        <p className="text-xs font-medium text-[#101828]/80">{preTestMeta}</p>
-        <p className="text-xs leading-relaxed text-[#101828]/70">{preTestDescription}</p>
+        <p className="text-xs font-medium text-pb-surface/80">{preTestMeta}</p>
+        <p className="text-xs leading-relaxed text-pb-surface/70">{preTestDescription}</p>
 
         <div className="flex flex-wrap gap-1.5 pt-1">
           {modules.map((module) => (
             <span
               key={module.id}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${MODULE_COLOR_CLASSES[module.color]}`}
+              className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-pb-ink"
+              style={{ backgroundColor: MODULE_DOMAIN_VAR[module.color], opacity: 0.9 }}
             >
               {module.label}
             </span>
@@ -93,18 +96,18 @@ export function StartingPointStep({
       <button
         type="button"
         onClick={onSkip}
-        className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-[#f3f4f6] bg-white p-4 text-left transition-colors hover:border-[#e5e7eb]"
+        className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-pb-border bg-pb-surface p-4 text-left transition-colors hover:border-pb-border-strong"
       >
         <div className="flex flex-col gap-0.5">
-          <p className="text-sm font-semibold text-[#101828]">{skipTitle}</p>
-          <p className="text-xs text-[#99a1af]">{skipDescription}</p>
+          <p className="text-sm font-semibold text-pb-ink">{skipTitle}</p>
+          <p className="text-xs text-pb-faint">{skipDescription}</p>
         </div>
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#f3f4f6] text-[#6a7282]">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pb-surface-3 text-pb-muted">
           <ArrowRightIcon className="size-4" />
         </span>
       </button>
 
-      <p className="pt-5 pb-2 text-center text-xs text-[#99a1af]">{footerNote}</p>
+      <p className="pt-5 pb-2 text-center text-xs text-pb-faint">{footerNote}</p>
     </div>
   );
 }

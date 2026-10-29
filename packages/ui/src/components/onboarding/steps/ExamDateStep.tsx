@@ -71,7 +71,7 @@ export function ExamDateStep({
               leading={
                 <span
                   className={`flex size-11 shrink-0 flex-col items-center justify-center rounded-xl text-center transition-colors duration-150 ${
-                    selected ? 'bg-gold text-white' : 'bg-[#f3f4f6] text-[#101828]'
+                    selected ? 'bg-pb-green-700 text-pb-surface' : 'bg-pb-surface-3 text-pb-ink'
                   }`}
                 >
                   <span className="text-[9px] leading-none font-semibold tracking-wide uppercase opacity-80">
@@ -90,7 +90,7 @@ export function ExamDateStep({
           title={undecidedLabel}
           subtitleLines={[]}
           leading={
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#f3f4f6] text-[#6a7282]">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-pb-surface-3 text-pb-muted">
               <InfoIcon className="size-5" />
             </span>
           }
@@ -101,7 +101,7 @@ export function ExamDateStep({
         <button
           type="button"
           onClick={onManualEntryClick}
-          className="pt-4 pb-6 text-center text-xs text-[#6a7282] underline decoration-[#d1d5dc] underline-offset-2 hover:text-navy"
+          className="pt-4 pb-6 text-center text-xs text-pb-muted underline decoration-pb-border-strong underline-offset-2 hover:text-pb-ink"
         >
           {manualEntryLabel}
         </button>

@@ -16,7 +16,7 @@ export interface OnboardingOptionCardProps {
 /**
  * @description Selectable card row used across onboarding steps: a leading badge, a title (with
  * an optional inline tag), one or two lines of supporting copy, and a trailing radio indicator.
- * Selected state swaps the card to a gold-tinted background and border and fills the radio.
+ * Selected state swaps the card to a green-tinted background and border and fills the radio.
  * @param props - Content slots plus selection state/handler.
  */
 export function OnboardingOptionCard({
@@ -33,22 +33,24 @@ export function OnboardingOptionCard({
       type="button"
       onClick={onClick}
       className={`flex w-full items-center gap-3.5 rounded-2xl border px-4 py-3.5 text-left transition-colors duration-150 ${
-        selected ? 'border-gold/40 bg-gold/15' : 'border-[#f3f4f6] bg-white hover:border-[#e5e7eb]'
+        selected
+          ? 'border-pb-green-300 bg-pb-green-50'
+          : 'border-pb-border bg-pb-surface hover:border-pb-border-strong'
       }`}
     >
       {leading}
 
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex items-center gap-2">
-          <p className="text-sm font-semibold text-[#101828]">{title}</p>
+          <p className="text-sm font-semibold text-pb-ink">{title}</p>
           {tag ? (
-            <span className="rounded-full bg-gold/30 px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#7a5a12] uppercase">
+            <span className="rounded-full bg-pb-green-150 px-2 py-0.5 text-[10px] font-bold tracking-wide text-pb-green-700 uppercase">
               {tag}
             </span>
           ) : null}
         </div>
         {subtitleLines.map((line, index) => (
-          <p key={index} className={`text-xs ${index === 0 ? 'text-[#6a7282]' : 'text-[#99a1af]'}`}>
+          <p key={index} className={`text-xs ${index === 0 ? 'text-pb-muted' : 'text-pb-faint'}`}>
             {line}
           </p>
         ))}
@@ -59,8 +61,8 @@ export function OnboardingOptionCard({
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
               trailingStatus.tone === 'success'
-                ? 'bg-[#dcfce7] text-[#15803d]'
-                : 'bg-[#f3f4f6] text-[#6a7282]'
+                ? 'bg-pb-green-100 text-pb-green-700'
+                : 'bg-pb-surface-3 text-pb-muted'
             }`}
           >
             {trailingStatus.label}
@@ -68,7 +70,9 @@ export function OnboardingOptionCard({
         ) : null}
         <span
           className={`flex size-5 items-center justify-center rounded-full border transition-colors duration-150 ${
-            selected ? 'border-gold bg-gold text-white' : 'border-[#d1d5dc] bg-white'
+            selected
+              ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
+              : 'border-pb-border-strong bg-pb-surface'
           }`}
         >
           {selected ? <CheckIcon className="size-2.5" /> : null}
