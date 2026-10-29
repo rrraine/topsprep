@@ -316,7 +316,7 @@ export function ProgrammingPractice({
       : 'motion-safe:animate-[question-panel-in-backward_180ms_ease-out]';
 
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-cream">
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface">
       <PracticeZenHeader
         topicLabel={question.topic}
         isNewTopic={question.isNewTopic}
@@ -335,35 +335,35 @@ export function ProgrammingPractice({
             <div className={`flex w-full ${WIDE_CONTENT_MAX_WIDTH} flex-col`}>
               <div key={question.id} className={panelTransitionClass}>
                 <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-[#f3f4f6] px-2 py-1 text-[10px] font-semibold text-[#99a1af]">
+                  <span className="rounded-md bg-pb-surface-3 px-2 py-1 text-[10px] font-semibold text-pb-faint">
                     {question.topic}
                   </span>
-                  <span className="rounded-md bg-[#f3f4f6] px-2 py-1 text-[10px] font-semibold text-[#99a1af]">
+                  <span className="rounded-md bg-pb-surface-3 px-2 py-1 text-[10px] font-semibold text-pb-faint">
                     Programming
                   </span>
                   <div className="flex-1" />
                   {question.isTeacherReviewed ? (
-                    <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-navy">
+                    <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-pb-green-700">
                       <CircleCheckIcon className="size-2.5" />
                       Teacher-Reviewed
                     </span>
                   ) : null}
                 </div>
 
-                <div className="flex flex-col gap-6 rounded-2xl border border-[#f3f4f6] bg-white p-6 mt-4 shadow-[0_1px_1.5px_rgba(0,0,0,0.1),0_1px_1px_rgba(0,0,0,0.1)] sm:p-7">
-                  <p className="whitespace-pre-line font-heading text-base font-semibold text-navy sm:text-[17px]">
+                <div className="mt-4 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">
+                  <p className="whitespace-pre-line text-base font-semibold text-pb-ink sm:text-[17px]">
                     {question.prompt}
                   </p>
 
                   {question.constraints.length > 0 ? (
-                    <div className="rounded-xl border border-[#e5e7eb] bg-[#f9fafb] p-3">
-                      <p className="text-[10px] font-bold tracking-wider text-[#99a1af] uppercase">
+                    <div className="rounded-xl border border-pb-border bg-pb-surface-2 p-3">
+                      <p className="text-[10px] font-bold tracking-wider text-pb-faint uppercase">
                         Constraints
                       </p>
                       <ul className="mt-1.5 flex flex-col gap-1">
                         {question.constraints.map((constraint, index) => (
-                          <li key={index} className="flex gap-2 text-xs text-[#4a5565]">
-                            <span className="text-[#d1d5dc]">—</span>
+                          <li key={index} className="flex gap-2 text-xs text-pb-muted">
+                            <span className="text-pb-faint">—</span>
                             {constraint}
                           </li>
                         ))}
@@ -402,35 +402,35 @@ export function ProgrammingPractice({
                     }}
                     className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
                       revealed
-                        ? 'border-[rgba(243,196,79,0.4)] bg-[#fff1c9]'
-                        : 'border-dashed border-[#e5e7eb] hover:border-[#d1d5dc]'
+                        ? 'border-pb-green-300 bg-pb-green-50'
+                        : 'border-dashed border-pb-border hover:border-pb-border-strong'
                     }`}
                   >
                     <span className="flex items-center gap-2">
                       <InfoIcon
-                        className={`size-3.5 ${revealed ? 'text-navy' : 'text-[#99a1af]'}`}
+                        className={`size-3.5 ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
                       />
                       <span
-                        className={`text-sm font-medium ${revealed ? 'text-navy' : 'text-[#99a1af]'}`}
+                        className={`text-sm font-medium ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
                       >
                         {revealed ? 'Hide Answer & Explanation' : 'Reveal Answer'}
                       </span>
                     </span>
                     <ChevronDownIcon
-                      className={`size-3.5 shrink-0 text-[#99a1af] transition-transform duration-150 ${revealed ? '-rotate-180 text-navy' : ''}`}
+                      className={`size-3.5 shrink-0 text-pb-faint transition-transform duration-150 ${revealed ? '-rotate-180 text-pb-green-700' : ''}`}
                     />
                   </button>
 
                   {revealed ? (
-                    <div className="mt-2 overflow-hidden rounded-xl border border-[rgba(243,196,79,0.3)] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)]">
-                      <div className="relative flex border-b border-[#f3f4f6]">
+                    <div className="mt-2 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
+                      <div className="relative flex border-b border-pb-border">
                         <button
                           type="button"
                           onClick={() => setActiveFeedbackTab('rationale')}
                           className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
                             activeFeedbackTab === 'rationale'
-                              ? 'text-navy'
-                              : 'text-[#99a1af] hover:text-navy'
+                              ? 'text-pb-green-700'
+                              : 'text-pb-faint hover:text-pb-ink'
                           }`}
                         >
                           Rationale
@@ -440,14 +440,14 @@ export function ProgrammingPractice({
                           onClick={() => setActiveFeedbackTab('notes')}
                           className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
                             activeFeedbackTab === 'notes'
-                              ? 'text-navy'
-                              : 'text-[#99a1af] hover:text-navy'
+                              ? 'text-pb-green-700'
+                              : 'text-pb-faint hover:text-pb-ink'
                           }`}
                         >
                           Notes
                         </button>
                         <div
-                          className="absolute bottom-0 left-0 h-[1.75px] w-1/2 bg-gold transition-transform duration-150 ease-out motion-reduce:transition-none"
+                          className="absolute bottom-0 left-0 h-[1.75px] w-1/2 bg-pb-green-700 transition-transform duration-150 ease-out motion-reduce:transition-none"
                           style={{
                             transform:
                               activeFeedbackTab === 'notes' ? 'translateX(100%)' : 'translateX(0)',
@@ -536,7 +536,7 @@ function RationaleTab({
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm leading-relaxed text-[#4a5565]">{question.rationale}</p>
+      <p className="text-sm leading-relaxed text-pb-muted">{question.rationale}</p>
 
       <AiExplanationPanel status={explainStatus} explanation={explanation} />
 
@@ -545,7 +545,7 @@ function RationaleTab({
           href={question.referenceLessonUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex w-fit items-center gap-1.5 text-xs font-semibold text-[#2b7fff] transition-opacity duration-150 hover:opacity-75"
+          className="flex w-fit items-center gap-1.5 text-xs font-semibold text-pb-green-700 transition-opacity duration-150 hover:opacity-75"
         >
           <ExternalLinkIcon className="size-3" />
           View reference lesson
@@ -553,15 +553,15 @@ function RationaleTab({
       ) : null}
 
       {question.isTeacherReviewed && question.reviewer ? (
-        <div className="flex items-center gap-3 rounded-xl border border-[rgba(243,196,79,0.2)] bg-[rgba(255,241,201,0.5)] p-3">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[rgba(243,196,79,0.2)]">
-            <p className="text-xs font-bold text-navy">{question.reviewer.initials}</p>
+        <div className="flex items-center gap-3 rounded-xl border border-pb-green-200 bg-pb-green-50 p-3">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pb-green-100">
+            <p className="text-xs font-bold text-pb-green-700">{question.reviewer.initials}</p>
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-navy">{question.reviewer.name}</p>
-            <p className="text-[10px] text-[#99a1af]">{question.reviewer.subtitle}</p>
+            <p className="text-xs font-semibold text-pb-ink">{question.reviewer.name}</p>
+            <p className="text-[10px] text-pb-faint">{question.reviewer.subtitle}</p>
           </div>
-          <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold text-navy">
+          <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold text-pb-green-700">
             <CircleCheckIcon className="size-3" />
             Teacher-Reviewed
           </span>
@@ -569,7 +569,7 @@ function RationaleTab({
       ) : null}
 
       <div>
-        <p className="text-[10px] font-semibold tracking-wider text-[#99a1af] uppercase">
+        <p className="text-[10px] font-semibold tracking-wider text-pb-faint uppercase">
           Self-assessment
         </p>
         <div className="mt-2 flex gap-1.5">
@@ -582,7 +582,9 @@ function RationaleTab({
                 onClick={() => onSelfAssessmentChange(option.value)}
                 aria-pressed={selected}
                 className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
-                  selected ? 'bg-gold text-white' : 'bg-[#f3f4f6] text-[#99a1af] hover:bg-[#e5e7eb]'
+                  selected
+                    ? 'bg-pb-green-700 text-pb-surface'
+                    : 'bg-pb-surface-3 text-pb-faint hover:bg-pb-border'
                 }`}
               >
                 {option.label}
@@ -609,7 +611,7 @@ function NotesTab({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <label htmlFor={`notes-${questionId}`} className="text-xs text-[#99a1af]">
+        <label htmlFor={`notes-${questionId}`} className="text-xs text-pb-faint">
           Your private notes for this question:
         </label>
         <SaveIndicator state={saveState} />
@@ -620,7 +622,7 @@ function NotesTab({
         onChange={(event) => onChange(event.target.value)}
         placeholder="Add a personal note..."
         rows={4}
-        className="w-full resize-none rounded-xl border border-[#e5e7eb] px-4 py-3 text-sm text-[#364153] outline-none transition-colors duration-150 placeholder:text-[#d1d5dc] focus:border-gold"
+        className="w-full resize-none rounded-xl border border-pb-border px-4 py-3 text-sm text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
       />
     </div>
   );
@@ -628,25 +630,25 @@ function NotesTab({
 
 function ProgrammingPracticeSkeleton(): React.JSX.Element {
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-cream" aria-busy="true">
-      <div className="flex w-full shrink-0 items-center gap-3 border-b border-[#f3f4f6] bg-white/95 px-4 py-2.5 sm:px-6">
-        <div className="h-6 w-32 shrink-0 animate-pulse rounded bg-[#f3f4f6]" />
-        <div className="h-1.5 flex-1 animate-pulse rounded-full bg-[#f3f4f6]" />
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface" aria-busy="true">
+      <div className="flex w-full shrink-0 items-center gap-3 border-b border-pb-border bg-pb-surface/95 px-4 py-2.5 sm:px-6">
+        <div className="h-6 w-32 shrink-0 animate-pulse rounded bg-pb-surface-3" />
+        <div className="h-1.5 flex-1 animate-pulse rounded-full bg-pb-surface-3" />
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 justify-center px-4 py-8 sm:px-6">
           <div className={`flex w-full ${WIDE_CONTENT_MAX_WIDTH} flex-col gap-5`}>
-            <div className="flex flex-col gap-5 rounded-2xl border border-[#f3f4f6] bg-white p-7">
-              <div className="h-5 w-3/4 animate-pulse rounded bg-[#f3f4f6]" />
-              <div className="h-96 animate-pulse rounded-xl bg-[#f9fafb]" />
+            <div className="flex flex-col gap-5 rounded-2xl border border-pb-border bg-pb-surface p-7">
+              <div className="h-5 w-3/4 animate-pulse rounded bg-pb-surface-3" />
+              <div className="h-96 animate-pulse rounded-xl bg-pb-surface-2" />
             </div>
           </div>
         </div>
-        <div className="hidden w-[200px] shrink-0 border-l border-[#f3f4f6] bg-white p-4 lg:block">
-          <div className="h-4 w-20 animate-pulse rounded bg-[#f3f4f6]" />
+        <div className="hidden w-[200px] shrink-0 border-l border-pb-border bg-pb-surface p-4 lg:block">
+          <div className="h-4 w-20 animate-pulse rounded bg-pb-surface-3" />
           <div className="mt-6 grid grid-cols-5 gap-1.5">
             {Array.from({ length: 5 }, (_, index) => (
-              <div key={index} className="aspect-square animate-pulse rounded-md bg-[#f3f4f6]" />
+              <div key={index} className="aspect-square animate-pulse rounded-md bg-pb-surface-3" />
             ))}
           </div>
         </div>
@@ -663,15 +665,15 @@ function ProgrammingPracticeError({
   onRetry: () => void;
 }): React.JSX.Element {
   return (
-    <div className="flex h-screen w-full flex-col items-center justify-center gap-3 bg-cream px-6 text-center">
-      <p className="text-sm font-semibold text-[#101828]">Couldn&apos;t load this question</p>
-      <p className="max-w-[360px] text-xs text-[#6a7282]">
+    <div className="flex h-screen w-full flex-col items-center justify-center gap-3 bg-pb-surface px-6 text-center">
+      <p className="text-sm font-semibold text-pb-ink">Couldn&apos;t load this question</p>
+      <p className="max-w-[360px] text-xs text-pb-muted">
         {error?.message ?? 'Something went wrong while reaching the practice service.'}
       </p>
       <button
         type="button"
         onClick={onRetry}
-        className="mt-1 rounded-xl bg-gold px-5 py-2.5 text-sm font-semibold text-navy transition-colors duration-150 hover:bg-gold/90 active:scale-95"
+        className="mt-1 rounded-xl bg-pb-green-700 px-5 py-2.5 text-sm font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-green-800 active:scale-95"
       >
         Retry
       </button>

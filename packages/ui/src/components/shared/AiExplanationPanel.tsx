@@ -21,17 +21,17 @@ export function AiExplanationPanel({
   if (status === 'idle') return null;
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl border border-[#dbeafe] bg-[#eff6ff] p-3">
-      <p className="text-[10px] font-bold tracking-wider text-[#1447e6] uppercase">
+    <div className="flex flex-col gap-1.5 rounded-xl border border-pb-green-200 bg-pb-green-50 p-3">
+      <p className="text-[10px] font-bold tracking-wider text-pb-green-700 uppercase">
         AI Explanation
       </p>
       {status === 'loading' ? (
         <div className="flex flex-col gap-1.5" aria-busy="true">
-          <div className="h-3 w-full animate-pulse rounded bg-[#dbeafe]" />
-          <div className="h-3 w-4/5 animate-pulse rounded bg-[#dbeafe]" />
+          <div className="h-3 w-full animate-pulse rounded bg-pb-green-100" />
+          <div className="h-3 w-4/5 animate-pulse rounded bg-pb-green-100" />
         </div>
       ) : (
-        <p className="text-xs leading-relaxed text-[#1e3a8a]">{explanation}</p>
+        <p className="text-xs leading-relaxed text-pb-ink">{explanation}</p>
       )}
     </div>
   );

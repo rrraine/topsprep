@@ -263,7 +263,7 @@ export function CodeExecutionPanelSlot({
                 type="button"
                 onClick={onSubmit}
                 disabled={running}
-                className="rounded-lg bg-gold px-3 py-1.5 text-xs font-bold text-navy transition-colors duration-150 hover:bg-gold/90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-lg bg-pb-green-700 px-3 py-1.5 text-xs font-bold text-pb-surface transition-colors duration-150 hover:bg-pb-green-800 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Submit
               </button>

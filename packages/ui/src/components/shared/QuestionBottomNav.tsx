@@ -31,8 +31,8 @@ export function QuestionBottomNav({
         disabled={isFirst}
         className={`group flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors duration-150 active:scale-95 disabled:pointer-events-none ${
           isFirst
-            ? 'border-[#f3f4f6] text-[#d1d5dc]'
-            : 'border-[#e5e7eb] text-[#4a5565] hover:bg-[#f9fafb]'
+            ? 'border-pb-border text-pb-disabled'
+            : 'border-pb-border text-pb-muted hover:bg-pb-surface-2'
         }`}
       >
         <ChevronLeftIcon className="size-3.5 transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:group-hover:translate-x-0" />
@@ -44,7 +44,7 @@ export function QuestionBottomNav({
           <span
             key={index}
             className={`h-2 rounded-full transition-all duration-200 motion-reduce:transition-none ${
-              index === currentIndex ? 'w-5 bg-gold' : 'w-2 bg-[#e5e7eb]'
+              index === currentIndex ? 'w-5 bg-pb-green-700' : 'w-2 bg-pb-border-strong'
             }`}
           />
         ))}
@@ -55,7 +55,9 @@ export function QuestionBottomNav({
         onClick={onNext}
         disabled={isLast}
         className={`group flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors duration-150 active:scale-95 disabled:pointer-events-none ${
-          isLast ? 'bg-gold/40 text-white/70' : 'bg-gold text-navy hover:bg-gold/90'
+          isLast
+            ? 'bg-pb-green-100 text-pb-faint'
+            : 'bg-pb-green-700 text-pb-surface hover:bg-pb-green-800'
         }`}
       >
         Next

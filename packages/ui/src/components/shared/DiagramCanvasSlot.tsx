@@ -122,23 +122,23 @@ export function DiagramCanvasSlot({
       <div
         className={
           expanded
-            ? 'mx-auto flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white motion-safe:animate-[modal-panel-in_220ms_ease-out_forwards]'
-            : 'flex min-h-[480px] w-full flex-1 flex-col overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white'
+            ? 'mx-auto flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-pb-border bg-pb-surface motion-safe:animate-[modal-panel-in_220ms_ease-out_forwards]'
+            : 'flex min-h-[480px] w-full flex-1 flex-col overflow-hidden rounded-2xl border border-pb-border bg-pb-surface'
         }
       >
-        <div className="flex items-center gap-2 border-b border-[#f3f4f6] bg-[#f9fafb]/70 px-3 py-2">
-          <span className="text-[11px] font-semibold text-[#6a7282]">Diagram editor</span>
+        <div className="flex items-center gap-2 border-b border-pb-border bg-pb-surface-2/70 px-3 py-2">
+          <span className="text-[11px] font-semibold text-pb-muted">Diagram editor</span>
           {!ready ? (
-            <span className="text-[10px] text-[#99a1af]">Loading…</span>
+            <span className="text-[10px] text-pb-faint">Loading…</span>
           ) : (
-            <span className="text-[10px] text-[#99a1af]">Changes save automatically</span>
+            <span className="text-[10px] text-pb-faint">Changes save automatically</span>
           )}
           <div className="flex flex-1 justify-end">
             <button
               type="button"
               onClick={() => setExpanded((value) => !value)}
               aria-label={expanded ? 'Exit full-screen' : 'Expand canvas'}
-              className="flex items-center justify-center rounded-lg p-1.5 text-[#6a7282] transition-colors duration-150 hover:bg-[#f3f4f6] active:scale-90"
+              className="flex items-center justify-center rounded-lg p-1.5 text-pb-muted transition-colors duration-150 hover:bg-pb-surface-3 active:scale-90"
             >
               {expanded ? <XIcon className="size-4" /> : <ExpandIcon className="size-4" />}
             </button>
@@ -149,7 +149,7 @@ export function DiagramCanvasSlot({
           ref={iframeRef}
           src={`${embedUrl}${EMBED_QUERY}`}
           title="Diagram editor"
-          className="w-full flex-1 border-0 bg-white"
+          className="w-full flex-1 border-0 bg-pb-surface"
           allow="clipboard-read; clipboard-write"
         />
 
@@ -158,7 +158,7 @@ export function DiagramCanvasSlot({
             href={referenceDiagramUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1.5 border-t border-[#f3f4f6] px-3 py-2 text-[11px] font-medium text-[#6a7282] transition-colors duration-150 hover:text-navy"
+            className="flex items-center gap-1.5 border-t border-pb-border px-3 py-2 text-[11px] font-medium text-pb-muted transition-colors duration-150 hover:text-pb-ink"
           >
             <ExternalLinkIcon className="size-3" />
             Reference diagram — open to compare after you finish
