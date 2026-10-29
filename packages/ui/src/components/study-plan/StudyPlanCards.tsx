@@ -41,32 +41,32 @@ export function StudyPriorityCard({
 }: StudyPriorityCardProps): React.JSX.Element {
   const percent = competencyPercent ?? 0;
   return (
-    <div className="flex flex-col gap-4 rounded-2xl bg-navy p-6 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-4 rounded-[22px] bg-pb-ink p-6 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         {moduleLabel ? (
-          <p className="text-xs font-semibold tracking-[0.3px] text-gold uppercase">
+          <p className="text-[12px] font-semibold tracking-[0.3px] text-pb-green-500 uppercase">
             {moduleLabel}
           </p>
         ) : null}
 
-        <p className="font-heading text-lg font-bold text-white">
+        <p className="text-[18px] font-bold text-pb-surface">
           {topicName ?? "You don't have a priority yet"}
         </p>
 
-        <p className="text-sm text-[#c9cfdb]">
+        <p className="text-[13px] text-pb-surface/70">
           {topicName
             ? `${percent}% competency · ${reasonText ?? 'Recommended based on your progress.'}`
             : 'Complete your pretest to get a personalized recommendation.'}
         </p>
 
-        <div className="h-1.5 w-full max-w-[520px] rounded-full bg-white/15">
+        <div className="h-1.5 w-full max-w-[520px] rounded-full bg-pb-surface/15">
           <div
-            className="h-full rounded-full bg-gold transition-[width] duration-300 ease-out"
+            className="h-full rounded-full bg-pb-green-500 transition-[width] duration-300 ease-out"
             style={{ width: `${percent}%` }}
           />
         </div>
 
-        <p className="text-xs text-[#99a1af]">
+        <p className="text-[12px] text-pb-surface/70">
           {recommendedTopicCount > 0
             ? `${recommendedTopicCount} recommended topics · ~${estimatedMinutes} min`
             : 'No recommended topics yet'}
@@ -76,7 +76,7 @@ export function StudyPriorityCard({
       <button
         type="button"
         onClick={onContinue}
-        className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-gold px-5 text-sm font-semibold text-[#101828] transition-colors hover:bg-gold/90"
+        className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-pb-green-700 px-5 text-[13px] font-semibold text-pb-surface transition-colors duration-200 hover:bg-pb-green-800"
       >
         Continue
         <ArrowRightIcon className="size-4" />
@@ -103,11 +103,12 @@ const MODULE_ICON: Record<TopcitModuleCode, React.ComponentType<{ className?: st
   M4: ClipboardIcon,
 };
 
-const MODULE_COLOR_CLASSES: Record<TopcitModuleCode, { bg: string; text: string; bar: string }> = {
-  M1: { bg: 'bg-[#fbe4ef]', text: 'text-[#a3184f]', bar: 'bg-[#e691b8]' },
-  M2: { bg: 'bg-[#e3f5e6]', text: 'text-[#1f7a3d]', bar: 'bg-[#7fcf95]' },
-  M3: { bg: 'bg-[#e3f0fb]', text: 'text-[#1f5f9e]', bar: 'bg-[#7fb3e0]' },
-  M4: { bg: 'bg-[#f5ead9]', text: 'text-[#8a5a24]', bar: 'bg-[#e0be82]' },
+// Decorative domain tints only (Standards §2.2 "Domain colors") — never reused for text/UI color.
+const MODULE_DOMAIN_VAR: Record<TopcitModuleCode, string> = {
+  M1: 'var(--pb-domain-sw)',
+  M2: 'var(--pb-domain-data)',
+  M3: 'var(--pb-domain-sec)',
+  M4: 'var(--pb-domain-biz)',
 };
 
 /**
@@ -124,29 +125,33 @@ export function SyllabusModuleCard({
   questionsTotal,
 }: SyllabusModuleCardProps): React.JSX.Element {
   const Icon = MODULE_ICON[code];
-  const colors = MODULE_COLOR_CLASSES[code];
+  const domainColor = MODULE_DOMAIN_VAR[code];
   const percent = questionsTotal > 0 ? (questionsCompleted / questionsTotal) * 100 : 0;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-3 rounded-2xl border border-[#f3f4f6] bg-white p-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-3 rounded-[22px] border border-pb-border bg-pb-surface p-4">
       <div className="flex items-start justify-between">
         <span
-          className={`flex size-9 items-center justify-center rounded-lg ${colors.bg} ${colors.text}`}
+          className="flex size-9 items-center justify-center rounded-lg text-pb-ink"
+          style={{ backgroundColor: domainColor, opacity: 0.9 }}
         >
           <Icon className="size-[18px]" />
         </span>
-        <span className="text-xs text-[#99a1af]">
+        <span className="text-[12px] text-pb-muted">
           {questionsCompleted}/{questionsTotal}
         </span>
       </div>
 
       <div>
-        <p className={`text-xs font-bold ${colors.text}`}>{code}</p>
-        <p className="text-sm font-semibold text-[#101828]">{name}</p>
+        <p className="text-[12px] font-bold text-pb-ink">{code}</p>
+        <p className="text-[13px] font-semibold text-pb-ink">{name}</p>
       </div>
 
-      <div className="h-1.5 w-full rounded-full bg-[#f3f4f6]">
-        <div className={`h-full rounded-full ${colors.bar}`} style={{ width: `${percent}%` }} />
+      <div className="h-1.5 w-full rounded-full bg-pb-surface-3">
+        <div
+          className="h-full rounded-full"
+          style={{ width: `${percent}%`, backgroundColor: domainColor }}
+        />
       </div>
     </div>
   );
@@ -160,10 +165,14 @@ const STATUS_META: Record<
   StudyPlanTopic['status'],
   { label: string; dotClass: string; textClass: string }
 > = {
-  'not-started': { label: 'Not Started', dotClass: 'bg-[#d1d5dc]', textClass: 'text-[#6a7282]' },
-  developing: { label: 'Developing', dotClass: 'bg-[#e3a53f]', textClass: 'text-[#b45309]' },
-  strong: { label: 'Strong', dotClass: 'bg-[#3fae5e]', textClass: 'text-[#1f7a3d]' },
-  priority: { label: 'Priority', dotClass: 'bg-[#e7645a]', textClass: 'text-[#c0392b]' },
+  'not-started': {
+    label: 'Not Started',
+    dotClass: 'bg-pb-border-strong',
+    textClass: 'text-pb-muted',
+  },
+  developing: { label: 'Developing', dotClass: 'bg-pb-green-300', textClass: 'text-pb-green-700' },
+  strong: { label: 'Strong', dotClass: 'bg-pb-green-500', textClass: 'text-pb-green-700' },
+  priority: { label: 'Priority', dotClass: 'bg-pb-red-300', textClass: 'text-pb-red-700' },
 };
 
 export interface TopicListProps {
@@ -267,9 +276,11 @@ export function TopicList({
 
   if (topics.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-[#e5e7eb] bg-white px-6 py-10 text-center">
-        <p className="text-sm font-semibold text-[#101828]">No topics yet</p>
-        <p className="text-xs text-[#99a1af]">Complete your pretest to generate your study plan.</p>
+      <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-pb-border-strong bg-pb-surface px-6 py-10 text-center">
+        <p className="text-[13px] font-semibold text-pb-ink">No topics yet</p>
+        <p className="text-[12px] text-pb-muted">
+          Complete your pretest to generate your study plan.
+        </p>
       </div>
     );
   }
@@ -277,14 +288,14 @@ export function TopicList({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-[#364153]">
-          <span className="font-bold text-[#101828]">{topics.length}</span> topics ·{' '}
-          <span className="font-bold text-[#101828]">{practicedCount}</span> practiced
+        <p className="text-[13px] text-pb-ink">
+          <span className="font-bold text-pb-ink">{topics.length}</span> topics ·{' '}
+          <span className="font-bold text-pb-ink">{practicedCount}</span> practiced
         </p>
 
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="flex rounded-full border border-[#e5e7eb] bg-white p-1"
+            className="flex rounded-full border border-pb-border bg-pb-surface p-1"
             role="group"
             aria-label="Filter by area"
           >
@@ -294,10 +305,10 @@ export function TopicList({
                 type="button"
                 aria-pressed={activeFilter === filter}
                 onClick={() => setActiveFilter(filter)}
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors duration-200 ${
                   activeFilter === filter
-                    ? 'bg-[#101828] text-white'
-                    : 'text-[#6a7282] hover:bg-[#f3f4f6]'
+                    ? 'bg-pb-surface-3 text-pb-ink'
+                    : 'text-pb-muted hover:bg-pb-surface-2'
                 }`}
               >
                 {filter === 'all' ? 'All' : filter}
@@ -305,14 +316,14 @@ export function TopicList({
             ))}
           </div>
 
-          <label className="flex items-center gap-1.5 text-xs font-semibold text-[#6a7282]">
+          <label className="flex items-center gap-1.5 text-[12px] font-semibold text-pb-muted">
             Show
             <select
               value={pageSize}
               onChange={(event) =>
                 handlePageSizeChange(Number(event.target.value) as TopicPageSize)
               }
-              className="rounded-full border border-[#e5e7eb] bg-white px-2 py-1 text-xs font-semibold text-[#364153]"
+              className="rounded-full border border-pb-border bg-pb-surface px-2 py-1 text-[12px] font-semibold text-pb-ink"
               aria-label="Topics shown per area"
             >
               {PAGE_SIZE_OPTIONS.map((size) => (
@@ -326,14 +337,14 @@ export function TopicList({
           <button
             type="button"
             onClick={expandAll}
-            className="rounded-full border border-[#e5e7eb] px-3 py-1.5 text-xs font-semibold text-[#364153] hover:bg-[#f9fafb]"
+            className="rounded-full border border-pb-border px-3 py-1.5 text-[12px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-2"
           >
             Expand All
           </button>
           <button
             type="button"
             onClick={collapseAll}
-            className="rounded-full border border-[#e5e7eb] px-3 py-1.5 text-xs font-semibold text-[#364153] hover:bg-[#f9fafb]"
+            className="rounded-full border border-pb-border px-3 py-1.5 text-[12px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-2"
           >
             Collapse All
           </button>
@@ -343,7 +354,7 @@ export function TopicList({
       <div className="flex flex-col gap-3">
         {visibleGroups.map((group) => {
           const isModuleCollapsed = collapsedModules.includes(group.code);
-          const colors = MODULE_COLOR_CLASSES[group.code];
+          const domainColor = MODULE_DOMAIN_VAR[group.code];
           const practicedInGroup = group.topics.filter(
             (topic) => topic.status !== 'not-started',
           ).length;
@@ -354,7 +365,7 @@ export function TopicList({
           return (
             <div
               key={group.code}
-              className="flex flex-col gap-2.5 rounded-2xl border border-[#f3f4f6] bg-[#fafafa] p-3"
+              className="flex flex-col gap-2.5 rounded-[22px] border border-pb-border bg-pb-surface-2 p-3"
             >
               <button
                 type="button"
@@ -364,19 +375,20 @@ export function TopicList({
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${colors.bg} ${colors.text}`}
+                    className="rounded-full px-2 py-0.5 text-[12px] font-bold text-pb-ink"
+                    style={{ backgroundColor: domainColor, opacity: 0.9 }}
                   >
                     {group.code}
                   </span>
-                  <p className="truncate text-sm font-semibold text-[#101828]">{group.name}</p>
+                  <p className="truncate text-[13px] font-semibold text-pb-ink">{group.name}</p>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className="text-xs text-[#99a1af]">
+                  <span className="text-[12px] text-pb-muted">
                     {practicedInGroup}/{group.topics.length} practiced
                   </span>
                   <ChevronDownIcon
-                    className={`size-4 shrink-0 text-[#99a1af] transition-transform ${isModuleCollapsed ? '' : 'rotate-180'}`}
+                    className={`size-4 shrink-0 text-pb-muted transition-transform duration-200 ${isModuleCollapsed ? '' : 'rotate-180'}`}
                   />
                 </div>
               </button>
@@ -391,8 +403,8 @@ export function TopicList({
                     return (
                       <div
                         key={topic.id}
-                        className={`rounded-xl border bg-white px-4 py-3.5 transition-colors ${
-                          topic.status === 'priority' ? 'border-[#f0a8c9]/60' : 'border-[#f3f4f6]'
+                        className={`rounded-xl border bg-pb-surface px-4 py-3.5 transition-colors duration-200 ${
+                          topic.status === 'priority' ? 'border-pb-red-300' : 'border-pb-border'
                         }`}
                       >
                         <button
@@ -404,33 +416,33 @@ export function TopicList({
 
                           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                             <div className="flex items-center gap-2">
-                              <p className="truncate text-sm font-semibold text-[#101828]">
+                              <p className="truncate text-[13px] font-semibold text-pb-ink">
                                 {topic.name}
                               </p>
-                              <span className={`text-xs font-semibold ${meta.textClass}`}>
+                              <span className={`text-[12px] font-semibold ${meta.textClass}`}>
                                 {meta.label}
                               </span>
                             </div>
-                            <div className="h-1 w-24 rounded-full bg-[#f3f4f6]">
+                            <div className="h-1 w-24 rounded-full bg-pb-surface-3">
                               <div
-                                className="h-full rounded-full bg-[#22b8cf]"
+                                className="h-full rounded-full bg-pb-green-500"
                                 style={{ width: `${percent}%` }}
                               />
                             </div>
                           </div>
 
-                          <p className="shrink-0 text-sm font-semibold text-[#101828]">
+                          <p className="shrink-0 text-[13px] font-semibold text-pb-ink">
                             {topic.competencyPercent !== null ? `${topic.competencyPercent}%` : '—'}
                           </p>
 
                           <ChevronDownIcon
-                            className={`size-4 shrink-0 text-[#99a1af] transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                            className={`size-4 shrink-0 text-pb-muted transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
                           />
                         </button>
 
                         {isExpanded ? (
-                          <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#f3f4f6] pt-3">
-                            <p className="text-xs text-[#99a1af]">
+                          <div className="mt-3 flex items-center justify-between gap-3 border-t border-pb-divider pt-3">
+                            <p className="text-[12px] text-pb-muted">
                               {topic.competencyPercent !== null
                                 ? `Estimated mastery: ${topic.competencyPercent}%`
                                 : "You haven't practiced this topic yet."}
@@ -439,7 +451,7 @@ export function TopicList({
                               <button
                                 type="button"
                                 onClick={() => onPracticeTopic(topic.id)}
-                                className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-xs font-semibold text-[#101828] hover:bg-gold/90"
+                                className="shrink-0 rounded-full bg-pb-ink px-3 py-1.5 text-[12px] font-semibold text-pb-surface transition-colors duration-200 hover:bg-pb-ink-hover"
                               >
                                 Practice this topic
                               </button>
@@ -454,7 +466,7 @@ export function TopicList({
                     <button
                       type="button"
                       onClick={() => showMore(group.code)}
-                      className="self-start rounded-full border border-[#e5e7eb] bg-white px-3 py-1.5 text-xs font-semibold text-[#364153] hover:bg-[#f9fafb]"
+                      className="self-start rounded-full border border-pb-border bg-pb-surface px-3 py-1.5 text-[12px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-2"
                     >
                       Show {Math.min(pageSize, remainingCount)} more ({remainingCount} left)
                     </button>

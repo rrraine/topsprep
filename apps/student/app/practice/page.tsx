@@ -46,7 +46,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
         />
 
         {error ? (
-          <p className="text-xs text-[#ef4444]">
+          <p className="text-[12px] text-pb-red-600">
             Couldn&apos;t reach the practice service — showing empty session history below.
           </p>
         ) : null}
@@ -56,7 +56,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
             icon={<PulseIcon className="size-6" />}
             title="Zen Mode"
             tagLabel="Adaptive"
-            tagColorClasses="bg-[#e3f5e6] text-[#1f7a3d]"
+            tagColorClasses="bg-pb-green-100 text-pb-green-700"
             description="Practice with a randomized mix of topics and competencies."
             helperText="The system automatically mixes topics from all domains for a varied, adaptive practice session."
             ctaLabel="Start Zen Mode"
@@ -67,7 +67,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
             icon={<SquareCheckIcon className="size-6" />}
             title="Mock Exam"
             tagLabel="Timed"
-            tagColorClasses="bg-[#f5ead9] text-[#8a5a24]"
+            tagColorClasses="bg-pb-surface-3 text-pb-ink"
             description="Practice with an exam-like set of questions."
             helperText="Simulate the actual TOPCIT exam experience with timed, full-length practice tests. One Mock Exam per week."
             ctaLabel="Start Mock Exam"
@@ -76,7 +76,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
         </div>
 
         <div className="flex flex-col gap-3">
-          <p className="text-sm font-bold text-[#101828]">Recent Sessions</p>
+          <p className="text-[13px] font-bold text-pb-ink">Recent Sessions</p>
           <RecentSessionsList
             sessions={data.recentSessions}
             onOpenSession={(session) => {

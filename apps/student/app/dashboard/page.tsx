@@ -55,7 +55,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
           there's only ever one bell. */}
       <div className="flex min-w-0 flex-1 flex-col gap-4 pt-4">
         {error ? (
-          <p className="text-xs text-[#ef4444]">
+          <p className="text-[12px] text-pb-red-600">
             Couldn&apos;t reach the dashboard service — showing empty data below.
           </p>
         ) : null}

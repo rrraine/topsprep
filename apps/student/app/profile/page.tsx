@@ -227,7 +227,7 @@ export default function ProfilePage(): React.JSX.Element {
     <PebbleStudentShell {...shellProps}>
       <div className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
         {error ? (
-          <p className="text-xs text-[#ef4444]">
+          <p className="text-[12px] text-pb-red-600">
             Couldn&apos;t reach the profile service - showing empty data below.
           </p>
         ) : null}

@@ -22,8 +22,7 @@ export interface PracticeModeCardProps {
  * @description Generic mode-selection card used for both Zen Mode and Mock Exam: icon, title +
  * tag, description copy, a helper line, and a Start button. This is static marketing/descriptive
  * content (not per-student data), so unlike most other cards in this app it renders fully as
- * designed with no empty state. The Start button is always enabled but its `onStart` handler is
- * expected to route to a coming-soon page — there is no in-session quiz/exam UI yet.
+ * designed with no empty state.
  * @param props - Card copy, styling, and the Start handler.
  */
 export function PracticeModeCard({
@@ -39,22 +38,22 @@ export function PracticeModeCard({
 }: PracticeModeCardProps): React.JSX.Element {
   return (
     <div
-      className={`relative flex min-w-0 flex-1 flex-col gap-4 rounded-2xl border bg-white p-6 ${
-        recommended ? 'border-gold' : 'border-[#f3f4f6]'
+      className={`relative flex min-w-0 flex-1 flex-col gap-4 rounded-[22px] border bg-pb-surface p-6 ${
+        recommended ? 'border-pb-green-200' : 'border-pb-border'
       }`}
     >
       {recommended ? (
-        <span className="absolute -top-3 left-5 rounded-full bg-gold px-3 py-1 text-[10px] font-bold tracking-wide text-[#101828] uppercase">
+        <span className="absolute -top-3 left-5 rounded-full bg-pb-green-100 px-3 py-1 text-[10px] font-bold tracking-wide text-pb-green-700 uppercase">
           Recommended
         </span>
       ) : null}
 
-      <span className="flex size-12 items-center justify-center rounded-xl bg-gold/15 text-[#8a5a24]">
+      <span className="flex size-12 items-center justify-center rounded-xl bg-pb-surface-3 text-pb-ink">
         {icon}
       </span>
 
       <div className="flex items-center gap-2">
-        <p className="font-heading text-lg font-bold text-[#101828]">{title}</p>
+        <p className="text-[18px] font-bold text-pb-ink">{title}</p>
         <span
           className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${tagColorClasses}`}
         >
@@ -62,13 +61,13 @@ export function PracticeModeCard({
         </span>
       </div>
 
-      <p className="text-sm leading-relaxed text-[#364153]">{description}</p>
-      <p className="text-xs leading-relaxed text-[#99a1af]">{helperText}</p>
+      <p className="text-[13px] leading-relaxed text-pb-ink">{description}</p>
+      <p className="text-[12px] leading-relaxed text-pb-muted">{helperText}</p>
 
       <button
         type="button"
         onClick={onStart}
-        className="mt-auto flex h-11 w-full items-center justify-center rounded-full border border-gold text-sm font-semibold text-[#101828] transition-colors hover:bg-gold/10"
+        className="mt-auto flex h-11 w-full items-center justify-center rounded-full border-[1.5px] border-pb-ink text-[13px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-2"
       >
         {ctaLabel}
       </button>
@@ -82,7 +81,8 @@ export function PracticeModeCard({
 
 export interface RecentSessionsListProps {
   readonly sessions: PracticeRecentSession[];
-  /** Opens a session that has somewhere to go (`href` — a Mock Exam's result). */
+  /** Opens a session that has somewhere to go (every completed session does, since Results/Mock
+   *  result pages both exist now). */
   readonly onOpenSession?: (session: PracticeRecentSession) => void;
 }
 
@@ -93,8 +93,8 @@ const MAX_VISIBLE_SESSIONS = 5;
 /**
  * @description "Recent Sessions" list: one row per past session with an icon, session label,
  * mode/date/question-count meta, and an accuracy percentage (`—` when nothing was graded). Rows
- * with an `href` (Mock Exams) open their result. Renders its empty state — no fabricated history —
- * until the student completes a Study Area, Zen Mode, or Mock Exam session.
+ * open their result/Results page. Renders its empty state — no fabricated history — until the
+ * student completes a Study Area, Zen Mode, Targeted, or Mock Exam session.
  * Shows at most `MAX_VISIBLE_SESSIONS` rows, most-recent first as given by the backend.
  * @param props - The student's recent sessions (empty by default).
  */
@@ -104,8 +104,8 @@ export function RecentSessionsList({
 }: RecentSessionsListProps): React.JSX.Element {
   if (sessions.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-[#e5e7eb] bg-white px-6 py-10 text-center">
-        <p className="text-sm font-semibold text-[#101828]">
+      <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-pb-border-strong bg-pb-surface px-6 py-10 text-center">
+        <p className="text-[13px] font-semibold text-pb-ink">
           No sessions yet — start practicing to see your history here
         </p>
       </div>
@@ -120,39 +120,31 @@ export function RecentSessionsList({
         const opensResult = Boolean(session.href && onOpenSession);
         const content = (
           <>
-            <span
-              className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
-                session.mode === 'Mock Exam'
-                  ? 'bg-[#f5ead9] text-[#8a5a24]'
-                  : session.mode === 'Study Area'
-                    ? 'bg-[#e3f0fb] text-[#1f5f9e]'
-                    : 'bg-[#e3f5e6] text-[#1f7a3d]'
-              }`}
-            >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-pb-surface-3 text-pb-ink">
               <SquareCheckIcon className="size-[18px]" />
             </span>
 
             <div className="flex min-w-0 flex-1 flex-col">
-              <p className="truncate text-sm font-semibold text-[#101828]">{session.label}</p>
-              <p className="truncate text-xs text-[#99a1af]">
+              <p className="truncate text-[13px] font-semibold text-pb-ink">{session.label}</p>
+              <p className="truncate text-[12px] text-pb-muted">
                 {session.mode} · {session.dateLabel} · {session.questionCount} question
                 {session.questionCount === 1 ? '' : 's'}
               </p>
             </div>
 
-            <p className="shrink-0 text-sm font-bold text-[#101828] tabular-nums">
+            <p className="shrink-0 text-[13px] font-bold text-pb-ink tabular-nums">
               {session.accuracyPercent === null ? '—' : `${session.accuracyPercent}%`}
             </p>
           </>
         );
         const rowClass =
-          'flex w-full items-center gap-3 rounded-xl border border-[#f3f4f6] bg-white px-4 py-3.5 text-left motion-safe:animate-[progress-fade-up_280ms_ease-out_both]';
+          'flex w-full items-center gap-3 rounded-xl border border-pb-border bg-pb-surface px-4 py-3.5 text-left transition-colors duration-200 motion-safe:animate-[progress-fade-up_280ms_ease-out_both]';
         return opensResult ? (
           <button
             key={session.id}
             type="button"
             onClick={() => onOpenSession?.(session)}
-            className={`${rowClass} transition-colors hover:border-[#e5e7eb] hover:bg-[#fcfbf9]`}
+            className={`${rowClass} hover:border-pb-ink hover:bg-pb-surface-2`}
             style={{ animationDelay: `${index * 50}ms` }}
           >
             {content}

@@ -46,31 +46,28 @@ export function ProfileHeaderCard({
   const subtitle = [program, university].filter(Boolean).join(' · ');
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-5 sm:flex-row sm:items-start sm:justify-between">
+    <div className="flex flex-col gap-4 rounded-[22px] border border-pb-border bg-pb-surface p-5 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex items-start gap-4">
-        <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gold/30 text-lg font-bold text-[#a3720f]">
+        <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-pb-green-200 text-[18px] font-bold text-pb-ink">
           {initials}
         </span>
 
         <div className="flex flex-col gap-1 pt-0.5">
-          <p className="font-heading text-lg font-bold text-[#101828]">
-            {fullName ?? 'Add your name'}
-          </p>
-          {subtitle ? <p className="text-sm text-[#6a7282]">{subtitle}</p> : null}
+          <p className="text-[18px] font-bold text-pb-ink">{fullName ?? 'Add your name'}</p>
+          {subtitle ? <p className="text-[13px] text-pb-muted">{subtitle}</p> : null}
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-[#6a7282]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-[12px] text-pb-muted">
             <span>
-              <span className="font-bold text-[#101828]">
+              <span className="font-bold text-pb-ink">
                 {studyStreakDays} {studyStreakDays === 1 ? 'day' : 'days'}
               </span>{' '}
               Study Streak
             </span>
             <span>
-              <span className="font-bold text-[#101828]">{sessionCount}</span> Sessions
+              <span className="font-bold text-pb-ink">{sessionCount}</span> Sessions
             </span>
             <span>
-              <span className="font-bold text-[#101828]">{memberSinceLabel ?? '—'}</span> Member
-              since
+              <span className="font-bold text-pb-ink">{memberSinceLabel ?? '—'}</span> Member since
             </span>
           </div>
         </div>
@@ -81,7 +78,7 @@ export function ProfileHeaderCard({
         onClick={onEditPhoto}
         disabled={!onEditPhoto}
         title={!onEditPhoto ? "Photo updates aren't supported yet" : undefined}
-        className="flex shrink-0 items-center gap-1.5 self-start rounded-full border border-[#e5e7eb] px-3.5 py-2 text-xs font-semibold text-[#364153] hover:bg-[#f9fafb] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+        className="flex shrink-0 items-center gap-1.5 self-start rounded-full border border-pb-border px-3.5 py-2 text-[12px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-2 disabled:cursor-not-allowed disabled:hover:bg-transparent"
       >
         <PencilIcon className="size-3.5" />
         Edit Photo
@@ -114,16 +111,18 @@ const TABS: Array<{ id: ProfileTabId; label: string }> = [
  */
 export function ProfileTabs({ activeTab, onChange }: ProfileTabsProps): React.JSX.Element {
   return (
-    <div className="flex gap-6 border-b border-[#f3f4f6]">
+    <div className="flex gap-6 border-b border-pb-border" role="tablist">
       {TABS.map((tab) => (
         <button
           key={tab.id}
           type="button"
+          role="tab"
+          aria-selected={activeTab === tab.id}
           onClick={() => onChange(tab.id)}
-          className={`-mb-px border-b-2 pb-2.5 text-sm font-medium transition-colors ${
+          className={`-mb-px border-b-2 pb-2.5 text-[14px] font-bold transition-colors duration-200 ${
             activeTab === tab.id
-              ? 'border-gold text-[#101828]'
-              : 'border-transparent text-[#99a1af] hover:text-[#6a7282]'
+              ? 'border-pb-ink text-pb-ink'
+              : 'border-transparent text-pb-muted hover:text-pb-ink'
           }`}
         >
           {tab.label}
@@ -169,9 +168,9 @@ export interface AccountTabProps {
   successMessage?: string | null;
 }
 
-const FIELD_LABEL_CLASSES = 'text-xs font-semibold tracking-[0.3px] text-[#99a1af] uppercase';
+const FIELD_LABEL_CLASSES = 'text-[12px] font-semibold tracking-[0.3px] text-pb-muted uppercase';
 const FIELD_INPUT_CLASSES =
-  'h-11 w-full rounded-xl border border-[#e5e7eb] px-3.5 text-sm text-[#101828] placeholder:text-[#d1d5dc] focus:border-gold focus:outline-none';
+  'h-12 w-full rounded-full border border-pb-border bg-pb-surface px-[22px] text-[13px] text-pb-ink placeholder:text-pb-faint focus:border-pb-ink focus:outline-none';
 
 /**
  * @description The Account tab: a "Personal Information" form (First/Last Name, Email, Student
@@ -203,12 +202,12 @@ export function AccountTab({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-6">
+      <div className="flex flex-col gap-5 rounded-[22px] border border-pb-border bg-pb-surface p-6">
         <p className={FIELD_LABEL_CLASSES}>Personal Information</p>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5">
-            <span className={FIELD_LABEL_CLASSES}>First Name</span>
+            <span className={`${FIELD_LABEL_CLASSES} pl-3.5`}>First Name</span>
             <input
               type="text"
               value={personalInfo.firstName}
@@ -218,7 +217,7 @@ export function AccountTab({
             />
           </label>
           <label className="flex flex-col gap-1.5">
-            <span className={FIELD_LABEL_CLASSES}>Last Name</span>
+            <span className={`${FIELD_LABEL_CLASSES} pl-3.5`}>Last Name</span>
             <input
               type="text"
               value={personalInfo.lastName}
@@ -230,7 +229,7 @@ export function AccountTab({
         </div>
 
         <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>Email</span>
+          <span className={`${FIELD_LABEL_CLASSES} pl-3.5`}>Email</span>
           <input
             type="email"
             value={personalInfo.email}
@@ -241,7 +240,7 @@ export function AccountTab({
         </label>
 
         <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>Student ID</span>
+          <span className={`${FIELD_LABEL_CLASSES} pl-3.5`}>Student ID</span>
           <input
             type="text"
             value={personalInfo.studentId}
@@ -252,7 +251,7 @@ export function AccountTab({
         </label>
 
         <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>Course</span>
+          <span className={`${FIELD_LABEL_CLASSES} pl-3.5`}>Course</span>
           <input
             type="text"
             value={personalInfo.course}
@@ -263,7 +262,7 @@ export function AccountTab({
         </label>
 
         <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>Year & Section</span>
+          <span className={`${FIELD_LABEL_CLASSES} pl-3.5`}>Year &amp; Section</span>
           <input
             type="text"
             value={personalInfo.yearSection}
@@ -274,10 +273,10 @@ export function AccountTab({
         </label>
 
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="examDate" className={FIELD_LABEL_CLASSES}>
+          <label htmlFor="examDate" className={`${FIELD_LABEL_CLASSES} pl-3.5`}>
             TOPCIT Exam Date
           </label>
-          <p className="text-xs text-[#99a1af]">
+          <p className="pl-3.5 text-[12px] text-pb-muted">
             Not saved yet - profile persistence is not available.
           </p>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -292,7 +291,7 @@ export function AccountTab({
         </div>
       </div>
 
-      <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-6">
+      <div className="flex flex-col gap-5 rounded-[22px] border border-pb-border bg-pb-surface p-6">
         <p className={FIELD_LABEL_CLASSES}>Security</p>
 
         <PasswordField
@@ -301,9 +300,9 @@ export function AccountTab({
           value={security.currentPassword}
           onChange={(value) => updateSecurityField('currentPassword', value)}
           placeholder="••••••••"
-          labelClassName={FIELD_LABEL_CLASSES}
+          labelClassName={`${FIELD_LABEL_CLASSES} pl-3.5`}
           inputClassName={FIELD_INPUT_CLASSES}
-          toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+          toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-pb-muted hover:text-pb-ink"
         />
         <PasswordField
           id="studentNewPassword"
@@ -311,15 +310,15 @@ export function AccountTab({
           value={security.newPassword}
           onChange={(value) => updateSecurityField('newPassword', value)}
           placeholder="••••••••"
-          labelClassName={FIELD_LABEL_CLASSES}
+          labelClassName={`${FIELD_LABEL_CLASSES} pl-3.5`}
           inputClassName={FIELD_INPUT_CLASSES}
-          toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]"
+          toggleClassName="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-pb-muted hover:text-pb-ink"
         />
       </div>
 
       <div className="flex flex-col items-end gap-2">
-        {errorMessage ? <p className="text-xs text-[#ef4444]">{errorMessage}</p> : null}
-        {successMessage ? <p className="text-xs text-[#059669]">{successMessage}</p> : null}
+        {errorMessage ? <p className="text-[12px] text-pb-red-600">{errorMessage}</p> : null}
+        {successMessage ? <p className="text-[12px] text-pb-green-700">{successMessage}</p> : null}
         <button
           type="button"
           onClick={onSave}
@@ -327,7 +326,7 @@ export function AccountTab({
           title={
             !onSave ? "Profile/password updates aren't supported by the backend yet" : undefined
           }
-          className="flex h-11 items-center justify-center rounded-full bg-gold px-6 text-sm font-semibold text-[#101828] transition-colors hover:bg-gold/90 disabled:cursor-not-allowed disabled:bg-gold/40 disabled:text-[#101828]/40 disabled:hover:bg-gold/40"
+          className="flex h-12 items-center justify-center rounded-full bg-pb-ink px-6 text-[14px] font-bold text-pb-surface transition-colors duration-200 hover:bg-pb-ink-hover"
         >
           {isSaving ? 'Saving…' : 'Save Changes'}
         </button>
@@ -379,12 +378,12 @@ export function ExamGoalCard({
   successMessage,
 }: ExamGoalCardProps): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-6">
+    <div className="flex flex-col gap-5 rounded-[22px] border border-pb-border bg-pb-surface p-6">
       <p className={FIELD_LABEL_CLASSES}>Exam Goal</p>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>Exam Date</span>
+          <span className={`${FIELD_LABEL_CLASSES} pl-3.5`}>Exam Date</span>
           <select
             value={value.examDateId ?? ''}
             onChange={(event) => onChange({ ...value, examDateId: event.target.value || null })}
@@ -403,7 +402,7 @@ export function ExamGoalCard({
         </label>
 
         <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>Target Level</span>
+          <span className={`${FIELD_LABEL_CLASSES} pl-3.5`}>Target Level</span>
           <select
             value={value.goalLevelId ?? ''}
             onChange={(event) => onChange({ ...value, goalLevelId: event.target.value || null })}
@@ -422,13 +421,13 @@ export function ExamGoalCard({
       </div>
 
       <div className="flex flex-col items-end gap-2">
-        {errorMessage ? <p className="text-xs text-[#ef4444]">{errorMessage}</p> : null}
-        {successMessage ? <p className="text-xs text-[#059669]">{successMessage}</p> : null}
+        {errorMessage ? <p className="text-[12px] text-pb-red-600">{errorMessage}</p> : null}
+        {successMessage ? <p className="text-[12px] text-pb-green-700">{successMessage}</p> : null}
         <button
           type="button"
           onClick={onSave}
           disabled={!onSave || isSaving}
-          className="flex h-11 items-center justify-center rounded-full bg-gold px-6 text-sm font-semibold text-[#101828] transition-colors hover:bg-gold/90 disabled:cursor-not-allowed disabled:bg-gold/40 disabled:text-[#101828]/40 disabled:hover:bg-gold/40"
+          className="flex h-12 items-center justify-center rounded-full bg-pb-ink px-6 text-[14px] font-bold text-pb-surface transition-colors duration-200 hover:bg-pb-ink-hover"
         >
           {isSaving ? 'Saving…' : 'Save Exam Goal'}
         </button>
@@ -482,12 +481,12 @@ function ToggleSwitch({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-        checked ? 'bg-gold' : 'bg-[#e5e7eb]'
+      className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors duration-200 ${
+        checked ? 'border-pb-ink bg-pb-ink' : 'border-pb-border-strong bg-pb-surface-3'
       }`}
     >
       <span
-        className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${
+        className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-pb-surface transition-transform duration-200 ${
           checked ? 'translate-x-5' : 'translate-x-0'
         }`}
       />
@@ -509,13 +508,13 @@ export function SettingsTab({
 }: SettingsTabProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-6">
+      <div className="flex flex-col gap-4 rounded-[22px] border border-pb-border bg-pb-surface p-6">
         <p className={FIELD_LABEL_CLASSES}>Notifications</p>
 
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-[#101828]">Email Notifications</p>
-            <p className="text-xs text-[#99a1af]">Receive weekly progress summaries</p>
+            <p className="text-[13px] font-semibold text-pb-ink">Email Notifications</p>
+            <p className="text-[12px] text-pb-muted">Receive weekly progress summaries</p>
           </div>
           <ToggleSwitch
             checked={values.emailNotifications}
@@ -526,8 +525,8 @@ export function SettingsTab({
 
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-[#101828]">Study Reminders</p>
-            <p className="text-xs text-[#99a1af]">Get reminded to maintain your study streak</p>
+            <p className="text-[13px] font-semibold text-pb-ink">Study Reminders</p>
+            <p className="text-[12px] text-pb-muted">Get reminded to maintain your study streak</p>
           </div>
           <ToggleSwitch
             checked={values.studyReminders}
@@ -537,14 +536,14 @@ export function SettingsTab({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#f3f4f6] bg-white p-6">
+      <div className="flex flex-col gap-3 rounded-[22px] border border-pb-border bg-pb-surface p-6">
         <p className={FIELD_LABEL_CLASSES}>Account Actions</p>
         <button
           type="button"
           onClick={onExportData}
           disabled={!onExportData}
           title={!onExportData ? "Study data export isn't supported yet" : undefined}
-          className="h-11 w-full rounded-xl border border-[#e5e7eb] px-3.5 text-left text-sm text-[#364153] hover:bg-[#f9fafb] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+          className="h-12 w-full rounded-full border border-pb-border px-3.5 text-left text-[13px] text-pb-ink transition-colors duration-200 hover:bg-pb-surface-2 disabled:cursor-not-allowed disabled:hover:bg-transparent"
         >
           Export my study data
         </button>
@@ -572,15 +571,15 @@ export function PreferencesTab({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-5 sm:p-6">
+      <div className="flex flex-col gap-5 rounded-[22px] border border-pb-border bg-pb-surface p-5 sm:p-6">
         <p className={FIELD_LABEL_CLASSES}>Study Preferences</p>
 
         <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>Default Session Length (Minutes)</span>
+          <span className={`${FIELD_LABEL_CLASSES} pl-3.5`}>Default Session Length (Minutes)</span>
           <select
             value={values.sessionLengthMinutes}
             onChange={(event) => onChange({ ...values, sessionLengthMinutes: event.target.value })}
-            className={`${FIELD_INPUT_CLASSES} bg-white`}
+            className={FIELD_INPUT_CLASSES}
           >
             <option value="15">15 minutes</option>
             <option value="30">30 minutes</option>
@@ -598,10 +597,10 @@ export function PreferencesTab({
                 type="button"
                 aria-pressed={values.studyMode === mode.id}
                 onClick={() => onChange({ ...values, studyMode: mode.id })}
-                className={`h-10 rounded-xl border px-3 text-xs font-medium transition-colors ${
+                className={`h-11 rounded-full border px-3 text-[12px] font-semibold transition-colors duration-200 ${
                   values.studyMode === mode.id
-                    ? 'border-gold bg-gold/20 text-[#101828]'
-                    : 'border-[#e5e7eb] bg-white text-[#6a7282] hover:bg-[#f9fafb]'
+                    ? 'border-pb-ink bg-pb-ink text-pb-surface'
+                    : 'border-pb-border bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2'
                 }`}
               >
                 {mode.label}
@@ -611,7 +610,7 @@ export function PreferencesTab({
         </fieldset>
 
         <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL_CLASSES}>Target TOPCIT Score</span>
+          <span className={`${FIELD_LABEL_CLASSES} pl-3.5`}>Target TOPCIT Score</span>
           <input
             type="number"
             min="0"
@@ -620,7 +619,7 @@ export function PreferencesTab({
             onChange={(event) => onChange({ ...values, targetTopcitScore: event.target.value })}
             className={FIELD_INPUT_CLASSES}
           />
-          <span className="text-xs text-[#99a1af]">Scale: 0 – 1000 points</span>
+          <span className="pl-3.5 text-[12px] text-pb-muted">Scale: 0 – 1000 points</span>
         </label>
       </div>
 
@@ -630,7 +629,7 @@ export function PreferencesTab({
           onClick={onSave}
           disabled={!onSave}
           title={!onSave ? "Preference updates aren't supported yet" : undefined}
-          className="h-10 rounded-lg bg-gold px-4 text-xs font-semibold text-white hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-gold"
+          className="h-11 rounded-full bg-pb-ink px-5 text-[13px] font-bold text-pb-surface transition-colors duration-200 hover:bg-pb-ink-hover disabled:cursor-not-allowed"
         >
           Save Preferences
         </button>
@@ -657,9 +656,9 @@ export function ComingSoonPanel({
   message = 'This section is coming soon.',
 }: ComingSoonPanelProps): React.JSX.Element {
   return (
-    <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-[#e5e7eb] bg-white px-6 py-12 text-center">
-      <p className="text-sm font-semibold text-[#101828]">Coming soon</p>
-      <p className="text-xs text-[#99a1af]">{message}</p>
+    <div className="flex flex-col items-center gap-1 rounded-[22px] border border-dashed border-pb-border-strong bg-pb-surface px-6 py-12 text-center">
+      <p className="text-[13px] font-semibold text-pb-ink">Coming soon</p>
+      <p className="text-[12px] text-pb-muted">{message}</p>
     </div>
   );
 }

@@ -27,7 +27,9 @@ function DashboardCardShell({
   className = '',
 }: Readonly<DashboardCardShellProps>): React.JSX.Element {
   return (
-    <section className={`min-w-0 rounded-xl border border-[#f3f4f6] bg-white p-5 ${className}`}>
+    <section
+      className={`min-w-0 rounded-[22px] border border-pb-border bg-pb-surface p-5 ${className}`}
+    >
       {children}
     </section>
   );
@@ -64,46 +66,48 @@ export function WelcomeGoalCard({
     goalTargetPoints > 0 ? Math.min(100, (goalCurrentPoints / goalTargetPoints) * 100) : 0;
 
   return (
-    <DashboardCardShell className="flex flex-1 flex-col justify-between gap-6 !bg-navy text-white">
+    <DashboardCardShell className="flex flex-1 flex-col justify-between gap-6 !bg-pb-ink text-pb-surface">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-sm text-[#cbd5e1]">
+          <p className="text-[13px] text-pb-surface/70">
             Welcome back{studentName ? `, ${studentName}` : ''}
           </p>
-          <h1 className="font-heading mt-1 text-2xl font-bold">Ready for your next session?</h1>
+          <h1 className="mt-1 text-[22px] font-bold tracking-[-0.02em]">
+            Ready for your next session?
+          </h1>
         </div>
         <NotificationBell
           items={notificationItems}
           onMarkAllRead={onMarkAllRead}
           onItemClick={onNotificationClick}
           hasError={notificationsHaveError}
-          variant="inverted"
+          variant="pebble"
         />
       </div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs text-[#cbd5e1]">Your goal</p>
-          <p className="mt-1 text-lg font-semibold text-[#f5b731]">
+          <p className="text-[12px] text-pb-surface/70">Your goal</p>
+          <p className="mt-1 text-[16px] font-bold text-pb-green-500">
             {goalLevelLabel ?? 'Set a goal'}
           </p>
-          <p className="mt-1 text-xs text-[#cbd5e1]">
+          <p className="mt-1 text-[12px] text-pb-surface/70">
             {goalTargetPoints > 0
               ? `${goalPointsToNextLevel} points to your next level`
               : 'Complete your profile to set a target'}
           </p>
         </div>
         <div className="w-full max-w-[220px]">
-          <div className="mb-1 flex justify-between text-[11px] text-[#cbd5e1]">
+          <div className="mb-1 flex justify-between text-[11px] text-pb-surface/70">
             <span>{goalCurrentPoints} points</span>
             <span>{goalTargetPoints || '--'}</span>
           </div>
-          <div className="h-2 rounded-full bg-white/15">
+          <div className="h-2 rounded-full bg-pb-surface/15">
             <div
-              className="h-2 rounded-full bg-[#f5b731]"
+              className="h-2 rounded-full bg-pb-green-500"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
-          <p className="mt-2 text-right text-[11px] text-[#cbd5e1]">
+          <p className="mt-2 text-right text-[11px] text-pb-surface/70">
             {daysUntilExam === null ? 'Exam date not set' : `${daysUntilExam} days until TOPCIT`}
           </p>
         </div>
@@ -135,31 +139,31 @@ export function TodaysMissionCard({
     <DashboardCardShell className="flex flex-1 flex-col justify-between gap-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-[0.3px] text-[#99a1af] uppercase">
-            Today's Mission
+          <p className="text-[11px] font-semibold tracking-[0.3px] text-pb-muted uppercase">
+            Today&apos;s Mission
           </p>
-          <h2 className="font-heading mt-2 text-lg font-bold text-[#101828]">
+          <h2 className="mt-2 text-[18px] font-bold text-pb-ink">
             {moduleLabel ?? 'No mission yet'}
           </h2>
         </div>
         {isPriority ? (
-          <span className="rounded-full bg-[#fff7ed] px-2 py-1 text-[10px] font-semibold text-[#c2410c]">
+          <span className="rounded-full bg-pb-red-50 px-2 py-1 text-[10px] font-semibold text-pb-red-700">
             Priority
           </span>
         ) : null}
       </div>
-      <p className="text-sm leading-relaxed text-[#6a7282]">
+      <p className="text-[13px] leading-relaxed text-pb-muted">
         {description ?? 'Your next recommended activity will appear here.'}
       </p>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-[#99a1af]">
+        <p className="text-[12px] text-pb-muted">
           {reasonText ?? 'Based on your study history'} · {activityCount} activities ·{' '}
           {estimatedMinutes} min
         </p>
         <button
           type="button"
           onClick={onStartMission}
-          className="flex items-center gap-1 text-xs font-semibold text-[#b45309] hover:underline"
+          className="flex items-center gap-1 text-[12px] font-semibold text-pb-green-700 hover:underline"
         >
           Start mission <ArrowRightIcon className="size-3.5" />
         </button>
@@ -185,17 +189,17 @@ export function WeeklyProgressCard({
 }: Readonly<WeeklyProgressCardProps>): React.JSX.Element {
   return (
     <DashboardCardShell>
-      <p className="text-xs font-semibold tracking-[0.3px] text-[#99a1af] uppercase">
+      <p className="text-[11px] font-semibold tracking-[0.3px] text-pb-muted uppercase">
         Weekly Progress
       </p>
       <div className="mt-4 flex items-end justify-between gap-3">
         <div>
-          <p className="font-heading text-2xl font-bold text-[#101828]">
+          <p className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">
             {daysStudied}/{totalDaysInWeek}
           </p>
-          <p className="text-xs text-[#6a7282]">days studied</p>
+          <p className="text-[12px] text-pb-muted">days studied</p>
         </div>
-        <p className="text-right text-xs text-[#6a7282]">
+        <p className="text-right text-[12px] text-pb-muted">
           {questionsPracticed} questions
           <br />
           {accuracyPercent === null ? 'No accuracy data' : `${accuracyPercent}% accuracy`}
@@ -205,10 +209,10 @@ export function WeeklyProgressCard({
         {days.map((day, index) => (
           <div
             key={`${day.label}-${index}`}
-            className="flex flex-col items-center gap-1.5 text-[10px] text-[#99a1af]"
+            className="flex flex-col items-center gap-1.5 text-[10px] text-pb-muted"
           >
             <span
-              className={`size-6 rounded-full border ${day.active ? 'border-[#f5b731] bg-[#f5b731]' : 'border-[#e5e7eb] bg-[#f9fafb]'}`}
+              className={`size-6 rounded-full border ${day.active ? 'border-pb-green-700 bg-pb-green-500' : 'border-pb-border bg-pb-surface-2'}`}
             />
             <span>{day.label}</span>
           </div>
@@ -238,33 +242,33 @@ export function TopcitCountdownCard({
 }: Readonly<TopcitCountdownCardProps>): React.JSX.Element {
   return (
     <DashboardCardShell>
-      <p className="text-xs font-semibold tracking-[0.3px] text-[#99a1af] uppercase">
+      <p className="text-[11px] font-semibold tracking-[0.3px] text-pb-muted uppercase">
         TOPCIT Countdown
       </p>
       <div className="mt-4 flex gap-3">
         <div>
-          <p className="font-heading text-2xl font-bold text-[#101828]">{days}</p>
-          <p className="text-[10px] text-[#99a1af]">days</p>
+          <p className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">{days}</p>
+          <p className="text-[10px] text-pb-muted">days</p>
         </div>
         <div>
-          <p className="font-heading text-2xl font-bold text-[#101828]">{hours}</p>
-          <p className="text-[10px] text-[#99a1af]">hours</p>
+          <p className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">{hours}</p>
+          <p className="text-[10px] text-pb-muted">hours</p>
         </div>
         <div>
-          <p className="font-heading text-2xl font-bold text-[#101828]">{minutes}</p>
-          <p className="text-[10px] text-[#99a1af]">minutes</p>
+          <p className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">{minutes}</p>
+          <p className="text-[10px] text-pb-muted">minutes</p>
         </div>
       </div>
       {examDateLabel === null && onSetExamDateClick ? (
         <button
           type="button"
           onClick={onSetExamDateClick}
-          className="mt-3 text-left text-xs text-[#6a7282] underline decoration-[#d1d5dc] underline-offset-2 hover:text-navy"
+          className="mt-3 text-left text-[12px] text-pb-muted underline decoration-pb-border-strong underline-offset-2 hover:text-pb-ink"
         >
           Choose an exam date
         </button>
       ) : (
-        <p className="mt-3 text-xs text-[#6a7282]">
+        <p className="mt-3 text-[12px] text-pb-muted">
           {examDateLabel ?? 'Choose an exam date'}
           {goalLevelLabel ? ` · Goal ${goalLevelLabel}` : ''}
         </p>
@@ -294,14 +298,14 @@ export function StreakHeatmapCard({
     <DashboardCardShell>
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-xs font-semibold tracking-[0.3px] text-[#99a1af] uppercase">
+          <p className="text-[11px] font-semibold tracking-[0.3px] text-pb-muted uppercase">
             Study Streak
           </p>
-          <p className="font-heading mt-1 text-2xl font-bold text-[#101828]">
+          <p className="mt-1 text-[22px] font-bold tracking-[-0.02em] text-pb-ink">
             {currentStreakDays} days
           </p>
         </div>
-        <p className="text-right text-xs text-[#6a7282]">
+        <p className="text-right text-[12px] text-pb-muted">
           {activeDaysThisWeek} active
           <br />
           this week
@@ -309,9 +313,9 @@ export function StreakHeatmapCard({
       </div>
       <div className="mt-4 grid grid-flow-col grid-rows-7 gap-1">
         {heatmapCells.map((cell) => {
-          let colorClass = 'bg-[#f3f4f6]';
+          let colorClass = 'bg-pb-surface-3';
           if (hasData && cell.intensity > 0) {
-            colorClass = cell.intensity > 1 ? 'bg-[#f5b731]' : 'bg-[#fde68a]';
+            colorClass = cell.intensity > 1 ? 'bg-pb-green-700' : 'bg-pb-green-300';
           }
           return <span key={cell.key} className={`size-3 rounded-[3px] ${colorClass}`} />;
         })}
@@ -332,13 +336,17 @@ export interface TopcitProfileCardProps {
   onViewProgress?: () => void;
 }
 
-const PROFILE_CURRENT = '#f5b731';
-const PROFILE_BASELINE = '#26334d';
-const PROFILE_GOAL = '#3fae5e';
+// Recharts/SVG props need literal color strings, not Tailwind classes — these read the same
+// --pb-* tokens everything else uses, so the radar still flips with dark mode.
+const PROFILE_CURRENT = 'var(--pb-green-700)';
+const PROFILE_BASELINE = 'var(--pb-muted)';
+const PROFILE_GOAL = 'var(--pb-green-300)';
+const PROFILE_FOCUS = 'var(--pb-red-600)';
+const PROFILE_BEST = 'var(--pb-green-700)';
 
 function moduleBarColor(status: StudentDashboardModuleCompetency['status']): string {
-  if (status === 'focus') return '#ef4444';
-  if (status === 'best') return '#16a34a';
+  if (status === 'focus') return PROFILE_FOCUS;
+  if (status === 'best') return PROFILE_BEST;
   return PROFILE_CURRENT;
 }
 
@@ -352,10 +360,10 @@ function BaselineDelta({
   const delta = module.percent - module.baselinePercent;
   const tone =
     delta > 0
-      ? 'bg-[#e3f5e6] text-[#1f7a3d]'
+      ? 'bg-pb-green-100 text-pb-green-700'
       : delta < 0
-        ? 'bg-[#fde8e6] text-[#c0392b]'
-        : 'bg-[#f3f4f6] text-[#6a7282]';
+        ? 'bg-pb-red-50 text-pb-red-700'
+        : 'bg-pb-surface-3 text-pb-muted';
   return (
     <span
       className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${tone}`}
@@ -397,21 +405,19 @@ export function TopcitProfileCard({
     <DashboardCardShell className="min-h-full">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-[0.3px] text-[#99a1af] uppercase">
+          <p className="text-[11px] font-semibold tracking-[0.3px] text-pb-muted uppercase">
             Your TOPCIT Profile
           </p>
-          <h2 className="font-heading mt-1 text-xl font-bold text-[#101828]">
-            Competency overview
-          </h2>
+          <h2 className="mt-1 text-[18px] font-bold text-pb-ink">Competency overview</h2>
         </div>
-        <div className="flex flex-col items-start gap-1 text-left text-xs text-[#6a7282] sm:items-end sm:text-right">
+        <div className="flex flex-col items-start gap-1 text-left text-[12px] text-pb-muted sm:items-end sm:text-right">
           <p>{focusModuleLabel ? `Focus: ${focusModuleLabel}` : 'Focus area pending'}</p>
           <p>{strongestModuleLabel ? `Strongest: ${strongestModuleLabel}` : 'More data needed'}</p>
           {onViewProgress ? (
             <button
               type="button"
               onClick={onViewProgress}
-              className="mt-1 inline-flex items-center gap-1 font-semibold text-[#2b7fff] transition-opacity hover:opacity-75"
+              className="mt-1 inline-flex items-center gap-1 font-semibold text-pb-green-700 transition-opacity hover:opacity-75"
             >
               View progress
               <ArrowRightIcon className="size-3" />
@@ -429,7 +435,7 @@ export function TopcitProfileCard({
       >
         <ResponsiveContainer width="100%" height="100%">
           <RadarChart data={chartData} outerRadius="68%">
-            <PolarGrid stroke="#e5e7eb" />
+            <PolarGrid stroke="var(--pb-border)" />
             <PolarAngleAxis
               dataKey="module"
               axisLine={false}
@@ -444,7 +450,7 @@ export function TopcitProfileCard({
                     textAnchor={textAnchor}
                     fontSize={active ? 13 : 11}
                     fontWeight={active ? 700 : 500}
-                    fill={active ? '#101828' : '#99a1af'}
+                    fill={active ? 'var(--pb-ink)' : 'var(--pb-muted)'}
                     style={{ transition: 'fill 200ms, font-size 200ms' }}
                   >
                     {code}
@@ -494,7 +500,7 @@ export function TopcitProfileCard({
                     cy={props.cy}
                     r={hasMasteryData ? (active ? 6 : 3) : 0}
                     fill={PROFILE_CURRENT}
-                    stroke="#ffffff"
+                    stroke="var(--pb-surface)"
                     strokeWidth={active ? 2 : 0}
                     style={{ transition: 'r 200ms ease-out' }}
                   />
@@ -507,13 +513,13 @@ export function TopcitProfileCard({
 
       {/* Below the chart, never over it — over it, the text collides with the axis labels. */}
       {!hasMasteryData ? (
-        <p className="mt-3 text-center text-xs text-[#99a1af]">
+        <p className="mt-3 text-center text-[12px] text-pb-muted">
           Answer a few questions to build your profile.
         </p>
       ) : null}
 
       {hasMasteryData ? (
-        <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] text-[#6a7282]">
+        <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] text-pb-muted">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-3 rounded-sm" style={{ backgroundColor: PROFILE_CURRENT }} />
             Now
@@ -539,20 +545,20 @@ export function TopcitProfileCard({
           const active = module.code === activeCode;
           const content = (
             <>
-              <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
-                <span className="truncate font-semibold text-[#364153]">
+              <div className="mb-1.5 flex items-center justify-between gap-3 text-[12px]">
+                <span className="truncate font-semibold text-pb-ink">
                   {module.code} · {module.label}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   <BaselineDelta module={module} />
-                  <span className="text-[#6a7282] tabular-nums">
+                  <span className="text-pb-muted tabular-nums">
                     {module.percent === null ? 'No data' : `${module.percent}%`}
                   </span>
                 </span>
               </div>
-              <div className="relative h-2 rounded-full bg-[#f3f4f6]">
+              <div className="relative h-1 rounded-full bg-pb-surface-3">
                 <div
-                  className="h-2 rounded-full motion-safe:transition-[width] motion-safe:duration-700"
+                  className="h-1 rounded-full motion-safe:transition-[width] motion-safe:duration-700"
                   style={{
                     width: `${ready ? (module.percent ?? 0) : 0}%`,
                     backgroundColor: moduleBarColor(module.status),
@@ -563,7 +569,7 @@ export function TopcitProfileCard({
                 {hasMasteryData ? (
                   <span
                     aria-hidden="true"
-                    className="absolute -top-0.5 h-3 w-px bg-[#101828]/40"
+                    className="absolute -top-0.5 h-2 w-px bg-pb-ink/40"
                     style={{ left: `${targetPercent}%` }}
                   />
                 ) : null}
@@ -571,7 +577,7 @@ export function TopcitProfileCard({
             </>
           );
           const rowClass = `block w-full rounded-xl px-2 py-2 text-left transition-colors duration-200 ${
-            active ? 'bg-[#f8f8f7]' : ''
+            active ? 'bg-pb-surface-2' : ''
           }`;
           const highlight = {
             onMouseEnter: () => setActiveCode(module.code),
@@ -587,7 +593,7 @@ export function TopcitProfileCard({
               aria-label={`${module.code} ${module.label}: ${
                 module.percent === null ? 'no data yet' : `${module.percent}%`
               }. Open in Knowledge Map.`}
-              className={`${rowClass} hover:bg-[#f8f8f7]`}
+              className={`${rowClass} hover:bg-pb-surface-2`}
               {...highlight}
             >
               {content}

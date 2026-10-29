@@ -9,7 +9,7 @@ import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 
 function EmptyPanel({ message }: { message: string }): React.JSX.Element {
   return (
-    <div className="flex min-h-20 items-center justify-center rounded-xl border border-dashed border-[#e5e7eb] bg-white px-4 py-5 text-center text-xs text-[#99a1af]">
+    <div className="flex min-h-20 items-center justify-center rounded-xl border border-dashed border-pb-border-strong bg-pb-surface px-4 py-5 text-center text-[12px] text-pb-muted">
       {message}
     </div>
   );
@@ -32,18 +32,23 @@ export default function ConceptsPage(): React.JSX.Element {
       <div className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <h1 className="font-heading text-2xl font-bold text-[#101828]">Concepts</h1>
-            <p className="text-sm text-[#6a7282]">Explore TOPCIT competency areas and topics.</p>
+            <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">Concepts</h1>
+            <p className="mt-2.5 text-[13px] text-pb-muted">
+              Explore TOPCIT competency areas and topics.
+            </p>
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="flex rounded-full border border-[#e5e7eb] bg-white p-1" role="tablist">
+            <div
+              className="flex rounded-full border border-pb-border bg-pb-surface p-1"
+              role="tablist"
+            >
               <button
                 type="button"
                 role="tab"
                 aria-selected="false"
                 onClick={() => router.push('/study-plan')}
-                className="rounded-full px-3 py-1.5 text-xs font-semibold text-[#6a7282] transition-colors hover:bg-[#f3f4f6]"
+                className="rounded-full px-3 py-1.5 text-[12px] font-semibold text-pb-muted transition-colors duration-200 hover:bg-pb-surface-3"
               >
                 Roadmap
               </button>
@@ -51,7 +56,7 @@ export default function ConceptsPage(): React.JSX.Element {
                 type="button"
                 role="tab"
                 aria-selected="true"
-                className="rounded-full bg-[#101828] px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+                className="rounded-full bg-pb-ink px-3 py-1.5 text-[12px] font-semibold text-pb-surface transition-colors duration-200"
               >
                 Concepts
               </button>
@@ -60,14 +65,14 @@ export default function ConceptsPage(): React.JSX.Element {
         </div>
 
         {error ? (
-          <p className="text-xs text-[#ef4444]">
+          <p className="text-[12px] text-pb-red-600">
             Couldn&apos;t reach the study plan service — showing empty data below.
           </p>
         ) : null}
 
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
-            <p className="text-sm font-bold text-[#101828]">Your Priority</p>
+            <p className="text-[13px] font-bold text-pb-ink">Your Priority</p>
             <StudyPriorityCard
               topicName={data.priority.topicName}
               moduleLabel={data.priority.moduleLabel}
@@ -87,13 +92,13 @@ export default function ConceptsPage(): React.JSX.Element {
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
-                <p className="text-sm font-bold text-[#101828]">TOPCIT Syllabus</p>
-                <p className="text-xs text-[#6a7282]">
+                <p className="text-[13px] font-bold text-pb-ink">TOPCIT Syllabus</p>
+                <p className="text-[12px] text-pb-muted">
                   Explore the official TOPCIT competency areas and practice each topic at your own
                   pace.
                 </p>
               </div>
-              <span className="rounded-full bg-[#f3f4f6] px-3 py-1 text-xs text-[#6a7282]">
+              <span className="rounded-full bg-pb-surface-3 px-3 py-1 text-[12px] text-pb-muted">
                 {data.moduleSummaries.length} areas · {data.totalQuestions} questions
               </span>
             </div>

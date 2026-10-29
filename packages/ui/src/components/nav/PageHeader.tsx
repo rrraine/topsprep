@@ -32,8 +32,8 @@ export function PageHeader({
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="flex flex-col gap-1">
-        <h1 className="font-heading text-2xl font-bold text-[#101828]">{title}</h1>
-        <p className="text-sm text-[#6a7282]">{subtitle}</p>
+        <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">{title}</h1>
+        <p className="mt-2.5 text-[13px] text-pb-muted">{subtitle}</p>
       </div>
 
       <NotificationBell
@@ -41,6 +41,7 @@ export function PageHeader({
         onMarkAllRead={onMarkAllRead}
         onItemClick={onNotificationClick}
         hasError={notificationsHaveError}
+        variant="pebble"
       />
     </div>
   );

@@ -11,7 +11,7 @@ import { SYLLABUS_MODULES } from '../constants/study-plan.constant';
 const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 function EmptyPanel({ message }: { message: string }): React.JSX.Element {
   return (
-    <div className="flex min-h-20 items-center justify-center rounded-xl border border-dashed border-[#e5e7eb] bg-white px-4 py-5 text-center text-xs text-[#99a1af]">
+    <div className="flex min-h-20 items-center justify-center rounded-xl border border-dashed border-pb-border-strong bg-pb-surface px-4 py-5 text-center text-[12px] text-pb-muted">
       {message}
     </div>
   );
@@ -25,21 +25,25 @@ function CalendarPanel(): React.JSX.Element {
   const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
 
   return (
-    <section className="rounded-2xl border border-[#e8e4df] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+    <section className="rounded-2xl border border-pb-border bg-pb-surface p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-bold text-[#101828]">Schedule</h2>
-        <span className="text-[10px] text-[#99a1af]">No study dates yet</span>
+        <h2 className="text-[13px] font-bold text-pb-ink">Schedule</h2>
+        <span className="text-[10px] text-pb-muted">No study dates yet</span>
       </div>
-      <div className="mb-3 flex items-center justify-between text-xs font-semibold text-[#364153]">
-        <button type="button" aria-label="Previous month" className="text-[#99a1af]">
+      <div className="mb-3 flex items-center justify-between text-[12px] font-semibold text-pb-ink">
+        <button
+          type="button"
+          aria-label="Previous month"
+          className="text-pb-muted hover:text-pb-ink"
+        >
           ‹
         </button>
         <span>{monthLabel}</span>
-        <button type="button" aria-label="Next month" className="text-[#99a1af]">
+        <button type="button" aria-label="Next month" className="text-pb-muted hover:text-pb-ink">
           ›
         </button>
       </div>
-      <div className="grid grid-cols-7 gap-y-2 text-center text-[9px] text-[#99a1af]">
+      <div className="grid grid-cols-7 gap-y-2 text-center text-[9px] text-pb-muted">
         {WEEKDAY_LABELS.map((label, index) => (
           <span key={`${label}-${index}`}>{label}</span>
         ))}
@@ -52,20 +56,20 @@ function CalendarPanel(): React.JSX.Element {
           return (
             <span
               key={dayNumber}
-              className={`mx-auto flex size-5 items-center justify-center rounded-full ${isToday ? 'bg-gold font-bold text-[#101828]' : 'text-[#364153]'}`}
+              className={`mx-auto flex size-5 items-center justify-center rounded-full ${isToday ? 'bg-pb-ink font-bold text-pb-surface' : 'text-pb-ink'}`}
             >
               {dayNumber}
             </span>
           );
         })}
       </div>
-      <div className="mt-4 flex gap-3 text-[9px] text-[#99a1af]">
+      <div className="mt-4 flex gap-3 text-[9px] text-pb-muted">
         <span>
-          <i className="mr-1 inline-block size-1.5 rounded-full bg-gold" />
+          <i className="mr-1 inline-block size-1.5 rounded-full bg-pb-green-500" />
           Study day
         </span>
         <span>
-          <i className="mr-1 inline-block size-1.5 rounded-full bg-[#d1d5dc]" />
+          <i className="mr-1 inline-block size-1.5 rounded-full bg-pb-border-strong" />
           Today
         </span>
       </div>
@@ -99,17 +103,20 @@ export default function StudyPlanPage(): React.JSX.Element {
       <div className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <h1 className="font-heading text-2xl font-bold text-[#101828]">Study Plan</h1>
-            <p className="text-sm text-[#6a7282]">What should I study next?</p>
+            <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">Study Plan</h1>
+            <p className="text-[13px] text-pb-muted">What should I study next?</p>
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="flex rounded-full border border-[#e5e7eb] bg-white p-1" role="tablist">
+            <div
+              className="flex rounded-full border border-pb-border bg-pb-surface p-1"
+              role="tablist"
+            >
               <button
                 type="button"
                 role="tab"
                 aria-selected="true"
-                className="rounded-full bg-[#101828] px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+                className="rounded-full bg-pb-ink px-3 py-1.5 text-[12px] font-semibold text-pb-surface transition-colors"
               >
                 Roadmap
               </button>
@@ -118,7 +125,7 @@ export default function StudyPlanPage(): React.JSX.Element {
                 role="tab"
                 aria-selected="false"
                 onClick={() => router.push('/concepts')}
-                className="rounded-full px-3 py-1.5 text-xs font-semibold text-[#6a7282] transition-colors hover:bg-[#f3f4f6]"
+                className="rounded-full px-3 py-1.5 text-[12px] font-semibold text-pb-muted transition-colors hover:bg-pb-surface-3"
               >
                 Concepts
               </button>
@@ -127,36 +134,38 @@ export default function StudyPlanPage(): React.JSX.Element {
         </div>
 
         {error ? (
-          <p className="text-xs text-[#ef4444]">
+          <p className="text-[12px] text-pb-red-600">
             Couldn&apos;t reach the study plan service — showing empty data below.
           </p>
         ) : null}
 
         <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_220px]">
           <div className="flex min-w-0 flex-col gap-4">
-            <section className="rounded-2xl border border-[#e8e4df] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+            <section className="rounded-2xl border border-pb-border bg-pb-surface p-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-[10px] font-bold tracking-[0.16em] text-[#99a1af] uppercase">
+                  <p className="text-[10px] font-bold tracking-[0.16em] text-pb-muted uppercase">
                     Plan progress
                   </p>
-                  <p className="mt-1 text-xs text-[#6a7282]">Your TOPCIT goal and study progress</p>
+                  <p className="mt-1 text-[12px] text-pb-muted">
+                    Your TOPCIT goal and study progress
+                  </p>
                 </div>
                 {data.totalQuestions > 0 ? (
-                  <p className="text-sm font-bold text-[#101828]">
+                  <p className="text-[13px] font-bold text-pb-ink">
                     {data.totalQuestions} questions
                   </p>
                 ) : null}
               </div>
               <div className="mt-4">
-                <div className="h-2 rounded-full bg-[#eceae7]">
+                <div className="h-2 rounded-full bg-pb-surface-3">
                   <div
-                    className="h-full rounded-full bg-gold"
+                    className="h-full rounded-full bg-pb-green-500"
                     style={{ width: `${overallProgress}%` }}
                   />
                 </div>
                 {data.moduleSummaries.length === 0 ? (
-                  <p className="mt-2 text-[10px] text-[#99a1af]">No progress data yet</p>
+                  <p className="mt-2 text-[10px] text-pb-muted">No progress data yet</p>
                 ) : null}
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -171,17 +180,19 @@ export default function StudyPlanPage(): React.JSX.Element {
                         )
                       : 0;
                   return (
-                    <div key={moduleCode} className="rounded-lg bg-[#f8f8f7] p-3">
-                      <div className="flex justify-between text-[10px] font-semibold text-[#364153]">
+                    <div key={moduleCode} className="rounded-lg bg-pb-surface-2 p-3">
+                      <div className="flex justify-between text-[10px] font-semibold text-pb-ink">
                         <span>{moduleCode}</span>
                         <span>{moduleSummary ? `${progress}%` : '—'}</span>
                       </div>
                       {moduleSummary ? (
-                        <p className="mt-1 truncate text-xs text-[#6a7282]">{moduleSummary.name}</p>
+                        <p className="mt-1 truncate text-[12px] text-pb-muted">
+                          {moduleSummary.name}
+                        </p>
                       ) : null}
-                      <div className="mt-3 h-1 rounded-full bg-[#eceae7]">
+                      <div className="mt-3 h-1 rounded-full bg-pb-surface-3">
                         <div
-                          className="h-full rounded-full bg-gold"
+                          className="h-full rounded-full bg-pb-green-500"
                           style={{ width: `${progress}%` }}
                         />
                       </div>
@@ -191,33 +202,33 @@ export default function StudyPlanPage(): React.JSX.Element {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-[#e8e4df] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+            <section className="rounded-2xl border border-pb-border bg-pb-surface p-4">
               <div className="mb-3 flex items-center justify-between">
                 <div>
-                  <p className="text-[10px] font-bold tracking-[0.16em] text-[#99a1af] uppercase">
+                  <p className="text-[10px] font-bold tracking-[0.16em] text-pb-muted uppercase">
                     Weak areas
                   </p>
-                  <p className="mt-1 text-xs text-[#6a7282]">Study these first</p>
+                  <p className="mt-1 text-[12px] text-pb-muted">Study these first</p>
                 </div>
                 {weakTopics.length > 0 ? (
-                  <span className="text-[10px] text-[#99a1af]">{weakTopics.length} topics</span>
+                  <span className="text-[10px] text-pb-muted">{weakTopics.length} topics</span>
                 ) : null}
               </div>
               {weakTopics.length > 0 ? (
                 <div className="grid gap-2 sm:grid-cols-2">
                   {weakTopics.map((topic) => (
-                    <div key={topic.id} className="rounded-xl bg-[#eef9fb] px-3 py-3">
+                    <div key={topic.id} className="rounded-xl bg-pb-red-50 px-3 py-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-semibold text-[#101828]">
+                        <span className="truncate text-[12px] font-semibold text-pb-ink">
                           {topic.name}
                         </span>
-                        <span className="text-[10px] font-bold text-[#2a8291]">
+                        <span className="text-[10px] font-bold text-pb-red-700">
                           {topic.competencyPercent ?? '—'}%
                         </span>
                       </div>
-                      <div className="mt-2 h-1 rounded-full bg-white">
+                      <div className="mt-2 h-1 rounded-full bg-pb-surface">
                         <div
-                          className="h-full rounded-full bg-[#22b8cf]"
+                          className="h-full rounded-full bg-pb-red-300"
                           style={{ width: `${topic.competencyPercent ?? 0}%` }}
                         />
                       </div>
@@ -229,15 +240,15 @@ export default function StudyPlanPage(): React.JSX.Element {
               )}
             </section>
 
-            <section className="rounded-2xl border border-[#e8e4df] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+            <section className="rounded-2xl border border-pb-border bg-pb-surface p-4">
               <div className="mb-3 flex items-center justify-between">
                 <div>
-                  <p className="text-[10px] font-bold tracking-[0.16em] text-[#99a1af] uppercase">
+                  <p className="text-[10px] font-bold tracking-[0.16em] text-pb-muted uppercase">
                     This week
                   </p>
-                  <p className="mt-1 text-xs font-semibold text-[#101828]">Your study schedule</p>
+                  <p className="mt-1 text-[12px] font-semibold text-pb-ink">Your study schedule</p>
                 </div>
-                <span className="rounded-full bg-[#f8f8f7] px-2 py-1 text-[10px] text-[#99a1af]">
+                <span className="rounded-full bg-pb-surface-2 px-2 py-1 text-[10px] text-pb-muted">
                   No week selected
                 </span>
               </div>
@@ -246,25 +257,25 @@ export default function StudyPlanPage(): React.JSX.Element {
           </div>
 
           <aside className="flex min-w-0 flex-col gap-4">
-            <section className="rounded-2xl border border-[#e8e4df] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
-              <p className="text-[10px] font-bold tracking-[0.16em] text-[#d5a51a] uppercase">
+            <section className="rounded-2xl border border-pb-border bg-pb-surface p-4">
+              <p className="text-[10px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
                 Today
               </p>
-              <h2 className="mt-1 text-sm font-bold text-[#101828]">Today&apos;s queue</h2>
+              <h2 className="mt-1 text-[13px] font-bold text-pb-ink">Today&apos;s queue</h2>
               <div className="mt-3">
                 <EmptyPanel message="No sessions queued" />
               </div>
               <button
                 type="button"
                 disabled
-                className="mt-3 h-9 w-full rounded-full bg-[#f3f4f6] text-xs font-semibold text-[#99a1af]"
+                className="mt-3 h-9 w-full rounded-full bg-pb-surface-3 text-[12px] font-semibold text-pb-muted"
               >
                 Start all
               </button>
             </section>
             <CalendarPanel />
-            <section className="rounded-2xl border border-[#e8e4df] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
-              <p className="text-[10px] font-bold tracking-[0.16em] text-[#99a1af] uppercase">
+            <section className="rounded-2xl border border-pb-border bg-pb-surface p-4">
+              <p className="text-[10px] font-bold tracking-[0.16em] text-pb-muted uppercase">
                 Up next
               </p>
               <div className="mt-3">
