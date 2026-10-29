@@ -11,6 +11,12 @@
   --font-heading: var(--font-inter);
 }
 
+html {
+  /* Reserve the scrollbar's width always, so switching between pages of different heights never
+   * shifts the layout (Standards: "pages don't shift when you switch between them"). */
+  scrollbar-gutter: stable;
+}
+
 body {
   background: var(--pb-surface);
   color: var(--pb-ink);
