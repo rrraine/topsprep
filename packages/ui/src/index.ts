@@ -260,17 +260,6 @@ export type {
   ComingSoonPanelProps,
 } from './components/profile/StudentProfileCards';
 
-export {
-  StudyPriorityCard,
-  SyllabusModuleCard,
-  TopicList,
-} from './components/study-plan/StudyPlanCards';
-export type {
-  StudyPriorityCardProps,
-  SyllabusModuleCardProps,
-  TopicListProps,
-} from './components/study-plan/StudyPlanCards';
-
 export { PracticeModeCard, RecentSessionsList } from './components/practice/PracticeAreaCards';
 export type {
   PracticeModeCardProps,

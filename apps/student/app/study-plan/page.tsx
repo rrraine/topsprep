@@ -3,7 +3,6 @@
 export const dynamic = 'force-dynamic';
 
 import { PebbleStudentShell } from '@topsprep/ui';
-import { useRouter } from 'next/navigation';
 import { useStudyPlanOverview } from '../../lib/hooks/use-study-plan-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { SYLLABUS_MODULES } from '../constants/study-plan.constant';
@@ -78,7 +77,6 @@ function CalendarPanel(): React.JSX.Element {
 }
 
 export default function StudyPlanPage(): React.JSX.Element {
-  const router = useRouter();
   const { data, error } = useStudyPlanOverview();
   const activeItemId = 'study-plan';
   const totalQuestionsCompleted = data.moduleSummaries.reduce(
@@ -101,36 +99,9 @@ export default function StudyPlanPage(): React.JSX.Element {
   return (
     <PebbleStudentShell {...shellProps}>
       <div className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">Study Plan</h1>
-            <p className="text-[13px] text-pb-muted">What should I study next?</p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div
-              className="flex rounded-full border border-pb-border bg-pb-surface p-1"
-              role="tablist"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected="true"
-                className="rounded-full bg-pb-ink px-3 py-1.5 text-[12px] font-semibold text-pb-surface transition-colors"
-              >
-                Roadmap
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected="false"
-                onClick={() => router.push('/concepts')}
-                className="rounded-full px-3 py-1.5 text-[12px] font-semibold text-pb-muted transition-colors hover:bg-pb-surface-3"
-              >
-                Concepts
-              </button>
-            </div>
-          </div>
+        <div className="flex flex-col gap-1">
+          <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">Study Plan</h1>
+          <p className="text-[13px] text-pb-muted">What should I study next?</p>
         </div>
 
         {error ? (
