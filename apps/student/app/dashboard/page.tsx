@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import {
+  PbFileTabs,
   PbGuidedTour,
   PbSkeleton,
   PebbleStudentShell,
@@ -9,6 +10,7 @@ import {
   TopcitCountdownCard,
   TopcitProfileCard,
   UpNextCard,
+  WeakAreasCard,
   WeeklyProgressCard,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
@@ -19,6 +21,23 @@ import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 
 const ACTIVE_ITEM_ID = 'home';
+
+type AnalysisTab = 'weak' | 'radar';
+type ActivityTab = 'week' | 'month';
+
+const ANALYSIS_TABS: Array<{ id: AnalysisTab; label: string }> = [
+  { id: 'weak', label: 'Weak areas' },
+  { id: 'radar', label: 'Study radar' },
+];
+
+const ACTIVITY_TABS: Array<{ id: ActivityTab; label: string }> = [
+  { id: 'week', label: 'Week' },
+  { id: 'month', label: 'Month' },
+];
+
+/** Standards §6.9: a file-tab panel's top-left radius is 0, so the active tab merges into it. */
+const FILE_TAB_PANEL_CLASS =
+  'rounded-tr-[22px] rounded-br-[22px] rounded-bl-[22px] rounded-tl-none border border-pb-border bg-pb-surface p-5';
 
 /** "Good morning"/"Good afternoon"/"Good evening" — local time, matching the design's greeting
  * (`screenshots/08-dashboard.jpg`). */
@@ -51,6 +70,8 @@ export default function StudentDashboardPage(): React.JSX.Element {
   const { data, isLoading, error } = useStudentDashboardOverview();
   const countdown = useExamCountdown(data.countdown);
   const [tourOpen, setTourOpen] = useState(false);
+  const [analysisTab, setAnalysisTab] = useState<AnalysisTab>('weak');
+  const [activityTab, setActivityTab] = useState<ActivityTab>('week');
 
   if (isLoading) {
     return (
@@ -116,32 +137,60 @@ export default function StudentDashboardPage(): React.JSX.Element {
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[380px_1fr]">
-          <div id="d-week" className="flex flex-col gap-4">
-            <WeeklyProgressCard
-              daysStudied={data.weeklyProgress.daysStudied}
-              totalDaysInWeek={data.weeklyProgress.totalDaysInWeek}
-              questionsPracticed={data.weeklyProgress.questionsPracticed}
-              accuracyPercent={data.weeklyProgress.accuracyPercent}
-              days={data.weeklyProgress.days}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* "Weak areas / Study radar" (SCREEN_SPECS §S4, Standards §6.9 file tabs). */}
+          <div id="d-weak">
+            <PbFileTabs
+              aria-label="Weak areas or study radar"
+              items={ANALYSIS_TABS}
+              activeId={analysisTab}
+              onChange={(id) => setAnalysisTab(id as AnalysisTab)}
             />
-            <StreakHeatmapCard
-              currentStreakDays={data.streak.currentStreakDays}
-              activeDaysThisWeek={data.streak.activeDaysThisWeek}
-              heatmap={data.streak.heatmap}
-              hasData={data.streak.hasData}
-            />
+            <div className={FILE_TAB_PANEL_CLASS}>
+              {analysisTab === 'weak' ? (
+                <WeakAreasCard
+                  modules={data.competencyProfile.modules}
+                  onOpenModule={(code) => router.push(`/progress?focus=${code}`)}
+                />
+              ) : (
+                <TopcitProfileCard
+                  modules={data.competencyProfile.modules}
+                  targetPercent={data.competencyProfile.targetPercent}
+                  focusModuleLabel={data.competencyProfile.focusModuleLabel}
+                  strongestModuleLabel={data.competencyProfile.strongestModuleLabel}
+                  onOpenModule={(code) => router.push(`/progress?focus=${code}`)}
+                  onViewProgress={() => router.push('/progress?tab=radar')}
+                />
+              )}
+            </div>
           </div>
 
-          <div id="d-weak">
-            <TopcitProfileCard
-              modules={data.competencyProfile.modules}
-              targetPercent={data.competencyProfile.targetPercent}
-              focusModuleLabel={data.competencyProfile.focusModuleLabel}
-              strongestModuleLabel={data.competencyProfile.strongestModuleLabel}
-              onOpenModule={(code) => router.push(`/progress?focus=${code}`)}
-              onViewProgress={() => router.push('/progress?tab=radar')}
+          {/* "Your week / Month" (SCREEN_SPECS §S4, Standards §6.9 file tabs). */}
+          <div id="d-week">
+            <PbFileTabs
+              aria-label="This week or month"
+              items={ACTIVITY_TABS}
+              activeId={activityTab}
+              onChange={(id) => setActivityTab(id as ActivityTab)}
             />
+            <div className={FILE_TAB_PANEL_CLASS}>
+              {activityTab === 'week' ? (
+                <WeeklyProgressCard
+                  daysStudied={data.weeklyProgress.daysStudied}
+                  totalDaysInWeek={data.weeklyProgress.totalDaysInWeek}
+                  questionsPracticed={data.weeklyProgress.questionsPracticed}
+                  accuracyPercent={data.weeklyProgress.accuracyPercent}
+                  days={data.weeklyProgress.days}
+                />
+              ) : (
+                <StreakHeatmapCard
+                  currentStreakDays={data.streak.currentStreakDays}
+                  activeDaysThisWeek={data.streak.activeDaysThisWeek}
+                  heatmap={data.streak.heatmap}
+                  hasData={data.streak.hasData}
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>

@@ -91,6 +91,7 @@ export {
   UpNextCard,
   TopcitCountdownCard,
   TopcitProfileCard,
+  WeakAreasCard,
   WeeklyProgressCard,
 } from './components/dashboard/StudentDashboardCards';
 export type {
@@ -98,6 +99,7 @@ export type {
   UpNextCardProps,
   TopcitCountdownCardProps,
   TopcitProfileCardProps,
+  WeakAreasCardProps,
   WeeklyProgressCardProps,
 } from './components/dashboard/StudentDashboardCards';
 
@@ -365,6 +367,7 @@ export { CalendarIcon } from './components/icons/CalendarIcon';
 export { BarChartIcon } from './components/icons/BarChartIcon';
 export { CodeIcon } from './components/icons/CodeIcon';
 export { DatabaseIcon } from './components/icons/DatabaseIcon';
+export { FireIcon } from './components/icons/FireIcon';
 export { GearIcon } from './components/icons/GearIcon';
 export { HelpIcon } from './components/icons/HelpIcon';
 export { LibraryIcon } from './components/icons/LibraryIcon';

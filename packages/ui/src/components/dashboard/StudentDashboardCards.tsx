@@ -13,27 +13,14 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { ArrowRightIcon } from '../icons/ArrowRightIcon';
+import { CheckCircleIcon } from '../icons/CheckCircleIcon';
 import { DatabaseIcon } from '../icons/DatabaseIcon';
+import { FireIcon } from '../icons/FireIcon';
 import { HourglassIcon } from '../icons/HourglassIcon';
 import { useAfterFirstPaint } from '../progress/mastery-style';
 
-interface DashboardCardShellProps {
-  children: React.ReactNode;
-  className?: string;
-}
-
-function DashboardCardShell({
-  children,
-  className = '',
-}: Readonly<DashboardCardShellProps>): React.JSX.Element {
-  return (
-    <section
-      className={`min-w-0 rounded-[22px] border border-pb-border bg-pb-surface p-5 ${className}`}
-    >
-      {children}
-    </section>
-  );
-}
+/** Standards §2.3: below this mastery percent a domain is "Weak" and gets a Focus chip. */
+const DEFAULT_WEAK_THRESHOLD_PERCENT = 55;
 
 export interface UpNextCardProps {
   moduleLabel: string | null;
@@ -104,6 +91,11 @@ export interface WeeklyProgressCardProps {
   days: StudentDashboardWeeklyDay[];
 }
 
+/**
+ * @description "Your week" (Standards §6.9/§4, SCREEN_SPECS §S4): a 7-day strip of bars that
+ * fill as the student studies that day, plus a green check once every day studied so far in the
+ * week has been. Renders inside the shared "Week / Month" `PbFileTabs` panel on the dashboard.
+ */
 export function WeeklyProgressCard({
   daysStudied,
   totalDaysInWeek,
@@ -111,17 +103,16 @@ export function WeeklyProgressCard({
   accuracyPercent,
   days,
 }: Readonly<WeeklyProgressCardProps>): React.JSX.Element {
+  const allDone = totalDaysInWeek > 0 && daysStudied >= totalDaysInWeek;
   return (
-    <DashboardCardShell>
-      <p className="text-[11px] font-semibold tracking-[0.3px] text-pb-muted uppercase">
-        Weekly Progress
-      </p>
-      <div className="mt-4 flex items-end justify-between gap-3">
-        <div>
+    <div>
+      <div className="flex items-end justify-between gap-3">
+        <div className="flex items-center gap-2">
           <p className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">
             {daysStudied}/{totalDaysInWeek}
           </p>
           <p className="text-[12px] text-pb-muted">days studied</p>
+          {allDone ? <CheckCircleIcon className="size-[18px] shrink-0 text-pb-green-500" /> : null}
         </div>
         <p className="text-right text-[12px] text-pb-muted">
           {questionsPracticed} questions
@@ -129,20 +120,27 @@ export function WeeklyProgressCard({
           {accuracyPercent === null ? 'No accuracy data' : `${accuracyPercent}% accuracy`}
         </p>
       </div>
+      <p className="mt-1 text-[11px] text-pb-muted">
+        Each bar fills as you finish today&apos;s lessons.
+      </p>
       <div className="mt-5 flex justify-between gap-2">
         {days.map((day, index) => (
           <div
             key={`${day.label}-${index}`}
             className="flex flex-col items-center gap-1.5 text-[10px] text-pb-muted"
           >
-            <span
-              className={`size-6 rounded-full border ${day.active ? 'border-pb-green-700 bg-pb-green-500' : 'border-pb-border bg-pb-surface-2'}`}
-            />
+            <div className="flex h-10 w-2.5 flex-col justify-end overflow-hidden rounded-full bg-pb-surface-3">
+              <div
+                className={`w-full rounded-full transition-[height] duration-300 ${
+                  day.active ? 'h-full bg-pb-green-500' : 'h-0'
+                }`}
+              />
+            </div>
             <span>{day.label}</span>
           </div>
         ))}
       </div>
-    </DashboardCardShell>
+    </div>
   );
 }
 
@@ -197,6 +195,22 @@ export interface StreakHeatmapCardProps {
   hasData: boolean;
 }
 
+const WEEKDAY_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
+
+/** Standards §6.15 heatmap legend, approximated to the 4 intensity levels the streak endpoint
+ * actually reports (0–3) rather than claiming a precise completion percentage the data doesn't
+ * carry. */
+const HEATMAP_LEGEND: ReadonlyArray<{ label: string; colorClass: string }> = [
+  { label: 'None', colorClass: 'bg-pb-surface-3' },
+  { label: 'Some', colorClass: 'bg-pb-green-300' },
+  { label: 'Full', colorClass: 'bg-pb-green-700' },
+];
+
+/**
+ * @description "Month" view of the "Week / Month" card (Standards §6.15, SCREEN_SPECS §S4): the
+ * streak count with its fire icon (shown only once the streak is active), a weekday-headed month
+ * heatmap, and a legend. Renders inside the shared `PbFileTabs` panel on the dashboard.
+ */
 export function StreakHeatmapCard({
   currentStreakDays,
   activeDaysThisWeek,
@@ -208,15 +222,18 @@ export function StreakHeatmapCard({
   );
 
   return (
-    <DashboardCardShell>
+    <div>
       <div className="flex items-start justify-between">
         <div>
           <p className="text-[11px] font-semibold tracking-[0.3px] text-pb-muted uppercase">
             Study Streak
           </p>
-          <p className="mt-1 text-[22px] font-bold tracking-[-0.02em] text-pb-ink">
-            {currentStreakDays} days
-          </p>
+          <div className="mt-1 flex items-center gap-1.5">
+            {currentStreakDays > 0 ? <FireIcon className="size-[18px] shrink-0" /> : null}
+            <p className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">
+              {currentStreakDays} days
+            </p>
+          </div>
         </div>
         <p className="text-right text-[12px] text-pb-muted">
           {activeDaysThisWeek} active
@@ -224,7 +241,15 @@ export function StreakHeatmapCard({
           this week
         </p>
       </div>
-      <div className="mt-4 grid grid-flow-col grid-rows-7 gap-1">
+
+      <div className="mt-4 grid grid-cols-7 gap-1 text-[9px] text-pb-faint">
+        {WEEKDAY_HEADERS.map((label, index) => (
+          <span key={`${label}-${index}`} className="flex h-3 items-center justify-center">
+            {label}
+          </span>
+        ))}
+      </div>
+      <div className="mt-1 grid grid-cols-7 gap-1">
         {heatmapCells.map((cell) => {
           let colorClass = 'bg-pb-surface-3';
           if (hasData && cell.intensity > 0) {
@@ -233,7 +258,16 @@ export function StreakHeatmapCard({
           return <span key={cell.key} className={`size-3 rounded-[3px] ${colorClass}`} />;
         })}
       </div>
-    </DashboardCardShell>
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-pb-muted">
+        {HEATMAP_LEGEND.map((entry) => (
+          <span key={entry.label} className="inline-flex items-center gap-1.5">
+            <span className={`size-2.5 rounded-[3px] ${entry.colorClass}`} />
+            {entry.label}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -287,6 +321,100 @@ function BaselineDelta({
   );
 }
 
+export interface WeakAreasCardProps {
+  modules: StudentDashboardModuleCompetency[];
+  /** Standards §2.3 `weakThreshold` — below this percent a domain gets the "Focus" chip. */
+  weakThresholdPercent?: number;
+  onOpenModule?: (code: TopcitModuleCode) => void;
+}
+
+/**
+ * @description "Weak areas" (SCREEN_SPECS §S4, Standards §2.3): the student's own TOPCIT modules
+ * sorted weakest-first, each with a mastery bar, the change since their baseline, and a "Focus"
+ * chip below the weak threshold. Pairs with `TopcitProfileCard` (the "Study radar" tab) under one
+ * `PbFileTabs` card. Modules without data yet sort to the bottom — "weakest" isn't knowable
+ * without an attempt. Never compares against anyone else's data (design rule #1).
+ */
+export function WeakAreasCard({
+  modules,
+  weakThresholdPercent = DEFAULT_WEAK_THRESHOLD_PERCENT,
+  onOpenModule,
+}: Readonly<WeakAreasCardProps>): React.JSX.Element {
+  const hasAnyData = modules.some((module) => module.percent !== null);
+  if (!hasAnyData) {
+    return (
+      <p className="py-6 text-center text-[12px] text-pb-muted">
+        No weak areas yet — practice a few questions to see where to focus.
+      </p>
+    );
+  }
+
+  const sorted = [...modules].sort((a, b) => {
+    if (a.percent === null) return 1;
+    if (b.percent === null) return -1;
+    return a.percent - b.percent;
+  });
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {sorted.map((module) => {
+        const isWeak = module.percent !== null && module.percent < weakThresholdPercent;
+        const barColor =
+          module.percent === null
+            ? 'bg-pb-border-strong'
+            : isWeak
+              ? 'bg-pb-red-300'
+              : moduleBarColor(module.status);
+        const content = (
+          <>
+            <div className="mb-1.5 flex items-center justify-between gap-3 text-[12px]">
+              <span className="truncate font-semibold text-pb-ink">
+                {module.code} · {module.label}
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                {isWeak ? (
+                  <span className="rounded-full bg-pb-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-pb-red-700">
+                    Focus
+                  </span>
+                ) : null}
+                <BaselineDelta module={module} />
+                <span className="text-pb-muted tabular-nums">
+                  {module.percent === null ? 'No data' : `${module.percent}%`}
+                </span>
+              </span>
+            </div>
+            <div className="h-1 rounded-full bg-pb-surface-3">
+              <div
+                className={`h-1 rounded-full ${barColor}`}
+                style={{ width: `${module.percent ?? 0}%` }}
+              />
+            </div>
+          </>
+        );
+        const rowClass =
+          'block w-full rounded-xl px-2 py-2 text-left transition-colors duration-200';
+        return onOpenModule ? (
+          <button
+            key={module.code}
+            type="button"
+            onClick={() => onOpenModule(module.code)}
+            aria-label={`${module.code} ${module.label}: ${
+              module.percent === null ? 'no data yet' : `${module.percent}%`
+            }${isWeak ? ', needs focus' : ''}. Open in Knowledge Map.`}
+            className={`${rowClass} hover:bg-pb-surface-2`}
+          >
+            {content}
+          </button>
+        ) : (
+          <div key={module.code} className={rowClass}>
+            {content}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * @description "Your TOPCIT Profile": the student's mastery per TOPCIT module on a radar (grown in
  * on load), with their baseline outline and goal ring, and a bar per module that fills from zero,
@@ -315,7 +443,7 @@ export function TopcitProfileCard({
   }));
 
   return (
-    <DashboardCardShell className="min-h-full">
+    <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-semibold tracking-[0.3px] text-pb-muted uppercase">
@@ -518,6 +646,6 @@ export function TopcitProfileCard({
           );
         })}
       </div>
-    </DashboardCardShell>
+    </div>
   );
 }
