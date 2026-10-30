@@ -82,7 +82,7 @@ function weightedPick<T>(entries: Array<{ value: T; weight: number }>, random: (
  * 1. **Type** — the four TOPCIT types rotate equally: the type served least so far this session
  *    wins (ties in `ROUTING_ITEM_TYPES` order). Only types present in the pool are considered, so a
  *    bank that's MCQ-only today routes MCQ-only and picks up the other types as they're imported.
- * 2. **Domain** (Zen only) — Technology vs. Business/Strategy, weighted by how far the domain's
+ * 2. **Domain** (Zen only) — which of the 4 TOPCIT subjects (M1–M4), weighted by how far the domain's
  *    average estimate sits below target.
  * 3. **Topic** — weighted by the same gap per topic; unpracticed topics read as the BKT prior, so
  *    they surface naturally.

@@ -340,7 +340,7 @@ describe('ProgressSyncService', () => {
         id: 'topic_a',
         code: '1.1.1.1',
         name: 'Topic A',
-        subsection: { section: { domain: { competencyDomain: { code: 'TECHNOLOGY' } } } },
+        subsection: { section: { domain: { code: 'TECHNOLOGY' } } },
       });
     });
 
@@ -780,13 +780,13 @@ describe('ProgressSyncService', () => {
           id: 'topic_a',
           code: 'TA',
           name: 'Topic A',
-          subsection: { section: { domain: { competencyDomain: { code: 'TECHNOLOGY' } } } },
+          subsection: { section: { domain: { code: 'TECHNOLOGY' } } },
         },
         {
           id: 'topic_b',
           code: 'TB',
           name: 'Topic B',
-          subsection: { section: { domain: { competencyDomain: { code: 'BUSINESS_STRATEGY' } } } },
+          subsection: { section: { domain: { code: 'BUSINESS_STRATEGY' } } },
         },
       ]);
 

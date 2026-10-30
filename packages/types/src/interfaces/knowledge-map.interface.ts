@@ -11,7 +11,9 @@ export interface TopicMasteryEstimate {
   topicId: string;
   topicCode: string;
   topicName: string;
-  /** `CompetencyDomain.code`, e.g. `"TECHNOLOGY"` — the two-tier routing's domain axis. */
+  /** `Domain.code`, e.g. `"M1"` — the two-tier routing's domain axis (`CompetencyDomain`, the
+   *  old Technology/Business-Strategy axis this used to be, is removed; `Domain` is the topmost
+   *  syllabus level now). */
   domainCode: string;
   estimate: number;
   observationCount: number;

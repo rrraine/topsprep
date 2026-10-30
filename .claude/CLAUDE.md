@@ -143,7 +143,8 @@ pnpm build
 - `masteryEstimate` — the knowledge-tracing model's per-domain probability (not "score")
 - `readinessEstimate` — Mock Exam's post-attempt estimate vs. TOPCIT's 5-level scale
 - `contentBank` / `practiceItem` — authored items (never "exam questions" or "past items")
-- `competencyDomain` — Technology vs. Business/Strategy routing tier (not "category")
+- `domain` — the M1–M4 TOPCIT subject (not "area" — `Domain` is the topmost syllabus level;
+  `competencyDomain`/the old Technology/Business-Strategy axis above it is removed)
 
 ## Logging developer decisions
 

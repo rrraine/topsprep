@@ -13,7 +13,6 @@ export {
 } from '../generated/prisma/client.js';
 export type {
   User,
-  CompetencyDomain,
   Domain,
   Section,
   Subsection,

@@ -201,21 +201,17 @@ export interface RoutedItemIds {
   exhausted: boolean;
 }
 
-// CompetencyDomain is only recorded once, on `Domain` (renamed from `Area`) — reaching it from a
-// Topic walks the whole chain.
+// `Domain` (renamed from `Area`, now the topmost syllabus level — `CompetencyDomain`, the old
+// Technology/Business-Strategy axis it used to sit under, is removed) is only recorded once,
+// on `Section` — reaching it from a Topic walks the whole chain. Zen Mode's two-tier routing
+// (`item-routing.util.ts`) runs its domain tier over these 4 rows directly now.
 const TOPIC_DOMAIN_INCLUDE = {
-  subsection: {
-    include: { section: { include: { domain: { include: { competencyDomain: true } } } } },
-  },
+  subsection: { include: { section: { include: { domain: true } } } },
 } as const satisfies Prisma.TopicInclude;
 
-// Same chain as a `select`, for queries that only need the CompetencyDomain code.
+// Same chain as a `select`, for queries that only need the Domain code.
 const TOPIC_DOMAIN_SELECT = {
-  subsection: {
-    select: {
-      section: { select: { domain: { select: { competencyDomain: { select: { code: true } } } } } },
-    },
-  },
+  subsection: { select: { section: { select: { domain: { select: { code: true } } } } } },
 } as const satisfies Prisma.TopicSelect;
 
 // Modes whose responses are followed by immediate feedback — the BKT learning transition applies
@@ -888,9 +884,8 @@ export class ProgressSyncService {
             explanation: true,
             contentData: true,
             // The Results page's "domain" is `Domain` (M1–M4, renamed from `Area`, same as the
-            // Library's), not the CompetencyDomain TOPIC_DOMAIN_SELECT resolves (that one's for
-            // the Zen two-tier routing's Technology/Business&Strategy split) — selected directly
-            // here instead.
+            // Library's) — same level `TOPIC_DOMAIN_SELECT` resolves now that `CompetencyDomain`
+            // is gone, but this needs `name` too, which that constant doesn't select.
             topic: {
               select: {
                 subsection: {
@@ -945,7 +940,7 @@ export class ProgressSyncService {
         select: { topicId: true, estimate: true },
       }),
       this.prisma.domain.findMany({
-        orderBy: { displayOrder: 'asc' },
+        orderBy: { code: 'asc' },
         select: {
           code: true,
           name: true,
@@ -1067,7 +1062,7 @@ export class ProgressSyncService {
     const candidates: RoutingCandidate[] = items.map((item) => ({
       id: item.id,
       topicId: item.topicId,
-      domainCode: item.topic.subsection.section.domain.competencyDomain.code,
+      domainCode: item.topic.subsection.section.domain.code,
       // Safe: the query above already excludes CRITICAL_THINKING.
       type: toRoutingItemType(item.type as Exclude<ItemType, 'CRITICAL_THINKING'>),
       difficulty: item.difficulty,
@@ -1255,7 +1250,7 @@ export class ProgressSyncService {
         topicId: topic.id,
         topicCode: topic.code,
         topicName: topic.name,
-        domainCode: topic.subsection.section.domain.competencyDomain.code,
+        domainCode: topic.subsection.section.domain.code,
         estimate,
         observationCount,
       };
@@ -1379,7 +1374,7 @@ export class ProgressSyncService {
           topicId: topic.id,
           topicCode: topic.code,
           topicName: topic.name,
-          domainCode: topic.subsection.section.domain.competencyDomain.code,
+          domainCode: topic.subsection.section.domain.code,
           estimate,
           observationCount,
         });

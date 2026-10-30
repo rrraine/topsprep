@@ -41,8 +41,6 @@ export interface TopicSummary {
   id: string;
   code: string;
   name: string;
-  domainCode: string;
-  domainName: string;
   /** Count of published (safe-to-serve) `PracticeItem` rows only — never `ItemDraft` rows, so a
    * student-facing caller never learns about unapproved content (design rule #3). */
   itemCount: number;
@@ -87,7 +85,6 @@ export interface SyllabusTopicEntry {
   /** e.g. `M1` — the TOPCIT module code. */
   areaCode: string;
   areaName: string;
-  domainCode: string;
   /** The Knowledge Map's second ring groups topics by Section (e.g. `3.4 Network Technologies`). */
   sectionId: string;
   sectionCode: string;
@@ -527,26 +524,16 @@ export class ContentBankService {
   }
 
   /** Every syllabus topic with its published-item count — safe for both the Admin Content
-   * Distribution chart and the Student dashboard's available-topics list. `domainCode`/
-   * `domainName` (the Technology/Business-Strategy axis, `CompetencyDomain`) require walking up
-   * the Domain → Section → Subsection → Topic chain (`Domain`, renamed from `Area` — it's only
-   * recorded once there) rather than a direct relation. */
+   * Distribution chart and the Student dashboard's available-topics list. */
   async listTopicsWithItemCounts(): Promise<TopicSummary[]> {
     const topics = await this.prisma.topic.findMany({
       orderBy: { displayOrder: 'asc' },
-      include: {
-        subsection: {
-          include: { section: { include: { domain: { include: { competencyDomain: true } } } } },
-        },
-        _count: { select: { practiceItems: true } },
-      },
+      include: { _count: { select: { practiceItems: true } } },
     });
     return topics.map((topic) => ({
       id: topic.id,
       code: topic.code,
       name: topic.name,
-      domainCode: topic.subsection.section.domain.competencyDomain.code,
-      domainName: topic.subsection.section.domain.competencyDomain.name,
       itemCount: topic._count.practiceItems,
     }));
   }
@@ -554,11 +541,11 @@ export class ContentBankService {
   /** The full Domain → Section → Subsection → Topic → Subtopic tree, for the Admin Content Bank's
    *  cascading selector (see `SyllabusTaxonomyDomain`'s doc comment — an item only ever stores a
    *  `topicId`/`subtopicId`, Domain/Section/Subsection exist here purely to narrow down to that).
-   *  `Domain` here is the `M1`-style syllabus division, renamed from `Area` — unrelated to
-   *  `CompetencyDomain` (Technology/Business-Strategy). */
+   *  `Domain` here is the `M1`-style syllabus division, renamed from `Area`, and the topmost
+   *  level now — `CompetencyDomain` (Technology/Business-Strategy) is removed. */
   async listSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {
     const domains = await this.prisma.domain.findMany({
-      orderBy: { displayOrder: 'asc' },
+      orderBy: { code: 'asc' },
       include: {
         sections: {
           orderBy: { displayOrder: 'asc' },
@@ -578,7 +565,10 @@ export class ContentBankService {
     });
 
     return domains.map((domain) => ({
-      id: domain.id,
+      // Domain.id is a plain autoincrement int (schema.prisma's Domain doc comment) — stringified
+      // to match every other level of this tree (Section/Subsection/Topic/Subtopic all keep
+      // uuid(7) ids), so the Admin selector treats every level's id as an opaque string alike.
+      id: String(domain.id),
       name: domain.name,
       sections: domain.sections.map((section) => ({
         id: section.id,
@@ -810,14 +800,14 @@ export class ContentBankService {
   /**
    * @description Every Topic flattened in official syllabus order (Domain → Section →
    * Subsection → Topic, each by `displayOrder` — a Topic's own `displayOrder` is only unique
-   * within its Subsection), with its Domain (renamed from Area) and CompetencyDomain and its
-   * published-item count. The Study Roadmap's ranking input and tie-breaker.
+   * within its Subsection), with its Domain (renamed from Area) and published-item count. The
+   * Study Roadmap's ranking input and tie-breaker. Ordered by `code` — `Domain` has no
+   * `displayOrder` of its own (only 4 rows, ever, and `code` already sorts `M1`–`M4` correctly).
    */
   async listSyllabusTopicsInOrder(): Promise<SyllabusTopicEntry[]> {
     const domains = await this.prisma.domain.findMany({
-      orderBy: { displayOrder: 'asc' },
+      orderBy: { code: 'asc' },
       include: {
-        competencyDomain: true,
         sections: {
           orderBy: { displayOrder: 'asc' },
           include: {
@@ -847,7 +837,6 @@ export class ContentBankService {
               syllabusOrder: entries.length,
               areaCode: domain.code,
               areaName: domain.name,
-              domainCode: domain.competencyDomain.code,
               sectionId: section.id,
               sectionCode: section.code,
               sectionName: section.name,
@@ -864,7 +853,7 @@ export class ContentBankService {
   /** One published item, Library-safe (no answer key) — see `RawLibraryTopic`. */
   async listLibraryTopics(): Promise<RawLibraryTopic[]> {
     const domains = await this.prisma.domain.findMany({
-      orderBy: { displayOrder: 'asc' },
+      orderBy: { code: 'asc' },
       include: {
         sections: {
           orderBy: { displayOrder: 'asc' },

@@ -44,7 +44,6 @@ interface TaxonomySection {
 interface TaxonomyDomain {
   code: string;
   name: string;
-  domainCode: 'TECHNOLOGY' | 'BUSINESS_STRATEGY';
   sections: TaxonomySection[];
 }
 
@@ -52,33 +51,19 @@ const SYLLABUS_TAXONOMY = syllabusTaxonomy as TaxonomyDomain[];
 const PLACEHOLDER_REFERENCE_URL = 'https://example.com/topcit-syllabus-placeholder';
 
 /**
- * Seeds the two competency domains (DATA-MODEL.md Part 4), the full real Area → Section →
- * Subsection → Topic → Subtopic taxonomy, and the singleton `DescriptionGradingConfig` row.
- * Idempotent via upsert so re-running is safe. Upserts fan out with `Promise.all` once a parent
- * row exists — safe because siblings share a resolved parent id, never each other.
+ * Seeds the full real Domain → Section → Subsection → Topic → Subtopic taxonomy and the
+ * singleton `DescriptionGradingConfig` row. Idempotent via upsert so re-running is safe. Upserts
+ * fan out with `Promise.all` once a parent row exists — safe because siblings share a resolved
+ * parent id, never each other.
  */
 async function main(): Promise<void> {
-  await prisma.competencyDomain.upsert({
-    where: { code: 'TECHNOLOGY' },
-    update: {},
-    create: { code: 'TECHNOLOGY', name: 'Technology', displayOrder: 1 },
-  });
-
-  await prisma.competencyDomain.upsert({
-    where: { code: 'BUSINESS_STRATEGY' },
-    update: {},
-    create: { code: 'BUSINESS_STRATEGY', name: 'Business/Strategy', displayOrder: 2 },
-  });
-
-  for (const [domainIndex, domainData] of SYLLABUS_TAXONOMY.entries()) {
+  for (const domainData of SYLLABUS_TAXONOMY) {
     const domain = await prisma.domain.upsert({
       where: { code: domainData.code },
       update: { name: domainData.name },
       create: {
         code: domainData.code,
         name: domainData.name,
-        displayOrder: domainIndex + 1,
-        competencyDomain: { connect: { code: domainData.domainCode } },
       },
     });
 
