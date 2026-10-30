@@ -37,7 +37,7 @@ const ACTIVITY_TABS: Array<{ id: ActivityTab; label: string }> = [
 
 /** Standards §6.9: a file-tab panel's top-left radius is 0, so the active tab merges into it. */
 const FILE_TAB_PANEL_CLASS =
-  'rounded-tr-[22px] rounded-br-[22px] rounded-bl-[22px] rounded-tl-none border border-pb-border bg-pb-surface p-5';
+  'rounded-tr-[22px] rounded-br-[22px] rounded-bl-[22px] rounded-tl-none border border-pb-border bg-pb-surface px-[26px] py-6';
 
 /** "Good morning"/"Good afternoon"/"Good evening" — local time, matching the design's greeting
  * (`screenshots/08-dashboard.jpg`). */

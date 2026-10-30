@@ -155,6 +155,7 @@ export {
 export { Toggle } from './components/Toggle';
 export type { ToggleProps } from './components/Toggle';
 export { LockIcon } from './components/icons/LockIcon';
+export { BriefcaseIcon } from './components/icons/BriefcaseIcon';
 
 export { ProfileHeaderCard } from './components/profile/ProfileHeaderCard';
 export type { ProfileHeaderCardProps } from './components/profile/ProfileHeaderCard';
