@@ -1,3 +1,5 @@
+import { BarChartIcon } from '../components/icons/BarChartIcon';
+import { CalendarIcon } from '../components/icons/CalendarIcon';
 import { DocumentIcon } from '../components/icons/DocumentIcon';
 import { GearIcon } from '../components/icons/GearIcon';
 import { GridIcon } from '../components/icons/GridIcon';
@@ -6,6 +8,7 @@ import { LibraryIcon } from '../components/icons/LibraryIcon';
 import { LightbulbIcon } from '../components/icons/LightbulbIcon';
 import { MapIcon } from '../components/icons/MapIcon';
 import { NodesIcon } from '../components/icons/NodesIcon';
+import { PencilIcon } from '../components/icons/PencilIcon';
 import { UserIcon } from '../components/icons/UserIcon';
 import { UserPlusIcon } from '../components/icons/UserPlusIcon';
 import type { SidebarNavGroupData } from '../components/nav/SidebarNavGroup';
@@ -34,10 +37,10 @@ export const DEFAULT_STUDENT_NAV_GROUPS: SidebarNavGroupData[] = [
  */
 export const PEBBLE_STUDENT_NAV_ITEMS: PbSidebarNavItem[] = [
   { id: 'home', label: 'Dashboard', icon: <HomeIcon className="size-full" /> },
-  { id: 'study-plan', label: 'Study plan', icon: <MapIcon className="size-full" /> },
+  { id: 'study-plan', label: 'Study plan', icon: <CalendarIcon className="size-full" /> },
   { id: 'library', label: 'Library', icon: <LibraryIcon className="size-full" /> },
-  { id: 'practice', label: 'Review', icon: <DocumentIcon className="size-full" /> },
-  { id: 'progress', label: 'Progress', icon: <NodesIcon className="size-full" /> },
+  { id: 'practice', label: 'Review', icon: <PencilIcon className="size-full" /> },
+  { id: 'progress', label: 'Progress', icon: <BarChartIcon className="size-full" /> },
   { id: 'settings', label: 'Settings', icon: <GearIcon className="size-full" /> },
 ];
 

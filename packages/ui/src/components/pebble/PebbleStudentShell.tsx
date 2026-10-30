@@ -102,22 +102,41 @@ export function PebbleStudentShell({
           if (event.target === event.currentTarget) toggleCollapsed();
         }}
         className={`sticky top-0 flex h-screen shrink-0 flex-col gap-7 overflow-y-auto border-r border-pb-divider bg-pb-surface py-7 transition-[width] duration-200 print:hidden ${
-          collapsed ? 'w-[84px] px-3' : 'w-[236px] px-5'
+          collapsed ? 'w-[clamp(84px,6vw,104px)] px-3' : 'w-[clamp(236px,15vw,300px)] px-5'
         }`}
       >
-        <div className={`flex items-center gap-2.5 ${collapsed ? 'justify-center px-0' : 'px-1'}`}>
+        <div
+          className={
+            collapsed ? 'flex flex-col items-center gap-1 px-0' : 'flex items-center gap-3 px-1'
+          }
+        >
           <PbBrandMark size={30} />
-          {collapsed ? null : <PbWordmark className="flex-1 text-[18px]" />}
+          <PbWordmark className={collapsed ? 'text-[11px]' : 'flex-1 text-[18px]'} />
         </div>
 
         <div aria-hidden="true" className="h-px shrink-0 bg-pb-border" />
 
-        <PbSidebarNav
-          items={navItems}
-          activeId={activeNavId}
-          collapsed={collapsed}
-          onNavigate={onNavigate}
-        />
+        <div className="flex flex-col gap-4">
+          <PbSidebarNav
+            items={navItems.filter((item) => item.id !== 'settings')}
+            activeId={activeNavId}
+            collapsed={collapsed}
+            onNavigate={onNavigate}
+          />
+
+          {/* Standards §G: "...then a separator, then Settings." */}
+          {navItems.some((item) => item.id === 'settings') ? (
+            <>
+              <div aria-hidden="true" className="h-px shrink-0 bg-pb-border" />
+              <PbSidebarNav
+                items={navItems.filter((item) => item.id === 'settings')}
+                activeId={activeNavId}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
+              />
+            </>
+          ) : null}
+        </div>
 
         {/* Empty space below the nav — also toggles the sidebar on click, same as the icon
          * button below it. Decorative only (the icon button is the real control), so it's not

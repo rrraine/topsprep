@@ -6,17 +6,18 @@ export interface PbBrandMarkProps {
 }
 
 /**
- * @description The rounded-square ink tile holding the Pebble mark (sidebar header, auth panel).
- * Painted with tokens (`bg-pb-ink` / `text-pb-surface`), so it flips correctly in dark mode
- * without a separate asset.
+ * @description The Pebble cairn mark (sidebar header, auth panel) — a bare `currentColor` glyph,
+ * no background tile (screenshots 08/30/etc. show the mark sitting directly on the surface, in
+ * `--pb-ink`, not inside a filled square). Painted via a token text color so it flips correctly in
+ * dark mode without a separate asset.
  */
 export function PbBrandMark({ size = 32, className = '' }: PbBrandMarkProps): React.JSX.Element {
   return (
     <span
-      className={`flex shrink-0 items-center justify-center rounded-[18%] bg-pb-ink text-pb-surface ${className}`}
-      style={{ width: size, height: size }}
+      className={`flex shrink-0 items-center justify-center text-pb-ink ${className}`}
+      style={{ width: size * 0.87, height: size }}
     >
-      <PebbleMarkIcon className="h-[62%] w-[52%]" />
+      <PebbleMarkIcon className="size-full" />
     </span>
   );
 }

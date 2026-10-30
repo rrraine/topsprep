@@ -362,6 +362,7 @@ export { useSessionIdentity } from './hooks/useSessionIdentity';
 
 // --- Pebble design system (student app rebrand) ---------------------------------------------
 export { CalendarIcon } from './components/icons/CalendarIcon';
+export { BarChartIcon } from './components/icons/BarChartIcon';
 export { CodeIcon } from './components/icons/CodeIcon';
 export { DatabaseIcon } from './components/icons/DatabaseIcon';
 export { GearIcon } from './components/icons/GearIcon';
