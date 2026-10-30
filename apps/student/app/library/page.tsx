@@ -213,6 +213,31 @@ export default function LibraryPage(): React.JSX.Element {
     );
   }
 
+  // v4.1: the active domain tab's play button starts a Zen-layout practice exam of every
+  // question in that domain directly — unlike Section/Subtopic Practice, it skips Practice setup.
+  function handlePracticeDomain(domainCode: string): void {
+    const domain = domains.find((candidate) => candidate.code === domainCode);
+    if (!domain) return;
+    const subtopicIds = domain.sections.flatMap((section) =>
+      section.subtopics.map((subtopic) => subtopic.id),
+    );
+    const count = domain.sections.reduce(
+      (sum, section) =>
+        sum + section.subtopics.reduce((inner, subtopic) => inner + subtopic.questions.length, 0),
+      0,
+    );
+    if (subtopicIds.length === 0 || count === 0) return;
+    writePendingTargetedConfig({
+      domain: domainCode,
+      subtopicIds,
+      types: [],
+      count,
+      timeLimitMin: 0,
+      check: 'each',
+    });
+    router.push('/practice/targeted');
+  }
+
   // README: "Clicking a question starts a session on that question" — a TARGETED session scoped
   // to just its Subtopic and type, one item.
   function handleStartQuestion(questionId: string): void {
@@ -237,7 +262,7 @@ export default function LibraryPage(): React.JSX.Element {
 
   return (
     <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
-      <div className="flex flex-col gap-6 pt-4">
+      <div className="flex flex-col gap-6">
         <div className="pr-0 sm:pr-[212px]">
           <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">Library</h1>
           <p className="mt-2.5 text-[13px] text-pb-muted">
@@ -250,7 +275,7 @@ export default function LibraryPage(): React.JSX.Element {
         ) : null}
 
         <div className="flex flex-wrap items-start gap-2.5">
-          <div id="l-search">
+          <div id="l-search" className="min-w-0 flex-1" style={{ flexBasis: 320 }}>
             <PbSearchInput
               value={keyword}
               onChange={setKeyword}
@@ -283,6 +308,7 @@ export default function LibraryPage(): React.JSX.Element {
                 keyword={keyword}
                 typeFilter={typeFilter}
                 onChange={handleDomainChange}
+                onPracticeDomain={handlePracticeDomain}
               />
             </div>
             <div

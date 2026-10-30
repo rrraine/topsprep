@@ -23,13 +23,13 @@ export const GUIDED_TOURS: Record<string, PbGuidedTourStep[]> = {
     },
     {
       targetId: 'd-weak',
-      title: 'Weak areas',
-      body: 'Domains sorted weakest first. Switch to Study radar to see your overall profile.',
+      title: 'Focus area',
+      body: 'Subtopics sorted weakest first. Switch to Study radar or Benchmark for other views.',
     },
     {
       targetId: 'd-week',
       title: 'Your week',
-      body: 'Minutes studied this week. Switch to Month to see your study streak.',
+      body: "Today's lessons done, at a glance. Switch to Month or Goal for other views.",
     },
   ],
   plan: [

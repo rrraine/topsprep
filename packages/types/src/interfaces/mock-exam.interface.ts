@@ -179,3 +179,30 @@ export interface MockExamHistoryOverview {
   biggestGainTopic: MockExamBiggestGainTopic | null;
   bySectionChange: Record<string, number>;
 }
+
+/** One M1–M4 row of the Dashboard Benchmark tab's domain comparison. */
+export interface MockExamBenchmarkRow {
+  code: TopcitModuleCode;
+  name: string;
+  yourPercent: number;
+  benchmarkPercent: number;
+}
+
+/**
+ * The Dashboard Benchmark tab (v4.1, overrides design rule #1 per `CLOSED_DECISIONS.md` — the
+ * developer explicitly asked for peer comparison here). Built only from other students' latest
+ * submitted Mock Exam report per student — never any other student's identity or individual
+ * score. `null` until the student has submitted a Mock Exam themselves (nothing to benchmark).
+ */
+export interface MockExamBenchmark {
+  yourScore: number;
+  /** 0–100 — the share of the benchmark population your score beats or matches. */
+  percentile: number;
+  /** How many other students' latest attempts fed the benchmark — `0` renders an honest "not
+   *  enough data yet" state instead of a fabricated curve. */
+  sampleSize: number;
+  /** Evenly-spaced bucket counts across the 0–1000 scale (real aggregate counts, for the
+   *  distribution curve's shape) — length is the number of buckets. */
+  curve: number[];
+  rows: MockExamBenchmarkRow[];
+}

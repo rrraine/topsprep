@@ -13,6 +13,18 @@ const EXAM_DATE_LABEL_FORMATTER = new Intl.DateTimeFormat('en-US', {
   year: 'numeric',
 });
 
+/** Prototype's countdown-card date format ("Sun, Nov 22") for an exam within the next year —
+ *  the weekday reads naturally at that distance; past a year it stops being useful, so the full
+ *  "month day, year" label takes over instead. */
+const EXAM_DATE_LABEL_FORMATTER_SHORT = new Intl.DateTimeFormat('en-US', {
+  timeZone: STUDY_DAY_TIME_ZONE,
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+});
+
+const DAYS_PER_YEAR = 365;
+
 /**
  * @description Derives the TOPCIT Countdown card's data from the student's `targetExamDate`
  * (`@db.Date`, so its UTC Y/M/D components ARE the calendar date — no timezone shift to undo)
@@ -35,7 +47,6 @@ export function toExamCountdown(
     return { days: 0, hours: 0, minutes: 0, examDateLabel: null, goalLevelLabel };
   }
 
-  const examDateLabel = EXAM_DATE_LABEL_FORMATTER.format(targetExamDate);
   const examInstant = startOfDayInTimeZoneUtc(
     targetExamDate.getUTCFullYear(),
     targetExamDate.getUTCMonth() + 1,
@@ -46,6 +57,10 @@ export function toExamCountdown(
   const days = Math.floor(remainingMs / MS_PER_DAY);
   const hours = Math.floor((remainingMs % MS_PER_DAY) / MS_PER_HOUR);
   const minutes = Math.floor((remainingMs % MS_PER_HOUR) / MS_PER_MINUTE);
+  const examDateLabel =
+    days < DAYS_PER_YEAR
+      ? EXAM_DATE_LABEL_FORMATTER_SHORT.format(targetExamDate)
+      : EXAM_DATE_LABEL_FORMATTER.format(targetExamDate);
 
   return { days, hours, minutes, examDateLabel, goalLevelLabel };
 }

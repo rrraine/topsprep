@@ -2,13 +2,17 @@ import type {
   StudyPlanLesson,
   StudyPlanModuleSummary,
   StudyPlanOverview,
+  StudyPlanPreferences,
   StudyPlanPriority,
   StudyPlanTopic,
   StudyPlanWeeklyFocusSegment,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
-import { STUDY_PLAN_OVERVIEW_ENDPOINT } from '../app/constants/study-plan.constant';
+import {
+  STUDY_PLAN_OVERVIEW_ENDPOINT,
+  STUDY_PLAN_UPDATE_ENDPOINT,
+} from '../app/constants/study-plan.constant';
 import { API_BASE_URL } from './env';
 import { numberOrDefault, numberOrNull, stringOrNull } from './parse-utils';
 
@@ -101,6 +105,27 @@ const EMPTY_PRIORITY: StudyPlanPriority = {
   estimatedMinutes: 0,
 };
 
+/** Same default the backend seeds a new row with (`User.studyDays`/`User.sessionLengthMinutes`
+ *  in `packages/db/schema.prisma`) — Mon-Sat on, Sun off, 25-minute sessions. */
+const DEFAULT_STUDY_PLAN_PREFERENCES: StudyPlanPreferences = {
+  studyDays: [true, true, true, true, true, true, false],
+  sessionLengthMinutes: 25,
+  targetExamDate: null,
+};
+
+function isValidStudyPlanPreferences(value: unknown): value is StudyPlanPreferences {
+  if (!value || typeof value !== 'object') return false;
+  const prefs = value as Partial<Record<keyof StudyPlanPreferences, unknown>>;
+
+  return (
+    Array.isArray(prefs.studyDays) &&
+    prefs.studyDays.length === 7 &&
+    prefs.studyDays.every((day) => typeof day === 'boolean') &&
+    typeof prefs.sessionLengthMinutes === 'number' &&
+    (prefs.targetExamDate === null || typeof prefs.targetExamDate === 'string')
+  );
+}
+
 /**
  * The all-empty/zero overview this page renders before the backend has any real data, and the
  * shape backend devs should return from `STUDY_PLAN_OVERVIEW_ENDPOINT` once it exists. It must
@@ -115,6 +140,7 @@ export const EMPTY_STUDY_PLAN_OVERVIEW: StudyPlanOverview = {
   todayQueue: [],
   weekdayLessonCount: 0,
   weeklyFocus: [],
+  studyPlanPreferences: DEFAULT_STUDY_PLAN_PREFERENCES,
 };
 
 /**
@@ -151,6 +177,9 @@ function mapStudyPlanOverviewResponse(raw: unknown): StudyPlanOverview {
     weeklyFocus: Array.isArray(body.weeklyFocus)
       ? body.weeklyFocus.filter(isValidWeeklyFocusSegment)
       : [],
+    studyPlanPreferences: isValidStudyPlanPreferences(body.studyPlanPreferences)
+      ? body.studyPlanPreferences
+      : DEFAULT_STUDY_PLAN_PREFERENCES,
   };
 }
 
@@ -175,4 +204,29 @@ export async function fetchStudyPlanOverview(signal?: AbortSignal): Promise<Stud
 
   const raw: unknown = await response.json();
   return mapStudyPlanOverviewResponse(raw);
+}
+
+export interface UpdateStudyPlanDetails {
+  studyDays?: boolean[];
+  sessionLengthMinutes?: number;
+  targetExamDate?: string | null;
+}
+
+/**
+ * @description Saves the "My plan" card's edit (`PATCH /student/profile/study-plan`). Every field
+ * is independently optional — omit a field to leave it untouched server-side; `targetExamDate:
+ * null` explicitly clears it. Throws on a validation error (400, e.g. no study day selected) or a
+ * network failure — the caller should surface that rather than silently discarding the edit.
+ */
+export async function updateStudyPlan(details: UpdateStudyPlanDetails): Promise<void> {
+  const response = await authorizedFetch(`${API_BASE_URL}${STUDY_PLAN_UPDATE_ENDPOINT}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify(details),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to save study plan: ${response.status}`);
+  }
 }

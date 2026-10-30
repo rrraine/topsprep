@@ -114,33 +114,20 @@ function ProgressContent(): React.JSX.Element {
   // default Score trend tab, since the focus state only means anything on that tab.
   const focusParam = searchParams.get('focus');
   const hasFocus = Boolean(focusParam && TOPCIT_MODULE_CODES.has(focusParam));
-  const tabParam = searchParams.get('tab');
-  const analysisTab: AnalysisTab =
-    tabParam === 'radar' || tabParam === 'map' || tabParam === 'trend'
-      ? tabParam
-      : hasFocus
-        ? 'map'
-        : 'trend';
-  const lowerParam = searchParams.get('lower');
-  const lowerTab: LowerTab = lowerParam === 'mock-scores' ? 'mock-scores' : 'by-domain';
 
-  function setAnalysisTab(id: string): void {
-    const next = new URLSearchParams(searchParams.toString());
-    if (id === 'trend') next.delete('tab');
-    else next.set('tab', id);
-    router.replace(next.size > 0 ? `/progress?${next.toString()}` : '/progress', {
-      scroll: false,
-    });
-  }
-
-  function setLowerTab(id: string): void {
-    const next = new URLSearchParams(searchParams.toString());
-    if (id === 'by-domain') next.delete('lower');
-    else next.set('lower', id);
-    router.replace(next.size > 0 ? `/progress?${next.toString()}` : '/progress', {
-      scroll: false,
-    });
-  }
+  // Plain local state, not synced back to the URL on every click — same pattern as the
+  // Dashboard's left/right tabs. These used to round-trip through `router.replace` on every tab
+  // switch, which goes through the Next.js router on each click instead of a synchronous state
+  // update, visibly delaying the tab switch — only the *initial* tab still reads `?tab`/`?lower`
+  // (and `?focus`), as a one-time deep-link entry point.
+  const [analysisTab, setAnalysisTab] = useState<AnalysisTab>(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'radar' || tabParam === 'map' || tabParam === 'trend') return tabParam;
+    return hasFocus ? 'map' : 'trend';
+  });
+  const [lowerTab, setLowerTab] = useState<LowerTab>(() =>
+    searchParams.get('lower') === 'mock-scores' ? 'mock-scores' : 'by-domain',
+  );
 
   const [tourOpen, setTourOpen] = useState(false);
   const [scoreSort, setScoreSort] = useState<'desc' | 'asc'>('desc');
@@ -249,7 +236,7 @@ function ProgressContent(): React.JSX.Element {
 
   return (
     <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
-      <main className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
+      <main className="flex min-w-0 flex-1 flex-col gap-5">
         <PageHeader title="Progress" subtitle="Measured against your previous performance." />
 
         <section
@@ -349,7 +336,7 @@ function ProgressContent(): React.JSX.Element {
             aria-label="Progress analysis"
             items={ANALYSIS_TABS}
             activeId={analysisTab}
-            onChange={setAnalysisTab}
+            onChange={(id) => setAnalysisTab(id as AnalysisTab)}
           />
 
           {analysisTab === 'trend' ? (
@@ -485,7 +472,7 @@ function ProgressContent(): React.JSX.Element {
             aria-label="Progress breakdown"
             items={LOWER_TABS}
             activeId={lowerTab}
-            onChange={setLowerTab}
+            onChange={(id) => setLowerTab(id as LowerTab)}
           />
 
           {lowerTab === 'by-domain' ? (

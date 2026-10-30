@@ -15,6 +15,8 @@ import {
   topcitGoalLevelLabel,
   type ItemGradingResult,
   type MockExamAttempt,
+  type MockExamBenchmark,
+  type MockExamBenchmarkRow,
   type MockExamBiggestGainTopic,
   type MockExamEligibility,
   type MockExamHistoryEntry,
@@ -64,6 +66,13 @@ const CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascript'];
 const DEFAULT_CODE_LANGUAGE = 'python';
 
 const MOCK_EXAM_TITLE = 'TOPCIT Mock Exam';
+
+/** "since Oct 1" style label for the Dashboard Goal tab's score-change row. */
+const SCORE_CHANGE_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'Asia/Manila',
+});
 
 /** `MockExamItem.answer` — the autosaved value, plus the language for coding items. */
 interface StoredAnswer {
@@ -578,6 +587,101 @@ export class MockExamService {
       select: { projectedScore: true },
     });
     return report?.projectedScore ?? null;
+  }
+
+  /**
+   * @description The Dashboard Goal tab's score-change row (SCREEN_SPECS S4 v4.1): the latest
+   * Mock Exam's projected score against the one right before it. `null` together until there are
+   * at least two attempts to compare.
+   */
+  async getScoreChangeSincePrevious(
+    userId: string,
+  ): Promise<{ changePoints: number | null; sinceLabel: string | null }> {
+    const [latest, previous] = await this.prisma.mockExamReport.findMany({
+      where: { session: { userId } },
+      orderBy: { generatedAt: 'desc' },
+      take: 2,
+      select: { projectedScore: true, generatedAt: true },
+    });
+    if (!latest || !previous) return { changePoints: null, sinceLabel: null };
+    return {
+      changePoints: latest.projectedScore - previous.projectedScore,
+      sinceLabel: `since ${SCORE_CHANGE_DATE_FORMATTER.format(previous.generatedAt)}`,
+    };
+  }
+
+  /**
+   * @description The Dashboard Benchmark tab (v4.1 — see `CLOSED_DECISIONS.md` for why this one
+   * tab exists despite design rule #1). Built entirely from aggregates over other students' own
+   * *latest* submitted Mock Exam report (one per student, never more, so a student who retakes
+   * often can't skew it): a percentile rank, a 0–1000 score-distribution histogram, and this
+   * student's own M1–M4 percentages against the benchmark population's averages. `null` until the
+   * student has submitted a Mock Exam themselves.
+   */
+  async getBenchmark(userId: string): Promise<MockExamBenchmark | null> {
+    const ownLatest = await this.prisma.mockExamReport.findFirst({
+      where: { session: { userId } },
+      orderBy: { generatedAt: 'desc' },
+      select: { projectedScore: true, perDomainBreakdown: true },
+    });
+    if (!ownLatest) return null;
+
+    const allReports = await this.prisma.mockExamReport.findMany({
+      orderBy: { generatedAt: 'desc' },
+      select: {
+        projectedScore: true,
+        perDomainBreakdown: true,
+        session: { select: { userId: true } },
+      },
+    });
+
+    const latestByOtherUser = new Map<string, (typeof allReports)[number]>();
+    for (const report of allReports) {
+      const otherUserId = report.session.userId;
+      if (otherUserId === userId || latestByOtherUser.has(otherUserId)) continue;
+      latestByOtherUser.set(otherUserId, report);
+    }
+    const benchmarkReports = [...latestByOtherUser.values()];
+    const sampleSize = benchmarkReports.length;
+
+    const scores = benchmarkReports.map((report) => report.projectedScore);
+    const atOrBelow = scores.filter((score) => score <= ownLatest.projectedScore).length;
+    const percentile = sampleSize === 0 ? 100 : Math.round((atOrBelow / sampleSize) * 100);
+
+    const BUCKET_COUNT = 12;
+    const curve = Array.from({ length: BUCKET_COUNT }, () => 0);
+    for (const score of scores) {
+      const bucket = Math.min(
+        BUCKET_COUNT - 1,
+        Math.floor((score / MOCK_EXAM_TOTAL_POINTS) * BUCKET_COUNT),
+      );
+      curve[bucket] = (curve[bucket] ?? 0) + 1;
+    }
+
+    const ownSubjects = (ownLatest.perDomainBreakdown as unknown as PaperScore['subjects']) ?? [];
+    const rows: MockExamBenchmarkRow[] = MOCK_EXAM_SUBJECTS.map((subject) => {
+      const own = ownSubjects.find((entry) => entry.code === subject.code);
+      const otherPercents = benchmarkReports
+        .map((report) => {
+          const subjects = (report.perDomainBreakdown as unknown as PaperScore['subjects']) ?? [];
+          return subjects.find((entry) => entry.code === subject.code)?.percent;
+        })
+        .filter((percent): percent is number => percent !== undefined);
+      const benchmarkPercent =
+        otherPercents.length === 0
+          ? 0
+          : Math.round(
+              otherPercents.reduce((sum, percent) => sum + percent, 0) / otherPercents.length,
+            );
+      return {
+        code: subject.code,
+        name: subject.name,
+        yourPercent: Math.round(own?.percent ?? 0),
+        benchmarkPercent,
+      };
+    });
+
+    return { yourScore: ownLatest.projectedScore, percentile, sampleSize, curve, rows };
   }
 
   /**

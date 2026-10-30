@@ -14,10 +14,10 @@ const STATUS_TILE: Record<SessionResultItem['status'], string> = {
 };
 
 /**
- * @description One row of the Results Questions card (Standards §6.18): a status-colored number
- * tile, the question preview with its domain/type line, the points (or "Self-check"), and a
- * chevron that opens the read-only view. Wrong rows get the your-answer/correct/why detail block
- * underneath.
+ * @description One row of the Results Questions card (Standards §6.18, v4.1 changes): a
+ * status-colored number tile, the domain/type line above the question preview, the points (or
+ * "Self-check"), and a chevron that opens the read-only view. Wrong rows get a single plain-ink
+ * "Your answer · Correct" line underneath — no color highlights and no "Why" (v4.1 dropped both).
  */
 export function QuestionRow({ item, onOpen }: QuestionRowProps): React.JSX.Element {
   return (
@@ -33,10 +33,10 @@ export function QuestionRow({ item, onOpen }: QuestionRowProps): React.JSX.Eleme
           {item.index}
         </span>
         <span className="min-w-0">
-          <p className="truncate text-[13px] font-semibold text-pb-ink">{item.questionText}</p>
           <p className="truncate text-[11px] text-pb-muted">
             {item.domain} {item.domainName} · {LIBRARY_QUESTION_TYPE_LABEL[item.type]}
           </p>
+          <p className="truncate text-[13px] font-semibold text-pb-ink">{item.questionText}</p>
         </span>
         <span
           className={`text-[12px] font-bold ${
@@ -53,14 +53,10 @@ export function QuestionRow({ item, onOpen }: QuestionRowProps): React.JSX.Eleme
       </div>
 
       {item.status === 'wrong' ? (
-        <div className="mt-3 ml-12 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-2 border-t border-pb-divider pt-3 text-[12px] leading-[1.5]">
-          <span className="font-semibold text-pb-red-700">Your answer</span>
-          <span className="text-pb-ink">{item.yourAnswer}</span>
-          <span className="font-semibold text-pb-green-700">Correct</span>
-          <span className="text-pb-ink">{item.correctAnswer}</span>
-          <span className="font-semibold text-pb-ink">Why</span>
-          <span className="text-pb-ink">{item.why}</span>
-        </div>
+        <p className="mt-3 ml-12 border-t border-pb-divider pt-3 text-[12px] leading-[1.5] text-pb-ink">
+          <span className="text-pb-muted">Your answer</span> {item.yourAnswer} ·{' '}
+          <span className="text-pb-muted">Correct</span> {item.correctAnswer}
+        </p>
       ) : null}
     </button>
   );

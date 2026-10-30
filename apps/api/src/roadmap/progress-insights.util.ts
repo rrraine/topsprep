@@ -12,6 +12,10 @@ import type { SyllabusTopicEntry } from '../content-bank/index.js';
 
 export interface TopicStanding {
   status: MasteryStatus;
+  /** Percentage points vs. the estimate from `LAST_WEEK_DAYS` ago — `null` without both a current
+   *  estimate and a snapshot from that far back (a brand-new topic, or one not yet re-estimated
+   *  since last week). Dashboard Focus area's "+3"-style delta. */
+  changeFromPrevious: number | null;
   /** 0–1, `null` before any graded answer. */
   estimate: number | null;
   observationCount: number;
@@ -95,6 +99,7 @@ export function buildKnowledgeMap(
         observationCount: standing?.observationCount ?? 0,
         status: standing?.status ?? 'not-started',
         itemCount: topic.itemCount,
+        changeFromPrevious: standing?.changeFromPrevious ?? null,
       });
       sections.set(topic.sectionId, section);
     }

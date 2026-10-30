@@ -381,10 +381,51 @@ export class StudentService {
   async getStudyPlanOverview(userId: string): Promise<StudyPlanOverview> {
     const user = await this.authService.findSafeUserById(userId);
     const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, new Date());
-    return this.roadmapService.buildStudyPlan(userId, {
+    const plan = await this.roadmapService.buildStudyPlan(userId, {
       goalLevel: user.goalLevel,
       daysUntilExam: daysUntilExamFrom(countdown),
     });
+    return {
+      ...plan,
+      studyPlanPreferences: {
+        studyDays: user.studyDays,
+        sessionLengthMinutes: user.sessionLengthMinutes,
+        targetExamDate: user.targetExamDate ? toIsoDateOnly(user.targetExamDate) : null,
+      },
+    };
+  }
+
+  /**
+   * @description Persists the "My plan" card's edit (Standards: My plan, v4.1) — study days,
+   * session length, and (same column `updateExamGoal` writes) the exam date. Every field is
+   * independently optional, same "omitted means untouched" convention as `updateExamGoal`.
+   * `studyDays` needs at least one `true` entry (the prototype's own day-picker guard: you can't
+   * turn off the last remaining study day) — checked here since it's a cross-field rule the DTO's
+   * per-property decorators can't express.
+   */
+  async updateStudyPlan(
+    userId: string,
+    dto: { studyDays?: boolean[]; sessionLengthMinutes?: number; targetExamDate?: string | null },
+  ): Promise<void> {
+    if (dto.studyDays && !dto.studyDays.some(Boolean)) {
+      throw new BadRequestException('Pick at least one study day');
+    }
+
+    const data: {
+      studyDays?: boolean[];
+      sessionLengthMinutes?: number;
+      targetExamDate?: Date | null;
+    } = {};
+    if (dto.studyDays !== undefined) data.studyDays = dto.studyDays;
+    if (dto.sessionLengthMinutes !== undefined) {
+      data.sessionLengthMinutes = dto.sessionLengthMinutes;
+    }
+    if (dto.targetExamDate !== undefined) {
+      data.targetExamDate =
+        dto.targetExamDate === null ? null : this.parseTargetExamDate(dto.targetExamDate);
+    }
+
+    await this.authService.updateStudentStudyPlan(userId, data);
   }
 
   /**
@@ -605,13 +646,16 @@ export class StudentService {
     const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, now);
     const daysUntilExam = daysUntilExamFrom(countdown);
 
-    const [activity, plan, weekStats, latestScore, radar] = await Promise.all([
-      this.progressSyncService.getStudyActivitySummary(userId),
-      this.roadmapService.buildStudyPlan(userId, { goalLevel: user.goalLevel, daysUntilExam }),
-      this.progressSyncService.getAnswerStatsSince(userId, startOfStudyWeek(now)),
-      this.mockExamService.getLatestProjectedScore(userId),
-      this.progressInsightsService.getStudyProfileRadar(userId, user.goalLevel),
-    ]);
+    const [activity, plan, weekStats, latestScore, radar, scoreChange, benchmark] =
+      await Promise.all([
+        this.progressSyncService.getStudyActivitySummary(userId),
+        this.roadmapService.buildStudyPlan(userId, { goalLevel: user.goalLevel, daysUntilExam }),
+        this.progressSyncService.getAnswerStatsSince(userId, startOfStudyWeek(now)),
+        this.mockExamService.getLatestProjectedScore(userId),
+        this.progressInsightsService.getStudyProfileRadar(userId, user.goalLevel),
+        this.mockExamService.getScoreChangeSincePrevious(userId),
+        this.mockExamService.getBenchmark(userId),
+      ]);
 
     const currentPoints = latestScore ?? 0;
     const currentLevel = topcitLevelForScore(currentPoints);
@@ -627,6 +671,11 @@ export class StudentService {
         currentPoints,
         targetPoints: goalFloor,
         pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - currentPoints),
+        scoreChangePoints: scoreChange.changePoints,
+        scoreChangeSinceLabel: scoreChange.sinceLabel,
+        // No weekly-hours goal exists on the user profile yet (SRS has no such field) — the Goal
+        // tab's Weekly commitment row shows its own "not set" state rather than a fabricated target.
+        weeklyCommitment: null,
       },
       mission: {
         topicId: priority.topicId,
@@ -637,10 +686,11 @@ export class StudentService {
         activityCount: priority.topicName ? MISSION_ITEM_COUNT : 0,
         estimatedMinutes: priority.topicName ? MISSION_MINUTES : 0,
       },
-      weeklyProgress: toWeeklyProgress(activity, weekStats),
+      weeklyProgress: toWeeklyProgress(activity, weekStats, plan.todayQueue),
       countdown,
       streak: toDashboardStreak(activity),
       competencyProfile: toCompetencyProfile(radar),
+      benchmark,
     };
   }
 }
@@ -694,6 +744,7 @@ function toDashboardStreak(activity: StudyActivitySummary): StudentDashboardOver
 function toWeeklyProgress(
   activity: StudyActivitySummary,
   weekStats: AnswerStats,
+  todayQueue: StudyPlanOverview['todayQueue'],
 ): StudentDashboardOverview['weeklyProgress'] {
   const currentWeek = activity.heatmap[activity.heatmap.length - 1] ?? [];
 
@@ -707,6 +758,8 @@ function toWeeklyProgress(
       label,
       active: (currentWeek[index] ?? 0) > 0,
     })),
+    todayLessonsDone: todayQueue.filter((lesson) => lesson.completed).length,
+    todayLessonsPlanned: todayQueue.length,
   };
 }
 

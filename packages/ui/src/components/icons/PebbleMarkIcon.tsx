@@ -8,9 +8,9 @@ import type { IconProps } from './icon-props';
  * already does the job). Source paths: `docs/.../design_handoff_library_practice/assets/
  * pebble-icon.svg`.
  */
-export function PebbleMarkIcon({ className }: IconProps): React.JSX.Element {
+export function PebbleMarkIcon({ className, style }: IconProps): React.JSX.Element {
   return (
-    <svg viewBox="190 150 270 310" className={className} aria-hidden="true">
+    <svg viewBox="190 150 270 310" className={className} style={style} aria-hidden="true">
       <g
         transform="translate(0.000000,612.000000) scale(0.100000,-0.100000)"
         fill="currentColor"

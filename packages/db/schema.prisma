@@ -35,6 +35,15 @@ model User {
   /// Onboarding step 2. 1-5 against TOPCIT's level scale (CHECK added by hand in the migration,
   /// same discipline as practice_items.difficulty). Null until the student picks a goal.
   goalLevel       Int?      @map("goal_level") @db.SmallInt
+  /// Study Plan's "My plan" card: which weekdays the student wants to study, Monday-first (index
+  /// 0 = Monday ... 6 = Sunday), matching STUDY_DAY_TIME_ZONE. Defaults to Mon-Sat on, Sun off —
+  /// the same "Sunday is always a rest day" assumption the week strip used before this was
+  /// user-editable — until the student customizes it via "Edit plan".
+  studyDays       Boolean[] @default([true, true, true, true, true, true, false]) @map("study_days")
+  /// "My plan" card: the student's preferred session length in minutes — one of 15/30/45/60,
+  /// enforced in UpdateStudyPlanDto, not by a DB constraint; the default must stay one of those
+  /// four so a freshly-created row always matches a selectable "Session length" option.
+  sessionLengthMinutes Int  @default(30) @map("session_length_minutes")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// Account Settings' "Delete account" (soft-delete/anonymize — `AuthService#deleteAccount`):

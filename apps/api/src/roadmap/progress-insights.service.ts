@@ -30,22 +30,36 @@ export class ProgressInsightsService {
   ) {}
 
   async getKnowledgeMap(userId: string, goalLevel: number | null): Promise<KnowledgeMapOverview> {
-    const [topics, estimates] = await Promise.all([
+    const [topics, estimates, snapshots] = await Promise.all([
       this.contentBank.listSyllabusTopicsInOrder(),
       this.progressSync.getMasteryEstimates(userId),
+      this.progressSync.getMasterySnapshots(userId),
     ]);
     const masteryByTopicId = new Map(estimates.map((row) => [row.topicId, row]));
     const ranked = rankRoadmapTopics(topics, masteryByTopicId, goalLevel);
 
+    // Same "last week" cutoff the Study Profile Radar already compares against — reusing its
+    // snapshot data, not a new concept, just applied per-topic instead of per-subject.
+    const lastWeekAt = new Date(Date.now() - LAST_WEEK_DAYS * MS_PER_DAY);
+    const lastWeekEstimates = estimatesAsOf(snapshots, lastWeekAt);
+
     const standing = new Map<string, TopicStanding>(
-      ranked.map((entry) => [
-        entry.topic.id,
-        {
-          status: entry.status,
-          estimate: entry.estimate,
-          observationCount: entry.observationCount,
-        },
-      ]),
+      ranked.map((entry) => {
+        const lastWeek = lastWeekEstimates.get(entry.topic.id);
+        const changeFromPrevious =
+          entry.estimate !== null && lastWeek !== undefined
+            ? Math.round(entry.estimate * 100) - Math.round(lastWeek * 100)
+            : null;
+        return [
+          entry.topic.id,
+          {
+            status: entry.status,
+            estimate: entry.estimate,
+            observationCount: entry.observationCount,
+            changeFromPrevious,
+          },
+        ];
+      }),
     );
     const lastUpdatedAt = estimates.reduce<Date | null>(
       (latest, row) => (!latest || row.lastComputedAt > latest ? row.lastComputedAt : latest),

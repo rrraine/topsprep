@@ -47,6 +47,9 @@ export interface KnowledgeMapTopic {
   status: MasteryStatus;
   /** Published items — a topic with none can't be practiced yet. */
   itemCount: number;
+  /** Percentage points vs. a week ago — `null` without both a current estimate and a snapshot
+   *  from that far back. Dashboard Focus area's "+3"-style delta. */
+  changeFromPrevious: number | null;
 }
 
 /** A syllabus section — the map's outer ring. */

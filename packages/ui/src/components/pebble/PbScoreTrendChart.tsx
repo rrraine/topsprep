@@ -48,7 +48,8 @@ export function PbScoreTrendChart({
   const range = yMax - yMin;
 
   function yPercent(value: number): number {
-    return 100 - (Math.max(yMin, Math.min(yMax, value - yMin)) / range) * 100;
+    const clamped = Math.max(yMin, Math.min(yMax, value));
+    return 100 - ((clamped - yMin) / range) * 100;
   }
 
   function xPercent(index: number): number {

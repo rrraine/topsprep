@@ -16,6 +16,14 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   hooks), `/mission` and `/practice/coming-soon` as part of the handoff build-out — all are
   superseded by Library (S11) and the shared test interface, per `BUILD_SCREENS.md` Phase 0 rule
   6 and the `README.md` open-items list.
+- **2026-10-30 — Dashboard Benchmark tab: overrides non-negotiable design rule #1.** The
+  prototype's Dashboard Benchmark tab ("Top 29% of all users", a score-distribution curve vs.
+  every student's Mock Exam score) is peer/cohort comparison, which
+  `.claude/CLAUDE.md` design rule #1 says never to build ("no leaderboards, rankings, peer/cohort
+  comparison, ever"). Flagged to the developer before building it; they explicitly chose to
+  implement it exactly as shown, overriding the rule for this one tab. Built as an aggregate-only
+  computation (a percentile rank and anonymized score distribution) — no other student's identity,
+  individual score, or any other per-student field is ever returned to the client.
 
 ## API-ENDPOINTS
 

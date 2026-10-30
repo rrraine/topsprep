@@ -19,6 +19,8 @@ export const userSafeSelect = {
   emailVerifiedAt: true,
   targetExamDate: true,
   goalLevel: true,
+  studyDays: true,
+  sessionLengthMinutes: true,
   createdAt: true,
   updatedAt: true,
 } as const satisfies Prisma.UserSelect;

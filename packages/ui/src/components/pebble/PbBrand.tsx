@@ -6,18 +6,18 @@ export interface PbBrandMarkProps {
 }
 
 /**
- * @description The rounded-square ink tile holding the Pebble mark (sidebar header, auth panel).
- * Painted with tokens (`bg-pb-ink` / `text-pb-surface`), so it flips correctly in dark mode
- * without a separate asset.
+ * @description The Pebble mark (sidebar header, auth panel) — the bare mark at `assets/
+ * pebble-icon.svg`'s own proportions (26:30), not boxed in a tile. The prototype renders it as a
+ * plain `<img>` with no background; `PebbleMarkIcon` already reproduces that asset's paths as
+ * live `currentColor` markup, so it paints in `--pb-ink` and flips with dark mode for free,
+ * without needing the asset's separate `-dark` file.
  */
 export function PbBrandMark({ size = 32, className = '' }: PbBrandMarkProps): React.JSX.Element {
   return (
-    <span
-      className={`flex shrink-0 items-center justify-center rounded-[18%] bg-pb-ink text-pb-surface ${className}`}
-      style={{ width: size, height: size }}
-    >
-      <PebbleMarkIcon className="h-[62%] w-[52%]" />
-    </span>
+    <PebbleMarkIcon
+      className={`shrink-0 text-pb-ink ${className}`}
+      style={{ width: size * (26 / 30), height: size }}
+    />
   );
 }
 

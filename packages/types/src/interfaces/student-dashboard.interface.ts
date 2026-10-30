@@ -1,3 +1,5 @@
+import type { MockExamBenchmark } from './mock-exam.interface.js';
+
 /** One weekday cell in the Weekly Progress strip (Mon–Sun). */
 export interface StudentDashboardWeeklyDay {
   /** Single-letter weekday label, e.g. "M", "T". */
@@ -6,13 +8,21 @@ export interface StudentDashboardWeeklyDay {
   active: boolean;
 }
 
-/** "Your Goal" widget inside the welcome card. */
+/** "Your Goal" widget inside the welcome card, and the Dashboard's Goal tab (SCREEN_SPECS S4). */
 export interface StudentDashboardGoal {
   /** e.g. "Level 3 — Competent". `null` until the student has a goal level set. */
   levelLabel: string | null;
   currentPoints: number;
   targetPoints: number;
   pointsToNextLevel: number;
+  /** +42 / −10 vs an earlier Mock Exam score — `null` together with `scoreChangeSinceLabel`
+   *  until there's an earlier attempt to compare with. */
+  scoreChangePoints: number | null;
+  /** e.g. "since Oct 1" — paired with `scoreChangePoints`. */
+  scoreChangeSinceLabel: string | null;
+  /** This week's practiced minutes against the student's weekly-hours goal. `null` until the
+   *  student has a weekly-hours goal set. */
+  weeklyCommitment: { practicedMinutes: number; targetMinutes: number } | null;
 }
 
 /** "Today's Mission" card. */
@@ -29,7 +39,7 @@ export interface StudentDashboardMission {
   estimatedMinutes: number;
 }
 
-/** "Weekly Progress" card. */
+/** "Weekly Progress" card / Dashboard "Week" tab (SCREEN_SPECS S4). */
 export interface StudentDashboardWeeklyProgress {
   daysStudied: number;
   totalDaysInWeek: number;
@@ -37,6 +47,9 @@ export interface StudentDashboardWeeklyProgress {
   /** `null` until at least one question has been answered this week. */
   accuracyPercent: number | null;
   days: StudentDashboardWeeklyDay[];
+  /** Today's Study Plan queue (`StudyPlanOverview.todayQueue`) — "N / M lessons done today". */
+  todayLessonsDone: number;
+  todayLessonsPlanned: number;
 }
 
 /** "TOPCIT Countdown" card. */
@@ -106,4 +119,7 @@ export interface StudentDashboardOverview {
   countdown: StudentDashboardCountdown;
   streak: StudentDashboardStreak;
   competencyProfile: StudentDashboardCompetencyProfile;
+  /** Dashboard Benchmark tab (v4.1) — `null` until the student has submitted a Mock Exam. See
+   *  `MockExamBenchmark` (mock-exam.interface.ts) and `CLOSED_DECISIONS.md`. */
+  benchmark: MockExamBenchmark | null;
 }

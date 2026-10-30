@@ -74,7 +74,7 @@ export function PracticeModeCard({
           onStart?.();
         }
       }}
-      className={`relative flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-[22px] border p-6 transition-[background,border-color] duration-200 ${TONE_CLASSES[tone]} ${
+      className={`relative flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-[22px] border p-6 transition-[background,border-color] duration-200 sm:h-[318px] ${TONE_CLASSES[tone]} ${
         disabled ? 'pointer-events-none opacity-50' : ''
       }`}
     >
@@ -113,11 +113,15 @@ export function PracticeModeCard({
         ))}
       </div>
 
-      {note ? <p className="text-[11px] text-pb-muted">{note}</p> : null}
+      {note ? <p className="pr-16 text-[11px] text-pb-muted">{note}</p> : null}
 
+      {/* Pinned to the card's bottom-right corner (not the flex flow) so it lands in the same
+       * spot on both cards regardless of how much content — chips, allowance, a note — sits
+       * above it; before this, Zen Mode's shorter content left its button sitting higher than
+       * Mock Exam's. */}
       <span
         aria-hidden="true"
-        className="mt-2 flex size-14 shrink-0 items-center justify-center self-end rounded-full bg-pb-ink text-pb-surface"
+        className="absolute right-6 bottom-6 flex size-14 shrink-0 items-center justify-center rounded-full bg-pb-ink text-pb-surface"
       >
         <PlayIcon className="size-4" />
       </span>

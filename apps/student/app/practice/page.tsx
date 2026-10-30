@@ -2,13 +2,13 @@
 
 import { useQuery } from '@tanstack/react-query';
 import {
+  MockExamIcon,
   PageHeader,
   PbGuidedTour,
   PebbleStudentShell,
   PracticeModeCard,
   PulseIcon,
   RecentSessionsList,
-  SquareCheckIcon,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -24,6 +24,16 @@ const NEXT_RESET_FORMATTER = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
 });
+
+/** The upcoming Monday (Asia/Manila), for the Mock Exam allowance note's "resets Mon, Oct 26" —
+ *  the weekly cycle boundary, shown whether or not this week's attempt has been used yet. */
+function upcomingMondayLabel(now: Date): string {
+  const manilaNow = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Manila' }));
+  const daysUntilMonday = (8 - manilaNow.getDay()) % 7 || 7;
+  const monday = new Date(manilaNow);
+  monday.setDate(manilaNow.getDate() + daysUntilMonday);
+  return NEXT_RESET_FORMATTER.format(monday);
+}
 
 /**
  * Practice Area page: Zen Mode / Mock Exam mode cards plus Recent Sessions — the student's last
@@ -48,7 +58,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
 
   return (
     <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
-      <div className="flex min-w-0 flex-1 flex-col gap-6 pt-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-6">
         <PageHeader title="Review" subtitle="Pick how you want to study today." />
 
         {error ? (
@@ -71,7 +81,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
           </div>
           <div id="r-mock" className="flex-1">
             <PracticeModeCard
-              icon={<SquareCheckIcon className="size-6" />}
+              icon={<MockExamIcon className="size-6" />}
               title="Mock Exam"
               eyebrow="Real TOPCIT simulation"
               description="A full timed run across all four domains. You get an estimated TOPCIT score at the end."
@@ -79,7 +89,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
               note={
                 mockUsedThisWeek && nextAvailableLabel
                   ? `Next mock unlocks ${nextAvailableLabel}.`
-                  : 'Once a week.'
+                  : `Once a week · resets ${upcomingMondayLabel(new Date())}.`
               }
               tone="surface"
               allowanceChip={
@@ -96,7 +106,6 @@ export default function PracticeAreaPage(): React.JSX.Element {
         </div>
 
         <div id="r-recent" className="flex flex-col gap-3">
-          <p className="text-[13px] font-bold text-pb-ink">Recent Sessions</p>
           <RecentSessionsList
             sessions={data.recentSessions}
             onOpenSession={(session) => {

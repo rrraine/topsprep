@@ -3,7 +3,7 @@
 export const dynamic = 'force-dynamic';
 
 import { useQuery } from '@tanstack/react-query';
-import type { StudyPlanLesson, StudyPlanWeeklyFocusSegment } from '@topsprep/types';
+import type { StudyPlanLesson } from '@topsprep/types';
 import {
   CalendarIcon,
   ChevronDownIcon,
@@ -12,18 +12,18 @@ import {
   DatabaseIcon,
   GearIcon,
   LockIcon,
-  PbDomainStackedBar,
   PbGuidedTour,
   PbPopover,
   PebbleStudentShell,
   PlayIcon,
-  type PbDomainStackedBarSegment,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
+import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { EMPTY_STUDY_PLAN_OVERVIEW, fetchStudyPlanOverview } from '../../lib/study-plan-api';
+import { MyPlanCard } from './_components/MyPlanCard';
 
 interface WeekDay {
   weekdayIndex: number;
@@ -31,13 +31,6 @@ interface WeekDay {
   lessonCount: number;
   isRestDay: boolean;
 }
-
-const DOMAIN_COLOR_VAR: Record<StudyPlanLesson['domainCode'], string> = {
-  M1: 'var(--pb-domain-sw)',
-  M2: 'var(--pb-domain-data)',
-  M3: 'var(--pb-domain-sec)',
-  M4: 'var(--pb-domain-biz)',
-};
 
 /** Mon-Sun week around `referenceDate`. Every non-rest day shows the same `lessonCount` — the
  *  backend only models today's real queue, not a per-day history (see `StudyPlanOverview.
@@ -54,12 +47,6 @@ function buildWeekDays(referenceDate: Date, lessonCount: number): WeekDay[] {
     const isRestDay = weekdayIndex === 6;
     return { weekdayIndex, date, lessonCount: isRestDay ? 0 : lessonCount, isRestDay };
   });
-}
-
-function toStackedBarSegments(
-  segments: StudyPlanWeeklyFocusSegment[],
-): PbDomainStackedBarSegment[] {
-  return segments.map((segment) => ({ ...segment, colorVar: DOMAIN_COLOR_VAR[segment.code] }));
 }
 
 const WEEKDAY_SHORT_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -117,6 +104,24 @@ function monthGridDates(monthDate: Date): Date[] {
     date.setDate(gridStart.getDate() + index);
     return date;
   });
+}
+
+/** Looks up `date`'s 0–3 activity intensity in the dashboard's 7-rolling-week heatmap (same data
+ *  as the dashboard's Month tab — reused here, not refetched/duplicated as a separate backend
+ *  concept). `null` for a date the heatmap doesn't cover (future dates, or further back than its
+ *  window) rather than guessing "no activity". */
+function heatmapIntensityFor(heatmap: number[][], today: Date, date: Date): number | null {
+  const startOfDayTime = (d: Date): number => new Date(d).setHours(0, 0, 0, 0);
+  if (startOfDayTime(date) > startOfDayTime(today)) return null;
+  const earliestMonday = startOfWeek(today);
+  earliestMonday.setDate(earliestMonday.getDate() - (heatmap.length - 1) * 7);
+  const diffDays = Math.round(
+    (startOfDayTime(date) - earliestMonday.getTime()) / (24 * 60 * 60 * 1000),
+  );
+  if (diffDays < 0) return null;
+  const weekIndex = Math.floor(diffDays / 7);
+  const dayIndex = diffDays % 7;
+  return heatmap[weekIndex]?.[dayIndex] ?? null;
 }
 
 /**
@@ -187,6 +192,15 @@ export default function StudyPlanPage(): React.JSX.Element {
   });
   const overview = overviewQuery.data ?? EMPTY_STUDY_PLAN_OVERVIEW;
 
+  // Reused for the calendar popover's "Exam" marker and "Sessions"/"All done" dots (Standards'
+  // calendar legend) — same data the Dashboard's Month tab already shows, not a new concept.
+  const { data: dashboardOverview } = useStudentDashboardOverview();
+  const { heatmap, hasData: heatmapHasData } = dashboardOverview.streak;
+  const examDateLabel = dashboardOverview.countdown.examDateLabel;
+  const examDate = examDateLabel
+    ? new Date(new Date(today).setDate(today.getDate() + dashboardOverview.countdown.days))
+    : null;
+
   const weekDays = buildWeekDays(weekAnchor, overview.weekdayLessonCount);
   const isCurrentWeek = weekDays.some((day) => isSameDay(day.date, today));
   const selectedDay = weekDays.find((day) => isSameDay(day.date, selectedDate)) ?? weekDays[0];
@@ -214,7 +228,7 @@ export default function StudyPlanPage(): React.JSX.Element {
 
   return (
     <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
-      <div className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-5">
         <div className="flex flex-col gap-1">
           <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">Study plan</h1>
           <p className="text-[13px] text-pb-muted">
@@ -222,118 +236,173 @@ export default function StudyPlanPage(): React.JSX.Element {
           </p>
         </div>
 
-        <div id="p-week" className="relative w-fit">
-          <button
-            type="button"
-            onClick={() => setCalendarOpen((open) => !open)}
-            className="flex h-10 items-center gap-2 rounded-full border border-pb-border bg-pb-surface pr-4 pl-3.5 text-[13px] font-semibold text-pb-ink transition-colors duration-200 hover:border-pb-ink"
-          >
-            <CalendarIcon className="size-4 text-pb-muted" />
-            {isCurrentWeek ? 'This week' : 'Week of'}
-            <span className="h-4 w-px bg-pb-border" />
-            <span className="font-normal text-pb-muted">{weekRangeLabel(weekDays)}</span>
-            <ChevronDownIcon
-              className={`size-3 text-pb-muted transition-transform duration-200 ${calendarOpen ? 'rotate-180' : ''}`}
-            />
-          </button>
+        <div id="p-week" className="flex flex-wrap items-center gap-2">
+          <div className="relative w-fit">
+            <button
+              type="button"
+              onClick={() => setCalendarOpen((open) => !open)}
+              className="flex h-10 items-center gap-2 rounded-full border border-pb-border bg-pb-surface pr-4 pl-3.5 text-[13px] font-bold text-pb-ink transition-colors duration-200 hover:border-pb-ink"
+            >
+              <CalendarIcon className="size-4 text-pb-muted" />
+              {isCurrentWeek ? (
+                <>
+                  <span className="font-medium text-pb-muted">This week</span>
+                  <span className="h-4 w-px bg-pb-border" />
+                </>
+              ) : null}
+              <span>{weekRangeLabel(weekDays)}</span>
+              <ChevronDownIcon
+                className={`size-3 text-pb-muted transition-transform duration-200 ${calendarOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
 
-          <PbPopover
-            open={calendarOpen}
-            onClose={() => setCalendarOpen(false)}
-            align="left"
-            widthClassName="w-[340px]"
-            aria-label="Choose a date"
-          >
-            <div className="p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <button
-                  type="button"
-                  aria-label="Previous month"
-                  onClick={() =>
-                    setCalendarMonth(
-                      new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1),
-                    )
-                  }
-                  className="flex size-7 items-center justify-center rounded-full text-pb-muted hover:bg-pb-surface-2 hover:text-pb-ink"
-                >
-                  <ChevronLeftIcon className="size-3.5" />
-                </button>
-                <p className="text-[13px] font-bold text-pb-ink">
-                  {MONTH_YEAR_FORMATTER.format(calendarMonth)}
-                </p>
-                <button
-                  type="button"
-                  aria-label="Next month"
-                  onClick={() =>
-                    setCalendarMonth(
-                      new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1),
-                    )
-                  }
-                  className="flex size-7 items-center justify-center rounded-full text-pb-muted hover:bg-pb-surface-2 hover:text-pb-ink"
-                >
-                  <ChevronLeftIcon className="size-3.5 rotate-180" />
-                </button>
-              </div>
+            <PbPopover
+              open={calendarOpen}
+              onClose={() => setCalendarOpen(false)}
+              align="left"
+              widthClassName="w-[340px]"
+              aria-label="Choose a date"
+            >
+              <div className="p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <button
+                    type="button"
+                    aria-label="Previous month"
+                    onClick={() =>
+                      setCalendarMonth(
+                        new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1),
+                      )
+                    }
+                    className="flex size-7 items-center justify-center rounded-full text-pb-muted hover:bg-pb-surface-2 hover:text-pb-ink"
+                  >
+                    <ChevronLeftIcon className="size-3.5" />
+                  </button>
+                  <p className="text-[13px] font-bold text-pb-ink">
+                    {MONTH_YEAR_FORMATTER.format(calendarMonth)}
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="Next month"
+                    onClick={() =>
+                      setCalendarMonth(
+                        new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1),
+                      )
+                    }
+                    className="flex size-7 items-center justify-center rounded-full text-pb-muted hover:bg-pb-surface-2 hover:text-pb-ink"
+                  >
+                    <ChevronLeftIcon className="size-3.5 rotate-180" />
+                  </button>
+                </div>
 
-              <div className="grid grid-cols-7 gap-y-1 text-center">
-                {WEEKDAY_HEADER_LABELS.map((label) => (
-                  <span key={label} className="text-[10px] text-pb-muted">
-                    {label}
-                  </span>
-                ))}
-                {monthGridDates(calendarMonth).map((date) => {
-                  const inMonth = date.getMonth() === calendarMonth.getMonth();
-                  const isToday = isSameDay(date, today);
-                  const isSelected = isSameDay(date, selectedDate);
-                  return (
-                    <button
-                      key={date.toISOString()}
-                      type="button"
-                      onClick={() => selectDate(date)}
-                      className="flex flex-col items-center gap-0.5 py-1"
-                    >
-                      <span
-                        className={`flex size-7 items-center justify-center rounded-full text-[12px] ${
-                          isSelected
-                            ? 'border border-pb-green-500 bg-pb-green-50 font-bold text-pb-ink'
-                            : isToday
-                              ? 'font-bold text-pb-ink'
-                              : inMonth
-                                ? 'text-pb-ink'
-                                : 'text-pb-faint'
-                        }`}
+                <div className="grid grid-cols-7 gap-y-1 text-center">
+                  {WEEKDAY_HEADER_LABELS.map((label) => (
+                    <span key={label} className="text-[10px] text-pb-muted">
+                      {label}
+                    </span>
+                  ))}
+                  {monthGridDates(calendarMonth).map((date) => {
+                    const inMonth = date.getMonth() === calendarMonth.getMonth();
+                    const isToday = isSameDay(date, today);
+                    const isSelected = isSameDay(date, selectedDate);
+                    const isExam = Boolean(examDate && isSameDay(date, examDate));
+                    const intensity = heatmapIntensityFor(heatmap, today, date);
+                    const isAllDone = heatmapHasData && intensity !== null && intensity >= 3;
+                    const hasSessions = heatmapHasData && intensity !== null && intensity > 0;
+                    return (
+                      <button
+                        key={date.toISOString()}
+                        type="button"
+                        onClick={() => selectDate(date)}
+                        className="flex flex-col items-center gap-0.5 py-1"
                       >
-                        {date.getDate()}
-                      </span>
-                      <span
-                        className={`size-1 rounded-full ${inMonth && date.getDay() !== 0 ? 'bg-pb-green-500' : 'bg-transparent'}`}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
+                        <span
+                          className={`flex size-7 items-center justify-center rounded-[8px] text-[12px] ${
+                            isSelected
+                              ? 'bg-pb-green-200 font-bold text-pb-ink'
+                              : isToday
+                                ? 'border-[1.5px] border-pb-ink font-bold text-pb-ink'
+                                : inMonth
+                                  ? 'text-pb-ink'
+                                  : 'text-pb-faint'
+                          }`}
+                        >
+                          {date.getDate()}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={`size-[5px] rounded-full ${
+                            isExam
+                              ? 'border-[1.5px] border-pb-red-300'
+                              : isAllDone
+                                ? 'bg-pb-green-500'
+                                : hasSessions
+                                  ? 'bg-pb-faint'
+                                  : 'bg-transparent'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
 
-              <div className="mt-3 flex items-center justify-between border-t border-pb-divider pt-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCalendarMonth(today);
-                    selectDate(today);
-                  }}
-                  className="text-[12px] font-semibold text-pb-green-700 hover:underline"
-                >
-                  Go to today
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCalendarOpen(false)}
-                  className="text-[12px] font-semibold text-pb-muted hover:text-pb-ink"
-                >
-                  Close
-                </button>
+                <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 border-t border-pb-divider pt-3 text-[11px] text-pb-muted">
+                  <span className="flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-[3px] border-[1.5px] border-pb-ink" />
+                    Today
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-[3px] bg-pb-green-200" />
+                    Selected
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-full border-[1.5px] border-pb-red-300" />
+                    Exam
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="size-[5px] rounded-full bg-pb-faint" />
+                    Sessions
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="size-[5px] rounded-full bg-pb-green-500" />
+                    All done
+                  </span>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between border-t border-pb-divider pt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCalendarMonth(today);
+                      selectDate(today);
+                    }}
+                    className="text-[12px] font-semibold text-pb-green-700 hover:underline"
+                  >
+                    Go to today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarOpen(false)}
+                    className="text-[12px] font-semibold text-pb-muted hover:text-pb-ink"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
-            </div>
-          </PbPopover>
+            </PbPopover>
+          </div>
+
+          {!isCurrentWeek ? (
+            <button
+              type="button"
+              onClick={() => {
+                setWeekAnchor(today);
+                setSelectedDate(today);
+              }}
+              className="flex h-10 items-center rounded-full border border-pb-border bg-pb-surface px-4 text-[13px] font-semibold text-pb-ink transition-colors duration-200 hover:border-pb-ink hover:bg-pb-surface-2"
+            >
+              Go to today
+            </button>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-2">
@@ -356,10 +425,12 @@ export default function StudyPlanPage(): React.JSX.Element {
                   key={day.date.toISOString()}
                   type="button"
                   onClick={() => selectDate(day.date)}
-                  className={`flex flex-col items-center gap-1 rounded-2xl border px-2 py-3 transition-colors duration-200 ${
+                  className={`flex flex-col items-center gap-1 rounded-2xl border-[1.5px] px-2 py-3 transition-colors duration-200 ${
                     selected
-                      ? 'border-pb-green-500 bg-pb-green-50'
-                      : 'border-pb-border bg-pb-surface hover:border-pb-border-strong'
+                      ? 'border-pb-green-200 bg-pb-green-200'
+                      : isToday
+                        ? 'border-pb-ink bg-pb-surface'
+                        : 'border-pb-border bg-pb-surface hover:border-pb-border-strong'
                   } ${isPast && !selected ? 'opacity-60' : ''}`}
                 >
                   <span className="text-[11px] font-semibold text-pb-muted">
@@ -390,52 +461,43 @@ export default function StudyPlanPage(): React.JSX.Element {
           </button>
         </div>
 
-        <div id="p-day">
-          <h2 className="text-[17px] font-bold text-pb-ink">
-            {isSelectedToday ? 'Today' : FULL_DATE_FORMATTER.format(selectedDate)}
-            {isSelectedToday ? `, ${MONTH_DAY_FORMATTER.format(selectedDate)}` : ''}
-          </h2>
+        <div className="flex flex-wrap items-start gap-5">
+          <div id="p-day" className="flex min-w-0 flex-[2_1_420px] flex-col gap-3">
+            <h2 className="text-[17px] font-bold text-pb-ink">
+              {isSelectedToday ? 'Today' : FULL_DATE_FORMATTER.format(selectedDate)}
+              {isSelectedToday ? `, ${MONTH_DAY_FORMATTER.format(selectedDate)}` : ''}
+            </h2>
 
-          {overviewQuery.isPending ? (
-            <div className="mt-3 flex flex-col gap-3">
-              {[0, 1, 2].map((index) => (
-                <div key={index} className="h-[76px] animate-pulse rounded-2xl bg-pb-surface-3" />
-              ))}
-            </div>
-          ) : isSelectedToday ? (
-            overview.todayQueue.length > 0 ? (
-              <div className="mt-3 flex flex-col gap-3">
-                {overview.todayQueue.map((lesson) => (
-                  <DaySessionRow
-                    key={lesson.id}
-                    lesson={lesson}
-                    onClick={() => goToLesson(lesson)}
-                  />
+            {overviewQuery.isPending ? (
+              <div className="flex flex-col gap-3">
+                {[0, 1, 2].map((index) => (
+                  <div key={index} className="h-[76px] animate-pulse rounded-2xl bg-pb-surface-3" />
                 ))}
               </div>
-            ) : (
-              <div className="mt-3">
+            ) : isSelectedToday ? (
+              overview.todayQueue.length > 0 ? (
+                <div className="flex flex-col gap-3">
+                  {overview.todayQueue.map((lesson) => (
+                    <DaySessionRow
+                      key={lesson.id}
+                      lesson={lesson}
+                      onClick={() => goToLesson(lesson)}
+                    />
+                  ))}
+                </div>
+              ) : (
                 <EmptyPanel message="Nothing scheduled for today yet." />
-              </div>
-            )
-          ) : (
-            <div className="mt-3">
+              )
+            ) : (
               <EmptyPanel message="Nothing scheduled for this day yet." />
-            </div>
-          )}
-        </div>
-
-        <section id="p-focus" className="rounded-2xl border border-pb-border bg-pb-surface p-5">
-          <div className="mb-3">
-            <p className="text-[15px] font-bold text-pb-ink">This week&apos;s focus</p>
-            <p className="text-[12px] text-pb-muted">Weighted to your weak areas</p>
+            )}
           </div>
-          {overviewQuery.isPending ? (
-            <div className="h-6 w-full animate-pulse rounded-full bg-pb-surface-3" />
-          ) : (
-            <PbDomainStackedBar segments={toStackedBarSegments(overview.weeklyFocus)} />
-          )}
-        </section>
+
+          <MyPlanCard
+            preferences={overview.studyPlanPreferences}
+            onSaved={() => void overviewQuery.refetch()}
+          />
+        </div>
       </div>
 
       <PbGuidedTour steps={GUIDED_TOURS.plan} open={tourOpen} onClose={() => setTourOpen(false)} />

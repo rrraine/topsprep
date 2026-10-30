@@ -54,7 +54,7 @@ export default function MockExamOverviewPage(): React.JSX.Element {
 
   return (
     <PebbleStudentShell {...shellProps}>
-      <main className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
+      <main className="flex min-w-0 flex-1 flex-col gap-5">
         <div className="flex flex-col gap-1">
           <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">Mock Exam</h1>
           <p className="mt-2.5 text-[13px] text-pb-muted">

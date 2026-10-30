@@ -1,14 +1,7 @@
 'use client';
 
-import type { SessionResult, SessionResultItem } from '@topsprep/types';
-import {
-  PbButton,
-  PbPagination,
-  PbSegmented,
-  PbSelect,
-  PebbleMinimalTopBar,
-  PlayIcon,
-} from '@topsprep/ui';
+import type { SessionResult } from '@topsprep/types';
+import { PbButton, PbPagination, PbSegmented, PebbleMinimalTopBar, PlayIcon } from '@topsprep/ui';
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useSessionResult } from '../../../../lib/hooks/use-session-result';
@@ -16,14 +9,6 @@ import { DomainDeltaRow } from './_components/DomainDeltaRow';
 import { QuestionRow } from './_components/QuestionRow';
 
 type ResultsFilter = 'all' | 'right' | 'wrong' | 'self';
-type ResultsSort = 'order' | 'type';
-
-const TYPE_SORT_ORDER: Record<SessionResultItem['type'], number> = {
-  'multiple-choice': 0,
-  'short-answer': 1,
-  description: 2,
-  performance: 3,
-};
 
 const MODE_LABEL: Record<SessionResult['mode'], string> = {
   ZEN: 'Zen Mode',
@@ -40,7 +25,6 @@ export default function SessionResultsPage(): React.JSX.Element {
   const { data, error, isLoading } = useSessionResult(sessionId);
 
   const [filter, setFilter] = useState<ResultsFilter>('all');
-  const [sort, setSort] = useState<ResultsSort>('order');
   const [page, setPage] = useState(1);
 
   const items = useMemo(() => data?.items ?? [], [data]);
@@ -50,12 +34,11 @@ export default function SessionResultsPage(): React.JSX.Element {
   const totalPoints = items.reduce((sum, item) => sum + item.maxPoints, 0);
   const earnedPoints = items.reduce((sum, item) => sum + item.points, 0);
 
-  const filtered = useMemo(() => {
-    const byFilter = items.filter((item) => filter === 'all' || item.status === filter);
-    const sorted = [...byFilter];
-    if (sort === 'type') sorted.sort((a, b) => TYPE_SORT_ORDER[a.type] - TYPE_SORT_ORDER[b.type]);
-    return sorted;
-  }, [items, filter, sort]);
+  // v4.1: the question-order sort toggle was removed — rows are always in question order.
+  const filtered = useMemo(
+    () => items.filter((item) => filter === 'all' || item.status === filter),
+    [items, filter],
+  );
 
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -64,15 +47,8 @@ export default function SessionResultsPage(): React.JSX.Element {
     setPage(1);
   }
 
-  function changeSort(next: string): void {
-    setSort(next as ResultsSort);
-    setPage(1);
-  }
-
   function openQuestion(index: number): void {
-    router.push(
-      `/sessions/${sessionId}/results/q/${index}?filter=${filter}&sort=${sort}&page=${page}`,
-    );
+    router.push(`/sessions/${sessionId}/results/q/${index}?filter=${filter}&page=${page}`);
   }
 
   if (isLoading) {
@@ -198,16 +174,6 @@ export default function SessionResultsPage(): React.JSX.Element {
                   { id: 'right', label: 'Correct', count: correctCount },
                   { id: 'wrong', label: 'Wrong', count: wrongCount },
                   { id: 'self', label: 'Self-check', count: selfCount },
-                ]}
-              />
-              <PbSelect
-                size={38}
-                aria-label="Sort questions"
-                value={sort}
-                onChange={changeSort}
-                options={[
-                  { value: 'order', label: 'Question order' },
-                  { value: 'type', label: 'Question type' },
                 ]}
               />
             </div>

@@ -88,18 +88,25 @@ export type { DashboardEmptyStateProps } from './components/dashboard/DashboardE
 export { DashboardSkeleton } from './components/dashboard/DashboardSkeleton';
 export type { DashboardSkeletonProps } from './components/dashboard/DashboardSkeleton';
 export {
-  StreakHeatmapCard,
+  MonthPanel,
   UpNextCard,
   TopcitCountdownCard,
-  TopcitProfileCard,
-  WeeklyProgressCard,
+  FocusAreaPanel,
+  StudyRadarPanel,
+  BenchmarkPanel,
+  WeekPanel,
+  GoalPanel,
 } from './components/dashboard/StudentDashboardCards';
 export type {
-  StreakHeatmapCardProps,
+  MonthPanelProps,
   UpNextCardProps,
   TopcitCountdownCardProps,
-  TopcitProfileCardProps,
-  WeeklyProgressCardProps,
+  FocusAreaItem,
+  FocusAreaPanelProps,
+  StudyRadarPanelProps,
+  BenchmarkPanelProps,
+  WeekPanelProps,
+  GoalPanelProps,
 } from './components/dashboard/StudentDashboardCards';
 
 export { FilterPopover } from './components/content-bank/FilterPopover';
@@ -363,6 +370,7 @@ export { useSessionIdentity } from './hooks/useSessionIdentity';
 
 // --- Pebble design system (student app rebrand) ---------------------------------------------
 export { CalendarIcon } from './components/icons/CalendarIcon';
+export { ClockIcon } from './components/icons/ClockIcon';
 export { CodeIcon } from './components/icons/CodeIcon';
 export { DatabaseIcon } from './components/icons/DatabaseIcon';
 export { GearIcon } from './components/icons/GearIcon';
@@ -454,5 +462,17 @@ export { PbChartPopup } from './components/pebble/PbChartPopup';
 export type { PbChartPopupProps } from './components/pebble/PbChartPopup';
 export { PbLevelMeter } from './components/pebble/PbLevelMeter';
 export type { PbLevelMeterProps } from './components/pebble/PbLevelMeter';
+export { PbHourglass } from './components/pebble/PbHourglass';
+export type { PbHourglassProps } from './components/pebble/PbHourglass';
+export { DomainSoftwareIcon } from './components/icons/DomainSoftwareIcon';
+export { DomainDataIcon } from './components/icons/DomainDataIcon';
+export { DomainSecurityIcon } from './components/icons/DomainSecurityIcon';
+export { DomainBusinessIcon } from './components/icons/DomainBusinessIcon';
+export { LookupArrowIcon } from './components/icons/LookupArrowIcon';
+export { AccountProfileIcon } from './components/icons/AccountProfileIcon';
+export { AccountGoalIcon } from './components/icons/AccountGoalIcon';
+export { AccountSettingsIcon } from './components/icons/AccountSettingsIcon';
+export { AccountPrivacyIcon } from './components/icons/AccountPrivacyIcon';
+export { MockExamIcon } from './components/icons/MockExamIcon';
 export { PbGuidedTour } from './components/pebble/PbGuidedTour';
 export type { PbGuidedTourProps, PbGuidedTourStep } from './components/pebble/PbGuidedTour';

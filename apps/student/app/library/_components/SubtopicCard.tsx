@@ -1,7 +1,7 @@
 'use client';
 
 import type { LibraryQuestion, LibrarySubtopic } from '@topsprep/types';
-import { ChevronDownIcon, PbBadge, PbButton, PlayIcon } from '@topsprep/ui';
+import { ChevronDownIcon, PbBadge, PbIconButton, PlayIcon } from '@topsprep/ui';
 import { LIBRARY_QUESTION_TYPE_LABEL } from '../../constants/library.constant';
 import { LibraryHighlightedText } from './LibraryHighlightedText';
 
@@ -24,9 +24,10 @@ export interface SubtopicCardProps {
 
 /**
  * @description One Subtopic card inside an open Section (Standards §6.16): number, name + (when
- * present) description, a "Questions" toggle and an outlined "Practice" button, and — when
- * expanded — the inline question list. `questions` is already filtered/counted by the caller
- * (search + type filter); this component only renders what it's given.
+ * present) description, a "Questions" toggle and an icon-only round Practice button (v4.1 — unlike
+ * the Section row's labeled pill, the subtopic level drops the text), and — when expanded — the
+ * inline question list. `questions` is already filtered/counted by the caller (search + type
+ * filter); this component only renders what it's given.
  */
 export function SubtopicCard({
   subtopic,
@@ -66,16 +67,16 @@ export function SubtopicCard({
               className={`size-3.5 transition-transform duration-200 ${questionsOpen ? 'rotate-180' : ''}`}
             />
           </button>
-          <PbButton
-            variant="secondary"
-            size="sm"
+          <PbIconButton
+            variant="round"
+            size={36}
+            aria-label={`Practice ${subtopic.name}`}
             onClick={onPracticeSubtopic}
             disabled={questions.length === 0}
-            iconLeft={<PlayIcon className="size-3.5" />}
             title={questions.length === 0 ? 'No matching questions' : undefined}
           >
-            Practice
-          </PbButton>
+            <PlayIcon className="size-3.5" />
+          </PbIconButton>
         </div>
       </div>
 
