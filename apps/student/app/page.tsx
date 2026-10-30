@@ -189,7 +189,7 @@ function SignInPage(): React.JSX.Element {
         title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
         className="fixed top-10 left-10 z-10 flex size-11 items-center justify-center rounded-full border border-pb-border bg-pb-surface text-pb-ink transition-colors duration-200 hover:border-pb-ink"
       >
-        {dark ? <MoonIcon className="size-[18px]" /> : <SunIcon className="size-[18px]" />}
+        {dark ? <SunIcon className="size-[18px]" /> : <MoonIcon className="size-[18px]" />}
       </button>
 
       <SignInScreen

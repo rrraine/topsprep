@@ -42,8 +42,8 @@ export function PbInput({
         id={inputId}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
-        className={`h-12 w-full rounded-full border bg-pb-surface px-[22px] text-[13px] text-pb-ink transition-colors duration-200 placeholder:text-pb-faint ${
-          error ? 'border-pb-red-600' : 'border-pb-border focus:border-pb-ink'
+        className={`h-12 w-full rounded-full border bg-pb-surface px-[22px] text-[13px] text-pb-ink transition-colors duration-200 placeholder:text-pb-faint focus:border-pb-ink ${
+          error ? 'border-pb-red-600' : 'border-pb-border'
         } ${className}`}
         {...rest}
       />
