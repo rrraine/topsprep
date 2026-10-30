@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -24,6 +25,7 @@ import {
 } from './constants/auth.constant.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { DeleteAccountDto } from './dto/delete-account.dto.js';
 import { ExchangeGoogleCodeDto } from './dto/exchange-google-code.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
@@ -188,6 +190,18 @@ export class AuthController {
       buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
     );
     return { user: updatedUser, accessToken };
+  }
+
+  // Same tighter throttle rationale as changePassword() — this route takes a password guess too.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @UseGuards(JwtAuthGuard)
+  @Delete('account')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteAccount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: DeleteAccountDto,
+  ): Promise<void> {
+    return this.authService.deleteAccount(user.id, dto);
   }
 
   // Same per-IP + per-account throttle rationale as register/login (docs/ARCHITECTURE.md §9

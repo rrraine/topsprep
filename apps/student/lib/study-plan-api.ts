@@ -1,8 +1,10 @@
 import type {
+  StudyPlanLesson,
   StudyPlanModuleSummary,
   StudyPlanOverview,
   StudyPlanPriority,
   StudyPlanTopic,
+  StudyPlanWeeklyFocusSegment,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
@@ -51,6 +53,44 @@ function isValidTopic(value: unknown): value is StudyPlanTopic {
   );
 }
 
+/**
+ * @description Type guard for one `todayQueue` entry. A malformed entry is dropped rather than
+ * partially rendered, same reasoning as `isValidRecentSession` in `practice-api.ts`.
+ * @param value - One element of the raw `todayQueue` array.
+ */
+function isValidLesson(value: unknown): value is StudyPlanLesson {
+  if (!value || typeof value !== 'object') return false;
+  const lesson = value as Partial<Record<keyof StudyPlanLesson, unknown>>;
+
+  return (
+    typeof lesson.id === 'string' &&
+    typeof lesson.domainCode === 'string' &&
+    VALID_MODULE_CODES.has(lesson.domainCode) &&
+    typeof lesson.category === 'string' &&
+    typeof lesson.title === 'string' &&
+    typeof lesson.whyText === 'string' &&
+    typeof lesson.completed === 'boolean' &&
+    (lesson.topicId === null || typeof lesson.topicId === 'string')
+  );
+}
+
+/**
+ * @description Type guard for one `weeklyFocus` entry. A malformed entry is dropped rather than
+ * partially rendered, same reasoning as `isValidRecentSession` in `practice-api.ts`.
+ * @param value - One element of the raw `weeklyFocus` array.
+ */
+function isValidWeeklyFocusSegment(value: unknown): value is StudyPlanWeeklyFocusSegment {
+  if (!value || typeof value !== 'object') return false;
+  const segment = value as Partial<Record<keyof StudyPlanWeeklyFocusSegment, unknown>>;
+
+  return (
+    typeof segment.code === 'string' &&
+    VALID_MODULE_CODES.has(segment.code) &&
+    typeof segment.label === 'string' &&
+    typeof segment.minutes === 'number'
+  );
+}
+
 const EMPTY_PRIORITY: StudyPlanPriority = {
   topicId: null,
   topicName: null,
@@ -72,6 +112,9 @@ export const EMPTY_STUDY_PLAN_OVERVIEW: StudyPlanOverview = {
   topics: [],
   totalQuestions: 0,
   totalPoints: 0,
+  todayQueue: [],
+  weekdayLessonCount: 0,
+  weeklyFocus: [],
 };
 
 /**
@@ -103,6 +146,11 @@ function mapStudyPlanOverviewResponse(raw: unknown): StudyPlanOverview {
     topics: Array.isArray(body.topics) ? body.topics.filter(isValidTopic) : [],
     totalQuestions: numberOrDefault(body.totalQuestions, 0),
     totalPoints: numberOrDefault(body.totalPoints, 0),
+    todayQueue: Array.isArray(body.todayQueue) ? body.todayQueue.filter(isValidLesson) : [],
+    weekdayLessonCount: numberOrDefault(body.weekdayLessonCount, 0),
+    weeklyFocus: Array.isArray(body.weeklyFocus)
+      ? body.weeklyFocus.filter(isValidWeeklyFocusSegment)
+      : [],
   };
 }
 

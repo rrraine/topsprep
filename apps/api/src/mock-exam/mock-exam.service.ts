@@ -8,19 +8,24 @@ import {
 import { ItemType, SessionMode, SessionStatus, type PracticeSession } from '@topsprep/db';
 import {
   MOCK_EXAM_DURATION_SECONDS,
+  MOCK_EXAM_SCORE_RANGE_MARGIN,
   MOCK_EXAM_SUBJECTS,
   MOCK_EXAM_TOTAL_ITEMS,
   MOCK_EXAM_TOTAL_POINTS,
   topcitGoalLevelLabel,
   type ItemGradingResult,
   type MockExamAttempt,
+  type MockExamBiggestGainTopic,
   type MockExamEligibility,
+  type MockExamHistoryEntry,
+  type MockExamHistoryOverview,
   type MockExamQuestion,
   type MockExamResult,
   type MockExamStructure,
   type StartMockExamResult,
   type StudentPracticeItem,
   type SubmitMockExamResult,
+  type TopcitModuleCode,
 } from '@topsprep/types';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import {
@@ -36,6 +41,7 @@ import {
   type MockExamResponseInput,
 } from '../progress-sync/index.js';
 import { PrismaService } from '../prisma/index.js';
+import { baselineEstimates, estimatesAsOf, sectionPercents } from '../roadmap/index.js';
 import {
   assemblePaper,
   canAssemblePaper,
@@ -616,6 +622,99 @@ export class MockExamService {
       readinessLabel:
         topcitGoalLevelLabel(report.readinessEstimate) ?? `Level ${report.readinessEstimate}`,
     }));
+  }
+
+  /**
+   * @description The student's own Mock Exam history (Progress page): every submitted attempt,
+   * newest first, with the score change vs. the attempt right before it; the latest attempt's
+   * score-card headline; the single topic with the largest mastery gain since the previous
+   * attempt (or since baseline, for the first); and each Knowledge Map section's mastery change
+   * over that same window. The "likely range" has no statistical model behind it yet — a fixed
+   * margin around the latest score (`MOCK_EXAM_SCORE_RANGE_MARGIN`).
+   */
+  async getHistory(userId: string): Promise<MockExamHistoryOverview> {
+    const reports = await this.prisma.mockExamReport.findMany({
+      where: { session: { userId } },
+      orderBy: { generatedAt: 'desc' },
+      select: {
+        sessionId: true,
+        generatedAt: true,
+        projectedScore: true,
+        readinessEstimate: true,
+        session: { select: { completedAt: true } },
+      },
+    });
+    const history: MockExamHistoryEntry[] = reports.map((report, index) => {
+      const older = reports[index + 1];
+      return {
+        attemptId: report.sessionId,
+        submittedAt: (report.session.completedAt ?? report.generatedAt).toISOString(),
+        projectedScore: report.projectedScore,
+        readinessLabel:
+          topcitGoalLevelLabel(report.readinessEstimate) ?? `Level ${report.readinessEstimate}`,
+        changeFromPrevious: older ? report.projectedScore - older.projectedScore : null,
+      };
+    });
+
+    if (history.length === 0) {
+      return { history, latest: null, biggestGainTopic: null, bySectionChange: {} };
+    }
+
+    const latest = {
+      estimatedScore: history[0]!.projectedScore,
+      rangeLow: Math.max(0, history[0]!.projectedScore - MOCK_EXAM_SCORE_RANGE_MARGIN),
+      rangeHigh: Math.min(
+        MOCK_EXAM_TOTAL_POINTS,
+        history[0]!.projectedScore + MOCK_EXAM_SCORE_RANGE_MARGIN,
+      ),
+      changeFromPrevious: history[0]!.changeFromPrevious ?? 0,
+    };
+
+    // "Since the previous attempt" when there is one; otherwise since the diagnostic baseline.
+    const previousAttemptAt = history[1] ? new Date(history[1]!.submittedAt) : null;
+    const [topics, estimates, snapshots] = await Promise.all([
+      this.contentBank.listSyllabusTopicsInOrder(),
+      this.progressSync.getMasteryEstimates(userId),
+      this.progressSync.getMasterySnapshots(userId),
+    ]);
+    const currentByTopic = new Map(
+      estimates.filter((row) => row.observationCount > 0).map((row) => [row.topicId, row.estimate]),
+    );
+    const beforeByTopic = previousAttemptAt
+      ? estimatesAsOf(snapshots, previousAttemptAt)
+      : baselineEstimates(snapshots).estimates;
+
+    let biggestGainTopic: MockExamBiggestGainTopic | null = null;
+    let bestDelta = 0;
+    for (const topic of topics) {
+      const current = currentByTopic.get(topic.id);
+      const before = beforeByTopic.get(topic.id);
+      if (current === undefined || before === undefined) continue;
+      const delta = current - before;
+      if (delta > bestDelta) {
+        bestDelta = delta;
+        biggestGainTopic = {
+          domainCode: topic.areaCode as TopcitModuleCode,
+          sectionNumber: topic.sectionCode,
+          title: topic.name,
+          subline: `${topic.areaCode} ${topic.areaName} · up to +${Math.round(delta * 100)}% mastery`,
+          masteryPercent: Math.round(current * 100),
+          topicId: topic.id,
+        };
+      }
+    }
+
+    const currentSectionPercents = sectionPercents(topics, currentByTopic);
+    const beforeSectionPercents = sectionPercents(topics, beforeByTopic);
+    const bySectionChange: Record<string, number> = {};
+    for (const [sectionId, currentPercent] of currentSectionPercents) {
+      const beforePercent = beforeSectionPercents.get(sectionId);
+      if (currentPercent !== null && beforePercent !== null && beforePercent !== undefined) {
+        bySectionChange[sectionId] = currentPercent - beforePercent;
+      }
+    }
+
+    return { history, latest, biggestGainTopic, bySectionChange };
   }
 
   /** Every Mock Exam report generated since `since`, platform-wide — scores only, no student

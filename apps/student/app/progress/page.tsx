@@ -30,14 +30,9 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useMemo, useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
+import { fetchMockExamHistory } from '../../lib/mock-exam-api';
 import { fetchKnowledgeMap, fetchStudyProfileRadar } from '../../lib/progress-api';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
-import {
-  MOCK_BIGGEST_GAIN_TOPIC,
-  MOCK_MOCK_EXAM_SCORES,
-  MOCK_SCORE_CARD,
-  mockByDomainChange,
-} from '../../lib/mock-data/progress.mock';
 
 type AnalysisTab = 'trend' | 'map' | 'radar';
 type LowerTab = 'by-domain' | 'mock-scores';
@@ -150,16 +145,26 @@ function ProgressContent(): React.JSX.Element {
   const [tourOpen, setTourOpen] = useState(false);
   const [scoreSort, setScoreSort] = useState<'desc' | 'asc'>('desc');
   const [scorePage, setScorePage] = useState(1);
-  const newestAttemptId = MOCK_MOCK_EXAM_SCORES[0]?.attemptId;
-  const oldestAttemptId = MOCK_MOCK_EXAM_SCORES[MOCK_MOCK_EXAM_SCORES.length - 1]?.attemptId;
+
+  const historyQuery = useQuery({
+    queryKey: ['progress', 'mock-exam-history'],
+    queryFn: ({ signal }) => fetchMockExamHistory(signal),
+  });
+  const history = useMemo(() => historyQuery.data?.history ?? [], [historyQuery.data]);
+  const latest = historyQuery.data?.latest ?? null;
+  const biggestGainTopic = historyQuery.data?.biggestGainTopic ?? null;
+  const bySectionChange = historyQuery.data?.bySectionChange ?? {};
+
+  const newestAttemptId = history[0]?.attemptId;
+  const oldestAttemptId = history[history.length - 1]?.attemptId;
   const sortedScores = useMemo(
-    () => (scoreSort === 'desc' ? MOCK_MOCK_EXAM_SCORES : [...MOCK_MOCK_EXAM_SCORES].reverse()),
-    [scoreSort],
+    () => (scoreSort === 'desc' ? history : [...history].reverse()),
+    [history, scoreSort],
   );
   const scoreEntries: PbTimelineEntry[] = sortedScores
     .slice((scorePage - 1) * MOCK_SCORES_PAGE_SIZE, scorePage * MOCK_SCORES_PAGE_SIZE)
     .map((entry) => {
-      const attemptNumber = MOCK_MOCK_EXAM_SCORES.length - MOCK_MOCK_EXAM_SCORES.indexOf(entry);
+      const attemptNumber = history.length - history.indexOf(entry);
       const submitted = new Date(entry.submittedAt);
       return {
         id: entry.attemptId,
@@ -209,22 +214,23 @@ function ProgressContent(): React.JSX.Element {
   const [byDomainCode, setByDomainCode] = useState<TopcitModuleCode | null>(null);
   const selectedByDomainCode: TopcitModuleCode = byDomainCode ?? focusedAreaCode ?? 'M1';
   const byDomainArea = map?.areas.find((area) => area.code === selectedByDomainCode) ?? null;
-  const previousMockAttempt = MOCK_MOCK_EXAM_SCORES[1];
+  const previousMockAttempt = history[1];
   const previousMockAttemptNumber = previousMockAttempt
-    ? MOCK_MOCK_EXAM_SCORES.length - MOCK_MOCK_EXAM_SCORES.indexOf(previousMockAttempt)
+    ? history.length - history.indexOf(previousMockAttempt)
     : null;
 
   const practiceTopic = (topicId: string): void =>
     router.push(`/study-plan/session?topicId=${encodeURIComponent(topicId)}`);
 
-  const currentLevel = topcitLevelForScore(MOCK_SCORE_CARD.estimatedScore);
+  const currentLevel = latest ? topcitLevelForScore(latest.estimatedScore) : 1;
   const nextLevelFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel];
   const pointsToNextLevel =
-    nextLevelFloor !== undefined ? nextLevelFloor - MOCK_SCORE_CARD.estimatedScore : null;
+    latest && nextLevelFloor !== undefined ? nextLevelFloor - latest.estimatedScore : null;
 
-  const bestScore = Math.max(...MOCK_MOCK_EXAM_SCORES.map((entry) => entry.projectedScore));
-  const trendPoints: PbScoreTrendPoint[] = [...MOCK_MOCK_EXAM_SCORES].reverse().map((entry) => {
-    const attemptNumber = MOCK_MOCK_EXAM_SCORES.length - MOCK_MOCK_EXAM_SCORES.indexOf(entry);
+  const bestScore =
+    history.length > 0 ? Math.max(...history.map((entry) => entry.projectedScore)) : 0;
+  const trendPoints: PbScoreTrendPoint[] = [...history].reverse().map((entry) => {
+    const attemptNumber = history.length - history.indexOf(entry);
     return {
       id: entry.attemptId,
       label: `Mock Session #${attemptNumber}`,
@@ -246,28 +252,19 @@ function ProgressContent(): React.JSX.Element {
       <main className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
         <PageHeader title="Progress" subtitle="Measured against your previous performance." />
 
-        {/* MOCK: backend endpoint not built yet — see `lib/mock-data/progress.mock.ts`. */}
         <section
           id="g-head"
           className="rounded-2xl border border-pb-green-200 bg-pb-green-50 p-4 sm:p-6"
         >
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
-                Your estimated TOPCIT score
+          {historyQuery.isPending ? (
+            <SkeletonBlock className="h-[220px] w-full" />
+          ) : historyQuery.isError ? (
+            <ErrorNote onRetry={() => void historyQuery.refetch()} />
+          ) : !latest ? (
+            <div className="flex flex-col items-center gap-2 py-6 text-center">
+              <p className="text-sm font-semibold text-pb-ink">
+                Take your first Mock Exam to see your estimated score
               </p>
-              <p className="mt-1 text-[32px] font-bold text-pb-ink tabular-nums">
-                {MOCK_SCORE_CARD.estimatedScore}
-                <span className="text-[16px] font-semibold text-pb-muted"> / 1000</span>
-              </p>
-              <p className="text-[12px] text-pb-muted">
-                Range: {MOCK_SCORE_CARD.rangeLow}–{MOCK_SCORE_CARD.rangeHigh}
-              </p>
-            </div>
-            <div className="flex flex-col items-end gap-1.5">
-              <span className="inline-flex items-center rounded-full bg-pb-green-100 px-[10px] py-1 text-[11px] font-semibold text-pb-green-700">
-                ↑ {MOCK_SCORE_CARD.changeFromPrevious} vs last attempt
-              </span>
               <button
                 type="button"
                 onClick={() => router.push('/practice/mock-exam')}
@@ -276,40 +273,74 @@ function ProgressContent(): React.JSX.Element {
                 Go to Mock Exam
               </button>
             </div>
-          </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
+                    Your estimated TOPCIT score
+                  </p>
+                  <p className="mt-1 text-[32px] font-bold text-pb-ink tabular-nums">
+                    {latest.estimatedScore}
+                    <span className="text-[16px] font-semibold text-pb-muted"> / 1000</span>
+                  </p>
+                  <p className="text-[12px] text-pb-muted">
+                    Range: {latest.rangeLow}–{latest.rangeHigh}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-1.5">
+                  <span className="inline-flex items-center rounded-full bg-pb-green-100 px-[10px] py-1 text-[11px] font-semibold text-pb-green-700">
+                    {latest.changeFromPrevious >= 0 ? '↑' : '↓'}{' '}
+                    {Math.abs(latest.changeFromPrevious)} vs last attempt
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => router.push('/practice/mock-exam')}
+                    className="pb-link text-[12px] font-semibold text-pb-green-700"
+                  >
+                    Go to Mock Exam
+                  </button>
+                </div>
+              </div>
 
-          <div className="mt-5">
-            <div className="flex items-baseline justify-between">
-              <p className="text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
-                Level progress
-              </p>
-              <p className="text-[12px] font-semibold text-pb-ink">
-                {pointsToNextLevel !== null
-                  ? `${pointsToNextLevel} pts to Level ${currentLevel + 1}`
-                  : TOPCIT_GOAL_LEVEL_LABELS[currentLevel as keyof typeof TOPCIT_GOAL_LEVEL_LABELS]}
-              </p>
-            </div>
-            <PbLevelMeter
-              className="mt-2"
-              score={MOCK_SCORE_CARD.estimatedScore}
-              rangeLow={MOCK_SCORE_CARD.rangeLow}
-              rangeHigh={MOCK_SCORE_CARD.rangeHigh}
-            />
-          </div>
+              <div className="mt-5">
+                <div className="flex items-baseline justify-between">
+                  <p className="text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
+                    Level progress
+                  </p>
+                  <p className="text-[12px] font-semibold text-pb-ink">
+                    {pointsToNextLevel !== null
+                      ? `${pointsToNextLevel} pts to Level ${currentLevel + 1}`
+                      : TOPCIT_GOAL_LEVEL_LABELS[
+                          currentLevel as keyof typeof TOPCIT_GOAL_LEVEL_LABELS
+                        ]}
+                  </p>
+                </div>
+                <PbLevelMeter
+                  className="mt-2"
+                  score={latest.estimatedScore}
+                  rangeLow={latest.rangeLow}
+                  rangeHigh={latest.rangeHigh}
+                />
+              </div>
 
-          <div className="mt-6">
-            <p className="mb-2 text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
-              Biggest gain
-            </p>
-            <PbSectionRow
-              domainCode={MOCK_BIGGEST_GAIN_TOPIC.domainCode}
-              sectionNumber={MOCK_BIGGEST_GAIN_TOPIC.sectionNumber}
-              title={MOCK_BIGGEST_GAIN_TOPIC.title}
-              subline={MOCK_BIGGEST_GAIN_TOPIC.subline}
-              statusLabel={`${MOCK_BIGGEST_GAIN_TOPIC.masteryPercent}% mastery`}
-              onClick={() => practiceTopic(MOCK_BIGGEST_GAIN_TOPIC.topicId)}
-            />
-          </div>
+              {biggestGainTopic ? (
+                <div className="mt-6">
+                  <p className="mb-2 text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
+                    Biggest gain
+                  </p>
+                  <PbSectionRow
+                    domainCode={biggestGainTopic.domainCode}
+                    sectionNumber={biggestGainTopic.sectionNumber}
+                    title={biggestGainTopic.title}
+                    subline={biggestGainTopic.subline}
+                    statusLabel={`${biggestGainTopic.masteryPercent}% mastery`}
+                    onClick={() => practiceTopic(biggestGainTopic.topicId)}
+                  />
+                </div>
+              ) : null}
+            </>
+          )}
         </section>
 
         {/* Analysis card (SCREEN_SPECS §S13): Score trend / Knowledge map / Study radar. */}
@@ -462,9 +493,6 @@ function ProgressContent(): React.JSX.Element {
               key="by-domain"
               className={`${FILE_TAB_PANEL_CLASS} flex flex-col gap-4 motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
             >
-              {/* MOCK: the per-section change vs. a previous attempt — see
-                  `lib/mock-data/progress.mock.ts`'s `mockByDomainChange`. The domain/section
-                  names and mastery % below are real Knowledge Map data. */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <PbSelect
                   aria-label="Domain"
@@ -491,8 +519,8 @@ function ProgressContent(): React.JSX.Element {
                 <ErrorNote onRetry={() => void mapQuery.refetch()} />
               ) : (
                 <div className="flex flex-col gap-2">
-                  {byDomainArea.sections.map((section, index) => {
-                    const change = mockByDomainChange(index);
+                  {byDomainArea.sections.map((section) => {
+                    const change = bySectionChange[section.id] ?? 0;
                     return (
                       <div
                         key={section.id}
@@ -525,7 +553,6 @@ function ProgressContent(): React.JSX.Element {
               key="mock-scores"
               className={`${FILE_TAB_PANEL_CLASS} flex flex-col gap-4 motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
             >
-              {/* MOCK: backend endpoint not built yet — see `lib/mock-data/progress.mock.ts`. */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm font-bold text-pb-ink">Mock Exam scores</p>
                 <PbSegmented
@@ -541,14 +568,24 @@ function ProgressContent(): React.JSX.Element {
                   }}
                 />
               </div>
-              <PbTimelineList aria-label="Mock Exam scores" entries={scoreEntries} />
-              <PbPagination
-                className="mt-4"
-                page={scorePage}
-                pageSize={MOCK_SCORES_PAGE_SIZE}
-                totalItems={MOCK_MOCK_EXAM_SCORES.length}
-                onPageChange={setScorePage}
-              />
+              {historyQuery.isPending ? (
+                <SkeletonBlock className="h-[180px] w-full" />
+              ) : historyQuery.isError ? (
+                <ErrorNote onRetry={() => void historyQuery.refetch()} />
+              ) : history.length === 0 ? (
+                <p className="py-6 text-center text-sm text-pb-muted">No Mock Exam attempts yet.</p>
+              ) : (
+                <>
+                  <PbTimelineList aria-label="Mock Exam scores" entries={scoreEntries} />
+                  <PbPagination
+                    className="mt-4"
+                    page={scorePage}
+                    pageSize={MOCK_SCORES_PAGE_SIZE}
+                    totalItems={history.length}
+                    onPageChange={setScorePage}
+                  />
+                </>
+              )}
             </div>
           )}
         </div>

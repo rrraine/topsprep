@@ -160,6 +160,9 @@ decided constraints, not open questions.
 
 ## Related files
 
+- `docs/CODE-MAP.md` — **check this first** for what's actually real vs. mocked and which module
+  owns which route — verified against the code, not aspirational. `TO-RESOLVE.md`/
+  `API-ENDPOINTS.md` drift out of date; update `CODE-MAP.md` whenever you wire something real.
 - `CLOSED_DECISIONS.md` — log of developer decisions made when asked to choose, by section
   (`BACKEND`, `API-ENDPOINTS`, `DATABASE`)
 - `PREPCIT.md`, `PREPCIT-SRS.md` — source-of-truth proposal and SRS

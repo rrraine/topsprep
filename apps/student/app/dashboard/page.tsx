@@ -32,12 +32,11 @@ function timeOfDayGreeting(): string {
 /**
  * Student Home dashboard: a time-of-day greeting, the TOPCIT Countdown card, "Up next", Weekly
  * Progress, Study Streak, and the TOPCIT competency profile (radar + per-module bars), wrapped
- * in the shared `PebbleStudentShell`. Data comes from `useStudentDashboardOverview`, which calls the
- * `student/dashboard/overview` endpoint — not yet built on the backend (see `apps/api/src/student/`)
- * — so every widget renders against `MOCK_STUDENT_DASHBOARD_OVERVIEW`
- * (`lib/mock-data/dashboard.mock.ts`) until that endpoint ships real numbers, with a skeleton
- * shown during the initial load. No peer/leaderboard/aggregate data appears anywhere on
- * this page, per the project's non-negotiable student-privacy constraint (SRS §3.4 Security).
+ * in the shared `PebbleStudentShell`. Data comes from `useStudentDashboardOverview`, which calls
+ * the real `student/dashboard/overview` endpoint, with a skeleton shown during the initial load
+ * and the honest all-empty overview on a fetch error — never fabricated sample data. No
+ * peer/leaderboard/aggregate data appears anywhere on this page, per the project's non-negotiable
+ * student-privacy constraint (SRS §3.4 Security).
  */
 export default function StudentDashboardPage(): React.JSX.Element {
   // Must run before any guarded fetch below (e.g. `useStudentDashboardOverview`'s effect) picks

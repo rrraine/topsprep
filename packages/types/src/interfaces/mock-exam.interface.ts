@@ -1,4 +1,5 @@
 import type { CodeTestCase } from './code-execution.interface.js';
+import type { TopcitModuleCode } from './student-dashboard.interface.js';
 
 export type MockExamQuestionType = 'mcq' | 'short-answer' | 'diagramming' | 'programming';
 
@@ -138,4 +139,43 @@ export interface MockExamResult {
   ungradedCount: number;
   competencies: MockExamCompetencyResult[];
   narrative: string;
+}
+
+/** One past attempt in the student's own Mock Exam history, newest first. */
+export interface MockExamHistoryEntry {
+  attemptId: string;
+  submittedAt: string;
+  projectedScore: number;
+  readinessLabel: string;
+  /** vs. the attempt immediately before this one; `null` for the oldest attempt. */
+  changeFromPrevious: number | null;
+}
+
+/** The Progress page's score-card headline — the latest attempt plus a likely-range band. */
+export interface MockExamScoreCard {
+  estimatedScore: number;
+  rangeLow: number;
+  rangeHigh: number;
+  changeFromPrevious: number;
+}
+
+/** The single topic most likely to move the student's projected score next — the topic with the
+ *  largest mastery gain since the previous Mock Exam attempt (or since baseline, for the first). */
+export interface MockExamBiggestGainTopic {
+  domainCode: TopcitModuleCode;
+  sectionNumber: string;
+  title: string;
+  subline: string;
+  masteryPercent: number;
+  topicId: string;
+}
+
+/** The Progress page's Mock Exam tab: full history plus the derived score-card and
+ *  biggest-gain-topic cards, and each Knowledge Map section's mastery change since the previous
+ *  attempt (or baseline, for the first) — keyed by `KnowledgeMapSection.id`. */
+export interface MockExamHistoryOverview {
+  history: MockExamHistoryEntry[];
+  latest: MockExamScoreCard | null;
+  biggestGainTopic: MockExamBiggestGainTopic | null;
+  bySectionChange: Record<string, number>;
 }

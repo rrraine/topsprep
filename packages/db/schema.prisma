@@ -37,15 +37,22 @@ model User {
   goalLevel       Int?      @map("goal_level") @db.SmallInt
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Account Settings' "Delete account" (soft-delete/anonymize — `AuthService#deleteAccount`):
+  /// `email`/`firstName`/`lastName`/`password`/`googleId` are scrubbed, this is stamped, and the
+  /// row is kept so `PracticeSession`/`ItemResponse` (both `onDelete: Restrict` from `User`) never
+  /// lose their owner. `null` means the account is active. Login rejects any row with this set.
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  authoredItems    PracticeItem[]    @relation("PracticeItemAuthor")
-  submittedDrafts  ItemDraft[]       @relation("ItemDraftSubmitter")
-  reviewedDrafts   ItemDraft[]       @relation("ItemDraftReviewer")
-  practiceSessions PracticeSession[]
-  itemResponses    ItemResponse[]
-  masteryEstimates MasteryEstimate[]
-  masterySnapshots MasterySnapshot[]
-  notifications    Notification[]
+  authoredItems           PracticeItem[]                  @relation("PracticeItemAuthor")
+  submittedDrafts         ItemDraft[]                     @relation("ItemDraftSubmitter")
+  reviewedDrafts          ItemDraft[]                     @relation("ItemDraftReviewer")
+  practiceSessions        PracticeSession[]
+  itemResponses           ItemResponse[]
+  masteryEstimates        MasteryEstimate[]
+  masterySnapshots        MasterySnapshot[]
+  notifications           Notification[]
+  notificationPreference  StudentNotificationPreference?
+  reportedProblems        ReportedProblem[]
 
   @@map("users")
 }
@@ -549,4 +556,50 @@ model Notification {
   @@unique([userId, dedupeKey])
   @@index([userId, occurredAt])
   @@map("notifications")
+}
+
+/// Account Settings' Notifications tab (S14). Student-only for now — Admin Profile's identical
+/// gap (docs/TO-RESOLVE.md #40) stays separately deferred, not solved by this table.
+/// One row per student; `notifications/` consults this before sending a study reminder.
+model StudentNotificationPreference {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @unique @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  studyReminders       Boolean  @default(true) @map("study_reminders")
+  weeklyProgressReport Boolean  @default(true) @map("weekly_progress_report")
+  newQuestionSets      Boolean  @default(false) @map("new_question_sets")
+  /// 24h "HH:mm".
+  reminderTime         String   @default("20:00") @map("reminder_time")
+  /// 0 (Mon) – 6 (Sun).
+  reminderDays         Int[]    @default([0, 1, 2, 3, 4]) @map("reminder_days")
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("student_notification_preferences")
+}
+
+enum ReportProblemType {
+  BUG
+  WRONG_ANSWER
+  CONTENT_ISSUE
+  ACCOUNT
+  OTHER
+}
+
+/// Account Settings' "Report a problem" (S14). No module in CLAUDE.md's backend map owns a
+/// support-ticket concern — this is a new, minimal `support/` module: store-only, no triage
+/// workflow or Admin review UI (out of scope for this pass; revisit if that's ever needed).
+model ReportedProblem {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  userId      String            @map("user_id") @db.Uuid
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        ReportProblemType
+  /// Free-text page name from the report form's page select (not a route/enum — matches the
+  /// frontend's `REPORT_PROBLEM_PAGES` list, which is presentation data, not a schema concern).
+  page        String
+  description String
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@map("reported_problems")
 }

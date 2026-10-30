@@ -232,6 +232,17 @@ describe('AuthService', () => {
 
       await expect(service.login(loginDto)).rejects.toBeInstanceOf(UnauthorizedException);
     });
+
+    it('rejects a soft-deleted account even with the correct password', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        password: passwordHash,
+        emailVerifiedAt: null,
+        deletedAt: new Date('2026-10-01T00:00:00Z'),
+      });
+
+      await expect(service.login(loginDto)).rejects.toBeInstanceOf(UnauthorizedException);
+    });
   });
 
   describe('loginOrRegisterWithGoogle', () => {
@@ -564,6 +575,71 @@ describe('AuthService', () => {
       prisma.user.findUnique.mockResolvedValue(null);
 
       await expect(service.changePassword('user_1', changePasswordDto)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleteAccount', () => {
+    const deleteDto = { currentPassword: 'CorrectPassw0rd!' };
+    let currentPasswordHash: string;
+
+    beforeAll(async () => {
+      currentPasswordHash = await bcrypt.hash(deleteDto.currentPassword, 4);
+    });
+
+    it('verifies the current password, scrubs identity fields, and revokes every session', async () => {
+      prisma.user.findUnique.mockResolvedValue({ password: currentPasswordHash });
+      prisma.user.update.mockResolvedValue({});
+
+      await service.deleteAccount('user_1', deleteDto);
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: {
+          email: 'deleted-user_1@deleted.topsprep.invalid',
+          firstName: null,
+          lastName: null,
+          password: null,
+          googleId: null,
+          deletedAt: expect.any(Date),
+        },
+      });
+      expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');
+    });
+
+    it('rejects an incorrect current password without scrubbing anything', async () => {
+      prisma.user.findUnique.mockResolvedValue({ password: currentPasswordHash });
+
+      await expect(
+        service.deleteAccount('user_1', { currentPassword: 'WrongOne1!' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(tokenRevocation.revokeAllSessionsForUser).not.toHaveBeenCalled();
+    });
+
+    it('requires currentPassword for a password account', async () => {
+      prisma.user.findUnique.mockResolvedValue({ password: currentPasswordHash });
+
+      await expect(service.deleteAccount('user_1', {})).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('skips the password check for a Google-only account', async () => {
+      prisma.user.findUnique.mockResolvedValue({ password: null });
+      prisma.user.update.mockResolvedValue({});
+
+      await service.deleteAccount('user_1', {});
+
+      expect(prisma.user.update).toHaveBeenCalled();
+      expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');
+    });
+
+    it('rejects when the account no longer exists', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.deleteAccount('user_1', deleteDto)).rejects.toBeInstanceOf(
         UnauthorizedException,
       );
       expect(prisma.user.update).not.toHaveBeenCalled();

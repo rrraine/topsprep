@@ -1,5 +1,9 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import type { NotificationsOverview } from '@topsprep/types';
+import {
+  DEFAULT_STUDENT_NOTIFICATION_PREFERENCES,
+  type NotificationsOverview,
+  type StudentNotificationPreferences,
+} from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 import { RedisService } from '../redis/index.js';
 import {
@@ -88,6 +92,27 @@ export class NotificationsService {
     });
   }
 
+  /** @description Account Settings' Notifications tab — the defaults until a student saves their
+   *  own row (no row is created just by reading). */
+  async getPreferences(userId: string): Promise<StudentNotificationPreferences> {
+    const row = await this.prisma.studentNotificationPreference.findUnique({ where: { userId } });
+    return row ? toPreferences(row) : DEFAULT_STUDENT_NOTIFICATION_PREFERENCES;
+  }
+
+  /** @description Upserts the student's preferences wholesale — the Settings form always submits
+   *  every field, so there's no partial-update case to merge. */
+  async updatePreferences(
+    userId: string,
+    preferences: StudentNotificationPreferences,
+  ): Promise<StudentNotificationPreferences> {
+    const row = await this.prisma.studentNotificationPreference.upsert({
+      where: { userId },
+      create: { userId, ...preferences },
+      update: { ...preferences },
+    });
+    return toPreferences(row);
+  }
+
   /**
    * @description Applies a plan: creates missing drafts, rewrites refreshable ones whose text
    * changed (marking them unread again), withdraws unread rows that no longer apply, and prunes
@@ -164,4 +189,20 @@ export class NotificationsService {
     }
     return true;
   }
+}
+
+function toPreferences(row: {
+  studyReminders: boolean;
+  weeklyProgressReport: boolean;
+  newQuestionSets: boolean;
+  reminderTime: string;
+  reminderDays: number[];
+}): StudentNotificationPreferences {
+  return {
+    studyReminders: row.studyReminders,
+    weeklyProgressReport: row.weeklyProgressReport,
+    newQuestionSets: row.newQuestionSets,
+    reminderTime: row.reminderTime,
+    reminderDays: row.reminderDays,
+  };
 }

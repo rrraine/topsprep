@@ -25,6 +25,7 @@ import type {
   StudyProfileRadar,
   MockExamAttempt,
   MockExamEligibility,
+  MockExamHistoryOverview,
   MockExamResult,
   StartMockExamResult,
   SubmitMockExamResult,
@@ -34,6 +35,7 @@ import type {
   PracticeResponseResult,
   PracticeSessionSummary,
   StudentDashboardOverview,
+  StudentNotificationPreferences,
   StudentPracticeItem,
   StudentProfileOverview,
   StudyPlanOverview,
@@ -57,9 +59,11 @@ import { SubmitDiagnosticResponsesDto } from './dto/submit-diagnostic-responses.
 import { NextPracticeItemsDto } from './dto/next-practice-items.dto.js';
 import { RevealPracticeItemDto } from './dto/reveal-practice-item.dto.js';
 import { SubmitPracticeResponseDto } from './dto/submit-practice-response.dto.js';
+import { SubmitProblemReportDto } from './dto/submit-problem-report.dto.js';
 import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
+import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto.js';
 import { RunCodeThrottleGuard } from './guards/run-code-throttle.guard.js';
 import { StudentNotificationsService } from './student-notifications.service.js';
 import { StudentService } from './student.service.js';
@@ -103,6 +107,37 @@ export class StudentController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<void> {
     return this.studentNotifications.markRead(user.id, id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('notifications/preferences')
+  getNotificationPreferences(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<StudentNotificationPreferences> {
+    return this.studentNotifications.getPreferences(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Put('notifications/preferences')
+  updateNotificationPreferences(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateNotificationPreferencesDto,
+  ): Promise<StudentNotificationPreferences> {
+    return this.studentNotifications.updatePreferences(user.id, dto);
+  }
+
+  // Account Settings' "Report a problem" (S14) — store-only, no triage workflow (SupportService).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('report-problem')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  submitProblemReport(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: SubmitProblemReportDto,
+  ): Promise<void> {
+    return this.studentService.submitProblemReport(user.id, dto);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -158,11 +193,20 @@ export class StudentController {
     return this.studentService.completePracticeSession(user.id, sessionId);
   }
 
+  // A stratified MCQ sample for the Diagnostic Placement Assessment — session-agnostic (every
+  // call draws a fresh sample), so it's a plain GET, not scoped under a session id.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/diagnostic-items')
+  getDiagnosticItems(): Promise<StudentPracticeItem[]> {
+    return this.studentService.getDiagnosticItems();
+  }
+
   // The Initial Knowledge Graph Calculation (SRS UC-2.1): submitting a Diagnostic Placement
   // Assessment's answers computes and persists the per-topic mastery baseline that seeds the
   // Knowledge Map/Study Roadmap. This *is* the diagnostic session's completion — no separate
-  // `.../complete` call for this mode. `isCorrect` is client-supplied for now (see
-  // SubmitDiagnosticResponsesDto's doc comment / docs/TO-RESOLVE.md).
+  // `.../complete` call for this mode. Each response's correctness is resolved server-side
+  // against the Content Bank's real answer key.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
   @Post('practice/sessions/:id/diagnostic-responses')
@@ -354,6 +398,13 @@ export class StudentController {
     @Param('id', ParseUUIDPipe) attemptId: string,
   ): Promise<MockExamResult> {
     return this.mockExamService.getResult(user.id, attemptId);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('mock-exam/history')
+  getMockExamHistory(@CurrentUser() user: AuthenticatedUser): Promise<MockExamHistoryOverview> {
+    return this.mockExamService.getHistory(user.id);
   }
 
   // One published item with every answer key stripped (StudentPracticeItem).

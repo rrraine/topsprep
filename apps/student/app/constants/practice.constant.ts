@@ -16,6 +16,8 @@ export const PRACTICE_REFILL_BATCH = 3;
 /** Mock Exam routes (`student/` → `mock-exam/`). */
 export const MOCK_EXAM_ELIGIBILITY_ENDPOINT = '/student/mock-exam/eligibility';
 export const MOCK_EXAM_ATTEMPTS_ENDPOINT = '/student/mock-exam/attempts';
+export const MOCK_EXAM_HISTORY_ENDPOINT = '/student/mock-exam/history';
+export const DIAGNOSTIC_ITEMS_ENDPOINT = '/student/practice/diagnostic-items';
 
 /** Progress views (`roadmap/` → Knowledge Map, Study Profile Radar). */
 export const KNOWLEDGE_MAP_ENDPOINT = '/student/progress/knowledge-map';

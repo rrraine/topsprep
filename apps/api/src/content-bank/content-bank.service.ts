@@ -7,6 +7,7 @@ import {
   MAX_REFERENCE_DIAGRAM_CHARS,
   MCQ_POINTS,
   MIN_CODING_TOTAL_SCORE,
+  MOCK_EXAM_SUBJECTS,
   SHORT_ANSWER_POINTS,
   type StudentPracticeItem,
   type ContentBankDifficulty,
@@ -889,6 +890,54 @@ export class ContentBankService {
       type: item.type,
       subjectCode: item.topic.subsection.section.area.code,
     }));
+  }
+
+  /**
+   * @description A stratified sample of MCQ items for the Diagnostic Placement Assessment
+   * (SRS UC-2.1). No `MasteryEstimate` exists yet for a student about to take it, so this can't
+   * use the adaptive routing `item-routing.util.ts` provides for Study Area/Zen — instead it
+   * samples proportional to the Mock Exam's own official subject weighting, capped at one item
+   * per `Topic` so a short diagnostic still samples breadth across the syllabus rather than depth
+   * in a few topics. Returns fewer than `count` items if the bank doesn't have enough yet —
+   * callers must handle a short (or empty) result.
+   */
+  async listDiagnosticItems(count: number): Promise<StudentPracticeItem[]> {
+    const items = await this.prisma.practiceItem.findMany({
+      where: { type: ItemType.MCQ },
+      select: {
+        id: true,
+        topicId: true,
+        topic: {
+          select: {
+            subsection: { select: { section: { select: { area: { select: { code: true } } } } } },
+          },
+        },
+      },
+    });
+
+    const poolByArea = new Map<string, Array<{ id: string; topicId: string }>>();
+    for (const item of items) {
+      const areaCode = item.topic.subsection.section.area.code;
+      const pool = poolByArea.get(areaCode) ?? [];
+      pool.push({ id: item.id, topicId: item.topicId });
+      poolByArea.set(areaCode, pool);
+    }
+
+    const totalWeight = MOCK_EXAM_SUBJECTS.reduce((sum, subject) => sum + subject.itemCount, 0);
+    const selectedIds: string[] = [];
+    for (const subject of MOCK_EXAM_SUBJECTS) {
+      const target = Math.max(1, Math.round((subject.itemCount / totalWeight) * count));
+      const pool = [...(poolByArea.get(subject.code) ?? [])].sort(() => Math.random() - 0.5);
+      const seenTopicIds = new Set<string>();
+      for (const candidate of pool) {
+        if (selectedIds.length >= count || seenTopicIds.size >= target) break;
+        if (seenTopicIds.has(candidate.topicId)) continue;
+        seenTopicIds.add(candidate.topicId);
+        selectedIds.push(candidate.id);
+      }
+    }
+
+    return this.getStudentItems(selectedIds);
   }
 
   /**

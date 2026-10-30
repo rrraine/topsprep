@@ -16,6 +16,7 @@ import { PrismaService } from '../prisma/index.js';
 import { MailService } from '../mail/index.js';
 import { BCRYPT_SALT_ROUNDS, DUMMY_BCRYPT_HASH } from './constants/auth.constant.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
+import type { DeleteAccountDto } from './dto/delete-account.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import { AppConfigService } from '../config/app-config.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
@@ -191,6 +192,52 @@ export class AuthService {
 
     const cutoffMs = await this.tokenRevocation.revokeAllSessionsForUser(id);
     return this.issueSession(updated, { issuedAfterMs: cutoffMs });
+  }
+
+  /**
+   * @description Account Settings' "Delete account" (S14) — soft-delete/anonymize, not a hard
+   * `DELETE`: `PracticeSession`/`ItemResponse` are `onDelete: Restrict` from `User` by design
+   * ("a user with history can't be deleted out from under it"), so a real row delete would always
+   * fail once a student has any session/response history, which is most students. Instead this
+   * scrubs `email`/`firstName`/`lastName`/`password`/`googleId` and stamps `deletedAt`; every
+   * session/response row stays intact for aggregate integrity, and `login()` rejects any row with
+   * `deletedAt` set. Revokes every session, same as `changePassword` — this is at least as
+   * sensitive.
+   *
+   * A password account must confirm `currentPassword`, mirroring `changePassword`'s guard
+   * (same 400-not-401 reasoning). A Google-only account has no password to verify and no
+   * lightweight way to re-prove a live Google session here, so it skips that check — the already
+   * -valid `JwtAuthGuard`-checked access token is the only proof of identity available for that
+   * case. Documented trade-off, not an oversight; revisit if a real re-auth mechanism exists.
+   */
+  async deleteAccount(id: string, dto: DeleteAccountDto): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { password: true } });
+    if (!user) {
+      throw new UnauthorizedException('Account no longer exists; sign in again');
+    }
+
+    if (user.password) {
+      if (!dto.currentPassword) {
+        throw new BadRequestException('currentPassword is required');
+      }
+      const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.password);
+      if (!currentPasswordMatches) {
+        throw new BadRequestException('Current password is incorrect');
+      }
+    }
+
+    await this.prisma.user.update({
+      where: { id },
+      data: {
+        email: `deleted-${id}@deleted.topsprep.invalid`,
+        firstName: null,
+        lastName: null,
+        password: null,
+        googleId: null,
+        deletedAt: new Date(),
+      },
+    });
+    await this.tokenRevocation.revokeAllSessionsForUser(id);
   }
 
   /**
@@ -411,7 +458,7 @@ export class AuthService {
 
     const passwordMatches = await bcrypt.compare(dto.password, user?.password ?? DUMMY_BCRYPT_HASH);
 
-    if (!user || !user.password || !passwordMatches) {
+    if (!user || !user.password || !passwordMatches || user.deletedAt) {
       throw new UnauthorizedException('Invalid email or password');
     }
 

@@ -21,7 +21,7 @@ import {
   type BktObservation,
 } from './bkt.util.js';
 import { pickNextItems, type RoutingCandidate, type RoutingItemType } from './item-routing.util.js';
-import { studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
+import { startOfStudyDay, studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 
 interface ModuleStatus {
   module: string;
@@ -741,6 +741,31 @@ export class ProgressSyncService {
       where: { userId },
       select: { topicId: true, estimate: true, observationCount: true, lastComputedAt: true },
     });
+  }
+
+  /**
+   * @description Which of `topicIds` this student has a finished real Study Area session for
+   * today (`STUDY_DAY_TIME_ZONE`) — the Study Plan Day panel's "Completed" badge. Only
+   * `STUDY_AREA` sessions carry a scoped `topicId` (Zen/Targeted don't — see `PracticeSession`'s
+   * schema comment), so that's the only mode this can check against.
+   */
+  async getTopicsCompletedToday(
+    userId: string,
+    topicIds: string[],
+    now: Date,
+  ): Promise<Set<string>> {
+    if (topicIds.length === 0) return new Set();
+    const sessions = await this.prisma.practiceSession.findMany({
+      where: {
+        userId,
+        mode: SessionMode.STUDY_AREA,
+        status: SessionStatus.SUBMITTED,
+        topicId: { in: topicIds },
+        completedAt: { gte: startOfStudyDay(now) },
+      },
+      select: { topicId: true },
+    });
+    return new Set(sessions.map((session) => session.topicId).filter((id): id is string => !!id));
   }
 
   /** Distinct items this student has answered per topic, any mode — the Study Plan's

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { SessionMode } from '@topsprep/db';
-import type { NotificationsOverview } from '@topsprep/types';
+import type { NotificationsOverview, StudentNotificationPreferences } from '@topsprep/types';
 import { AuthService } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
 import { MockExamService } from '../mock-exam/index.js';
@@ -44,6 +44,17 @@ export class StudentNotificationsService {
 
   markAllRead(userId: string): Promise<void> {
     return this.notifications.markAllRead(userId);
+  }
+
+  getPreferences(userId: string): Promise<StudentNotificationPreferences> {
+    return this.notifications.getPreferences(userId);
+  }
+
+  updatePreferences(
+    userId: string,
+    preferences: StudentNotificationPreferences,
+  ): Promise<StudentNotificationPreferences> {
+    return this.notifications.updatePreferences(userId, preferences);
   }
 
   private async buildPlan(userId: string, now: Date): Promise<NotificationPlan> {

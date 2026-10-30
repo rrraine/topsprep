@@ -31,5 +31,25 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   data in `apps/student/lib/mock-data/`, each file flagged `// MOCK: backend endpoint not built
 yet`, swappable for a real endpoint later without touching the component layer. No new Prisma
   migrations or NestJS endpoints in this pass.
+- **2026-10-30 — Reopened for S5/S13/S14: real backend built.** Supersedes the 2026-10-29 entry
+  above for every item except CSV/PDF export (still a client-built CSV — no real "scores, sessions
+  and study plan" export endpoint). Mock Exam score history/range/trend and the biggest-gain-topic
+  card now come from `GET /student/mock-exam/history` (`MockExamService.getHistory`), sourced from
+  the existing `MockExamReport`/`MasterySnapshot` tables — no new schema. Study Plan's per-day
+  lessons and weekly focus are new fields (`todayQueue`, `weekdayLessonCount`, `weeklyFocus`) on
+  the already-real `StudyPlanOverview`/`RoadmapService.buildStudyPlan` — also no new schema; this
+  also wired `/study-plan` to that endpoint for the first time (the Pebble rebrand had left it
+  unconnected). The Diagnostic now starts a real `DIAGNOSTIC` session and fetches a stratified MCQ
+  sample via `GET /student/practice/diagnostic-items` (`ContentBankService.listDiagnosticItems`),
+  with `POST .../diagnostic-responses` grading server-side against the real answer key instead of
+  trusting a client-supplied `isCorrect` (closes docs/TO-RESOLVE.md #38) — real MCQ content import
+  (`pnpm import:mcq-items`) is a separate, deliberately deferred follow-up, so the Diagnostic stays
+  non-functional in practice until that runs. Account Settings: notification prefs are a new
+  **Student-only** `StudentNotificationPreference` table (`GET/PUT /student/notifications/
+preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40); report-a-problem
+  is a new, minimal, store-only `support/` module (`POST /student/report-problem`, no triage
+  workflow or Admin review UI); delete-account is a soft-delete/anonymize
+  (`DELETE /auth/account`, `User.deletedAt` — scrubs email/name/password/googleId, keeps
+  session/response history intact, since both are `onDelete: Restrict` from `User` by design).
 
 ## DATABASE

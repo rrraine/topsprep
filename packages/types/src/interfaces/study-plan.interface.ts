@@ -46,6 +46,27 @@ export interface StudyPlanTopic {
  * `apps/student/lib/study-plan-api.ts`) until the diagnostic assessment and adaptive engine
  * (SRS UC-2.1 / UC-4.1) produce real data.
  */
+/** One row of the Day panel's session queue (Standards §S5). */
+export interface StudyPlanLesson {
+  id: string;
+  domainCode: TopcitModuleCode;
+  /** Eyebrow line above the title, e.g. "Data Understanding & Utilization". */
+  category: string;
+  title: string;
+  /** The "Why: …" line. */
+  whyText: string;
+  /** Finishing a real Study Area session on this topic today is the only way this flips true. */
+  completed: boolean;
+  topicId: string | null;
+}
+
+/** "This week's focus" stacked-bar segment — planned minutes per domain, weighted to weak areas. */
+export interface StudyPlanWeeklyFocusSegment {
+  code: TopcitModuleCode;
+  label: string;
+  minutes: number;
+}
+
 export interface StudyPlanOverview {
   priority: StudyPlanPriority;
   moduleSummaries: StudyPlanModuleSummary[];
@@ -54,4 +75,11 @@ export interface StudyPlanOverview {
   totalQuestions: number;
   /** Total achievable points across the whole syllabus content bank. */
   totalPoints: number;
+  /** Today's recommended session queue — the same topics driving `priority`, reshaped into
+   *  lesson rows. Empty once the student has finished every recommended topic for today. */
+  todayQueue: StudyPlanLesson[];
+  /** Recommended lesson count for a non-rest weekday, same every week (not day-specific) — the
+   *  week strip's Sunday is always a rest day regardless of this value. */
+  weekdayLessonCount: number;
+  weeklyFocus: StudyPlanWeeklyFocusSegment[];
 }

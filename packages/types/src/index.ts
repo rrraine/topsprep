@@ -9,6 +9,8 @@ export * from './interfaces/student-dashboard.interface.js';
 export * from './interfaces/study-plan.interface.js';
 export * from './interfaces/practice-area.interface.js';
 export * from './interfaces/notification.interface.js';
+export * from './interfaces/student-notification-preferences.interface.js';
+export * from './interfaces/report-problem.interface.js';
 export type {
   StudentProfileIdentity,
   StudentProfileStats,

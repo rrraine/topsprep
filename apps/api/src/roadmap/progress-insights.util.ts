@@ -181,6 +181,29 @@ export function subjectPercents(
   return result;
 }
 
+/** Mean estimate percent per section over the topics that have an estimate, `null` for a section
+ *  with no practiced topics. Keyed by `sectionId` (`KnowledgeMapSection.id`). */
+export function sectionPercents(
+  topics: SyllabusTopicEntry[],
+  estimates: Map<string, number>,
+): Map<string, number | null> {
+  const topicsBySectionId = new Map<string, SyllabusTopicEntry[]>();
+  for (const topic of topics) {
+    const list = topicsBySectionId.get(topic.sectionId) ?? [];
+    list.push(topic);
+    topicsBySectionId.set(topic.sectionId, list);
+  }
+  const result = new Map<string, number | null>();
+  for (const [sectionId, sectionTopics] of topicsBySectionId) {
+    const values = sectionTopics
+      .filter((topic) => estimates.has(topic.id))
+      .map((topic) => estimates.get(topic.id)!);
+    const average = mean(values);
+    result.set(sectionId, average === null ? null : toPercent(average));
+  }
+  return result;
+}
+
 /** Radar axes in subject order, from the three profiles. */
 export function radarAxes(
   current: Map<TopcitModuleCode, number | null>,

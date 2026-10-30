@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
@@ -10,6 +10,7 @@ import { ProgressSyncService } from '../progress-sync/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
 import { MockExamService } from '../mock-exam/index.js';
 import { ProgressInsightsService, RoadmapService } from '../roadmap/index.js';
+import { SupportService } from '../support/index.js';
 import { StudentService } from './student.service.js';
 
 describe('StudentService', () => {
@@ -51,6 +52,7 @@ describe('StudentService', () => {
   let aiGatewayService: {
     explainItem: ReturnType<typeof vi.fn>;
   };
+  let supportService: { submitProblemReport: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     authService = {
@@ -100,8 +102,10 @@ describe('StudentService', () => {
     };
     contentBankService = {
       getGradableItem: vi.fn(),
+      getGradableItems: vi.fn().mockResolvedValue([]),
       getStudentItem: vi.fn(),
       getStudentItems: vi.fn(),
+      listDiagnosticItems: vi.fn(),
       getAuthoredExplanation: vi.fn().mockResolvedValue(null),
       getCachedExplanation: vi.fn().mockResolvedValue(null),
       cacheExplanation: vi.fn(),
@@ -131,6 +135,7 @@ describe('StudentService', () => {
     aiGatewayService = {
       explainItem: vi.fn(),
     };
+    supportService = { submitProblemReport: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -146,6 +151,7 @@ describe('StudentService', () => {
         { provide: AppConfigService, useValue: { isTest: false, aiModel: 'gemini-2.5-flash' } },
         { provide: MockExamService, useValue: mockExamService },
         { provide: ProgressInsightsService, useValue: progressInsightsService },
+        { provide: SupportService, useValue: supportService },
       ],
     }).compile();
 
@@ -884,7 +890,35 @@ describe('StudentService', () => {
   });
 
   describe('submitDiagnosticResponses', () => {
-    it('maps ProgressSyncService results into the public DiagnosticBaselineResult shape', async () => {
+    it("grades each response server-side against the item's real answer key, then forwards isCorrect", async () => {
+      contentBankService.getGradableItems.mockResolvedValue([
+        {
+          id: 'item_1',
+          topicId: 'topic_a',
+          type: 'MCQ',
+          question: 'Q1',
+          explanation: 'E1',
+          content: {
+            type: 'multiple-choice',
+            data: { options: [{ id: 'A', text: 'a' }], answer: 'A' },
+          },
+        },
+        {
+          id: 'item_2',
+          topicId: 'topic_a',
+          type: 'MCQ',
+          question: 'Q2',
+          explanation: 'E2',
+          content: {
+            type: 'multiple-choice',
+            data: { options: [{ id: 'B', text: 'b' }], answer: 'A' },
+          },
+        },
+      ]);
+      gradingService.grade.mockImplementation(
+        (item: { id: string }, answer: { selectedOptionId: string }) =>
+          Promise.resolve({ isCorrect: answer.selectedOptionId === 'A' }),
+      );
       progressSyncService.recordDiagnosticResponses.mockResolvedValue([
         {
           topicId: 'topic_a',
@@ -895,14 +929,22 @@ describe('StudentService', () => {
           observationCount: 3,
         },
       ]);
-      const responses = [{ itemId: 'item_1', isCorrect: true }];
+      // A client sending a tampered `isCorrect: true` for a wrong answer must not survive —
+      // the server grades from `optionId` alone (closes docs/TO-RESOLVE.md #38).
+      const responses = [
+        { itemId: 'item_1', optionId: 'A' },
+        { itemId: 'item_2', optionId: 'Z' },
+      ];
 
       const result = await service.submitDiagnosticResponses('user_1', 'session_1', responses);
 
       expect(progressSyncService.recordDiagnosticResponses).toHaveBeenCalledWith(
         'user_1',
         'session_1',
-        responses,
+        [
+          { itemId: 'item_1', isCorrect: true },
+          { itemId: 'item_2', isCorrect: false },
+        ],
       );
       expect(result).toEqual({
         topics: [
@@ -916,6 +958,26 @@ describe('StudentService', () => {
           },
         ],
       });
+    });
+
+    it('rejects a response for an item that does not exist', async () => {
+      contentBankService.getGradableItems.mockResolvedValue([]);
+
+      await expect(
+        service.submitDiagnosticResponses('user_1', 'session_1', [
+          { itemId: 'missing_item', optionId: 'A' },
+        ]),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('getDiagnosticItems', () => {
+    it('delegates to ContentBankService.listDiagnosticItems', async () => {
+      contentBankService.listDiagnosticItems.mockResolvedValue([]);
+
+      await service.getDiagnosticItems();
+
+      expect(contentBankService.listDiagnosticItems).toHaveBeenCalledWith(20);
     });
   });
 

@@ -26,6 +26,7 @@ describe('RoadmapService', () => {
   let progressSync: {
     getMasteryEstimates: ReturnType<typeof vi.fn>;
     getAnsweredItemCountsByTopic: ReturnType<typeof vi.fn>;
+    getTopicsCompletedToday: ReturnType<typeof vi.fn>;
   };
   let aiGateway: { writeRoadmapReason: ReturnType<typeof vi.fn> };
   let redis: {
@@ -57,6 +58,7 @@ describe('RoadmapService', () => {
           ['b', 3],
         ]),
       ),
+      getTopicsCompletedToday: vi.fn().mockResolvedValue(new Set()),
     };
     aiGateway = { writeRoadmapReason: vi.fn().mockResolvedValue('Short AI line.') };
     redis = {
@@ -98,6 +100,29 @@ describe('RoadmapService', () => {
     ]);
     expect(plan.totalQuestions).toBe(40);
     expect(plan.totalPoints).toBe(260);
+
+    expect(
+      plan.todayQueue.map((lesson) => [lesson.id, lesson.domainCode, lesson.completed]),
+    ).toEqual([
+      ['b', 'M1', false],
+      ['c', 'M2', false],
+    ]);
+    expect(plan.weekdayLessonCount).toBe(2);
+    expect(plan.weeklyFocus).toEqual([
+      { code: 'M1', label: 'Software Development', minutes: 20 },
+      { code: 'M2', label: 'Data Management', minutes: 20 },
+      { code: 'M3', label: 'Systems Architecture & Information Security', minutes: 0 },
+      { code: 'M4', label: 'IT Business', minutes: 0 },
+    ]);
+  });
+
+  it("marks today's lesson completed once a real Study Area session finished it today", async () => {
+    progressSync.getTopicsCompletedToday.mockResolvedValue(new Set(['b']));
+
+    const plan = await service.buildStudyPlan('user_1', { goalLevel: 3, daysUntilExam: 30 });
+
+    expect(plan.todayQueue.find((lesson) => lesson.id === 'b')?.completed).toBe(true);
+    expect(plan.todayQueue.find((lesson) => lesson.id === 'c')?.completed).toBe(false);
   });
 
   it('answers with the template line on a cache miss and generates the AI line in the background', async () => {

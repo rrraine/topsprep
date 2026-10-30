@@ -2,6 +2,7 @@ import type {
   CodeTestCase,
   MockExamAttempt,
   MockExamEligibility,
+  MockExamHistoryOverview,
   MockExamResult,
   MockExamRunCase,
   MockExamRunResult,
@@ -13,15 +14,29 @@ import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import {
   MOCK_EXAM_ATTEMPTS_ENDPOINT,
   MOCK_EXAM_ELIGIBILITY_ENDPOINT,
+  MOCK_EXAM_HISTORY_ENDPOINT,
   RUN_CODE_ENDPOINT,
 } from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
 
 export type {
+  MockExamBiggestGainTopic,
   MockExamCompetencyResult,
+  MockExamHistoryEntry,
+  MockExamHistoryOverview,
   MockExamResult,
+  MockExamScoreCard,
   SubmitMockExamResult,
 } from '@topsprep/types';
+
+/** All-empty history — shown while loading never happens here (the page handles pending/error
+ *  states itself), but kept as the one safe fallback if a future caller needs it. */
+export const EMPTY_MOCK_EXAM_HISTORY: MockExamHistoryOverview = {
+  history: [],
+  latest: null,
+  biggestGainTopic: null,
+  bySectionChange: {},
+};
 
 /** Thrown when an attempt is no longer open (submitted, or auto-submitted at the deadline) — the
  *  exam page sends the student to the result instead. */
@@ -97,6 +112,13 @@ export function toggleFlag(attemptId: string, questionId: string, flagged: boole
 /** @description Submits the attempt for grading — can take a while (AI and Judge0 grading). */
 export function submitMockExam(attemptId: string): Promise<SubmitMockExamResult> {
   return request(`${attemptPath(attemptId)}/submit`, { method: 'POST' });
+}
+
+/** @description The student's own Mock Exam history (Progress page): every submitted attempt
+ *  newest first, the latest attempt's score-card headline, the biggest-gain topic, and each
+ *  Knowledge Map section's mastery change since the previous attempt. */
+export function fetchMockExamHistory(signal?: AbortSignal): Promise<MockExamHistoryOverview> {
+  return request(MOCK_EXAM_HISTORY_ENDPOINT, { signal });
 }
 
 /** @description The submitted attempt's report, or `null` if it has none yet. */

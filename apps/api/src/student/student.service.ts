@@ -18,6 +18,7 @@ import type {
   NextPracticeItemsResult,
   PracticeResponseResult,
   PracticeSessionSummary,
+  ReportProblemPayload,
   RunCodeContext,
   SessionResult,
   SessionResultItemDetail,
@@ -44,6 +45,7 @@ import {
 } from '../content-bank/index.js';
 import { AppConfigService } from '../config/index.js';
 import { ExecutionService } from '../execution/index.js';
+import { SupportService } from '../support/index.js';
 import {
   ProgressSyncService,
   startOfStudyWeek,
@@ -67,6 +69,8 @@ const MAX_EXAM_DATE_YEARS_AHEAD = 5;
 // roadmap's per-topic time estimate.
 const MISSION_ITEM_COUNT = 10;
 const RECENT_SESSION_LIMIT = 5;
+/** Target size of a Diagnostic Placement Assessment — see `ContentBankService.listDiagnosticItems`. */
+const DIAGNOSTIC_ITEM_COUNT = 20;
 
 const SESSION_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -113,6 +117,7 @@ export class StudentService {
     private readonly appConfig: AppConfigService,
     private readonly mockExamService: MockExamService,
     private readonly progressInsightsService: ProgressInsightsService,
+    private readonly supportService: SupportService,
   ) {}
 
   getModuleStatus(): StudentModuleStatus {
@@ -383,22 +388,60 @@ export class StudentService {
   }
 
   /**
-   * @description Thin pass-through to `ProgressSyncService.recordDiagnosticResponses` — the
-   * Initial Knowledge Graph Calculation. Maps its internal `TopicMasteryResult[]` shape to the
-   * public `DiagnosticBaselineResult` API response, same pattern as `toDashboardStreak`/
+   * @description Grades each diagnostic response server-side against the Content Bank's real MCQ
+   * answer key (closes docs/TO-RESOLVE.md #38 — `isCorrect` used to be client-supplied, back when
+   * `PracticeItem.contentData` had no typed MCQ shape to grade against), then hands the resolved
+   * `isCorrect` booleans to `ProgressSyncService.recordDiagnosticResponses` — the Initial
+   * Knowledge Graph Calculation — and maps its internal `TopicMasteryResult[]` shape to the public
+   * `DiagnosticBaselineResult` API response, same pattern as `toDashboardStreak`/
    * `toWeeklyProgress` below.
    */
   async submitDiagnosticResponses(
     userId: string,
     sessionId: string,
-    responses: DiagnosticResponseInput[],
+    responses: Array<{ itemId: string; optionId: string }>,
   ): Promise<DiagnosticBaselineResult> {
+    const items = await this.contentBankService.getGradableItems(
+      responses.map((response) => response.itemId),
+    );
+    const itemById = new Map(items.map((item) => [item.id, item]));
+
+    const graded: DiagnosticResponseInput[] = await Promise.all(
+      responses.map(async (response) => {
+        const item = itemById.get(response.itemId);
+        if (!item) throw new NotFoundException(`Item ${response.itemId} not found`);
+        const answer = parsePracticeItemAnswer(item.content, {
+          type: 'multiple-choice',
+          selectedOptionId: response.optionId,
+        });
+        const grading = await this.gradingService.grade(item, answer);
+        // MCQ grading is a synchronous exact-match (no AI call), so `isCorrect` is never actually
+        // null here — the `?? false` only satisfies `ItemGradingResult`'s general shape.
+        return { itemId: response.itemId, isCorrect: grading.isCorrect ?? false };
+      }),
+    );
+
     const topics = await this.progressSyncService.recordDiagnosticResponses(
       userId,
       sessionId,
-      responses,
+      graded,
     );
     return { topics: topics.map(toTopicMasteryEstimate) };
+  }
+
+  /** @description A stratified MCQ sample for the Diagnostic Placement Assessment (SRS UC-2.1),
+   *  answer keys stripped — see `ContentBankService.listDiagnosticItems`'s doc comment. Returns
+   *  fewer than `DIAGNOSTIC_ITEM_COUNT` (even zero) items if the bank doesn't have enough real
+   *  content yet; the Diagnostic page's empty state handles that, same as every other screen that
+   *  renders real-but-possibly-absent data. */
+  getDiagnosticItems(): Promise<StudentPracticeItem[]> {
+    return this.contentBankService.listDiagnosticItems(DIAGNOSTIC_ITEM_COUNT);
+  }
+
+  /** @description Account Settings' "Report a problem" (S14) — store-only, see
+   *  `SupportService`'s doc comment. */
+  submitProblemReport(userId: string, payload: ReportProblemPayload): Promise<void> {
+    return this.supportService.submitProblemReport(userId, payload);
   }
 
   /**

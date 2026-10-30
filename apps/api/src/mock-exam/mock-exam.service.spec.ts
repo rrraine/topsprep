@@ -44,7 +44,11 @@ describe('MockExamService', () => {
       createMany: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
     };
-    mockExamReport: { create: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn> };
+    mockExamReport: {
+      create: ReturnType<typeof vi.fn>;
+      findUnique: ReturnType<typeof vi.fn>;
+      findMany: ReturnType<typeof vi.fn>;
+    };
     $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
   };
@@ -52,9 +56,14 @@ describe('MockExamService', () => {
     listMockExamCandidates: ReturnType<typeof vi.fn>;
     getStudentItems: ReturnType<typeof vi.fn>;
     getGradableItems: ReturnType<typeof vi.fn>;
+    listSyllabusTopicsInOrder: ReturnType<typeof vi.fn>;
   };
   let grading: { grade: ReturnType<typeof vi.fn> };
-  let progressSync: { recordMockExamResponses: ReturnType<typeof vi.fn> };
+  let progressSync: {
+    recordMockExamResponses: ReturnType<typeof vi.fn>;
+    getMasteryEstimates: ReturnType<typeof vi.fn>;
+    getMasterySnapshots: ReturnType<typeof vi.fn>;
+  };
   let aiGateway: { writeMockExamReport: ReturnType<typeof vi.fn> };
 
   const session = (overrides: Record<string, unknown> = {}) => ({
@@ -82,7 +91,11 @@ describe('MockExamService', () => {
         createMany: vi.fn(),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
-      mockExamReport: { create: vi.fn(), findUnique: vi.fn() },
+      mockExamReport: {
+        create: vi.fn(),
+        findUnique: vi.fn(),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
       $executeRaw: vi.fn(),
       $transaction: vi.fn((callback: (tx: unknown) => unknown) => callback(prisma)),
     };
@@ -90,9 +103,14 @@ describe('MockExamService', () => {
       listMockExamCandidates: vi.fn().mockResolvedValue(fullBank),
       getStudentItems: vi.fn().mockResolvedValue([]),
       getGradableItems: vi.fn().mockResolvedValue([]),
+      listSyllabusTopicsInOrder: vi.fn().mockResolvedValue([]),
     };
     grading = { grade: vi.fn() };
-    progressSync = { recordMockExamResponses: vi.fn() };
+    progressSync = {
+      recordMockExamResponses: vi.fn(),
+      getMasteryEstimates: vi.fn().mockResolvedValue([]),
+      getMasterySnapshots: vi.fn().mockResolvedValue([]),
+    };
     aiGateway = { writeMockExamReport: vi.fn().mockResolvedValue(null) };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -284,6 +302,138 @@ describe('MockExamService', () => {
       prisma.practiceSession.findUnique.mockResolvedValue(session({ status: 'SUBMITTED' }));
       await expect(service.submitAttempt('user_1', 'attempt_1')).rejects.toThrow(ConflictException);
       expect(grading.grade).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getHistory', () => {
+    it('returns an empty overview with no attempts yet', async () => {
+      const overview = await service.getHistory('user_1');
+
+      expect(overview).toEqual({
+        history: [],
+        latest: null,
+        biggestGainTopic: null,
+        bySectionChange: {},
+      });
+    });
+
+    it('diffs consecutive attempts, newest first, with the oldest at null', async () => {
+      prisma.mockExamReport.findMany.mockResolvedValue([
+        {
+          sessionId: 'attempt_3',
+          generatedAt: new Date('2026-10-25T06:14:00Z'),
+          projectedScore: 612,
+          readinessEstimate: 4,
+          session: { completedAt: new Date('2026-10-25T06:14:00Z') },
+        },
+        {
+          sessionId: 'attempt_2',
+          generatedAt: new Date('2026-10-18T02:02:00Z'),
+          projectedScore: 564,
+          readinessEstimate: 3,
+          session: { completedAt: new Date('2026-10-18T02:02:00Z') },
+        },
+        {
+          sessionId: 'attempt_1',
+          generatedAt: new Date('2026-09-27T03:05:00Z'),
+          projectedScore: 492,
+          readinessEstimate: 2,
+          session: { completedAt: new Date('2026-09-27T03:05:00Z') },
+        },
+      ]);
+
+      const overview = await service.getHistory('user_1');
+
+      expect(overview.history).toEqual([
+        expect.objectContaining({
+          attemptId: 'attempt_3',
+          projectedScore: 612,
+          changeFromPrevious: 48,
+        }),
+        expect.objectContaining({
+          attemptId: 'attempt_2',
+          projectedScore: 564,
+          changeFromPrevious: 72,
+        }),
+        expect.objectContaining({
+          attemptId: 'attempt_1',
+          projectedScore: 492,
+          changeFromPrevious: null,
+        }),
+      ]);
+      expect(overview.latest).toEqual({
+        estimatedScore: 612,
+        rangeLow: 587,
+        rangeHigh: 637,
+        changeFromPrevious: 48,
+      });
+    });
+
+    it('finds the biggest-gain topic since the previous attempt, by section mastery delta', async () => {
+      prisma.mockExamReport.findMany.mockResolvedValue([
+        {
+          sessionId: 'attempt_2',
+          generatedAt: new Date('2026-10-18T00:00:00Z'),
+          projectedScore: 600,
+          readinessEstimate: 4,
+          session: { completedAt: new Date('2026-10-18T00:00:00Z') },
+        },
+        {
+          sessionId: 'attempt_1',
+          generatedAt: new Date('2026-10-01T00:00:00Z'),
+          projectedScore: 500,
+          readinessEstimate: 3,
+          session: { completedAt: new Date('2026-10-01T00:00:00Z') },
+        },
+      ]);
+      contentBank.listSyllabusTopicsInOrder.mockResolvedValue([
+        {
+          id: 'topic_a',
+          code: '3.5.1',
+          name: 'Cryptography',
+          areaCode: 'M3',
+          areaName: 'Systems Architecture & Information Security',
+          sectionId: 'section_a',
+          sectionCode: '3.5',
+          sectionName: 'Cryptography',
+        },
+        {
+          id: 'topic_b',
+          code: '1.2.1',
+          name: 'OOP',
+          areaCode: 'M1',
+          areaName: 'Software Development',
+          sectionId: 'section_b',
+          sectionCode: '1.2',
+          sectionName: 'Object-Oriented Design',
+        },
+      ]);
+      progressSync.getMasteryEstimates.mockResolvedValue([
+        { topicId: 'topic_a', estimate: 0.7, observationCount: 5, lastComputedAt: new Date() },
+        { topicId: 'topic_b', estimate: 0.5, observationCount: 5, lastComputedAt: new Date() },
+      ]);
+      // Before the previous attempt (2026-10-18): topic_a was at 0.2, topic_b already at 0.5.
+      progressSync.getMasterySnapshots.mockResolvedValue([
+        {
+          topicId: 'topic_a',
+          estimate: 0.2,
+          isBaseline: true,
+          recordedAt: new Date('2026-10-01T00:00:00Z'),
+        },
+        {
+          topicId: 'topic_b',
+          estimate: 0.5,
+          isBaseline: true,
+          recordedAt: new Date('2026-10-01T00:00:00Z'),
+        },
+      ]);
+
+      const overview = await service.getHistory('user_1');
+
+      expect(overview.biggestGainTopic).toEqual(
+        expect.objectContaining({ topicId: 'topic_a', domainCode: 'M3', masteryPercent: 70 }),
+      );
+      expect(overview.bySectionChange).toEqual({ section_a: 50, section_b: 0 });
     });
   });
 });

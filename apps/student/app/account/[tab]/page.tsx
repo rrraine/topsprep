@@ -15,10 +15,23 @@ import {
   type PbAccountTabId,
   type StudyGoalTabValue,
 } from '@topsprep/ui';
+import {
+  DEFAULT_STUDENT_NOTIFICATION_PREFERENCES,
+  REPORT_PROBLEM_PAGES,
+  REPORT_PROBLEM_TYPES,
+  type ReportProblemType,
+} from '@topsprep/types';
 import { deriveSidebarIdentity, setSessionCookie } from '@topsprep/ui/session';
 import { PasswordChangeError } from '@topsprep/ui/password-change';
+import { useQuery } from '@tanstack/react-query';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
+import {
+  deleteAccount,
+  fetchNotificationPreferences,
+  submitProblemReport,
+  updateNotificationPreferences,
+} from '../../../lib/account-api';
 import { AuthApiError } from '../../../lib/auth-api';
 import { logoutAllDevices } from '../../../lib/auth-api';
 import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
@@ -26,16 +39,7 @@ import { useStudentProfileOverview } from '../../../lib/hooks/use-student-profil
 import { useTheme } from '../../../lib/hooks/use-theme';
 import { saveExamGoal } from '../../../lib/onboarding-api';
 import { changeStudentPassword, updateStudentProfile } from '../../../lib/profile-api';
-import {
-  DEFAULT_NOTIFICATION_PREFERENCES,
-  REPORT_PROBLEM_PAGES,
-  REPORT_PROBLEM_TYPES,
-  buildStudyDataCsv,
-  deleteAccountMock,
-  submitProblemReportMock,
-  type ReportProblemType,
-  type StudentNotificationPreferences,
-} from '../../../lib/mock-data/account.mock';
+import { buildStudyDataCsv } from '../../../lib/mock-data/account.mock';
 
 const VALID_TABS: PbAccountTabId[] = ['profile', 'study-goal', 'settings', 'privacy'];
 
@@ -54,10 +58,12 @@ function downloadTextFile(filename: string, contents: string, mimeType: string):
  * under the shared `AccountShell` chrome. Reached from the sidebar's Settings item (→ `settings`
  * tab) and the profile menu's four tab rows. `/profile` redirects here (see `app/profile/page.tsx`).
  *
- * Settings/export/report-a-problem run on mock data (CLOSED_DECISIONS.md § API-ENDPOINTS) — there's
- * no backend field for notification prefs, reminder time/days, study-data export or a support
- * inbox yet. Profile/Study Goal/Privacy are real: `PATCH /auth/profile`,
- * `PATCH profile/exam-goal`, and `POST /auth/change-password` respectively.
+ * Notification preferences, report-a-problem, and account deletion are now real
+ * (`/student/notifications/preferences`, `/student/report-problem`, `/auth/account` —
+ * superseding the 2026-10-29 CLOSED_DECISIONS.md entry for these three). Study-data export still
+ * runs on a client-built CSV (`buildStudyDataCsv`) — no real export endpoint exists yet. Profile/
+ * Study Goal/Privacy are real: `PATCH /auth/profile`, `PATCH profile/exam-goal`, and
+ * `POST /auth/change-password` respectively.
  */
 export default function AccountPage(): React.JSX.Element {
   const router = useRouter();
@@ -94,9 +100,15 @@ export default function AccountPage(): React.JSX.Element {
   const [isSigningOutAllDevices, setIsSigningOutAllDevices] = useState(false);
   const [signOutAllDevicesResult, setSignOutAllDevicesResult] = useState<string | null>(null);
 
-  const [preferences, setPreferences] = useState<StudentNotificationPreferences>(
-    DEFAULT_NOTIFICATION_PREFERENCES,
-  );
+  const preferencesQuery = useQuery({
+    queryKey: ['account', 'notification-preferences'],
+    queryFn: ({ signal }) => fetchNotificationPreferences(signal),
+  });
+  const [preferencesOverride, setPreferencesOverride] = useState<
+    typeof DEFAULT_STUDENT_NOTIFICATION_PREFERENCES | null
+  >(null);
+  const preferences =
+    preferencesOverride ?? preferencesQuery.data ?? DEFAULT_STUDENT_NOTIFICATION_PREFERENCES;
   const [exportResult, setExportResult] = useState<string | null>(null);
 
   function handleTabChange(tab: PbAccountTabId): void {
@@ -171,9 +183,9 @@ export default function AccountPage(): React.JSX.Element {
             }}
             isSigningOutAllDevices={isSigningOutAllDevices}
             signOutAllDevicesResult={signOutAllDevicesResult}
-            onDeleteAccount={() => {
-              void deleteAccountMock();
-              toast.info("Account deletion isn't available yet — we've noted your request.");
+            onDeleteAccount={async (currentPassword) => {
+              await deleteAccount(currentPassword);
+              router.push('/');
             }}
           />
         ) : null}
@@ -209,7 +221,12 @@ export default function AccountPage(): React.JSX.Element {
         {activeTab === 'settings' ? (
           <AccountSettingsTab
             preferences={preferences}
-            onPreferencesChange={setPreferences}
+            onPreferencesChange={(next) => {
+              setPreferencesOverride(next);
+              updateNotificationPreferences(next).catch(() => {
+                toast.error("Couldn't save your notification preferences — please try again.");
+              });
+            }}
             dark={dark}
             onToggleDark={setDark}
             onExportCsv={() => {
@@ -237,12 +254,8 @@ export default function AccountPage(): React.JSX.Element {
             onSubmitProblemReport={async (payload) => {
               // `payload.type` always comes from `REPORT_PROBLEM_TYPES`'s own ids (the dialog's
               // pills render exactly those options) — `AccountSettingsTab` only widens it to
-              // `string` so packages/ui doesn't import this app's mock module (see that
-              // component's doc comment).
-              await submitProblemReportMock({
-                ...payload,
-                type: payload.type as ReportProblemType,
-              });
+              // `string` so packages/ui doesn't import `@topsprep/types` directly.
+              await submitProblemReport({ ...payload, type: payload.type as ReportProblemType });
               toast.success("Thanks — we'll look into it.");
             }}
           />

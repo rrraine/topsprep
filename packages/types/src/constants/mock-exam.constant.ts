@@ -38,6 +38,10 @@ export const MOCK_EXAM_TYPE_SCORE_WEIGHTS = {
   PERFORMANCE: 48,
 } as const;
 
+/** No confidence-interval model exists yet (DATA-MODEL.md has no basis for one) — the Progress
+ *  page's "likely range" band is this fixed margin around the latest projected score. */
+export const MOCK_EXAM_SCORE_RANGE_MARGIN = 25;
+
 /** Lowest projected score for each TOPCIT level, 1 → 5 (0–199, 200–399, … 800–1000). */
 export const TOPCIT_LEVEL_SCORE_FLOORS = [0, 200, 400, 600, 800] as const;
 

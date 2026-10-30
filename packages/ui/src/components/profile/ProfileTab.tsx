@@ -23,7 +23,10 @@ export interface ProfileTabProps {
   onSignOutAllDevices: () => void;
   isSigningOutAllDevices?: boolean;
   signOutAllDevicesResult?: string | null;
-  onDeleteAccount: () => void;
+  /** Rejecting (e.g. an incorrect password) keeps the dialog open with the thrown error's
+   *  `message`; resolving navigates the student away, so this component never needs to reset its
+   *  own state on success. Blank for a Google-only account — the backend skips the check then. */
+  onDeleteAccount: (currentPassword: string) => Promise<void>;
 }
 
 /** How long the "Saved" flash stays up after a successful save. */
@@ -53,6 +56,9 @@ export function ProfileTab({
   const [saved, setSaved] = useState(false);
   const [draft, setDraft] = useState(personalInfo);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!editing) setDraft(personalInfo);
@@ -72,6 +78,24 @@ export function ProfileTab({
       setSaved(true);
     } finally {
       setSaving(false);
+    }
+  }
+
+  function closeDeleteDialog(): void {
+    setDeleteDialogOpen(false);
+    setDeletePassword('');
+    setDeleteError(null);
+  }
+
+  async function handleDeleteAccount(): Promise<void> {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await onDeleteAccount(deletePassword);
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Couldn't delete your account");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -191,26 +215,31 @@ export function ProfileTab({
 
       <PbDialog
         open={deleteDialogOpen}
-        onClose={() => setDeleteDialogOpen(false)}
+        onClose={closeDeleteDialog}
         title="Delete your account?"
-        description="This permanently removes your study history, sessions and roadmap. This can't be undone."
+        description="This permanently removes access to your account — your study history stays on record. This can't be undone."
         footer={
           <>
-            <PbButton variant="green" onClick={() => setDeleteDialogOpen(false)}>
+            <PbButton variant="green" onClick={closeDeleteDialog}>
               Keep my account
             </PbButton>
-            <PbButton
-              variant="danger"
-              onClick={() => {
-                setDeleteDialogOpen(false);
-                onDeleteAccount();
-              }}
-            >
-              Delete account
+            <PbButton variant="danger" busy={deleting} onClick={() => void handleDeleteAccount()}>
+              {deleting ? 'Deleting…' : 'Delete account'}
             </PbButton>
           </>
         }
-      />
+      >
+        <div className="flex flex-col gap-2">
+          <PbInput
+            type="password"
+            label="Current password"
+            value={deletePassword}
+            onChange={(event) => setDeletePassword(event.target.value)}
+            error={deleteError ?? undefined}
+          />
+          <p className="text-[12px] text-pb-muted">Leave blank if you signed in with Google.</p>
+        </div>
+      </PbDialog>
     </div>
   );
 }

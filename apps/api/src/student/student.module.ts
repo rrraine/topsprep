@@ -7,6 +7,7 @@ import { MockExamModule } from '../mock-exam/index.js';
 import { NotificationsModule } from '../notifications/index.js';
 import { ProgressSyncModule } from '../progress-sync/index.js';
 import { RoadmapModule } from '../roadmap/index.js';
+import { SupportModule } from '../support/index.js';
 import { StudentController } from './student.controller.js';
 import { StudentNotificationsService } from './student-notifications.service.js';
 import { StudentService } from './student.service.js';
@@ -21,6 +22,7 @@ import { StudentService } from './student.service.js';
     NotificationsModule,
     ProgressSyncModule,
     RoadmapModule,
+    SupportModule,
   ],
   controllers: [StudentController],
   providers: [StudentService, StudentNotificationsService],

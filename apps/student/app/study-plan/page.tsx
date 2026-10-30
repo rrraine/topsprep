@@ -2,6 +2,8 @@
 
 export const dynamic = 'force-dynamic';
 
+import { useQuery } from '@tanstack/react-query';
+import type { StudyPlanLesson, StudyPlanWeeklyFocusSegment } from '@topsprep/types';
 import {
   CalendarIcon,
   ChevronDownIcon,
@@ -15,18 +17,50 @@ import {
   PbPopover,
   PebbleStudentShell,
   PlayIcon,
+  type PbDomainStackedBarSegment,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
-import {
-  MOCK_TODAY_QUEUE,
-  MOCK_WEEKLY_FOCUS,
-  mockWeekDays,
-  type StudyPlanDay,
-  type StudyPlanLesson,
-} from '../../lib/mock-data/study-plan.mock';
+import { EMPTY_STUDY_PLAN_OVERVIEW, fetchStudyPlanOverview } from '../../lib/study-plan-api';
+
+interface WeekDay {
+  weekdayIndex: number;
+  date: Date;
+  lessonCount: number;
+  isRestDay: boolean;
+}
+
+const DOMAIN_COLOR_VAR: Record<StudyPlanLesson['domainCode'], string> = {
+  M1: 'var(--pb-domain-sw)',
+  M2: 'var(--pb-domain-data)',
+  M3: 'var(--pb-domain-sec)',
+  M4: 'var(--pb-domain-biz)',
+};
+
+/** Mon-Sun week around `referenceDate`. Every non-rest day shows the same `lessonCount` — the
+ *  backend only models today's real queue, not a per-day history (see `StudyPlanOverview.
+ *  weekdayLessonCount`'s doc comment). Sunday is always a rest day. */
+function buildWeekDays(referenceDate: Date, lessonCount: number): WeekDay[] {
+  const monday = new Date(referenceDate);
+  const mondayOffset = (monday.getDay() + 6) % 7;
+  monday.setDate(monday.getDate() - mondayOffset);
+  monday.setHours(0, 0, 0, 0);
+
+  return Array.from({ length: 7 }, (_, weekdayIndex) => {
+    const date = new Date(monday);
+    date.setDate(monday.getDate() + weekdayIndex);
+    const isRestDay = weekdayIndex === 6;
+    return { weekdayIndex, date, lessonCount: isRestDay ? 0 : lessonCount, isRestDay };
+  });
+}
+
+function toStackedBarSegments(
+  segments: StudyPlanWeeklyFocusSegment[],
+): PbDomainStackedBarSegment[] {
+  return segments.map((segment) => ({ ...segment, colorVar: DOMAIN_COLOR_VAR[segment.code] }));
+}
 
 const WEEKDAY_SHORT_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const WEEKDAY_HEADER_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -64,7 +98,7 @@ function startOfWeek(date: Date): Date {
   return start;
 }
 
-function weekRangeLabel(days: StudyPlanDay[]): string {
+function weekRangeLabel(days: WeekDay[]): string {
   const start = days[0]?.date;
   const end = days[6]?.date;
   if (!start || !end) return '';
@@ -147,7 +181,13 @@ export default function StudyPlanPage(): React.JSX.Element {
   const [calendarMonth, setCalendarMonth] = useState(today);
   const [tourOpen, setTourOpen] = useState(false);
 
-  const weekDays = mockWeekDays(weekAnchor);
+  const overviewQuery = useQuery({
+    queryKey: ['study-plan', 'overview'],
+    queryFn: ({ signal }) => fetchStudyPlanOverview(signal),
+  });
+  const overview = overviewQuery.data ?? EMPTY_STUDY_PLAN_OVERVIEW;
+
+  const weekDays = buildWeekDays(weekAnchor, overview.weekdayLessonCount);
   const isCurrentWeek = weekDays.some((day) => isSameDay(day.date, today));
   const selectedDay = weekDays.find((day) => isSameDay(day.date, selectedDate)) ?? weekDays[0];
   const isSelectedToday = Boolean(selectedDay && isSameDay(selectedDay.date, today));
@@ -356,12 +396,28 @@ export default function StudyPlanPage(): React.JSX.Element {
             {isSelectedToday ? `, ${MONTH_DAY_FORMATTER.format(selectedDate)}` : ''}
           </h2>
 
-          {isSelectedToday ? (
+          {overviewQuery.isPending ? (
             <div className="mt-3 flex flex-col gap-3">
-              {MOCK_TODAY_QUEUE.map((lesson) => (
-                <DaySessionRow key={lesson.id} lesson={lesson} onClick={() => goToLesson(lesson)} />
+              {[0, 1, 2].map((index) => (
+                <div key={index} className="h-[76px] animate-pulse rounded-2xl bg-pb-surface-3" />
               ))}
             </div>
+          ) : isSelectedToday ? (
+            overview.todayQueue.length > 0 ? (
+              <div className="mt-3 flex flex-col gap-3">
+                {overview.todayQueue.map((lesson) => (
+                  <DaySessionRow
+                    key={lesson.id}
+                    lesson={lesson}
+                    onClick={() => goToLesson(lesson)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="mt-3">
+                <EmptyPanel message="Nothing scheduled for today yet." />
+              </div>
+            )
           ) : (
             <div className="mt-3">
               <EmptyPanel message="Nothing scheduled for this day yet." />
@@ -374,7 +430,11 @@ export default function StudyPlanPage(): React.JSX.Element {
             <p className="text-[15px] font-bold text-pb-ink">This week&apos;s focus</p>
             <p className="text-[12px] text-pb-muted">Weighted to your weak areas</p>
           </div>
-          <PbDomainStackedBar segments={MOCK_WEEKLY_FOCUS} />
+          {overviewQuery.isPending ? (
+            <div className="h-6 w-full animate-pulse rounded-full bg-pb-surface-3" />
+          ) : (
+            <PbDomainStackedBar segments={toStackedBarSegments(overview.weeklyFocus)} />
+          )}
         </section>
       </div>
 

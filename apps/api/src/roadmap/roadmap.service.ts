@@ -1,9 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type {
-  StudyPlanModuleSummary,
-  StudyPlanOverview,
-  StudyPlanTopic,
-  TopcitModuleCode,
+import {
+  MOCK_EXAM_SUBJECTS,
+  type StudyPlanLesson,
+  type StudyPlanModuleSummary,
+  type StudyPlanOverview,
+  type StudyPlanTopic,
+  type StudyPlanWeeklyFocusSegment,
+  type TopcitModuleCode,
 } from '@topsprep/types';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { ContentBankService, type SyllabusTopicEntry } from '../content-bank/index.js';
@@ -92,6 +95,12 @@ export class RoadmapService {
     const priorities = ranked.filter((entry) => entry.status === 'priority');
     const top = priorities[0];
 
+    const completedToday = await this.progressSync.getTopicsCompletedToday(
+      userId,
+      priorities.map((entry) => entry.topic.id),
+      new Date(),
+    );
+
     return {
       priority: {
         topicId: top?.topic.id ?? null,
@@ -106,6 +115,11 @@ export class RoadmapService {
       topics: ranked.map(toStudyPlanTopic),
       totalQuestions: totals.totalItems,
       totalPoints: totals.totalPoints,
+      todayQueue: priorities.map((entry) =>
+        toStudyPlanLesson(entry, completedToday, student.goalLevel),
+      ),
+      weekdayLessonCount: Math.max(1, priorities.length),
+      weeklyFocus: weeklyFocusSegments(priorities),
     };
   }
 
@@ -207,4 +221,39 @@ function toStudyPlanTopic(entry: RankedRoadmapTopic<SyllabusTopicEntry>): StudyP
     status: entry.status,
     competencyPercent: entry.estimate === null ? null : toPercent(entry.estimate),
   };
+}
+
+/** One priority topic reshaped into the Day panel's lesson row. */
+function toStudyPlanLesson(
+  entry: RankedRoadmapTopic<SyllabusTopicEntry>,
+  completedToday: Set<string>,
+  goalLevel: number | null,
+): StudyPlanLesson {
+  return {
+    id: entry.topic.id,
+    // Callers pass only M1–M4 topics (see `buildStudyPlan`).
+    domainCode: entry.topic.areaCode as TopcitModuleCode,
+    category: entry.topic.subsectionName,
+    title: entry.topic.name,
+    whyText: templateReason(entry, goalLevel),
+    completed: completedToday.has(entry.topic.id),
+    topicId: entry.topic.id,
+  };
+}
+
+/** Planned minutes per domain for "this week's focus" — weighted to the domains currently
+ *  holding a priority topic. A domain with none shows 0, not a fabricated minimum. */
+function weeklyFocusSegments(
+  priorities: RankedRoadmapTopic<SyllabusTopicEntry>[],
+): StudyPlanWeeklyFocusSegment[] {
+  const minutesByDomain = new Map<TopcitModuleCode, number>();
+  for (const entry of priorities) {
+    const code = entry.topic.areaCode as TopcitModuleCode;
+    minutesByDomain.set(code, (minutesByDomain.get(code) ?? 0) + ESTIMATED_MINUTES_PER_TOPIC);
+  }
+  return MOCK_EXAM_SUBJECTS.map((subject) => ({
+    code: subject.code,
+    label: subject.name,
+    minutes: minutesByDomain.get(subject.code) ?? 0,
+  }));
 }
