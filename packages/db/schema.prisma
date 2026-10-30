@@ -64,34 +64,39 @@ model CompetencyDomain {
   name         String
   /// Fixes Study Profile Radar axis order.
   displayOrder Int    @map("display_order") @db.SmallInt
-  areas        Area[]
+  domains      Domain[]
 
   @@map("competency_domains")
 }
 
 /// D3 (DATA-MODEL.md) resolved: a syllabus division is a 5-level named chain, not one flat
-/// table or a generic self-referencing node — Area → Section → Subsection → Topic → Subtopic,
-/// matching the official TOPCIT syllabus breakdown exactly (and the question bank's own
-/// Area/Section/Subsection/Topic/Subtopic columns). `PracticeItem`/`ItemDraft`/`PracticeSession`
-/// attach at `Topic` (not the finer-grained `Subtopic`) — same grain the old flat `SyllabusTopic`
-/// served, so their `topicId`/`topic` fields are unchanged by this split.
-model Area {
-  id           String           @id @default(uuid(7)) @db.Uuid
-  domainId     String           @map("domain_id") @db.Uuid
-  domain       CompetencyDomain @relation(fields: [domainId], references: [id], onDelete: Restrict)
-  /// Official syllabus area code, e.g. `M1`.
+/// table or a generic self-referencing node — Domain → Section → Subsection → Topic → Subtopic,
+/// matching the official TOPCIT syllabus breakdown exactly and `Pebble_Question_Bank.xlsx`'s own
+/// `domain`/`section`/`subsection`/`topic` tables (that bank is partial — it stops at `topic`;
+/// `Subtopic` stays, unchanged, as the one level it doesn't cover, since the Library screen
+/// already groups by it). Renamed from `Area` to match the bank's naming exactly — this is the
+/// same "M1"-style syllabus division as before, not a new concept. `PracticeItem`/`ItemDraft`/
+/// `PracticeSession` attach at `Topic` (not the finer-grained `Subtopic`) — same grain the old
+/// flat `SyllabusTopic` served, so their `topicId`/`topic` fields are unchanged by this rename.
+model Domain {
+  id    String @id @default(uuid(7)) @db.Uuid
+  /// Renamed from `domainId`/`domain` to avoid colliding with this model's own new name — this
+  /// still points at the Technology/Business-Strategy routing axis, not at the question bank.
+  competencyDomainId String           @map("competency_domain_id") @db.Uuid
+  competencyDomain   CompetencyDomain @relation(fields: [competencyDomainId], references: [id], onDelete: Restrict)
+  /// Official syllabus domain code, e.g. `M1`.
   code         String           @unique
   name         String
   displayOrder Int              @map("display_order") @db.SmallInt
   sections     Section[]
 
-  @@map("areas")
+  @@map("domains")
 }
 
 model Section {
   id           String       @id @default(uuid(7)) @db.Uuid
-  areaId       String       @map("area_id") @db.Uuid
-  area         Area         @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  domainId     String       @map("domain_id") @db.Uuid
+  domain       Domain       @relation(fields: [domainId], references: [id], onDelete: Restrict)
   /// Official syllabus section code, e.g. `1.2`.
   code         String       @unique
   name         String
@@ -158,14 +163,20 @@ model Subtopic {
   @@map("subtopics")
 }
 
-/// Matches the official TOPCIT question bank's four Question Type values exactly. `CODING` and
-/// `DIAGRAM` used to be separate flat values here — both are `PERFORMANCE` subtypes now
-/// (`contentData.subtype`: `CODING` | `UML_DIAGRAM` | `CASE_ANALYSIS`), same pattern
-/// `SHORT_ANSWER` already uses for Identification/Written.
+/// Named to match `Pebble_Question_Bank.xlsx`'s `question_type` table exactly (`MCQ` →
+/// `MULTIPLE_CHOICE`, `DESCRIPTION` → `DESCRIPTIVE`). `CRITICAL_THINKING` is new — same shape as
+/// `DESCRIPTIVE` (shared `context`, `contentData.leniencyLevel`) plus an admin-adjustable
+/// `contentData.totalScore` (40–100, the bank's `{40,60,80,100}` tiers) — see
+/// `CriticalThinkingContentData` in @topsprep/types. Its grading rubric is deferred: for now it's
+/// graded the same leniency-band way as `DESCRIPTIVE` (`DescriptionGradingConfig`), not a
+/// per-item `ContentBankRubric` like `PERFORMANCE`/`CASE_ANALYSIS`.
+/// `PERFORMANCE` isn't in that spreadsheet at all (it's a partial bank — Coding/UML-Diagram
+/// aren't in scope there) and keeps its `CODING`/`UML_DIAGRAM`/`CASE_ANALYSIS` subtypes unchanged.
 enum ItemType {
-  MCQ
+  MULTIPLE_CHOICE
   SHORT_ANSWER
-  DESCRIPTION
+  DESCRIPTIVE
+  CRITICAL_THINKING
   PERFORMANCE
 }
 
@@ -223,15 +234,25 @@ model PracticeItem {
   /// Author-written rationale shown after answering — common to every item type. Distinct from
   /// `aiExplanation` (ItemExplanation), the AI Gateway's separately-cached, on-demand explanation.
   explanation        String
-  /// Type-specific body only (MCQ: `{ options: [{id, text}], answer: id }`; short-answer:
-  /// `ShortAnswerContentData`, discriminated by `subtype` (Identification/Written); description:
-  /// `DescriptionContentData` (`scenario`, `leniencyLevel`) — `explanation` doubles as the model
-  /// answer AI grading compares against; performance: `PerformanceContentData`, discriminated by
-  /// `subtype` — `CODING` (`scenario`, 25 Judge0 test cases, an admin-set 40–100 `totalScore`),
-  /// `UML_DIAGRAM` (`scenario`, `referenceDiagram` (draw.io XML or Mermaid), 40–100 `totalScore`;
-  /// `explanation` doubles as the model answer, like Description) or `CASE_ANALYSIS` (`scenario`,
-  /// `modelAnswer`, rubric)). `question`/`explanation`
-  /// used to live in here too — pulled out to their own columns since every item type has both.
+  /// Optional context block shown above the question — `PracticeItemContext` in @topsprep/types:
+  /// `{ type: 'text', markdown }` (prose/table/code, matches `Pebble_Question_Bank.xlsx`'s
+  /// `contextblock_type` 1) or `{ type: 'image', imageUrl, altText }` (its type 2, e.g. a UML/
+  /// seating diagram the student must read to answer). Renamed from the old per-type `scenario`
+  /// field and hoisted here: every item type can carry one now (the bank has an MCQ-with-code-
+  /// context item), not just Description/Performance — same "every type has it, give it its own
+  /// column" reasoning `question`/`explanation` already got. Null when the item has none.
+  context            Json?      @map("context")
+  /// Type-specific body only (`MULTIPLE_CHOICE`: `{ options: [{id, text}], answer: id }`;
+  /// `SHORT_ANSWER`: `ShortAnswerContentData`, discriminated by `subtype` (Identification/
+  /// Written); `DESCRIPTIVE`: `DescriptionContentData` (`leniencyLevel`) — `explanation` doubles
+  /// as the model answer AI grading compares against; `CRITICAL_THINKING`:
+  /// `CriticalThinkingContentData` (`leniencyLevel`, admin-adjustable 40–100 `totalScore`) — same
+  /// grading path as Descriptive for now, no rubric (deferred); `PERFORMANCE`:
+  /// `PerformanceContentData`, discriminated by `subtype` — `CODING` (25 Judge0 test cases, an
+  /// admin-set 40–100 `totalScore`), `UML_DIAGRAM` (`referenceDiagram` (draw.io XML or Mermaid),
+  /// 40–100 `totalScore`; `explanation` doubles as the model answer, like Descriptive) or
+  /// `CASE_ANALYSIS` (`modelAnswer`, rubric)). `question`/`explanation`/the old `scenario` used to
+  /// live in here too — pulled out to their own columns since every item type has them.
   contentData        Json       @map("content_data")
   /// Makes design rule #3 (AI-drafted items always route through review) auditable.
   origin             ItemOrigin
@@ -269,6 +290,8 @@ model ItemDraft {
   question           String
   /// Same shape as PracticeItem.explanation.
   explanation        String
+  /// Same shape as PracticeItem.context.
+  context            Json?      @map("context")
   /// Same shape as PracticeItem.contentData.
   contentData        Json       @map("content_data")
   origin             ItemOrigin

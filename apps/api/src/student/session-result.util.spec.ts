@@ -15,7 +15,7 @@ function mcqResponse(overrides: Partial<SessionResponseDetail> = {}): SessionRes
     maxPoints: 5,
     responsePayload: { type: 'multiple-choice', selectedOptionId: 'a' },
     gradingDetail: null,
-    type: ItemType.MCQ,
+    type: ItemType.MULTIPLE_CHOICE,
     question: 'What does encapsulation mean?',
     explanation: 'It hides internal state. Clients only see the public interface.',
     contentData: {
@@ -97,11 +97,11 @@ describe('buildSessionResultItems', () => {
   it('reads a Description response and uses the explanation as the model answer', () => {
     const [item] = buildSessionResultItems([
       mcqResponse({
-        type: ItemType.DESCRIPTION,
+        type: ItemType.DESCRIPTIVE,
         isCorrect: false,
         responsePayload: { type: 'description', text: 'My essay answer.' },
         explanation: 'A strong answer covers X, Y and Z. Partial credit for X alone.',
-        contentData: { scenario: null, leniencyLevel: 'standard' },
+        contentData: { leniencyLevel: 'standard' },
       }),
     ]);
 

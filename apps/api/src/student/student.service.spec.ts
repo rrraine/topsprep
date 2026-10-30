@@ -162,7 +162,7 @@ describe('StudentService', () => {
     const mcqItem = {
       id: 'item_1',
       topicId: 'topic_a',
-      type: 'MCQ',
+      type: 'MULTIPLE_CHOICE',
       question: 'Which data structure is FIFO?',
       explanation: 'A queue removes the oldest element first.',
       content: {
@@ -255,8 +255,8 @@ describe('StudentService', () => {
     it('charges the AI budget for an AI-gradable type and stops when it is exhausted', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
-        type: 'DESCRIPTION',
-        content: { type: 'description', data: { scenario: null, leniencyLevel: 'standard' } },
+        type: 'DESCRIPTIVE',
+        content: { type: 'description', data: { leniencyLevel: 'standard' } },
       });
       rateLimiter.checkAndIncrement.mockResolvedValue({ isBlocked: true, timeToBlockExpire: 120 });
 
@@ -272,8 +272,8 @@ describe('StudentService', () => {
     it('counts Description responses toward mastery', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
-        type: 'DESCRIPTION',
-        content: { type: 'description', data: { scenario: null, leniencyLevel: 'standard' } },
+        type: 'DESCRIPTIVE',
+        content: { type: 'description', data: { leniencyLevel: 'standard' } },
       });
       progressSyncService.recordPracticeResponse.mockResolvedValue(null);
 
@@ -295,7 +295,7 @@ describe('StudentService', () => {
       contentBankService.getGradableItem.mockResolvedValue({
         id: 'item_1',
         topicId: 'topic_a',
-        type: 'MCQ',
+        type: 'MULTIPLE_CHOICE',
         question: 'Q',
         explanation: 'Because.',
         content: {
@@ -895,7 +895,7 @@ describe('StudentService', () => {
         {
           id: 'item_1',
           topicId: 'topic_a',
-          type: 'MCQ',
+          type: 'MULTIPLE_CHOICE',
           question: 'Q1',
           explanation: 'E1',
           content: {
@@ -906,7 +906,7 @@ describe('StudentService', () => {
         {
           id: 'item_2',
           topicId: 'topic_a',
-          type: 'MCQ',
+          type: 'MULTIPLE_CHOICE',
           question: 'Q2',
           explanation: 'E2',
           content: {

@@ -1,9 +1,9 @@
 /**
- * The full Area → Section → Subsection → Topic → Subtopic tree (see `schema.prisma`'s doc
- * comment on `Area`), for the Admin Content Bank's cascading Area/Section/Subsection/Topic/
- * Subtopic selector. An authored item only ever stores a `topicId` (and optionally a
- * `subtopicId` label) — Area/Section/Subsection exist here purely so the admin can narrow down
- * to the right Topic, not because the item stores them directly.
+ * The full Domain → Section → Subsection → Topic → Subtopic tree (see `schema.prisma`'s doc
+ * comment on `Domain`, renamed from `Area`), for the Admin Content Bank's cascading
+ * Domain/Section/Subsection/Topic/Subtopic selector. An authored item only ever stores a
+ * `topicId` (and optionally a `subtopicId` label) — Domain/Section/Subsection exist here purely
+ * so the admin can narrow down to the right Topic, not because the item stores them directly.
  */
 export interface SyllabusTaxonomySubtopic {
   id: string;
@@ -28,7 +28,7 @@ export interface SyllabusTaxonomySection {
   subsections: SyllabusTaxonomySubsection[];
 }
 
-export interface SyllabusTaxonomyArea {
+export interface SyllabusTaxonomyDomain {
   id: string;
   name: string;
   sections: SyllabusTaxonomySection[];

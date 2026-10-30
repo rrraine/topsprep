@@ -16,7 +16,7 @@ import type {
   AdminProfileOverview,
   ContentBankListResponse,
   NotificationsOverview,
-  SyllabusTaxonomyArea,
+  SyllabusTaxonomyDomain,
   UserManagementListResponse,
   UserProfileDetail,
 } from '@topsprep/types';
@@ -104,7 +104,7 @@ export class AdminController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @Get('content-bank/taxonomy')
-  getSyllabusTaxonomy(): Promise<SyllabusTaxonomyArea[]> {
+  getSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {
     return this.adminService.getSyllabusTaxonomy();
   }
 

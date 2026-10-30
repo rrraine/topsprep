@@ -12,6 +12,7 @@ import {
   type ItemGradingResult,
   type LeniencyLevel,
   type PracticeItemAnswer,
+  type PracticeItemContext,
   type ReferenceDiagram,
   type RubricCriterionScore,
 } from '@topsprep/types';
@@ -34,13 +35,25 @@ import { roundPoints } from './text-match.util.js';
 export interface GradableItem {
   question: string;
   explanation: string;
+  /** The item's shared context block (renamed from the old per-type `scenario` field) — folded
+   *  into `question` by `questionWithContext` before it reaches the AI, rather than passed
+   *  through as its own `RubricGradingRequest` field (that would collide with that interface's
+   *  own, differently-scoped grader-only `context`). */
+  context: PracticeItemContext | null;
   content: GradableContent;
+}
+
+/** Markdown context folds straight into the question text (same pattern Short Answer's authoring
+ *  already relied on — "scenario text is already folded into question at authoring time"); an
+ *  image context has nowhere to go in a text prompt yet, so it's dropped here, not rendered. */
+function questionWithContext(item: Pick<GradableItem, 'question' | 'context'>): string {
+  const markdown = item.context?.type === 'text' ? item.context.markdown : null;
+  return markdown ? `${markdown}\n\n${item.question}` : item.question;
 }
 
 interface RubricPass {
   itemKind: string;
   question: string;
-  scenario: string | null;
   modelAnswer: string | null;
   studentAnswer: string;
   criteria: ScorableCriterion[];
@@ -130,10 +143,7 @@ export class GradingService {
       }
       return this.withRubric(base, {
         itemKind: 'Short Answer',
-        question: item.question,
-        // Any scenario text is already folded into `question` at authoring time (short-answer has
-        // no dedicated scenario field, unlike Description/Performance).
-        scenario: null,
+        question: questionWithContext(item),
         modelAnswer: item.explanation,
         studentAnswer: answer.answers[0] ?? '',
         criteria: fromStaticRubric(SHORT_ANSWER_WRITTEN_RUBRIC, SHORT_ANSWER_POINTS),
@@ -146,11 +156,23 @@ export class GradingService {
     if (content.type === 'description' && answer.type === 'description') {
       return this.withRubric(base, {
         itemKind: 'Description',
-        question: item.question,
-        scenario: content.data.scenario,
+        question: questionWithContext(item),
         modelAnswer: item.explanation,
         studentAnswer: answer.text,
         criteria: fromStaticRubric(DESCRIPTION_RUBRIC, DESCRIPTION_POINTS),
+        leniency: content.data.leniencyLevel,
+      });
+    }
+
+    if (content.type === 'critical-thinking' && answer.type === 'critical-thinking') {
+      // Same leniency-band grading as Description (rubric deferred — see `ItemType.CRITICAL_THINKING`
+      // in schema.prisma), against the item's own admin-adjustable `totalScore`.
+      return this.withRubric(base, {
+        itemKind: 'Critical Thinking',
+        question: questionWithContext(item),
+        modelAnswer: item.explanation,
+        studentAnswer: answer.text,
+        criteria: fromStaticRubric(DESCRIPTION_RUBRIC, content.data.totalScore),
         leniency: content.data.leniencyLevel,
       });
     }
@@ -163,8 +185,7 @@ export class GradingService {
       if (data.subtype === 'CASE_ANALYSIS' && answer.subtype === 'CASE_ANALYSIS') {
         return this.withRubric(base, {
           itemKind: 'Case Analysis',
-          question: item.question,
-          scenario: data.scenario,
+          question: questionWithContext(item),
           modelAnswer: data.modelAnswer,
           studentAnswer: answer.text,
           criteria: fromItemRubric(data.rubric),
@@ -183,8 +204,7 @@ export class GradingService {
         }
         return this.withRubric(base, {
           itemKind: 'UML/Diagram',
-          question: item.question,
-          scenario: data.scenario,
+          question: questionWithContext(item),
           modelAnswer: diagramModelAnswer(item.explanation, data.referenceDiagram),
           studentAnswer: diagramToMermaid(graph),
           criteria: fromStaticRubric(DIAGRAMMING_RUBRIC, data.totalScore),
@@ -233,8 +253,7 @@ export class GradingService {
 
     const rubricResult = await this.runRubric({
       itemKind: 'Coding',
-      question: item.question,
-      scenario: data.scenario,
+      question: questionWithContext(item),
       modelAnswer: null,
       studentAnswer: `Language: ${answer.language}\n\n${answer.sourceCode}`,
       criteria: fromStaticRubric(PROGRAMMING_RUBRIC, data.totalScore),
@@ -281,7 +300,6 @@ export class GradingService {
     const ai = await this.aiGateway.gradeWithRubric({
       itemKind: pass.itemKind,
       question: pass.question,
-      scenario: pass.scenario,
       modelAnswer: pass.modelAnswer,
       studentAnswer: pass.studentAnswer,
       leniency: pass.leniency,

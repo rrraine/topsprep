@@ -14,7 +14,7 @@ export {
 export type {
   User,
   CompetencyDomain,
-  Area,
+  Domain,
   Section,
   Subsection,
   Topic,

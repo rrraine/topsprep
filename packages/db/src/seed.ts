@@ -13,9 +13,10 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL }),
 });
 
-// Real TOPCIT Area/Section/Subsection/Topic/Subtopic names and codes, extracted from
-// docs/question_bank/TOPSPREP_Question_Bank.xlsx (4 Areas, 24 Sections, 62 Subsections, 391
-// Topics, 1370 Subtopics — one row with a corrupted Area cell was dropped during extraction).
+// Real TOPCIT Domain/Section/Subsection/Topic/Subtopic names and codes (Domain renamed from
+// Area), extracted from docs/question_bank/TOPSPREP_Question_Bank.xlsx (4 Domains, 24 Sections,
+// 62 Subsections, 391 Topics, 1370 Subtopics — one row with a corrupted Domain cell was dropped
+// during extraction).
 // `referenceUrl` is still a deliberate placeholder (design rule #4 forbids reproducing syllabus
 // excerpts, and no real official per-topic URL exists yet) — replace once available, via
 // `prisma migrate` + a data migration, not a silent edit here. Deliberately NOT seeding
@@ -40,14 +41,14 @@ interface TaxonomySection {
   name: string;
   subsections: TaxonomySubsection[];
 }
-interface TaxonomyArea {
+interface TaxonomyDomain {
   code: string;
   name: string;
   domainCode: 'TECHNOLOGY' | 'BUSINESS_STRATEGY';
   sections: TaxonomySection[];
 }
 
-const SYLLABUS_TAXONOMY = syllabusTaxonomy as TaxonomyArea[];
+const SYLLABUS_TAXONOMY = syllabusTaxonomy as TaxonomyDomain[];
 const PLACEHOLDER_REFERENCE_URL = 'https://example.com/topcit-syllabus-placeholder';
 
 /**
@@ -69,20 +70,20 @@ async function main(): Promise<void> {
     create: { code: 'BUSINESS_STRATEGY', name: 'Business/Strategy', displayOrder: 2 },
   });
 
-  for (const [areaIndex, areaData] of SYLLABUS_TAXONOMY.entries()) {
-    const area = await prisma.area.upsert({
-      where: { code: areaData.code },
-      update: { name: areaData.name },
+  for (const [domainIndex, domainData] of SYLLABUS_TAXONOMY.entries()) {
+    const domain = await prisma.domain.upsert({
+      where: { code: domainData.code },
+      update: { name: domainData.name },
       create: {
-        code: areaData.code,
-        name: areaData.name,
-        displayOrder: areaIndex + 1,
-        domain: { connect: { code: areaData.domainCode } },
+        code: domainData.code,
+        name: domainData.name,
+        displayOrder: domainIndex + 1,
+        competencyDomain: { connect: { code: domainData.domainCode } },
       },
     });
 
     await Promise.all(
-      areaData.sections.map(async (sectionData, sectionIndex) => {
+      domainData.sections.map(async (sectionData, sectionIndex) => {
         const section = await prisma.section.upsert({
           where: { code: sectionData.code },
           update: { name: sectionData.name },
@@ -90,7 +91,7 @@ async function main(): Promise<void> {
             code: sectionData.code,
             name: sectionData.name,
             displayOrder: sectionIndex + 1,
-            area: { connect: { id: area.id } },
+            domain: { connect: { id: domain.id } },
           },
         });
 
@@ -143,8 +144,9 @@ async function main(): Promise<void> {
     );
   }
 
-  // The static rubric an admin picks a leniency level from when authoring a DESCRIPTION item —
-  // not admin-editable per question (see schema.prisma's DescriptionGradingConfig doc comment).
+  // The static rubric an admin picks a leniency level from when authoring a DESCRIPTIVE/
+  // CRITICAL_THINKING item — not admin-editable per question (see schema.prisma's
+  // DescriptionGradingConfig doc comment).
   await prisma.descriptionGradingConfig.upsert({
     where: { id: 1 },
     update: {},

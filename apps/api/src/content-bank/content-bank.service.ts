@@ -4,9 +4,11 @@ import {
   CODING_TEST_CASE_COUNT,
   DESCRIPTION_POINTS,
   MAX_CODING_TOTAL_SCORE,
+  MAX_CRITICAL_THINKING_TOTAL_SCORE,
   MAX_REFERENCE_DIAGRAM_CHARS,
   MCQ_POINTS,
   MIN_CODING_TOTAL_SCORE,
+  MIN_CRITICAL_THINKING_TOTAL_SCORE,
   MOCK_EXAM_SUBJECTS,
   SHORT_ANSWER_POINTS,
   type StudentPracticeItem,
@@ -18,8 +20,9 @@ import {
   type LibraryQuestionType,
   type PerformanceContentData,
   type PerformanceSubtype,
+  type PracticeItemContext,
   type ShortAnswerContentData,
-  type SyllabusTaxonomyArea,
+  type SyllabusTaxonomyDomain,
 } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 import type { GradableItem } from './grading/grading.service.js';
@@ -136,10 +139,15 @@ export interface ContentBankTotals {
   totalPoints: number;
 }
 
-const FIXED_POINTS_BY_TYPE: Record<Exclude<ItemType, 'PERFORMANCE'>, number> = {
-  [ItemType.MCQ]: MCQ_POINTS,
+// CRITICAL_THINKING is excluded too — like PERFORMANCE, its points are admin-set per item
+// (`contentData.totalScore`), not a fixed amount.
+const FIXED_POINTS_BY_TYPE: Record<
+  Exclude<ItemType, 'PERFORMANCE' | 'CRITICAL_THINKING'>,
+  number
+> = {
+  [ItemType.MULTIPLE_CHOICE]: MCQ_POINTS,
   [ItemType.SHORT_ANSWER]: SHORT_ANSWER_POINTS,
-  [ItemType.DESCRIPTION]: DESCRIPTION_POINTS,
+  [ItemType.DESCRIPTIVE]: DESCRIPTION_POINTS,
 };
 
 interface ListItemsQuery {
@@ -226,10 +234,50 @@ function assertValidShortAnswerContentData(
     return;
   }
 
-  // Written has nothing to validate beyond the subtype — graded like Description, against the
+  // Written has nothing to validate beyond the subtype — graded like Descriptive, against the
   // item's shared `explanation` column (see WrittenContentData's doc comment).
   if (record.subtype === 'WRITTEN') return;
 
+  invalid();
+}
+
+/** Hand-rolled runtime check for `criticalThinking` — same reasoning as
+ *  `assertValidShortAnswerContentData`. */
+function assertValidCriticalThinkingContentData(
+  value: unknown,
+): asserts value is { leniencyLevel: string; totalScore: number } {
+  const invalid = (): never => {
+    throw new BadRequestException('Invalid criticalThinking content');
+  };
+  if (!value || typeof value !== 'object') invalid();
+  const record = value as Record<string, unknown>;
+  if (
+    record.leniencyLevel !== 'lenient' &&
+    record.leniencyLevel !== 'standard' &&
+    record.leniencyLevel !== 'strict'
+  ) {
+    invalid();
+  }
+  if (!isValidCriticalThinkingTotalScore(record.totalScore)) invalid();
+}
+
+/** Hand-rolled runtime check for an item's shared `context` block — any item type may set one. */
+function assertValidContext(value: unknown): asserts value is PracticeItemContext | null {
+  if (value === null || value === undefined) return;
+  const invalid = (): never => {
+    throw new BadRequestException('Invalid context block');
+  };
+  if (typeof value !== 'object') invalid();
+  const record = value as Record<string, unknown>;
+  if (record.type === 'text') {
+    if (typeof record.markdown !== 'string' || !record.markdown.trim()) invalid();
+    return;
+  }
+  if (record.type === 'image') {
+    if (typeof record.imageUrl !== 'string' || !record.imageUrl.trim()) invalid();
+    if (typeof record.altText !== 'string') invalid();
+    return;
+  }
   invalid();
 }
 
@@ -240,6 +288,18 @@ function isValidTotalScore(value: unknown): boolean {
     Number.isFinite(value) &&
     value >= MIN_CODING_TOTAL_SCORE &&
     value <= MAX_CODING_TOTAL_SCORE
+  );
+}
+
+/** Critical Thinking's admin-set score — same 40–100 range as Coding/UML-Diagram, kept as its own
+ *  helper/constant pair (`MIN/MAX_CRITICAL_THINKING_TOTAL_SCORE`) since it's a conceptually
+ *  separate item type, not a `PerformanceContentData` subtype. */
+function isValidCriticalThinkingTotalScore(value: unknown): boolean {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= MIN_CRITICAL_THINKING_TOTAL_SCORE &&
+    value <= MAX_CRITICAL_THINKING_TOTAL_SCORE
   );
 }
 
@@ -270,7 +330,6 @@ function assertValidPerformanceContentData(
   };
   if (!value || typeof value !== 'object') invalid();
   const record = value as Record<string, unknown>;
-  if (record.scenario !== null && typeof record.scenario !== 'string') invalid();
 
   if (record.subtype === 'CODING') {
     if (!Array.isArray(record.testCases) || record.testCases.length !== CODING_TEST_CASE_COUNT) {
@@ -303,11 +362,13 @@ function assertValidPerformanceContentData(
 function fromContentBankItemType(type: ContentBankItemType): ItemType {
   switch (type) {
     case 'multiple-choice':
-      return ItemType.MCQ;
+      return ItemType.MULTIPLE_CHOICE;
     case 'short-answer':
       return ItemType.SHORT_ANSWER;
     case 'description':
-      return ItemType.DESCRIPTION;
+      return ItemType.DESCRIPTIVE;
+    case 'critical-thinking':
+      return ItemType.CRITICAL_THINKING;
     case 'performance':
       return ItemType.PERFORMANCE;
   }
@@ -315,12 +376,14 @@ function fromContentBankItemType(type: ContentBankItemType): ItemType {
 
 function toContentBankItemType(type: ItemType): ContentBankItemType {
   switch (type) {
-    case ItemType.MCQ:
+    case ItemType.MULTIPLE_CHOICE:
       return 'multiple-choice';
     case ItemType.SHORT_ANSWER:
       return 'short-answer';
-    case ItemType.DESCRIPTION:
+    case ItemType.DESCRIPTIVE:
       return 'description';
+    case ItemType.CRITICAL_THINKING:
+      return 'critical-thinking';
     case ItemType.PERFORMANCE:
       return 'performance';
   }
@@ -363,10 +426,14 @@ function buildContentData(input: CreateContentBankItemInput): unknown {
       if (!input.description) {
         throw new BadRequestException('Description items need description content');
       }
-      return {
-        scenario: input.description.scenario,
-        leniencyLevel: input.description.leniencyLevel,
-      };
+      return { leniencyLevel: input.description.leniencyLevel };
+    }
+    case 'critical-thinking': {
+      if (!input.criticalThinking) {
+        throw new BadRequestException('Critical-thinking items need criticalThinking content');
+      }
+      assertValidCriticalThinkingContentData(input.criticalThinking);
+      return input.criticalThinking;
     }
     case 'performance': {
       if (!input.performance) {
@@ -374,14 +441,13 @@ function buildContentData(input: CreateContentBankItemInput): unknown {
       }
       assertValidPerformanceContentData(input.performance);
       if (input.performance.subtype === 'UML_DIAGRAM') {
-        // `explanation` doubles as the UML/Diagram model answer, same as Description.
+        // `explanation` doubles as the UML/Diagram model answer, same as Descriptive.
         if (!input.explanation.trim()) {
           throw new BadRequestException('UML/Diagram items need an explanation');
         }
-        const { scenario, referenceDiagram, totalScore } = input.performance;
+        const { referenceDiagram, totalScore } = input.performance;
         return {
           subtype: 'UML_DIAGRAM',
-          scenario,
           referenceDiagram: {
             format: referenceDiagram.format,
             fileName: referenceDiagram.fileName,
@@ -416,10 +482,10 @@ export class ContentBankService {
    * `ItemDraft.submittedById`).
    */
   async createItem(input: CreateContentBankItemInput, authorId: string): Promise<void> {
-    // `topicId` (from the Add Question modal's Area → Section → Subsection → Topic selector) is
-    // unambiguous and preferred; `topic` (a name, CSV import's only option) is a fallback — a
-    // couple of real Topic names repeat across different Subsections, so name-matching alone
-    // can't always tell which row is meant.
+    // `topicId` (from the Add Question modal's Domain → Section → Subsection → Topic selector,
+    // `Domain` renamed from `Area`) is unambiguous and preferred; `topic` (a name, CSV import's
+    // only option) is a fallback — a couple of real Topic names repeat across different
+    // Subsections, so name-matching alone can't always tell which row is meant.
     const topic = input.topicId
       ? await this.prisma.topic.findUnique({ where: { id: input.topicId } })
       : await this.prisma.topic.findFirst({ where: { name: input.topic } });
@@ -432,6 +498,8 @@ export class ContentBankService {
       }
     }
 
+    assertValidContext(input.context);
+
     const shared = {
       topicId: topic.id,
       subtopicId: input.subtopicId ?? null,
@@ -439,6 +507,7 @@ export class ContentBankService {
       difficulty: fromContentBankDifficulty(input.difficulty),
       question: input.question,
       explanation: input.explanation,
+      context: (input.context ?? null) as Prisma.InputJsonValue,
       contentData: buildContentData(input) as Prisma.InputJsonValue,
       origin: ItemOrigin.HUMAN_AUTHORED,
     };
@@ -459,13 +528,16 @@ export class ContentBankService {
 
   /** Every syllabus topic with its published-item count — safe for both the Admin Content
    * Distribution chart and the Student dashboard's available-topics list. `domainCode`/
-   * `domainName` require walking up the Area → Section → Subsection → Topic chain (the domain
-   * is only recorded once, on `Area`) rather than a direct relation. */
+   * `domainName` (the Technology/Business-Strategy axis, `CompetencyDomain`) require walking up
+   * the Domain → Section → Subsection → Topic chain (`Domain`, renamed from `Area` — it's only
+   * recorded once there) rather than a direct relation. */
   async listTopicsWithItemCounts(): Promise<TopicSummary[]> {
     const topics = await this.prisma.topic.findMany({
       orderBy: { displayOrder: 'asc' },
       include: {
-        subsection: { include: { section: { include: { area: { include: { domain: true } } } } } },
+        subsection: {
+          include: { section: { include: { domain: { include: { competencyDomain: true } } } } },
+        },
         _count: { select: { practiceItems: true } },
       },
     });
@@ -473,17 +545,19 @@ export class ContentBankService {
       id: topic.id,
       code: topic.code,
       name: topic.name,
-      domainCode: topic.subsection.section.area.domain.code,
-      domainName: topic.subsection.section.area.domain.name,
+      domainCode: topic.subsection.section.domain.competencyDomain.code,
+      domainName: topic.subsection.section.domain.competencyDomain.name,
       itemCount: topic._count.practiceItems,
     }));
   }
 
-  /** The full Area → Section → Subsection → Topic → Subtopic tree, for the Admin Content Bank's
-   *  cascading selector (see `SyllabusTaxonomyArea`'s doc comment — an item only ever stores a
-   *  `topicId`/`subtopicId`, Area/Section/Subsection exist here purely to narrow down to that). */
-  async listSyllabusTaxonomy(): Promise<SyllabusTaxonomyArea[]> {
-    const areas = await this.prisma.area.findMany({
+  /** The full Domain → Section → Subsection → Topic → Subtopic tree, for the Admin Content Bank's
+   *  cascading selector (see `SyllabusTaxonomyDomain`'s doc comment — an item only ever stores a
+   *  `topicId`/`subtopicId`, Domain/Section/Subsection exist here purely to narrow down to that).
+   *  `Domain` here is the `M1`-style syllabus division, renamed from `Area` — unrelated to
+   *  `CompetencyDomain` (Technology/Business-Strategy). */
+  async listSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {
+    const domains = await this.prisma.domain.findMany({
       orderBy: { displayOrder: 'asc' },
       include: {
         sections: {
@@ -503,10 +577,10 @@ export class ContentBankService {
       },
     });
 
-    return areas.map((area) => ({
-      id: area.id,
-      name: area.name,
-      sections: area.sections.map((section) => ({
+    return domains.map((domain) => ({
+      id: domain.id,
+      name: domain.name,
+      sections: domain.sections.map((section) => ({
         id: section.id,
         name: section.name,
         subsections: section.subsections.map((subsection) => ({
@@ -545,8 +619,9 @@ export class ContentBankService {
     return { count: _count._all, latestSubmittedAt: _max.submittedAt };
   }
 
-  /** Items published since `since`, with their TOPCIT subject (Area code) — the "new practice
-   *  items" notifications. Capped: only per-day and per-subject counts are shown. */
+  /** Items published since `since`, with their TOPCIT subject (Domain code, renamed from Area) —
+   *  the "new practice items" notifications. Capped: only per-day and per-subject counts are
+   *  shown. */
   async listItemsCreatedSince(since: Date): Promise<CreatedItemEvent[]> {
     const items = await this.prisma.practiceItem.findMany({
       where: { createdAt: { gte: since } },
@@ -556,14 +631,14 @@ export class ContentBankService {
         createdAt: true,
         topic: {
           select: {
-            subsection: { select: { section: { select: { area: { select: { code: true } } } } } },
+            subsection: { select: { section: { select: { domain: { select: { code: true } } } } } },
           },
         },
       },
     });
     return items.map((item) => ({
       createdAt: item.createdAt,
-      areaCode: item.topic.subsection.section.area.code,
+      areaCode: item.topic.subsection.section.domain.code,
     }));
   }
 
@@ -723,6 +798,7 @@ export class ContentBankService {
           topicName: item.topic.name,
           difficulty: toContentBankDifficulty(item.difficulty),
           question: item.question,
+          context: (item.context ?? null) as StudentPracticeItem['context'],
           maxPoints: maxPointsFor(content),
           referenceLessonUrl: item.referenceLessonUrl ?? item.topic.referenceUrl,
           content: toStudentItemContent(content),
@@ -732,16 +808,16 @@ export class ContentBankService {
   }
 
   /**
-   * @description Every Topic flattened in official syllabus order (Area → Section → Subsection →
-   * Topic, each by `displayOrder` — a Topic's own `displayOrder` is only unique within its
-   * Subsection), with its Area and domain and its published-item count. The Study Roadmap's
-   * ranking input and tie-breaker.
+   * @description Every Topic flattened in official syllabus order (Domain → Section →
+   * Subsection → Topic, each by `displayOrder` — a Topic's own `displayOrder` is only unique
+   * within its Subsection), with its Domain (renamed from Area) and CompetencyDomain and its
+   * published-item count. The Study Roadmap's ranking input and tie-breaker.
    */
   async listSyllabusTopicsInOrder(): Promise<SyllabusTopicEntry[]> {
-    const areas = await this.prisma.area.findMany({
+    const domains = await this.prisma.domain.findMany({
       orderBy: { displayOrder: 'asc' },
       include: {
-        domain: true,
+        competencyDomain: true,
         sections: {
           orderBy: { displayOrder: 'asc' },
           include: {
@@ -760,8 +836,8 @@ export class ContentBankService {
     });
 
     const entries: SyllabusTopicEntry[] = [];
-    for (const area of areas) {
-      for (const section of area.sections) {
+    for (const domain of domains) {
+      for (const section of domain.sections) {
         for (const subsection of section.subsections) {
           for (const topic of subsection.topics) {
             entries.push({
@@ -769,9 +845,9 @@ export class ContentBankService {
               code: topic.code,
               name: topic.name,
               syllabusOrder: entries.length,
-              areaCode: area.code,
-              areaName: area.name,
-              domainCode: area.domain.code,
+              areaCode: domain.code,
+              areaName: domain.name,
+              domainCode: domain.competencyDomain.code,
               sectionId: section.id,
               sectionCode: section.code,
               sectionName: section.name,
@@ -787,7 +863,7 @@ export class ContentBankService {
 
   /** One published item, Library-safe (no answer key) — see `RawLibraryTopic`. */
   async listLibraryTopics(): Promise<RawLibraryTopic[]> {
-    const areas = await this.prisma.area.findMany({
+    const domains = await this.prisma.domain.findMany({
       orderBy: { displayOrder: 'asc' },
       include: {
         sections: {
@@ -819,8 +895,8 @@ export class ContentBankService {
     });
 
     const entries: RawLibraryTopic[] = [];
-    for (const area of areas) {
-      for (const section of area.sections) {
+    for (const domain of domains) {
+      for (const section of domain.sections) {
         for (const subsection of section.subsections) {
           for (const topic of subsection.topics) {
             entries.push({
@@ -830,8 +906,8 @@ export class ContentBankService {
               sectionId: section.id,
               sectionCode: section.code,
               sectionName: section.name,
-              areaCode: area.code,
-              areaName: area.name,
+              areaCode: domain.code,
+              areaName: domain.name,
               items: topic.practiceItems.map((item) => ({
                 id: item.id,
                 questionCode: item.questionCode,
@@ -865,12 +941,14 @@ export class ContentBankService {
       type: item.type,
       question: item.question,
       explanation: item.explanation,
+      context: (item.context ?? null) as GradableItemRecord['context'],
       content: readGradableContent(item.type, item.contentData),
     }));
   }
 
-  /** Every published item's id, topic, type, and TOPCIT subject (Area code) — the Mock Exam
-   *  paper's assembly pool. No content, so it stays cheap at the full bank's size. */
+  /** Every published item's id, topic, type, and TOPCIT subject (Domain code, renamed from Area)
+   *  — the Mock Exam paper's assembly pool. No content, so it stays cheap at the full bank's
+   *  size. */
   async listMockExamCandidates(): Promise<MockExamCandidate[]> {
     const items = await this.prisma.practiceItem.findMany({
       select: {
@@ -879,7 +957,7 @@ export class ContentBankService {
         type: true,
         topic: {
           select: {
-            subsection: { select: { section: { select: { area: { select: { code: true } } } } } },
+            subsection: { select: { section: { select: { domain: { select: { code: true } } } } } },
           },
         },
       },
@@ -888,7 +966,7 @@ export class ContentBankService {
       id: item.id,
       topicId: item.topicId,
       type: item.type,
-      subjectCode: item.topic.subsection.section.area.code,
+      subjectCode: item.topic.subsection.section.domain.code,
     }));
   }
 
@@ -903,13 +981,13 @@ export class ContentBankService {
    */
   async listDiagnosticItems(count: number): Promise<StudentPracticeItem[]> {
     const items = await this.prisma.practiceItem.findMany({
-      where: { type: ItemType.MCQ },
+      where: { type: ItemType.MULTIPLE_CHOICE },
       select: {
         id: true,
         topicId: true,
         topic: {
           select: {
-            subsection: { select: { section: { select: { area: { select: { code: true } } } } } },
+            subsection: { select: { section: { select: { domain: { select: { code: true } } } } } },
           },
         },
       },
@@ -917,7 +995,7 @@ export class ContentBankService {
 
     const poolByArea = new Map<string, Array<{ id: string; topicId: string }>>();
     for (const item of items) {
-      const areaCode = item.topic.subsection.section.area.code;
+      const areaCode = item.topic.subsection.section.domain.code;
       const pool = poolByArea.get(areaCode) ?? [];
       pool.push({ id: item.id, topicId: item.topicId });
       poolByArea.set(areaCode, pool);
@@ -942,14 +1020,15 @@ export class ContentBankService {
 
   /**
    * @description Published-item counts per topic plus the whole bank's item/point totals, for the
-   * Study Plan. Only Performance rows' `contentData` is read (their points are admin-set per item);
-   * every other type's points are fixed per type, so a grouped count is enough.
+   * Study Plan. Only Performance/Critical-Thinking rows' `contentData` is read (their points are
+   * admin-set per item); every other type's points are fixed per type, so a grouped count is
+   * enough.
    */
   async getContentBankTotals(): Promise<ContentBankTotals> {
-    const [grouped, performanceItems] = await Promise.all([
+    const [grouped, variableScoreItems] = await Promise.all([
       this.prisma.practiceItem.groupBy({ by: ['topicId', 'type'], _count: { _all: true } }),
       this.prisma.practiceItem.findMany({
-        where: { type: ItemType.PERFORMANCE },
+        where: { type: { in: [ItemType.PERFORMANCE, ItemType.CRITICAL_THINKING] } },
         select: { type: true, contentData: true },
       }),
     ]);
@@ -961,9 +1040,11 @@ export class ContentBankService {
       const count = row._count._all;
       itemCountByTopicId.set(row.topicId, (itemCountByTopicId.get(row.topicId) ?? 0) + count);
       totalItems += count;
-      if (row.type !== ItemType.PERFORMANCE) totalPoints += FIXED_POINTS_BY_TYPE[row.type] * count;
+      if (row.type !== ItemType.PERFORMANCE && row.type !== ItemType.CRITICAL_THINKING) {
+        totalPoints += FIXED_POINTS_BY_TYPE[row.type] * count;
+      }
     }
-    for (const item of performanceItems) {
+    for (const item of variableScoreItems) {
       totalPoints += maxPointsFor(readGradableContent(item.type, item.contentData));
     }
 

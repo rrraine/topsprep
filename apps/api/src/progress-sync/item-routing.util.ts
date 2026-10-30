@@ -1,8 +1,28 @@
 import { BKT_PRIOR_L0 } from './bkt.util.js';
 
-/** The four TOPCIT question types Zen/Study Area rotate across, in tie-break order. */
+/** The four TOPCIT question types Zen/Study Area rotate across, in tie-break order.
+ *  `CRITICAL_THINKING` (the `PracticeItem.type` schema enum's 5th value, not one of TOPCIT's own
+ *  four) has no slot here — same reasoning as Mock Exam's `PAPER_TYPE_ORDER`/`toPaperItemType` in
+ *  `mock-exam-blueprint.util.ts`. The caller excludes it from the candidate pool before mapping
+ *  through `toRoutingItemType` below. */
 export const ROUTING_ITEM_TYPES = ['MCQ', 'SHORT_ANSWER', 'DESCRIPTION', 'PERFORMANCE'] as const;
 export type RoutingItemType = (typeof ROUTING_ITEM_TYPES)[number];
+
+/** Maps the schema's `ItemType` to `RoutingItemType` — see `ROUTING_ITEM_TYPES`'s doc comment. */
+export function toRoutingItemType(
+  type: 'MULTIPLE_CHOICE' | 'SHORT_ANSWER' | 'DESCRIPTIVE' | 'PERFORMANCE',
+): RoutingItemType {
+  switch (type) {
+    case 'MULTIPLE_CHOICE':
+      return 'MCQ';
+    case 'SHORT_ANSWER':
+      return 'SHORT_ANSWER';
+    case 'DESCRIPTIVE':
+      return 'DESCRIPTION';
+    case 'PERFORMANCE':
+      return 'PERFORMANCE';
+  }
+}
 
 /** Minimum pick weight for a domain/topic already at its target — strong areas still come up
  *  for review now and then, instead of disappearing from Zen Mode entirely. */

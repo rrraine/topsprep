@@ -1,6 +1,7 @@
 import type { CodeTestCase, ExecutionVerdict } from './code-execution.interface.js';
 import type { ContentBankDifficulty } from './content-bank-item.interface.js';
 import type { TopicMasteryEstimate } from './knowledge-map.interface.js';
+import type { PracticeItemContext } from './practice-item-context.interface.js';
 import type { PracticeMcqOption } from './practice-session.interface.js';
 
 /**
@@ -23,7 +24,9 @@ export interface StudentRubricCriterion {
 /**
  * The type-specific part of an item as served to a student in Study Area/Zen Mode — every answer
  * key is stripped server-side (MCQ `answer`, Identification `answers`, hidden Coding test cases,
- * rubric model answers). Discriminate on `type`, then `subtype`.
+ * rubric model answers). Discriminate on `type`, then `subtype`. The context block any of these
+ * may carry (e.g. the code snippet an MCQ question refers to) is no longer per-variant `scenario`
+ * — it's `StudentPracticeItem.context`, shared across every type (see `PracticeItemContext`).
  */
 export type StudentItemContent =
   | { type: 'multiple-choice'; options: PracticeMcqOption[] }
@@ -34,18 +37,23 @@ export type StudentItemContent =
       requiredCount: number;
     }
   | { type: 'short-answer'; subtype: 'WRITTEN'; maxWords: number }
-  | { type: 'description'; scenario: string | null; maxWords: number }
+  | { type: 'description'; maxWords: number }
+  | {
+      type: 'critical-thinking';
+      maxWords: number;
+      /** Admin-set 40–100 — same role as Performance's `totalScore`, shown so the student knows
+       *  what this item is worth (unlike Descriptive's fixed, unstated 30). */
+      totalScore: number;
+    }
   | {
       type: 'performance';
       subtype: 'CODING';
-      scenario: string | null;
       /** The first `CODING_SAMPLE_TEST_CASE_COUNT` test cases — the rest stay hidden. */
       sampleTestCases: CodeTestCase[];
     }
   | {
       type: 'performance';
       subtype: 'UML_DIAGRAM' | 'CASE_ANALYSIS';
-      scenario: string | null;
       rubric: StudentRubricCriterion[];
     };
 
@@ -56,6 +64,10 @@ export interface StudentPracticeItem {
   topicName: string;
   difficulty: ContentBankDifficulty;
   question: string;
+  /** Optional context block shown above `question` — any item type may carry one (e.g. the code
+   *  snippet an MCQ question refers to, or a diagram the student must read to answer). Replaces
+   *  the old per-type `scenario` field. */
+  context: PracticeItemContext | null;
   maxPoints: number;
   /** Per-item override, else the topic's official syllabus link (design rule #4 — link out only). */
   referenceLessonUrl: string | null;
@@ -71,6 +83,7 @@ export type PracticeItemAnswer =
   | { type: 'multiple-choice'; selectedOptionId: string }
   | { type: 'short-answer'; answers: string[] }
   | { type: 'description'; text: string }
+  | { type: 'critical-thinking'; text: string }
   | { type: 'performance'; subtype: 'CODING'; language: string; sourceCode: string }
   | { type: 'performance'; subtype: 'CASE_ANALYSIS'; text: string }
   | { type: 'performance'; subtype: 'UML_DIAGRAM'; diagramXml: string };
@@ -129,7 +142,7 @@ export interface ItemAnswerReveal {
   correctOptionId: string | null;
   /** Identification: each model answer with its aliases, e.g. "encapsulation (data hiding)". */
   acceptedAnswers: string[];
-  /** Written/Description `explanation`, or a Performance `modelAnswer`. */
+  /** Written/Description/Critical Thinking `explanation`, or a Performance `modelAnswer`. */
   modelAnswer: string | null;
 }
 
