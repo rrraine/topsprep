@@ -1,3 +1,5 @@
+import { PbButton } from '../pebble/PbButton';
+
 export interface OnboardingContinueButtonProps {
   label?: string;
   disabled: boolean;
@@ -5,8 +7,10 @@ export interface OnboardingContinueButtonProps {
 }
 
 /**
- * @description Full-width pill CTA shared by the exam-date and goal-level steps. Renders a pale,
- * inert green fill while `disabled` (no selection made yet) and a solid green fill once enabled.
+ * @description Full-width pill CTA shared by the exam-date and goal-level steps. Ink-filled, the
+ * same primary treatment as the Starting Point step's "Start assessment" button
+ * (`screenshots/05-onboarding-3-diagnostic.jpg`) — disabled styling comes from `PbButton`'s shared
+ * `button:disabled` rule, not a separate pale-fill state.
  * @param props - Button label, disabled state, and click handler.
  */
 export function OnboardingContinueButton({
@@ -15,17 +19,8 @@ export function OnboardingContinueButton({
   onClick,
 }: OnboardingContinueButtonProps): React.JSX.Element {
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={`h-11 w-full rounded-full text-sm font-semibold transition-colors duration-150 ${
-        disabled
-          ? 'cursor-not-allowed bg-pb-green-100 text-pb-faint'
-          : 'bg-pb-green-700 text-pb-surface hover:bg-pb-green-800'
-      }`}
-    >
+    <PbButton variant="primary" size="lg" fullWidth disabled={disabled} onClick={onClick}>
       {label}
-    </button>
+    </PbButton>
   );
 }

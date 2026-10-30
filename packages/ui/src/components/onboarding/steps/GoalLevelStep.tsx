@@ -8,7 +8,8 @@ export interface GoalLevelOption {
   name: string;
   pointsRange: string;
   description: string;
-  /** Small pill next to the name, e.g. "Common goal" for Level 3. */
+  /** Shown as a trailing status pill, next to the radio — e.g. "Common goal" for Level 3
+   * (`screenshots/04-onboarding-2-target-level.jpg`). */
   tag?: string;
 }
 
@@ -42,7 +43,7 @@ export function GoalLevelStep({
     <div className="flex flex-col">
       <OnboardingStepHeader heading={heading} subheading={subheading} />
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 pb-9">
         {options.map((option) => {
           const selected = selectedId === option.id;
           return (
@@ -51,23 +52,22 @@ export function GoalLevelStep({
               selected={selected}
               onClick={() => onSelect(option.id)}
               title={option.name}
-              tag={option.tag}
-              subtitleLines={[option.pointsRange, option.description]}
+              subtitleLines={[option.description]}
+              trailingStatus={option.tag ? { label: option.tag, tone: 'success' } : undefined}
               leading={
-                <span
-                  className={`flex size-11 shrink-0 items-center justify-center rounded-xl text-base font-bold transition-colors duration-150 ${
-                    selected ? 'bg-pb-green-700 text-pb-surface' : 'bg-pb-surface-3 text-pb-ink'
-                  }`}
-                >
-                  {option.level}
+                <span className="flex size-12 shrink-0 flex-col items-center justify-center rounded-xl border border-pb-border bg-pb-surface text-center">
+                  <span className="text-[10px] leading-none font-semibold tracking-wide text-pb-green-700 uppercase">
+                    LVL
+                  </span>
+                  <span className="mt-[3px] text-[17px] leading-none font-bold text-pb-ink">
+                    {option.level}
+                  </span>
                 </span>
               }
             />
           );
         })}
       </div>
-
-      <div className="pt-6" />
 
       <OnboardingContinueButton disabled={selectedId === null} onClick={onContinue} />
     </div>

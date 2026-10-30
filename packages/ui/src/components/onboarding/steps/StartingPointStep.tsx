@@ -1,41 +1,28 @@
-import { ArrowRightIcon } from '../../icons/ArrowRightIcon';
+import { DiagnosticIcon } from '../../icons/DiagnosticIcon';
+import { PbButton } from '../../pebble/PbButton';
 import { OnboardingHighlight, OnboardingStepHeader } from '../OnboardingStepHeader';
-
-export interface PreTestModule {
-  id: string;
-  label: string;
-  color: 'pink' | 'green' | 'blue' | 'amber';
-}
 
 export interface StartingPointStepProps {
   heading?: React.ReactNode;
   subheading?: string;
   preTestTitle?: string;
   preTestBadge?: string;
-  preTestMeta?: string;
+  preTestCountLabel?: string;
   preTestDescription?: string;
-  modules: PreTestModule[];
-  skipTitle?: string;
-  skipDescription?: string;
+  preTestCta?: string;
+  skipLabel?: string;
   footerNote?: string;
   onTakePreTest: () => void;
   onSkip: () => void;
 }
 
-// Same M1–M4 domain accent tokens StudyPlanCards uses (`MODULE_DOMAIN_VAR`) — kept under the
-// legacy pink/green/blue/amber names this step's callers (`onboarding.constant.ts`) already use.
-const MODULE_DOMAIN_VAR: Record<PreTestModule['color'], string> = {
-  pink: 'var(--pb-domain-sw)',
-  green: 'var(--pb-domain-data)',
-  blue: 'var(--pb-domain-sec)',
-  amber: 'var(--pb-domain-biz)',
-};
-
 /**
  * @description Onboarding step 3, the final screen: offers the diagnostic pre-test as the
- * recommended path, with a manual-setup fallback. No Continue button here — each row is its own
- * exit point from the wizard.
- * @param props - Copy, module chip data, and the two exit callbacks.
+ * recommended path, with a manual-setup fallback. Matches
+ * `screenshots/05-onboarding-3-diagnostic.jpg`: a single green-tinted card (icon tile, title,
+ * "Recommended"/count chips, description, and an ink "Start assessment" button) plus a plain text
+ * link below it for the manual path — no Continue button, each exits the wizard directly.
+ * @param props - Copy and the two exit callbacks.
  */
 export function StartingPointStep({
   heading = (
@@ -44,14 +31,13 @@ export function StartingPointStep({
     </>
   ),
   subheading = 'A quick diagnostic tells Pebble exactly where to focus first.',
-  preTestTitle = 'Take Pre-Test',
+  preTestTitle = 'Take a Diagnostic Assessment',
   preTestBadge = 'Recommended',
-  preTestMeta = '~20 questions · About 15 minutes',
-  preTestDescription = 'Your results will identify your strengths and gaps across M1–M4 and help us build your personalized roadmap.',
-  modules,
-  skipTitle = 'Skip for Now',
-  skipDescription = 'Choose your focus areas manually instead.',
-  footerNote = 'You can take the pre-test later from your dashboard.',
+  preTestCountLabel = '20 questions',
+  preTestDescription = 'Questions covering all four TOPCIT domains. Your results build your first study plan.',
+  preTestCta = 'Start assessment',
+  skipLabel = "I'll choose my own plan instead",
+  footerNote,
   onTakePreTest,
   onSkip,
 }: StartingPointStepProps): React.JSX.Element {
@@ -59,54 +45,41 @@ export function StartingPointStep({
     <div className="flex flex-col">
       <OnboardingStepHeader heading={heading} subheading={subheading} />
 
-      <button
-        type="button"
-        onClick={onTakePreTest}
-        className="flex flex-col gap-3 rounded-2xl bg-pb-green-700 p-5 text-left transition-colors hover:bg-pb-green-800"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <p className="text-sm font-bold text-pb-surface">{preTestTitle}</p>
-            <span className="rounded-full bg-pb-surface/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-pb-surface uppercase">
-              {preTestBadge}
-            </span>
-          </div>
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pb-surface/20 text-pb-surface">
-            <ArrowRightIcon className="size-4" />
+      <div className="flex flex-col gap-4 rounded-[24px] border border-pb-green-200 bg-pb-green-50 p-6">
+        <div className="flex items-center gap-4">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-[18px] border border-pb-green-200 bg-pb-surface text-pb-ink">
+            <DiagnosticIcon className="size-9" />
           </span>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <p className="text-base font-bold text-pb-ink">{preTestTitle}</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full bg-pb-green-100 px-2 py-0.5 text-[11px] font-semibold text-pb-green-700">
+                {preTestBadge}
+              </span>
+              <span className="rounded-full border border-pb-border bg-pb-surface px-2 py-0.5 text-[11px] font-semibold text-pb-muted">
+                {preTestCountLabel}
+              </span>
+            </div>
+          </div>
         </div>
 
-        <p className="text-xs font-medium text-pb-surface/80">{preTestMeta}</p>
-        <p className="text-xs leading-relaxed text-pb-surface/70">{preTestDescription}</p>
+        <p className="text-[13px] leading-relaxed text-pb-muted">{preTestDescription}</p>
 
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          {modules.map((module) => (
-            <span
-              key={module.id}
-              className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-pb-ink"
-              style={{ backgroundColor: MODULE_DOMAIN_VAR[module.color], opacity: 0.9 }}
-            >
-              {module.label}
-            </span>
-          ))}
-        </div>
-      </button>
+        <PbButton variant="primary" size="lg" fullWidth onClick={onTakePreTest}>
+          {preTestCta}
+        </PbButton>
+      </div>
 
       <button
         type="button"
         onClick={onSkip}
-        className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-pb-border bg-pb-surface p-4 text-left transition-colors hover:border-pb-border-strong"
+        className="pt-5 pb-2 text-center text-xs text-pb-muted underline decoration-pb-border-strong underline-offset-2 hover:text-pb-ink"
       >
-        <div className="flex flex-col gap-0.5">
-          <p className="text-sm font-semibold text-pb-ink">{skipTitle}</p>
-          <p className="text-xs text-pb-faint">{skipDescription}</p>
-        </div>
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pb-surface-3 text-pb-muted">
-          <ArrowRightIcon className="size-4" />
-        </span>
+        {skipLabel}
       </button>
 
-      <p className="pt-5 pb-2 text-center text-xs text-pb-faint">{footerNote}</p>
+      {footerNote ? <p className="pt-1 text-center text-xs text-pb-faint">{footerNote}</p> : null}
     </div>
   );
 }

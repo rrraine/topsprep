@@ -29,7 +29,7 @@ export function OnboardingStepHeader({
   subheading,
 }: OnboardingStepHeaderProps): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-1.5 pt-6 pb-8">
+    <div className="flex flex-col gap-2 pt-9 pb-8">
       <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">{heading}</h1>
       <p className="text-[13px] leading-relaxed text-pb-muted">{subheading}</p>
     </div>

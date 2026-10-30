@@ -28,7 +28,6 @@ export {
   type ExamDateOption,
 } from './components/onboarding/steps/ExamDateStep';
 export type { GoalLevelOption } from './components/onboarding/steps/GoalLevelStep';
-export type { PreTestModule } from './components/onboarding/steps/StartingPointStep';
 export type { FocusAreaOption } from './components/onboarding/steps/FocusAreaStep';
 // The same option lists ExamGoalCard/OnboardingWizard default to — exported so a host page can
 // map a stored `targetExamDate`/`goalLevel` back to the matching option id (docs/TO-RESOLVE.md #26).

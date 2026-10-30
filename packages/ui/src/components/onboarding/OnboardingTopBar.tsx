@@ -22,7 +22,7 @@ export function OnboardingTopBar({
   onBack,
 }: OnboardingTopBarProps): React.JSX.Element {
   return (
-    <div className="flex w-full flex-col gap-2 pt-8">
+    <div className="flex w-full flex-col gap-2 pt-16">
       <div className="flex items-center justify-between">
         {onBack ? (
           <button
@@ -34,7 +34,15 @@ export function OnboardingTopBar({
             Back
           </button>
         ) : (
-          <span />
+          // Same markup as the Back button, hidden rather than omitted — keeps this row's height
+          // identical on step 1, so the progress bar and heading below don't shift between steps.
+          <span
+            aria-hidden="true"
+            className="invisible flex items-center gap-1 text-[13px] font-medium"
+          >
+            <ChevronLeftIcon className="size-3.5" />
+            Back
+          </span>
         )}
         <span className="text-[12px] text-pb-muted">
           Step {currentStep} of {totalSteps}

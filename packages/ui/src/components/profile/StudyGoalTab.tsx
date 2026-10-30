@@ -112,10 +112,14 @@ export function StudyGoalTab({
                 onClick={() => setDraftDateId(option.id)}
                 title={option.label}
                 subtitleLines={[option.sublabel]}
-                trailingStatus={{
-                  label: option.status,
-                  tone: option.status === 'Registration Open' ? 'success' : 'neutral',
-                }}
+                trailingStatus={
+                  option.status
+                    ? {
+                        label: option.status,
+                        tone: option.status === 'Registration Open' ? 'success' : 'neutral',
+                      }
+                    : undefined
+                }
                 leading={
                   <span
                     className={`flex size-11 shrink-0 flex-col items-center justify-center rounded-xl text-center transition-colors duration-150 ${
@@ -200,7 +204,7 @@ export function StudyGoalTab({
                 selected={draftLevelId === option.id}
                 onClick={() => setDraftLevelId(option.id)}
                 title={option.name}
-                tag={option.tag}
+                trailingStatus={option.tag ? { label: option.tag, tone: 'success' } : undefined}
                 subtitleLines={[option.pointsRange, option.description]}
                 leading={
                   <span
