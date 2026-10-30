@@ -290,12 +290,14 @@ export default function StudyPlanPage(): React.JSX.Element {
                       key={date.toISOString()}
                       type="button"
                       onClick={() => selectDate(date)}
-                      className="flex flex-col items-center gap-0.5 py-1"
+                      className={`flex flex-col items-center gap-0.5 rounded-lg border py-1 ${
+                        isSelected ? 'border-pb-green-500 bg-pb-green-50' : 'border-transparent'
+                      }`}
                     >
                       <span
-                        className={`flex size-7 items-center justify-center rounded-full text-[12px] ${
+                        className={`flex size-7 items-center justify-center text-[12px] ${
                           isSelected
-                            ? 'border border-pb-green-500 bg-pb-green-50 font-bold text-pb-ink'
+                            ? 'font-bold text-pb-ink'
                             : isToday
                               ? 'font-bold text-pb-ink'
                               : inMonth
@@ -359,15 +361,27 @@ export default function StudyPlanPage(): React.JSX.Element {
                   className={`flex flex-col items-center gap-1 rounded-2xl border px-2 py-3 transition-colors duration-200 ${
                     selected
                       ? 'border-pb-green-500 bg-pb-green-50'
-                      : 'border-pb-border bg-pb-surface hover:border-pb-border-strong'
-                  } ${isPast && !selected ? 'opacity-60' : ''}`}
+                      : isPast
+                        ? 'border-pb-border bg-pb-surface-3'
+                        : 'border-pb-border bg-pb-surface hover:border-pb-border-strong'
+                  }`}
                 >
                   <span className="text-[11px] font-semibold text-pb-muted">
                     {isToday ? 'Today' : WEEKDAY_SHORT_LABELS[day.weekdayIndex]}
                   </span>
-                  <span className="text-[16px] font-bold text-pb-ink">{day.date.getDate()}</span>
                   <span
-                    className={`truncate text-[10px] ${selected ? 'font-semibold text-pb-green-700' : 'text-pb-muted'}`}
+                    className={`text-[16px] font-bold ${
+                      isPast && !selected ? 'text-pb-muted' : 'text-pb-ink'
+                    }`}
+                  >
+                    {day.date.getDate()}
+                  </span>
+                  <span
+                    className={`truncate text-[10px] ${
+                      selected || (isPast && !day.isRestDay)
+                        ? 'font-semibold text-pb-green-700'
+                        : 'text-pb-muted'
+                    }`}
                   >
                     {day.isRestDay
                       ? 'Rest'

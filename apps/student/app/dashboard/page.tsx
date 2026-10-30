@@ -125,7 +125,9 @@ export default function StudentDashboardPage(): React.JSX.Element {
             moduleLabel={data.mission.moduleLabel}
             description={data.mission.description}
             reasonText={data.mission.reasonText}
-            illustrationSrc={shellProps.dark ? '/pebble/welcome-dark.svg' : '/pebble/welcome.svg'}
+            // `screenshots/28-dashboard-dark.jpg`: the illustration keeps its light backdrop and
+            // colors unchanged in dark mode — only the card around it goes dark green.
+            illustrationSrc="/pebble/welcome.svg"
             onStartSession={() =>
               router.push(
                 data.mission.topicId

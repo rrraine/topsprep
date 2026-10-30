@@ -2,11 +2,11 @@
 
 import { useQuery } from '@tanstack/react-query';
 import {
+  LeafIcon,
   PageHeader,
   PbGuidedTour,
   PebbleStudentShell,
   PracticeModeCard,
-  PulseIcon,
   RecentSessionsList,
   SquareCheckIcon,
 } from '@topsprep/ui';
@@ -60,7 +60,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
         <div className="flex flex-col gap-4 sm:flex-row">
           <div id="r-zen" className="flex-1">
             <PracticeModeCard
-              icon={<PulseIcon className="size-6" />}
+              icon={<LeafIcon className="size-6" />}
               title="Zen Mode"
               eyebrow="No clock · no pressure"
               description="Untimed questions from your weak areas, with an explanation right after every answer."
@@ -96,7 +96,6 @@ export default function PracticeAreaPage(): React.JSX.Element {
         </div>
 
         <div id="r-recent" className="flex flex-col gap-3">
-          <p className="text-[13px] font-bold text-pb-ink">Recent Sessions</p>
           <RecentSessionsList
             sessions={data.recentSessions}
             onOpenSession={(session) => {

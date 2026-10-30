@@ -243,6 +243,7 @@ export type {
 } from './components/practice/PracticeAreaCards';
 
 export { PulseIcon } from './components/icons/PulseIcon';
+export { LeafIcon } from './components/icons/LeafIcon';
 export { SquareCheckIcon } from './components/icons/SquareCheckIcon';
 export { CheckIcon } from './components/icons/CheckIcon';
 
