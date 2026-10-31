@@ -13,10 +13,12 @@ name: Deploy
 #   Git-triggered deploys of a private repo when the commit author isn't the owner, so deploys go
 #   through the CLI instead (Git auto-deploy on main is off in each vercel.json). Dev has its own
 #   Vercel projects (pebble-student-dev, pebble-admin-dev) so its env vars point at the dev API.
+#   Each token is project-only, so the dev projects need their own tokens too.
 #
 # Repo secrets: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SG_ID, EC2_HOST, EC2_SSH_KEY,
-# VERCEL_ORG_ID, VERCEL_STUDENT_TOKEN, VERCEL_ADMIN_TOKEN, VERCEL_STUDENT_PROJECT_ID,
-# VERCEL_ADMIN_PROJECT_ID, VERCEL_STUDENT_DEV_PROJECT_ID, VERCEL_ADMIN_DEV_PROJECT_ID.
+# VERCEL_ORG_ID, VERCEL_STUDENT_TOKEN, VERCEL_ADMIN_TOKEN, VERCEL_STUDENT_DEV_TOKEN,
+# VERCEL_ADMIN_DEV_TOKEN, VERCEL_STUDENT_PROJECT_ID, VERCEL_ADMIN_PROJECT_ID,
+# VERCEL_STUDENT_DEV_PROJECT_ID, VERCEL_ADMIN_DEV_PROJECT_ID.
 
 on:
   workflow_run:
@@ -102,7 +104,10 @@ jobs:
         ${{ needs.target.outputs.env == 'prod'
           && (matrix.app == 'student' && secrets.VERCEL_STUDENT_PROJECT_ID || secrets.VERCEL_ADMIN_PROJECT_ID)
           || (matrix.app == 'student' && secrets.VERCEL_STUDENT_DEV_PROJECT_ID || secrets.VERCEL_ADMIN_DEV_PROJECT_ID) }}
-      VERCEL_TOKEN: ${{ matrix.app == 'student' && secrets.VERCEL_STUDENT_TOKEN || secrets.VERCEL_ADMIN_TOKEN }}
+      VERCEL_TOKEN: >-
+        ${{ needs.target.outputs.env == 'prod'
+          && (matrix.app == 'student' && secrets.VERCEL_STUDENT_TOKEN || secrets.VERCEL_ADMIN_TOKEN)
+          || (matrix.app == 'student' && secrets.VERCEL_STUDENT_DEV_TOKEN || secrets.VERCEL_ADMIN_DEV_TOKEN) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
