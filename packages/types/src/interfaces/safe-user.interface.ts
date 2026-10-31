@@ -10,6 +10,9 @@ export interface SafeUser {
   role: Role;
   targetExamDate: Date | null;
   goalLevel: number | null;
+  /** Monday-first (index 0 = Monday ... 6 = Sunday). Study Plan's "My plan" card. */
+  studyDays: boolean[];
+  sessionLengthMinutes: number;
   createdAt: Date;
   updatedAt: Date;
 }

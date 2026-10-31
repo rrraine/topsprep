@@ -1,5 +1,5 @@
 import { OnboardingContinueButton } from '../OnboardingContinueButton';
-import { OnboardingOptionCard } from '../OnboardingOptionCard';
+import { OnboardingOptionCard, OnboardingOptionTile } from '../OnboardingOptionCard';
 import { OnboardingHighlight, OnboardingStepHeader } from '../OnboardingStepHeader';
 
 export interface GoalLevelOption {
@@ -8,8 +8,7 @@ export interface GoalLevelOption {
   name: string;
   pointsRange: string;
   description: string;
-  /** Shown as a trailing status pill, next to the radio — e.g. "Common goal" for Level 3
-   * (`screenshots/04-onboarding-2-target-level.jpg`). */
+  /** Trailing chip, e.g. "Common goal" for Level 3. */
   tag?: string;
 }
 
@@ -23,8 +22,9 @@ export interface GoalLevelStepProps {
 }
 
 /**
- * @description Onboarding step 2: pick the TOPCIT level the student is aiming for, which seeds
- * the initial Study Roadmap target. Purely presentational and controlled by the parent wizard.
+ * @description Onboarding step 2 (prototype `obIs2`): pick the TOPCIT level the student is aiming
+ * for, which seeds the initial Study Roadmap target. Purely presentational and controlled by the
+ * parent wizard.
  * @param props - Level options, current selection, and event callbacks.
  */
 export function GoalLevelStep({
@@ -40,33 +40,23 @@ export function GoalLevelStep({
   onContinue,
 }: GoalLevelStepProps): React.JSX.Element {
   return (
-    <div className="flex flex-col">
-      <OnboardingStepHeader heading={heading} subheading={subheading} />
+    <div className="flex flex-col gap-9">
+      <div className="flex flex-col gap-7">
+        <OnboardingStepHeader heading={heading} subheading={subheading} />
 
-      <div className="flex flex-col gap-3 pb-9">
-        {options.map((option) => {
-          const selected = selectedId === option.id;
-          return (
+        <div className="flex flex-col gap-2.5">
+          {options.map((option) => (
             <OnboardingOptionCard
               key={option.id}
-              selected={selected}
+              selected={selectedId === option.id}
               onClick={() => onSelect(option.id)}
               title={option.name}
-              subtitleLines={[option.description]}
-              trailingStatus={option.tag ? { label: option.tag, tone: 'success' } : undefined}
-              leading={
-                <span className="flex size-12 shrink-0 flex-col items-center justify-center rounded-xl border border-pb-border bg-pb-surface text-center">
-                  <span className="text-[10px] leading-none font-semibold tracking-wide text-pb-green-700 uppercase">
-                    LVL
-                  </span>
-                  <span className="mt-[3px] text-[17px] leading-none font-bold text-pb-ink">
-                    {option.level}
-                  </span>
-                </span>
-              }
+              description={option.description}
+              chip={option.tag ? { label: option.tag, tone: 'success' } : undefined}
+              leading={<OnboardingOptionTile eyebrow="LVL" value={String(option.level)} />}
             />
-          );
-        })}
+          ))}
+        </div>
       </div>
 
       <OnboardingContinueButton disabled={selectedId === null} onClick={onContinue} />

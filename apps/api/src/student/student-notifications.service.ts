@@ -78,7 +78,7 @@ export class StudentNotificationsService {
     ] = await Promise.all([
       this.progressSync.hasCompletedSessionSince(userId, SessionMode.DIAGNOSTIC, new Date(0)),
       this.progressSync.getLastCompletedSessionAt(userId),
-      this.mockExam.isOpenThisWeek(userId),
+      this.mockExam.isDueThisWeek(userId),
       this.mockExam.listOwnReportsSince(
         userId,
         new Date(now.getTime() - MOCK_EXAM_RESULT_LOOKBACK_DAYS * MS_PER_DAY),

@@ -129,6 +129,17 @@ export class AuthService {
   }
 
   /**
+   * @description Persists the Study Plan "My plan" card's edit onto `User` — study days, session
+   * length, and (same column `updateStudentExamGoal` writes) the exam date.
+   */
+  async updateStudentStudyPlan(
+    id: string,
+    data: { studyDays?: boolean[]; sessionLengthMinutes?: number; targetExamDate?: Date | null },
+  ): Promise<SafeUserRecord> {
+    return this.prisma.user.update({ where: { id }, data, select: userSafeSelect });
+  }
+
+  /**
    * @description Updates the Personal Information fields this schema actually backs
    * (docs/TO-RESOLVE.md #14) — `firstName`/`lastName`/`email`. Student ID/Course/Year & Section
    * have no backend field and stay local-only on the frontend. Every field is independently
@@ -636,6 +647,8 @@ export class AuthService {
       emailVerifiedAt: user.emailVerifiedAt,
       targetExamDate: user.targetExamDate,
       goalLevel: user.goalLevel,
+      studyDays: user.studyDays,
+      sessionLengthMinutes: user.sessionLengthMinutes,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };

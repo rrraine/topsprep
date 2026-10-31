@@ -6,6 +6,7 @@ import {
   DEFAULT_GOAL_LEVEL_OPTIONS,
 } from '../../constants/onboarding.constant';
 import { DEFAULT_FOCUS_AREA_OPTIONS } from '../../constants/focus-area.constant';
+import { PbDotGrid } from '../pebble/PbDotGrid';
 import { OnboardingTopBar } from './OnboardingTopBar';
 import { ExamDateStep, UNDECIDED_EXAM_DATE_ID, type ExamDateOption } from './steps/ExamDateStep';
 import { FocusAreaStep, type FocusAreaOption } from './steps/FocusAreaStep';
@@ -112,29 +113,16 @@ export function OnboardingWizard({
   const displayStep = Math.min(step, DISPLAY_TOTAL_STEPS);
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col overflow-hidden bg-pb-surface">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-10"
-        style={{
-          backgroundImage: 'radial-gradient(var(--pb-ink) 1.2px, transparent 1.7px)',
-          backgroundSize: '26px 26px',
-          backgroundPosition: '13px 13px',
-        }}
-      />
+    <div className="relative flex min-h-screen w-full justify-center bg-pb-surface px-6 pt-12 pb-16">
+      <PbDotGrid />
+      <div className="relative flex w-full max-w-[520px] flex-col gap-9">
+        <OnboardingTopBar
+          currentStep={displayStep}
+          totalSteps={DISPLAY_TOTAL_STEPS}
+          onBack={step > 1 ? () => goTo(step - 1, 'backward') : undefined}
+        />
 
-      <div className="relative flex justify-center px-6">
-        <div className="w-full max-w-[520px]">
-          <OnboardingTopBar
-            currentStep={displayStep}
-            totalSteps={DISPLAY_TOTAL_STEPS}
-            onBack={step > 1 ? () => goTo(step - 1, 'backward') : undefined}
-          />
-        </div>
-      </div>
-
-      <div className="relative flex flex-1 justify-center px-6">
-        <div className="w-full max-w-[520px]">
+        <div>
           <div key={step} className={animationClass}>
             {step === 1 ? (
               <ExamDateStep

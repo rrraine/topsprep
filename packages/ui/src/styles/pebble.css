@@ -71,14 +71,18 @@
   --pb-faint: #8a8a88;
   --pb-disabled: #5c5c5b;
 
-  --pb-green-700: #6cc487;
-  --pb-green-800: #8ad3a0;
-  --pb-green-500: #4dae6c;
-  --pb-green-300: #3f7a52;
-  --pb-green-200: #2f5a3d;
-  --pb-green-150: #2a4d35;
-  --pb-green-100: #264430;
-  --pb-green-50: #1f3327;
+  /* v4.1: the dark-mode green family is sage, not a darkened green-700 (Standards §10 "Dark-mode
+   * green = sage"). Any element with a green-50/green-100 *background* is a sage surface — see the
+   * `.bg-pb-green-50`/`.bg-pb-green-100` re-scoping rule below, which swaps in dark-green content
+   * tokens for everything nested inside so text stays readable on the pale sage fill. */
+  --pb-green-700: #c5d8c5;
+  --pb-green-800: #d8e6d8;
+  --pb-green-500: #a9c4ab;
+  --pb-green-300: #6f8a71;
+  --pb-green-200: #a9c0aa;
+  --pb-green-150: #b3c9b4;
+  --pb-green-100: #b8cfb9;
+  --pb-green-50: #c5d8c5;
 
   --pb-red-600: #f0707f;
   --pb-red-700: #f59aa5;
@@ -86,6 +90,28 @@
   --pb-red-50: #3a2226;
 
   --pb-shade: 6, 6, 6;
+}
+
+/* Sage surface re-scoping (Standards §10, end of file): in dark mode, any element whose
+ * background utility is green-50 or green-100 re-derives the generic content tokens so ink/muted
+ * text, borders and nested green-700/500 accents stay legible on the pale sage fill, instead of
+ * rendering near-white ink on a light background. One rule, keyed on the background class, per
+ * the Standards' own guidance — no component needs to opt in separately. */
+:root[data-theme='dark'] .bg-pb-green-50,
+:root[data-theme='dark'] .bg-pb-green-100 {
+  --pb-ink: #2b3a2d;
+  --pb-ink-hover: #1f2b21;
+  --pb-muted: #4e5f50;
+  --pb-faint: #5e6f60;
+  --pb-green-700: #2b3a2d;
+  --pb-green-800: #2b3a2d;
+  --pb-green-500: #4f7a57;
+  --pb-surface: #e3ede3;
+  --pb-surface-2: #d6e3d6;
+  --pb-surface-3: #ccdacc;
+  --pb-border: #a9c0aa;
+  --pb-border-strong: #8fa991;
+  --pb-divider: #b3c9b4;
 }
 
 /* Tailwind v4 theme mappings — lets components use e.g. `bg-pb-surface`, `text-pb-muted`,
@@ -197,6 +223,29 @@ button:disabled,
   animation: pbspin 0.6s linear infinite;
 }
 
+@keyframes pbGlassTip {
+  0%,
+  86%,
+  100% {
+    transform: rotate(0);
+  }
+  90% {
+    transform: rotate(-8deg);
+  }
+  94% {
+    transform: rotate(5deg);
+  }
+  97% {
+    transform: rotate(-2deg);
+  }
+}
+
+@keyframes pbSandFall {
+  to {
+    stroke-dashoffset: -9;
+  }
+}
+
 @keyframes pbtoast {
   0% {
     opacity: 0;
@@ -221,4 +270,20 @@ button:disabled,
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Student shell sidebar: sized off `<html data-sidebar-collapsed>` (set synchronously by the
+ * init script in apps/student/app/layout.tsx, before paint), not off PebbleStudentShell's own
+ * React state. That shell remounts on every page navigation (no shared layout across routes), so
+ * its `collapsed` state starts over each time and only resyncs from storage a tick later — late
+ * enough that the sidebar visibly opened and snapped shut again on every navigation. `<html>`
+ * itself never remounts, so this attribute is already correct before any page's sidebar mounts.
+ * `overflow-x: hidden` guards the one real first-load case (a fresh document load renders the
+ * uncollapsed 236px markup server-side before this rule narrows it) so nav labels/wordmark clip
+ * instead of poking out for that frame. */
+html[data-sidebar-collapsed='1'] [data-pebble-sidebar] {
+  width: 84px !important;
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  overflow-x: hidden;
 }

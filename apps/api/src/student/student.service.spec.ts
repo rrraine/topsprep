@@ -32,7 +32,11 @@ describe('StudentService', () => {
     getRecentSessions: ReturnType<typeof vi.fn>;
     hasCompletedSessionSince: ReturnType<typeof vi.fn>;
   };
-  let mockExamService: { getLatestProjectedScore: ReturnType<typeof vi.fn> };
+  let mockExamService: {
+    getLatestProjectedScore: ReturnType<typeof vi.fn>;
+    getScoreChangeSincePrevious: ReturnType<typeof vi.fn>;
+    getBenchmark: ReturnType<typeof vi.fn>;
+  };
   let progressInsightsService: {
     getKnowledgeMap: ReturnType<typeof vi.fn>;
     getStudyProfileRadar: ReturnType<typeof vi.fn>;
@@ -82,7 +86,13 @@ describe('StudentService', () => {
       getRecentSessions: vi.fn().mockResolvedValue([]),
       hasCompletedSessionSince: vi.fn().mockResolvedValue(false),
     };
-    mockExamService = { getLatestProjectedScore: vi.fn().mockResolvedValue(null) };
+    mockExamService = {
+      getLatestProjectedScore: vi.fn().mockResolvedValue(null),
+      getScoreChangeSincePrevious: vi
+        .fn()
+        .mockResolvedValue({ changePoints: null, sinceLabel: null }),
+      getBenchmark: vi.fn().mockResolvedValue(null),
+    };
     progressInsightsService = {
       getKnowledgeMap: vi.fn(),
       getStudyProfileRadar: vi.fn().mockResolvedValue({
@@ -126,6 +136,9 @@ describe('StudentService', () => {
         topics: [],
         totalQuestions: 0,
         totalPoints: 0,
+        todayQueue: [],
+        weekdayLessonCount: 0,
+        weeklyFocus: [],
       }),
     };
     rateLimiter = {
@@ -707,7 +720,70 @@ describe('StudentService', () => {
           { label: 'S', active: false },
           { label: 'S', active: false },
         ],
+        todayLessonsDone: 0,
+        todayLessonsPlanned: 0,
       });
+    });
+
+    it('counts today\'s Study Plan queue for the Week tab\'s "N / M lessons done today"', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+      roadmapService.buildStudyPlan.mockResolvedValue({
+        priority: {
+          topicId: null,
+          topicName: null,
+          moduleLabel: null,
+          competencyPercent: null,
+          reasonText: null,
+          recommendedTopicCount: 0,
+          estimatedMinutes: 0,
+        },
+        moduleSummaries: [],
+        topics: [],
+        totalQuestions: 0,
+        totalPoints: 0,
+        todayQueue: [
+          {
+            id: 'a',
+            domainCode: 'M1',
+            category: 'Software',
+            title: 'A',
+            whyText: '',
+            completed: true,
+            topicId: 't1',
+          },
+          {
+            id: 'b',
+            domainCode: 'M2',
+            category: 'Data',
+            title: 'B',
+            whyText: '',
+            completed: false,
+            topicId: 't2',
+          },
+          {
+            id: 'c',
+            domainCode: 'M3',
+            category: 'Security',
+            title: 'C',
+            whyText: '',
+            completed: true,
+            topicId: 't3',
+          },
+        ],
+        weekdayLessonCount: 3,
+        weeklyFocus: [],
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(overview.weeklyProgress.todayLessonsDone).toBe(2);
+      expect(overview.weeklyProgress.todayLessonsPlanned).toBe(3);
     });
 
     it('derives daysUntilExam, countdown, and goal.levelLabel from the same user record', async () => {
@@ -732,7 +808,7 @@ describe('StudentService', () => {
       const overview = await service.getDashboardOverview('user_1');
 
       expect(overview.daysUntilExam).toBe(overview.countdown.days);
-      expect(overview.countdown.examDateLabel).toBe('October 10, 2026');
+      expect(overview.countdown.examDateLabel).toBe('Sat, Oct 10');
       expect(overview.countdown.goalLevelLabel).toBe('Level 3 — Competent');
       expect(overview.goal.levelLabel).toBe('Level 3 — Competent');
 
@@ -773,6 +849,9 @@ describe('StudentService', () => {
         topics: [],
         totalQuestions: 0,
         totalPoints: 0,
+        todayQueue: [],
+        weekdayLessonCount: 0,
+        weeklyFocus: [],
       });
 
       progressInsightsService.getStudyProfileRadar.mockResolvedValue({
@@ -797,6 +876,9 @@ describe('StudentService', () => {
         currentPoints: 455,
         targetPoints: 600,
         pointsToNextLevel: 145,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+        weeklyCommitment: null,
       });
       expect(overview.mission).toMatchObject({
         topicId: 'topic_x',

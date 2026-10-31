@@ -7,7 +7,7 @@ const CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascript'] as const;
 
 /**
  * Payload for `POST /student/mock-exam/attempts`. `confirmed` must be `true` — the client shows
- * a confirmation (full-length, timed, once a week) before starting, and the server refuses a
+ * a confirmation (full-length, timed) before starting, and the server refuses a
  * start that skipped it.
  */
 export class StartMockExamDto {

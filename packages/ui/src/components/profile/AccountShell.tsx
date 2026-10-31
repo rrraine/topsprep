@@ -1,9 +1,9 @@
 'use client';
 
-import { GearIcon } from '../icons/GearIcon';
-import { LockIcon } from '../icons/LockIcon';
-import { StarIcon } from '../icons/StarIcon';
-import { UserIcon } from '../icons/UserIcon';
+import { AccountGoalIcon } from '../icons/AccountGoalIcon';
+import { AccountPrivacyIcon } from '../icons/AccountPrivacyIcon';
+import { AccountProfileIcon } from '../icons/AccountProfileIcon';
+import { AccountSettingsIcon } from '../icons/AccountSettingsIcon';
 import type { PbAccountTabId } from '../pebble/PbProfileMenu';
 
 export interface AccountShellProps {
@@ -20,22 +20,22 @@ const TAB_META: Record<
   profile: {
     label: 'Profile',
     subtitle: 'Your personal details and sign-in.',
-    Icon: UserIcon,
+    Icon: AccountProfileIcon,
   },
   'study-goal': {
     label: 'Study Goal',
     subtitle: 'Your exam date and target level.',
-    Icon: StarIcon,
+    Icon: AccountGoalIcon,
   },
   settings: {
     label: 'Settings',
     subtitle: 'Notifications and preferences.',
-    Icon: GearIcon,
+    Icon: AccountSettingsIcon,
   },
   privacy: {
     label: 'Privacy',
     subtitle: 'Keep your account secure.',
-    Icon: LockIcon,
+    Icon: AccountPrivacyIcon,
   },
 };
 
@@ -101,7 +101,7 @@ export function AccountShell({
                     aria-current={selected ? 'page' : undefined}
                     className={`flex w-full items-center gap-3 rounded-full border px-3 py-2 text-left text-[13px] whitespace-nowrap transition-colors duration-200 ${
                       selected
-                        ? 'border-pb-green-200 bg-pb-green-50 font-bold text-pb-ink'
+                        ? 'border-pb-ink bg-pb-surface font-bold text-pb-ink'
                         : 'border-transparent font-semibold text-pb-muted hover:bg-pb-surface-2 hover:text-pb-ink'
                     }`}
                   >

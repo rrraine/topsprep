@@ -15,6 +15,8 @@ import {
   topcitGoalLevelLabel,
   type ItemGradingResult,
   type MockExamAttempt,
+  type MockExamBenchmark,
+  type MockExamBenchmarkRow,
   type MockExamBiggestGainTopic,
   type MockExamEligibility,
   type MockExamHistoryEntry,
@@ -51,8 +53,6 @@ import {
   type ScoredSlot,
 } from './mock-exam-blueprint.util.js';
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
 /** Answers arriving this long after the deadline still count — network latency on the last save. */
 const SUBMISSION_GRACE_MS = 60_000;
 
@@ -64,6 +64,13 @@ const CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascript'];
 const DEFAULT_CODE_LANGUAGE = 'python';
 
 const MOCK_EXAM_TITLE = 'TOPCIT Mock Exam';
+
+/** "since Oct 1" style label for the Dashboard Goal tab's score-change row. */
+const SCORE_CHANGE_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'Asia/Manila',
+});
 
 /** `MockExamItem.answer` — the autosaved value, plus the language for coding items. */
 interface StoredAnswer {
@@ -113,14 +120,37 @@ function promptOf(item: StudentPracticeItem): string {
 
 /** Maps a routed item onto the Mock Exam templates — answer keys never included. Description
  *  and Case Analysis use the free-text (short-answer) panel. */
-function toMockExamQuestion(item: StudentPracticeItem): MockExamQuestion {
+const ITEM_TYPE_LABEL: Record<StudentPracticeItem['content']['type'], string> = {
+  'multiple-choice': 'Multiple choice',
+  'short-answer': 'Short answer',
+  description: 'Descriptive',
+  performance: 'Performance',
+};
+
+/** The paper slot's subject — always one of `MOCK_EXAM_SUBJECTS`, since `assemblePaper` only
+ *  ever fills slots from that blueprint. */
+function subjectOf(subjectCode: string): (typeof MOCK_EXAM_SUBJECTS)[number] {
+  const subject = MOCK_EXAM_SUBJECTS.find((candidate) => candidate.code === subjectCode);
+  if (!subject) throw new Error(`Unknown Mock Exam subject code: ${subjectCode}`);
+  return subject;
+}
+
+function toMockExamQuestion(item: StudentPracticeItem, subjectCode: string): MockExamQuestion {
   const content = item.content;
+  const subject = subjectOf(subjectCode);
+  const common = {
+    id: item.id,
+    subjectCode: subject.code,
+    subjectName: subject.name,
+    points: item.maxPoints,
+    typeLabel: ITEM_TYPE_LABEL[content.type],
+  };
   if (content.type === 'multiple-choice') {
-    return { id: item.id, type: 'mcq', prompt: item.question, options: content.options };
+    return { ...common, type: 'mcq', prompt: item.question, options: content.options };
   }
   if (content.type === 'performance' && content.subtype === 'CODING') {
     return {
-      id: item.id,
+      ...common,
       type: 'programming',
       prompt: promptOf(item),
       constraints: [],
@@ -130,9 +160,9 @@ function toMockExamQuestion(item: StudentPracticeItem): MockExamQuestion {
     };
   }
   if (content.type === 'performance' && content.subtype === 'UML_DIAGRAM') {
-    return { id: item.id, type: 'diagramming', prompt: promptOf(item) };
+    return { ...common, type: 'diagramming', prompt: promptOf(item) };
   }
-  return { id: item.id, type: 'short-answer', prompt: promptOf(item) };
+  return { ...common, type: 'short-answer', prompt: promptOf(item) };
 }
 
 /** The raw `answer` body `parsePracticeItemAnswer` expects, built from a saved free-form value. */
@@ -219,8 +249,8 @@ export interface PlatformMockExamReport {
 
 /**
  * @description The Mock Exam (SRS UC-3.3): a full-length paper on the official TOPCIT structure —
- * 75 items, 150 minutes, scored to 1000 points by official subject weights — limited to one
- * attempt per calendar week (Monday–Sunday, Asia/Manila), counted from the moment it starts.
+ * 75 items, 150 minutes, scored to 1000 points by official subject weights. No attempt limit —
+ * only one attempt can be in progress at a time.
  *
  * No feedback leaves this service during the attempt (design rule #5): the attempt view carries
  * no answer keys and saving an answer returns nothing. Grading runs only at submission, which
@@ -242,13 +272,12 @@ export class MockExamService {
 
   async getEligibility(userId: string): Promise<MockExamEligibility> {
     await this.finalizeExpiredAttempts(userId);
-    const now = new Date();
-    const weekStart = startOfStudyWeek(now);
 
-    const [thisWeek, lastResult] = await Promise.all([
+    const [open, lastResult] = await Promise.all([
       this.prisma.practiceSession.findFirst({
-        where: { userId, mode: SessionMode.MOCK_EXAM, startedAt: { gte: weekStart } },
+        where: { userId, mode: SessionMode.MOCK_EXAM, status: SessionStatus.IN_PROGRESS },
         orderBy: { startedAt: 'desc' },
+        select: { id: true },
       }),
       this.prisma.practiceSession.findFirst({
         where: { userId, mode: SessionMode.MOCK_EXAM, mockExamReport: { isNot: null } },
@@ -259,20 +288,12 @@ export class MockExamService {
 
     const base = {
       inProgressAttemptId: null,
-      nextAvailableAt: null,
       lastResultAttemptId: lastResult?.id ?? null,
       structure: MOCK_EXAM_STRUCTURE,
     };
 
-    if (thisWeek?.status === SessionStatus.IN_PROGRESS) {
-      return { ...base, availability: 'in-progress', inProgressAttemptId: thisWeek.id };
-    }
-    if (thisWeek) {
-      return {
-        ...base,
-        availability: 'weekly-limit',
-        nextAvailableAt: new Date(weekStart.getTime() + 7 * MS_PER_DAY).toISOString(),
-      };
+    if (open) {
+      return { ...base, availability: 'in-progress', inProgressAttemptId: open.id };
     }
     const candidates = await this.contentBank.listMockExamCandidates();
     if (!canAssemblePaper(candidates.map(toPaperCandidate))) {
@@ -282,9 +303,11 @@ export class MockExamService {
   }
 
   /**
-   * @description Starts this week's attempt — or returns it if one is already open. Serialized per
-   * student (advisory lock) so a double click can't create two attempts in one week.
-   * @param confirmed - The student accepted the confirmation (full-length, timed, once a week).
+   * @description Starts a new attempt — or returns the student's open one if they already have
+   * one, so there's never more than one attempt in progress at a time. There's no weekly limit
+   * (CLOSED_DECISIONS.md). Serialized per student (advisory lock) so a double click can't create
+   * two attempts.
+   * @param confirmed - The student accepted the confirmation (full-length, timed).
    */
   async startAttempt(userId: string, confirmed: boolean): Promise<StartMockExamResult> {
     if (!confirmed) {
@@ -302,18 +325,13 @@ export class MockExamService {
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mock-exam:${userId}`}))`;
 
-      const weekStart = startOfStudyWeek(new Date());
-      const thisWeek = await tx.practiceSession.findFirst({
-        where: { userId, mode: SessionMode.MOCK_EXAM, startedAt: { gte: weekStart } },
+      const open = await tx.practiceSession.findFirst({
+        where: { userId, mode: SessionMode.MOCK_EXAM, status: SessionStatus.IN_PROGRESS },
         orderBy: { startedAt: 'desc' },
+        select: { id: true },
       });
-      if (thisWeek?.status === SessionStatus.IN_PROGRESS) {
-        return { attemptId: thisWeek.id, resumed: true };
-      }
-      if (thisWeek) {
-        throw new ConflictException(
-          "You've already taken this week's Mock Exam — the next one opens Monday.",
-        );
+      if (open) {
+        return { attemptId: open.id, resumed: true };
       }
 
       const paper = assemblePaper(
@@ -358,11 +376,18 @@ export class MockExamService {
       throw new ConflictException('This Mock Exam has already been submitted');
     }
 
-    const slots = await this.prisma.mockExamItem.findMany({
-      where: { sessionId: attemptId },
-      orderBy: { position: 'asc' },
-    });
+    const [slots, sessionNumber] = await Promise.all([
+      this.prisma.mockExamItem.findMany({
+        where: { sessionId: attemptId },
+        orderBy: { position: 'asc' },
+      }),
+      // Same rule as a session's "Mock Session #N" results title.
+      this.prisma.practiceSession.count({
+        where: { userId, mode: SessionMode.MOCK_EXAM, startedAt: { lte: session.startedAt } },
+      }),
+    ]);
     const items = await this.contentBank.getStudentItems(slots.map((slot) => slot.itemId));
+    const subjectCodeByItemId = new Map(slots.map((slot) => [slot.itemId, slot.subjectCode]));
     const deadline = deadlineOf(session);
 
     const answers: MockExamAttempt['answers'] = {};
@@ -383,8 +408,13 @@ export class MockExamService {
         subtitle: `${MOCK_EXAM_TOTAL_ITEMS} items · ${MOCK_EXAM_TOTAL_POINTS} points · ${MOCK_EXAM_DURATION_SECONDS / 60} minutes`,
         durationSeconds: Math.max(0, Math.floor((deadline.getTime() - Date.now()) / 1000)),
         endsAt: deadline.toISOString(),
+        startedAt: session.startedAt.toISOString(),
+        sessionNumber,
+        totalSeconds: session.timeLimitSeconds ?? MOCK_EXAM_DURATION_SECONDS,
       },
-      questions: items.map(toMockExamQuestion),
+      questions: items.map((item) =>
+        toMockExamQuestion(item, subjectCodeByItemId.get(item.id) ?? ''),
+      ),
       answers,
       flaggedQuestionIds: slots.filter((slot) => slot.flagged).map((slot) => slot.itemId),
     };
@@ -581,11 +611,107 @@ export class MockExamService {
   }
 
   /**
-   * @description Whether this student could start a Mock Exam right now: none started this study
-   * week and the bank can assemble a paper. A lighter read than `getEligibility` (no auto-submit
-   * of expired attempts) — for the "Mock Exam is open" notification.
+   * @description The Dashboard Goal tab's score-change row (SCREEN_SPECS S4 v4.1): the latest
+   * Mock Exam's projected score against the one right before it. `null` together until there are
+   * at least two attempts to compare.
    */
-  async isOpenThisWeek(userId: string): Promise<boolean> {
+  async getScoreChangeSincePrevious(
+    userId: string,
+  ): Promise<{ changePoints: number | null; sinceLabel: string | null }> {
+    const [latest, previous] = await this.prisma.mockExamReport.findMany({
+      where: { session: { userId } },
+      orderBy: { generatedAt: 'desc' },
+      take: 2,
+      select: { projectedScore: true, generatedAt: true },
+    });
+    if (!latest || !previous) return { changePoints: null, sinceLabel: null };
+    return {
+      changePoints: latest.projectedScore - previous.projectedScore,
+      sinceLabel: `since ${SCORE_CHANGE_DATE_FORMATTER.format(previous.generatedAt)}`,
+    };
+  }
+
+  /**
+   * @description The Dashboard Benchmark tab (v4.1 — see `CLOSED_DECISIONS.md` for why this one
+   * tab exists despite design rule #1). Built entirely from aggregates over other students' own
+   * *latest* submitted Mock Exam report (one per student, never more, so a student who retakes
+   * often can't skew it): a percentile rank, a 0–1000 score-distribution histogram, and this
+   * student's own M1–M4 percentages against the benchmark population's averages. `null` until the
+   * student has submitted a Mock Exam themselves.
+   */
+  async getBenchmark(userId: string): Promise<MockExamBenchmark | null> {
+    const ownLatest = await this.prisma.mockExamReport.findFirst({
+      where: { session: { userId } },
+      orderBy: { generatedAt: 'desc' },
+      select: { projectedScore: true, perDomainBreakdown: true },
+    });
+    if (!ownLatest) return null;
+
+    const allReports = await this.prisma.mockExamReport.findMany({
+      orderBy: { generatedAt: 'desc' },
+      select: {
+        projectedScore: true,
+        perDomainBreakdown: true,
+        session: { select: { userId: true } },
+      },
+    });
+
+    const latestByOtherUser = new Map<string, (typeof allReports)[number]>();
+    for (const report of allReports) {
+      const otherUserId = report.session.userId;
+      if (otherUserId === userId || latestByOtherUser.has(otherUserId)) continue;
+      latestByOtherUser.set(otherUserId, report);
+    }
+    const benchmarkReports = [...latestByOtherUser.values()];
+    const sampleSize = benchmarkReports.length;
+
+    const scores = benchmarkReports.map((report) => report.projectedScore);
+    const atOrBelow = scores.filter((score) => score <= ownLatest.projectedScore).length;
+    const percentile = sampleSize === 0 ? 100 : Math.round((atOrBelow / sampleSize) * 100);
+
+    const BUCKET_COUNT = 12;
+    const curve = Array.from({ length: BUCKET_COUNT }, () => 0);
+    for (const score of scores) {
+      const bucket = Math.min(
+        BUCKET_COUNT - 1,
+        Math.floor((score / MOCK_EXAM_TOTAL_POINTS) * BUCKET_COUNT),
+      );
+      curve[bucket] = (curve[bucket] ?? 0) + 1;
+    }
+
+    const ownSubjects = (ownLatest.perDomainBreakdown as unknown as PaperScore['subjects']) ?? [];
+    const rows: MockExamBenchmarkRow[] = MOCK_EXAM_SUBJECTS.map((subject) => {
+      const own = ownSubjects.find((entry) => entry.code === subject.code);
+      const otherPercents = benchmarkReports
+        .map((report) => {
+          const subjects = (report.perDomainBreakdown as unknown as PaperScore['subjects']) ?? [];
+          return subjects.find((entry) => entry.code === subject.code)?.percent;
+        })
+        .filter((percent): percent is number => percent !== undefined);
+      const benchmarkPercent =
+        otherPercents.length === 0
+          ? 0
+          : Math.round(
+              otherPercents.reduce((sum, percent) => sum + percent, 0) / otherPercents.length,
+            );
+      return {
+        code: subject.code,
+        name: subject.name,
+        yourPercent: Math.round(own?.percent ?? 0),
+        benchmarkPercent,
+      };
+    });
+
+    return { yourScore: ownLatest.projectedScore, percentile, sampleSize, curve, rows };
+  }
+
+  /**
+   * @description Whether to nudge this student to take a Mock Exam this week: none started this
+   * study week yet and the bank can assemble a paper. Not a limit — attempts are unlimited — just
+   * the once-a-week reminder notification's trigger. A lighter read than `getEligibility` (no
+   * auto-submit of expired attempts).
+   */
+  async isDueThisWeek(userId: string): Promise<boolean> {
     const startedThisWeek = await this.prisma.practiceSession.count({
       where: {
         userId,

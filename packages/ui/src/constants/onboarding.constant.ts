@@ -1,8 +1,5 @@
 import { TOPCIT_GOAL_LEVEL_LABELS, type TopcitGoalLevel } from '@topsprep/types';
-import {
-  UNDECIDED_EXAM_DATE_ID,
-  type ExamDateOption,
-} from '../components/onboarding/steps/ExamDateStep';
+import type { ExamDateOption } from '../components/onboarding/steps/ExamDateStep';
 import type { GoalLevelOption } from '../components/onboarding/steps/GoalLevelStep';
 
 /** `TOPCIT_GOAL_LEVEL_LABELS` is `"Level N — Name"` — right for the TOPCIT Countdown card, but
@@ -19,7 +16,7 @@ export const DEFAULT_EXAM_DATE_OPTIONS: ExamDateOption[] = [
     id: 'oct-10-2026',
     month: 'OCT',
     day: '10',
-    label: 'October 10, 2026',
+    label: 'Oct 10, 2026',
     sublabel: '26th Regular Evaluation',
     status: 'Registration Open',
     isoDate: '2026-10-10',
@@ -37,18 +34,10 @@ export const DEFAULT_EXAM_DATE_OPTIONS: ExamDateOption[] = [
     id: 'oct-9-2027',
     month: 'OCT',
     day: '9',
-    label: 'October 9, 2027',
+    label: 'Oct 9, 2027',
     sublabel: '28th Regular Evaluation',
     status: 'Upcoming',
     isoDate: '2027-10-09',
-  },
-  {
-    id: UNDECIDED_EXAM_DATE_ID,
-    month: 'TBD',
-    day: '?',
-    label: 'Not sure yet',
-    sublabel: "We'll use a flexible plan",
-    isoDate: '',
   },
 ];
 

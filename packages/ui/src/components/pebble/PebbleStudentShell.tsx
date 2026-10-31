@@ -1,7 +1,7 @@
 'use client';
 
 import type { NotificationItem } from '@topsprep/types';
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { HelpIcon } from '../icons/HelpIcon';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { PbA11yGlobalKeys } from './PbA11yGlobalKeys';
@@ -48,6 +48,11 @@ function writeStoredCollapsed(collapsed: boolean): void {
     // Storage may be unavailable (private mode, blocked site data) — the toggle still works for
     // this page load, it just won't be remembered.
   }
+  // Keeps the `<html>` attribute `pebble.css` sizes the collapsed sidebar off (set once at
+  // document load by the init script in apps/student/app/layout.tsx) in sync with an in-session
+  // toggle, so a later page navigation — which remounts this component and its own `collapsed`
+  // state — still has the right width painted before its React state resyncs.
+  document.documentElement.setAttribute('data-sidebar-collapsed', collapsed ? '1' : '0');
 }
 
 /**
@@ -75,12 +80,19 @@ export function PebbleStudentShell({
   onHelpClick,
   children,
 }: PebbleStudentShellProps): React.JSX.Element {
-  // Starts false (uncollapsed) for a deterministic SSR/first-paint markup, then syncs from
-  // localStorage right after mount — matches the THEME_INIT_SCRIPT pattern used for dark mode,
-  // just without a pre-paint script since a one-frame width snap is harmless here.
+  // Every page wraps itself in this shell independently (no shared layout.tsx across these
+  // routes), so navigating between pages fully unmounts and remounts it. Starts `false`
+  // (uncollapsed) so the very first server-rendered paint stays deterministic — reading
+  // `localStorage` in the initializer itself would read the right value immediately but mismatch
+  // what the server sent, which React flags as a hydration error on that first load. Syncing in
+  // `useLayoutEffect` (not `useEffect`) fixes the actual bug being chased here: `useLayoutEffect`
+  // commits before the browser paints, on every mount — including a remount from navigating to
+  // another page — so the corrected width is what the user sees on the very first frame, instead
+  // of visibly flashing open and then collapsed a frame later the way a plain `useEffect` (which
+  // runs after paint) did.
   const [collapsed, setCollapsed] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setCollapsed(readStoredCollapsed());
   }, []);
 
@@ -97,6 +109,7 @@ export function PebbleStudentShell({
       <PbA11yGlobalKeys />
 
       <aside
+        data-pebble-sidebar
         onClick={(event) => {
           // Clicking empty sidebar space (not a nav row, button or the logo) also toggles it.
           if (event.target === event.currentTarget) toggleCollapsed();

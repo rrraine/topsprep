@@ -2,13 +2,13 @@
 
 import { useRef, useState } from 'react';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import { GearIcon } from '../icons/GearIcon';
-import { LockIcon } from '../icons/LockIcon';
+import { AccountGoalIcon } from '../icons/AccountGoalIcon';
+import { AccountPrivacyIcon } from '../icons/AccountPrivacyIcon';
+import { AccountProfileIcon } from '../icons/AccountProfileIcon';
+import { AccountSettingsIcon } from '../icons/AccountSettingsIcon';
 import { LogoutIcon } from '../icons/LogoutIcon';
 import { MoonIcon } from '../icons/MoonIcon';
-import { StarIcon } from '../icons/StarIcon';
 import { SunIcon } from '../icons/SunIcon';
-import { UserIcon } from '../icons/UserIcon';
 import { PbToggle } from './PbToggle';
 
 export type PbAccountTabId = 'profile' | 'study-goal' | 'settings' | 'privacy';
@@ -30,10 +30,10 @@ const TAB_ITEMS: Array<{
   label: string;
   Icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'profile', label: 'Profile', Icon: UserIcon },
-  { id: 'study-goal', label: 'Study Goal', Icon: StarIcon },
-  { id: 'settings', label: 'Settings', Icon: GearIcon },
-  { id: 'privacy', label: 'Privacy', Icon: LockIcon },
+  { id: 'profile', label: 'Profile', Icon: AccountProfileIcon },
+  { id: 'study-goal', label: 'Study Goal', Icon: AccountGoalIcon },
+  { id: 'settings', label: 'Settings', Icon: AccountSettingsIcon },
+  { id: 'privacy', label: 'Privacy', Icon: AccountPrivacyIcon },
 ];
 
 /**

@@ -7,18 +7,10 @@ import { useEffect, useState } from 'react';
 import { fetchMockExamEligibility, startMockExam } from '../../../lib/mock-exam-api';
 import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
 
-const NEXT_AVAILABLE_FORMATTER = new Intl.DateTimeFormat('en-US', {
-  weekday: 'long',
-  month: 'long',
-  day: 'numeric',
-  timeZone: 'Asia/Manila',
-});
-
 /**
  * Mock Exam overview — the official structure, the rules, and the confirmation gate. Starting
- * asks the student to confirm first (full-length, timed, once a week); the server also refuses a
- * start without that confirmation and enforces the weekly limit itself. An open attempt resumes
- * without asking again.
+ * asks the student to confirm first (full-length, timed); the server also refuses a start without
+ * that confirmation. Attempts are unlimited; an open attempt resumes without asking again.
  */
 export default function MockExamOverviewPage(): React.JSX.Element {
   const router = useRouter();
@@ -54,7 +46,7 @@ export default function MockExamOverviewPage(): React.JSX.Element {
 
   return (
     <PebbleStudentShell {...shellProps}>
-      <main className="flex min-w-0 flex-1 flex-col gap-5 pt-4">
+      <main className="flex min-w-0 flex-1 flex-col gap-5">
         <div className="flex flex-col gap-1">
           <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">Mock Exam</h1>
           <p className="mt-2.5 text-[13px] text-pb-muted">
@@ -97,7 +89,6 @@ export default function MockExamOverviewPage(): React.JSX.Element {
         <section className="rounded-[22px] border border-pb-border bg-pb-surface p-5">
           <h2 className="text-[15px] font-bold text-pb-ink">Before you start</h2>
           <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-[13px] text-pb-ink">
-            <li>You can take one Mock Exam per week (Monday to Sunday).</li>
             <li>The timer starts right away and keeps running even if you leave the page.</li>
             <li>No answers or feedback are shown until you submit — just like the real exam.</li>
             <li>When time runs out, your saved answers are submitted automatically.</li>
@@ -139,12 +130,6 @@ export default function MockExamOverviewPage(): React.JSX.Element {
             ) : null}
           </div>
 
-          {availability === 'weekly-limit' && eligibility?.nextAvailableAt ? (
-            <p className="mt-3 text-[13px] text-pb-muted">
-              You&apos;ve taken this week&apos;s Mock Exam. The next one opens{' '}
-              {NEXT_AVAILABLE_FORMATTER.format(new Date(eligibility.nextAvailableAt))}.
-            </p>
-          ) : null}
           {availability === 'insufficient-items' ? (
             <p className="mt-3 text-[13px] text-pb-muted">
               The question bank doesn&apos;t have enough items for a full Mock Exam yet.
@@ -164,9 +149,6 @@ export default function MockExamOverviewPage(): React.JSX.Element {
             {structure?.durationMinutes ?? 150} minutes, scored out of{' '}
             {structure?.totalPoints ?? 1000} points. The timer starts as soon as you begin and
             can&apos;t be paused.
-          </p>
-          <p className="text-[13px] font-semibold text-pb-ink">
-            Starting now uses this week&apos;s only Mock Exam attempt.
           </p>
           <div className="flex justify-end gap-2.5">
             <PbButton variant="secondary" disabled={starting} onClick={() => setConfirmOpen(false)}>

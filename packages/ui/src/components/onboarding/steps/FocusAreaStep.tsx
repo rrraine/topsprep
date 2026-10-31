@@ -1,6 +1,5 @@
 import { FocusAreaOptionCard } from '../FocusAreaOptionCard';
 import { OnboardingHighlight, OnboardingStepHeader } from '../OnboardingStepHeader';
-import { PbButton } from '../../pebble/PbButton';
 
 export interface FocusAreaOption {
   id: string;
@@ -24,8 +23,9 @@ export interface FocusAreaStepProps {
 /**
  * @description Reached only via "Skip for Now" on the Starting Point step: lets the student
  * manually multi-select the TOPCIT modules (M1–M4) to prioritize instead of taking the
- * diagnostic pre-test. The closing CTA stays disabled until a selection is made. Purely
- * presentational/controlled — selection state lives in the parent wizard.
+ * diagnostic pre-test. Shows a running "N areas selected" count once at least one is chosen, and
+ * the closing CTA stays disabled until a selection is made. Purely presentational/controlled —
+ * selection state lives in the parent wizard.
  * @param props - Module options, current multi-selection, and event callbacks.
  */
 export function FocusAreaStep({
@@ -41,13 +41,14 @@ export function FocusAreaStep({
   onCreateRoadmap,
   ctaLabel = 'Create My Roadmap',
 }: FocusAreaStepProps): React.JSX.Element {
-  const disabled = selectedIds.length === 0;
+  const selectedCount = selectedIds.length;
+  const disabled = selectedCount === 0;
 
   return (
     <div className="flex flex-col">
       <OnboardingStepHeader heading={heading} subheading={subheading} />
 
-      <div className="flex flex-col gap-3 pb-7">
+      <div className="flex flex-col gap-3">
         {options.map((option) => (
           <FocusAreaOptionCard
             key={option.id}
@@ -60,9 +61,26 @@ export function FocusAreaStep({
         ))}
       </div>
 
-      <PbButton variant="primary" size="lg" fullWidth disabled={disabled} onClick={onCreateRoadmap}>
-        {ctaLabel}
-      </PbButton>
+      <div className="flex flex-col items-center gap-3 pt-4 pb-2">
+        {selectedCount > 0 ? (
+          <p className="text-xs text-pb-muted">
+            {selectedCount} {selectedCount === 1 ? 'area' : 'areas'} selected
+          </p>
+        ) : null}
+
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onCreateRoadmap}
+          className={`h-12 w-full rounded-full text-[14px] font-semibold transition-colors duration-150 ${
+            disabled
+              ? 'cursor-not-allowed bg-pb-surface-3 text-pb-muted'
+              : 'bg-pb-ink text-pb-surface hover:bg-pb-ink-hover'
+          }`}
+        >
+          {ctaLabel}
+        </button>
+      </div>
     </div>
   );
 }

@@ -87,20 +87,25 @@ export type { DashboardEmptyStateProps } from './components/dashboard/DashboardE
 export { DashboardSkeleton } from './components/dashboard/DashboardSkeleton';
 export type { DashboardSkeletonProps } from './components/dashboard/DashboardSkeleton';
 export {
-  StreakHeatmapCard,
+  MonthPanel,
   UpNextCard,
   TopcitCountdownCard,
-  TopcitProfileCard,
-  WeakAreasCard,
-  WeeklyProgressCard,
+  FocusAreaPanel,
+  StudyRadarPanel,
+  BenchmarkPanel,
+  WeekPanel,
+  GoalPanel,
 } from './components/dashboard/StudentDashboardCards';
 export type {
-  StreakHeatmapCardProps,
+  MonthPanelProps,
   UpNextCardProps,
   TopcitCountdownCardProps,
-  TopcitProfileCardProps,
-  WeakAreasCardProps,
-  WeeklyProgressCardProps,
+  FocusAreaItem,
+  FocusAreaPanelProps,
+  StudyRadarPanelProps,
+  BenchmarkPanelProps,
+  WeekPanelProps,
+  GoalPanelProps,
 } from './components/dashboard/StudentDashboardCards';
 
 export { FilterPopover } from './components/content-bank/FilterPopover';
@@ -271,20 +276,12 @@ export { ExclamationTriangleIcon } from './components/icons/ExclamationTriangleI
 
 export { MockExamShell } from './components/mock-exam/MockExamShell';
 export type { MockExamShellProps } from './components/mock-exam/MockExamShell';
-export {
-  MockExamHeader,
-  MockExamBanner,
-  formatCountdown,
-} from './components/mock-exam/MockExamHeader';
-export type {
-  MockExamHeaderProps,
-  MockExamBannerProps,
-} from './components/mock-exam/MockExamHeader';
-export { MockExamSidebar } from './components/mock-exam/MockExamSidebar';
+export { MockExamHeader, formatCountdown } from './components/mock-exam/MockExamHeader';
+export type { MockExamHeaderProps } from './components/mock-exam/MockExamHeader';
+export { MockExamSidebar, groupQuestionsBySubject } from './components/mock-exam/MockExamSidebar';
 export type {
   MockExamSidebarProps,
-  MockExamSidebarSubject,
-  MockExamQuestionNavState,
+  MockExamSubjectGroup,
 } from './components/mock-exam/MockExamSidebar';
 export { MockExamModuleTabs } from './components/mock-exam/MockExamModuleTabs';
 export type { MockExamModuleTabsProps } from './components/mock-exam/MockExamModuleTabs';
@@ -366,7 +363,8 @@ export { useSessionIdentity } from './hooks/useSessionIdentity';
 
 // --- Pebble design system (student app rebrand) ---------------------------------------------
 export { CalendarIcon } from './components/icons/CalendarIcon';
-export { BarChartIcon } from './components/icons/BarChartIcon';
+export { ClockIcon } from './components/icons/ClockIcon';
+export { PencilIcon } from './components/icons/PencilIcon';
 export { CodeIcon } from './components/icons/CodeIcon';
 export { DatabaseIcon } from './components/icons/DatabaseIcon';
 export { FireIcon } from './components/icons/FireIcon';
@@ -459,5 +457,26 @@ export { PbChartPopup } from './components/pebble/PbChartPopup';
 export type { PbChartPopupProps } from './components/pebble/PbChartPopup';
 export { PbLevelMeter } from './components/pebble/PbLevelMeter';
 export type { PbLevelMeterProps } from './components/pebble/PbLevelMeter';
+export { PbHourglass } from './components/pebble/PbHourglass';
+export type { PbHourglassProps } from './components/pebble/PbHourglass';
+export { DomainSoftwareIcon } from './components/icons/DomainSoftwareIcon';
+export { DomainDataIcon } from './components/icons/DomainDataIcon';
+export { DomainSecurityIcon } from './components/icons/DomainSecurityIcon';
+export { DomainBusinessIcon } from './components/icons/DomainBusinessIcon';
+export { LookupArrowIcon } from './components/icons/LookupArrowIcon';
+export { AccountProfileIcon } from './components/icons/AccountProfileIcon';
+export { AccountGoalIcon } from './components/icons/AccountGoalIcon';
+export { AccountSettingsIcon } from './components/icons/AccountSettingsIcon';
+export { AccountPrivacyIcon } from './components/icons/AccountPrivacyIcon';
+export { MockExamIcon } from './components/icons/MockExamIcon';
+export { ExamShell } from './components/exam/ExamShell';
+export type { ExamShellProps } from './components/exam/ExamShell';
+export { ExamToolButtons, ExamToolsMenu } from './components/exam/ExamToolsMenu';
+export type { ExamToolsMenuProps } from './components/exam/ExamToolsMenu';
+export { ExamQuestionDots } from './components/exam/ExamQuestionDots';
+export type { ExamQuestionDotsProps } from './components/exam/ExamQuestionDots';
+export { ExamMcqQuestion } from './components/exam/ExamMcqQuestion';
+export type { ExamMcqQuestionProps, ExamMcqOption } from './components/exam/ExamMcqQuestion';
+export { EXAM_DEFAULT_ZOOM } from './components/exam/ExamZoomControl';
 export { PbGuidedTour } from './components/pebble/PbGuidedTour';
 export type { PbGuidedTourProps, PbGuidedTourStep } from './components/pebble/PbGuidedTour';

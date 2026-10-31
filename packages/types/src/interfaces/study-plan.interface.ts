@@ -67,6 +67,21 @@ export interface StudyPlanWeeklyFocusSegment {
   minutes: number;
 }
 
+/** The "My plan" card's editable preferences (Standards: My plan, v4.1). Stored on the user
+ *  profile, not derived — `studyDays`/`sessionLengthMinutes` are pure scheduling preferences, with
+ *  no effect yet on the roadmap's actual lesson-queueing algorithm (`weekdayLessonCount`/
+ *  `todayQueue` are unaffected by them). `targetExamDate` duplicates `StudentProfileExamGoal`'s
+ *  field — same underlying column, exposed here too so the card can show/edit it without a second
+ *  fetch. */
+export interface StudyPlanPreferences {
+  /** Monday-first (index 0 = Monday ... 6 = Sunday). Always has at least one `true` entry. */
+  studyDays: boolean[];
+  /** One of 15/30/45/60. */
+  sessionLengthMinutes: number;
+  /** `YYYY-MM-DD`, or `null` if the student hasn't set one. */
+  targetExamDate: string | null;
+}
+
 export interface StudyPlanOverview {
   priority: StudyPlanPriority;
   moduleSummaries: StudyPlanModuleSummary[];
@@ -82,4 +97,5 @@ export interface StudyPlanOverview {
    *  week strip's Sunday is always a rest day regardless of this value. */
   weekdayLessonCount: number;
   weeklyFocus: StudyPlanWeeklyFocusSegment[];
+  studyPlanPreferences: StudyPlanPreferences;
 }

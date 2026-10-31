@@ -1,29 +1,21 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
 import {
   LeafIcon,
+  MockExamIcon,
   PageHeader,
   PbGuidedTour,
   PebbleStudentShell,
   PracticeModeCard,
   RecentSessionsList,
-  SquareCheckIcon,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
-import { fetchMockExamEligibility } from '../../lib/mock-exam-api';
 
 const ACTIVE_ITEM_ID = 'practice';
-
-const NEXT_RESET_FORMATTER = new Intl.DateTimeFormat('en-US', {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-});
 
 /**
  * Practice Area page: Zen Mode / Mock Exam mode cards plus Recent Sessions — the student's last
@@ -35,20 +27,11 @@ export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = usePracticeAreaOverview();
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
-  const { data: eligibility } = useQuery({
-    queryKey: ['mock-exam-eligibility'],
-    queryFn: fetchMockExamEligibility,
-  });
-
-  const mockUsedThisWeek = eligibility?.availability === 'weekly-limit';
-  const nextAvailableLabel = eligibility?.nextAvailableAt
-    ? NEXT_RESET_FORMATTER.format(new Date(eligibility.nextAvailableAt))
-    : null;
   const [tourOpen, setTourOpen] = useState(false);
 
   return (
     <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
-      <div className="flex min-w-0 flex-1 flex-col gap-6 pt-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-6">
         <PageHeader title="Review" subtitle="Pick how you want to study today." />
 
         {error ? (
@@ -71,25 +54,12 @@ export default function PracticeAreaPage(): React.JSX.Element {
           </div>
           <div id="r-mock" className="flex-1">
             <PracticeModeCard
-              icon={<SquareCheckIcon className="size-6" />}
+              icon={<MockExamIcon className="size-6" />}
               title="Mock Exam"
               eyebrow="Real TOPCIT simulation"
               description="A full timed run across all four domains. You get an estimated TOPCIT score at the end."
               chips={['75 questions', '150 min', 'Scored']}
-              note={
-                mockUsedThisWeek && nextAvailableLabel
-                  ? `Next mock unlocks ${nextAvailableLabel}.`
-                  : 'Once a week.'
-              }
               tone="surface"
-              allowanceChip={
-                eligibility
-                  ? mockUsedThisWeek
-                    ? { label: 'Used this week', tone: 'used' }
-                    : { label: '1 of 1 left this week', tone: 'available' }
-                  : undefined
-              }
-              disabled={mockUsedThisWeek}
               onStart={() => router.push('/practice/mock-exam')}
             />
           </div>

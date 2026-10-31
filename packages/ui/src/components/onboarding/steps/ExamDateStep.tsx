@@ -1,5 +1,5 @@
 import { OnboardingContinueButton } from '../OnboardingContinueButton';
-import { OnboardingOptionCard } from '../OnboardingOptionCard';
+import { OnboardingOptionCard, OnboardingOptionTile } from '../OnboardingOptionCard';
 import { OnboardingHighlight, OnboardingStepHeader } from '../OnboardingStepHeader';
 
 export interface ExamDateOption {
@@ -8,12 +8,8 @@ export interface ExamDateOption {
   day: string;
   label: string;
   sublabel: string;
-  /** Omitted for the "Undecided" entry — it carries no status chip
-   * (`screenshots/03-onboarding-1-exam-date.jpg`, `Pebble v4.dc.html`'s `OB_DATES`). */
-  status?: 'Registration Open' | 'Upcoming';
-  /** `YYYY-MM-DD`, calendar date only — no sitting time is modeled. Feeds `User.targetExamDate`.
-   * Empty for the "Undecided" entry, whose id (`UNDECIDED_EXAM_DATE_ID`) is checked before this
-   * is ever read. */
+  status: 'Registration Open' | 'Upcoming';
+  /** `YYYY-MM-DD`, calendar date only — no sitting time is modeled. Feeds `User.targetExamDate`. */
   isoDate: string;
 }
 
@@ -28,13 +24,17 @@ export interface ExamDateStepProps {
 
 export const UNDECIDED_EXAM_DATE_ID = 'undecided';
 
+/** The "haven't picked a date" option's copy (prototype `OB_DATES` last entry), shared with the
+ * Account → Study Goal tab so both read the same. */
+export const UNDECIDED_EXAM_DATE_COPY = {
+  title: 'Not sure yet',
+  description: "We'll use a flexible plan",
+} as const;
+
 /**
- * @description Onboarding step 1: pick an upcoming TOPCIT exam date (or flag as undecided) to
- * seed study-pace planning. "Undecided" is just the last entry in `options`
- * (`DEFAULT_EXAM_DATE_OPTIONS`) rendered through the same card template as every other round —
- * matching `Pebble v4.dc.html`'s `OB_DATES` ("TBD"/"?" tile, "Not sure yet", no status chip) —
- * not a separately-styled card. Purely presentational and controlled — selection state lives in
- * the parent wizard.
+ * @description Onboarding step 1 (prototype `obIs1`): pick an upcoming TOPCIT exam date, or
+ * "Not sure yet", to seed study-pace planning. Purely presentational and controlled — selection
+ * state lives in the parent wizard.
  * @param props - Exam date options, current selection, and event callbacks.
  */
 export function ExamDateStep({
@@ -43,47 +43,41 @@ export function ExamDateStep({
       When are you taking <OnboardingHighlight>TOPCIT</OnboardingHighlight>?
     </>
   ),
-  subheading = "We'll pace your study plan to fit the time you have.",
+  subheading = 'We’ll pace your study plan to fit the time you have.',
   options,
   selectedId,
   onSelect,
   onContinue,
 }: ExamDateStepProps): React.JSX.Element {
   return (
-    <div className="flex flex-col">
-      <OnboardingStepHeader heading={heading} subheading={subheading} />
+    <div className="flex flex-col gap-9">
+      <div className="flex flex-col gap-7">
+        <OnboardingStepHeader heading={heading} subheading={subheading} />
 
-      <div className="flex flex-col gap-3 pb-9">
-        {options.map((option) => {
-          const selected = selectedId === option.id;
-          return (
+        <div className="flex flex-col gap-2.5">
+          {options.map((option) => (
             <OnboardingOptionCard
               key={option.id}
-              selected={selected}
+              selected={selectedId === option.id}
               onClick={() => onSelect(option.id)}
               title={option.label}
-              subtitleLines={[option.sublabel]}
-              trailingStatus={
-                option.status
-                  ? {
-                      label: option.status,
-                      tone: option.status === 'Registration Open' ? 'success' : 'neutral',
-                    }
-                  : undefined
-              }
-              leading={
-                <span className="flex size-12 shrink-0 flex-col items-center justify-center rounded-xl border border-pb-border bg-pb-surface text-center">
-                  <span className="text-[10px] leading-none font-semibold tracking-wide text-pb-green-700 uppercase">
-                    {option.month}
-                  </span>
-                  <span className="mt-[3px] text-[17px] leading-none font-bold text-pb-ink">
-                    {option.day}
-                  </span>
-                </span>
-              }
+              description={option.sublabel}
+              chip={{
+                label: option.status,
+                tone: option.status === 'Registration Open' ? 'success' : 'neutral',
+              }}
+              leading={<OnboardingOptionTile eyebrow={option.month} value={option.day} />}
             />
-          );
-        })}
+          ))}
+
+          <OnboardingOptionCard
+            selected={selectedId === UNDECIDED_EXAM_DATE_ID}
+            onClick={() => onSelect(UNDECIDED_EXAM_DATE_ID)}
+            title={UNDECIDED_EXAM_DATE_COPY.title}
+            description={UNDECIDED_EXAM_DATE_COPY.description}
+            leading={<OnboardingOptionTile eyebrow="TBD" value="?" />}
+          />
+        </div>
       </div>
 
       <OnboardingContinueButton disabled={selectedId === null} onClick={onContinue} />

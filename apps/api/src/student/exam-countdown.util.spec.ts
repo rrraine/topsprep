@@ -33,7 +33,7 @@ describe('toExamCountdown', () => {
     expect(countdown.days).toBe(2);
     expect(countdown.hours).toBe(0);
     expect(countdown.minutes).toBe(0);
-    expect(countdown.examDateLabel).toBe('October 10, 2026');
+    expect(countdown.examDateLabel).toBe('Sat, Oct 10');
     expect(countdown.goalLevelLabel).toBe('Level 3 — Competent');
   });
 
@@ -58,7 +58,17 @@ describe('toExamCountdown', () => {
     expect(countdown.days).toBe(0);
     expect(countdown.hours).toBe(0);
     expect(countdown.minutes).toBe(0);
-    expect(countdown.examDateLabel).toBe('October 10, 2026');
+    expect(countdown.examDateLabel).toBe('Sat, Oct 10');
+  });
+
+  it('uses the full "month day, year" label once the exam is a year or more away', () => {
+    const examDate = new Date('2028-01-01T00:00:00Z');
+    const now = new Date('2026-10-07T16:00:00Z');
+
+    const countdown = toExamCountdown(examDate, null, now);
+
+    expect(countdown.days).toBeGreaterThanOrEqual(365);
+    expect(countdown.examDateLabel).toBe('January 1, 2028');
   });
 
   it('clamps to all-zero exactly at the exam instant', () => {

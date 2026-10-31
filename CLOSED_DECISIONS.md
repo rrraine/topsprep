@@ -16,6 +16,21 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   hooks), `/mission` and `/practice/coming-soon` as part of the handoff build-out — all are
   superseded by Library (S11) and the shared test interface, per `BUILD_SCREENS.md` Phase 0 rule
   6 and the `README.md` open-items list.
+- **2026-10-30 — Dashboard Benchmark tab: overrides non-negotiable design rule #1.** The
+  prototype's Dashboard Benchmark tab ("Top 29% of all users", a score-distribution curve vs.
+  every student's Mock Exam score) is peer/cohort comparison, which
+  `.claude/CLAUDE.md` design rule #1 says never to build ("no leaderboards, rankings, peer/cohort
+  comparison, ever"). Flagged to the developer before building it; they explicitly chose to
+  implement it exactly as shown, overriding the rule for this one tab. Built as an aggregate-only
+  computation (a percentile rank and anonymized score distribution) — no other student's identity,
+  individual score, or any other per-student field is ever returned to the client.
+- **2026-10-31 — Mock Exam weekly limit removed (behavior change).** The one-attempt-per-Mon–Sun
+  -week rule (SRS UC-3.3, `docs/FEATURES.md`, the prototype's "1 of 1 left this week" chip) is
+  dropped entirely: students can take as many Mock Exams as they want. The only remaining
+  constraint is that one attempt can be in progress at a time — starting again resumes the open
+  attempt. The developer was told the prototype itself shows the weekly limit and chose to remove
+  it anyway. The weekly "Mock Exam" notification stays as a once-a-week nudge (only when no
+  attempt started that week), reworded so it no longer implies a limit.
 
 ## API-ENDPOINTS
 
@@ -51,5 +66,10 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   workflow or Admin review UI); delete-account is a soft-delete/anonymize
   (`DELETE /auth/account`, `User.deletedAt` — scrubs email/name/password/googleId, keeps
   session/response history intact, since both are `onDelete: Restrict` from `User` by design).
+- **Mock Exam attempt payload for the prototype exam screen (2026-10-31):** header "Test date"
+  = the attempt's start date (`meta.startedAt`); "Session no." = the student's Nth Mock Exam,
+  counted like "Mock Session #N" (`meta.sessionNumber`); timer total = `meta.totalSeconds`; each
+  question carries its real content-bank `points`, `typeLabel`, `subjectCode`/`subjectName`.
+  Scope: the exam-taking screen only (`/practice/mock-exam/[attemptId]`).
 
 ## DATABASE

@@ -6,19 +6,18 @@ export interface PbBrandMarkProps {
 }
 
 /**
- * @description The Pebble cairn mark (sidebar header, auth panel) — a bare `currentColor` glyph,
- * no background tile (screenshots 08/30/etc. show the mark sitting directly on the surface, in
- * `--pb-ink`, not inside a filled square). Painted via a token text color so it flips correctly in
- * dark mode without a separate asset.
+ * @description The Pebble mark (sidebar header, auth panel) — the bare mark at `assets/
+ * pebble-icon.svg`'s own proportions (26:30), not boxed in a tile. The prototype renders it as a
+ * plain `<img>` with no background; `PebbleMarkIcon` already reproduces that asset's paths as
+ * live `currentColor` markup, so it paints in `--pb-ink` and flips with dark mode for free,
+ * without needing the asset's separate `-dark` file.
  */
 export function PbBrandMark({ size = 32, className = '' }: PbBrandMarkProps): React.JSX.Element {
   return (
-    <span
-      className={`flex shrink-0 items-center justify-center text-pb-ink ${className}`}
-      style={{ width: size * 0.87, height: size }}
-    >
-      <PebbleMarkIcon className="size-full" />
-    </span>
+    <PebbleMarkIcon
+      className={`shrink-0 text-pb-ink ${className}`}
+      style={{ width: size * (26 / 30), height: size }}
+    />
   );
 }
 

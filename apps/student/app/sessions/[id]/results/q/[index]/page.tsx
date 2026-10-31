@@ -39,8 +39,8 @@ const asyncNoop = async (): Promise<void> => undefined;
  * separate standalone card. `useSessionResultItem` fetches the live-session-shaped detail payload
  * (`StudentPracticeItem`/`PracticeResponseResult`), re-revealed with the exact same
  * `toPracticeQuestion`/`applyGradedResult` functions a live session uses. Previous/Next and the
- * page's own nav order come from `useSessionResult`'s already-loaded list, filtered/sorted the
- * same way the Results page itself was — unchanged from before this rewrite.
+ * page's own nav order come from `useSessionResult`'s already-loaded list, filtered the same way
+ * the Results page itself was — unchanged from before this rewrite.
  */
 export default function SessionResultQuestionPage(): React.JSX.Element {
   const router = useRouter();
@@ -49,7 +49,6 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
   const sessionId = params.id;
   const currentIndex = Number(params.index);
   const filter = searchParams.get('filter') ?? 'all';
-  const sort = searchParams.get('sort') ?? 'order';
   const page = searchParams.get('page') ?? '1';
 
   const {
@@ -63,7 +62,7 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
     isLoading: detailLoading,
   } = useSessionResultItem(sessionId, currentIndex);
 
-  const backHref = `/sessions/${sessionId}/results?filter=${filter}&sort=${sort}&page=${page}`;
+  const backHref = `/sessions/${sessionId}/results?filter=${filter}&page=${page}`;
 
   if (sessionLoading || detailLoading) {
     return (
@@ -88,16 +87,11 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
     );
   }
 
-  const orderedIds =
-    sort === 'type'
-      ? [...session.items].sort((a, b) => a.type.localeCompare(b.type)).map((item) => item.index)
-      : session.items.map((item) => item.index);
-  const visibleIds =
-    filter === 'all'
-      ? orderedIds
-      : session.items.filter((item) => item.status === filter).map((item) => item.index);
+  // v4.1: the question-order sort toggle was removed — nav order always follows question order.
   const navOrder =
-    sort === 'type' ? orderedIds.filter((id) => visibleIds.includes(id)) : visibleIds;
+    filter === 'all'
+      ? session.items.map((item) => item.index)
+      : session.items.filter((item) => item.status === filter).map((item) => item.index);
   const positionInNav = navOrder.indexOf(currentIndex);
 
   if (positionInNav === -1) {
@@ -117,9 +111,7 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
   }
 
   function goTo(index: number): void {
-    router.push(
-      `/sessions/${sessionId}/results/q/${index}?filter=${filter}&sort=${sort}&page=${page}`,
-    );
+    router.push(`/sessions/${sessionId}/results/q/${index}?filter=${filter}&page=${page}`);
   }
 
   const question: PracticeQuestion = applyGradedResult(

@@ -84,8 +84,7 @@ export function startOfStudyDay(now: Date): Date {
 
 /**
  * @description The instant the current study week began: Monday 00:00 in `STUDY_DAY_TIME_ZONE`.
- * Weeks run Monday–Sunday, matching the dashboard's weekly widgets — the Mock Exam's
- * once-a-week limit resets at this boundary.
+ * Weeks run Monday–Sunday, matching the dashboard's weekly widgets.
  */
 export function startOfStudyWeek(now: Date): Date {
   const [year, month, day] = toStudyDayKey(now).split('-').map(Number) as [number, number, number];

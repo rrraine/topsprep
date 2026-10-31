@@ -2,6 +2,11 @@
 
 import { PbDialog } from '../pebble/PbDialog';
 
+const KEEP_BUTTON_CLASS =
+  'h-[42px] rounded-full border-[1.5px] border-pb-green-700 bg-pb-green-700 px-[22px] text-[13px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-green-800 hover:bg-pb-green-800 disabled:cursor-not-allowed disabled:opacity-60';
+const CONFIRM_BUTTON_CLASS =
+  'h-[42px] rounded-full border-[1.5px] border-pb-red-600 bg-pb-red-600 px-[22px] text-[13px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-red-700 hover:bg-pb-red-700 disabled:cursor-not-allowed disabled:opacity-60';
+
 // ---------------------------------------------------------------------------
 // Exit confirmation
 // ---------------------------------------------------------------------------
@@ -13,11 +18,10 @@ export interface MockExamExitModalProps {
 }
 
 /**
- * @description Confirms leaving mid-attempt (SCREEN_SPECS.md §S8: "Quit the mock exam?"), on the
- * same plain-dialog/side-by-side-buttons shape as every other finish/exit dialog
- * (`screenshots/13-finish-confirm-dialog.jpg`). Copy deliberately hedges on the exact consequence
- * ("may be lost or may count as incomplete") rather than asserting specific save/scoring behavior
- * that hasn't been confirmed with the team — see the Mock Exam UI brief.
+ * @description "Quit the mock exam?" (prototype `exitAsk`, mock mode), with "Keep going" as the
+ * safe green action and "Quit exam" in red. The body states what actually happens here rather
+ * than the prototype's "answers will be discarded": the attempt stays open with its answers
+ * saved, and the server-side deadline keeps running and auto-submits it.
  */
 export function MockExamExitModal({
   open,
@@ -29,21 +33,13 @@ export function MockExamExitModal({
       open={open}
       onClose={onClose}
       title="Quit the mock exam?"
-      description="Leaving now may lose your progress on the current timer, or your attempt may count as incomplete. This isn't like Study Area or Zen Mode, where progress saves per item."
+      description="Your answers so far are saved, but the timer can't be paused — it keeps running while you're away, and the exam is submitted automatically when time runs out."
       footer={
         <>
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-12 rounded-full border-[1.5px] border-pb-green-700 px-[22px] text-[14px] font-bold text-pb-green-700 transition-colors duration-200 hover:bg-pb-green-50"
-          >
-            Keep working
+          <button type="button" onClick={onClose} className={KEEP_BUTTON_CLASS}>
+            Keep going
           </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="h-12 rounded-full border-[1.5px] border-pb-red-600 bg-pb-red-600 px-[22px] text-[14px] font-bold text-pb-surface transition-colors duration-200 hover:bg-pb-red-700 hover:border-pb-red-700"
-          >
+          <button type="button" onClick={onConfirm} className={CONFIRM_BUTTON_CLASS}>
             Quit exam
           </button>
         </>
@@ -61,44 +57,35 @@ export interface MockExamSubmitModalProps {
   readonly onClose: () => void;
   readonly onConfirm: () => void;
   readonly unansweredCount: number;
-  readonly totalQuestions: number;
   readonly submitting?: boolean;
 }
 
 /**
- * @description Confirms submission (SCREEN_SPECS.md §S8's "unanswered-questions submit dialog"),
- * surfacing the unanswered count (from the same Answered/Flagged tracking the sidebar uses) when
- * there is one, since submitting with gaps is common and easy to do by accident. Same title/button
- * wording as Diagnostic's finish dialog (§S7b) for consistency across test modes.
+ * @description The unanswered-questions submit dialog (prototype `finishAsk`, mock mode): "Submit
+ * with N questions unanswered?", "Keep working" / "Submit anyway". Only shown when something is
+ * unanswered — with every question answered, Finish session submits straight away.
  */
 export function MockExamSubmitModal({
   open,
   onClose,
   onConfirm,
   unansweredCount,
-  totalQuestions,
   submitting = false,
 }: MockExamSubmitModalProps): React.JSX.Element {
-  const hasUnanswered = unansweredCount > 0;
-
   return (
     <PbDialog
       open={open}
       onClose={submitting ? () => {} : onClose}
       closeOnBackdropClick={!submitting}
-      title="Are you sure you want to finish?"
-      description={
-        hasUnanswered
-          ? `You have ${unansweredCount} unanswered question${unansweredCount === 1 ? '' : 's'} out of ${totalQuestions}. Unanswered questions are scored as incorrect, and you can't change answers after finishing.`
-          : `You've answered all ${totalQuestions} questions. You can't change your answers after finishing.`
-      }
+      title={`Submit with ${unansweredCount} ${unansweredCount === 1 ? 'question' : 'questions'} unanswered?`}
+      description="Unanswered questions are scored as incorrect. You can't change your answers after submitting."
       footer={
         <>
           <button
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="h-12 rounded-full border-[1.5px] border-pb-green-700 px-[22px] text-[14px] font-bold text-pb-green-700 transition-colors duration-200 hover:bg-pb-green-50 disabled:cursor-not-allowed disabled:opacity-60"
+            className={KEEP_BUTTON_CLASS}
           >
             Keep working
           </button>
@@ -106,9 +93,9 @@ export function MockExamSubmitModal({
             type="button"
             onClick={onConfirm}
             disabled={submitting}
-            className="h-12 rounded-full border-[1.5px] border-pb-red-600 bg-pb-red-600 px-[22px] text-[14px] font-bold text-pb-surface transition-colors duration-200 hover:bg-pb-red-700 hover:border-pb-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className={CONFIRM_BUTTON_CLASS}
           >
-            {submitting ? 'Finishing…' : 'Finish session'}
+            {submitting ? 'Submitting…' : 'Submit anyway'}
           </button>
         </>
       }

@@ -8,9 +8,8 @@ import { PrismaService } from '../prisma/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
 import { MockExamService } from './mock-exam.service.js';
 
-// Wednesday 2026-10-14 10:00 Asia/Manila → that week began Monday 2026-10-12 00:00 Manila.
+// Wednesday 2026-10-14 10:00 Asia/Manila.
 const NOW = new Date('2026-10-14T02:00:00Z');
-const WEEK_START = new Date('2026-10-11T16:00:00Z');
 
 const fullBank = MOCK_EXAM_SUBJECTS.flatMap((subject) =>
   Array.from({ length: 25 }, (_, index) => ({
@@ -38,6 +37,7 @@ describe('MockExamService', () => {
       findMany: ReturnType<typeof vi.fn>;
       findUnique: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
+      count: ReturnType<typeof vi.fn>;
     };
     mockExamItem: {
       findMany: ReturnType<typeof vi.fn>;
@@ -47,6 +47,7 @@ describe('MockExamService', () => {
     mockExamReport: {
       create: ReturnType<typeof vi.fn>;
       findUnique: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
     };
     $executeRaw: ReturnType<typeof vi.fn>;
@@ -85,6 +86,7 @@ describe('MockExamService', () => {
         findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn(),
         create: vi.fn().mockResolvedValue({ id: 'attempt_new' }),
+        count: vi.fn().mockResolvedValue(1),
       },
       mockExamItem: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -94,6 +96,7 @@ describe('MockExamService', () => {
       mockExamReport: {
         create: vi.fn(),
         findUnique: vi.fn(),
+        findFirst: vi.fn().mockResolvedValue(null),
         findMany: vi.fn().mockResolvedValue([]),
       },
       $executeRaw: vi.fn(),
@@ -131,13 +134,13 @@ describe('MockExamService', () => {
   });
 
   describe('getEligibility', () => {
-    it('is available when no attempt started this calendar week', async () => {
+    it('is available when no attempt is open', async () => {
       const eligibility = await service.getEligibility('user_1');
 
       expect(eligibility.availability).toBe('available');
       expect(prisma.practiceSession.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ startedAt: { gte: WEEK_START } }),
+          where: { userId: 'user_1', mode: 'MOCK_EXAM', status: 'IN_PROGRESS' },
         }),
       );
       expect(eligibility.structure).toMatchObject({
@@ -147,15 +150,14 @@ describe('MockExamService', () => {
       });
     });
 
-    it('locks until next Monday once this week’s attempt is used', async () => {
+    it('stays available after an earlier attempt was submitted — no weekly limit', async () => {
       prisma.practiceSession.findFirst
-        .mockResolvedValueOnce(session({ status: 'SUBMITTED' }))
-        .mockResolvedValueOnce({ id: 'attempt_1' });
+        .mockResolvedValueOnce(null) // no open attempt
+        .mockResolvedValueOnce({ id: 'attempt_1' }); // last submitted result
 
       const eligibility = await service.getEligibility('user_1');
 
-      expect(eligibility.availability).toBe('weekly-limit');
-      expect(eligibility.nextAvailableAt).toBe('2026-10-18T16:00:00.000Z'); // Mon 19 Oct, Manila
+      expect(eligibility.availability).toBe('available');
       expect(eligibility.lastResultAttemptId).toBe('attempt_1');
     });
 
@@ -194,7 +196,7 @@ describe('MockExamService', () => {
       expect(rows).toHaveLength(75);
     });
 
-    it('resumes this week’s open attempt rather than starting a second', async () => {
+    it('resumes the open attempt rather than starting a second', async () => {
       prisma.practiceSession.findFirst.mockResolvedValue(session());
 
       expect(await service.startAttempt('user_1', true)).toEqual({
@@ -204,19 +206,26 @@ describe('MockExamService', () => {
       expect(prisma.practiceSession.create).not.toHaveBeenCalled();
     });
 
-    it('refuses a second attempt in the same week', async () => {
-      prisma.practiceSession.findFirst.mockResolvedValue(session({ status: 'SUBMITTED' }));
+    it('starts another attempt whenever none is open — no weekly limit', async () => {
+      const result = await service.startAttempt('user_1', true);
 
-      await expect(service.startAttempt('user_1', true)).rejects.toThrow(ConflictException);
+      expect(result).toEqual({ attemptId: 'attempt_new', resumed: false });
+      expect(prisma.practiceSession.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'user_1', mode: 'MOCK_EXAM', status: 'IN_PROGRESS' },
+        }),
+      );
     });
   });
 
   describe('getAttempt', () => {
     it('serves questions without answer keys plus the time left', async () => {
       prisma.practiceSession.findUnique.mockResolvedValue(session());
+      prisma.practiceSession.count.mockResolvedValue(3);
       prisma.mockExamItem.findMany.mockResolvedValue([
         {
           itemId: 'i1',
+          subjectCode: 'M2',
           position: 0,
           answer: { value: 'B' },
           flagged: true,
@@ -227,6 +236,7 @@ describe('MockExamService', () => {
         {
           id: 'i1',
           question: 'Q?',
+          maxPoints: 5,
           content: { type: 'multiple-choice', options: [{ id: 'A', text: 'a' }] },
         },
       ]);
@@ -234,8 +244,22 @@ describe('MockExamService', () => {
       const attempt = await service.getAttempt('user_1', 'attempt_1');
 
       expect(attempt.questions).toEqual([
-        { id: 'i1', type: 'mcq', prompt: 'Q?', options: [{ id: 'A', text: 'a' }] },
+        {
+          id: 'i1',
+          subjectCode: 'M2',
+          subjectName: 'Data Management',
+          points: 5,
+          typeLabel: 'Multiple choice',
+          type: 'mcq',
+          prompt: 'Q?',
+          options: [{ id: 'A', text: 'a' }],
+        },
       ]);
+      expect(attempt.meta).toMatchObject({
+        sessionNumber: 3,
+        totalSeconds: 9000,
+        startedAt: new Date(NOW.getTime() - 30 * 60 * 1000).toISOString(),
+      });
       expect(attempt.answers.i1?.value).toBe('B');
       expect(attempt.flaggedQuestionIds).toEqual(['i1']);
       expect(attempt.meta.durationSeconds).toBe(120 * 60); // 30 of 150 minutes used
@@ -434,6 +458,87 @@ describe('MockExamService', () => {
         expect.objectContaining({ topicId: 'topic_a', domainCode: 'M3', masteryPercent: 70 }),
       );
       expect(overview.bySectionChange).toEqual({ section_a: 50, section_b: 0 });
+    });
+  });
+
+  describe('getScoreChangeSincePrevious', () => {
+    it('returns nulls with fewer than two attempts', async () => {
+      prisma.mockExamReport.findMany.mockResolvedValue([
+        { projectedScore: 455, generatedAt: new Date('2026-10-18T00:00:00Z') },
+      ]);
+
+      await expect(service.getScoreChangeSincePrevious('user_1')).resolves.toEqual({
+        changePoints: null,
+        sinceLabel: null,
+      });
+    });
+
+    it('diffs the latest attempt against the one right before it', async () => {
+      prisma.mockExamReport.findMany.mockResolvedValue([
+        { projectedScore: 612, generatedAt: new Date('2026-10-25T06:14:00Z') },
+        { projectedScore: 564, generatedAt: new Date('2026-10-01T00:00:00Z') },
+      ]);
+
+      await expect(service.getScoreChangeSincePrevious('user_1')).resolves.toEqual({
+        changePoints: 48,
+        sinceLabel: 'since Oct 1',
+      });
+    });
+  });
+
+  describe('getBenchmark', () => {
+    it('returns null before the student has submitted a Mock Exam themselves', async () => {
+      prisma.mockExamReport.findFirst.mockResolvedValue(null);
+
+      await expect(service.getBenchmark('user_1')).resolves.toBeNull();
+    });
+
+    it('computes a percentile and per-subject rows against other students’ latest attempts only', async () => {
+      prisma.mockExamReport.findFirst.mockResolvedValue({
+        projectedScore: 600,
+        perDomainBreakdown: [
+          { code: 'M1', percent: 80 },
+          { code: 'M2', percent: 60 },
+          { code: 'M3', percent: 50 },
+          { code: 'M4', percent: 40 },
+        ],
+      });
+      prisma.mockExamReport.findMany.mockResolvedValue([
+        {
+          projectedScore: 900,
+          perDomainBreakdown: [{ code: 'M1', percent: 95 }],
+          session: { userId: 'user_2' },
+        },
+        {
+          // An older attempt from user_2 — must be ignored in favor of their later 900 above.
+          projectedScore: 300,
+          perDomainBreakdown: [{ code: 'M1', percent: 30 }],
+          session: { userId: 'user_2' },
+        },
+        {
+          projectedScore: 500,
+          perDomainBreakdown: [{ code: 'M1', percent: 55 }],
+          session: { userId: 'user_3' },
+        },
+        {
+          // The requesting student's own report must never count toward their own benchmark.
+          projectedScore: 600,
+          perDomainBreakdown: [{ code: 'M1', percent: 80 }],
+          session: { userId: 'user_1' },
+        },
+      ]);
+
+      const result = await service.getBenchmark('user_1');
+
+      expect(result?.yourScore).toBe(600);
+      expect(result?.sampleSize).toBe(2);
+      // 600 beats user_3's 500 but not user_2's 900 → 1 of 2 at-or-below → 50th percentile.
+      expect(result?.percentile).toBe(50);
+      expect(result?.rows).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: 'M1', yourPercent: 80, benchmarkPercent: 75 }),
+        ]),
+      );
     });
   });
 });

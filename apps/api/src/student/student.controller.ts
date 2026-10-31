@@ -64,6 +64,7 @@ import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
 import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto.js';
+import { UpdateStudyPlanDto } from './dto/update-study-plan.dto.js';
 import { RunCodeThrottleGuard } from './guards/run-code-throttle.guard.js';
 import { StudentNotificationsService } from './student-notifications.service.js';
 import { StudentService } from './student.service.js';
@@ -229,6 +230,18 @@ export class StudentController {
     return this.studentService.getStudyPlanOverview(user.id);
   }
 
+  // "My plan" card's Save (Standards: My plan, v4.1).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Patch('profile/study-plan')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  updateStudyPlan(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateStudyPlanDto,
+  ): Promise<void> {
+    return this.studentService.updateStudyPlan(user.id, dto);
+  }
+
   // Session header + resume state (title, "Session N", already-answered items).
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
@@ -321,7 +334,7 @@ export class StudentController {
     return this.studentService.getPracticeAreaOverview(user.id);
   }
 
-  // --- Mock Exam (SRS UC-3.3) — one attempt per calendar week, official TOPCIT structure. No
+  // --- Mock Exam (SRS UC-3.3) — unlimited attempts, official TOPCIT structure. No
   // route here returns correctness before submission (design rule #5). ---
 
   @UseGuards(JwtAuthGuard, RolesGuard)

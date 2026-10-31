@@ -8,29 +8,38 @@ export interface MockExamMcqOption {
   text: string;
 }
 
-export interface MockExamMcqQuestion {
+/** Fields every Mock Exam question carries, whatever its type. */
+export interface MockExamQuestionCommon {
   id: string;
+  /** The official subject this paper slot belongs to, e.g. `M1`. */
+  subjectCode: TopcitModuleCode;
+  subjectName: string;
+  /** What the item is worth when graded — its real content-bank points. */
+  points: number;
+  /** The item's real type, e.g. "Multiple choice", "Descriptive", "Performance" — finer than
+   *  `type`, which only says which answer input to render. */
+  typeLabel: string;
+}
+
+export interface MockExamMcqQuestion extends MockExamQuestionCommon {
   type: 'mcq';
   prompt: string;
   options: MockExamMcqOption[];
 }
 
-export interface MockExamShortAnswerQuestion {
-  id: string;
+export interface MockExamShortAnswerQuestion extends MockExamQuestionCommon {
   type: 'short-answer';
   prompt: string;
 }
 
 /** `referenceDiagramUrl` seeds `<DiagramCanvasSlot />` once the draw.io embed is wired up. */
-export interface MockExamDiagrammingQuestion {
-  id: string;
+export interface MockExamDiagrammingQuestion extends MockExamQuestionCommon {
   type: 'diagramming';
   prompt: string;
   referenceDiagramUrl?: string;
 }
 
-export interface MockExamProgrammingQuestion {
-  id: string;
+export interface MockExamProgrammingQuestion extends MockExamQuestionCommon {
   type: 'programming';
   prompt: string;
   constraints: string[];
@@ -54,6 +63,13 @@ export interface MockExamMeta {
   durationSeconds: number;
   /** ISO 8601 deadline — the server rejects answers after it and auto-submits the attempt. */
   endsAt?: string;
+  /** ISO 8601 — when this attempt started (the header's "Test date"). */
+  startedAt: string;
+  /** This student's Nth Mock Exam (the header's "Session no."), counted the same way as the
+   *  "Mock Session #N" results title. */
+  sessionNumber: number;
+  /** The full paper's time limit in seconds (the timer's "/ 02:30:00"). */
+  totalSeconds: number;
 }
 
 /** One question's persisted answer. `value` is interpretation-per-type: option id, free text,
@@ -82,21 +98,17 @@ export interface MockExamStructure {
 }
 
 /**
- * Whether the student can start a Mock Exam now. One attempt per calendar week (Monday–Sunday,
- * Asia/Manila); an attempt counts from the moment it starts.
+ * Whether the student can start a Mock Exam now. Attempts are unlimited, but only one can be in
+ * progress at a time.
  * - `available` — can start now.
- * - `in-progress` — this week's attempt is still open; resume it.
- * - `weekly-limit` — this week's attempt is used; `nextAvailableAt` is next Monday.
+ * - `in-progress` — an attempt is still open; resume it.
  * - `insufficient-items` — the question bank can't fill the official 75-item paper yet.
  */
-export type MockExamAvailability =
-  'available' | 'in-progress' | 'weekly-limit' | 'insufficient-items';
+export type MockExamAvailability = 'available' | 'in-progress' | 'insufficient-items';
 
 export interface MockExamEligibility {
   availability: MockExamAvailability;
   inProgressAttemptId: string | null;
-  /** ISO 8601 — set when `availability` is `weekly-limit`. */
-  nextAvailableAt: string | null;
   /** The most recent submitted attempt, for a "View last result" link. */
   lastResultAttemptId: string | null;
   structure: MockExamStructure;
@@ -104,7 +116,7 @@ export interface MockExamEligibility {
 
 export interface StartMockExamResult {
   attemptId: string;
-  /** `true` when this week's in-progress attempt was returned instead of a new one. */
+  /** `true` when the student's open attempt was returned instead of a new one. */
   resumed: boolean;
 }
 
@@ -178,4 +190,31 @@ export interface MockExamHistoryOverview {
   latest: MockExamScoreCard | null;
   biggestGainTopic: MockExamBiggestGainTopic | null;
   bySectionChange: Record<string, number>;
+}
+
+/** One M1–M4 row of the Dashboard Benchmark tab's domain comparison. */
+export interface MockExamBenchmarkRow {
+  code: TopcitModuleCode;
+  name: string;
+  yourPercent: number;
+  benchmarkPercent: number;
+}
+
+/**
+ * The Dashboard Benchmark tab (v4.1, overrides design rule #1 per `CLOSED_DECISIONS.md` — the
+ * developer explicitly asked for peer comparison here). Built only from other students' latest
+ * submitted Mock Exam report per student — never any other student's identity or individual
+ * score. `null` until the student has submitted a Mock Exam themselves (nothing to benchmark).
+ */
+export interface MockExamBenchmark {
+  yourScore: number;
+  /** 0–100 — the share of the benchmark population your score beats or matches. */
+  percentile: number;
+  /** How many other students' latest attempts fed the benchmark — `0` renders an honest "not
+   *  enough data yet" state instead of a fabricated curve. */
+  sampleSize: number;
+  /** Evenly-spaced bucket counts across the 0–1000 scale (real aggregate counts, for the
+   *  distribution curve's shape) — length is the number of buckets. */
+  curve: number[];
+  rows: MockExamBenchmarkRow[];
 }

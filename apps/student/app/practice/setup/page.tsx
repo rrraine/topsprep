@@ -161,7 +161,7 @@ function PracticeSetupContent(): React.JSX.Element {
 
   return (
     <PebbleStudentShell {...shellProps}>
-      <div className="mx-auto flex max-w-[880px] flex-col gap-6 pb-28 pt-4">
+      <div className="mx-auto flex max-w-[880px] flex-col gap-6 pb-28">
         <div className="flex items-start gap-3">
           <PbIconButton aria-label="Back to Library" onClick={() => router.back()}>
             <svg viewBox="0 0 24 24" className="size-3.5">

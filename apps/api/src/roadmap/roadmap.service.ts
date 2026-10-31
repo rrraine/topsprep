@@ -80,7 +80,10 @@ export class RoadmapService {
     return { module: 'roadmap', ready: true };
   }
 
-  async buildStudyPlan(userId: string, student: RoadmapStudentContext): Promise<StudyPlanOverview> {
+  async buildStudyPlan(
+    userId: string,
+    student: RoadmapStudentContext,
+  ): Promise<Omit<StudyPlanOverview, 'studyPlanPreferences'>> {
     const [topics, estimates, answeredByTopicId, totals] = await Promise.all([
       this.contentBank.listSyllabusTopicsInOrder(),
       this.progressSync.getMasteryEstimates(userId),
