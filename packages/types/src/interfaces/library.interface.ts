@@ -10,31 +10,31 @@ import type { ContentBankItemType } from './content-bank-item.interface.js';
  */
 export type LibraryQuestionType = ContentBankItemType;
 
-/** One practice item in the Library's inline question list under a Subtopic. */
+/** One practice item in the Library's inline question list under a Topic. */
 export interface LibraryQuestion {
   id: string;
-  /** `questionCode` when the item was sourced from the official bank (e.g. `M3-3.3.1.1-001`),
-   *  else a derived `"<topic code>-NN"` — see `library-overview.util.ts`. Never the mockup's
-   *  exact `"1.1.1-03"` depth, since the real syllabus has one more level (see `LibrarySubtopic`). */
+  /** 1-based position within its Topic's question list (`"<topic position>-NN"` in
+   *  `library-overview.util.ts`) — the syllabus `code`/`questionCode` columns this used to derive
+   *  from were both removed from the schema, so this is positional now, not a stable syllabus
+   *  reference. */
   num: string;
   type: LibraryQuestionType;
-  /** The item's `question` text, shown clamped to 2 lines — not truncated server-side. */
+  /** The item's `questionText`, shown clamped to 2 lines — not truncated server-side. */
   text: string;
   lastResult: 'none' | 'correct' | 'wrong';
 }
 
 /**
  * The handoff's "Subtopic" (Section row → Subtopic card → Question list, Standards §6.16) maps
- * to this schema's `Topic`, not its `Subtopic` model — `Topic` is where `PracticeItem`s and
- * `MasteryEstimate` actually attach (schema.prisma's `Area` doc comment); the schema's own
- * `Subsection` layer in between is flattened away here, same as `SyllabusTopicEntry` already does
- * for the Knowledge Map. `desc` is always `''`: `Topic` has no description field and design rule
- * #4 forbids writing new syllabus-excerpt copy — TODO(design): Standards §6.16 "Subtopic card"
- * wants a one-line description; revisit if/when Topic gains a real one.
+ * to this schema's `Topic` — where `Question`s and `MasteryEstimate` actually attach. The
+ * schema's own `Subsection` layer in between is flattened away here, same as `SyllabusTopicEntry`
+ * already does for the Knowledge Map. `desc` is always `''`: `Topic` has no description field and
+ * design rule #4 forbids writing new syllabus-excerpt copy.
  */
 export interface LibrarySubtopic {
   id: string;
-  /** The Topic's official syllabus code, e.g. `1.2.1.1`. */
+  /** 1-based position within its Section — `Topic.code` was removed from the schema, so this is
+   *  positional now, not a stable syllabus reference. */
   num: string;
   name: string;
   desc: string;
@@ -46,7 +46,7 @@ export interface LibrarySubtopic {
 /** The handoff's "Section" — this schema's `Section` (same word, same grain). */
 export interface LibrarySection {
   id: string;
-  /** Official syllabus section code, e.g. `1.2`. */
+  /** 1-based position within its Domain — `Section.code` was removed from the schema. */
   num: string;
   name: string;
   /** Rollup of its Subtopics' `pct`, `null` if none has a mastery estimate yet. */
@@ -54,8 +54,11 @@ export interface LibrarySection {
   subtopics: LibrarySubtopic[];
 }
 
-/** The handoff's "Domain" (M1–M4) — this schema's `Area`. */
+/** The handoff's "Domain" (M1–M4) — this schema's `Domain`. */
 export interface LibraryDomain {
+  /** `M${Domain.id}` (1→M1 … 4→M4) — `Domain.code` was removed from the schema; `id` is a stable
+   *  1-4 autoincrement assigned in M1-M4 seed order, so this derivation holds as long as the seed
+   *  order is never changed. */
   code: string;
   name: string;
   pct: number | null;

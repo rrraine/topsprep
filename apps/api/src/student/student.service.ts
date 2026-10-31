@@ -4,7 +4,6 @@ import { SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
   CodeExecutionResult,
-  DiagnosticBaselineResult,
   ExplanationRequest,
   ExplanationResult,
   ItemGradingResult,
@@ -26,6 +25,7 @@ import type {
   StudentPracticeItem,
   StudentProfileOverview,
   StudyPlanOverview,
+  TopicMasteryEstimate,
 } from '@topsprep/types';
 import {
   TOPCIT_LEVEL_SCORE_FLOORS,
@@ -51,7 +51,6 @@ import {
   startOfStudyWeek,
   toStudyDayKey,
   type AnswerStats,
-  type DiagnosticResponseInput,
   type RecentSessionInfo,
   type StudyActivitySummary,
   type TopicMasteryResult,
@@ -69,8 +68,6 @@ const MAX_EXAM_DATE_YEARS_AHEAD = 5;
 // roadmap's per-topic time estimate.
 const MISSION_ITEM_COUNT = 10;
 const RECENT_SESSION_LIMIT = 5;
-/** Target size of a Diagnostic Placement Assessment — see `ContentBankService.listDiagnosticItems`. */
-const DIAGNOSTIC_ITEM_COUNT = 20;
 
 const SESSION_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -149,40 +146,24 @@ export class StudentService {
   }
 
   /**
-   * @description Per-item explanation. Three-step cascade, cheapest first: (1) the item's own
-   * authored rationale, if it has one — never needs AI at all; (2) the `ItemExplanation` AI
-   * cache (DATA-MODEL.md A4 — one shared explanation per item, reused by every student, not
-   * regenerated per answer); (3) only then the AI Gateway, whose result gets written to that
-   * cache for every later student to reuse. The client-facing shape is identical either way — the
-   * UI shows whatever comes back in the same AI Explanation panel, authored or AI-generated. Same
+   * @description Per-item explanation. The item's `aiExplanationText` is now generated and
+   * stored at authoring time (`Question.aiExplanationText`, NOT NULL) rather than cached
+   * on-demand — so this just reads it straight back when the item is real. Same
    * demo/stepping-stone caveat as `runCode`: the item's question/correct-answer text still comes
-   * straight from the client for now rather than a Content Bank lookup by `itemId`.
+   * straight from the client for now rather than a Content Bank lookup by `itemId`, so a
+   * client-supplied `itemId` that doesn't reference a real `Question` falls through to a fresh
+   * AI Gateway call instead.
    */
   async explainItem(request: ExplanationRequest): Promise<ExplanationResult> {
-    const authored = await this.contentBankService.getAuthoredExplanation(request.itemId);
-    if (authored) return { succeeded: true, explanation: authored };
+    const explanation = await this.contentBankService.getExplanation(request.itemId);
+    if (explanation) return { succeeded: true, explanation };
 
-    const cached = await this.contentBankService.getCachedExplanation(
-      request.itemId,
-      this.appConfig.aiModel,
-    );
-    if (cached) return { succeeded: true, explanation: cached };
-
-    const result = await this.aiGatewayService.explainItem(request);
-    if (result.succeeded) {
-      await this.contentBankService.cacheExplanation(
-        request.itemId,
-        result.explanation,
-        this.appConfig.aiModel,
-      );
-    }
-    return result;
+    return this.aiGatewayService.explainItem(request);
   }
 
   async startPracticeSession(
     userId: string,
     mode: SessionMode,
-    topicId?: string,
     config?: PracticeConfig,
   ): Promise<StartedSession> {
     // A Mock Exam starts only through the mock-exam routes, which enforce the weekly limit and
@@ -190,7 +171,7 @@ export class StudentService {
     if (mode === SessionMode.MOCK_EXAM) {
       throw new BadRequestException('Start a Mock Exam from the Mock Exam page');
     }
-    const session = await this.progressSyncService.startSession(userId, mode, topicId, config);
+    const session = await this.progressSyncService.startSession(userId, mode, config);
     return { id: session.id, startedAt: session.startedAt };
   }
 
@@ -201,13 +182,13 @@ export class StudentService {
   /** The Knowledge Map — the student's own mastery over the whole syllabus tree. */
   async getKnowledgeMap(userId: string): Promise<KnowledgeMapOverview> {
     const user = await this.authService.findSafeUserById(userId);
-    return this.progressInsightsService.getKnowledgeMap(userId, user.goalLevel);
+    return this.progressInsightsService.getKnowledgeMap(userId, user.goalCompetencyLevel);
   }
 
   /** The Study Profile Radar — current subject profile vs. the student's baseline and last week. */
   async getStudyProfileRadar(userId: string): Promise<StudyProfileRadar> {
     const user = await this.authService.findSafeUserById(userId);
-    return this.progressInsightsService.getStudyProfileRadar(userId, user.goalLevel);
+    return this.progressInsightsService.getStudyProfileRadar(userId, user.goalCompetencyLevel);
   }
 
   /**
@@ -251,7 +232,7 @@ export class StudentService {
       sessionId,
       count,
       servedItemIds,
-      targetMastery: targetMasteryFor(user.goalLevel),
+      targetMastery: targetMasteryFor(user.goalCompetencyLevel),
     });
     return {
       items: await this.contentBankService.getStudentItems(routed.itemIds),
@@ -270,7 +251,7 @@ export class StudentService {
     itemId: string,
   ): Promise<PracticeResponseResult> {
     const item = await this.contentBankService.getGradableItem(itemId);
-    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId, item.topicId);
+    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
 
     const maxPoints = maxPointsFor(item.content);
     const grading: ItemGradingResult = {
@@ -281,26 +262,23 @@ export class StudentService {
       methods: ['revealed'],
       rubric: [],
       matchedAnswers: [],
-      testCases: null,
       feedback: null,
     };
     const mastery = await this.progressSyncService.recordPracticeResponse({
       userId,
       sessionId,
-      itemId,
+      questionId: itemId,
       topicId: item.topicId,
-      countsTowardMastery: true,
       isCorrect: false,
       pointsAwarded: 0,
       maxPoints,
       responsePayload: { revealed: true },
-      gradingDetail: grading,
     });
 
     return {
       grading,
-      reveal: toAnswerReveal(item.content, item.explanation),
-      explanation: item.explanation,
+      reveal: toAnswerReveal(item.content),
+      explanation: item.aiExplanationText,
       mastery: mastery ? toTopicMasteryEstimate(mastery) : null,
     };
   }
@@ -325,7 +303,7 @@ export class StudentService {
     rawAnswer: Record<string, unknown>,
   ): Promise<PracticeResponseResult> {
     const item = await this.contentBankService.getGradableItem(itemId);
-    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId, item.topicId);
+    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
 
     const answer = parsePracticeItemAnswer(item.content, rawAnswer);
     if (mayCallAi(item.content)) await this.chargeAiGradingBudget(userId);
@@ -334,20 +312,18 @@ export class StudentService {
     const mastery = await this.progressSyncService.recordPracticeResponse({
       userId,
       sessionId,
-      itemId,
+      questionId: itemId,
       topicId: item.topicId,
-      countsTowardMastery: true,
       isCorrect: grading.isCorrect,
       pointsAwarded: grading.pointsAwarded,
       maxPoints: grading.maxPoints,
       responsePayload: answer,
-      gradingDetail: grading,
     });
 
     return {
       grading,
-      reveal: toAnswerReveal(item.content, item.explanation),
-      explanation: item.explanation,
+      reveal: toAnswerReveal(item.content),
+      explanation: item.aiExplanationText,
       mastery: mastery ? toTopicMasteryEstimate(mastery) : null,
     };
   }
@@ -380,62 +356,11 @@ export class StudentService {
    */
   async getStudyPlanOverview(userId: string): Promise<StudyPlanOverview> {
     const user = await this.authService.findSafeUserById(userId);
-    const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, new Date());
+    const countdown = toExamCountdown(user.targetExamDate, user.goalCompetencyLevel, new Date());
     return this.roadmapService.buildStudyPlan(userId, {
-      goalLevel: user.goalLevel,
+      goalLevel: user.goalCompetencyLevel,
       daysUntilExam: daysUntilExamFrom(countdown),
     });
-  }
-
-  /**
-   * @description Grades each diagnostic response server-side against the Content Bank's real MCQ
-   * answer key (closes docs/TO-RESOLVE.md #38 — `isCorrect` used to be client-supplied, back when
-   * `PracticeItem.contentData` had no typed MCQ shape to grade against), then hands the resolved
-   * `isCorrect` booleans to `ProgressSyncService.recordDiagnosticResponses` — the Initial
-   * Knowledge Graph Calculation — and maps its internal `TopicMasteryResult[]` shape to the public
-   * `DiagnosticBaselineResult` API response, same pattern as `toDashboardStreak`/
-   * `toWeeklyProgress` below.
-   */
-  async submitDiagnosticResponses(
-    userId: string,
-    sessionId: string,
-    responses: Array<{ itemId: string; optionId: string }>,
-  ): Promise<DiagnosticBaselineResult> {
-    const items = await this.contentBankService.getGradableItems(
-      responses.map((response) => response.itemId),
-    );
-    const itemById = new Map(items.map((item) => [item.id, item]));
-
-    const graded: DiagnosticResponseInput[] = await Promise.all(
-      responses.map(async (response) => {
-        const item = itemById.get(response.itemId);
-        if (!item) throw new NotFoundException(`Item ${response.itemId} not found`);
-        const answer = parsePracticeItemAnswer(item.content, {
-          type: 'multiple-choice',
-          selectedOptionId: response.optionId,
-        });
-        const grading = await this.gradingService.grade(item, answer);
-        // MCQ grading is a synchronous exact-match (no AI call), so `isCorrect` is never actually
-        // null here — the `?? false` only satisfies `ItemGradingResult`'s general shape.
-        return { itemId: response.itemId, isCorrect: grading.isCorrect ?? false };
-      }),
-    );
-
-    const topics = await this.progressSyncService.recordDiagnosticResponses(
-      userId,
-      sessionId,
-      graded,
-    );
-    return { topics: topics.map(toTopicMasteryEstimate) };
-  }
-
-  /** @description A stratified MCQ sample for the Diagnostic Placement Assessment (SRS UC-2.1),
-   *  answer keys stripped — see `ContentBankService.listDiagnosticItems`'s doc comment. Returns
-   *  fewer than `DIAGNOSTIC_ITEM_COUNT` (even zero) items if the bank doesn't have enough real
-   *  content yet; the Diagnostic page's empty state handles that, same as every other screen that
-   *  renders real-but-possibly-absent data. */
-  getDiagnosticItems(): Promise<StudentPracticeItem[]> {
-    return this.contentBankService.listDiagnosticItems(DIAGNOSTIC_ITEM_COUNT);
   }
 
   /** @description Account Settings' "Report a problem" (S14) — store-only, see
@@ -470,7 +395,7 @@ export class StudentService {
       },
       examGoal: {
         targetExamDate: user.targetExamDate ? toIsoDateOnly(user.targetExamDate) : null,
-        goalLevel: user.goalLevel,
+        goalLevel: user.goalCompetencyLevel,
       },
     };
   }
@@ -501,7 +426,7 @@ export class StudentService {
    */
   async getSessionResults(userId: string, sessionId: string): Promise<SessionResult> {
     const summary = await this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
-    if (summary.mode !== 'ZEN' && summary.mode !== 'STUDY_AREA' && summary.mode !== 'TARGETED') {
+    if (summary.mode !== 'ZEN' && summary.mode !== 'TARGETED') {
       throw new BadRequestException('This session type has its own results page');
     }
 
@@ -532,7 +457,7 @@ export class StudentService {
     index: number,
   ): Promise<SessionResultItemDetail> {
     const summary = await this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
-    if (summary.mode !== 'ZEN' && summary.mode !== 'STUDY_AREA' && summary.mode !== 'TARGETED') {
+    if (summary.mode !== 'ZEN' && summary.mode !== 'TARGETED') {
       throw new BadRequestException('This session type has its own results page');
     }
 
@@ -540,7 +465,7 @@ export class StudentService {
     const response = responses[index - 1];
     if (!response) throw new NotFoundException('Question not found in this session');
 
-    const [item] = await this.contentBankService.getStudentItems([response.itemId]);
+    const [item] = await this.contentBankService.getStudentItems([response.questionId]);
     if (!item) throw new NotFoundException('Practice item not found');
 
     return buildSessionResultItemDetail(index, response, item);
@@ -555,14 +480,14 @@ export class StudentService {
     userId: string,
     dto: { targetExamDate?: string | null; goalLevel?: number },
   ): Promise<void> {
-    const data: { targetExamDate?: Date | null; goalLevel?: number } = {};
+    const data: { targetExamDate?: Date | null; goalCompetencyLevel?: number } = {};
 
     if (dto.targetExamDate !== undefined) {
       data.targetExamDate =
         dto.targetExamDate === null ? null : this.parseTargetExamDate(dto.targetExamDate);
     }
     if (dto.goalLevel !== undefined) {
-      data.goalLevel = dto.goalLevel;
+      data.goalCompetencyLevel = dto.goalLevel;
     }
 
     await this.authService.updateStudentExamGoal(userId, data);
@@ -602,28 +527,33 @@ export class StudentService {
   async getDashboardOverview(userId: string): Promise<StudentDashboardOverview> {
     const user = await this.authService.findSafeUserById(userId);
     const now = new Date();
-    const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, now);
+    const countdown = toExamCountdown(user.targetExamDate, user.goalCompetencyLevel, now);
     const daysUntilExam = daysUntilExamFrom(countdown);
 
     const [activity, plan, weekStats, latestScore, radar] = await Promise.all([
       this.progressSyncService.getStudyActivitySummary(userId),
-      this.roadmapService.buildStudyPlan(userId, { goalLevel: user.goalLevel, daysUntilExam }),
+      this.roadmapService.buildStudyPlan(userId, {
+        goalLevel: user.goalCompetencyLevel,
+        daysUntilExam,
+      }),
       this.progressSyncService.getAnswerStatsSince(userId, startOfStudyWeek(now)),
       this.mockExamService.getLatestProjectedScore(userId),
-      this.progressInsightsService.getStudyProfileRadar(userId, user.goalLevel),
+      this.progressInsightsService.getStudyProfileRadar(userId, user.goalCompetencyLevel),
     ]);
 
     const currentPoints = latestScore ?? 0;
     const currentLevel = topcitLevelForScore(currentPoints);
     const nextFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? null;
     const goalFloor =
-      user.goalLevel !== null ? (TOPCIT_LEVEL_SCORE_FLOORS[user.goalLevel - 1] ?? 0) : 0;
+      user.goalCompetencyLevel !== null
+        ? (TOPCIT_LEVEL_SCORE_FLOORS[user.goalCompetencyLevel - 1] ?? 0)
+        : 0;
     const priority = plan.priority;
 
     return {
       daysUntilExam,
       goal: {
-        levelLabel: topcitGoalLevelLabel(user.goalLevel),
+        levelLabel: topcitGoalLevelLabel(user.goalCompetencyLevel),
         currentPoints,
         targetPoints: goalFloor,
         pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - currentPoints),
@@ -664,12 +594,9 @@ function redactRunResultForMockExam(result: CodeExecutionResult): MockExamRunRes
   };
 }
 
-function toTopicMasteryEstimate(
-  topic: TopicMasteryResult,
-): DiagnosticBaselineResult['topics'][number] {
+function toTopicMasteryEstimate(topic: TopicMasteryResult): TopicMasteryEstimate {
   return {
     topicId: topic.topicId,
-    topicCode: topic.topicCode,
     topicName: topic.topicName,
     domainCode: topic.domainCode,
     estimate: topic.estimate,
@@ -784,20 +711,10 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
       href: `/practice/mock-exam/${session.id}/result`,
     };
   }
-  const modeLabel =
-    session.mode === SessionMode.STUDY_AREA
-      ? 'Study Area'
-      : session.mode === SessionMode.TARGETED
-        ? 'Practice'
-        : 'Zen Mode';
+  const modeLabel = session.mode === SessionMode.TARGETED ? 'Practice' : 'Zen Mode';
   return {
     id: session.id,
-    label:
-      session.mode === SessionMode.STUDY_AREA
-        ? (session.topicName ?? 'Study Area')
-        : session.mode === SessionMode.TARGETED
-          ? 'Targeted practice'
-          : 'Mixed practice',
+    label: session.mode === SessionMode.TARGETED ? 'Targeted practice' : 'Mixed practice',
     mode: modeLabel,
     dateLabel,
     questionCount: session.answered,

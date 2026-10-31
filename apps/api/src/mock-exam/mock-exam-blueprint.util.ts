@@ -7,23 +7,25 @@ import {
   topcitLevelForScore,
 } from '@topsprep/types';
 
-/** Question types in the order a TOPCIT paper presents them within a subject. */
-export const PAPER_TYPE_ORDER = ['MCQ', 'SHORT_ANSWER', 'DESCRIPTION', 'PERFORMANCE'] as const;
+/** Question types in the order a TOPCIT paper presents them within a subject. `PERFORMANCE` was
+ *  dropped from the schema entirely, and `CRITICAL_THINKING` has no paper slot (not one of the
+ *  official TOPCIT types the exam structure/score weights are defined over) — only these three
+ *  remain. */
+export const PAPER_TYPE_ORDER = ['MCQ', 'SHORT_ANSWER', 'DESCRIPTION'] as const;
 export type PaperItemType = (typeof PAPER_TYPE_ORDER)[number];
 
 // Typical points per item, used only to turn the official score-weight shares into question
-// counts: Performance items are admin-set 40–100, so its midpoint stands in.
+// counts.
 const TYPICAL_POINTS: Record<PaperItemType, number> = {
   MCQ: MCQ_POINTS,
   SHORT_ANSWER: SHORT_ANSWER_POINTS,
   DESCRIPTION: DESCRIPTION_POINTS,
-  PERFORMANCE: 70,
 };
 
 export interface PaperCandidate {
   id: string;
   topicId: string;
-  /** Area code, `M1`–`M4`. */
+  /** Domain code, `M1`–`M4`. */
   subjectCode: string;
   type: PaperItemType;
 }

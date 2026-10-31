@@ -17,9 +17,7 @@ export function toContentDistribution(topics: TopicSummary[]): DashboardTopicDis
     .map((topic) => ({
       id: topic.id,
       topic:
-        (nameCounts.get(topic.name) ?? 0) > 1
-          ? `${topic.name} (${topic.code.split('__')[0]})`
-          : topic.name,
+        (nameCounts.get(topic.name) ?? 0) > 1 ? `${topic.name} (${topic.sectionName})` : topic.name,
       count: topic.itemCount,
     }));
 }

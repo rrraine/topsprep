@@ -18,9 +18,9 @@ export interface SessionResultItem {
   index: number;
   questionId: string;
   type: LibraryQuestionType;
-  /** Area code, e.g. `M1`. */
+  /** Domain code, e.g. `M1` — see `LibraryDomain.code`'s doc comment for the derivation. */
   domain: string;
-  /** Area name, e.g. `Software Development`. */
+  /** Domain name, e.g. `Software Development`. */
   domainName: string;
   status: 'right' | 'wrong' | 'self';
   points: number;
@@ -37,7 +37,7 @@ export interface SessionResultItem {
 
 /** One domain's mastery change across the session (Standards §6.18 "Domain rows"). */
 export interface SessionResultDomainDelta {
-  /** Area code, e.g. `M1`. */
+  /** Domain code, e.g. `M1`. */
   code: string;
   name: string;
   /** 0–100. */
@@ -49,14 +49,14 @@ export interface SessionResultDomainDelta {
   inSession: boolean;
 }
 
-/** `GET /student/practice/sessions/:id/results` response. Covers Study Area/Zen/Targeted —
- *  Mock Exam keeps its own existing result page (`/practice/mock-exam/:id/result`), which has a
- *  different shape (`MockExamResult`) this doesn't replace. */
+/** `GET /student/practice/sessions/:id/results` response. Covers Zen/Targeted — Mock Exam keeps
+ *  its own existing result page (`/practice/mock-exam/:id/result`), which has a different shape
+ *  (`MockExamResult`) this doesn't replace. */
 export interface SessionResult {
   id: string;
-  /** "Zen Session #N complete" / "Study Session #N complete" / "Practice Session #N complete". */
+  /** "Zen Session #N complete" / "Practice Session #N complete". */
   title: string;
-  mode: 'ZEN' | 'STUDY_AREA' | 'TARGETED';
+  mode: 'ZEN' | 'TARGETED';
   items: SessionResultItem[];
   domainDeltas: SessionResultDomainDelta[];
 }

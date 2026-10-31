@@ -1,1 +1,1 @@
-export type Role = 'STUDENT' | 'ADMIN';
+export type Role = 'STUDENT' | 'ADMIN' | 'ADMIN_REVIEWER';

@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { SessionMode } from '@topsprep/db';
 import type { NotificationsOverview, StudentNotificationPreferences } from '@topsprep/types';
 import { AuthService } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
@@ -62,11 +61,10 @@ export class StudentNotificationsService {
     const weekStart = startOfStudyWeek(now);
     const lastWeekStart = new Date(weekStart.getTime() - 7 * MS_PER_DAY);
     const lookback = new Date(now.getTime() - NOTIFICATION_LOOKBACK_DAYS * MS_PER_DAY);
-    const target = targetMasteryFor(user.goalLevel);
+    const target = targetMasteryFor(user.goalCompetencyLevel);
     const newItemsSince = new Date(Math.max(weekStart.getTime(), user.createdAt.getTime()));
 
     const [
-      hasDiagnostic,
       lastStudiedAt,
       mockExamAvailable,
       mockExamResults,
@@ -76,7 +74,6 @@ export class StudentNotificationsService {
       lastWeek,
       newItems,
     ] = await Promise.all([
-      this.progressSync.hasCompletedSessionSince(userId, SessionMode.DIAGNOSTIC, new Date(0)),
       this.progressSync.getLastCompletedSessionAt(userId),
       this.mockExam.isOpenThisWeek(userId),
       this.mockExam.listOwnReportsSince(
@@ -97,6 +94,9 @@ export class StudentNotificationsService {
       target,
       lookback,
     );
+    // Stand-in for the old Diagnostic-completion signal (that mode is gone from the schema) —
+    // "has the student practiced at all yet", from the same `estimates` already fetched above.
+    const hasDiagnostic = estimates.length > 0;
 
     return planStudentNotifications({
       now,

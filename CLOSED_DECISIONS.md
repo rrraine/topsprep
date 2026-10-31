@@ -17,6 +17,28 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   superseded by Library (S11) and the shared test interface, per `BUILD_SCREENS.md` Phase 0 rule
   6 and the `README.md` open-items list.
 
+- **2026-10-31 — apps/api fallout from the questions/review-queue/session schema rewrite.**
+  Rewrote `content-bank/`, `progress-sync/`, `mock-exam/`, `student/`, `roadmap/`, `admin/`,
+  `auth/`, `notifications/` to compile and pass against the new schema (0 `tsc` errors outside one
+  pre-existing, unrelated vitest-mock-typing issue in `prisma-exception.filter.spec.ts`; all 409
+  tests across 43 files pass). Notable judgment calls made while doing this, not separately
+  confirmed with the developer: `Domain.code` (`M1`–`M4`) is now always derived as `` `M${domain.id}` `` — relies on the seed script's fixed M1→4 insertion order, never stored; the Diagnostic
+  Assessment flow (`recordDiagnosticResponses`, `listDiagnosticItems`, the
+  `/practice/diagnostic-items` and `/practice/sessions/:id/diagnostic-responses` routes) is deleted
+  outright, not just disabled, since `SessionMode.DIAGNOSTIC` is gone; `explainItem`'s three-step
+  cascade (authored → `ItemExplanation` cache → AI Gateway) collapses to two steps (stored
+  `aiExplanationText` → AI Gateway), since there's no more cache table and explanations are meant
+  to be generated at authoring time now; Zen/Targeted item routing's difficulty-distance step
+  (`item-routing.util.ts`) is dropped entirely, since `Question.difficulty` no longer exists —
+  routing now only prefers items not answered recently; Mock Exam's paper-type weighting keeps only
+  MCQ/SHORT_ANSWER/DESCRIPTION (`CRITICAL_THINKING` still has no paper slot, same as before;
+  `PERFORMANCE`'s old 48% weight share is simply absorbed by the shortfall-redistribution the
+  blueprint already had, not reassigned to another type). **Known gap, not resolved:**
+  `QuestionDraft` has no `mcqOption`/`modelAnswer`/`contextBlock` relations (per the schema as
+  specified), so `ContentBankService.createItem` silently drops a draft's type-specific content
+  (options, model answer text, context block) when `status` isn't `'published'` — flagged in code
+  with a `KNOWN GAP` comment; revisit if/when the schema grows a place to stash that.
+
 ## API-ENDPOINTS
 
 - **2026-10-29 — Pebble handoff implementation: route map.** Keep the student app's existing

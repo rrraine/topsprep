@@ -94,11 +94,8 @@ export class AdminController {
   @Roles('ADMIN')
   @Post('content-bank/items')
   @HttpCode(HttpStatus.CREATED)
-  createContentBankItem(
-    @CurrentUser() user: AuthenticatedUser,
-    @Body() dto: CreateContentBankItemDto,
-  ): Promise<void> {
-    return this.adminService.createContentBankItem(dto, user.id);
+  createContentBankItem(@Body() dto: CreateContentBankItemDto): Promise<void> {
+    return this.adminService.createContentBankItem(dto);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

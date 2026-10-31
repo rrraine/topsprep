@@ -1,4 +1,4 @@
-export type PracticeSessionMode = 'Zen Mode' | 'Study Area' | 'Mock Exam' | 'Practice';
+export type PracticeSessionMode = 'Zen Mode' | 'Mock Exam' | 'Practice';
 
 /** One row in the "Recent Sessions" list. */
 export interface PracticeRecentSession {

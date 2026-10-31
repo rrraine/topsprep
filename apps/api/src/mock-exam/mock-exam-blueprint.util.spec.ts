@@ -29,15 +29,14 @@ function bank(type: PaperItemType, topics: number, perTopic: number): PaperCandi
   );
 }
 
-const none = { MCQ: 0, SHORT_ANSWER: 0, DESCRIPTION: 0, PERFORMANCE: 0 };
+const none = { MCQ: 0, SHORT_ANSWER: 0, DESCRIPTION: 0 };
 
 describe('typeQuotas', () => {
   it('aims at the official score-weight mix when every type is available', () => {
-    const quotas = typeQuotas(21, { MCQ: 99, SHORT_ANSWER: 99, DESCRIPTION: 99, PERFORMANCE: 99 });
+    const quotas = typeQuotas(21, { MCQ: 99, SHORT_ANSWER: 99, DESCRIPTION: 99 });
 
     expect(Object.values(quotas).reduce((sum, value) => sum + value, 0)).toBe(21);
     expect(quotas.MCQ).toBeGreaterThan(quotas.SHORT_ANSWER);
-    expect(quotas.PERFORMANCE).toBeGreaterThanOrEqual(1);
     expect(quotas.DESCRIPTION).toBeGreaterThanOrEqual(1);
   });
 
@@ -81,17 +80,17 @@ describe('assemblePaper', () => {
     expect(reused).toHaveLength(0);
   });
 
-  it('orders each subject MCQ → Short Answer → Description → Performance', () => {
+  it('orders each subject MCQ → Short Answer → Description', () => {
     const paper = assemblePaper(
-      [...bank('PERFORMANCE', 2, 3), ...bank('MCQ', 3, 10), ...bank('SHORT_ANSWER', 2, 3)],
+      [...bank('DESCRIPTION', 2, 3), ...bank('MCQ', 3, 10), ...bank('SHORT_ANSWER', 2, 3)],
       new Set(),
       seeded(5),
     )!;
     const m1Types = paper.filter((slot) => slot.subjectCode === 'M1').map((slot) => slot.type);
-    const order = ['MCQ', 'SHORT_ANSWER', 'DESCRIPTION', 'PERFORMANCE'];
+    const order = ['MCQ', 'SHORT_ANSWER', 'DESCRIPTION'];
     const ranks = m1Types.map((type) => order.indexOf(type));
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
-    expect(m1Types).toContain('PERFORMANCE');
+    expect(m1Types).toContain('DESCRIPTION');
   });
 
   it('refuses when a subject can’t be filled', () => {

@@ -62,8 +62,11 @@ export class AdminUserProfileService {
 
     const now = new Date();
     const [radar, plan, activity, sessions, reports, lastActiveAt] = await Promise.all([
-      this.progressInsights.getStudyProfileRadar(userId, user.goalLevel),
-      this.roadmap.buildStudyPlan(userId, { goalLevel: user.goalLevel, daysUntilExam: null }),
+      this.progressInsights.getStudyProfileRadar(userId, user.goalCompetencyLevel),
+      this.roadmap.buildStudyPlan(userId, {
+        goalLevel: user.goalCompetencyLevel,
+        daysUntilExam: null,
+      }),
       this.progressSync.getStudyActivitySummary(userId),
       this.progressSync.getRecentSessions(userId, SESSION_HISTORY_LIMIT),
       this.mockExam.listOwnReportsSince(userId, new Date(0)),

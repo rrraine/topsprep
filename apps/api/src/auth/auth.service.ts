@@ -123,7 +123,7 @@ export class AuthService {
    */
   async updateStudentExamGoal(
     id: string,
-    data: { targetExamDate?: Date | null; goalLevel?: number },
+    data: { targetExamDate?: Date | null; goalCompetencyLevel?: number },
   ): Promise<SafeUserRecord> {
     return this.prisma.user.update({ where: { id }, data, select: userSafeSelect });
   }
@@ -230,11 +230,13 @@ export class AuthService {
       where: { id },
       data: {
         email: `deleted-${id}@deleted.topsprep.invalid`,
-        firstName: null,
-        lastName: null,
+        // firstName/lastName are NOT NULL — scrubbed to a fixed placeholder, not null.
+        firstName: '[deleted]',
+        lastName: '[deleted]',
         password: null,
         googleId: null,
-        deletedAt: new Date(),
+        softDeletedAt: new Date(),
+        isSoftDeleted: true,
       },
     });
     await this.tokenRevocation.revokeAllSessionsForUser(id);
@@ -458,7 +460,7 @@ export class AuthService {
 
     const passwordMatches = await bcrypt.compare(dto.password, user?.password ?? DUMMY_BCRYPT_HASH);
 
-    if (!user || !user.password || !passwordMatches || user.deletedAt) {
+    if (!user || !user.password || !passwordMatches || user.softDeletedAt) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -578,6 +580,11 @@ export class AuthService {
           email: profile.email,
           googleId: profile.googleId,
           role: Role.STUDENT,
+          // GoogleProfile carries no name yet (GoogleStrategy#validate doesn't extract one) —
+          // firstName/lastName are NOT NULL, so this is a placeholder the Profile page lets the
+          // student replace, not a real name.
+          firstName: profile.email.split('@')[0] ?? 'Student',
+          lastName: '',
           // Google already verified this email, so there's nothing left for us to verify.
           emailVerifiedAt: new Date(),
         },
@@ -635,7 +642,7 @@ export class AuthService {
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
       targetExamDate: user.targetExamDate,
-      goalLevel: user.goalLevel,
+      goalCompetencyLevel: user.goalCompetencyLevel,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };

@@ -4,12 +4,11 @@ import type { Role } from '../types/role.type.js';
 export interface SafeUser {
   id: string;
   email: string;
-  /** Null until set — captured at sign-up (optional) or via the Profile page. */
-  firstName: string | null;
-  lastName: string | null;
+  firstName: string;
+  lastName: string;
   role: Role;
   targetExamDate: Date | null;
-  goalLevel: number | null;
+  goalCompetencyLevel: number | null;
   createdAt: Date;
   updatedAt: Date;
 }

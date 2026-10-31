@@ -9,11 +9,9 @@ import type { StudyPlanTopicStatus } from './study-plan.interface.js';
  */
 export interface TopicMasteryEstimate {
   topicId: string;
-  topicCode: string;
   topicName: string;
-  /** `Domain.code`, e.g. `"M1"` — the two-tier routing's domain axis (`CompetencyDomain`, the
-   *  old Technology/Business-Strategy axis this used to be, is removed; `Domain` is the topmost
-   *  syllabus level now). */
+  /** `M${Domain.id}`, e.g. `"M1"` — the two-tier routing's domain axis. `Domain.code` was removed
+   *  from the schema; see `LibraryDomain.code`'s doc comment for the derivation. */
   domainCode: string;
   estimate: number;
   observationCount: number;
@@ -40,7 +38,6 @@ export type MasteryStatus = StudyPlanTopicStatus;
 /** A topic on the Knowledge Map — the leaf level, shown in a section's detail panel. */
 export interface KnowledgeMapTopic {
   id: string;
-  code: string;
   name: string;
   subsectionName: string;
   /** `null` until the student has a graded answer on this topic. */
@@ -54,8 +51,6 @@ export interface KnowledgeMapTopic {
 /** A syllabus section — the map's outer ring. */
 export interface KnowledgeMapSection {
   id: string;
-  /** e.g. `3.4`. */
-  code: string;
   name: string;
   /** Mean over practiced topics; `null` before any. */
   masteryPercent: number | null;

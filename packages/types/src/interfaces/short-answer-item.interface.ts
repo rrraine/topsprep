@@ -22,13 +22,13 @@ export interface IdentificationContentData {
 }
 
 /**
- * Graded like Description — AI rubric scoring (`SHORT_ANSWER_WRITTEN_RUBRIC`) against the item's
- * shared `explanation` column, same as `DescriptionContentData` reuses `explanation` as its model
- * answer. No dedicated fields: unlike Description there's no per-item leniency pick either (the
- * grading service hardcodes 'standard'), so there's nothing left to author beyond `subtype` itself.
+ * Graded like Description — AI rubric scoring (`SHORT_ANSWER_WRITTEN_RUBRIC`) against
+ * `modelAnswerText` (lives in `ModelAnswer.modelText`, same as `DescriptionContentData`). No
+ * leniency pick (the grading service hardcodes 'standard').
  */
 export interface WrittenContentData {
   subtype: 'WRITTEN';
+  modelAnswerText: string;
 }
 
 export type ShortAnswerContentData = IdentificationContentData | WrittenContentData;

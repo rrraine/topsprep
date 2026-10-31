@@ -126,7 +126,7 @@ describe('AuthService', () => {
         role: true,
         emailVerifiedAt: true,
         targetExamDate: true,
-        goalLevel: true,
+        goalCompetencyLevel: true,
         createdAt: true,
         updatedAt: true,
       });
@@ -238,7 +238,7 @@ describe('AuthService', () => {
         ...safeUser,
         password: passwordHash,
         emailVerifiedAt: null,
-        deletedAt: new Date('2026-10-01T00:00:00Z'),
+        softDeletedAt: new Date('2026-10-01T00:00:00Z'),
       });
 
       await expect(service.login(loginDto)).rejects.toBeInstanceOf(UnauthorizedException);
@@ -599,11 +599,12 @@ describe('AuthService', () => {
         where: { id: 'user_1' },
         data: {
           email: 'deleted-user_1@deleted.topsprep.invalid',
-          firstName: null,
-          lastName: null,
+          firstName: '[deleted]',
+          lastName: '[deleted]',
           password: null,
           googleId: null,
-          deletedAt: expect.any(Date),
+          softDeletedAt: expect.any(Date),
+          isSoftDeleted: true,
         },
       });
       expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');

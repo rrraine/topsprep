@@ -7,52 +7,30 @@ import {
   toAnswerReveal,
   toStudentItemContent,
   type GradableContent,
+  type QuestionContentRow,
 } from './item-content.util.js';
 
-const rubric = {
-  gradingLevel: 'standard',
-  maxPoints: 40,
-  criteria: [
-    {
-      id: 'elements',
-      label: 'Elements',
-      points: 40,
-      excellent: 'All present',
-      satisfactory: '',
-      unsatisfactory: '',
-      poor: '',
-      incorrect: '',
-    },
-  ],
-};
-
-const umlContent = {
-  subtype: 'UML_DIAGRAM',
-  referenceDiagram: {
-    format: 'mermaid',
-    fileName: 'library.mmd',
-    content: 'flowchart LR\n  Book["SECRET DIAGRAM"] --> Loan',
-  },
-  totalScore: 60,
-};
-
-const testCases = Array.from({ length: 25 }, (_, index) => ({
-  stdin: String(index),
-  expectedOutput: String(index * 2),
-}));
+const row = (overrides: Partial<QuestionContentRow>): QuestionContentRow => ({
+  type: 'MULTIPLE_CHOICE',
+  criticalThinkingScore: null,
+  mcqOption: null,
+  modelAnswer: null,
+  ...overrides,
+});
 
 describe('readGradableContent', () => {
-  it('narrows a row by its ItemType', () => {
-    const content = readGradableContent('PERFORMANCE', {
-      subtype: 'CODING',
-      testCases,
-      totalScore: 60,
-    });
-    expect(content.type).toBe('performance');
+  it('narrows a row by its QuestionType', () => {
+    const content = readGradableContent(
+      row({
+        type: 'DESCRIPTIVE',
+        modelAnswer: { modelText: { leniencyLevel: 'standard', modelAnswerText: 'm' } },
+      }),
+    );
+    expect(content.type).toBe('description');
   });
 
   it('fails as a server error (not a 400) on malformed stored content', () => {
-    expect(() => readGradableContent('MULTIPLE_CHOICE', { options: 'nope' })).toThrow(
+    expect(() => readGradableContent(row({ type: 'MULTIPLE_CHOICE', mcqOption: null }))).toThrow(
       InternalServerErrorException,
     );
   });
@@ -66,13 +44,18 @@ describe('toStudentItemContent', () => {
   };
 
   it('strips the MCQ answer', () => {
-    const content = readGradableContent('MULTIPLE_CHOICE', {
-      options: [
-        { id: 'A', text: 'Stack' },
-        { id: 'B', text: 'Queue' },
-      ],
-      answer: 'B',
-    });
+    const content = readGradableContent(
+      row({
+        type: 'MULTIPLE_CHOICE',
+        mcqOption: {
+          options: [
+            { id: 'A', text: 'Stack' },
+            { id: 'B', text: 'Queue' },
+          ],
+          correctAnswer: 'B',
+        },
+      }),
+    );
     expect(toStudentItemContent(content)).toEqual({
       type: 'multiple-choice',
       options: [
@@ -83,125 +66,141 @@ describe('toStudentItemContent', () => {
   });
 
   it('strips Identification answers and aliases', () => {
-    const content = readGradableContent('SHORT_ANSWER', {
-      subtype: 'IDENTIFICATION',
-      requiredCount: 1,
-      answers: [{ id: 1, text: 'encapsulation', aliases: ['data hiding'] }],
-    });
+    const content = readGradableContent(
+      row({
+        type: 'SHORT_ANSWER',
+        modelAnswer: {
+          modelText: {
+            subtype: 'IDENTIFICATION',
+            requiredCount: 1,
+            answers: [{ id: 1, text: 'encapsulation', aliases: ['data hiding'] }],
+          },
+        },
+      }),
+    );
     expect(leaks(content, ['encapsulation', 'data hiding'])).toEqual([]);
   });
 
-  it('strips the Written reference answer and concepts', () => {
-    const content = readGradableContent('SHORT_ANSWER', {
-      subtype: 'WRITTEN',
-      referenceAnswer: 'SECRET REFERENCE',
-      requiredCount: 1,
-      aliasMap: {},
-      neutral: [],
-      concepts: [{ id: 1, label: 'SECRET CONCEPT', type: 'pair', terms: ['a', 'b'] }],
-      reasons: [],
-      misconceptions: [],
-    });
-    expect(leaks(content, ['SECRET REFERENCE', 'SECRET CONCEPT'])).toEqual([]);
+  it('strips the Written model answer text', () => {
+    const content = readGradableContent(
+      row({
+        type: 'SHORT_ANSWER',
+        modelAnswer: {
+          modelText: { subtype: 'WRITTEN', modelAnswerText: 'SECRET REFERENCE' },
+        },
+      }),
+    );
+    expect(leaks(content, ['SECRET REFERENCE'])).toEqual([]);
   });
 
-  it('shows only the sample Coding test cases', () => {
-    const content = readGradableContent('PERFORMANCE', {
-      subtype: 'CODING',
-      testCases,
-      totalScore: 60,
-    });
-    const view = toStudentItemContent(content);
-    expect(view).toMatchObject({ subtype: 'CODING' });
-    expect((view as { sampleTestCases: unknown[] }).sampleTestCases).toHaveLength(3);
+  it('strips the Description model answer, keeping only the word cap', () => {
+    const content = readGradableContent(
+      row({
+        type: 'DESCRIPTIVE',
+        modelAnswer: {
+          modelText: { leniencyLevel: 'standard', modelAnswerText: 'SECRET MODEL ANSWER' },
+        },
+      }),
+    );
+    expect(leaks(content, ['SECRET MODEL ANSWER'])).toEqual([]);
   });
 
-  it('strips the model answer and level wording from Case Analysis items', () => {
-    const content = readGradableContent('PERFORMANCE', {
-      subtype: 'CASE_ANALYSIS',
-      modelAnswer: 'SECRET MODEL',
-      rubric,
-    });
-    expect(leaks(content, ['SECRET MODEL', 'All present'])).toEqual([]);
+  it('shows the admin-set score for Critical Thinking without the model answer', () => {
+    const content = readGradableContent(
+      row({
+        type: 'CRITICAL_THINKING',
+        criticalThinkingScore: 80,
+        modelAnswer: {
+          modelText: { leniencyLevel: 'standard', modelAnswerText: 'SECRET MODEL ANSWER' },
+        },
+      }),
+    );
+    expect(leaks(content, ['SECRET MODEL ANSWER'])).toEqual([]);
     expect(toStudentItemContent(content)).toMatchObject({
-      rubric: [{ id: 'elements', label: 'Elements', points: 40 }],
-    });
-  });
-
-  it('never sends the UML reference diagram, and resolves the static rubric to totalScore', () => {
-    const content = readGradableContent('PERFORMANCE', umlContent);
-    expect(leaks(content, ['SECRET DIAGRAM', 'Uses the correct symbols'])).toEqual([]);
-    // DIAGRAMMING weights 20/30/30/15/5 of 60 → 12/18/18/9/3 (TOPCIT Rubric.md weight table).
-    expect(toStudentItemContent(content)).toMatchObject({
-      subtype: 'UML_DIAGRAM',
-      rubric: [
-        { id: 'notation-syntax', points: 12 },
-        { id: 'elements', points: 18 },
-        { id: 'relationships-constraints', points: 18 },
-        { id: 'requirement-coverage', points: 9 },
-        { id: 'layout-readability', points: 3 },
-      ],
+      type: 'critical-thinking',
+      totalScore: 80,
     });
   });
 });
 
 describe('maxPointsFor', () => {
-  it('uses the admin-set totalScore for UML/Diagram', () => {
-    expect(maxPointsFor(readGradableContent('PERFORMANCE', umlContent))).toBe(60);
+  it('uses the fixed per-type amount for MCQ/short-answer/description', () => {
+    expect(
+      maxPointsFor(
+        readGradableContent(
+          row({ type: 'MULTIPLE_CHOICE', mcqOption: { options: [], correctAnswer: 'A' } }),
+        ),
+      ),
+    ).toBe(5);
   });
 
-  it('rejects a stored UML item with no reference diagram as malformed', () => {
-    // The old UML shape (modelAnswer + per-item rubric), from before reference diagrams existed.
-    const legacy = { subtype: 'UML_DIAGRAM', modelAnswer: 'm', rubric };
-    expect(() => readGradableContent('PERFORMANCE', legacy)).toThrow(InternalServerErrorException);
+  it('uses the admin-set criticalThinkingScore for Critical Thinking', () => {
+    const content = readGradableContent(
+      row({
+        type: 'CRITICAL_THINKING',
+        criticalThinkingScore: 60,
+        modelAnswer: { modelText: { leniencyLevel: 'standard', modelAnswerText: 'm' } },
+      }),
+    );
+    expect(maxPointsFor(content)).toBe(60);
+  });
+
+  it('rejects Critical Thinking with no stored score as malformed', () => {
+    expect(() =>
+      readGradableContent(
+        row({
+          type: 'CRITICAL_THINKING',
+          criticalThinkingScore: null,
+          modelAnswer: { modelText: { leniencyLevel: 'standard', modelAnswerText: 'm' } },
+        }),
+      ),
+    ).toThrow(InternalServerErrorException);
   });
 });
 
 describe('toAnswerReveal', () => {
   it('reveals Identification answers with their aliases after answering', () => {
-    const content = readGradableContent('SHORT_ANSWER', {
-      subtype: 'IDENTIFICATION',
-      requiredCount: 1,
-      answers: [{ id: 1, text: 'encapsulation', aliases: ['data hiding'] }],
-    });
-    expect(toAnswerReveal(content, '').acceptedAnswers).toEqual(['encapsulation (data hiding)']);
+    const content = readGradableContent(
+      row({
+        type: 'SHORT_ANSWER',
+        modelAnswer: {
+          modelText: {
+            subtype: 'IDENTIFICATION',
+            requiredCount: 1,
+            answers: [{ id: 1, text: 'encapsulation', aliases: ['data hiding'] }],
+          },
+        },
+      }),
+    );
+    expect(toAnswerReveal(content).acceptedAnswers).toEqual(['encapsulation (data hiding)']);
   });
 
-  it('never reveals hidden Coding test cases', () => {
-    const content = readGradableContent('PERFORMANCE', {
-      subtype: 'CODING',
-      testCases,
-      totalScore: 60,
-    });
-    expect(toAnswerReveal(content, 'notes')).toEqual({
-      correctOptionId: null,
-      acceptedAnswers: [],
-      modelAnswer: null,
-    });
-  });
-
-  it('reveals the explanation, not the reference diagram, as the UML model answer', () => {
-    const content = readGradableContent('PERFORMANCE', umlContent);
-    expect(toAnswerReveal(content, 'Book has many Loans').modelAnswer).toBe('Book has many Loans');
+  it('reveals the stored model answer for Description', () => {
+    const content = readGradableContent(
+      row({
+        type: 'DESCRIPTIVE',
+        modelAnswer: {
+          modelText: { leniencyLevel: 'standard', modelAnswerText: 'Book has many Loans' },
+        },
+      }),
+    );
+    expect(toAnswerReveal(content).modelAnswer).toBe('Book has many Loans');
   });
 });
 
 describe('parsePracticeItemAnswer', () => {
-  const mcq = readGradableContent('MULTIPLE_CHOICE', {
-    options: [{ id: 'A', text: 'x' }],
-    answer: 'A',
-  });
-  const written = readGradableContent('SHORT_ANSWER', {
-    subtype: 'WRITTEN',
-    referenceAnswer: '',
-    requiredCount: 1,
-    aliasMap: {},
-    neutral: [],
-    concepts: [{ id: 1, label: 'c', type: 'pair', terms: ['a', 'b'] }],
-    reasons: [],
-    misconceptions: [],
-  });
-  const diagram = readGradableContent('PERFORMANCE', umlContent);
+  const mcq = readGradableContent(
+    row({
+      type: 'MULTIPLE_CHOICE',
+      mcqOption: { options: [{ id: 'A', text: 'x' }], correctAnswer: 'A' },
+    }),
+  );
+  const written = readGradableContent(
+    row({
+      type: 'SHORT_ANSWER',
+      modelAnswer: { modelText: { subtype: 'WRITTEN', modelAnswerText: 'm' } },
+    }),
+  );
 
   it('accepts a well-formed answer for the item', () => {
     expect(
@@ -216,12 +215,6 @@ describe('parsePracticeItemAnswer', () => {
     ['a different item type', mcq, { type: 'description', text: 'essay' }],
     ['a missing option id', mcq, { type: 'multiple-choice' }],
     ['two entries for a Written item', written, { type: 'short-answer', answers: ['a', 'b'] }],
-    ['the wrong Performance subtype', diagram, { type: 'performance', subtype: 'CODING' }],
-    [
-      'an oversized diagram',
-      diagram,
-      { type: 'performance', subtype: 'UML_DIAGRAM', diagramXml: 'x'.repeat(90_001) },
-    ],
   ])('rejects %s', (_label, content, raw) => {
     expect(() => parsePracticeItemAnswer(content, raw)).toThrow(BadRequestException);
   });

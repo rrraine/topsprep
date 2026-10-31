@@ -31,7 +31,12 @@ export function buildLibraryOverview(
   lastResultByItem: Map<string, boolean | null>,
 ): LibraryOverview {
   const domainsByCode = new Map<string, LibraryDomain>();
-  const sectionsByCode = new Map<string, LibrarySection>();
+  const sectionsById = new Map<string, LibrarySection>();
+  // 1-based position counters — `Section.code`/`Topic.code` were removed from the schema, so
+  // these positions (within their Domain/Section, in the already syllabus-ordered `topics` list)
+  // are the display `num` now, not a stable syllabus reference.
+  const sectionPositionByDomain = new Map<string, number>();
+  const topicPositionBySection = new Map<string, number>();
 
   for (const topic of topics) {
     let domain = domainsByCode.get(topic.areaCode);
@@ -40,23 +45,28 @@ export function buildLibraryOverview(
       domainsByCode.set(topic.areaCode, domain);
     }
 
-    let section = sectionsByCode.get(topic.sectionCode);
+    let section = sectionsById.get(topic.sectionId);
     if (!section) {
+      const sectionPosition = (sectionPositionByDomain.get(topic.areaCode) ?? 0) + 1;
+      sectionPositionByDomain.set(topic.areaCode, sectionPosition);
       section = {
         id: topic.sectionId,
-        num: topic.sectionCode,
+        num: String(sectionPosition),
         name: topic.sectionName,
         pct: null,
         subtopics: [],
       };
-      sectionsByCode.set(topic.sectionCode, section);
+      sectionsById.set(topic.sectionId, section);
       domain.sections.push(section);
     }
+
+    const topicPosition = (topicPositionBySection.get(topic.sectionId) ?? 0) + 1;
+    topicPositionBySection.set(topic.sectionId, topicPosition);
 
     const pct = masteryPercentByTopic.get(topic.topicId) ?? null;
     section.subtopics.push({
       id: topic.topicId,
-      num: topic.topicCode,
+      num: String(topicPosition),
       name: topic.topicName,
       // TODO(design): Topic has no description field yet (see library.interface.ts); the
       // Subtopic card's one-line description (Standards §6.16) is left blank until it does.
@@ -64,7 +74,7 @@ export function buildLibraryOverview(
       pct,
       questions: topic.items.map((item, index) => ({
         id: item.id,
-        num: item.questionCode ?? `${topic.topicCode}-${String(index + 1).padStart(2, '0')}`,
+        num: `${topicPosition}-${String(index + 1).padStart(2, '0')}`,
         type: item.type,
         text: item.question,
         lastResult: resultFor(lastResultByItem.get(item.id)),

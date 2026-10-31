@@ -1,4 +1,4 @@
-import { ItemType } from '@topsprep/db';
+import { QuestionType } from '@topsprep/db';
 import { describe, expect, it } from 'vitest';
 import type { SessionDomainDeltaRow, SessionResponseDetail } from '../progress-sync/index.js';
 import {
@@ -9,22 +9,23 @@ import {
 
 function mcqResponse(overrides: Partial<SessionResponseDetail> = {}): SessionResponseDetail {
   return {
-    itemId: 'item_1',
+    questionId: 'item_1',
     isCorrect: true,
     pointsAwarded: 5,
     maxPoints: 5,
     responsePayload: { type: 'multiple-choice', selectedOptionId: 'a' },
-    gradingDetail: null,
-    type: ItemType.MULTIPLE_CHOICE,
+    type: QuestionType.MULTIPLE_CHOICE,
+    criticalThinkingScore: null,
     question: 'What does encapsulation mean?',
-    explanation: 'It hides internal state. Clients only see the public interface.',
-    contentData: {
+    aiExplanationText: 'It hides internal state. Clients only see the public interface.',
+    mcqOption: {
       options: [
         { id: 'a', text: 'Hiding internal state' },
         { id: 'b', text: 'Inheriting behavior' },
       ],
-      answer: 'a',
+      correctAnswer: 'a',
     },
+    modelAnswer: null,
     domainCode: 'M1',
     domainName: 'Software Development',
     ...overrides,
@@ -76,16 +77,19 @@ describe('buildSessionResultItems', () => {
   it('reads an Identification short-answer response against its model answers', () => {
     const [item] = buildSessionResultItems([
       mcqResponse({
-        type: ItemType.SHORT_ANSWER,
+        type: QuestionType.SHORT_ANSWER,
         isCorrect: true,
         responsePayload: { type: 'short-answer', answers: ['Stack', 'Queue'] },
-        contentData: {
-          subtype: 'IDENTIFICATION',
-          requiredCount: 2,
-          answers: [
-            { id: 1, text: 'Stack', aliases: [] },
-            { id: 2, text: 'Queue', aliases: ['FIFO'] },
-          ],
+        mcqOption: null,
+        modelAnswer: {
+          modelText: {
+            subtype: 'IDENTIFICATION',
+            requiredCount: 2,
+            answers: [
+              { id: 1, text: 'Stack', aliases: [] },
+              { id: 2, text: 'Queue', aliases: ['FIFO'] },
+            ],
+          },
         },
       }),
     ]);
@@ -94,14 +98,20 @@ describe('buildSessionResultItems', () => {
     expect(item?.correctAnswer).toBe('Stack, Queue (FIFO)');
   });
 
-  it('reads a Description response and uses the explanation as the model answer', () => {
+  it('reads a Description response and uses the stored model answer text', () => {
     const [item] = buildSessionResultItems([
       mcqResponse({
-        type: ItemType.DESCRIPTIVE,
+        type: QuestionType.DESCRIPTIVE,
         isCorrect: false,
         responsePayload: { type: 'description', text: 'My essay answer.' },
-        explanation: 'A strong answer covers X, Y and Z. Partial credit for X alone.',
-        contentData: { leniencyLevel: 'standard' },
+        aiExplanationText: 'A strong answer covers X, Y and Z. Partial credit for X alone.',
+        mcqOption: null,
+        modelAnswer: {
+          modelText: {
+            leniencyLevel: 'standard',
+            modelAnswerText: 'A strong answer covers X, Y and Z. Partial credit for X alone.',
+          },
+        },
       }),
     ]);
 
@@ -112,10 +122,10 @@ describe('buildSessionResultItems', () => {
     expect(item?.why).toBe('A strong answer covers X, Y and Z.');
   });
 
-  it('numbers items by their position in answer order, not their itemId', () => {
+  it('numbers items by their position in answer order, not their questionId', () => {
     const items = buildSessionResultItems([
-      mcqResponse({ itemId: 'item_1' }),
-      mcqResponse({ itemId: 'item_2' }),
+      mcqResponse({ questionId: 'item_1' }),
+      mcqResponse({ questionId: 'item_2' }),
     ]);
 
     expect(items.map((item) => item.index)).toEqual([1, 2]);
@@ -139,7 +149,6 @@ describe('buildSessionResultDomainDeltas', () => {
 describe('sessionResultTitle', () => {
   it('names the session by mode and ordinal', () => {
     expect(sessionResultTitle('ZEN', 3)).toBe('Zen Session #3 complete');
-    expect(sessionResultTitle('STUDY_AREA', 1)).toBe('Study Session #1 complete');
     expect(sessionResultTitle('TARGETED', 7)).toBe('Practice Session #7 complete');
   });
 });

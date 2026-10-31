@@ -154,8 +154,8 @@ export class AdminService {
     return this.contentBankService.listItems(query);
   }
 
-  async createContentBankItem(input: CreateContentBankItemDto, authorId: string): Promise<void> {
-    await this.contentBankService.createItem(input, authorId);
+  async createContentBankItem(input: CreateContentBankItemDto): Promise<void> {
+    await this.contentBankService.createItem(input);
   }
 
   async getSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {
@@ -280,13 +280,17 @@ export class AdminService {
     }));
 
     const draftEvents: DashboardActivityItem[] = recentDrafts.map((draft) => {
-      if (draft.reviewedAt) {
+      // `QuestionDraft` has no `reviewedAt`/`submittedAt` (dropped with the review audit trail) —
+      // an APPROVED draft never persists (the row is deleted the moment it's promoted), so
+      // REJECTED is the only "reviewed" state left here; `updatedAt` stands in for when that
+      // happened, `createdAt` for when it was submitted.
+      if (draft.status === ReviewStatus.REJECTED) {
         return {
           id: `draft-reviewed-${draft.id}`,
           icon: 'review',
-          title: draft.status === ReviewStatus.APPROVED ? 'Draft approved' : 'Draft rejected',
+          title: 'Draft rejected',
           subtitle: draft.topicName,
-          timestamp: draft.reviewedAt.toISOString(),
+          timestamp: draft.updatedAt.toISOString(),
         };
       }
       return {
@@ -294,7 +298,7 @@ export class AdminService {
         icon: 'content',
         title: 'New draft submitted for review',
         subtitle: draft.topicName,
-        timestamp: draft.submittedAt.toISOString(),
+        timestamp: draft.createdAt.toISOString(),
       };
     });
 
