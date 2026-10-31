@@ -105,25 +105,28 @@ function deadlineOf(session: PracticeSession): Date {
   return new Date(session.startedAt.getTime() + seconds * 1000);
 }
 
-/** Scenario above the question, plus the Identification answer-count hint. */
+/** Context block above the question (markdown only — Mock Exam's plain-text templates have
+ *  nowhere to show an image context yet, so that variant is dropped here, not rendered), plus
+ *  the Identification answer-count hint. */
 function promptOf(item: StudentPracticeItem): string {
   const content = item.content;
-  const scenario = 'scenario' in content ? content.scenario : null;
+  const context = item.context?.type === 'text' ? item.context.markdown : null;
   const hint =
     content.type === 'short-answer' &&
     content.subtype === 'IDENTIFICATION' &&
     content.requiredCount > 1
       ? `\n\n(Give ${content.requiredCount} answers, one per line.)`
       : '';
-  return `${scenario ? `${scenario}\n\n` : ''}${item.question}${hint}`;
+  return `${context ? `${context}\n\n` : ''}${item.question}${hint}`;
 }
 
-/** Maps a routed item onto the Mock Exam templates — answer keys never included. Description
- *  and Case Analysis use the free-text (short-answer) panel. */
+/** Maps a routed item onto the Mock Exam templates — answer keys never included. Description,
+ *  Critical Thinking, and Case Analysis use the free-text (short-answer) panel. */
 const ITEM_TYPE_LABEL: Record<StudentPracticeItem['content']['type'], string> = {
   'multiple-choice': 'Multiple choice',
   'short-answer': 'Short answer',
   description: 'Descriptive',
+  'critical-thinking': 'Critical thinking',
   performance: 'Performance',
 };
 
@@ -184,6 +187,11 @@ function toRawAnswer(item: GradableItemRecord, stored: StoredAnswer): Record<str
       };
     case 'description':
       return { type: 'description', text: stored.value };
+    case 'critical-thinking':
+      // Unreachable in practice — Critical Thinking has no Mock Exam paper slot (see
+      // `toPaperItemType` in mock-exam-blueprint.util.ts) — kept only so this switch stays
+      // exhaustive against `GradableContent`.
+      return { type: 'critical-thinking', text: stored.value };
     case 'performance':
       if (content.data.subtype === 'CODING') {
         return {
@@ -296,7 +304,7 @@ export class MockExamService {
       return { ...base, availability: 'in-progress', inProgressAttemptId: open.id };
     }
     const candidates = await this.contentBank.listMockExamCandidates();
-    if (!canAssemblePaper(candidates.map(toPaperCandidate))) {
+    if (!canAssemblePaper(toPaperCandidates(candidates))) {
       return { ...base, availability: 'insufficient-items' };
     }
     return { ...base, availability: 'available' };
@@ -335,7 +343,7 @@ export class MockExamService {
       }
 
       const paper = assemblePaper(
-        candidates.map(toPaperCandidate),
+        toPaperCandidates(candidates),
         new Set(previous.map((row) => row.itemId)),
         Math.random,
       );
@@ -725,7 +733,7 @@ export class MockExamService {
   /** Whether the content bank has enough items per subject and type for a full paper. */
   async isPaperPoolReady(): Promise<boolean> {
     const candidates = await this.contentBank.listMockExamCandidates();
-    return canAssemblePaper(candidates.map(toPaperCandidate));
+    return canAssemblePaper(toPaperCandidates(candidates));
   }
 
   /** This student's Mock Exam reports generated since `since`, newest first. */
@@ -892,11 +900,40 @@ export class MockExamService {
   }
 }
 
+/** Maps `ItemType` (the `PracticeItem` schema's enum) to `PaperItemType` (the official TOPCIT
+ *  paper's own type labels) — the two diverge now: `CRITICAL_THINKING` isn't one of the four
+ *  question types the real exam structure/score weights are defined over
+ *  (`MOCK_EXAM_TYPE_SCORE_WEIGHTS`), so it has no paper slot and is filtered out by callers before
+ *  this runs (see the `.filter` at every `toPaperCandidate` call site). */
+function toPaperItemType(type: Exclude<ItemType, 'CRITICAL_THINKING'>): PaperItemType {
+  switch (type) {
+    case ItemType.MULTIPLE_CHOICE:
+      return 'MCQ';
+    case ItemType.SHORT_ANSWER:
+      return 'SHORT_ANSWER';
+    case ItemType.DESCRIPTIVE:
+      return 'DESCRIPTION';
+    case ItemType.PERFORMANCE:
+      return 'PERFORMANCE';
+  }
+}
+
 function toPaperCandidate(candidate: {
   id: string;
   topicId: string;
-  type: ItemType;
+  type: Exclude<ItemType, 'CRITICAL_THINKING'>;
   subjectCode: string;
 }): { id: string; topicId: string; type: PaperItemType; subjectCode: string } {
-  return candidate;
+  return { ...candidate, type: toPaperItemType(candidate.type) };
+}
+
+/** Drops Critical Thinking candidates (no paper slot — see `toPaperItemType`) before mapping the
+ *  rest onto `PaperCandidate`. The one place every `listMockExamCandidates()` result must pass
+ *  through before reaching `canAssemblePaper`/`assemblePaper`. */
+function toPaperCandidates(
+  candidates: Array<{ id: string; topicId: string; type: ItemType; subjectCode: string }>,
+): Array<{ id: string; topicId: string; type: PaperItemType; subjectCode: string }> {
+  return candidates
+    .filter((candidate) => candidate.type !== ItemType.CRITICAL_THINKING)
+    .map((candidate) => toPaperCandidate(candidate as Parameters<typeof toPaperCandidate>[0]));
 }

@@ -15,7 +15,7 @@ export function buildStudyDataCsv(rows: {
   studyStreakDays: number;
   sessionCount: number;
   targetExamDate: string | null;
-  goalLevel: number | null;
+  goalCompetencyLevel: number | null;
 }): string {
   const header = toCsvRow([
     'Member since',
@@ -29,7 +29,7 @@ export function buildStudyDataCsv(rows: {
     rows.studyStreakDays,
     rows.sessionCount,
     rows.targetExamDate ?? '',
-    rows.goalLevel ?? '',
+    rows.goalCompetencyLevel ?? '',
   ]);
   return `${header}\n${row}\n`;
 }

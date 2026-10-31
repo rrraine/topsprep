@@ -201,13 +201,13 @@ export class StudentService {
   /** The Knowledge Map — the student's own mastery over the whole syllabus tree. */
   async getKnowledgeMap(userId: string): Promise<KnowledgeMapOverview> {
     const user = await this.authService.findSafeUserById(userId);
-    return this.progressInsightsService.getKnowledgeMap(userId, user.goalLevel);
+    return this.progressInsightsService.getKnowledgeMap(userId, user.goalCompetencyLevel);
   }
 
   /** The Study Profile Radar — current subject profile vs. the student's baseline and last week. */
   async getStudyProfileRadar(userId: string): Promise<StudyProfileRadar> {
     const user = await this.authService.findSafeUserById(userId);
-    return this.progressInsightsService.getStudyProfileRadar(userId, user.goalLevel);
+    return this.progressInsightsService.getStudyProfileRadar(userId, user.goalCompetencyLevel);
   }
 
   /**
@@ -251,7 +251,7 @@ export class StudentService {
       sessionId,
       count,
       servedItemIds,
-      targetMastery: targetMasteryFor(user.goalLevel),
+      targetMastery: targetMasteryFor(user.goalCompetencyLevel),
     });
     const items = await this.contentBankService.getStudentItems(routed.itemIds);
     // Remembered so Results can list questions the student was given but skipped.
@@ -384,9 +384,9 @@ export class StudentService {
    */
   async getStudyPlanOverview(userId: string): Promise<StudyPlanOverview> {
     const user = await this.authService.findSafeUserById(userId);
-    const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, new Date());
+    const countdown = toExamCountdown(user.targetExamDate, user.goalCompetencyLevel, new Date());
     const plan = await this.roadmapService.buildStudyPlan(userId, {
-      goalLevel: user.goalLevel,
+      goalCompetencyLevel: user.goalCompetencyLevel,
       daysUntilExam: daysUntilExamFrom(countdown),
     });
     return {
@@ -495,7 +495,7 @@ export class StudentService {
    * `AuthService.findSafeUserById`); `program`/`university` stay `null` — no backing column exists
    * for either. `stats` is sourced from the same call plus
    * `ProgressSyncService.getStudyActivitySummary` (streak/session count). `examGoal` exposes the
-   * raw `targetExamDate`/`goalLevel` pick so the Profile page's Exam Goal editor can pre-select
+   * raw `targetExamDate`/`goalCompetencyLevel` pick so the Profile page's Exam Goal editor can pre-select
    * the matching option — distinct from the Dashboard's derived `countdown`.
    */
   async getProfileOverview(userId: string): Promise<StudentProfileOverview> {
@@ -515,7 +515,7 @@ export class StudentService {
       },
       examGoal: {
         targetExamDate: user.targetExamDate ? toIsoDateOnly(user.targetExamDate) : null,
-        goalLevel: user.goalLevel,
+        goalCompetencyLevel: user.goalCompetencyLevel,
       },
     };
   }
@@ -602,16 +602,16 @@ export class StudentService {
    */
   async updateExamGoal(
     userId: string,
-    dto: { targetExamDate?: string | null; goalLevel?: number },
+    dto: { targetExamDate?: string | null; goalCompetencyLevel?: number },
   ): Promise<void> {
-    const data: { targetExamDate?: Date | null; goalLevel?: number } = {};
+    const data: { targetExamDate?: Date | null; goalCompetencyLevel?: number } = {};
 
     if (dto.targetExamDate !== undefined) {
       data.targetExamDate =
         dto.targetExamDate === null ? null : this.parseTargetExamDate(dto.targetExamDate);
     }
-    if (dto.goalLevel !== undefined) {
-      data.goalLevel = dto.goalLevel;
+    if (dto.goalCompetencyLevel !== undefined) {
+      data.goalCompetencyLevel = dto.goalCompetencyLevel;
     }
 
     await this.authService.updateStudentExamGoal(userId, data);
@@ -651,16 +651,19 @@ export class StudentService {
   async getDashboardOverview(userId: string): Promise<StudentDashboardOverview> {
     const user = await this.authService.findSafeUserById(userId);
     const now = new Date();
-    const countdown = toExamCountdown(user.targetExamDate, user.goalLevel, now);
+    const countdown = toExamCountdown(user.targetExamDate, user.goalCompetencyLevel, now);
     const daysUntilExam = daysUntilExamFrom(countdown);
 
     const [activity, plan, weekStats, latestScore, radar, scoreChange, benchmark] =
       await Promise.all([
         this.progressSyncService.getStudyActivitySummary(userId),
-        this.roadmapService.buildStudyPlan(userId, { goalLevel: user.goalLevel, daysUntilExam }),
+        this.roadmapService.buildStudyPlan(userId, {
+          goalCompetencyLevel: user.goalCompetencyLevel,
+          daysUntilExam,
+        }),
         this.progressSyncService.getAnswerStatsSince(userId, startOfStudyWeek(now)),
         this.mockExamService.getLatestProjectedScore(userId),
-        this.progressInsightsService.getStudyProfileRadar(userId, user.goalLevel),
+        this.progressInsightsService.getStudyProfileRadar(userId, user.goalCompetencyLevel),
         this.mockExamService.getScoreChangeSincePrevious(userId),
         this.mockExamService.getBenchmark(userId),
       ]);
@@ -669,13 +672,15 @@ export class StudentService {
     const currentLevel = topcitLevelForScore(currentPoints);
     const nextFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? null;
     const goalFloor =
-      user.goalLevel !== null ? (TOPCIT_LEVEL_SCORE_FLOORS[user.goalLevel - 1] ?? 0) : 0;
+      user.goalCompetencyLevel !== null
+        ? (TOPCIT_LEVEL_SCORE_FLOORS[user.goalCompetencyLevel - 1] ?? 0)
+        : 0;
     const priority = plan.priority;
 
     return {
       daysUntilExam,
       goal: {
-        levelLabel: topcitGoalLevelLabel(user.goalLevel),
+        levelLabel: topcitGoalLevelLabel(user.goalCompetencyLevel),
         currentPoints,
         targetPoints: goalFloor,
         pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - currentPoints),

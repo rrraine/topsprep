@@ -16,8 +16,10 @@ export interface RubricGradingRequest {
   /** Shown to the model as context, e.g. "Short Answer", "Description", "Case Analysis",
    *  "UML/Diagram", "Coding". */
   itemKind: string;
+  /** The item's own context block (if any) is folded into this by the caller — see
+   *  `GradingService`'s `questionWithContext` — rather than carried as a separate field here, to
+   *  avoid colliding with this interface's own grader-only `context` below. */
   question: string;
-  scenario: string | null;
   /** The reference the answer is compared against — `explanation` (Short Answer/Written,
    *  Description), a Performance `modelAnswer`, or (Coding) the question's own spec. */
   modelAnswer: string | null;

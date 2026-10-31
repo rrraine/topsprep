@@ -13,7 +13,7 @@ import type {
   PracticeMcqOption,
   ReferenceDiagram,
   ShortAnswerSubtype,
-  SyllabusTaxonomyArea,
+  SyllabusTaxonomyDomain,
   SyllabusTaxonomySection,
   SyllabusTaxonomySubsection,
   SyllabusTaxonomySubtopic,
@@ -23,7 +23,9 @@ import type {
 import {
   CODING_TEST_CASE_COUNT,
   MAX_CODING_TOTAL_SCORE,
+  MAX_CRITICAL_THINKING_TOTAL_SCORE,
   MIN_CODING_TOTAL_SCORE,
+  MIN_CRITICAL_THINKING_TOTAL_SCORE,
 } from '@topsprep/types';
 import { useEffect, useState } from 'react';
 import { FieldSelect } from '../FieldSelect';
@@ -46,70 +48,74 @@ function createBlankOption(index: number): PracticeMcqOption {
 }
 
 /**
- * @description Area → Section → Subsection → Topic → Subtopic lookup helpers for the cascading
+ * @description Domain → Section → Subsection → Topic → Subtopic lookup helpers for the cascading
  * selector below — each one walks down from `taxonomy` using the ids picked at every level above
  * it, so a dropdown's options are always scoped to its parent's current selection.
  */
-function sectionsFor(taxonomy: SyllabusTaxonomyArea[], areaId: string): SyllabusTaxonomySection[] {
-  return taxonomy.find((area) => area.id === areaId)?.sections ?? [];
+function sectionsFor(
+  taxonomy: SyllabusTaxonomyDomain[],
+  domainId: string,
+): SyllabusTaxonomySection[] {
+  return taxonomy.find((domain) => domain.id === domainId)?.sections ?? [];
 }
 function subsectionsFor(
-  taxonomy: SyllabusTaxonomyArea[],
-  areaId: string,
+  taxonomy: SyllabusTaxonomyDomain[],
+  domainId: string,
   sectionId: string,
 ): SyllabusTaxonomySubsection[] {
   return (
-    sectionsFor(taxonomy, areaId).find((section) => section.id === sectionId)?.subsections ?? []
+    sectionsFor(taxonomy, domainId).find((section) => section.id === sectionId)?.subsections ?? []
   );
 }
 function topicsFor(
-  taxonomy: SyllabusTaxonomyArea[],
-  areaId: string,
+  taxonomy: SyllabusTaxonomyDomain[],
+  domainId: string,
   sectionId: string,
   subsectionId: string,
 ): SyllabusTaxonomyTopic[] {
   return (
-    subsectionsFor(taxonomy, areaId, sectionId).find((subsection) => subsection.id === subsectionId)
-      ?.topics ?? []
+    subsectionsFor(taxonomy, domainId, sectionId).find(
+      (subsection) => subsection.id === subsectionId,
+    )?.topics ?? []
   );
 }
 function subtopicsFor(
-  taxonomy: SyllabusTaxonomyArea[],
-  areaId: string,
+  taxonomy: SyllabusTaxonomyDomain[],
+  domainId: string,
   sectionId: string,
   subsectionId: string,
   topicId: string,
 ): SyllabusTaxonomySubtopic[] {
   return (
-    topicsFor(taxonomy, areaId, sectionId, subsectionId).find((topic) => topic.id === topicId)
+    topicsFor(taxonomy, domainId, sectionId, subsectionId).find((topic) => topic.id === topicId)
       ?.subtopics ?? []
   );
 }
 
 interface TaxonomyLocation {
-  areaId: string;
+  domainId: string;
   sectionId: string;
   subsectionId: string;
   topicId: string;
 }
 
-/** @description Finds which Area/Section/Subsection a given `topicId` (or, failing that, a topic
- *  name) lives under — used to restore the full cascade when pre-filling from `initialValues`,
- *  since the form only ever persists the leaf selection, not the path to it. */
+/** @description Finds which Domain/Section/Subsection a given `topicId` (or, failing that, a
+ *  topic name) lives under — used to restore the full cascade when pre-filling from
+ *  `initialValues`, since the form only ever persists the leaf selection, not the path to it. */
 function locateTopic(
-  taxonomy: SyllabusTaxonomyArea[],
+  taxonomy: SyllabusTaxonomyDomain[],
   topicId: string | undefined,
   topicName: string | undefined,
 ): TaxonomyLocation | null {
-  for (const area of taxonomy) {
-    for (const section of area.sections) {
+  for (const domain of taxonomy) {
+    for (const section of domain.sections) {
       for (const subsection of section.subsections) {
         const topic = subsection.topics.find(
           (candidate) => candidate.id === topicId || candidate.name === topicName,
         );
         if (topic) {
           return {
-            areaId: area.id,
+            domainId: domain.id,
             sectionId: section.id,
             subsectionId: subsection.id,
             topicId: topic.id,
@@ -123,13 +129,13 @@ function locateTopic(
 
 /** @description The first available id at each level, following the taxonomy's own
  *  (`displayOrder`-sorted) order — the cascade's default when nothing is pre-filled. */
-function firstTaxonomyLocation(taxonomy: SyllabusTaxonomyArea[]): TaxonomyLocation {
-  const area = taxonomy[0];
-  const section = area?.sections[0];
+function firstTaxonomyLocation(taxonomy: SyllabusTaxonomyDomain[]): TaxonomyLocation {
+  const domain = taxonomy[0];
+  const section = domain?.sections[0];
   const subsection = section?.subsections[0];
   const topic = subsection?.topics[0];
   return {
-    areaId: area?.id ?? '',
+    domainId: domain?.id ?? '',
     sectionId: section?.id ?? '',
     subsectionId: subsection?.id ?? '',
     topicId: topic?.id ?? '',
@@ -140,6 +146,7 @@ const TYPE_OPTIONS: { value: ContentBankItemType; label: string }[] = [
   { value: 'multiple-choice', label: 'MCQ' },
   { value: 'short-answer', label: 'Short Answer' },
   { value: 'description', label: 'Description' },
+  { value: 'critical-thinking', label: 'Critical Thinking' },
   { value: 'performance', label: 'Performance' },
 ];
 
@@ -172,19 +179,20 @@ const LENIENCY_OPTIONS: { value: LeniencyLevel; label: string }[] = [
   { value: 'strict', label: 'Strict' },
 ];
 
-// Panel widens for anything besides Multiple Choice's/Description's compact forms — Short
-// Answer's Identification form (a growing list of model answers, each with its own alias list)
-// needs the room at least as much as the Rubric table does.
+// Panel widens for anything besides Multiple Choice's/Description's/Critical Thinking's compact
+// forms — Short Answer's Identification form (a growing list of model answers, each with its own
+// alias list) needs the room at least as much as the Rubric table does.
 const WIDE_TYPES: Record<ContentBankItemType, boolean> = {
   'multiple-choice': false,
   'short-answer': true,
   description: false,
+  'critical-thinking': false,
   performance: true,
 };
 
 interface FormState {
   question: string;
-  areaId: string;
+  domainId: string;
   sectionId: string;
   subsectionId: string;
   topicId: string;
@@ -199,8 +207,12 @@ interface FormState {
   shortAnswerSubtype: ShortAnswerSubtype;
   identification: IdentificationContentData;
   written: WrittenContentData;
-  scenario: string;
+  /** The optional context block shown above the question (`PracticeItemContext`'s `'text'`
+   *  variant) — shared across every item type now, authored here as plain markdown. The
+   *  `'image'` variant isn't authorable from this modal yet. */
+  context: string;
   leniencyLevel: LeniencyLevel;
+  criticalThinkingTotalScore: number;
   performanceSubtype: PerformanceSubtype;
   testCases: CodeTestCase[];
   totalScore: number;
@@ -212,7 +224,7 @@ interface FormState {
 }
 
 function buildDefaultFormState(
-  taxonomy: SyllabusTaxonomyArea[],
+  taxonomy: SyllabusTaxonomyDomain[],
   initialValues?: CreateContentBankItemInput,
 ): FormState {
   const shortAnswer = initialValues?.shortAnswer;
@@ -223,7 +235,7 @@ function buildDefaultFormState(
     firstTaxonomyLocation(taxonomy);
   return {
     question: initialValues?.question ?? '',
-    areaId: location.areaId,
+    domainId: location.domainId,
     sectionId: location.sectionId,
     subsectionId: location.subsectionId,
     topicId: location.topicId,
@@ -238,8 +250,13 @@ function buildDefaultFormState(
     identification:
       shortAnswer?.subtype === 'IDENTIFICATION' ? shortAnswer : createBlankIdentification(),
     written: shortAnswer?.subtype === 'WRITTEN' ? shortAnswer : createBlankWritten(),
-    scenario: initialValues?.description?.scenario ?? performance?.scenario ?? '',
-    leniencyLevel: initialValues?.description?.leniencyLevel ?? 'standard',
+    context: initialValues?.context?.type === 'text' ? initialValues.context.markdown : '',
+    leniencyLevel:
+      initialValues?.description?.leniencyLevel ??
+      initialValues?.criticalThinking?.leniencyLevel ??
+      'standard',
+    criticalThinkingTotalScore:
+      initialValues?.criticalThinking?.totalScore ?? MIN_CRITICAL_THINKING_TOTAL_SCORE,
     performanceSubtype: performance?.subtype ?? 'CODING',
     testCases: performance?.subtype === 'CODING' ? performance.testCases : [],
     totalScore:
@@ -256,9 +273,9 @@ function buildDefaultFormState(
 
 function toCreateInput(
   form: FormState,
-  taxonomy: SyllabusTaxonomyArea[],
+  taxonomy: SyllabusTaxonomyDomain[],
 ): CreateContentBankItemInput {
-  const topic = topicsFor(taxonomy, form.areaId, form.sectionId, form.subsectionId).find(
+  const topic = topicsFor(taxonomy, form.domainId, form.sectionId, form.subsectionId).find(
     (candidate) => candidate.id === form.topicId,
   );
   const base: CreateContentBankItemInput = {
@@ -272,6 +289,8 @@ function toCreateInput(
     difficulty: form.difficulty,
     status: form.status,
     explanation: form.explanation.trim(),
+    context:
+      form.context.trim().length > 0 ? { type: 'text', markdown: form.context.trim() } : null,
   };
 
   if (form.type === 'multiple-choice') {
@@ -296,19 +315,26 @@ function toCreateInput(
     return {
       ...base,
       description: {
-        scenario: form.scenario.trim().length > 0 ? form.scenario.trim() : null,
         leniencyLevel: form.leniencyLevel,
       },
     };
   }
 
-  const scenario = form.scenario.trim().length > 0 ? form.scenario.trim() : null;
+  if (form.type === 'critical-thinking') {
+    return {
+      ...base,
+      criticalThinking: {
+        leniencyLevel: form.leniencyLevel,
+        totalScore: form.criticalThinkingTotalScore,
+      },
+    };
+  }
+
   if (form.performanceSubtype === 'CODING') {
     return {
       ...base,
       performance: {
         subtype: 'CODING',
-        scenario,
         testCases: form.testCases,
         totalScore: form.totalScore,
       },
@@ -322,7 +348,6 @@ function toCreateInput(
       ...base,
       performance: {
         subtype: 'UML_DIAGRAM',
-        scenario,
         referenceDiagram: form.referenceDiagram,
         totalScore: form.totalScore,
       },
@@ -333,7 +358,6 @@ function toCreateInput(
     ...base,
     performance: {
       subtype: 'CASE_ANALYSIS',
-      scenario,
       modelAnswer: form.modelAnswer.trim(),
       rubric: {
         gradingLevel: form.gradingLevel,
@@ -382,6 +406,18 @@ function isTotalScoreValid(form: FormState): boolean {
   return form.totalScore >= MIN_CODING_TOTAL_SCORE && form.totalScore <= MAX_CODING_TOTAL_SCORE;
 }
 
+/** Critical Thinking's `explanation` doubles as the AI grading pipeline's model answer, same
+ *  reasoning as Description; its Total Score is admin-adjustable within its own 40–100 range
+ *  instead of Description's fixed amount. */
+function isCriticalThinkingSectionValid(form: FormState): boolean {
+  if (form.type !== 'critical-thinking') return true;
+  return (
+    form.explanation.trim().length > 0 &&
+    form.criticalThinkingTotalScore >= MIN_CRITICAL_THINKING_TOTAL_SCORE &&
+    form.criticalThinkingTotalScore <= MAX_CRITICAL_THINKING_TOTAL_SCORE
+  );
+}
+
 /** Coding needs its full, checker-validated set of test cases (the upload either succeeds with
  *  exactly that many or leaves `testCases` empty — see `TestCasesUpload`) and a total score
  *  within the admin-settable 40–100 range. UML/Diagram needs an Explanation (its AI model
@@ -402,25 +438,30 @@ function isPerformanceSectionValid(form: FormState): boolean {
   return form.modelAnswer.trim().length > 0;
 }
 
-/** Admin-set 40–100 Total Score input, shared by Coding and UML/Diagram. */
+/** Admin-set 40–100 Total Score input — shared by Coding, UML/Diagram, and Critical Thinking
+ *  (each with its own min/max constants, though they all happen to land on the same range). */
 function TotalScoreInput({
   value,
   onChange,
+  min = MIN_CODING_TOTAL_SCORE,
+  max = MAX_CODING_TOTAL_SCORE,
 }: {
   value: number;
   onChange: (value: number) => void;
+  min?: number;
+  max?: number;
 }): React.JSX.Element {
   return (
     <label className="flex items-center gap-2">
       <span className="text-xs font-semibold text-[#4a5565]">
-        Total Score ({MIN_CODING_TOTAL_SCORE}–{MAX_CODING_TOTAL_SCORE})
+        Total Score ({min}–{max})
       </span>
       <input
         type="number"
-        min={MIN_CODING_TOTAL_SCORE}
-        max={MAX_CODING_TOTAL_SCORE}
+        min={min}
+        max={max}
         value={value}
-        onChange={(event) => onChange(Number(event.target.value) || MIN_CODING_TOTAL_SCORE)}
+        onChange={(event) => onChange(Number(event.target.value) || min)}
         className="h-[29px] w-16 rounded-lg border border-[#e5e7eb] px-2 text-center text-sm text-[#111827] focus:outline-none"
       />
     </label>
@@ -530,9 +571,9 @@ export interface AddQuestionModalProps {
   open: boolean;
   onClose: () => void;
   onSubmit: (input: CreateContentBankItemInput) => Promise<void>;
-  /** The full Area → Section → Subsection → Topic → Subtopic tree backing the cascading
+  /** The full Domain → Section → Subsection → Topic → Subtopic tree backing the cascading
    *  selector — an empty array (e.g. still loading) disables submission until it arrives. */
-  taxonomy: SyllabusTaxonomyArea[];
+  taxonomy: SyllabusTaxonomyDomain[];
   /** Pre-fills the form — used to restore a failed attempt when the admin retries. */
   initialValues?: CreateContentBankItemInput;
 }
@@ -578,6 +619,7 @@ export function AddQuestionModal({
     isMcqSectionValid(form) &&
     isShortAnswerSectionValid(form) &&
     isDescriptionSectionValid(form) &&
+    isCriticalThinkingSectionValid(form) &&
     isPerformanceSectionValid(form);
 
   function updateForm<Key extends keyof FormState>(key: Key, value: FormState[Key]): void {
@@ -585,23 +627,23 @@ export function AddQuestionModal({
   }
 
   // Each cascade level resets everything below it to that level's own first option — picking a
-  // new Area makes the old Section/Subsection/Topic/Subtopic selections meaningless.
-  function selectArea(areaId: string): void {
-    const sectionId = sectionsFor(taxonomy, areaId)[0]?.id ?? '';
-    const subsectionId = subsectionsFor(taxonomy, areaId, sectionId)[0]?.id ?? '';
-    const topicId = topicsFor(taxonomy, areaId, sectionId, subsectionId)[0]?.id ?? '';
-    setForm((prev) => ({ ...prev, areaId, sectionId, subsectionId, topicId, subtopicId: '' }));
+  // new Domain makes the old Section/Subsection/Topic/Subtopic selections meaningless.
+  function selectDomain(domainId: string): void {
+    const sectionId = sectionsFor(taxonomy, domainId)[0]?.id ?? '';
+    const subsectionId = subsectionsFor(taxonomy, domainId, sectionId)[0]?.id ?? '';
+    const topicId = topicsFor(taxonomy, domainId, sectionId, subsectionId)[0]?.id ?? '';
+    setForm((prev) => ({ ...prev, domainId, sectionId, subsectionId, topicId, subtopicId: '' }));
   }
   function selectSection(sectionId: string): void {
     setForm((prev) => {
-      const subsectionId = subsectionsFor(taxonomy, prev.areaId, sectionId)[0]?.id ?? '';
-      const topicId = topicsFor(taxonomy, prev.areaId, sectionId, subsectionId)[0]?.id ?? '';
+      const subsectionId = subsectionsFor(taxonomy, prev.domainId, sectionId)[0]?.id ?? '';
+      const topicId = topicsFor(taxonomy, prev.domainId, sectionId, subsectionId)[0]?.id ?? '';
       return { ...prev, sectionId, subsectionId, topicId, subtopicId: '' };
     });
   }
   function selectSubsection(subsectionId: string): void {
     setForm((prev) => {
-      const topicId = topicsFor(taxonomy, prev.areaId, prev.sectionId, subsectionId)[0]?.id ?? '';
+      const topicId = topicsFor(taxonomy, prev.domainId, prev.sectionId, subsectionId)[0]?.id ?? '';
       return { ...prev, subsectionId, topicId, subtopicId: '' };
     });
   }
@@ -689,15 +731,15 @@ export function AddQuestionModal({
           <span className="text-xs font-semibold text-[#4a5565]">Syllabus Location</span>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FieldSelect
-              label="Area"
-              value={form.areaId}
-              options={taxonomy.map((area) => ({ value: area.id, label: area.name }))}
-              onChange={selectArea}
+              label="Domain"
+              value={form.domainId}
+              options={taxonomy.map((domain) => ({ value: domain.id, label: domain.name }))}
+              onChange={selectDomain}
             />
             <FieldSelect
               label="Section"
               value={form.sectionId}
-              options={sectionsFor(taxonomy, form.areaId).map((section) => ({
+              options={sectionsFor(taxonomy, form.domainId).map((section) => ({
                 value: section.id,
                 label: section.name,
               }))}
@@ -706,16 +748,18 @@ export function AddQuestionModal({
             <FieldSelect
               label="Subsection"
               value={form.subsectionId}
-              options={subsectionsFor(taxonomy, form.areaId, form.sectionId).map((subsection) => ({
-                value: subsection.id,
-                label: subsection.name,
-              }))}
+              options={subsectionsFor(taxonomy, form.domainId, form.sectionId).map(
+                (subsection) => ({
+                  value: subsection.id,
+                  label: subsection.name,
+                }),
+              )}
               onChange={selectSubsection}
             />
             <FieldSelect
               label="Topic"
               value={form.topicId}
-              options={topicsFor(taxonomy, form.areaId, form.sectionId, form.subsectionId).map(
+              options={topicsFor(taxonomy, form.domainId, form.sectionId, form.subsectionId).map(
                 (topic) => ({ value: topic.id, label: topic.name }),
               )}
               onChange={selectTopic}
@@ -727,7 +771,7 @@ export function AddQuestionModal({
                 { value: '', label: '— None —' },
                 ...subtopicsFor(
                   taxonomy,
-                  form.areaId,
+                  form.domainId,
                   form.sectionId,
                   form.subsectionId,
                   form.topicId,
@@ -737,6 +781,13 @@ export function AddQuestionModal({
             />
           </div>
         </div>
+
+        <FieldTextarea
+          label="Context (optional, shown above the question)"
+          value={form.context}
+          onChange={(value) => updateForm('context', value)}
+          placeholder="Prose, a table, or a fenced code snippet the student reads before answering…"
+        />
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <FieldSelect
@@ -817,11 +868,6 @@ export function AddQuestionModal({
         ) : form.type === 'description' ? (
           <>
             <FieldTextarea
-              label="Scenario (optional context shown above the question)"
-              value={form.scenario}
-              onChange={(value) => updateForm('scenario', value)}
-            />
-            <FieldTextarea
               label="Explanation (used as the model answer for AI grading)"
               value={form.explanation}
               onChange={(value) => updateForm('explanation', value)}
@@ -841,6 +887,36 @@ export function AddQuestionModal({
               </p>
             </div>
           </>
+        ) : form.type === 'critical-thinking' ? (
+          <>
+            <FieldTextarea
+              label="Explanation (used as the model answer for AI grading)"
+              value={form.explanation}
+              onChange={(value) => updateForm('explanation', value)}
+            />
+            <FieldSelect
+              label="Leniency Level"
+              value={form.leniencyLevel}
+              options={LENIENCY_OPTIONS}
+              onChange={(value) => updateForm('leniencyLevel', value)}
+            />
+            <TotalScoreInput
+              value={form.criticalThinkingTotalScore}
+              onChange={(value) => updateForm('criticalThinkingTotalScore', value)}
+              min={MIN_CRITICAL_THINKING_TOTAL_SCORE}
+              max={MAX_CRITICAL_THINKING_TOTAL_SCORE}
+            />
+            <div className="border-t border-[#f3f4f6] pt-5">
+              <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
+              <p className="pt-0.5 text-xs text-[#99a1af]">
+                Weight-based on the chosen leniency level, scored entirely by AI against the
+                Explanation above — worth an admin-set {MIN_CRITICAL_THINKING_TOTAL_SCORE}–
+                {MAX_CRITICAL_THINKING_TOTAL_SCORE} points (no per-item rubric yet). The grading
+                pipeline itself isn&apos;t wired up yet; this only saves the question for when it
+                is.
+              </p>
+            </div>
+          </>
         ) : (
           <>
             <FieldSelect
@@ -848,11 +924,6 @@ export function AddQuestionModal({
               value={form.performanceSubtype}
               options={PERFORMANCE_SUBTYPE_OPTIONS}
               onChange={(value) => updateForm('performanceSubtype', value)}
-            />
-            <FieldTextarea
-              label="Scenario (optional context shown above the question)"
-              value={form.scenario}
-              onChange={(value) => updateForm('scenario', value)}
             />
             {form.performanceSubtype === 'CODING' ? (
               <>

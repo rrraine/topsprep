@@ -13,22 +13,25 @@ export const LIBRARY_OVERVIEW_ENDPOINT = '/student/library';
  * Display labels for `LibraryQuestionType` (docs/UI Design Standards.md §6A — "Multiple choice ·
  * Short answer · Descriptive · Performance", used verbatim per AGENT_INSTRUCTIONS' "copy is
  * final"). A presentation-layer map, not the type itself — other screens (e.g. the Admin Content
- * Bank) label the same values differently ("MCQ").
+ * Bank) label the same values differently ("MCQ"). Deliberately omits `performance` — Performance
+ * isn't surfaced in the Library/Practice Setup UI (any item of that type falls back to no label).
  */
-export const LIBRARY_QUESTION_TYPE_LABEL: Record<LibraryQuestionType, string> = {
+export const LIBRARY_QUESTION_TYPE_LABEL: Partial<Record<LibraryQuestionType, string>> = {
   'multiple-choice': 'Multiple choice',
   'short-answer': 'Short answer',
   description: 'Descriptive',
-  performance: 'Performance',
+  'critical-thinking': 'Critical thinking',
 };
 
-/** The Library search row's type `<select>` options (README "Search row"). */
+/** The Library search row's type `<select>` options (README "Search row") — also the source
+ *  Practice Setup's own type picker derives from. Deliberately omits `performance` (see
+ *  `LIBRARY_QUESTION_TYPE_LABEL`). */
 export const LIBRARY_TYPE_FILTER_OPTIONS: Array<{ value: LibraryTypeFilter; label: string }> = [
   { value: 'all', label: 'All question types' },
   { value: 'multiple-choice', label: 'Multiple choice' },
   { value: 'short-answer', label: 'Short answer' },
   { value: 'description', label: 'Descriptive' },
-  { value: 'performance', label: 'Performance' },
+  { value: 'critical-thinking', label: 'Critical thinking' },
 ];
 
 /** Mastery below this percent is "Weak" (docs/UI Design Standards.md §2.3's `weakThreshold`,

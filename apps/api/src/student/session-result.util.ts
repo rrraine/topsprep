@@ -57,7 +57,8 @@ function readableAnswer(payload: unknown, content: GradableContent): string {
         : [];
       return answers.length > 0 ? answers.join(', ') : 'No answer';
     }
-    case 'description': {
+    case 'description':
+    case 'critical-thinking': {
       const text = typeof record.text === 'string' ? record.text.trim() : '';
       return text || 'No answer';
     }

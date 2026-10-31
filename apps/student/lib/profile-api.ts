@@ -23,7 +23,7 @@ export const EMPTY_STUDENT_PROFILE_OVERVIEW: StudentProfileOverview = {
   program: null,
   university: null,
   stats: { studyStreakDays: 0, sessionCount: 0, memberSinceLabel: null },
-  examGoal: { targetExamDate: null, goalLevel: null },
+  examGoal: { targetExamDate: null, goalCompetencyLevel: null },
 };
 
 /**
@@ -53,7 +53,7 @@ function mapProfileOverviewResponse(raw: unknown): StudentProfileOverview {
     },
     examGoal: {
       targetExamDate: stringOrNull(examGoal.targetExamDate),
-      goalLevel: numberOrNull(examGoal.goalLevel),
+      goalCompetencyLevel: numberOrNull(examGoal.goalCompetencyLevel),
     },
   };
 }

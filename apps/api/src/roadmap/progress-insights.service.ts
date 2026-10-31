@@ -29,14 +29,17 @@ export class ProgressInsightsService {
     private readonly progressSync: ProgressSyncService,
   ) {}
 
-  async getKnowledgeMap(userId: string, goalLevel: number | null): Promise<KnowledgeMapOverview> {
+  async getKnowledgeMap(
+    userId: string,
+    goalCompetencyLevel: number | null,
+  ): Promise<KnowledgeMapOverview> {
     const [topics, estimates, snapshots] = await Promise.all([
       this.contentBank.listSyllabusTopicsInOrder(),
       this.progressSync.getMasteryEstimates(userId),
       this.progressSync.getMasterySnapshots(userId),
     ]);
     const masteryByTopicId = new Map(estimates.map((row) => [row.topicId, row]));
-    const ranked = rankRoadmapTopics(topics, masteryByTopicId, goalLevel);
+    const ranked = rankRoadmapTopics(topics, masteryByTopicId, goalCompetencyLevel);
 
     // Same "last week" cutoff the Study Profile Radar already compares against — reusing its
     // snapshot data, not a new concept, just applied per-topic instead of per-subject.
@@ -69,12 +72,15 @@ export class ProgressInsightsService {
     return buildKnowledgeMap(
       topics,
       standing,
-      Math.round(targetMasteryFor(goalLevel) * 100),
+      Math.round(targetMasteryFor(goalCompetencyLevel) * 100),
       lastUpdatedAt,
     );
   }
 
-  async getStudyProfileRadar(userId: string, goalLevel: number | null): Promise<StudyProfileRadar> {
+  async getStudyProfileRadar(
+    userId: string,
+    goalCompetencyLevel: number | null,
+  ): Promise<StudyProfileRadar> {
     const [topics, estimates, snapshots] = await Promise.all([
       this.contentBank.listSyllabusTopicsInOrder(),
       this.progressSync.getMasteryEstimates(userId),
@@ -88,7 +94,7 @@ export class ProgressInsightsService {
     const lastWeekAt = new Date(Date.now() - LAST_WEEK_DAYS * MS_PER_DAY);
 
     return {
-      targetPercent: Math.round(targetMasteryFor(goalLevel) * 100),
+      targetPercent: Math.round(targetMasteryFor(goalCompetencyLevel) * 100),
       hasData: current.size > 0,
       baselineLabel: baseline.fromDiagnostic ? 'Diagnostic baseline' : 'First recorded',
       baselineCapturedAt: baseline.capturedAt?.toISOString() ?? null,

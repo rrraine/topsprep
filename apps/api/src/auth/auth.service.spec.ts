@@ -126,7 +126,7 @@ describe('AuthService', () => {
         role: true,
         emailVerifiedAt: true,
         targetExamDate: true,
-        goalLevel: true,
+        goalCompetencyLevel: true,
         studyDays: true,
         sessionLengthMinutes: true,
         createdAt: true,

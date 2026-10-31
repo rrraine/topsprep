@@ -62,7 +62,7 @@ export class StudentNotificationsService {
     const weekStart = startOfStudyWeek(now);
     const lastWeekStart = new Date(weekStart.getTime() - 7 * MS_PER_DAY);
     const lookback = new Date(now.getTime() - NOTIFICATION_LOOKBACK_DAYS * MS_PER_DAY);
-    const target = targetMasteryFor(user.goalLevel);
+    const target = targetMasteryFor(user.goalCompetencyLevel);
     const newItemsSince = new Date(Math.max(weekStart.getTime(), user.createdAt.getTime()));
 
     const [

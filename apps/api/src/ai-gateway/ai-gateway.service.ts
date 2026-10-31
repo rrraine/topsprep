@@ -256,7 +256,6 @@ export class AiGatewayService {
       '',
       `Question: ${request.question}`,
     ];
-    if (request.scenario) lines.push(`Scenario: ${request.scenario}`);
     if (request.modelAnswer) lines.push(`Model answer: ${request.modelAnswer}`);
     if (request.context) lines.push(`Grader-only context: ${request.context}`);
     lines.push('', 'Rubric criteria:', ...criteria, '', fenceAnswer(request.studentAnswer));

@@ -11,7 +11,7 @@ export default function OnboardingPage(): React.JSX.Element {
     // Best-effort — see saveExamGoal's own doc comment. The wizard's exit routing shouldn't
     // block on it.
     try {
-      await saveExamGoal(outcome.targetExamDate, outcome.goalLevel);
+      await saveExamGoal(outcome.targetExamDate, outcome.goalCompetencyLevel);
     } catch {
       // Swallowed intentionally — the TOPCIT Countdown just stays empty until the student
       // revisits their profile.

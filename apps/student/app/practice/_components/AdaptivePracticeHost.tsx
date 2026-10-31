@@ -52,7 +52,7 @@ const EMPTY_MCQ_QUESTION: PracticeMcqQuestion = {
   wrongOptionReasons: {},
   reviewer: null,
   referenceLessonUrl: null,
-  exampleCode: null,
+  context: null,
 };
 
 function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {

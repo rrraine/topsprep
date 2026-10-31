@@ -68,7 +68,7 @@ describe('StudentService', () => {
         lastName: null,
         role: 'STUDENT',
         targetExamDate: null,
-        goalLevel: null,
+        goalCompetencyLevel: null,
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
       }),
@@ -177,7 +177,7 @@ describe('StudentService', () => {
     const mcqItem = {
       id: 'item_1',
       topicId: 'topic_a',
-      type: 'MCQ',
+      type: 'MULTIPLE_CHOICE',
       question: 'Which data structure is FIFO?',
       explanation: 'A queue removes the oldest element first.',
       content: {
@@ -270,8 +270,8 @@ describe('StudentService', () => {
     it('charges the AI budget for an AI-gradable type and stops when it is exhausted', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
-        type: 'DESCRIPTION',
-        content: { type: 'description', data: { scenario: null, leniencyLevel: 'standard' } },
+        type: 'DESCRIPTIVE',
+        content: { type: 'description', data: { leniencyLevel: 'standard' } },
       });
       rateLimiter.checkAndIncrement.mockResolvedValue({ isBlocked: true, timeToBlockExpire: 120 });
 
@@ -287,8 +287,8 @@ describe('StudentService', () => {
     it('counts Description responses toward mastery', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
-        type: 'DESCRIPTION',
-        content: { type: 'description', data: { scenario: null, leniencyLevel: 'standard' } },
+        type: 'DESCRIPTIVE',
+        content: { type: 'description', data: { leniencyLevel: 'standard' } },
       });
       progressSyncService.recordPracticeResponse.mockResolvedValue(null);
 
@@ -310,7 +310,7 @@ describe('StudentService', () => {
       contentBankService.getGradableItem.mockResolvedValue({
         id: 'item_1',
         topicId: 'topic_a',
-        type: 'MCQ',
+        type: 'MULTIPLE_CHOICE',
         question: 'Q',
         explanation: 'Because.',
         content: {
@@ -337,7 +337,7 @@ describe('StudentService', () => {
 
   describe('getNextPracticeItems', () => {
     it("routes against the student's goal and serves the items without answer keys", async () => {
-      authService.findSafeUserById.mockResolvedValue({ id: 'user_1', goalLevel: 5 });
+      authService.findSafeUserById.mockResolvedValue({ id: 'user_1', goalCompetencyLevel: 5 });
       progressSyncService.routeNextItemIds.mockResolvedValue({
         itemIds: ['i1', 'i2'],
         exhausted: false,
@@ -446,7 +446,7 @@ describe('StudentService', () => {
       authService.findSafeUserById.mockResolvedValue({
         id: 'user_1',
         targetExamDate: null,
-        goalLevel: 4,
+        goalCompetencyLevel: 4,
         createdAt: new Date('2026-09-01T00:00:00Z'),
       });
       roadmapService.buildStudyPlan.mockResolvedValue({ topics: [] });
@@ -454,7 +454,7 @@ describe('StudentService', () => {
       await service.getStudyPlanOverview('user_1');
 
       expect(roadmapService.buildStudyPlan).toHaveBeenCalledWith('user_1', {
-        goalLevel: 4,
+        goalCompetencyLevel: 4,
         daysUntilExam: null,
       });
     });
@@ -567,7 +567,7 @@ describe('StudentService', () => {
         lastName: 'Dela Cruz',
         role: 'STUDENT',
         targetExamDate: null,
-        goalLevel: null,
+        goalCompetencyLevel: null,
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
       });
@@ -622,7 +622,7 @@ describe('StudentService', () => {
         lastName: null,
         role: 'STUDENT',
         targetExamDate: new Date('2026-11-15T00:00:00Z'),
-        goalLevel: 4,
+        goalCompetencyLevel: 4,
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
       });
@@ -636,7 +636,7 @@ describe('StudentService', () => {
 
       const overview = await service.getProfileOverview('user_1');
 
-      expect(overview.examGoal).toEqual({ targetExamDate: '2026-11-15', goalLevel: 4 });
+      expect(overview.examGoal).toEqual({ targetExamDate: '2026-11-15', goalCompetencyLevel: 4 });
     });
 
     it('reports a null exam goal before the student picks one', async () => {
@@ -650,7 +650,7 @@ describe('StudentService', () => {
 
       const overview = await service.getProfileOverview('user_1');
 
-      expect(overview.examGoal).toEqual({ targetExamDate: null, goalLevel: null });
+      expect(overview.examGoal).toEqual({ targetExamDate: null, goalCompetencyLevel: null });
     });
 
     it('formats a label that stays in its UTC month even right at a local-time month boundary', async () => {
@@ -799,7 +799,7 @@ describe('StudentService', () => {
         email: 'student@example.com',
         role: 'STUDENT',
         targetExamDate: new Date('2026-10-10T00:00:00Z'),
-        goalLevel: 3,
+        goalCompetencyLevel: 3,
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
       });
@@ -825,7 +825,7 @@ describe('StudentService', () => {
       authService.findSafeUserById.mockResolvedValue({
         id: 'user_1',
         targetExamDate: null,
-        goalLevel: 4,
+        goalCompetencyLevel: 4,
         createdAt: new Date('2026-09-01T00:00:00Z'),
       });
       progressSyncService.getStudyActivitySummary.mockResolvedValue({
@@ -932,11 +932,14 @@ describe('StudentService', () => {
     it('passes a parsed date and goal level through to AuthService', async () => {
       vi.useFakeTimers().setSystemTime(new Date('2026-09-10T12:00:00Z'));
 
-      await service.updateExamGoal('user_1', { targetExamDate: '2026-10-10', goalLevel: 4 });
+      await service.updateExamGoal('user_1', {
+        targetExamDate: '2026-10-10',
+        goalCompetencyLevel: 4,
+      });
 
       expect(authService.updateStudentExamGoal).toHaveBeenCalledWith('user_1', {
         targetExamDate: new Date('2026-10-10T00:00:00.000Z'),
-        goalLevel: 4,
+        goalCompetencyLevel: 4,
       });
 
       vi.useRealTimers();
@@ -951,9 +954,11 @@ describe('StudentService', () => {
     });
 
     it('leaves a field untouched when omitted from the dto', async () => {
-      await service.updateExamGoal('user_1', { goalLevel: 2 });
+      await service.updateExamGoal('user_1', { goalCompetencyLevel: 2 });
 
-      expect(authService.updateStudentExamGoal).toHaveBeenCalledWith('user_1', { goalLevel: 2 });
+      expect(authService.updateStudentExamGoal).toHaveBeenCalledWith('user_1', {
+        goalCompetencyLevel: 2,
+      });
     });
 
     it('rejects a date already in the past', async () => {
@@ -983,7 +988,7 @@ describe('StudentService', () => {
         {
           id: 'item_1',
           topicId: 'topic_a',
-          type: 'MCQ',
+          type: 'MULTIPLE_CHOICE',
           question: 'Q1',
           explanation: 'E1',
           content: {
@@ -994,7 +999,7 @@ describe('StudentService', () => {
         {
           id: 'item_2',
           topicId: 'topic_a',
-          type: 'MCQ',
+          type: 'MULTIPLE_CHOICE',
           question: 'Q2',
           explanation: 'E2',
           content: {

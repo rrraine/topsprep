@@ -19,7 +19,6 @@ function umlInput(
     explanation,
     performance: {
       subtype: 'UML_DIAGRAM',
-      scenario: null,
       referenceDiagram: mermaid,
       totalScore: 60,
       ...performance,
@@ -41,7 +40,7 @@ describe('ContentBankService.listDiagnosticItems', () => {
     return {
       id,
       topicId,
-      topic: { subsection: { section: { area: { code: areaCode } } } },
+      topic: { subsection: { section: { domain: { code: areaCode } } } },
     };
   }
 
@@ -49,7 +48,7 @@ describe('ContentBankService.listDiagnosticItems', () => {
     return {
       id,
       topicId,
-      type: 'MCQ',
+      type: 'MULTIPLE_CHOICE',
       question: `Q ${id}`,
       explanation: 'E',
       difficulty: 'MEDIUM',
@@ -119,7 +118,6 @@ describe('ContentBankService.createItem — UML/Diagram', () => {
     const data = (create.mock.calls[0]?.[0] as { data: { contentData: unknown } }).data;
     expect(data.contentData).toEqual({
       subtype: 'UML_DIAGRAM',
-      scenario: null,
       referenceDiagram: mermaid,
       totalScore: 60,
     });

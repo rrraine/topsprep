@@ -45,15 +45,15 @@ export interface ReferenceDiagram {
 }
 
 /**
- * UML/Diagram content — graded like Description: the item's shared `explanation` column doubles
+ * UML/Diagram content — graded like Descriptive: the item's shared `explanation` column doubles
  * as the model answer, sent alongside `referenceDiagram` to the AI, which scores the student's
  * diagram against the static `DIAGRAMMING_RUBRIC` resolved to `totalScore`. The reference diagram
- * never leaves the server for students.
+ * never leaves the server for students — distinct from the shared `PracticeItem.context`
+ * (`PracticeItemContext`'s `'image'` variant), which an item of any type can carry and which the
+ * student does see, e.g. a UML diagram shown as the question's own input material.
  */
 export interface DiagramContentData {
   subtype: 'UML_DIAGRAM';
-  /** Optional context paragraph shown above the question. */
-  scenario: string | null;
   referenceDiagram: ReferenceDiagram;
   /** Admin-set, `MIN_CODING_TOTAL_SCORE`–`MAX_CODING_TOTAL_SCORE` (40–100), same as Coding. */
   totalScore: number;
@@ -65,8 +65,6 @@ export interface DiagramContentData {
  */
 export interface RubricPerformanceContentData {
   subtype: 'CASE_ANALYSIS';
-  /** Optional context paragraph shown above the question. */
-  scenario: string | null;
   modelAnswer: string;
   rubric: ContentBankRubric;
 }

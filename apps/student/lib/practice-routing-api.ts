@@ -83,8 +83,8 @@ export function runSampleTests(
 
 /** Scenario (if any) above the question — how every template expects a single prompt string. */
 function promptOf(item: StudentPracticeItem): string {
-  const scenario = 'scenario' in item.content ? item.content.scenario : null;
-  return scenario ? `${scenario}\n\n${item.question}` : item.question;
+  const context = item.context?.type === 'text' ? item.context.markdown : null;
+  return context ? `${context}\n\n${item.question}` : item.question;
 }
 
 /**
@@ -101,8 +101,7 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
     isTeacherReviewed: false,
     reviewer: null,
     referenceLessonUrl: item.referenceLessonUrl,
-    // MOCK: no content-bank field for this yet — see `PracticeQuestionMeta.exampleCode`'s doc.
-    exampleCode: null,
+    context: item.context,
   };
   const content = item.content;
 

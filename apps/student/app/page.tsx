@@ -137,7 +137,9 @@ function SignInPage(): React.JSX.Element {
 
         // No goal level yet = never finished onboarding. Terms come first only if this device
         // hasn't seen them accepted (e.g. they declined right after sign-up).
-        router.push(user.goalLevel === null ? onboardingEntryPath(user.email) : '/dashboard');
+        router.push(
+          user.goalCompetencyLevel === null ? onboardingEntryPath(user.email) : '/dashboard',
+        );
       })
       .catch((error: unknown) => {
         // AuthApiError (401/429/etc.) is an expected outcome already shown to the user — only log

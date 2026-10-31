@@ -20,7 +20,12 @@ import {
   computeMasteryEstimate,
   type BktObservation,
 } from './bkt.util.js';
-import { pickNextItems, type RoutingCandidate, type RoutingItemType } from './item-routing.util.js';
+import {
+  pickNextItems,
+  toRoutingItemType,
+  type RoutingCandidate,
+  type RoutingItemType,
+} from './item-routing.util.js';
 import { startOfStudyDay, studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 
 interface ModuleStatus {
@@ -198,7 +203,7 @@ export interface RouteNextItemsInput {
   count: number;
   /** Items the client already holds but hasn't answered yet — excluded like answered ones. */
   servedItemIds: string[];
-  /** `targetMasteryFor(goalLevel)` — routing weights topics by their gap to it. */
+  /** `targetMasteryFor(goalCompetencyLevel)` — routing weights topics by their gap to it. */
   targetMastery: number;
   /** Injected for deterministic tests; defaults to `Math.random`. */
   random?: () => number;
@@ -210,16 +215,17 @@ export interface RoutedItemIds {
   exhausted: boolean;
 }
 
-// The domain is only recorded once, on `Area` — reaching it from a Topic walks the whole chain.
+// `Domain` (renamed from `Area`, now the topmost syllabus level — `CompetencyDomain`, the old
+// Technology/Business-Strategy axis it used to sit under, is removed) is only recorded once,
+// on `Section` — reaching it from a Topic walks the whole chain. Zen Mode's two-tier routing
+// (`item-routing.util.ts`) runs its domain tier over these 4 rows directly now.
 const TOPIC_DOMAIN_INCLUDE = {
-  subsection: { include: { section: { include: { area: { include: { domain: true } } } } } },
+  subsection: { include: { section: { include: { domain: true } } } },
 } as const satisfies Prisma.TopicInclude;
 
-// Same chain as a `select`, for queries that only need the domain code.
+// Same chain as a `select`, for queries that only need the Domain code.
 const TOPIC_DOMAIN_SELECT = {
-  subsection: {
-    select: { section: { select: { area: { select: { domain: { select: { code: true } } } } } } },
-  },
+  subsection: { select: { section: { select: { domain: { select: { code: true } } } } } },
 } as const satisfies Prisma.TopicSelect;
 
 // Modes whose responses are followed by immediate feedback — the BKT learning transition applies
@@ -238,11 +244,13 @@ const LEARNING_MODES: ReadonlySet<SessionMode> = new Set([
 function itemTypeFor(type: ContentBankItemType): ItemType {
   switch (type) {
     case 'multiple-choice':
-      return ItemType.MCQ;
+      return ItemType.MULTIPLE_CHOICE;
     case 'short-answer':
       return ItemType.SHORT_ANSWER;
     case 'description':
-      return ItemType.DESCRIPTION;
+      return ItemType.DESCRIPTIVE;
+    case 'critical-thinking':
+      return ItemType.CRITICAL_THINKING;
     case 'performance':
       return ItemType.PERFORMANCE;
   }
@@ -279,7 +287,9 @@ async function loadTopicObservations(
     if (row.isCorrect === null) continue;
     const bucket = byTopicId.get(row.item.topicId) ?? [];
     const isRubricType =
-      row.item.type === ItemType.DESCRIPTION || row.item.type === ItemType.PERFORMANCE;
+      row.item.type === ItemType.DESCRIPTIVE ||
+      row.item.type === ItemType.CRITICAL_THINKING ||
+      row.item.type === ItemType.PERFORMANCE;
     bucket.push({
       // Rubric items are partial-credit: derive pass/fail from the score, not the full-marks flag.
       isCorrect:
@@ -287,7 +297,7 @@ async function loadTopicObservations(
           ? isRubricPass(Number(row.pointsAwarded), row.maxPoints)
           : row.isCorrect,
       // Typed/constructed answers can't be picked by chance from a visible list.
-      guess: row.item.type === ItemType.MCQ ? BKT_GUESS : BKT_GUESS_SHORT_ANSWER,
+      guess: row.item.type === ItemType.MULTIPLE_CHOICE ? BKT_GUESS : BKT_GUESS_SHORT_ANSWER,
       isLearningOpportunity: LEARNING_MODES.has(row.session.mode),
     });
     byTopicId.set(row.item.topicId, bucket);
@@ -873,9 +883,9 @@ export class ProgressSyncService {
       throw new NotFoundException('Practice session not found');
     }
 
-    // The Results page's "domain" is the Area (M1–M4, same as the Library's), not the
-    // CompetencyDomain TOPIC_DOMAIN_SELECT resolves (that one's for the Zen two-tier routing's
-    // Technology/Business&Strategy split) — selected directly here instead.
+    // The Results page's "domain" is `Domain` (M1–M4, renamed from `Area`, same as the
+    // Library's) — same level `TOPIC_DOMAIN_SELECT` resolves now that `CompetencyDomain`
+    // is gone, but this needs `name` too, which that constant doesn't select.
     const itemSelect = {
       type: true,
       question: true,
@@ -886,7 +896,7 @@ export class ProgressSyncService {
           id: true,
           name: true,
           subsection: {
-            select: { section: { select: { area: { select: { code: true, name: true } } } } },
+            select: { section: { select: { domain: { select: { code: true, name: true } } } } },
           },
         },
       },
@@ -913,8 +923,8 @@ export class ProgressSyncService {
       question: item.question,
       explanation: item.explanation,
       contentData: item.contentData,
-      domainCode: item.topic.subsection.section.area.code,
-      domainName: item.topic.subsection.section.area.name,
+      domainCode: item.topic.subsection.section.domain.code,
+      domainName: item.topic.subsection.section.domain.name,
       topicId: item.topic.id,
       topicName: item.topic.name,
     });
@@ -1067,8 +1077,8 @@ export class ProgressSyncService {
         where: { userId, sessionId },
         select: { topicId: true, estimate: true },
       }),
-      this.prisma.area.findMany({
-        orderBy: { displayOrder: 'asc' },
+      this.prisma.domain.findMany({
+        orderBy: { code: 'asc' },
         select: {
           code: true,
           name: true,
@@ -1159,7 +1169,14 @@ export class ProgressSyncService {
 
     const [items, answeredInSession, lastAnswered, estimates] = await Promise.all([
       this.prisma.practiceItem.findMany({
-        where: topicScope ? { topicId: topicScope } : {},
+        // CRITICAL_THINKING is excluded — like Mock Exam's paper slots, Zen/Study Area's type
+        // rotation (`ROUTING_ITEM_TYPES`) is defined over the four official TOPCIT types only;
+        // it has no adaptive-routing slot yet (TARGETED mode can still serve it explicitly, by
+        // request — see `routeTargetedItemIds`/`itemTypeFor`).
+        where: {
+          ...(topicScope ? { topicId: topicScope } : {}),
+          type: { not: ItemType.CRITICAL_THINKING },
+        },
         select: {
           id: true,
           topicId: true,
@@ -1183,8 +1200,9 @@ export class ProgressSyncService {
     const candidates: RoutingCandidate[] = items.map((item) => ({
       id: item.id,
       topicId: item.topicId,
-      domainCode: item.topic.subsection.section.area.domain.code,
-      type: item.type,
+      domainCode: item.topic.subsection.section.domain.code,
+      // Safe: the query above already excludes CRITICAL_THINKING.
+      type: toRoutingItemType(item.type as Exclude<ItemType, 'CRITICAL_THINKING'>),
       difficulty: item.difficulty,
     }));
     const typeById = new Map(candidates.map((candidate) => [candidate.id, candidate.type]));
@@ -1370,7 +1388,7 @@ export class ProgressSyncService {
         topicId: topic.id,
         topicCode: topic.code,
         topicName: topic.name,
-        domainCode: topic.subsection.section.area.domain.code,
+        domainCode: topic.subsection.section.domain.code,
         estimate,
         observationCount,
       };
@@ -1494,7 +1512,7 @@ export class ProgressSyncService {
           topicId: topic.id,
           topicCode: topic.code,
           topicName: topic.name,
-          domainCode: topic.subsection.section.area.domain.code,
+          domainCode: topic.subsection.section.domain.code,
           estimate,
           observationCount,
         });
