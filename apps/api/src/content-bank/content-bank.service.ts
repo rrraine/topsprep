@@ -709,18 +709,29 @@ export class ContentBankService {
     if (itemIds.length === 0) return [];
     const rows = await this.prisma.practiceItem.findMany({
       where: { id: { in: itemIds } },
-      include: { topic: true },
+      include: {
+        topic: {
+          include: {
+            subsection: {
+              include: { section: { include: { area: { select: { code: true, name: true } } } } },
+            },
+          },
+        },
+      },
     });
     const byId = new Map(rows.map((row) => [row.id, row]));
     return itemIds.flatMap((itemId) => {
       const item = byId.get(itemId);
       if (!item) return [];
       const content = readGradableContent(item.type, item.contentData);
+      const area = item.topic.subsection?.section?.area;
       return [
         {
           id: item.id,
           topicId: item.topicId,
           topicName: item.topic.name,
+          areaCode: area?.code ?? null,
+          areaName: area?.name ?? null,
           difficulty: toContentBankDifficulty(item.difficulty),
           question: item.question,
           maxPoints: maxPointsFor(content),

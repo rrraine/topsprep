@@ -17,18 +17,9 @@ export interface PracticeModeCardProps {
   /** Short pill labels, e.g. `['Untimed', 'Instant feedback']` or
    * `['75 questions', '150 min', 'Scored']`. */
   readonly chips: string[];
-  /** The small muted line under the chips, e.g. "Once a week · resets Mon, Oct 26" or (once
-   * used) "Next mock unlocks Mon, Oct 26". */
-  readonly note?: string;
   /** Zen Mode is the green card; Mock Exam is a plain surface card (SCREEN_SPECS.md §S6). */
   readonly tone?: 'green' | 'surface';
   readonly onStart?: () => void;
-  /** Mock Exam's weekly allowance chip (SCREEN_SPECS.md §S6), e.g. "1 of 1 left this week"
-   * (green) or "Used this week" (neutral). Rendered top-right, next to the icon. */
-  readonly allowanceChip?: { label: string; tone: 'available' | 'used' };
-  /** Dims the whole card (0.5 opacity, Standards §6.3) and disables the click once the weekly
-   * allowance is used. */
-  readonly disabled?: boolean;
 }
 
 const TONE_CLASSES: Record<'green' | 'surface', string> = {
@@ -55,45 +46,25 @@ export function PracticeModeCard({
   eyebrow,
   description,
   chips,
-  note,
   tone = 'surface',
   onStart,
-  allowanceChip,
-  disabled = false,
 }: PracticeModeCardProps): React.JSX.Element {
   return (
     <div
       role="button"
-      tabIndex={disabled ? undefined : 0}
-      aria-disabled={disabled || undefined}
-      onClick={disabled ? undefined : onStart}
+      tabIndex={0}
+      onClick={onStart}
       onKeyDown={(event) => {
-        if (disabled) return;
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           onStart?.();
         }
       }}
-      className={`relative flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-[22px] border p-6 transition-[background,border-color] duration-200 sm:h-[318px] ${TONE_CLASSES[tone]} ${
-        disabled ? 'pointer-events-none opacity-50' : ''
-      }`}
+      className={`relative flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-[22px] border p-6 transition-[background,border-color] duration-200 sm:h-[318px] ${TONE_CLASSES[tone]}`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <span className="flex size-12 items-center justify-center rounded-full bg-pb-surface text-pb-green-700">
-          {icon}
-        </span>
-        {allowanceChip ? (
-          <span
-            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-              allowanceChip.tone === 'available'
-                ? 'bg-pb-green-100 text-pb-green-700'
-                : 'bg-pb-surface-3 text-pb-muted'
-            }`}
-          >
-            {allowanceChip.label}
-          </span>
-        ) : null}
-      </div>
+      <span className="flex size-12 items-center justify-center rounded-full bg-pb-surface text-pb-green-700">
+        {icon}
+      </span>
 
       <div>
         <p className="text-[12px] text-pb-muted">{eyebrow}</p>
@@ -113,12 +84,8 @@ export function PracticeModeCard({
         ))}
       </div>
 
-      {note ? <p className="pr-16 text-[11px] text-pb-muted">{note}</p> : null}
-
       {/* Pinned to the card's bottom-right corner (not the flex flow) so it lands in the same
-       * spot on both cards regardless of how much content — chips, allowance, a note — sits
-       * above it; before this, Zen Mode's shorter content left its button sitting higher than
-       * Mock Exam's. */}
+       * spot on both cards regardless of how much content sits above it. */}
       <span
         aria-hidden="true"
         className="absolute right-6 bottom-6 flex size-14 shrink-0 items-center justify-center rounded-full bg-pb-ink text-pb-surface"

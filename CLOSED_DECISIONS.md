@@ -24,6 +24,13 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   implement it exactly as shown, overriding the rule for this one tab. Built as an aggregate-only
   computation (a percentile rank and anonymized score distribution) — no other student's identity,
   individual score, or any other per-student field is ever returned to the client.
+- **2026-10-31 — Mock Exam weekly limit removed (behavior change).** The one-attempt-per-Mon–Sun
+  -week rule (SRS UC-3.3, `docs/FEATURES.md`, the prototype's "1 of 1 left this week" chip) is
+  dropped entirely: students can take as many Mock Exams as they want. The only remaining
+  constraint is that one attempt can be in progress at a time — starting again resumes the open
+  attempt. The developer was told the prototype itself shows the weekly limit and chose to remove
+  it anyway. The weekly "Mock Exam" notification stays as a once-a-week nudge (only when no
+  attempt started that week), reworded so it no longer implies a limit.
 
 ## API-ENDPOINTS
 

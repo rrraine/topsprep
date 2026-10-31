@@ -1,14 +1,13 @@
 import { TOPCIT_GOAL_LEVEL_LABELS } from '@topsprep/types';
 import type { ExamDateOption } from '../components/onboarding/steps/ExamDateStep';
 import type { GoalLevelOption } from '../components/onboarding/steps/GoalLevelStep';
-import type { PreTestModule } from '../components/onboarding/steps/StartingPointStep';
 
 export const DEFAULT_EXAM_DATE_OPTIONS: ExamDateOption[] = [
   {
     id: 'oct-10-2026',
     month: 'OCT',
     day: '10',
-    label: 'October 10, 2026',
+    label: 'Oct 10, 2026',
     sublabel: '26th Regular Evaluation',
     status: 'Registration Open',
     isoDate: '2026-10-10',
@@ -26,7 +25,7 @@ export const DEFAULT_EXAM_DATE_OPTIONS: ExamDateOption[] = [
     id: 'oct-9-2027',
     month: 'OCT',
     day: '9',
-    label: 'October 9, 2027',
+    label: 'Oct 9, 2027',
     sublabel: '28th Regular Evaluation',
     status: 'Upcoming',
     isoDate: '2027-10-09',
@@ -70,11 +69,4 @@ export const DEFAULT_GOAL_LEVEL_OPTIONS: GoalLevelOption[] = [
     pointsRange: '0 – 149 pts',
     description: 'Early stage — a great baseline to build from.',
   },
-];
-
-export const DEFAULT_PRE_TEST_MODULES: PreTestModule[] = [
-  { id: 'm1', label: 'M1 · Software Dev', color: 'pink' },
-  { id: 'm2', label: 'M2 · Data Mgmt', color: 'green' },
-  { id: 'm3', label: 'M3 · Systems & Security', color: 'blue' },
-  { id: 'm4', label: 'M4 · IT Business', color: 'amber' },
 ];

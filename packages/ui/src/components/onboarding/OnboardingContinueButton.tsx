@@ -5,8 +5,8 @@ export interface OnboardingContinueButtonProps {
 }
 
 /**
- * @description Full-width pill CTA shared by the exam-date and goal-level steps. Renders a pale,
- * inert green fill while `disabled` (no selection made yet) and a solid green fill once enabled.
+ * @description Full-width 48px pill CTA shared by the onboarding steps (prototype `obNext`): solid
+ * ink once enabled, an inert `surface-3`/muted fill while `disabled` (no selection made yet).
  * @param props - Button label, disabled state, and click handler.
  */
 export function OnboardingContinueButton({
@@ -19,10 +19,10 @@ export function OnboardingContinueButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`h-11 w-full rounded-full text-sm font-semibold transition-colors duration-150 ${
+      className={`h-12 w-full rounded-full text-[14px] font-semibold transition-colors duration-150 ${
         disabled
-          ? 'cursor-not-allowed bg-pb-green-100 text-pb-faint'
-          : 'bg-pb-green-700 text-pb-surface hover:bg-pb-green-800'
+          ? 'cursor-not-allowed bg-pb-surface-3 text-pb-muted'
+          : 'bg-pb-ink text-pb-surface hover:bg-pb-ink-hover'
       }`}
     >
       {label}

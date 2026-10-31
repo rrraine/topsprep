@@ -7,6 +7,7 @@ import {
   MOCK_RECOMMENDED_NEXT_ACTION,
 } from '../../constants/study-roadmap.constant';
 import { OnboardingHighlight } from '../onboarding/OnboardingStepHeader';
+import { PbDotGrid } from '../pebble/PbDotGrid';
 import { FocusAreaSummaryList, type FocusAreaSummaryItem } from './FocusAreaSummaryList';
 import { ReadinessGaugeCard } from './ReadinessGaugeCard';
 import { StudySequenceList, type StudySequenceItemData } from './StudySequenceList';
@@ -45,10 +46,13 @@ export function StudyRoadmapScreen({
   onStartStudying,
 }: StudyRoadmapScreenProps): React.JSX.Element {
   return (
-    <div className="flex min-h-screen w-full flex-col bg-pb-surface">
-      <StudyRoadmapTopBar />
+    <div className="relative flex min-h-screen w-full flex-col bg-pb-surface">
+      <PbDotGrid />
+      <div className="relative">
+        <StudyRoadmapTopBar />
+      </div>
 
-      <div className="flex flex-1 justify-center px-6 py-8">
+      <div className="relative flex flex-1 justify-center px-6 py-8">
         <div className="flex w-full max-w-[720px] flex-col gap-5">
           <div className="flex flex-col gap-1.5">
             <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">
@@ -65,10 +69,7 @@ export function StudyRoadmapScreen({
 
           <FocusAreaSummaryList areas={focusAreas} />
 
-          <StudySequenceList
-            sessionsPlannedLabel={`${studySequence.length} sessions planned`}
-            items={studySequence}
-          />
+          <StudySequenceList items={studySequence} />
 
           <div className="flex flex-col gap-4 pt-2">
             <p className="text-xs text-pb-muted">

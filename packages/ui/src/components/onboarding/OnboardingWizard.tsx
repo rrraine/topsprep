@@ -4,14 +4,14 @@ import { useState } from 'react';
 import {
   DEFAULT_EXAM_DATE_OPTIONS,
   DEFAULT_GOAL_LEVEL_OPTIONS,
-  DEFAULT_PRE_TEST_MODULES,
 } from '../../constants/onboarding.constant';
 import { DEFAULT_FOCUS_AREA_OPTIONS } from '../../constants/focus-area.constant';
+import { PbDotGrid } from '../pebble/PbDotGrid';
 import { OnboardingTopBar } from './OnboardingTopBar';
 import { ExamDateStep, UNDECIDED_EXAM_DATE_ID, type ExamDateOption } from './steps/ExamDateStep';
 import { FocusAreaStep, type FocusAreaOption } from './steps/FocusAreaStep';
 import { GoalLevelStep, type GoalLevelOption } from './steps/GoalLevelStep';
-import { StartingPointStep, type PreTestModule } from './steps/StartingPointStep';
+import { StartingPointStep } from './steps/StartingPointStep';
 
 export type OnboardingOutcome = {
   examDateId: string;
@@ -28,9 +28,7 @@ export type OnboardingOutcome = {
 export interface OnboardingWizardProps {
   examDateOptions?: ExamDateOption[];
   goalLevelOptions?: GoalLevelOption[];
-  preTestModules?: PreTestModule[];
   focusAreaOptions?: FocusAreaOption[];
-  onManualExamDateClick?: () => void;
   /**
    * Fires when the student either starts the pre-test (from step 3, without visiting step 4) or
    * finishes manually picking focus areas (step 4, reached only via "Skip for Now") — the
@@ -58,9 +56,7 @@ const DISPLAY_TOTAL_STEPS = 3;
 export function OnboardingWizard({
   examDateOptions = DEFAULT_EXAM_DATE_OPTIONS,
   goalLevelOptions = DEFAULT_GOAL_LEVEL_OPTIONS,
-  preTestModules = DEFAULT_PRE_TEST_MODULES,
   focusAreaOptions = DEFAULT_FOCUS_AREA_OPTIONS,
-  onManualExamDateClick,
   onComplete,
 }: OnboardingWizardProps): React.JSX.Element {
   const [step, setStep] = useState(1);
@@ -117,26 +113,22 @@ export function OnboardingWizard({
   const displayStep = Math.min(step, DISPLAY_TOTAL_STEPS);
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-pb-surface">
-      <div className="flex justify-center px-6">
-        <div className="w-full max-w-[420px]">
-          <OnboardingTopBar
-            currentStep={displayStep}
-            totalSteps={DISPLAY_TOTAL_STEPS}
-            onBack={step > 1 ? () => goTo(step - 1, 'backward') : undefined}
-          />
-        </div>
-      </div>
+    <div className="relative flex min-h-screen w-full justify-center bg-pb-surface px-6 pt-12 pb-16">
+      <PbDotGrid />
+      <div className="relative flex w-full max-w-[520px] flex-col gap-9">
+        <OnboardingTopBar
+          currentStep={displayStep}
+          totalSteps={DISPLAY_TOTAL_STEPS}
+          onBack={step > 1 ? () => goTo(step - 1, 'backward') : undefined}
+        />
 
-      <div className="flex flex-1 justify-center px-6">
-        <div className="w-full max-w-[420px]">
+        <div>
           <div key={step} className={animationClass}>
             {step === 1 ? (
               <ExamDateStep
                 options={examDateOptions}
                 selectedId={examDateId}
                 onSelect={setExamDateId}
-                onManualEntryClick={onManualExamDateClick}
                 onContinue={() => goTo(2, 'forward')}
               />
             ) : null}
@@ -152,7 +144,6 @@ export function OnboardingWizard({
 
             {step === 3 ? (
               <StartingPointStep
-                modules={preTestModules}
                 onTakePreTest={handleTakePreTest}
                 onSkip={() => goTo(4, 'forward')}
               />

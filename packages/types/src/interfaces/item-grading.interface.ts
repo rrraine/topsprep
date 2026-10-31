@@ -54,6 +54,10 @@ export interface StudentPracticeItem {
   id: string;
   topicId: string;
   topicName: string;
+  /** The topic's syllabus Area, e.g. `M1` / "M1 Software Development" — `null` only if the topic
+   *  isn't linked into the syllabus tree. Shown as the exam question heading's domain tile. */
+  areaCode: string | null;
+  areaName: string | null;
   difficulty: ContentBankDifficulty;
   question: string;
   maxPoints: number;

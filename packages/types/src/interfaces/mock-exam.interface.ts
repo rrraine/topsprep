@@ -82,21 +82,17 @@ export interface MockExamStructure {
 }
 
 /**
- * Whether the student can start a Mock Exam now. One attempt per calendar week (Monday–Sunday,
- * Asia/Manila); an attempt counts from the moment it starts.
+ * Whether the student can start a Mock Exam now. Attempts are unlimited, but only one can be in
+ * progress at a time.
  * - `available` — can start now.
- * - `in-progress` — this week's attempt is still open; resume it.
- * - `weekly-limit` — this week's attempt is used; `nextAvailableAt` is next Monday.
+ * - `in-progress` — an attempt is still open; resume it.
  * - `insufficient-items` — the question bank can't fill the official 75-item paper yet.
  */
-export type MockExamAvailability =
-  'available' | 'in-progress' | 'weekly-limit' | 'insufficient-items';
+export type MockExamAvailability = 'available' | 'in-progress' | 'insufficient-items';
 
 export interface MockExamEligibility {
   availability: MockExamAvailability;
   inProgressAttemptId: string | null;
-  /** ISO 8601 — set when `availability` is `weekly-limit`. */
-  nextAvailableAt: string | null;
   /** The most recent submitted attempt, for a "View last result" link. */
   lastResultAttemptId: string | null;
   structure: MockExamStructure;
@@ -104,7 +100,7 @@ export interface MockExamEligibility {
 
 export interface StartMockExamResult {
   attemptId: string;
-  /** `true` when this week's in-progress attempt was returned instead of a new one. */
+  /** `true` when the student's open attempt was returned instead of a new one. */
   resumed: boolean;
 }
 

@@ -28,7 +28,6 @@ export {
   type ExamDateOption,
 } from './components/onboarding/steps/ExamDateStep';
 export type { GoalLevelOption } from './components/onboarding/steps/GoalLevelStep';
-export type { PreTestModule } from './components/onboarding/steps/StartingPointStep';
 export type { FocusAreaOption } from './components/onboarding/steps/FocusAreaStep';
 // The same option lists ExamGoalCard/OnboardingWizard default to — exported so a host page can
 // map a stored `targetExamDate`/`goalLevel` back to the matching option id (docs/TO-RESOLVE.md #26).
@@ -371,6 +370,7 @@ export { useSessionIdentity } from './hooks/useSessionIdentity';
 // --- Pebble design system (student app rebrand) ---------------------------------------------
 export { CalendarIcon } from './components/icons/CalendarIcon';
 export { ClockIcon } from './components/icons/ClockIcon';
+export { PencilIcon } from './components/icons/PencilIcon';
 export { CodeIcon } from './components/icons/CodeIcon';
 export { DatabaseIcon } from './components/icons/DatabaseIcon';
 export { GearIcon } from './components/icons/GearIcon';
@@ -474,5 +474,14 @@ export { AccountGoalIcon } from './components/icons/AccountGoalIcon';
 export { AccountSettingsIcon } from './components/icons/AccountSettingsIcon';
 export { AccountPrivacyIcon } from './components/icons/AccountPrivacyIcon';
 export { MockExamIcon } from './components/icons/MockExamIcon';
+export { ExamShell } from './components/exam/ExamShell';
+export type { ExamShellProps } from './components/exam/ExamShell';
+export { ExamToolsMenu } from './components/exam/ExamToolsMenu';
+export type { ExamToolsMenuProps } from './components/exam/ExamToolsMenu';
+export { ExamQuestionDots } from './components/exam/ExamQuestionDots';
+export type { ExamQuestionDotsProps } from './components/exam/ExamQuestionDots';
+export { ExamMcqQuestion } from './components/exam/ExamMcqQuestion';
+export type { ExamMcqQuestionProps, ExamMcqOption } from './components/exam/ExamMcqQuestion';
+export { EXAM_DEFAULT_ZOOM } from './components/exam/ExamZoomControl';
 export { PbGuidedTour } from './components/pebble/PbGuidedTour';
 export type { PbGuidedTourProps, PbGuidedTourStep } from './components/pebble/PbGuidedTour';

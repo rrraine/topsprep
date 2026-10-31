@@ -337,7 +337,7 @@ refuses `MOCK_EXAM` — Mock Exams start only through the routes below.
 | `POST /student/mock-exam/attempts/:id/submit`         | → `SubmitMockExamResult` (grades everything)      |
 | `GET /student/mock-exam/attempts/:id/result`          | → `MockExamResult`                                |
 
-One attempt per calendar week (Mon–Sun, Asia/Manila), counted from the start; an open attempt is
+Unlimited attempts (weekly limit removed 2026-10-31, see CLOSED_DECISIONS.md); an open attempt is
 resumed, not duplicated (per-student advisory lock). Papers fill the official per-subject counts
 (M1 21, M2 19, M3 18, M4 17) aiming at the official type mix (MCQ 19% / SA 12% / Description 21% /
 Performance 48% of points, as question counts via typical item points), spread across topics,

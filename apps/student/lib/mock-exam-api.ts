@@ -65,7 +65,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const attemptPath = (attemptId: string): string => `${MOCK_EXAM_ATTEMPTS_ENDPOINT}/${attemptId}`;
 
-/** @description Whether a Mock Exam can start now (one per Monday–Sunday week, Asia/Manila), plus
+/** @description Whether a Mock Exam can start now (or there's an open attempt to resume), plus
  *  the official structure the confirmation dialog shows. */
 export function fetchMockExamEligibility(): Promise<MockExamEligibility> {
   return request(MOCK_EXAM_ELIGIBILITY_ENDPOINT);

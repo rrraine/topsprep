@@ -8,9 +8,8 @@ import { PrismaService } from '../prisma/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
 import { MockExamService } from './mock-exam.service.js';
 
-// Wednesday 2026-10-14 10:00 Asia/Manila → that week began Monday 2026-10-12 00:00 Manila.
+// Wednesday 2026-10-14 10:00 Asia/Manila.
 const NOW = new Date('2026-10-14T02:00:00Z');
-const WEEK_START = new Date('2026-10-11T16:00:00Z');
 
 const fullBank = MOCK_EXAM_SUBJECTS.flatMap((subject) =>
   Array.from({ length: 25 }, (_, index) => ({
@@ -133,13 +132,13 @@ describe('MockExamService', () => {
   });
 
   describe('getEligibility', () => {
-    it('is available when no attempt started this calendar week', async () => {
+    it('is available when no attempt is open', async () => {
       const eligibility = await service.getEligibility('user_1');
 
       expect(eligibility.availability).toBe('available');
       expect(prisma.practiceSession.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ startedAt: { gte: WEEK_START } }),
+          where: { userId: 'user_1', mode: 'MOCK_EXAM', status: 'IN_PROGRESS' },
         }),
       );
       expect(eligibility.structure).toMatchObject({
@@ -149,15 +148,14 @@ describe('MockExamService', () => {
       });
     });
 
-    it('locks until next Monday once this week’s attempt is used', async () => {
+    it('stays available after an earlier attempt was submitted — no weekly limit', async () => {
       prisma.practiceSession.findFirst
-        .mockResolvedValueOnce(session({ status: 'SUBMITTED' }))
-        .mockResolvedValueOnce({ id: 'attempt_1' });
+        .mockResolvedValueOnce(null) // no open attempt
+        .mockResolvedValueOnce({ id: 'attempt_1' }); // last submitted result
 
       const eligibility = await service.getEligibility('user_1');
 
-      expect(eligibility.availability).toBe('weekly-limit');
-      expect(eligibility.nextAvailableAt).toBe('2026-10-18T16:00:00.000Z'); // Mon 19 Oct, Manila
+      expect(eligibility.availability).toBe('available');
       expect(eligibility.lastResultAttemptId).toBe('attempt_1');
     });
 
@@ -196,7 +194,7 @@ describe('MockExamService', () => {
       expect(rows).toHaveLength(75);
     });
 
-    it('resumes this week’s open attempt rather than starting a second', async () => {
+    it('resumes the open attempt rather than starting a second', async () => {
       prisma.practiceSession.findFirst.mockResolvedValue(session());
 
       expect(await service.startAttempt('user_1', true)).toEqual({
@@ -206,10 +204,15 @@ describe('MockExamService', () => {
       expect(prisma.practiceSession.create).not.toHaveBeenCalled();
     });
 
-    it('refuses a second attempt in the same week', async () => {
-      prisma.practiceSession.findFirst.mockResolvedValue(session({ status: 'SUBMITTED' }));
+    it('starts another attempt whenever none is open — no weekly limit', async () => {
+      const result = await service.startAttempt('user_1', true);
 
-      await expect(service.startAttempt('user_1', true)).rejects.toThrow(ConflictException);
+      expect(result).toEqual({ attemptId: 'attempt_new', resumed: false });
+      expect(prisma.practiceSession.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'user_1', mode: 'MOCK_EXAM', status: 'IN_PROGRESS' },
+        }),
+      );
     });
   });
 

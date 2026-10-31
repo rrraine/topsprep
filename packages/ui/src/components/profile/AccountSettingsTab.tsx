@@ -158,7 +158,7 @@ export function AccountSettingsTab({
                   key={index}
                   selected={preferences.reminderDays.includes(index)}
                   onClick={() => toggleDay(index)}
-                  className="h-9 w-9 justify-center px-0"
+                  className="size-10! shrink-0 justify-center px-0!"
                 >
                   {label}
                 </PbChoiceChip>

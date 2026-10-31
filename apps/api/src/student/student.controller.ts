@@ -334,7 +334,7 @@ export class StudentController {
     return this.studentService.getPracticeAreaOverview(user.id);
   }
 
-  // --- Mock Exam (SRS UC-3.3) — one attempt per calendar week, official TOPCIT structure. No
+  // --- Mock Exam (SRS UC-3.3) — unlimited attempts, official TOPCIT structure. No
   // route here returns correctness before submission (design rule #5). ---
 
   @UseGuards(JwtAuthGuard, RolesGuard)

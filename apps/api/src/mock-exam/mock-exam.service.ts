@@ -53,8 +53,6 @@ import {
   type ScoredSlot,
 } from './mock-exam-blueprint.util.js';
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
 /** Answers arriving this long after the deadline still count — network latency on the last save. */
 const SUBMISSION_GRACE_MS = 60_000;
 
@@ -228,8 +226,8 @@ export interface PlatformMockExamReport {
 
 /**
  * @description The Mock Exam (SRS UC-3.3): a full-length paper on the official TOPCIT structure —
- * 75 items, 150 minutes, scored to 1000 points by official subject weights — limited to one
- * attempt per calendar week (Monday–Sunday, Asia/Manila), counted from the moment it starts.
+ * 75 items, 150 minutes, scored to 1000 points by official subject weights. No attempt limit —
+ * only one attempt can be in progress at a time.
  *
  * No feedback leaves this service during the attempt (design rule #5): the attempt view carries
  * no answer keys and saving an answer returns nothing. Grading runs only at submission, which
@@ -251,13 +249,12 @@ export class MockExamService {
 
   async getEligibility(userId: string): Promise<MockExamEligibility> {
     await this.finalizeExpiredAttempts(userId);
-    const now = new Date();
-    const weekStart = startOfStudyWeek(now);
 
-    const [thisWeek, lastResult] = await Promise.all([
+    const [open, lastResult] = await Promise.all([
       this.prisma.practiceSession.findFirst({
-        where: { userId, mode: SessionMode.MOCK_EXAM, startedAt: { gte: weekStart } },
+        where: { userId, mode: SessionMode.MOCK_EXAM, status: SessionStatus.IN_PROGRESS },
         orderBy: { startedAt: 'desc' },
+        select: { id: true },
       }),
       this.prisma.practiceSession.findFirst({
         where: { userId, mode: SessionMode.MOCK_EXAM, mockExamReport: { isNot: null } },
@@ -268,20 +265,12 @@ export class MockExamService {
 
     const base = {
       inProgressAttemptId: null,
-      nextAvailableAt: null,
       lastResultAttemptId: lastResult?.id ?? null,
       structure: MOCK_EXAM_STRUCTURE,
     };
 
-    if (thisWeek?.status === SessionStatus.IN_PROGRESS) {
-      return { ...base, availability: 'in-progress', inProgressAttemptId: thisWeek.id };
-    }
-    if (thisWeek) {
-      return {
-        ...base,
-        availability: 'weekly-limit',
-        nextAvailableAt: new Date(weekStart.getTime() + 7 * MS_PER_DAY).toISOString(),
-      };
+    if (open) {
+      return { ...base, availability: 'in-progress', inProgressAttemptId: open.id };
     }
     const candidates = await this.contentBank.listMockExamCandidates();
     if (!canAssemblePaper(candidates.map(toPaperCandidate))) {
@@ -291,9 +280,11 @@ export class MockExamService {
   }
 
   /**
-   * @description Starts this week's attempt — or returns it if one is already open. Serialized per
-   * student (advisory lock) so a double click can't create two attempts in one week.
-   * @param confirmed - The student accepted the confirmation (full-length, timed, once a week).
+   * @description Starts a new attempt — or returns the student's open one if they already have
+   * one, so there's never more than one attempt in progress at a time. There's no weekly limit
+   * (CLOSED_DECISIONS.md). Serialized per student (advisory lock) so a double click can't create
+   * two attempts.
+   * @param confirmed - The student accepted the confirmation (full-length, timed).
    */
   async startAttempt(userId: string, confirmed: boolean): Promise<StartMockExamResult> {
     if (!confirmed) {
@@ -311,18 +302,13 @@ export class MockExamService {
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mock-exam:${userId}`}))`;
 
-      const weekStart = startOfStudyWeek(new Date());
-      const thisWeek = await tx.practiceSession.findFirst({
-        where: { userId, mode: SessionMode.MOCK_EXAM, startedAt: { gte: weekStart } },
+      const open = await tx.practiceSession.findFirst({
+        where: { userId, mode: SessionMode.MOCK_EXAM, status: SessionStatus.IN_PROGRESS },
         orderBy: { startedAt: 'desc' },
+        select: { id: true },
       });
-      if (thisWeek?.status === SessionStatus.IN_PROGRESS) {
-        return { attemptId: thisWeek.id, resumed: true };
-      }
-      if (thisWeek) {
-        throw new ConflictException(
-          "You've already taken this week's Mock Exam — the next one opens Monday.",
-        );
+      if (open) {
+        return { attemptId: open.id, resumed: true };
       }
 
       const paper = assemblePaper(
@@ -685,11 +671,12 @@ export class MockExamService {
   }
 
   /**
-   * @description Whether this student could start a Mock Exam right now: none started this study
-   * week and the bank can assemble a paper. A lighter read than `getEligibility` (no auto-submit
-   * of expired attempts) — for the "Mock Exam is open" notification.
+   * @description Whether to nudge this student to take a Mock Exam this week: none started this
+   * study week yet and the bank can assemble a paper. Not a limit — attempts are unlimited — just
+   * the once-a-week reminder notification's trigger. A lighter read than `getEligibility` (no
+   * auto-submit of expired attempts).
    */
-  async isOpenThisWeek(userId: string): Promise<boolean> {
+  async isDueThisWeek(userId: string): Promise<boolean> {
     const startedThisWeek = await this.prisma.practiceSession.count({
       where: {
         userId,

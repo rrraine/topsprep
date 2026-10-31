@@ -1,6 +1,5 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
 import {
   MockExamIcon,
   PageHeader,
@@ -15,25 +14,8 @@ import { useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
-import { fetchMockExamEligibility } from '../../lib/mock-exam-api';
 
 const ACTIVE_ITEM_ID = 'practice';
-
-const NEXT_RESET_FORMATTER = new Intl.DateTimeFormat('en-US', {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-});
-
-/** The upcoming Monday (Asia/Manila), for the Mock Exam allowance note's "resets Mon, Oct 26" —
- *  the weekly cycle boundary, shown whether or not this week's attempt has been used yet. */
-function upcomingMondayLabel(now: Date): string {
-  const manilaNow = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Manila' }));
-  const daysUntilMonday = (8 - manilaNow.getDay()) % 7 || 7;
-  const monday = new Date(manilaNow);
-  monday.setDate(manilaNow.getDate() + daysUntilMonday);
-  return NEXT_RESET_FORMATTER.format(monday);
-}
 
 /**
  * Practice Area page: Zen Mode / Mock Exam mode cards plus Recent Sessions — the student's last
@@ -45,15 +27,6 @@ export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = usePracticeAreaOverview();
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
-  const { data: eligibility } = useQuery({
-    queryKey: ['mock-exam-eligibility'],
-    queryFn: fetchMockExamEligibility,
-  });
-
-  const mockUsedThisWeek = eligibility?.availability === 'weekly-limit';
-  const nextAvailableLabel = eligibility?.nextAvailableAt
-    ? NEXT_RESET_FORMATTER.format(new Date(eligibility.nextAvailableAt))
-    : null;
   const [tourOpen, setTourOpen] = useState(false);
 
   return (
@@ -86,20 +59,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
               eyebrow="Real TOPCIT simulation"
               description="A full timed run across all four domains. You get an estimated TOPCIT score at the end."
               chips={['75 questions', '150 min', 'Scored']}
-              note={
-                mockUsedThisWeek && nextAvailableLabel
-                  ? `Next mock unlocks ${nextAvailableLabel}.`
-                  : `Once a week · resets ${upcomingMondayLabel(new Date())}.`
-              }
               tone="surface"
-              allowanceChip={
-                eligibility
-                  ? mockUsedThisWeek
-                    ? { label: 'Used this week', tone: 'used' }
-                    : { label: '1 of 1 left this week', tone: 'available' }
-                  : undefined
-              }
-              disabled={mockUsedThisWeek}
               onStart={() => router.push('/practice/mock-exam')}
             />
           </div>

@@ -72,10 +72,10 @@ export function FocusAreaStep({
           type="button"
           disabled={disabled}
           onClick={onCreateRoadmap}
-          className={`h-11 w-full rounded-full text-sm font-semibold transition-colors duration-150 ${
+          className={`h-12 w-full rounded-full text-[14px] font-semibold transition-colors duration-150 ${
             disabled
-              ? 'cursor-not-allowed bg-pb-green-100 text-pb-faint'
-              : 'bg-pb-green-700 text-pb-surface hover:bg-pb-green-800'
+              ? 'cursor-not-allowed bg-pb-surface-3 text-pb-muted'
+              : 'bg-pb-ink text-pb-surface hover:bg-pb-ink-hover'
           }`}
         >
           {ctaLabel}

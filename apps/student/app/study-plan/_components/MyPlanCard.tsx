@@ -1,7 +1,7 @@
 'use client';
 
 import type { StudyPlanPreferences } from '@topsprep/types';
-import { ClockIcon, PbButton } from '@topsprep/ui';
+import { ClockIcon, PbButton, PencilIcon } from '@topsprep/ui';
 import { useState } from 'react';
 import { updateStudyPlan } from '../../../lib/study-plan-api';
 
@@ -192,7 +192,12 @@ export function MyPlanCard({ preferences, onSaved }: MyPlanCardProps): React.JSX
             <span className="text-[12px] font-bold text-pb-green-700">Plan updated ✓</span>
           ) : null}
           {editing ? null : (
-            <PbButton variant="secondary" size="sm" onClick={openEdit}>
+            <PbButton
+              variant="secondary"
+              size="sm"
+              iconLeft={<PencilIcon className="size-3.5" />}
+              onClick={openEdit}
+            >
               Edit plan
             </PbButton>
           )}

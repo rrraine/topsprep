@@ -28,8 +28,8 @@ quick-lookup table, not a replacement for them.
 
 ## Mock Exam rules (team decision, Oct 2026)
 
-- One attempt per calendar week (Monday–Sunday, Asia/Manila), counted when it starts; the student
-  confirms before starting.
+- Unlimited attempts (the weekly limit was removed 2026-10-31 — see CLOSED_DECISIONS.md); only one
+  can be in progress at a time, and the student confirms before starting.
 - Official TOPCIT structure every time: 75 items, 150 minutes, 1000 points — M1 21 items/365 pts,
   M2 19/265, M3 18/235, M4 17/135 — aiming at the official type mix with whatever types the
   question bank holds.

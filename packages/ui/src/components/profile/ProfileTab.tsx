@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { GoogleIcon } from '../icons/GoogleIcon';
+import { PencilIcon } from '../icons/PencilIcon';
 import { PbButton } from '../pebble/PbButton';
 import { PbDialog } from '../pebble/PbDialog';
 import { PbInput } from '../pebble/PbInput';
@@ -31,6 +33,10 @@ export interface ProfileTabProps {
 
 /** How long the "Saved" flash stays up after a successful save. */
 const SAVED_FLASH_MS = 2500;
+
+/** Read-only field look (prototype `piBg`/`piBorder` while locked): a grey fill with a matching
+ *  border, so a locked field reads as a value rather than an input waiting for text. */
+const LOCKED_FIELD_CLASS = 'border-pb-surface-3! bg-pb-surface-3!';
 
 /**
  * @description Profile tab (SCREEN_SPECS.md §S14): a locked→Edit→Cancel/Save "Personal info"
@@ -131,7 +137,12 @@ export function ProfileTab({
               {saved ? (
                 <span className="text-[12px] font-semibold text-pb-green-700">Saved</span>
               ) : null}
-              <PbButton variant="secondary" size="sm" onClick={() => setEditing(true)}>
+              <PbButton
+                variant="secondary"
+                size="sm"
+                iconLeft={<PencilIcon className="size-3.5" />}
+                onClick={() => setEditing(true)}
+              >
                 Edit
               </PbButton>
             </div>
@@ -165,12 +176,14 @@ export function ProfileTab({
             label="First name"
             value={editing ? draft.firstName : personalInfo.firstName}
             disabled={!editing}
+            className={editing ? '' : LOCKED_FIELD_CLASS}
             onChange={(event) => setDraft((prev) => ({ ...prev, firstName: event.target.value }))}
           />
           <PbInput
             label="Last name"
             value={editing ? draft.lastName : personalInfo.lastName}
             disabled={!editing}
+            className={editing ? '' : LOCKED_FIELD_CLASS}
             onChange={(event) => setDraft((prev) => ({ ...prev, lastName: event.target.value }))}
           />
         </div>
@@ -178,6 +191,7 @@ export function ProfileTab({
           label="Email"
           value={personalInfo.email}
           disabled
+          className={`${LOCKED_FIELD_CLASS} text-pb-muted!`}
           title="Email can't be changed here"
         />
       </div>
@@ -188,25 +202,39 @@ export function ProfileTab({
           <p className="text-[12px] text-pb-muted">Sign-in and sessions.</p>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-pb-border px-4 py-3">
-          <span className="text-[13px] font-semibold text-pb-ink">Google account</span>
-          <span className="text-[12px] font-semibold text-pb-green-700">Connected</span>
-        </div>
-        <div className="flex items-center justify-between rounded-xl border border-pb-border px-4 py-3">
-          <span className="text-[13px] font-semibold text-pb-ink">This device</span>
-          <span className="text-[12px] text-pb-muted">Chrome on Windows · Manila · active now</span>
+        <div className="flex items-center gap-3 rounded-2xl border border-pb-border px-3.5 py-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-pb-border-strong bg-pb-surface">
+            <GoogleIcon className="size-[18px]" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-bold text-pb-ink">Google account</p>
+            <p className="truncate text-[11px] text-pb-muted">{personalInfo.email}</p>
+          </div>
+          <span className="shrink-0 rounded-full bg-pb-green-50 px-2.5 py-1 text-[11px] font-bold text-pb-green-700">
+            Connected
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <PbButton variant="secondary" busy={isSigningOutAllDevices} onClick={onSignOutAllDevices}>
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-pb-border px-3.5 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-bold text-pb-ink">This device</p>
+            <p className="text-[11px] text-pb-muted">Chrome on Windows · Manila · active now</p>
+          </div>
+          <PbButton
+            variant="secondary"
+            size="sm"
+            busy={isSigningOutAllDevices}
+            onClick={onSignOutAllDevices}
+            className="border-pb-red-600! text-pb-red-600! hover:bg-pb-red-50!"
+          >
             Sign out of all devices
           </PbButton>
-          {signOutAllDevicesResult ? (
-            <span className="text-[12px] text-pb-muted">{signOutAllDevicesResult}</span>
-          ) : null}
         </div>
+        {signOutAllDevicesResult ? (
+          <p className="-mt-2 pl-1 text-[12px] text-pb-muted">{signOutAllDevicesResult}</p>
+        ) : null}
 
-        <div className="border-t border-pb-divider pt-4">
+        <div>
           <PbButton variant="danger-ghost" onClick={() => setDeleteDialogOpen(true)}>
             Delete account
           </PbButton>
