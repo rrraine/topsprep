@@ -1,5 +1,5 @@
 import type { FilterGroup } from '@topsprep/ui';
-import type { SyllabusTaxonomyArea } from '@topsprep/types';
+import type { SyllabusTaxonomyDomain } from '@topsprep/types';
 
 /**
  * Path of the Content Bank list endpoint, relative to `API_BASE_URL`. `content-bank/` stays
@@ -11,11 +11,12 @@ import type { SyllabusTaxonomyArea } from '@topsprep/types';
 export const CONTENT_BANK_ITEMS_ENDPOINT = '/admin/content-bank/items';
 
 /**
- * Filter groups for the "Filter by" popover, minus Topic — Type/Difficulty/Status mirror
- * `ContentBankItemType` / `ContentBankDifficulty` / `ContentBankStatus` from `@topsprep/types`.
- * Topic isn't a fixed list (391 real syllabus Topics, fetched from the backend, same taxonomy the
- * Add Question modal's cascading selector uses) — `buildTopicFilterGroup` builds it dynamically
- * and the Content Bank page prepends it to this array before handing it to `FilterPopover`.
+ * Filter groups for the "Filter by" popover, minus Topic — Type/Status mirror
+ * `ContentBankItemType` / `ContentBankStatus` from `@topsprep/types`. `difficulty` was removed
+ * from the schema entirely, so that filter group is gone too. Topic isn't a fixed list (391 real
+ * syllabus Topics, fetched from the backend, same taxonomy the Add Question modal's cascading
+ * selector uses) — `buildTopicFilterGroup` builds it dynamically and the Content Bank page
+ * prepends it to this array before handing it to `FilterPopover`.
  */
 export const CONTENT_BANK_FILTER_GROUPS: FilterGroup[] = [
   {
@@ -25,16 +26,7 @@ export const CONTENT_BANK_FILTER_GROUPS: FilterGroup[] = [
       { value: 'multiple-choice', label: 'MCQ' },
       { value: 'short-answer', label: 'Short Answer' },
       { value: 'description', label: 'Description' },
-      { value: 'performance', label: 'Performance' },
-    ],
-  },
-  {
-    id: 'difficulty',
-    label: 'Difficulty',
-    options: [
-      { value: 'easy', label: 'Easy' },
-      { value: 'medium', label: 'Medium' },
-      { value: 'hard', label: 'Hard' },
+      { value: 'critical-thinking', label: 'Critical Thinking' },
     ],
   },
   {
@@ -49,17 +41,17 @@ export const CONTENT_BANK_FILTER_GROUPS: FilterGroup[] = [
 ];
 
 /**
- * @description Flattens the Area → Section → Subsection → Topic tree down to one Topic-filter
+ * @description Flattens the Domain → Section → Subsection → Topic tree down to one Topic-filter
  * option per distinct Topic *name*, sorted alphabetically — filtering happens by `item.topic`
  * (a name string on the Content Bank row, see `ContentBankItem`), not by id, so the couple of
  * names that repeat across different Subsections (e.g. "Requirements Management") collapse into
  * one option here; selecting it matches every item under either real Topic row.
  * @param taxonomy - The tree `fetchSyllabusTaxonomy` returns — pass `[]` while it's still loading.
  */
-export function buildTopicFilterGroup(taxonomy: SyllabusTaxonomyArea[]): FilterGroup {
+export function buildTopicFilterGroup(taxonomy: SyllabusTaxonomyDomain[]): FilterGroup {
   const names = new Set<string>();
-  for (const area of taxonomy) {
-    for (const section of area.sections) {
+  for (const domain of taxonomy) {
+    for (const section of domain.sections) {
       for (const subsection of section.subsections) {
         for (const topic of subsection.topics) {
           names.add(topic.name);

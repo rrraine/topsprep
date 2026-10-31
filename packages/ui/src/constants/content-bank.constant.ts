@@ -10,7 +10,6 @@ export const CONTENT_BANK_TOGGLEABLE_COLUMNS: ColumnOption[] = [
   { id: 'question', label: 'Question' },
   { id: 'topic', label: 'Topic' },
   { id: 'type', label: 'Type' },
-  { id: 'difficulty', label: 'Difficulty' },
   { id: 'status', label: 'Status' },
   { id: 'lastUpdated', label: 'Last Updated' },
 ];

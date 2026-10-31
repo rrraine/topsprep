@@ -122,8 +122,6 @@ export { AddQuestionModal } from './components/content-bank/AddQuestionModal';
 export type { AddQuestionModalProps } from './components/content-bank/AddQuestionModal';
 export { QuestionConfirmationModal } from './components/content-bank/QuestionConfirmationModal';
 export type { QuestionConfirmationModalProps } from './components/content-bank/QuestionConfirmationModal';
-export { RubricEditor } from './components/content-bank/RubricEditor';
-export type { RubricEditorProps } from './components/content-bank/RubricEditor';
 export { ImportCsvModal } from './components/content-bank/ImportCsvModal';
 export type { ImportCsvModalProps } from './components/content-bank/ImportCsvModal';
 export { XCircleIcon } from './components/icons/XCircleIcon';

@@ -13,10 +13,10 @@ export function createBlankIdentification(): IdentificationContentData {
   return { subtype: 'IDENTIFICATION', requiredCount: 1, answers: [createBlankModelAnswer(1)] };
 }
 
-/** Written has nothing to author beyond the subtype — graded like Description, against the
- *  item's shared Explanation field (see `WrittenContentData`'s doc comment). */
+/** Written is graded like Description, against its own `modelAnswerText` (see
+ *  `WrittenContentData`'s doc comment) — no leniency pick. */
 export function createBlankWritten(): WrittenContentData {
-  return { subtype: 'WRITTEN' };
+  return { subtype: 'WRITTEN', modelAnswerText: '' };
 }
 
 function createBlankModelAnswer(id: number): ShortAnswerModelAnswer {

@@ -39,6 +39,24 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   (options, model answer text, context block) when `status` isn't `'published'` — flagged in code
   with a `KNOWN GAP` comment; revisit if/when the schema grows a place to stash that.
 
+- **2026-11-01 — apps/admin fallout from the questions schema rewrite.** `packages/ui`'s `main`/
+  `types` point straight at `./src/index.ts`, so any consumer (here, `apps/admin`) type-checks the
+  _entire_ barrel's dependency graph, not just what it imports — fixing `apps/admin` meant fixing
+  all of `packages/ui`, including student-only components (`practice-zen/*`), as a side effect
+  (confirmed with the developer before starting: "Fix apps/admin fully now"). Rewrote
+  `AddQuestionModal`/`ImportCsvModal`/`ContentBankTable` for the new type set (dropped `difficulty`
+  and `performance` entirely, added `critical-thinking` with its model-answer-text + score
+  fields); deleted `RubricEditor`/`ReferenceDiagramUpload`/`TestCasesUpload` (Performance-only,
+  unused elsewhere). `DiagrammingPractice`/`ProgrammingPractice` (student-only, Performance-only)
+  are now permanently unreachable — no question type routes to them — but were left in place
+  rather than deleted, since removing them would mean editing `apps/student`'s routing too, out of
+  scope for this pass; their `AiExplanationPanel` request now sends `itemType: 'description'` as a
+  placeholder, flagged in code. `KnowledgeMapGraph`/`KnowledgeMapPanels` show a topic/section's
+  1-based position within its parent now instead of `Section.code`/`Topic.code` (both removed from
+  the schema). 0 `tsc` errors in `apps/admin`/`packages/ui`; `apps/api`'s 409 tests still pass
+  unaffected. Side effect: `apps/student`'s own error count dropped from 104 to 43 just from the
+  shared `packages/ui` fixes, though student itself is still a separate, not-yet-done pass.
+
 ## API-ENDPOINTS
 
 - **2026-10-29 — Pebble handoff implementation: route map.** Keep the student app's existing
