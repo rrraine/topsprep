@@ -1,161 +1,119 @@
 'use client';
 
-import { useState } from 'react';
-import { ClockIcon } from '../icons/ClockIcon';
-import { FlagIcon } from '../icons/FlagIcon';
-import { XIcon } from '../icons/XIcon';
-import { InfoIcon } from '../icons/InfoIcon';
-import { GridIcon } from '../icons/GridIcon';
+import { ExamZoomControl } from '../exam/ExamZoomControl';
+import { PbBrandMark } from '../pebble/PbBrand';
 
-/** Formats a whole-second countdown as `mm:ss`, clamped at 0 — never renders negative time. */
+/** Formats whole seconds as `hh:mm:ss`, clamped at 0 — never renders negative time. */
 export function formatCountdown(totalSeconds: number): string {
   const clamped = Math.max(0, Math.floor(totalSeconds));
-  const minutes = Math.floor(clamped / 60);
+  const hours = Math.floor(clamped / 3600);
+  const minutes = Math.floor((clamped % 3600) / 60);
   const seconds = clamped % 60;
-  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  return [hours, minutes, seconds].map((part) => part.toString().padStart(2, '0')).join(':');
 }
 
-// ---------------------------------------------------------------------------
-// Header bar: progress + counter, countdown timer, Flag, Exit
-// ---------------------------------------------------------------------------
+/** "Oct 25, 2026" — the header's Test date. */
+function formatTestDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 export interface MockExamHeaderProps {
-  readonly currentIndex: number;
-  readonly totalQuestions: number;
   readonly remainingSeconds: number;
-  readonly flagged: boolean;
-  readonly onToggleFlag: () => void;
+  /** The paper's full time limit — the timer's "/ 02:30:00" and its elapsed fill. */
+  readonly totalSeconds: number;
+  /** ISO 8601 attempt start — shown as the Test date. */
+  readonly startedAt: string;
+  /** This student's Nth Mock Exam — shown zero-padded as the Session no. */
+  readonly sessionNumber: number;
+  readonly zoomLevel: number;
+  readonly onZoomChange: (level: number) => void;
+  /** Opens the "Quit the mock exam?" dialog — wired to the logo/title. */
   readonly onExit: () => void;
-  /** Renders a "Questions" trigger next to Exit — shown only below the desktop breakpoint, where
-   *  `<MockExamSidebar />` collapses into its own drawer and needs a way back in. */
-  readonly onOpenQuestionNav?: () => void;
-  readonly answeredCount: number;
 }
 
 /**
- * @description Mock Exam's persistent top bar (Figma 520:3495 and equivalents on the other three
- * type frames — identical across all of them): overall progress bar + "n / total" counter, a
- * countdown timer badge, Flag toggle, and Exit. `remainingSeconds` is owned by the caller (the
- * shell doesn't run its own interval) so pausing/resuming the countdown is the caller's call.
- * @param props - Position/total, remaining time, flag state, and the Flag/Exit/question-nav
- * handlers.
+ * @description The Mock Exam header (prototype `isExam` header, mock mode; SCREEN_SPECS.md §S8):
+ * Pebble mark, "Mock Exam" and the ink "Timed · scored" chip; a timer pill whose light-mint fill
+ * grows with elapsed time, reading "remaining / total"; "Time remaining"; then, at the right, the
+ * text-size control and "Test date … | Session no. …". The logo/title doubles as the quit control.
  */
 export function MockExamHeader({
-  currentIndex,
-  totalQuestions,
   remainingSeconds,
-  flagged,
-  onToggleFlag,
+  totalSeconds,
+  startedAt,
+  sessionNumber,
+  zoomLevel,
+  onZoomChange,
   onExit,
-  onOpenQuestionNav,
-  answeredCount,
 }: MockExamHeaderProps): React.JSX.Element {
-  const [flagPulseKey, setFlagPulseKey] = useState(0);
-  const percent = totalQuestions > 0 ? ((currentIndex + 1) / totalQuestions) * 100 : 0;
-  const lowTime = remainingSeconds <= 300;
-
-  function handleToggleFlag(): void {
-    setFlagPulseKey((key) => key + 1);
-    onToggleFlag();
-  }
+  const elapsedPercent =
+    totalSeconds > 0
+      ? Math.min(100, Math.max(0, ((totalSeconds - remainingSeconds) / totalSeconds) * 100))
+      : 0;
 
   return (
-    <div className="flex w-full shrink-0 items-center gap-3 border-b border-pb-border bg-pb-surface/95 px-4 py-2.5 backdrop-blur-sm sm:px-6">
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-pb-surface-3">
-          <div
-            className="h-1.5 rounded-full bg-pb-green-700 transition-[width] duration-300 ease-out motion-reduce:transition-none"
-            style={{ width: `${percent}%` }}
-          />
-        </div>
-        <span className="shrink-0 text-xs font-semibold text-pb-faint">
-          {Math.min(currentIndex + 1, totalQuestions)} / {totalQuestions}
+    <header className="flex h-16 min-w-0 shrink-0 items-center gap-3.5 border-b border-pb-border bg-pb-surface px-5">
+      <div className="flex shrink-0 items-center gap-2.5">
+        <button
+          type="button"
+          onClick={onExit}
+          aria-label="Quit the mock exam"
+          title="Quit the mock exam"
+          className="flex items-center gap-2.5 rounded-lg"
+        >
+          <PbBrandMark size={26} />
+          <span className="text-[15px] font-bold tracking-[-0.01em] text-pb-ink">Mock Exam</span>
+        </button>
+        <span className="rounded-full bg-pb-ink px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-surface">
+          Timed · scored
         </span>
       </div>
 
       <div
-        className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${
-          lowTime ? 'bg-pb-red-50 text-pb-red-700' : 'bg-pb-surface-3 text-pb-muted'
-        }`}
+        role="timer"
+        aria-label={`${formatCountdown(remainingSeconds)} remaining of ${formatCountdown(totalSeconds)}`}
+        className="relative flex h-[34px] shrink-0 items-center gap-2 overflow-hidden rounded-full border border-pb-border bg-pb-surface px-3.5"
       >
-        <ClockIcon className="size-3" />
-        <span className="tabular-nums">{formatCountdown(remainingSeconds)}</span>
-      </div>
-
-      {onOpenQuestionNav ? (
-        <button
-          type="button"
-          onClick={onOpenQuestionNav}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-pb-surface-3 px-2.5 py-1.5 text-xs font-semibold text-pb-muted transition-colors duration-150 hover:bg-pb-border-strong active:scale-95 lg:hidden"
-        >
-          <GridIcon className="size-3" />
-          {answeredCount} / {totalQuestions}
-        </button>
-      ) : null}
-
-      <button
-        type="button"
-        onClick={handleToggleFlag}
-        aria-pressed={flagged}
-        className={`flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 active:scale-95 ${
-          flagged ? 'bg-pb-red-50 text-pb-red-700' : 'text-pb-faint hover:bg-pb-surface-3'
-        }`}
-      >
-        <FlagIcon
-          key={flagPulseKey}
-          className={`size-3 ${flagged ? 'motion-safe:animate-[flag-pulse_260ms_ease-out]' : ''}`}
+        <div
+          className="absolute inset-y-0 left-0 bg-pb-green-100 transition-[width] duration-1000 ease-linear"
+          style={{ width: `${elapsedPercent}%` }}
         />
-        {flagged ? 'Flagged' : 'Flag'}
-      </button>
-
-      <button
-        type="button"
-        onClick={onExit}
-        className="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-pb-faint transition-colors duration-150 hover:bg-pb-surface-3 active:scale-95"
-      >
-        <XIcon className="size-3" />
-        Exit
-      </button>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Dismissible "Mock Exam mode" banner
-// ---------------------------------------------------------------------------
-
-export interface MockExamBannerProps {
-  readonly dismissed: boolean;
-  readonly onDismiss: () => void;
-}
-
-/**
- * @description The one-line "Mock Exam mode" notice (Figma 520:4061 and equivalents) reinforcing
- * that no feedback shows mid-attempt. Dismiss state is owned by the caller so it can persist for
- * the rest of the attempt rather than resetting on every question switch.
- */
-export function MockExamBanner({
-  dismissed,
-  onDismiss,
-}: MockExamBannerProps): React.JSX.Element | null {
-  if (dismissed) return null;
-
-  return (
-    <div className="flex w-full shrink-0 items-center justify-between gap-3 bg-pb-green-50 px-3 py-2">
-      <div className="flex items-center gap-2.5">
-        <InfoIcon className="size-3 shrink-0 text-pb-green-700" />
-        <p className="text-xs font-medium text-pb-green-700">
-          Mock Exam mode — feedback and explanations are revealed after you submit.
-        </p>
+        <svg
+          viewBox="0 0 24 24"
+          className="relative size-3.5 text-pb-ink"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="13" r="8" />
+          <path d="M12 9v4l2.5 2.5M9 2h6" />
+        </svg>
+        <span className="relative text-[12px] font-bold whitespace-nowrap text-pb-ink tabular-nums">
+          {formatCountdown(remainingSeconds)} / {formatCountdown(totalSeconds)}
+        </span>
       </div>
-      <button
-        type="button"
-        onClick={onDismiss}
-        aria-label="Dismiss"
-        className="shrink-0 rounded p-0.5 text-pb-green-700 transition-colors duration-150 hover:bg-pb-green-100 active:scale-95"
-      >
-        <XIcon className="size-3" />
-      </button>
-    </div>
+      <span className="hidden min-w-0 truncate text-[12px] text-pb-muted md:inline">
+        Time remaining
+      </span>
+
+      <div className="min-w-0 flex-1" />
+
+      <ExamZoomControl level={zoomLevel} onChange={onZoomChange} />
+
+      <div className="hidden min-w-0 items-center gap-3.5 overflow-hidden text-[12px] whitespace-nowrap text-pb-muted lg:flex">
+        <span>
+          Test date <b className="font-semibold text-pb-ink">{formatTestDate(startedAt)}</b>
+        </span>
+        <span className="h-3.5 w-px bg-pb-border" />
+        <span>
+          Session no.{' '}
+          <b className="font-semibold text-pb-ink">{String(sessionNumber).padStart(3, '0')}</b>
+        </span>
+      </div>
+    </header>
   );
 }

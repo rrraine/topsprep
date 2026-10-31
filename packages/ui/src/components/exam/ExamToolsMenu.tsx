@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { XIcon } from '../icons/XIcon';
 
 type ExamTool = 'calculator' | 'compiler' | 'uml';
@@ -89,6 +89,14 @@ export function ExamToolsMenu({ onRunCode }: ExamToolsMenuProps): React.JSX.Elem
   return (
     <div className="relative">
       {open ? (
+        <ToolPanels
+          tool={tool}
+          onClose={() => setTool(null)}
+          onRunCode={onRunCode}
+          layoutPropsFor={layoutPropsFor}
+        />
+      ) : null}
+      {open ? (
         <div className="absolute bottom-full left-0 z-20 mb-2 flex w-[156px] flex-col gap-1 rounded-[18px] border border-pb-border bg-pb-surface p-1.5 shadow-[0_12px_32px_rgba(53,53,53,0.08)]">
           {(Object.keys(TOOL_LABELS) as ExamTool[]).map((key) => (
             <button
@@ -107,20 +115,6 @@ export function ExamToolsMenu({ onRunCode }: ExamToolsMenuProps): React.JSX.Elem
             </button>
           ))}
         </div>
-      ) : null}
-
-      {open && tool === 'calculator' ? (
-        <CalculatorPanel onClose={() => setTool(null)} {...layoutPropsFor('calculator')} />
-      ) : null}
-      {open && tool === 'compiler' ? (
-        <CompilerPanel
-          onRunCode={onRunCode}
-          onClose={() => setTool(null)}
-          {...layoutPropsFor('compiler')}
-        />
-      ) : null}
-      {open && tool === 'uml' ? (
-        <UmlSketchPanel onClose={() => setTool(null)} {...layoutPropsFor('uml')} />
       ) : null}
 
       <button
@@ -162,6 +156,83 @@ export function ExamToolsMenu({ onRunCode }: ExamToolsMenuProps): React.JSX.Elem
   );
 }
 
+/**
+ * @description The Mock Exam footer's tools (prototype `exFootTools`): Calculator, Compiler and
+ * UML tool as three always-visible pill buttons instead of a collapsible menu. Each opens the same
+ * draggable floating window `ExamToolsMenu` uses, anchored just above the footer's left edge; the
+ * open tool's button is outlined ink on light mint. Only one is open at a time.
+ * @param props - The host's code runner for the Compiler panel.
+ */
+export function ExamToolButtons({ onRunCode }: ExamToolsMenuProps): React.JSX.Element {
+  const [tool, setTool] = useState<ExamTool | null>(null);
+  const [layouts, setLayouts] = useState<Partial<Record<ExamTool, PanelLayout>>>({});
+
+  function layoutPropsFor(key: ExamTool): PanelLayoutProps {
+    return {
+      layout: layouts[key],
+      onLayoutChange: (layout) => setLayouts((current) => ({ ...current, [key]: layout })),
+    };
+  }
+
+  return (
+    <ToolPanelAnchorContext.Provider value={FOOTER_BAR_ANCHOR}>
+      <div className="flex items-center gap-2.5">
+        {(Object.keys(TOOL_LABELS) as ExamTool[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={tool === key}
+            onClick={() => setTool((current) => (current === key ? null : key))}
+            className={`flex h-9 items-center gap-2 rounded-full border px-4 text-[12px] font-semibold whitespace-nowrap text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
+              tool === key ? 'border-pb-ink bg-pb-green-50' : 'border-pb-border bg-pb-surface'
+            }`}
+          >
+            <ToolGlyph tool={key} className="size-3.5" />
+            {TOOL_LABELS[key]}
+          </button>
+        ))}
+      </div>
+      <ToolPanels
+        tool={tool}
+        onClose={() => setTool(null)}
+        onRunCode={onRunCode}
+        layoutPropsFor={layoutPropsFor}
+      />
+    </ToolPanelAnchorContext.Provider>
+  );
+}
+
+/** Where a tool window first opens (before it's dragged): beside the collapsible Tools menu by
+ *  default, or just above the footer's left edge for the Mock Exam's footer buttons. */
+const ToolPanelAnchorContext = createContext<{ left: number; bottom: number }>({
+  left: 188,
+  bottom: 84,
+});
+const FOOTER_BAR_ANCHOR = { left: 20, bottom: 74 };
+
+function ToolPanels({
+  tool,
+  onClose,
+  onRunCode,
+  layoutPropsFor,
+}: {
+  tool: ExamTool | null;
+  onClose: () => void;
+  onRunCode: ExamToolsMenuProps['onRunCode'];
+  layoutPropsFor: (key: ExamTool) => PanelLayoutProps;
+}): React.JSX.Element | null {
+  if (tool === 'calculator') {
+    return <CalculatorPanel onClose={onClose} {...layoutPropsFor('calculator')} />;
+  }
+  if (tool === 'compiler') {
+    return (
+      <CompilerPanel onRunCode={onRunCode} onClose={onClose} {...layoutPropsFor('compiler')} />
+    );
+  }
+  if (tool === 'uml') return <UmlSketchPanel onClose={onClose} {...layoutPropsFor('uml')} />;
+  return null;
+}
+
 const CLOSE_BUTTON_CLASS =
   'flex size-7 shrink-0 items-center justify-center rounded-full text-pb-muted transition-colors duration-200 hover:bg-pb-surface-3 hover:text-pb-ink';
 
@@ -196,6 +267,7 @@ function FloatingToolPanel({
   onLayoutChange,
   children,
 }: FloatingToolPanelProps): React.JSX.Element {
+  const anchor = useContext(ToolPanelAnchorContext);
   const panelRef = useRef<HTMLDivElement>(null);
   const dragOffset = useRef<{ x: number; y: number } | null>(null);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(
@@ -274,7 +346,7 @@ function FloatingToolPanel({
         resizable ? 'resize overflow-hidden' : ''
       } ${sizeClassName}`}
       style={{
-        ...(position ? { left: position.x, top: position.y } : { left: 188, bottom: 84 }),
+        ...(position ? { left: position.x, top: position.y } : anchor),
         ...(layout?.width ? { width: layout.width } : {}),
         ...(layout?.height ? { height: layout.height } : {}),
       }}

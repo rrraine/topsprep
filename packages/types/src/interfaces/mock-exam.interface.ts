@@ -8,29 +8,38 @@ export interface MockExamMcqOption {
   text: string;
 }
 
-export interface MockExamMcqQuestion {
+/** Fields every Mock Exam question carries, whatever its type. */
+export interface MockExamQuestionCommon {
   id: string;
+  /** The official subject this paper slot belongs to, e.g. `M1`. */
+  subjectCode: TopcitModuleCode;
+  subjectName: string;
+  /** What the item is worth when graded — its real content-bank points. */
+  points: number;
+  /** The item's real type, e.g. "Multiple choice", "Descriptive", "Performance" — finer than
+   *  `type`, which only says which answer input to render. */
+  typeLabel: string;
+}
+
+export interface MockExamMcqQuestion extends MockExamQuestionCommon {
   type: 'mcq';
   prompt: string;
   options: MockExamMcqOption[];
 }
 
-export interface MockExamShortAnswerQuestion {
-  id: string;
+export interface MockExamShortAnswerQuestion extends MockExamQuestionCommon {
   type: 'short-answer';
   prompt: string;
 }
 
 /** `referenceDiagramUrl` seeds `<DiagramCanvasSlot />` once the draw.io embed is wired up. */
-export interface MockExamDiagrammingQuestion {
-  id: string;
+export interface MockExamDiagrammingQuestion extends MockExamQuestionCommon {
   type: 'diagramming';
   prompt: string;
   referenceDiagramUrl?: string;
 }
 
-export interface MockExamProgrammingQuestion {
-  id: string;
+export interface MockExamProgrammingQuestion extends MockExamQuestionCommon {
   type: 'programming';
   prompt: string;
   constraints: string[];
@@ -54,6 +63,13 @@ export interface MockExamMeta {
   durationSeconds: number;
   /** ISO 8601 deadline — the server rejects answers after it and auto-submits the attempt. */
   endsAt?: string;
+  /** ISO 8601 — when this attempt started (the header's "Test date"). */
+  startedAt: string;
+  /** This student's Nth Mock Exam (the header's "Session no."), counted the same way as the
+   *  "Mock Session #N" results title. */
+  sessionNumber: number;
+  /** The full paper's time limit in seconds (the timer's "/ 02:30:00"). */
+  totalSeconds: number;
 }
 
 /** One question's persisted answer. `value` is interpretation-per-type: option id, free text,

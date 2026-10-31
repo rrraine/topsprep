@@ -37,6 +37,7 @@ describe('MockExamService', () => {
       findMany: ReturnType<typeof vi.fn>;
       findUnique: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
+      count: ReturnType<typeof vi.fn>;
     };
     mockExamItem: {
       findMany: ReturnType<typeof vi.fn>;
@@ -85,6 +86,7 @@ describe('MockExamService', () => {
         findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn(),
         create: vi.fn().mockResolvedValue({ id: 'attempt_new' }),
+        count: vi.fn().mockResolvedValue(1),
       },
       mockExamItem: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -219,9 +221,11 @@ describe('MockExamService', () => {
   describe('getAttempt', () => {
     it('serves questions without answer keys plus the time left', async () => {
       prisma.practiceSession.findUnique.mockResolvedValue(session());
+      prisma.practiceSession.count.mockResolvedValue(3);
       prisma.mockExamItem.findMany.mockResolvedValue([
         {
           itemId: 'i1',
+          subjectCode: 'M2',
           position: 0,
           answer: { value: 'B' },
           flagged: true,
@@ -232,6 +236,7 @@ describe('MockExamService', () => {
         {
           id: 'i1',
           question: 'Q?',
+          maxPoints: 5,
           content: { type: 'multiple-choice', options: [{ id: 'A', text: 'a' }] },
         },
       ]);
@@ -239,8 +244,22 @@ describe('MockExamService', () => {
       const attempt = await service.getAttempt('user_1', 'attempt_1');
 
       expect(attempt.questions).toEqual([
-        { id: 'i1', type: 'mcq', prompt: 'Q?', options: [{ id: 'A', text: 'a' }] },
+        {
+          id: 'i1',
+          subjectCode: 'M2',
+          subjectName: 'Data Management',
+          points: 5,
+          typeLabel: 'Multiple choice',
+          type: 'mcq',
+          prompt: 'Q?',
+          options: [{ id: 'A', text: 'a' }],
+        },
       ]);
+      expect(attempt.meta).toMatchObject({
+        sessionNumber: 3,
+        totalSeconds: 9000,
+        startedAt: new Date(NOW.getTime() - 30 * 60 * 1000).toISOString(),
+      });
       expect(attempt.answers.i1?.value).toBe('B');
       expect(attempt.flaggedQuestionIds).toEqual(['i1']);
       expect(attempt.meta.durationSeconds).toBe(120 * 60); // 30 of 150 minutes used

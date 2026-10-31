@@ -14,22 +14,13 @@ import {
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { fetchDiagnosticItems, submitDiagnosticResponses } from '../../lib/diagnostic-api';
-import { runCode } from '../../lib/mock-exam-api';
+// The Compiler tool runs through the Mock Exam's verdict-free run-code route, since the
+// Diagnostic gives no feedback either.
+import { runScratchCode } from '../../lib/mock-exam-api';
 import { startPracticeSession } from '../../lib/practice-session-api';
 import { toPracticeQuestion } from '../../lib/practice-routing-api';
 
 const EXAM_TITLE = 'Diagnostic assessment';
-
-/** The Compiler tool's scratch run — through the same `execution/`-backed run-code route as the
- *  Mock Exam, in its verdict-free form, since the Diagnostic gives no feedback either. */
-async function runScratchCode(language: string, sourceCode: string): Promise<string> {
-  const result = await runCode([{ stdin: '', expectedOutput: '' }], language, sourceCode);
-  if (result.queued) return 'Still running — try again in a moment.';
-  if (result.compileOutput) return result.compileOutput;
-  const firstCase = result.cases[0];
-  const output = [firstCase?.stdout, firstCase?.stderr].filter(Boolean).join('\n');
-  return output || '(no output)';
-}
 
 /**
  * Diagnostic (Pre-Assessment) — SCREEN_SPECS.md §S7b, in the full-screen exam frame: the Pebble

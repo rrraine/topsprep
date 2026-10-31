@@ -66,5 +66,10 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   workflow or Admin review UI); delete-account is a soft-delete/anonymize
   (`DELETE /auth/account`, `User.deletedAt` — scrubs email/name/password/googleId, keeps
   session/response history intact, since both are `onDelete: Restrict` from `User` by design).
+- **Mock Exam attempt payload for the prototype exam screen (2026-10-31):** header "Test date"
+  = the attempt's start date (`meta.startedAt`); "Session no." = the student's Nth Mock Exam,
+  counted like "Mock Session #N" (`meta.sessionNumber`); timer total = `meta.totalSeconds`; each
+  question carries its real content-bank `points`, `typeLabel`, `subjectCode`/`subjectName`.
+  Scope: the exam-taking screen only (`/practice/mock-exam/[attemptId]`).
 
 ## DATABASE

@@ -148,6 +148,19 @@ export async function runCode(
   return normalizeRunResult(raw);
 }
 
+/**
+ * Runs scratch code for an exam's Compiler tool (no question, no test cases) and resolves to the
+ * text to show as its output: stdout/stderr, the compile error, or a still-running note.
+ */
+export async function runScratchCode(language: string, sourceCode: string): Promise<string> {
+  const result = await runCode([{ stdin: '', expectedOutput: '' }], language, sourceCode);
+  if (result.queued) return 'Still running — try again in a moment.';
+  if (result.compileOutput) return result.compileOutput;
+  const firstCase = result.cases[0];
+  const output = [firstCase?.stdout, firstCase?.stderr].filter(Boolean).join('\n');
+  return output || '(no output)';
+}
+
 /** Narrows the run-code response to a `MockExamRunResult`, defaulting anything missing so the
  *  caller never has to shape-check. Any verdict field the backend might send is ignored here. */
 function normalizeRunResult(raw: unknown): MockExamRunResult {

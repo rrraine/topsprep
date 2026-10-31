@@ -120,14 +120,37 @@ function promptOf(item: StudentPracticeItem): string {
 
 /** Maps a routed item onto the Mock Exam templates — answer keys never included. Description
  *  and Case Analysis use the free-text (short-answer) panel. */
-function toMockExamQuestion(item: StudentPracticeItem): MockExamQuestion {
+const ITEM_TYPE_LABEL: Record<StudentPracticeItem['content']['type'], string> = {
+  'multiple-choice': 'Multiple choice',
+  'short-answer': 'Short answer',
+  description: 'Descriptive',
+  performance: 'Performance',
+};
+
+/** The paper slot's subject — always one of `MOCK_EXAM_SUBJECTS`, since `assemblePaper` only
+ *  ever fills slots from that blueprint. */
+function subjectOf(subjectCode: string): (typeof MOCK_EXAM_SUBJECTS)[number] {
+  const subject = MOCK_EXAM_SUBJECTS.find((candidate) => candidate.code === subjectCode);
+  if (!subject) throw new Error(`Unknown Mock Exam subject code: ${subjectCode}`);
+  return subject;
+}
+
+function toMockExamQuestion(item: StudentPracticeItem, subjectCode: string): MockExamQuestion {
   const content = item.content;
+  const subject = subjectOf(subjectCode);
+  const common = {
+    id: item.id,
+    subjectCode: subject.code,
+    subjectName: subject.name,
+    points: item.maxPoints,
+    typeLabel: ITEM_TYPE_LABEL[content.type],
+  };
   if (content.type === 'multiple-choice') {
-    return { id: item.id, type: 'mcq', prompt: item.question, options: content.options };
+    return { ...common, type: 'mcq', prompt: item.question, options: content.options };
   }
   if (content.type === 'performance' && content.subtype === 'CODING') {
     return {
-      id: item.id,
+      ...common,
       type: 'programming',
       prompt: promptOf(item),
       constraints: [],
@@ -137,9 +160,9 @@ function toMockExamQuestion(item: StudentPracticeItem): MockExamQuestion {
     };
   }
   if (content.type === 'performance' && content.subtype === 'UML_DIAGRAM') {
-    return { id: item.id, type: 'diagramming', prompt: promptOf(item) };
+    return { ...common, type: 'diagramming', prompt: promptOf(item) };
   }
-  return { id: item.id, type: 'short-answer', prompt: promptOf(item) };
+  return { ...common, type: 'short-answer', prompt: promptOf(item) };
 }
 
 /** The raw `answer` body `parsePracticeItemAnswer` expects, built from a saved free-form value. */
@@ -353,11 +376,18 @@ export class MockExamService {
       throw new ConflictException('This Mock Exam has already been submitted');
     }
 
-    const slots = await this.prisma.mockExamItem.findMany({
-      where: { sessionId: attemptId },
-      orderBy: { position: 'asc' },
-    });
+    const [slots, sessionNumber] = await Promise.all([
+      this.prisma.mockExamItem.findMany({
+        where: { sessionId: attemptId },
+        orderBy: { position: 'asc' },
+      }),
+      // Same rule as a session's "Mock Session #N" results title.
+      this.prisma.practiceSession.count({
+        where: { userId, mode: SessionMode.MOCK_EXAM, startedAt: { lte: session.startedAt } },
+      }),
+    ]);
     const items = await this.contentBank.getStudentItems(slots.map((slot) => slot.itemId));
+    const subjectCodeByItemId = new Map(slots.map((slot) => [slot.itemId, slot.subjectCode]));
     const deadline = deadlineOf(session);
 
     const answers: MockExamAttempt['answers'] = {};
@@ -378,8 +408,13 @@ export class MockExamService {
         subtitle: `${MOCK_EXAM_TOTAL_ITEMS} items · ${MOCK_EXAM_TOTAL_POINTS} points · ${MOCK_EXAM_DURATION_SECONDS / 60} minutes`,
         durationSeconds: Math.max(0, Math.floor((deadline.getTime() - Date.now()) / 1000)),
         endsAt: deadline.toISOString(),
+        startedAt: session.startedAt.toISOString(),
+        sessionNumber,
+        totalSeconds: session.timeLimitSeconds ?? MOCK_EXAM_DURATION_SECONDS,
       },
-      questions: items.map(toMockExamQuestion),
+      questions: items.map((item) =>
+        toMockExamQuestion(item, subjectCodeByItemId.get(item.id) ?? ''),
+      ),
       answers,
       flaggedQuestionIds: slots.filter((slot) => slot.flagged).map((slot) => slot.itemId),
     };

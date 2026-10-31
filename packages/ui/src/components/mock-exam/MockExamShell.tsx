@@ -6,35 +6,23 @@ import type {
   MockExamQuestion as MockExamQuestionData,
   MockExamRunResult,
 } from '@topsprep/types';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CodeEditorTheme,
   CodeExecutionTab,
   CodeRunOutput,
   CodeRunStatus,
 } from '../shared/CodeExecutionPanelSlot';
-import { MockExamBanner, MockExamHeader } from './MockExamHeader';
+import { ExamToolButtons } from '../exam/ExamToolsMenu';
+import { EXAM_DEFAULT_ZOOM } from '../exam/ExamZoomControl';
+import { MockExamHeader } from './MockExamHeader';
 import { MockExamExitModal, MockExamSubmitModal } from './MockExamModals';
 import { MockExamModuleTabs } from './MockExamModuleTabs';
 import type { AnswerSaveState } from './MockExamQuestionPanels';
 import { MockExamQuestion } from './MockExamQuestionPanels';
-import { MockExamSidebar, type MockExamSidebarSubject } from './MockExamSidebar';
-import { QuestionBottomNav } from '../shared/QuestionBottomNav';
-
-const QUESTION_TYPE_LABEL: Record<MockExamQuestionData['type'], string> = {
-  mcq: 'Multiple choice',
-  'short-answer': 'Short answer',
-  diagramming: 'Performance',
-  programming: 'Performance',
-};
+import { groupQuestionsBySubject, MockExamSidebar } from './MockExamSidebar';
 
 const AUTOSAVE_DEBOUNCE_MS = 600;
-/** Programming and Diagramming get the same wider column Practice/Zen's equivalent templates
- *  use (packages/ui/src/components/practice-zen/{Programming,Diagramming}Practice.tsx) — both
- *  the code editor and the draw.io canvas need more on-screen room than an MCQ/short-answer
- *  question does, so the student can work without needing to pop out to a separate window. */
-const STANDARD_CONTENT_MAX_WIDTH = 'max-w-[1000px]';
-const WIDE_CONTENT_MAX_WIDTH = 'max-w-[1160px]';
 
 export interface MockExamShellProps {
   /** Mirrors TanStack Query's `status` for the attempt fetch — the shell renders a matching
@@ -45,10 +33,6 @@ export interface MockExamShellProps {
 
   readonly meta: MockExamMeta;
   readonly questions: MockExamQuestionData[];
-  /** Enables the sidebar's module-grouped question list + tracking table + the right-edge module
-   *  tabs (`screenshots/15-mock-exam.jpg`) — see `MockExamSidebar`'s doc comment on why this is
-   *  optional (real attempts don't carry per-question subject tags yet). */
-  readonly subjects?: readonly MockExamSidebarSubject[];
   /** Keyed by question id — absent entries are unanswered. */
   readonly answers: Record<string, MockExamAnswer>;
   readonly flaggedQuestionIds: readonly string[];
@@ -76,6 +60,9 @@ export interface MockExamShellProps {
   ) => Promise<MockExamRunResult>;
   /** Persists the coding answer as the student's final submission for that item (no grading feedback). */
   readonly submitCode: (questionId: string, language: string, source: string) => Promise<void>;
+  /** Runs scratch code for the footer's Compiler tool and resolves to the text to show as its
+   *  output. Never tied to a question or graded. */
+  readonly runScratchCode: (language: string, sourceCode: string) => Promise<string>;
 }
 
 interface ProgrammingUiState {
@@ -104,11 +91,12 @@ function toRunOutput(result: MockExamRunResult): CodeRunOutput {
 }
 
 /**
- * @description The Mock Exam shared shell (Figma 520:3490/3717/3896/4105 — header, banner,
- * sidebar, and bottom nav are identical across all four question-type frames; only the center
- * panel swaps). Owns question-nav state (current index, direction for the panel transition,
- * sidebar drawer open state, dismissed-banner, exit/submit modal open state) and the debounced
- * autosave draft for the question currently on screen. Answer persistence, flag persistence, and
+ * @description The Mock Exam test interface (prototype `isExam`, mock mode; SCREEN_SPECS.md §S8):
+ * header (timer, zoom, test date, session no.), the left question list + tracking table, the
+ * dotted problem-solving area, the right-edge M1–M4 tabs, and a footer with the Calculator/
+ * Compiler/UML tools, Previous/Next and Finish session. Owns the current index, text size, the
+ * exit/submit dialogs and the debounced autosave draft for the question on screen. Finish submits
+ * straight away when everything is answered and asks first otherwise. Answer persistence, flag persistence, and
  * submission are all delegated to the caller via props — this component never calls an API
  * directly.
  */
@@ -118,7 +106,6 @@ export function MockExamShell({
   onRetry,
   meta,
   questions,
-  subjects,
   answers,
   flaggedQuestionIds,
   remainingSeconds,
@@ -130,11 +117,10 @@ export function MockExamShell({
   submitting,
   runCode,
   submitCode,
+  runScratchCode,
 }: MockExamShellProps): React.JSX.Element {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
-  const [bannerDismissed, setBannerDismissed] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [zoomLevel, setZoomLevel] = useState(EXAM_DEFAULT_ZOOM);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [draft, setDraft] = useState('');
@@ -146,6 +132,7 @@ export function MockExamShell({
   const runQueuedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const totalQuestions = questions.length;
   const currentQuestion = questions[currentIndex] as MockExamQuestionData | undefined;
+  const groups = useMemo(() => groupQuestionsBySubject(questions), [questions]);
 
   // Only actually saves if there's a pending debounced edit — navigating away from a question
   // nobody touched must not re-save its unchanged value (that would needlessly flip the save
@@ -196,30 +183,12 @@ export function MockExamShell({
     }, []),
   );
   const unansweredCount = totalQuestions - answeredIndexes.size;
-  const questionTypeLabels = questions.map((question) => QUESTION_TYPE_LABEL[question.type]);
-
-  // Module boundaries, derived from `subjects`' contiguous item counts — the same assumption
-  // `MockExamSidebar`'s grouping uses.
-  let activeSubjectCode: string | undefined;
-  const subjectStartIndex = new Map<string, number>();
-  if (subjects) {
-    let cursor = 0;
-    for (const subject of subjects) {
-      subjectStartIndex.set(subject.code, cursor);
-      if (currentIndex >= cursor && currentIndex < cursor + subject.itemCount) {
-        activeSubjectCode = subject.code;
-      }
-      cursor += subject.itemCount;
-    }
-  }
 
   function jumpTo(index: number): void {
     const clamped = Math.max(0, Math.min(totalQuestions - 1, index));
     if (clamped === currentIndex || !currentQuestion) return;
     flushPendingSave(currentQuestion.id, draft);
-    setDirection(clamped > currentIndex ? 'forward' : 'backward');
     setCurrentIndex(clamped);
-    setDrawerOpen(false);
   }
 
   function handleDraftChange(value: string): void {
@@ -299,96 +268,113 @@ export function MockExamShell({
     }
   }
 
-  const panelTransitionClass =
-    direction === 'forward'
-      ? 'motion-safe:animate-[question-panel-in-forward_180ms_ease-out]'
-      : 'motion-safe:animate-[question-panel-in-backward_180ms_ease-out]';
+  function requestFinish(): void {
+    if (unansweredCount > 0) {
+      setSubmitModalOpen(true);
+      return;
+    }
+    handleSubmitConfirmed();
+  }
+
+  const navButtonClass =
+    'h-9 rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-[18px] text-[12px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-pb-surface';
 
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface">
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface text-[13px] text-pb-ink">
       <MockExamHeader
-        currentIndex={currentIndex}
-        totalQuestions={totalQuestions}
         remainingSeconds={remainingSeconds}
-        flagged={flaggedQuestionIds.includes(currentQuestion.id)}
-        onToggleFlag={() => onToggleFlag(currentQuestion.id)}
+        totalSeconds={meta.totalSeconds}
+        startedAt={meta.startedAt}
+        sessionNumber={meta.sessionNumber}
+        zoomLevel={zoomLevel}
+        onZoomChange={setZoomLevel}
         onExit={() => setExitModalOpen(true)}
-        onOpenQuestionNav={() => setDrawerOpen(true)}
-        answeredCount={answeredIndexes.size}
       />
 
-      <MockExamBanner dismissed={bannerDismissed} onDismiss={() => setBannerDismissed(true)} />
-
-      <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-          <div className="flex flex-1 justify-center px-4 py-6 sm:px-6 sm:py-8">
-            <div
-              className={`flex w-full flex-col ${
-                currentQuestion.type === 'programming' || currentQuestion.type === 'diagramming'
-                  ? WIDE_CONTENT_MAX_WIDTH
-                  : STANDARD_CONTENT_MAX_WIDTH
-              }`}
-            >
-              <div key={currentQuestion.id} className={panelTransitionClass}>
-                <MockExamQuestion
-                  question={currentQuestion}
-                  value={draft}
-                  onChange={handleDraftChange}
-                  saveState={displaySaveState}
-                  programming={
-                    currentQuestion.type === 'programming'
-                      ? {
-                          language: programmingState.language,
-                          onLanguageChange: (language) => patchProgrammingState({ language }),
-                          theme: programmingState.theme,
-                          onThemeChange: (theme) => patchProgrammingState({ theme }),
-                          activeTab: programmingState.activeTab,
-                          onTabChange: (activeTab) => patchProgrammingState({ activeTab }),
-                          runStatus: programmingState.runStatus,
-                          output: programmingState.output,
-                          onRun: () => void handleRunCode(),
-                          onSubmit: () => void handleSubmitCode(),
-                        }
-                      : undefined
-                  }
-                />
-              </div>
-
-              <QuestionBottomNav
-                currentIndex={currentIndex}
-                totalQuestions={totalQuestions}
-                onPrevious={() => jumpTo(currentIndex - 1)}
-                onNext={() => jumpTo(currentIndex + 1)}
-              />
-            </div>
-          </div>
-        </div>
-
+      <div className="relative grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[268px_minmax(0,1fr)_60px]">
         <MockExamSidebar
-          examTitle={meta.title}
-          examSubtitle={meta.subtitle}
-          totalQuestions={totalQuestions}
-          answeredCount={answeredIndexes.size}
+          questions={questions}
+          groups={groups}
           currentIndex={currentIndex}
           answeredIndexes={answeredIndexes}
           flaggedIndexes={flaggedIndexes}
-          questionTypeLabels={questionTypeLabels}
-          subjects={subjects}
           onJumpTo={jumpTo}
-          onSubmit={() => setSubmitModalOpen(true)}
-          onExit={() => setExitModalOpen(true)}
-          drawerOpen={drawerOpen}
-          onDrawerClose={() => setDrawerOpen(false)}
         />
 
-        {subjects && activeSubjectCode ? (
-          <MockExamModuleTabs
-            subjects={subjects}
-            activeCode={activeSubjectCode}
-            onSelect={(code) => jumpTo(subjectStartIndex.get(code) ?? 0)}
+        <main className="flex min-h-0 flex-col gap-3 overflow-auto bg-pb-surface-2 bg-[radial-gradient(rgba(53,53,53,0.1)_1px,transparent_1px)] bg-size-[16px_16px] px-[22px] pt-[18px] pb-[22px]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[12px] font-bold">Problem solving area</span>
+            <span className="text-[12px] text-pb-muted">
+              {currentQuestion.subjectCode} · {currentQuestion.subjectName}
+            </span>
+          </div>
+          <MockExamQuestion
+            key={currentQuestion.id}
+            question={currentQuestion}
+            number={currentIndex + 1}
+            value={draft}
+            onChange={handleDraftChange}
+            saveState={displaySaveState}
+            flagged={flaggedQuestionIds.includes(currentQuestion.id)}
+            onToggleFlag={() => onToggleFlag(currentQuestion.id)}
+            zoomLevel={zoomLevel}
+            programming={
+              currentQuestion.type === 'programming'
+                ? {
+                    language: programmingState.language,
+                    onLanguageChange: (language) => patchProgrammingState({ language }),
+                    theme: programmingState.theme,
+                    onThemeChange: (theme) => patchProgrammingState({ theme }),
+                    activeTab: programmingState.activeTab,
+                    onTabChange: (activeTab) => patchProgrammingState({ activeTab }),
+                    runStatus: programmingState.runStatus,
+                    output: programmingState.output,
+                    onRun: () => void handleRunCode(),
+                    onSubmit: () => void handleSubmitCode(),
+                  }
+                : undefined
+            }
           />
-        ) : null}
+        </main>
+
+        <MockExamModuleTabs
+          groups={groups}
+          activeCode={currentQuestion.subjectCode}
+          onSelect={(group) => jumpTo(group.indexes[0] ?? 0)}
+        />
       </div>
+
+      <footer className="relative flex h-16 shrink-0 items-center gap-2.5 border-t border-pb-border bg-pb-surface px-5">
+        <div className="hidden md:block">
+          <ExamToolButtons onRunCode={runScratchCode} />
+        </div>
+        <div className="flex-1" />
+        <button
+          type="button"
+          onClick={() => jumpTo(currentIndex - 1)}
+          disabled={currentIndex === 0}
+          className={navButtonClass}
+        >
+          ‹ Previous
+        </button>
+        <button
+          type="button"
+          onClick={() => jumpTo(currentIndex + 1)}
+          disabled={currentIndex === totalQuestions - 1}
+          className={navButtonClass}
+        >
+          Next ›
+        </button>
+        <span className="mx-1 h-[22px] w-px bg-pb-border" />
+        <button
+          type="button"
+          onClick={requestFinish}
+          disabled={submitting}
+          className="h-9 rounded-full border-[1.5px] border-pb-green-700 bg-pb-green-700 px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-green-800 hover:bg-pb-green-800 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {submitting ? 'Submitting…' : 'Finish session'}
+        </button>
+      </footer>
 
       <MockExamExitModal
         open={exitModalOpen}
@@ -404,7 +390,6 @@ export function MockExamShell({
         onClose={() => setSubmitModalOpen(false)}
         onConfirm={handleSubmitConfirmed}
         unansweredCount={unansweredCount}
-        totalQuestions={totalQuestions}
         submitting={submitting}
       />
     </div>

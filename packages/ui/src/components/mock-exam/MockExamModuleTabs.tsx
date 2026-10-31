@@ -1,43 +1,50 @@
 'use client';
 
-import type { MockExamSidebarSubject } from './MockExamSidebar';
+import type { MockExamSubjectGroup } from './MockExamSidebar';
 
 export interface MockExamModuleTabsProps {
-  subjects: readonly MockExamSidebarSubject[];
-  /** The module the current question belongs to. */
-  activeCode: string;
-  /** Jumps to that module's first question. */
-  onSelect: (subjectCode: string) => void;
+  groups: readonly MockExamSubjectGroup[];
+  /** The subject the current question belongs to. */
+  activeCode: string | undefined;
+  /** Jumps to that subject's first question. */
+  onSelect: (group: MockExamSubjectGroup) => void;
 }
 
 /**
- * @description The right-edge module-jump rail (`screenshots/15-mock-exam.jpg`): a thin vertical
- * strip of M1-M4 tabs past the question-list sidebar, letting the student jump straight to a
- * domain's first question. Only rendered when the caller can supply `subjects` — see
- * `MockExamSidebar`'s doc comment on why real attempts don't have this grouping data yet.
+ * @description The right-edge domain tabs (prototype `exShowNav` nav; SCREEN_SPECS.md §S8): a
+ * 60px light-grey rail of M1–M4 tabs that jump to each domain's first question. The current
+ * question's domain is outlined ink on the base surface.
  */
 export function MockExamModuleTabs({
-  subjects,
+  groups,
   activeCode,
   onSelect,
 }: MockExamModuleTabsProps): React.JSX.Element {
   return (
-    <div className="hidden w-12 shrink-0 flex-col items-center gap-2 border-l border-pb-border bg-pb-surface py-4 lg:flex">
-      {subjects.map((subject) => (
-        <button
-          key={subject.code}
-          type="button"
-          onClick={() => onSelect(subject.code)}
-          aria-pressed={subject.code === activeCode}
-          className={`flex h-9 w-9 items-center justify-center rounded-full text-[11px] font-bold transition-colors duration-150 ${
-            subject.code === activeCode
-              ? 'bg-pb-ink text-pb-surface'
-              : 'text-pb-muted hover:bg-pb-surface-2'
-          }`}
-        >
-          {subject.code}
-        </button>
-      ))}
-    </div>
+    <nav
+      aria-label="Domains"
+      className="hidden flex-col gap-1.5 border-l border-pb-border bg-pb-surface-2 px-2 py-3.5 lg:flex"
+    >
+      {groups.map((group) => {
+        const active = group.code === activeCode;
+        return (
+          <button
+            key={group.code}
+            type="button"
+            onClick={() => onSelect(group)}
+            aria-label={group.name}
+            aria-current={active ? 'true' : undefined}
+            title={group.name}
+            className={`h-11 rounded-xl border text-[13px] transition-colors duration-200 hover:border-pb-ink ${
+              active
+                ? 'border-pb-ink bg-pb-surface font-bold text-pb-ink'
+                : 'border-transparent bg-transparent font-medium text-pb-muted'
+            }`}
+          >
+            {group.code}
+          </button>
+        );
+      })}
+    </nav>
   );
 }

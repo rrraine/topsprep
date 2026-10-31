@@ -274,20 +274,12 @@ export { ExclamationTriangleIcon } from './components/icons/ExclamationTriangleI
 
 export { MockExamShell } from './components/mock-exam/MockExamShell';
 export type { MockExamShellProps } from './components/mock-exam/MockExamShell';
-export {
-  MockExamHeader,
-  MockExamBanner,
-  formatCountdown,
-} from './components/mock-exam/MockExamHeader';
-export type {
-  MockExamHeaderProps,
-  MockExamBannerProps,
-} from './components/mock-exam/MockExamHeader';
-export { MockExamSidebar } from './components/mock-exam/MockExamSidebar';
+export { MockExamHeader, formatCountdown } from './components/mock-exam/MockExamHeader';
+export type { MockExamHeaderProps } from './components/mock-exam/MockExamHeader';
+export { MockExamSidebar, groupQuestionsBySubject } from './components/mock-exam/MockExamSidebar';
 export type {
   MockExamSidebarProps,
-  MockExamSidebarSubject,
-  MockExamQuestionNavState,
+  MockExamSubjectGroup,
 } from './components/mock-exam/MockExamSidebar';
 export { MockExamModuleTabs } from './components/mock-exam/MockExamModuleTabs';
 export type { MockExamModuleTabsProps } from './components/mock-exam/MockExamModuleTabs';
@@ -476,7 +468,7 @@ export { AccountPrivacyIcon } from './components/icons/AccountPrivacyIcon';
 export { MockExamIcon } from './components/icons/MockExamIcon';
 export { ExamShell } from './components/exam/ExamShell';
 export type { ExamShellProps } from './components/exam/ExamShell';
-export { ExamToolsMenu } from './components/exam/ExamToolsMenu';
+export { ExamToolButtons, ExamToolsMenu } from './components/exam/ExamToolsMenu';
 export type { ExamToolsMenuProps } from './components/exam/ExamToolsMenu';
 export { ExamQuestionDots } from './components/exam/ExamQuestionDots';
 export type { ExamQuestionDotsProps } from './components/exam/ExamQuestionDots';
