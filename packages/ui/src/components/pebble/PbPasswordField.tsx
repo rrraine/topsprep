@@ -61,8 +61,8 @@ export function PbPasswordField({
           type={visible ? 'text' : 'password'}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
-          className={`h-12 w-full rounded-full border bg-pb-surface pl-[22px] pr-16 text-[13px] text-pb-ink transition-colors duration-200 placeholder:text-pb-faint ${
-            error ? 'border-pb-red-600' : 'border-pb-border focus:border-pb-ink'
+          className={`h-12 w-full rounded-full border bg-pb-surface pl-[22px] pr-16 text-[13px] text-pb-ink transition-colors duration-200 placeholder:text-pb-faint focus:border-pb-ink ${
+            error ? 'border-pb-red-600' : 'border-pb-border'
           } ${className}`}
           {...rest}
         />
@@ -73,7 +73,7 @@ export function PbPasswordField({
           title={visible ? 'Hide password' : 'Show password'}
           className="absolute top-1/2 right-[9px] flex size-[30px] -translate-y-1/2 items-center justify-center rounded-full text-pb-faint transition-colors duration-200 hover:bg-pb-surface-3 hover:text-pb-ink"
         >
-          {visible ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+          {visible ? <EyeIcon className="size-4" /> : <EyeOffIcon className="size-4" />}
         </button>
       </div>
       {error ? (

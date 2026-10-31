@@ -280,6 +280,11 @@ Off-scale values (1, 3, 5, 7, 9, 11, 18, 22px) **MUST NOT** be used for gap or p
 - **Between cards:** 16–20px (SHOULD).
 - **Inside a card's content stack:** 14–16px (SHOULD).
 - Lay out sibling groups with flex/grid and `gap` (MUST), not margins or whitespace.
+- **Exception — auth column (login/register):** uses a 16px field gap instead of 20px, with
+  reduced heading/divider/footer margins (`container-auth`, §4.3). Register's six fields otherwise
+  push the form past common laptop viewport heights, forcing a scroll on a screen the design
+  treats as a single, uninterrupted flow. The 48px input/button height (§6.2) is never reduced —
+  only the whitespace around it.
 
 ### 4.2 Padding
 
@@ -403,11 +408,23 @@ Cards **MUST NOT** have shadows.
 
 - Height 48px, `radius-pill`, padding `0 22px`, 13px, bg `#F9F9F7`, text `#353535`.
 - Border `1px solid #EAEAEA` → focus `#353535` → error `#D3253F`.
+- **Focus wins over error** (MUST): a field with an active error border still switches to the ink
+  focus border the moment it's focused/clicked into. The error only reasserts on blur if the field
+  still fails validation. Never let the red border persist through focus.
 - `outline: none` is allowed **only** because the focus border replaces it.
 - Label above the field: 12px / 600, `#353535`, 6px gap, **14px left indent** so it lines up with the text inside the field.
 - Error message under the field: 12px, `#D3253F`, 14px left indent, `role="alert"`; set `aria-invalid` on the input.
 - Show validation errors on blur or submit, not while the user is still typing.
-- Password fields have an inline 30px show/hide button, inset 9px from the right edge.
+- Password fields have an inline 30px show/hide button, inset 9px from the right edge. The
+  hidden-password glyph is a closed eyelid with three short lash marks below it (§7) — **MUST
+  NOT** use a crossed-out/slashed eye.
+- **Register's password hint:** the real-time requirements list (length, uppercase, lowercase,
+  number — mirrors the backend's actual policy) sits in its own row after Confirm password,
+  right-aligned, wrapping as needed. It replaces the single evolving "N more characters" hint text
+  implied elsewhere, because that copy only tracks length and would under-report what the backend
+  actually requires. **MUST NOT** interleave this list between the Password and Confirm password
+  fields — it reads as a validation error when it's still neutral, and it was also where an
+  earlier implementation wedged it in error.
 
 ### 6.3 Cards
 
@@ -679,6 +696,11 @@ The same page is shown after finishing a Zen, targeted or Mock session, and when
 - Product icons are 48×48 inline SVG. Stroke `#353535` with an accent fill of `#CDE8D2`, rendered with the rough-stroke filter.
 - Icon tiles: 56×56, radius 18px, bg `#EEEEEC`, holding a 36px icon.
 - UI glyphs (chevrons, close, eye) are 14–20px, 2px stroke, round caps and joins, `currentColor`.
+  - Show/hide password: "shown" state is an open eye (lid outline + pupil circle). "Hidden" state
+    is a closed eyelid curve with three short lash marks underneath — not a crossed-out eye.
+- Theme toggle (sun/moon, auth screen and Settings): the icon shown is the mode a click switches
+  **to**, not the current mode — a moon in light mode (click to go dark), a sun in dark mode
+  (click to go light).
 - Illustrations come from `assets/` (`studying-bro.svg`, `welcome.svg`). **MUST NOT** draw new illustrations in SVG; add proper assets instead.
 - Decorative images use `alt=""`. The logo uses `alt="Pebble"`.
 
@@ -739,3 +761,13 @@ Resolved in `Pebble v4.dc.html`:
 24. Mock data unified: Mock Sessions #1–#5 (Sep 20 – Oct 18) are the same on Review and Progress.
 
 Open items: real session data and per-section sessions (every play currently starts the same targeted session); the Topic level is not yet shown in the UI. 19. Library: removed the Sections / Questions page tabs and replaced them with a search bar and type filter above the domain tabs. Search switches to the domain that has matches. 20. Library: the hierarchy is now Section → Subtopic → Question. Every section and subtopic has Practice, and subtopics have an inline question list. 21. Added the Practice setup page (§6.17). Selected setup options use the ink fill as a documented exception to §6.8. 22. Session results unified (§6.18): - Removed the Retry button, the By domain bars, Today's plan, the study streak, the total row and the All/Missed tabs. - Added Review answers, the why-it-was-wrong detail, filters with sorting, pagination and the read-only question view. - Recent sessions cards now open this same page.
+
+Resolved in the Student app's auth screen implementation (`PebbleAuthScreen`, `PbInput`, `PbPasswordField`, `EyeIcon`/`EyeOffIcon`), found during a visual-fidelity pass against `screenshots/01-login.jpg`/`02-register.jpg` and `Pebble v4.dc.html`:
+
+25. Theme toggle icon was inverted — light mode showed a sun (should show a moon, the mode a click switches to) and dark mode showed a moon. Fixed; rule added above.
+26. Show/hide password icon used a crossed-out eye for both icons' states, mismatched which state paired with which icon, and used 1.5px stroke instead of the documented 2px (§7). Redrawn to the closed-eyelid-with-lashes glyph in `Pebble v4.dc.html`, corrected the open/closed pairing, and fixed the stroke weight.
+27. A field's red error border never reverted on focus/click — once a field failed validation, the border stayed red even while actively being retyped into. Fixed: focus now always shows the ink focus border, error re-asserts only after blur if still invalid. Rule added to §6.2.
+28. Register's password-requirements feedback was a 4-row checklist wedged between the Password and Confirm password fields, reading as a persistent validation error. Moved to its own row after Confirm password (right-aligned, wraps), compacted, and documented in §6.2 as the intentional alternative to the single-line hint implied elsewhere — the backend's policy needs more than a length check.
+29. The register `Create account` button's top margin was inconsistent with the form's field gap (24px vs. the surrounding 20px), then separately tuned to 20px field gap / 28px to the button after compacting (#30) — see the auth-column exception in §4.1.
+30. Register's six fields (plus brand-panel padding) pushed the form past common laptop viewport heights. Compacted the auth column's internal spacing (headings, dividers, footer links, field gap) without changing the 48px input/button height; documented as an exception in §4.1.
+31. Brand panel's outer green container used `min-height: 440px` (the inner illustration's own height) instead of the prototype's `580px` on the panel itself.

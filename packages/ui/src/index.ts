@@ -160,6 +160,7 @@ export {
 export { Toggle } from './components/Toggle';
 export type { ToggleProps } from './components/Toggle';
 export { LockIcon } from './components/icons/LockIcon';
+export { BriefcaseIcon } from './components/icons/BriefcaseIcon';
 
 export { ProfileHeaderCard } from './components/profile/ProfileHeaderCard';
 export type { ProfileHeaderCardProps } from './components/profile/ProfileHeaderCard';
@@ -248,6 +249,7 @@ export type {
 } from './components/practice/PracticeAreaCards';
 
 export { PulseIcon } from './components/icons/PulseIcon';
+export { LeafIcon } from './components/icons/LeafIcon';
 export { SquareCheckIcon } from './components/icons/SquareCheckIcon';
 export { CheckIcon } from './components/icons/CheckIcon';
 
@@ -370,6 +372,7 @@ export { ClockIcon } from './components/icons/ClockIcon';
 export { PencilIcon } from './components/icons/PencilIcon';
 export { CodeIcon } from './components/icons/CodeIcon';
 export { DatabaseIcon } from './components/icons/DatabaseIcon';
+export { FireIcon } from './components/icons/FireIcon';
 export { GearIcon } from './components/icons/GearIcon';
 export { HelpIcon } from './components/icons/HelpIcon';
 export { LibraryIcon } from './components/icons/LibraryIcon';

@@ -35,11 +35,11 @@ export function FocusAreaOptionCard({
       onClick={onClick}
       className={`flex w-full items-center gap-3.5 rounded-2xl border px-4 py-3.5 text-left transition-colors duration-150 ${
         selected
-          ? 'border-pb-green-300 bg-pb-green-50'
+          ? 'border-pb-ink bg-pb-green-50'
           : 'border-pb-border bg-pb-surface hover:border-pb-border-strong'
       }`}
     >
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-pb-border bg-pb-surface text-sm font-bold text-pb-ink">
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-pb-border bg-pb-surface text-[15px] font-bold text-pb-ink">
         {code}
       </span>
 
@@ -49,7 +49,7 @@ export function FocusAreaOptionCard({
           {tags.map((tag) => (
             <span
               key={tag}
-              className="rounded-full bg-pb-surface-3 px-2 py-0.5 text-[11px] text-pb-muted"
+              className="rounded-full border border-pb-border bg-pb-surface px-2 py-0.5 text-[11px] text-pb-muted"
             >
               {tag}
             </span>
@@ -58,9 +58,9 @@ export function FocusAreaOptionCard({
       </div>
 
       <span
-        className={`flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 ${
+        className={`flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors duration-150 ${
           selected
-            ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
+            ? 'border-pb-ink bg-pb-green-500 text-pb-surface'
             : 'border-pb-border-strong bg-pb-surface'
         }`}
       >

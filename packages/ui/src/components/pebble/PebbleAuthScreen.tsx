@@ -153,9 +153,9 @@ export function PebbleAuthScreen({
         }}
       />
 
-      <div className="relative flex items-center justify-center px-6 py-12">
+      <div className="relative flex items-center justify-center px-6 py-8">
         <div className="flex w-full max-w-[380px] flex-col items-stretch">
-          <div className="mb-9 flex items-center justify-center gap-2.5">
+          <div className="mb-6 flex items-center justify-center gap-2.5">
             <PebbleMarkIcon className="h-[34px] w-[30px] text-pb-ink" />
             <PbWordmark className="text-[19px] tracking-[-0.02em]" />
           </div>
@@ -222,12 +222,12 @@ function PebbleSignInFormBody({
       <h1 className="text-center text-[38px] leading-[1.2] font-bold tracking-[-0.02em] text-pb-ink">
         Welcome back!
       </h1>
-      <p className="mx-auto mt-[18px] mb-9 max-w-[300px] text-center text-[13px] leading-relaxed text-pb-muted">
+      <p className="mx-auto mt-3 mb-6 max-w-[300px] text-center text-[13px] leading-relaxed text-pb-muted">
         Find your weak spots, study what matters, and beat your own TOPCIT score with{' '}
         <strong className="font-semibold text-pb-ink">Pebble</strong>.
       </p>
 
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <PbInput
           id="email"
           type="email"
@@ -249,7 +249,7 @@ function PebbleSignInFormBody({
             placeholder="Your password"
             error={showPasswordError ? fieldErrors.password : undefined}
           />
-          <div className="mt-3 flex min-h-4 items-center justify-end">
+          <div className="mt-2 flex min-h-4 items-center justify-end">
             <button
               type="button"
               onClick={onForgotPasswordClick}
@@ -266,19 +266,12 @@ function PebbleSignInFormBody({
           </p>
         ) : null}
 
-        <PbButton
-          type="submit"
-          variant="primary"
-          size="lg"
-          fullWidth
-          busy={isSubmitting}
-          className="mt-1"
-        >
+        <PbButton type="submit" variant="primary" size="lg" fullWidth busy={isSubmitting}>
           {isSubmitting ? 'Logging in…' : 'Log in'}
         </PbButton>
       </form>
 
-      <div className="mt-8 mb-[22px] flex items-center gap-3.5">
+      <div className="mt-5 mb-4 flex items-center gap-3.5">
         <div className="h-px flex-1 bg-pb-border" />
         <span className="text-[12px] text-pb-muted">or</span>
         <div className="h-px flex-1 bg-pb-border" />
@@ -295,7 +288,7 @@ function PebbleSignInFormBody({
         Continue with Google
       </PbButton>
 
-      <p className="mt-[52px] text-center text-[13px] text-pb-ink">
+      <p className="mt-8 text-center text-[13px] text-pb-ink">
         Not a member?{' '}
         <button
           type="button"
@@ -355,11 +348,11 @@ function PebbleSignUpFormBody({
         Create your{' '}
         <span className="rounded bg-pb-green-100 px-1.5 text-pb-green-700">account</span>
       </h1>
-      <p className="mx-auto mt-4 mb-8 max-w-[300px] text-center text-[13px] leading-relaxed text-pb-muted">
+      <p className="mx-auto mt-2 mb-5 max-w-[300px] text-center text-[13px] leading-relaxed text-pb-muted">
         Join Pebble and get a study plan built around your weak spots. Free to start.
       </p>
 
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <PbInput
           id="firstName"
           label="First name"
@@ -401,27 +394,6 @@ function PebbleSignUpFormBody({
             visible={passwordVisible}
             onVisibleChange={setPasswordVisible}
           />
-          {hasFocusedPassword ? (
-            <ul
-              className="mt-2 grid grid-cols-1 gap-1 pl-3.5 sm:grid-cols-2"
-              aria-label="Password requirements"
-            >
-              {PASSWORD_REQUIREMENTS.map((requirement) => {
-                const isMet = requirement.test(password);
-                return (
-                  <li
-                    key={requirement.id}
-                    className={`flex items-center gap-1.5 text-[11px] ${
-                      isMet ? 'text-pb-green-700' : 'text-pb-faint'
-                    }`}
-                  >
-                    <CheckCircleIcon className="size-3.5 shrink-0" />
-                    {requirement.label}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
         </div>
 
         <PbInput
@@ -434,6 +406,33 @@ function PebbleSignUpFormBody({
           placeholder="Repeat password"
           error={shows('confirmPassword')}
         />
+
+        {/* Standards' register layout reserves this row for a single evolving password hint
+         * (SCREEN_SPECS.md §S1); the backend's complexity policy needs more than length alone, so
+         * this keeps the real per-requirement feedback but compacts it into that same row/slot
+         * (right-aligned, same spot as the login form's "Forgot password?") instead of a bulky
+         * grid wedged between the two password fields. */}
+        {hasFocusedPassword ? (
+          <ul
+            className="-mt-2 flex flex-wrap justify-end gap-x-3 gap-y-1 px-4"
+            aria-label="Password requirements"
+          >
+            {PASSWORD_REQUIREMENTS.map((requirement) => {
+              const isMet = requirement.test(password);
+              return (
+                <li
+                  key={requirement.id}
+                  className={`flex items-center gap-1 text-[11px] ${
+                    isMet ? 'text-pb-green-700' : 'text-pb-faint'
+                  }`}
+                >
+                  <CheckCircleIcon className="size-3 shrink-0" />
+                  {requirement.label}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
 
         {errorMessage ? (
           <p role="alert" className="text-center text-[12px] text-pb-red-600">
@@ -453,7 +452,7 @@ function PebbleSignUpFormBody({
         </PbButton>
       </form>
 
-      <p className="mt-3.5 text-center text-[11px] leading-relaxed text-pb-muted">
+      <p className="mt-3 text-center text-[11px] leading-relaxed text-pb-muted">
         By creating an account you agree to the{' '}
         <a href="/terms" className="font-semibold text-pb-ink hover:text-pb-green-700">
           Terms
@@ -461,7 +460,7 @@ function PebbleSignUpFormBody({
         and Privacy Policy.
       </p>
 
-      <p className="mt-9 text-center text-[13px] text-pb-ink">
+      <p className="mt-6 text-center text-[13px] text-pb-ink">
         Already a member?{' '}
         <button
           type="button"
@@ -486,7 +485,7 @@ function PebbleAuthBrandPanel({ dark }: { dark: boolean }): React.JSX.Element {
   const [openCardId, setOpenCardId] = useState<string | null>(null);
 
   return (
-    <div className="relative flex min-h-[440px] flex-col items-center justify-center gap-7 overflow-hidden rounded-[24px] bg-pb-green-50 px-9 py-11">
+    <div className="relative flex min-h-[580px] flex-col items-center justify-center gap-7 overflow-hidden rounded-[24px] bg-pb-green-50 px-9 py-11">
       <div className="flex max-w-[460px] flex-col items-center gap-3 text-center">
         <h2 className="text-[30px] leading-[1.2] font-bold tracking-[-0.02em] text-pb-ink text-balance">
           Your <span className="rounded bg-pb-green-100 px-1.5 text-pb-green-700">TOPCIT</span>{' '}

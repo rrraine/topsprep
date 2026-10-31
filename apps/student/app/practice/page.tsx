@@ -1,12 +1,12 @@
 'use client';
 
 import {
+  LeafIcon,
   MockExamIcon,
   PageHeader,
   PbGuidedTour,
   PebbleStudentShell,
   PracticeModeCard,
-  PulseIcon,
   RecentSessionsList,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
@@ -43,7 +43,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
         <div className="flex flex-col gap-4 sm:flex-row">
           <div id="r-zen" className="flex-1">
             <PracticeModeCard
-              icon={<PulseIcon className="size-6" />}
+              icon={<LeafIcon className="size-6" />}
               title="Zen Mode"
               eyebrow="No clock · no pressure"
               description="Untimed questions from your weak areas, with an explanation right after every answer."
