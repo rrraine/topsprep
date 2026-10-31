@@ -19,6 +19,7 @@ export const LIBRARY_QUESTION_TYPE_LABEL: Record<LibraryQuestionType, string> = 
   'multiple-choice': 'Multiple choice',
   'short-answer': 'Short answer',
   description: 'Descriptive',
+  'critical-thinking': 'Critical thinking',
   performance: 'Performance',
 };
 

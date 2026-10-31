@@ -340,7 +340,7 @@ describe('ProgressSyncService', () => {
         id: 'topic_a',
         code: '1.1.1.1',
         name: 'Topic A',
-        subsection: { section: { area: { domain: { code: 'TECHNOLOGY' } } } },
+        subsection: { section: { domain: { code: 'TECHNOLOGY' } } },
       });
     });
 
@@ -348,10 +348,14 @@ describe('ProgressSyncService', () => {
       prisma.itemResponse.findMany.mockResolvedValue([
         {
           isCorrect: false,
-          item: { topicId: 'topic_a', type: 'MCQ' },
+          item: { topicId: 'topic_a', type: 'MULTIPLE_CHOICE' },
           session: { mode: 'DIAGNOSTIC' },
         },
-        { isCorrect: true, item: { topicId: 'topic_a', type: 'MCQ' }, session: { mode: 'ZEN' } },
+        {
+          isCorrect: true,
+          item: { topicId: 'topic_a', type: 'MULTIPLE_CHOICE' },
+          session: { mode: 'ZEN' },
+        },
       ]);
 
       const result = await service.recordPracticeResponse(input);
@@ -763,7 +767,7 @@ describe('ProgressSyncService', () => {
       ]);
       const diagnosticRow = (isCorrect: boolean, topicId: string): Record<string, unknown> => ({
         isCorrect,
-        item: { topicId, type: 'MCQ' },
+        item: { topicId, type: 'MULTIPLE_CHOICE' },
         session: { mode: 'DIAGNOSTIC' },
       });
       prisma.itemResponse.findMany.mockResolvedValue([
@@ -776,13 +780,13 @@ describe('ProgressSyncService', () => {
           id: 'topic_a',
           code: 'TA',
           name: 'Topic A',
-          subsection: { section: { area: { domain: { code: 'TECHNOLOGY' } } } },
+          subsection: { section: { domain: { code: 'TECHNOLOGY' } } },
         },
         {
           id: 'topic_b',
           code: 'TB',
           name: 'Topic B',
-          subsection: { section: { area: { domain: { code: 'BUSINESS_STRATEGY' } } } },
+          subsection: { section: { domain: { code: 'BUSINESS_STRATEGY' } } },
         },
       ]);
 

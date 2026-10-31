@@ -24,7 +24,7 @@ import type {
   ContentBankItem,
   ContentBankStatus,
   CreateContentBankItemInput,
-  SyllabusTaxonomyArea,
+  SyllabusTaxonomyDomain,
 } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -78,7 +78,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
 
   const [isAddQuestionOpen, setIsAddQuestionOpen] = useState(false);
   const [isImportCsvOpen, setIsImportCsvOpen] = useState(false);
-  const [taxonomy, setTaxonomy] = useState<SyllabusTaxonomyArea[]>([]);
+  const [taxonomy, setTaxonomy] = useState<SyllabusTaxonomyDomain[]>([]);
 
   // Fetched once, not re-fetched per modal open — the taxonomy is reference data, not something
   // that changes while an admin is mid-session authoring questions.

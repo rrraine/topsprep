@@ -12,10 +12,14 @@ import { DashboardEmptyState } from '../dashboard/DashboardEmptyState';
 
 type TypeMeta = { code: string; label: string };
 
-const TYPE_META: Record<'multiple-choice' | 'short-answer' | 'description', TypeMeta> = {
+const TYPE_META: Record<
+  'multiple-choice' | 'short-answer' | 'description' | 'critical-thinking',
+  TypeMeta
+> = {
   'multiple-choice': { code: 'MC', label: 'MCQ' },
   'short-answer': { code: 'SA', label: 'Short Answer' },
   description: { code: 'DE', label: 'Description' },
+  'critical-thinking': { code: 'CT', label: 'Critical Thinking' },
 };
 
 // Performance's three sub-formats keep distinct badges, same as before the Coding/Diagramming

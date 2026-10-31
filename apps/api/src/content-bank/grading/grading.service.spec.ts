@@ -12,6 +12,7 @@ const item = (
 ): GradableItem => ({
   question: 'Q?',
   explanation,
+  context: null,
   content: readGradableContent(type as never, contentData),
 });
 
@@ -52,7 +53,6 @@ const mermaidReference = {
 
 const uml = (referenceDiagram: unknown): unknown => ({
   subtype: 'UML_DIAGRAM',
-  scenario: null,
   referenceDiagram,
   totalScore: 60,
 });
@@ -78,7 +78,7 @@ describe('GradingService', () => {
   });
 
   it('grades MCQ all-or-nothing for 5 points without the AI', async () => {
-    const mcq = item('MCQ', {
+    const mcq = item('MULTIPLE_CHOICE', {
       options: [
         { id: 'A', text: 'x' },
         { id: 'B', text: 'y' },
@@ -154,10 +154,10 @@ describe('GradingService', () => {
       feedback: 'Well argued.',
     });
 
-    const lenient = await service.grade(
-      item('DESCRIPTION', { scenario: null, leniencyLevel: 'lenient' }),
-      { type: 'description', text: 'An answer' },
-    );
+    const lenient = await service.grade(item('DESCRIPTIVE', { leniencyLevel: 'lenient' }), {
+      type: 'description',
+      text: 'An answer',
+    });
 
     expect(ai.gradeWithRubric).toHaveBeenCalledWith(
       expect.objectContaining({ modelAnswer: 'Model explanation', leniency: 'lenient' }),
@@ -170,7 +170,7 @@ describe('GradingService', () => {
     ai.gradeWithRubric.mockResolvedValue({ succeeded: false, criteria: [], feedback: null });
 
     const result = await service.grade(
-      item('PERFORMANCE', { subtype: 'CASE_ANALYSIS', scenario: 's', modelAnswer: 'm', rubric }),
+      item('PERFORMANCE', { subtype: 'CASE_ANALYSIS', modelAnswer: 'm', rubric }),
       { type: 'performance', subtype: 'CASE_ANALYSIS', text: 'Analysis' },
     );
 
@@ -267,7 +267,6 @@ describe('GradingService', () => {
     const testCases = Array.from({ length: 25 }, () => ({ stdin: '', expectedOutput: '' }));
     const coding = item('PERFORMANCE', {
       subtype: 'CODING',
-      scenario: null,
       testCases,
       totalScore: 100,
     });

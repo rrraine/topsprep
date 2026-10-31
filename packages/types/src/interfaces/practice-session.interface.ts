@@ -1,5 +1,10 @@
 import type { CodeTestCase } from './code-execution.interface.js';
+import type { PracticeItemContext } from './practice-item-context.interface.js';
 
+// Note: Descriptive, Critical Thinking, and Performance/Case Analysis all render through the
+// 'short-answer' template below (a free-text box) at this layer — same as Descriptive already
+// does (see `toPracticeQuestion`/`toFreeTextAnswer` in apps/student/lib/practice-routing-api.ts).
+// They stay distinct types one layer up, in `StudentItemContent`/`ContentBankItemType`.
 export type PracticeQuestionType = 'mcq' | 'short-answer' | 'diagramming' | 'programming';
 
 /** Student's own self-rating for a question — distinct from the knowledge-tracing mastery
@@ -35,12 +40,12 @@ export interface PracticeQuestionMeta {
   isTeacherReviewed: boolean;
   reviewer: PracticeReviewer | null;
   referenceLessonUrl: string | null;
-  /** An "Example" block shown above the prompt (SCREEN_SPECS.md §S7: "Optional 'Example' blocks,
-   *  which can be text, code, candidate chips, a table, or a diagram"). Only the code variant is
-   *  modeled so far — `null` when the item has none. Live Study Area/Zen items don't carry this
-   *  content yet (no content-bank field for it), so it's always `null` there; the Diagnostic's
-   *  mock data is the first real consumer. */
-  exampleCode: string | null;
+  /** The "Example"/context block shown above the prompt (SCREEN_SPECS.md §S7: "Optional
+   *  'Example' blocks, which can be text, code, candidate chips, a table, or a diagram") —
+   *  backed by `StudentPracticeItem.context` (`PracticeItemContext`): a markdown block (prose,
+   *  table, or fenced code) or an image. Renamed from `exampleCode`, which only modeled the code
+   *  case and wasn't wired to any content-bank field. `null` when the item has none. */
+  context: PracticeItemContext | null;
 }
 
 export interface PracticeShortAnswerQuestion extends PracticeQuestionMeta {

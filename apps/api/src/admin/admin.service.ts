@@ -5,7 +5,7 @@ import type {
   AdminProfileOverview,
   ContentBankListResponse,
   DashboardActivityItem,
-  SyllabusTaxonomyArea,
+  SyllabusTaxonomyDomain,
   UserManagementListResponse,
   UserManagementRow,
 } from '@topsprep/types';
@@ -158,7 +158,7 @@ export class AdminService {
     await this.contentBankService.createItem(input, authorId);
   }
 
-  async getSyllabusTaxonomy(): Promise<SyllabusTaxonomyArea[]> {
+  async getSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {
     return this.contentBankService.listSyllabusTaxonomy();
   }
 

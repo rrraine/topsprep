@@ -9,6 +9,7 @@ import {
   MCQ_POINTS,
   SHORT_ANSWER_POINTS,
   WRITTEN_SHORT_ANSWER_MAX_WORDS,
+  type CriticalThinkingContentData,
   type DescriptionContentData,
   type ItemAnswerReveal,
   type McqContentData,
@@ -34,6 +35,7 @@ export type GradableContent =
   | { type: 'multiple-choice'; data: McqContentData }
   | { type: 'short-answer'; data: ShortAnswerContentData }
   | { type: 'description'; data: DescriptionContentData }
+  | { type: 'critical-thinking'; data: CriticalThinkingContentData }
   | { type: 'performance'; data: PerformanceContentData };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -53,7 +55,7 @@ export function readGradableContent(type: ItemType, contentData: unknown): Grada
   if (!isRecord(contentData)) return malformed();
 
   switch (type) {
-    case ItemType.MCQ:
+    case ItemType.MULTIPLE_CHOICE:
       if (!Array.isArray(contentData.options) || typeof contentData.answer !== 'string') {
         return malformed();
       }
@@ -67,9 +69,20 @@ export function readGradableContent(type: ItemType, contentData: unknown): Grada
       if (!valid) return malformed();
       return { type: 'short-answer', data: contentData as unknown as ShortAnswerContentData };
     }
-    case ItemType.DESCRIPTION:
+    case ItemType.DESCRIPTIVE:
       if (typeof contentData.leniencyLevel !== 'string') return malformed();
       return { type: 'description', data: contentData as unknown as DescriptionContentData };
+    case ItemType.CRITICAL_THINKING:
+      if (
+        typeof contentData.leniencyLevel !== 'string' ||
+        typeof contentData.totalScore !== 'number'
+      ) {
+        return malformed();
+      }
+      return {
+        type: 'critical-thinking',
+        data: contentData as unknown as CriticalThinkingContentData,
+      };
     case ItemType.PERFORMANCE: {
       const valid =
         (contentData.subtype === 'CODING' &&
@@ -89,7 +102,7 @@ export function readGradableContent(type: ItemType, contentData: unknown): Grada
 }
 
 /** Points an item is worth — fixed for MCQ (5) / short-answer (10) / description (30), admin-set
- *  (40–100) for Performance. */
+ *  (40–100) for Performance and Critical Thinking. */
 export function maxPointsFor(content: GradableContent): number {
   switch (content.type) {
     case 'multiple-choice':
@@ -98,6 +111,8 @@ export function maxPointsFor(content: GradableContent): number {
       return SHORT_ANSWER_POINTS;
     case 'description':
       return DESCRIPTION_POINTS;
+    case 'critical-thinking':
+      return content.data.totalScore;
     case 'performance':
       return content.data.subtype === 'CASE_ANALYSIS'
         ? content.data.rubric.maxPoints
@@ -126,10 +141,12 @@ export function toStudentItemContent(content: GradableContent): StudentItemConte
           }
         : { type: 'short-answer', subtype: 'WRITTEN', maxWords: WRITTEN_SHORT_ANSWER_MAX_WORDS };
     case 'description':
+      return { type: 'description', maxWords: DESCRIPTION_MAX_WORDS };
+    case 'critical-thinking':
       return {
-        type: 'description',
-        scenario: content.data.scenario,
+        type: 'critical-thinking',
         maxWords: DESCRIPTION_MAX_WORDS,
+        totalScore: content.data.totalScore,
       };
     case 'performance': {
       const data = content.data;
@@ -137,7 +154,6 @@ export function toStudentItemContent(content: GradableContent): StudentItemConte
         return {
           type: 'performance',
           subtype: 'CODING',
-          scenario: data.scenario,
           sampleTestCases: data.testCases.slice(0, CODING_SAMPLE_TEST_CASE_COUNT),
         };
       }
@@ -148,7 +164,6 @@ export function toStudentItemContent(content: GradableContent): StudentItemConte
       return {
         type: 'performance',
         subtype: data.subtype,
-        scenario: data.scenario,
         rubric: criteria.map(({ id, label, points }) => ({
           id,
           label,
@@ -184,6 +199,9 @@ export function toAnswerReveal(content: GradableContent, explanation: string): I
           { ...reveal, modelAnswer: explanation };
     case 'description':
       // `explanation` doubles as the Description model answer (DescriptionContentData doc comment).
+      return { ...reveal, modelAnswer: explanation };
+    case 'critical-thinking':
+      // Same reasoning as Description — graded the same leniency-band way for now.
       return { ...reveal, modelAnswer: explanation };
     case 'performance':
       switch (content.data.subtype) {
@@ -253,6 +271,11 @@ export function parsePracticeItemAnswer(
     }
     case 'description':
       return { type: 'description', text: boundedString(raw.text, 'text', MAX_TEXT_ANSWER_CHARS) };
+    case 'critical-thinking':
+      return {
+        type: 'critical-thinking',
+        text: boundedString(raw.text, 'text', MAX_TEXT_ANSWER_CHARS),
+      };
     case 'performance': {
       const subtype = content.data.subtype;
       if (raw.subtype !== subtype) {

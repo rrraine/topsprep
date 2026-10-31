@@ -1,8 +1,28 @@
 import { BKT_PRIOR_L0 } from './bkt.util.js';
 
-/** The four TOPCIT question types Zen/Study Area rotate across, in tie-break order. */
+/** The four TOPCIT question types Zen/Study Area rotate across, in tie-break order.
+ *  `CRITICAL_THINKING` (the `PracticeItem.type` schema enum's 5th value, not one of TOPCIT's own
+ *  four) has no slot here — same reasoning as Mock Exam's `PAPER_TYPE_ORDER`/`toPaperItemType` in
+ *  `mock-exam-blueprint.util.ts`. The caller excludes it from the candidate pool before mapping
+ *  through `toRoutingItemType` below. */
 export const ROUTING_ITEM_TYPES = ['MCQ', 'SHORT_ANSWER', 'DESCRIPTION', 'PERFORMANCE'] as const;
 export type RoutingItemType = (typeof ROUTING_ITEM_TYPES)[number];
+
+/** Maps the schema's `ItemType` to `RoutingItemType` — see `ROUTING_ITEM_TYPES`'s doc comment. */
+export function toRoutingItemType(
+  type: 'MULTIPLE_CHOICE' | 'SHORT_ANSWER' | 'DESCRIPTIVE' | 'PERFORMANCE',
+): RoutingItemType {
+  switch (type) {
+    case 'MULTIPLE_CHOICE':
+      return 'MCQ';
+    case 'SHORT_ANSWER':
+      return 'SHORT_ANSWER';
+    case 'DESCRIPTIVE':
+      return 'DESCRIPTION';
+    case 'PERFORMANCE':
+      return 'PERFORMANCE';
+  }
+}
 
 /** Minimum pick weight for a domain/topic already at its target — strong areas still come up
  *  for review now and then, instead of disappearing from Zen Mode entirely. */
@@ -62,7 +82,7 @@ function weightedPick<T>(entries: Array<{ value: T; weight: number }>, random: (
  * 1. **Type** — the four TOPCIT types rotate equally: the type served least so far this session
  *    wins (ties in `ROUTING_ITEM_TYPES` order). Only types present in the pool are considered, so a
  *    bank that's MCQ-only today routes MCQ-only and picks up the other types as they're imported.
- * 2. **Domain** (Zen only) — Technology vs. Business/Strategy, weighted by how far the domain's
+ * 2. **Domain** (Zen only) — which of the 4 TOPCIT subjects (M1–M4), weighted by how far the domain's
  *    average estimate sits below target.
  * 3. **Topic** — weighted by the same gap per topic; unpracticed topics read as the BKT prior, so
  *    they surface naturally.

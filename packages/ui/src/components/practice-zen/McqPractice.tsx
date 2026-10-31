@@ -325,8 +325,8 @@ export function McqPractice({
                   {question.prompt}
                 </p>
 
-                {question.exampleCode ? (
-                  <ExampleCodeBlock code={question.exampleCode} className="mt-5" />
+                {question.context ? (
+                  <ExampleCodeBlock context={question.context} className="mt-5" />
                 ) : null}
 
                 <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">

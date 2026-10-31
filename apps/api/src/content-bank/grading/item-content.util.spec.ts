@@ -28,7 +28,6 @@ const rubric = {
 
 const umlContent = {
   subtype: 'UML_DIAGRAM',
-  scenario: 'A library system',
   referenceDiagram: {
     format: 'mermaid',
     fileName: 'library.mmd',
@@ -46,7 +45,6 @@ describe('readGradableContent', () => {
   it('narrows a row by its ItemType', () => {
     const content = readGradableContent('PERFORMANCE', {
       subtype: 'CODING',
-      scenario: null,
       testCases,
       totalScore: 60,
     });
@@ -54,7 +52,7 @@ describe('readGradableContent', () => {
   });
 
   it('fails as a server error (not a 400) on malformed stored content', () => {
-    expect(() => readGradableContent('MCQ', { options: 'nope' })).toThrow(
+    expect(() => readGradableContent('MULTIPLE_CHOICE', { options: 'nope' })).toThrow(
       InternalServerErrorException,
     );
   });
@@ -68,7 +66,7 @@ describe('toStudentItemContent', () => {
   };
 
   it('strips the MCQ answer', () => {
-    const content = readGradableContent('MCQ', {
+    const content = readGradableContent('MULTIPLE_CHOICE', {
       options: [
         { id: 'A', text: 'Stack' },
         { id: 'B', text: 'Queue' },
@@ -110,7 +108,6 @@ describe('toStudentItemContent', () => {
   it('shows only the sample Coding test cases', () => {
     const content = readGradableContent('PERFORMANCE', {
       subtype: 'CODING',
-      scenario: null,
       testCases,
       totalScore: 60,
     });
@@ -122,7 +119,6 @@ describe('toStudentItemContent', () => {
   it('strips the model answer and level wording from Case Analysis items', () => {
     const content = readGradableContent('PERFORMANCE', {
       subtype: 'CASE_ANALYSIS',
-      scenario: 'A late project',
       modelAnswer: 'SECRET MODEL',
       rubric,
     });
@@ -138,7 +134,6 @@ describe('toStudentItemContent', () => {
     // DIAGRAMMING weights 20/30/30/15/5 of 60 → 12/18/18/9/3 (TOPCIT Rubric.md weight table).
     expect(toStudentItemContent(content)).toMatchObject({
       subtype: 'UML_DIAGRAM',
-      scenario: 'A library system',
       rubric: [
         { id: 'notation-syntax', points: 12 },
         { id: 'elements', points: 18 },
@@ -157,7 +152,7 @@ describe('maxPointsFor', () => {
 
   it('rejects a stored UML item with no reference diagram as malformed', () => {
     // The old UML shape (modelAnswer + per-item rubric), from before reference diagrams existed.
-    const legacy = { subtype: 'UML_DIAGRAM', scenario: null, modelAnswer: 'm', rubric };
+    const legacy = { subtype: 'UML_DIAGRAM', modelAnswer: 'm', rubric };
     expect(() => readGradableContent('PERFORMANCE', legacy)).toThrow(InternalServerErrorException);
   });
 });
@@ -175,7 +170,6 @@ describe('toAnswerReveal', () => {
   it('never reveals hidden Coding test cases', () => {
     const content = readGradableContent('PERFORMANCE', {
       subtype: 'CODING',
-      scenario: null,
       testCases,
       totalScore: 60,
     });
@@ -193,7 +187,10 @@ describe('toAnswerReveal', () => {
 });
 
 describe('parsePracticeItemAnswer', () => {
-  const mcq = readGradableContent('MCQ', { options: [{ id: 'A', text: 'x' }], answer: 'A' });
+  const mcq = readGradableContent('MULTIPLE_CHOICE', {
+    options: [{ id: 'A', text: 'x' }],
+    answer: 'A',
+  });
   const written = readGradableContent('SHORT_ANSWER', {
     subtype: 'WRITTEN',
     referenceAnswer: '',

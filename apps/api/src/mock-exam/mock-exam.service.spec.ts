@@ -15,7 +15,7 @@ const fullBank = MOCK_EXAM_SUBJECTS.flatMap((subject) =>
   Array.from({ length: 25 }, (_, index) => ({
     id: `${subject.code}-${index}`,
     topicId: `${subject.code}-t${index % 5}`,
-    type: 'MCQ',
+    type: 'MULTIPLE_CHOICE',
     subjectCode: subject.code,
   })),
 );
@@ -23,9 +23,10 @@ const fullBank = MOCK_EXAM_SUBJECTS.flatMap((subject) =>
 const mcqGradable = (id: string, answer: string) => ({
   id,
   topicId: 'topic_a',
-  type: 'MCQ',
+  type: 'MULTIPLE_CHOICE',
   question: 'Q',
   explanation: 'E',
+  context: null,
   content: { type: 'multiple-choice', data: { options: [{ id: 'A', text: 'a' }], answer } },
 });
 

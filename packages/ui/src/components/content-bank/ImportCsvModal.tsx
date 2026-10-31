@@ -9,6 +9,10 @@ import type {
   PerformanceSubtype,
   PracticeMcqOption,
 } from '@topsprep/types';
+import {
+  MAX_CRITICAL_THINKING_TOTAL_SCORE,
+  MIN_CRITICAL_THINKING_TOTAL_SCORE,
+} from '@topsprep/types';
 import { useRef, useState } from 'react';
 import { parseCsvRecords } from '../../lib/csv';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
@@ -25,6 +29,7 @@ const VALID_TYPES: ContentBankItemType[] = [
   'multiple-choice',
   'short-answer',
   'description',
+  'critical-thinking',
   'performance',
 ];
 const VALID_DIFFICULTIES: ContentBankDifficulty[] = ['easy', 'medium', 'hard'];
@@ -108,7 +113,7 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
     : null;
   if (!type) {
     errors.push(
-      `Invalid type "${raw.type ?? ''}" — expected multiple-choice, short-answer, description, or performance`,
+      `Invalid type "${raw.type ?? ''}" — expected multiple-choice, short-answer, description, critical-thinking, or performance`,
     );
   }
 
@@ -152,7 +157,26 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
       ? (leniencyRaw as LeniencyLevel)
       : DEFAULT_LENIENCY_LEVEL;
     typeSpecific = {
-      description: { scenario: raw.scenario?.trim() || null, leniencyLevel },
+      description: { leniencyLevel },
+    };
+  } else if (type === 'critical-thinking') {
+    // Same model-answer reasoning as Description, plus an admin-adjustable Total Score instead
+    // of Description's fixed amount.
+    if (!(raw.explanation ?? '').trim())
+      errors.push('Missing explanation (used as the model answer)');
+    const leniencyRaw = (raw.leniencylevel ?? '').trim().toLowerCase();
+    const leniencyLevel = VALID_LENIENCY_LEVELS.includes(leniencyRaw as LeniencyLevel)
+      ? (leniencyRaw as LeniencyLevel)
+      : DEFAULT_LENIENCY_LEVEL;
+    const totalScoreRaw = Number((raw.totalscore ?? '').trim());
+    const totalScore =
+      Number.isFinite(totalScoreRaw) &&
+      totalScoreRaw >= MIN_CRITICAL_THINKING_TOTAL_SCORE &&
+      totalScoreRaw <= MAX_CRITICAL_THINKING_TOTAL_SCORE
+        ? totalScoreRaw
+        : MIN_CRITICAL_THINKING_TOTAL_SCORE;
+    typeSpecific = {
+      criticalThinking: { leniencyLevel, totalScore },
     };
   } else if (type === 'performance') {
     const subtypeRaw = (raw.performancesubtype ?? '').trim().toLowerCase();
@@ -174,13 +198,17 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
       typeSpecific = {
         performance: {
           subtype,
-          scenario: raw.scenario?.trim() || null,
           modelAnswer,
           rubric: { gradingLevel: 'standard', maxPoints: 10, criteria: [] },
         },
       };
     }
   }
+
+  // `scenario` is the CSV column name (unchanged, for backwards-compatible templates); it now
+  // maps to the shared `context` field (`PracticeItemContext`'s `'text'` variant) rather than a
+  // per-type scenario.
+  const scenarioText = (raw.scenario ?? '').trim();
 
   const input: CreateContentBankItemInput | null =
     errors.length === 0 && type && difficulty
@@ -191,6 +219,7 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
           difficulty,
           status,
           explanation: raw.explanation ?? '',
+          context: scenarioText.length > 0 ? { type: 'text', markdown: scenarioText } : null,
           ...typeSpecific,
         }
       : null;

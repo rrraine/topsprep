@@ -1,5 +1,5 @@
 import type { FilterGroup } from '@topsprep/ui';
-import type { SyllabusTaxonomyArea } from '@topsprep/types';
+import type { SyllabusTaxonomyDomain } from '@topsprep/types';
 
 /**
  * Path of the Content Bank list endpoint, relative to `API_BASE_URL`. `content-bank/` stays
@@ -56,7 +56,7 @@ export const CONTENT_BANK_FILTER_GROUPS: FilterGroup[] = [
  * one option here; selecting it matches every item under either real Topic row.
  * @param taxonomy - The tree `fetchSyllabusTaxonomy` returns — pass `[]` while it's still loading.
  */
-export function buildTopicFilterGroup(taxonomy: SyllabusTaxonomyArea[]): FilterGroup {
+export function buildTopicFilterGroup(taxonomy: SyllabusTaxonomyDomain[]): FilterGroup {
   const names = new Set<string>();
   for (const area of taxonomy) {
     for (const section of area.sections) {
