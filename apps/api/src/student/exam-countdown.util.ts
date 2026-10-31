@@ -28,20 +28,20 @@ const DAYS_PER_YEAR = 365;
 /**
  * @description Derives the TOPCIT Countdown card's data from the student's `targetExamDate`
  * (`@db.Date`, so its UTC Y/M/D components ARE the calendar date — no timezone shift to undo)
- * and `goalLevel`. The exam is treated as starting at 00:00 `STUDY_DAY_TIME_ZONE` (Asia/Manila) —
+ * and `goalCompetencyLevel`. The exam is treated as starting at 00:00 `STUDY_DAY_TIME_ZONE` (Asia/Manila) —
  * TOPCIT's real sitting time isn't modeled anywhere, and this stays consistent with how the Study
  * Streak already buckets calendar days. A date already in the past clamps to all-zero rather than
  * going negative.
  * @param targetExamDate - `User.targetExamDate`, or `null` if not set yet.
- * @param goalLevel - `User.goalLevel`, or `null` if not set yet.
+ * @param goalCompetencyLevel - `User.goalCompetencyLevel`, or `null` if not set yet.
  * @param now - Injected for testability.
  */
 export function toExamCountdown(
   targetExamDate: Date | null,
-  goalLevel: number | null,
+  goalCompetencyLevel: number | null,
   now: Date,
 ): StudentDashboardCountdown {
-  const goalLevelLabel = topcitGoalLevelLabel(goalLevel);
+  const goalLevelLabel = topcitGoalLevelLabel(goalCompetencyLevel);
 
   if (!targetExamDate) {
     return { days: 0, hours: 0, minutes: 0, examDateLabel: null, goalLevelLabel };

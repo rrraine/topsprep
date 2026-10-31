@@ -19,7 +19,7 @@ export type OnboardingOutcome = {
   /** `null` when `examDateId` is `'undecided'` — resolved from `examDateOptions` otherwise. */
   targetExamDate: string | null;
   /** Resolved from `goalLevelOptions` — the numeric level backing `goalLevelId`. */
-  goalLevel: number;
+  goalCompetencyLevel: number;
   startedPreTest: boolean;
   /** Only populated when the student skipped the pre-test and picked focus areas manually. */
   focusAreaIds: string[];
@@ -70,7 +70,10 @@ export function OnboardingWizard({
     setStep(nextStep);
   }
 
-  function resolveOutcomeFields(): { targetExamDate: string | null; goalLevel: number } | null {
+  function resolveOutcomeFields(): {
+    targetExamDate: string | null;
+    goalCompetencyLevel: number;
+  } | null {
     if (!examDateId || !goalLevelId) return null;
     const goalOption = goalLevelOptions.find((option) => option.id === goalLevelId);
     if (!goalOption) return null;
@@ -78,7 +81,7 @@ export function OnboardingWizard({
       examDateId === UNDECIDED_EXAM_DATE_ID
         ? null
         : (examDateOptions.find((option) => option.id === examDateId)?.isoDate ?? null);
-    return { targetExamDate, goalLevel: goalOption.level };
+    return { targetExamDate, goalCompetencyLevel: goalOption.level };
   }
 
   function handleTakePreTest(): void {

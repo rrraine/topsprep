@@ -24,7 +24,7 @@ describe('AdminService — own profile', () => {
         role: 'ADMIN',
         emailVerifiedAt: null,
         targetExamDate: null,
-        goalLevel: null,
+        goalCompetencyLevel: null,
         createdAt: new Date('2026-01-15T00:00:00Z'),
         updatedAt: new Date('2026-01-15T00:00:00Z'),
       }),

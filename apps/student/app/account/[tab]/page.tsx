@@ -120,9 +120,10 @@ export default function AccountPage(): React.JSX.Element {
         ?.id ?? null)
     : null;
   const matchedGoalLevelId =
-    data.examGoal.goalLevel !== null
-      ? (DEFAULT_GOAL_LEVEL_OPTIONS.find((option) => option.level === data.examGoal.goalLevel)
-          ?.id ?? null)
+    data.examGoal.goalCompetencyLevel !== null
+      ? (DEFAULT_GOAL_LEVEL_OPTIONS.find(
+          (option) => option.level === data.examGoal.goalCompetencyLevel,
+        )?.id ?? null)
       : null;
   const examGoalValue: StudyGoalTabValue = examGoalOverride ?? {
     examDateId: matchedExamDateId,
@@ -237,7 +238,7 @@ export default function AccountPage(): React.JSX.Element {
                   studyStreakDays: data.stats.studyStreakDays,
                   sessionCount: data.stats.sessionCount,
                   targetExamDate: data.examGoal.targetExamDate,
-                  goalLevel: data.examGoal.goalLevel,
+                  goalCompetencyLevel: data.examGoal.goalCompetencyLevel,
                 }),
                 'text/csv',
               );

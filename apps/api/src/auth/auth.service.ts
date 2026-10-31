@@ -123,7 +123,7 @@ export class AuthService {
    */
   async updateStudentExamGoal(
     id: string,
-    data: { targetExamDate?: Date | null; goalLevel?: number },
+    data: { targetExamDate?: Date | null; goalCompetencyLevel?: number },
   ): Promise<SafeUserRecord> {
     return this.prisma.user.update({ where: { id }, data, select: userSafeSelect });
   }
@@ -646,7 +646,7 @@ export class AuthService {
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
       targetExamDate: user.targetExamDate,
-      goalLevel: user.goalLevel,
+      goalCompetencyLevel: user.goalCompetencyLevel,
       studyDays: user.studyDays,
       sessionLengthMinutes: user.sessionLengthMinutes,
       createdAt: user.createdAt,

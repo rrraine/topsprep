@@ -80,7 +80,10 @@ describe('RoadmapService', () => {
   });
 
   it('builds the Study Plan overview the student app expects', async () => {
-    const plan = await service.buildStudyPlan('user_1', { goalLevel: 3, daysUntilExam: 30 });
+    const plan = await service.buildStudyPlan('user_1', {
+      goalCompetencyLevel: 3,
+      daysUntilExam: 30,
+    });
 
     expect(plan.priority).toMatchObject({
       topicName: 'Topic b',
@@ -119,14 +122,20 @@ describe('RoadmapService', () => {
   it("marks today's lesson completed once a real Study Area session finished it today", async () => {
     progressSync.getTopicsCompletedToday.mockResolvedValue(new Set(['b']));
 
-    const plan = await service.buildStudyPlan('user_1', { goalLevel: 3, daysUntilExam: 30 });
+    const plan = await service.buildStudyPlan('user_1', {
+      goalCompetencyLevel: 3,
+      daysUntilExam: 30,
+    });
 
     expect(plan.todayQueue.find((lesson) => lesson.id === 'b')?.completed).toBe(true);
     expect(plan.todayQueue.find((lesson) => lesson.id === 'c')?.completed).toBe(false);
   });
 
   it('answers with the template line on a cache miss and generates the AI line in the background', async () => {
-    const plan = await service.buildStudyPlan('user_1', { goalLevel: 3, daysUntilExam: 30 });
+    const plan = await service.buildStudyPlan('user_1', {
+      goalCompetencyLevel: 3,
+      daysUntilExam: 30,
+    });
     await vi.waitFor(() => expect(redis.setWithTtl).toHaveBeenCalled());
 
     expect(plan.priority.reasonText).toMatch(/42%.*70%/);
@@ -143,7 +152,10 @@ describe('RoadmapService', () => {
   it('serves the cached AI line once it exists', async () => {
     redis.get.mockResolvedValue('Cached AI line.');
 
-    const plan = await service.buildStudyPlan('user_1', { goalLevel: 3, daysUntilExam: null });
+    const plan = await service.buildStudyPlan('user_1', {
+      goalCompetencyLevel: 3,
+      daysUntilExam: null,
+    });
 
     expect(plan.priority.reasonText).toBe('Cached AI line.');
     expect(aiGateway.writeRoadmapReason).not.toHaveBeenCalled();
@@ -152,7 +164,7 @@ describe('RoadmapService', () => {
   it('skips generation while another request holds the lock for the same line', async () => {
     redis.setAndGetPrevious.mockResolvedValue('1');
 
-    await service.buildStudyPlan('user_1', { goalLevel: 3, daysUntilExam: null });
+    await service.buildStudyPlan('user_1', { goalCompetencyLevel: 3, daysUntilExam: null });
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(aiGateway.writeRoadmapReason).not.toHaveBeenCalled();
@@ -161,7 +173,10 @@ describe('RoadmapService', () => {
   it('still answers with the template when Redis is down', async () => {
     redis.get.mockRejectedValue(new Error('ECONNREFUSED'));
 
-    const plan = await service.buildStudyPlan('user_1', { goalLevel: 3, daysUntilExam: null });
+    const plan = await service.buildStudyPlan('user_1', {
+      goalCompetencyLevel: 3,
+      daysUntilExam: null,
+    });
 
     expect(plan.priority.reasonText).toMatch(/Recommended because/);
   });

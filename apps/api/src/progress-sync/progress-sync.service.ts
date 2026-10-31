@@ -189,7 +189,7 @@ export interface RouteNextItemsInput {
   count: number;
   /** Items the client already holds but hasn't answered yet — excluded like answered ones. */
   servedItemIds: string[];
-  /** `targetMasteryFor(goalLevel)` — routing weights topics by their gap to it. */
+  /** `targetMasteryFor(goalCompetencyLevel)` — routing weights topics by their gap to it. */
   targetMastery: number;
   /** Injected for deterministic tests; defaults to `Math.random`. */
   random?: () => number;

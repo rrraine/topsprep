@@ -22,7 +22,7 @@ export interface StudentProfileStats {
  */
 export interface StudentProfileExamGoal {
   targetExamDate: string | null;
-  goalLevel: number | null;
+  goalCompetencyLevel: number | null;
 }
 
 /**

@@ -27,7 +27,7 @@ interface ModuleStatus {
 /** The student-profile facts the ranking depends on — passed in by `student/`, which owns the
  *  user lookup, so this module never reads `users` directly. */
 export interface RoadmapStudentContext {
-  goalLevel: number | null;
+  goalCompetencyLevel: number | null;
   daysUntilExam: number | null;
 }
 
@@ -94,7 +94,7 @@ export class RoadmapService {
     // Only topics under a real TOPCIT module (M1–M4) can render in the Study Plan's module-keyed UI.
     const syllabusTopics = topics.filter((topic) => isTopcitModuleCode(topic.areaCode));
     const masteryByTopicId = new Map(estimates.map((row) => [row.topicId, row]));
-    const ranked = rankRoadmapTopics(syllabusTopics, masteryByTopicId, student.goalLevel);
+    const ranked = rankRoadmapTopics(syllabusTopics, masteryByTopicId, student.goalCompetencyLevel);
     const priorities = ranked.filter((entry) => entry.status === 'priority');
     const top = priorities[0];
 
@@ -119,7 +119,7 @@ export class RoadmapService {
       totalQuestions: totals.totalItems,
       totalPoints: totals.totalPoints,
       todayQueue: priorities.map((entry) =>
-        toStudyPlanLesson(entry, completedToday, student.goalLevel),
+        toStudyPlanLesson(entry, completedToday, student.goalCompetencyLevel),
       ),
       weekdayLessonCount: Math.max(1, priorities.length),
       weeklyFocus: weeklyFocusSegments(priorities),
@@ -156,12 +156,12 @@ export class RoadmapService {
     entry: RankedRoadmapTopic<SyllabusTopicEntry>,
     student: RoadmapStudentContext,
   ): Promise<string> {
-    const template = templateReason(entry, student.goalLevel);
+    const template = templateReason(entry, student.goalCompetencyLevel);
     const bucket =
       entry.estimate === null
         ? 'new'
         : String(Math.floor(toPercent(entry.estimate) / REASON_BUCKET_PERCENT));
-    const cacheKey = `${REASON_CACHE_PREFIX}:${userId}:${entry.topic.id}:${student.goalLevel ?? 0}:${bucket}`;
+    const cacheKey = `${REASON_CACHE_PREFIX}:${userId}:${entry.topic.id}:${student.goalCompetencyLevel ?? 0}:${bucket}`;
 
     try {
       const cached = await this.redis.get(cacheKey);
@@ -192,7 +192,7 @@ export class RoadmapService {
         topicName: entry.topic.name,
         areaName: areaTitle(entry.topic),
         estimatePercent: entry.estimate === null ? 0 : toPercent(entry.estimate),
-        targetPercent: toPercent(targetMasteryFor(student.goalLevel)),
+        targetPercent: toPercent(targetMasteryFor(student.goalCompetencyLevel)),
         observationCount: entry.observationCount,
         daysUntilExam: student.daysUntilExam,
       });
@@ -206,12 +206,12 @@ export class RoadmapService {
 /** The deterministic reason line — always available, and what the AI line replaces once cached. */
 export function templateReason(
   entry: RankedRoadmapTopic<SyllabusTopicEntry>,
-  goalLevel: number | null,
+  goalCompetencyLevel: number | null,
 ): string {
   if (entry.estimate === null) {
     return "Recommended because you haven't practiced this topic yet — a few items will show where you stand.";
   }
-  const target = toPercent(targetMasteryFor(goalLevel));
+  const target = toPercent(targetMasteryFor(goalCompetencyLevel));
   return `Recommended because your estimated mastery here is ${toPercent(entry.estimate)}%, below the ${target}% your goal calls for.`;
 }
 
@@ -230,7 +230,7 @@ function toStudyPlanTopic(entry: RankedRoadmapTopic<SyllabusTopicEntry>): StudyP
 function toStudyPlanLesson(
   entry: RankedRoadmapTopic<SyllabusTopicEntry>,
   completedToday: Set<string>,
-  goalLevel: number | null,
+  goalCompetencyLevel: number | null,
 ): StudyPlanLesson {
   return {
     id: entry.topic.id,
@@ -238,7 +238,7 @@ function toStudyPlanLesson(
     domainCode: entry.topic.areaCode as TopcitModuleCode,
     category: entry.topic.subsectionName,
     title: entry.topic.name,
-    whyText: templateReason(entry, goalLevel),
+    whyText: templateReason(entry, goalCompetencyLevel),
     completed: completedToday.has(entry.topic.id),
     topicId: entry.topic.id,
   };

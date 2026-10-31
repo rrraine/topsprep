@@ -30,7 +30,7 @@ export {
 export type { GoalLevelOption } from './components/onboarding/steps/GoalLevelStep';
 export type { FocusAreaOption } from './components/onboarding/steps/FocusAreaStep';
 // The same option lists ExamGoalCard/OnboardingWizard default to — exported so a host page can
-// map a stored `targetExamDate`/`goalLevel` back to the matching option id (docs/TO-RESOLVE.md #26).
+// map a stored `targetExamDate`/`goalCompetencyLevel` back to the matching option id (docs/TO-RESOLVE.md #26).
 export {
   DEFAULT_EXAM_DATE_OPTIONS,
   DEFAULT_GOAL_LEVEL_OPTIONS,
