@@ -53,3 +53,29 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   session/response history intact, since both are `onDelete: Restrict` from `User` by design).
 
 ## DATABASE
+
+- **2026-10-31 — Questions/review-queue/session schema rewrite.** Renamed `PracticeItem` →
+  `Question`, `ItemDraft` → `QuestionDraft`, `ItemResponse` → `QuestionResponse`, `ItemType` →
+  `QuestionType`; dropped `Subtopic`, `ItemExplanation`, `ItemOrigin`. Confirmed with the
+  developer: (1) `PERFORMANCE` (`CODING`/`UML_DIAGRAM`/`CASE_ANALYSIS`) is cut from
+  `QuestionType` — `execution/` (Judge0) and draw.io have no backing item type until/unless this
+  is revisited; (2) `QuestionDraft` drops the submitter/reviewer/notes/timestamp audit trail
+  `ItemDraft` had — `status` is now its only workflow state; (3) `User.password` stays nullable
+  (Google-only accounts still have no password) despite the pasted spec's `NOT NULL`; (4)
+  `User.firstName`/`lastName` are now required (changed from nullable-until-onboarding). Also
+  confirmed: `SessionMode` drops `DIAGNOSTIC` and `STUDY_AREA` (only `TARGETED`/`ZEN`/`MOCK_EXAM`
+  remain), and `PracticeSession` drops `topicId` (Study Area's attach point) and
+  `timeLimitSeconds` (Mock Exam's 150 min is now fixed in app code, never stored) — this directly
+  supersedes the 2026-10-30 BACKEND entry's real `DIAGNOSTIC` session flow, which is now dead
+  until/unless Diagnostic Assessment is reintroduced. `QuestionResponse` also drops
+  `countsTowardMastery`/`gradingDetail` (no developer confirmation sought on this one specifically
+  — inferred from the pasted full-table replacement, same as the draft audit-trail cut).
+  Syllabus taxonomy (`Domain`/`Section`/`Subsection`/`Topic`) drops `code`/`displayOrder`
+  throughout, drops `Topic.referenceUrl` (design rule #4's link-out has no column anywhere now),
+  and adds a placeholder `description` on `Section`/`Subsection` (`seed.ts`'s
+  `PLACEHOLDER_DESCRIPTION`, no real text exists yet). New `RegistrationDate`/`CompetencyLevel`
+  lookup tables back `User.targetExamDate`/`goalCompetencyLevel` (replacing a free date and a
+  1–5 CHECK). Also fixed two latent bugs in already-applied migrations
+  (`20261031040000`/`20261031050000`) that would have broken `migrate deploy` on any fresh
+  database — a `RENAME CONSTRAINT` that should have been `RENAME INDEX`, and a `DROP CONSTRAINT`
+  ordering issue — and reset the local dev DB (with developer consent) to pick up the fix.

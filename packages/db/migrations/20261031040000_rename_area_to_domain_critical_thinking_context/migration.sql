@@ -7,7 +7,7 @@
 -- `domain` table naming.
 ALTER TABLE "areas" RENAME TO "domains";
 ALTER TABLE "domains" RENAME CONSTRAINT "areas_pkey" TO "domains_pkey";
-ALTER TABLE "domains" RENAME CONSTRAINT "areas_code_key" TO "domains_code_key";
+ALTER INDEX "areas_code_key" RENAME TO "domains_code_key";
 ALTER TABLE "domains" RENAME CONSTRAINT "areas_domain_id_fkey" TO "domains_competency_domain_id_fkey";
 
 -- Domain.domainId -> competencyDomainId: avoids colliding with this table's own new name — still
