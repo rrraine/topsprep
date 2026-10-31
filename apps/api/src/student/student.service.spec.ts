@@ -28,6 +28,7 @@ describe('StudentService', () => {
     assertPracticeSessionOpen: ReturnType<typeof vi.fn>;
     recordPracticeResponse: ReturnType<typeof vi.fn>;
     routeNextItemIds: ReturnType<typeof vi.fn>;
+    recordServedItems: ReturnType<typeof vi.fn>;
     getAnswerStatsSince: ReturnType<typeof vi.fn>;
     getRecentSessions: ReturnType<typeof vi.fn>;
     hasCompletedSessionSince: ReturnType<typeof vi.fn>;
@@ -82,6 +83,7 @@ describe('StudentService', () => {
       assertPracticeSessionOpen: vi.fn(),
       recordPracticeResponse: vi.fn(),
       routeNextItemIds: vi.fn(),
+      recordServedItems: vi.fn().mockResolvedValue(undefined),
       getAnswerStatsSince: vi.fn().mockResolvedValue({ answered: 0, graded: 0, correct: 0 }),
       getRecentSessions: vi.fn().mockResolvedValue([]),
       hasCompletedSessionSince: vi.fn().mockResolvedValue(false),
@@ -352,6 +354,10 @@ describe('StudentService', () => {
         targetMastery: 0.9,
       });
       expect(contentBankService.getStudentItems).toHaveBeenCalledWith(['i1', 'i2']);
+      expect(progressSyncService.recordServedItems).toHaveBeenCalledWith('user_1', 'session_1', [
+        'i1',
+        'i2',
+      ]);
       expect(result).toEqual({ items: [{ id: 'i1' }, { id: 'i2' }], exhausted: false });
     });
   });

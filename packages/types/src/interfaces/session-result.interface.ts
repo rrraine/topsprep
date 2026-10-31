@@ -6,7 +6,8 @@ import type {
 import type { LibraryQuestionType } from './library.interface.js';
 
 /**
- * One answered (or revealed-as-missed) item in a session's results (Standards §6.18 "Questions
+ * One item the session gave the student — answered, revealed-as-missed, or skipped
+ * (`'unanswered'`: served but never answered, 0 points) — in a session's results (Standards §6.18 "Questions
  * card"). `status` is `'self'` when grading couldn't produce a right/wrong verdict — the
  * handoff's README assumes Descriptive/Performance always fall here ("no self-grading yet"),
  * but this codebase already AI-grades both via a rubric (see `content-bank/grading/`), so a
@@ -14,7 +15,8 @@ import type { LibraryQuestionType } from './library.interface.js';
  * is for the case grading genuinely didn't produce a verdict (`isCorrect: null`).
  */
 export interface SessionResultItem {
-  /** 1-based position in the session's own answer order — the read-only view's "Qn of N". */
+  /** 1-based position in the order the session served its questions (answer order for sessions
+   *  from before served items were recorded) — the review view's "Qn of N". */
   index: number;
   questionId: string;
   type: LibraryQuestionType;
@@ -22,7 +24,7 @@ export interface SessionResultItem {
   domain: string;
   /** Area name, e.g. `Software Development`. */
   domainName: string;
-  status: 'right' | 'wrong' | 'self';
+  status: 'right' | 'wrong' | 'self' | 'unanswered';
   points: number;
   maxPoints: number;
   /** Readable rendering of the stored answer — the selected option's text, typed text, etc. —
@@ -49,6 +51,21 @@ export interface SessionResultDomainDelta {
   inSession: boolean;
 }
 
+/** One chosen topic's result in a TARGETED session (the Library practice's "This session"). */
+export interface SessionResultTopicDelta {
+  topicId: string;
+  name: string;
+  /** Mastery 0–100 before and after the session — same rule as `SessionResultDomainDelta`. */
+  from: number;
+  to: number;
+  /** `false` when nothing in this topic was answered — shown muted. */
+  inSession: boolean;
+  correct: number;
+  answered: number;
+  /** Questions from this topic the session gave the student. */
+  total: number;
+}
+
 /** `GET /student/practice/sessions/:id/results` response. Covers Study Area/Zen/Targeted —
  *  Mock Exam keeps its own existing result page (`/practice/mock-exam/:id/result`), which has a
  *  different shape (`MockExamResult`) this doesn't replace. */
@@ -59,6 +76,8 @@ export interface SessionResult {
   mode: 'ZEN' | 'STUDY_AREA' | 'TARGETED';
   items: SessionResultItem[];
   domainDeltas: SessionResultDomainDelta[];
+  /** TARGETED only — one row per topic chosen in Practice setup; `null` for Zen/Study Area. */
+  topicDeltas: SessionResultTopicDelta[] | null;
 }
 
 /**
@@ -72,6 +91,9 @@ export interface SessionResult {
  */
 export interface SessionResultItemDetail {
   index: number;
+  /** `false` for a skipped question — `submittedAnswer` is `null` and `result` only carries the
+   *  answer key (ungraded, 0 points). */
+  answered: boolean;
   item: StudentPracticeItem;
   /** `null` only for a reveal-as-miss response with nothing submitted. */
   submittedAnswer: PracticeItemAnswer | null;

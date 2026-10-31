@@ -3,6 +3,7 @@
 import {
   DiagrammingPractice,
   McqPractice,
+  PracticeSessionFrame,
   ProgrammingPractice,
   ShortAnswerPractice,
   type AnswerSaveState,
@@ -12,6 +13,7 @@ import type { PracticeConfig, PracticeMcqQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { explainItem } from '../../../lib/explain-item-api';
+import { runScratchCode } from '../../../lib/mock-exam-api';
 import {
   useAdaptivePracticeSession,
   type AdaptivePracticeMode,
@@ -65,6 +67,10 @@ function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
  * Questions are routed by `progress-sync/` a few at a time as the student moves forward, and
  * every answer is graded server-side: selecting an MCQ option, revealing a Short Answer,
  * marking a diagram done, or submitting code. Revealing before answering records a miss.
+ *
+ * Every mode renders inside one `<PracticeSessionFrame>` (header with elapsed time and zoom,
+ * question boxes + tracking progress, tools, Previous/Next, Finish session), kept mounted across
+ * questions; the per-type template inside it renders its question content only (`embedded`).
  */
 export function AdaptivePracticeHost({
   mode,
@@ -200,96 +206,131 @@ export function AdaptivePracticeHost({
     onExitConfirmed: exit,
     remainingSeconds,
     revealFeedback,
+    embedded: true,
   };
 
-  if (slot && question?.type === 'short-answer') {
-    return (
-      <ShortAnswerPractice
-        {...sharedProps}
-        question={question}
-        answerValue={slot.draft}
-        onAnswerChange={(value) => session.updateSlot(slot.item.id, { draft: value })}
-        answerSaveState={saveStateOf(slot)}
-        answerLocked={slot.result !== null || slot.pending}
-        gradeSummary={slot.result ? gradeSummaryOf(slot.result) : null}
-        onRevealRequested={(answer) => {
-          if (slot.result || slot.pending) return;
-          // A blank reveal is a peek — recorded as a miss.
-          void session
-            .grade(slot.item.id, answer.trim() ? toFreeTextAnswer(slot.item, answer) : null)
-            .catch(() => undefined);
-        }}
-      />
-    );
-  }
-
-  if (slot && question?.type === 'diagramming') {
-    return (
-      <DiagrammingPractice
-        {...sharedProps}
-        question={question}
-        diagramXml={slot.diagramXml}
-        onDiagramChange={(xml) => session.updateSlot(slot.item.id, { diagramXml: xml })}
-        markedAsDone={slot.result !== null}
-        markAsDoneSaveState={saveStateOf(slot)}
-        onToggleMarkedAsDone={() => {
-          if (slot.result || slot.pending) return;
-          if (!slot.diagramXml) {
-            void session.grade(slot.item.id, null).catch(() => undefined);
-            return;
-          }
-          void session
-            .grade(slot.item.id, {
-              type: 'performance',
-              subtype: 'UML_DIAGRAM',
-              diagramXml: slot.diagramXml,
-            })
-            .catch(() => undefined);
-        }}
-      />
-    );
-  }
-
-  if (slot && question?.type === 'programming') {
-    return (
-      <ProgrammingPractice
-        {...sharedProps}
-        question={question}
-        code={slot.draft}
-        onCodeChange={(value) => session.updateSlot(slot.item.id, { draft: value })}
-        codeSaveState={saveStateOf(slot)}
-        runCode={(itemId, language, source) => session.runSampleCode(itemId, language, source)}
-        submitCode={async (itemId, language, source) => {
-          if (slot.result) return;
-          await session.grade(itemId, {
-            type: 'performance',
-            subtype: 'CODING',
-            language,
-            sourceCode: source,
-          });
-        }}
-      />
-    );
-  }
-
-  const mcq = question?.type === 'mcq' ? question : EMPTY_MCQ_QUESTION;
   return (
-    <McqPractice
-      {...sharedProps}
-      question={mcq}
-      selectedOptionId={slot?.draft ? slot.draft : null}
-      answerSaveState={saveStateOf(slot)}
-      onSelectOption={(optionId) => {
-        if (!slot || slot.result || slot.pending) return;
-        session.updateSlot(slot.item.id, { draft: optionId });
-        void session
-          .grade(slot.item.id, { type: 'multiple-choice', selectedOptionId: optionId })
-          .catch(() => session.updateSlot(slot.item.id, { draft: '' }));
-      }}
-      onRevealRequested={() => {
-        if (!slot || slot.result || slot.pending) return;
-        void session.grade(slot.item.id, null).catch(() => undefined);
-      }}
-    />
+    <PracticeSessionFrame
+      status={status}
+      error={session.error}
+      onRetry={session.retry}
+      modeLabel={MODE_LABEL[mode]}
+      sessionNumber={session.summary?.sessionNumber ?? 1}
+      instantFeedback={revealFeedback}
+      questions={slots.map((entry) => ({
+        id: entry.item.id,
+        areaCode: entry.item.areaCode,
+        areaName: entry.item.areaName,
+      }))}
+      questionStatuses={questionStatuses}
+      flaggedQuestionIds={sharedProps.flaggedQuestionIds}
+      currentIndex={currentIndex}
+      onJumpTo={jumpTo}
+      onPrevious={sharedProps.onPrevious}
+      onNext={sharedProps.onNext}
+      remainingSeconds={remainingSeconds}
+      totalSeconds={config?.timeLimitMin ? config.timeLimitMin * 60 : null}
+      onFinishConfirmed={exit}
+      onRunScratchCode={runScratchCode}
+      wide={question?.type === 'programming' || question?.type === 'diagramming'}
+    >
+      {status === 'success' && slot ? renderQuestion() : null}
+    </PracticeSessionFrame>
   );
+
+  /** The current question's template, content only — the frame above owns everything else. */
+  function renderQuestion(): React.JSX.Element | null {
+    if (!slot) return null;
+
+    if (slot && question?.type === 'short-answer') {
+      return (
+        <ShortAnswerPractice
+          {...sharedProps}
+          question={question}
+          answerValue={slot.draft}
+          onAnswerChange={(value) => session.updateSlot(slot.item.id, { draft: value })}
+          answerSaveState={saveStateOf(slot)}
+          answerLocked={slot.result !== null || slot.pending}
+          gradeSummary={slot.result ? gradeSummaryOf(slot.result) : null}
+          onRevealRequested={(answer) => {
+            if (slot.result || slot.pending) return;
+            // A blank reveal is a peek — recorded as a miss.
+            void session
+              .grade(slot.item.id, answer.trim() ? toFreeTextAnswer(slot.item, answer) : null)
+              .catch(() => undefined);
+          }}
+        />
+      );
+    }
+
+    if (slot && question?.type === 'diagramming') {
+      return (
+        <DiagrammingPractice
+          {...sharedProps}
+          question={question}
+          diagramXml={slot.diagramXml}
+          onDiagramChange={(xml) => session.updateSlot(slot.item.id, { diagramXml: xml })}
+          markedAsDone={slot.result !== null}
+          markAsDoneSaveState={saveStateOf(slot)}
+          onToggleMarkedAsDone={() => {
+            if (slot.result || slot.pending) return;
+            if (!slot.diagramXml) {
+              void session.grade(slot.item.id, null).catch(() => undefined);
+              return;
+            }
+            void session
+              .grade(slot.item.id, {
+                type: 'performance',
+                subtype: 'UML_DIAGRAM',
+                diagramXml: slot.diagramXml,
+              })
+              .catch(() => undefined);
+          }}
+        />
+      );
+    }
+
+    if (slot && question?.type === 'programming') {
+      return (
+        <ProgrammingPractice
+          {...sharedProps}
+          question={question}
+          code={slot.draft}
+          onCodeChange={(value) => session.updateSlot(slot.item.id, { draft: value })}
+          codeSaveState={saveStateOf(slot)}
+          runCode={(itemId, language, source) => session.runSampleCode(itemId, language, source)}
+          submitCode={async (itemId, language, source) => {
+            if (slot.result) return;
+            await session.grade(itemId, {
+              type: 'performance',
+              subtype: 'CODING',
+              language,
+              sourceCode: source,
+            });
+          }}
+        />
+      );
+    }
+
+    const mcq = question?.type === 'mcq' ? question : EMPTY_MCQ_QUESTION;
+    return (
+      <McqPractice
+        {...sharedProps}
+        question={mcq}
+        selectedOptionId={slot?.draft ? slot.draft : null}
+        answerSaveState={saveStateOf(slot)}
+        onSelectOption={(optionId) => {
+          if (!slot || slot.result || slot.pending) return;
+          session.updateSlot(slot.item.id, { draft: optionId });
+          void session
+            .grade(slot.item.id, { type: 'multiple-choice', selectedOptionId: optionId })
+            .catch(() => session.updateSlot(slot.item.id, { draft: '' }));
+        }}
+        onRevealRequested={() => {
+          if (!slot || slot.result || slot.pending) return;
+          void session.grade(slot.item.id, null).catch(() => undefined);
+        }}
+      />
+    );
+  }
 }

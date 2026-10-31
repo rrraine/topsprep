@@ -15,6 +15,7 @@ export type {
   RouteNextItemsInput,
   SessionDomainDeltaRow,
   SessionResponseDetail,
+  SessionTopicDeltaRow,
   StoredMasteryEstimate,
   TopicMasteryResult,
 } from './progress-sync.service.js';

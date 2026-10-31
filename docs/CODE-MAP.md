@@ -41,9 +41,15 @@ internal-only, called module-to-module — see `.claude/CLAUDE.md`'s module tabl
 - `study-plan/overview`, `progress/knowledge-map`, `progress/radar`, `practice/overview`
 - `mock-exam/eligibility`, `mock-exam/attempts` POST, `mock-exam/attempts/:id` GET,
   `.../answers/:itemId` PUT, `.../flags/:itemId` PUT, `.../submit` POST, `.../result` GET,
-  `mock-exam/history` GET
+  `mock-exam/history` GET — `attempts/:id` GET's questions carry `subjectCode`/`subjectName`/
+  `points`/`typeLabel` and its meta `startedAt`/`sessionNumber`/`totalSeconds` (the exam
+  screen's question list, tracking table, timer, Test date and Session no. — all real)
 - `practice/items/:id` GET, `practice/run-code` POST, `practice/explain-item` POST
-- `practice/sessions/:id/next-items`, `.../reveal`, `.../responses`
+- `practice/sessions/:id/next-items`, `.../reveal`, `.../responses` — `next-items` also appends
+  what it serves to `PracticeSession.servedItemIds`
+- `practice/sessions/:id/results` (+ `/:index`) — lists every served question, skipped ones as
+  `status: 'unanswered'`; TARGETED adds `topicDeltas` (chosen topics' mastery change + correct
+  counts)
 - `report-problem` POST
 - `status` (public)
 

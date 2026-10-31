@@ -4,12 +4,14 @@ import type { SessionDomainDeltaRow, SessionResponseDetail } from '../progress-s
 import {
   buildSessionResultDomainDeltas,
   buildSessionResultItems,
+  buildSessionResultTopicDeltas,
   sessionResultTitle,
 } from './session-result.util.js';
 
 function mcqResponse(overrides: Partial<SessionResponseDetail> = {}): SessionResponseDetail {
   return {
     itemId: 'item_1',
+    answered: true,
     isCorrect: true,
     pointsAwarded: 5,
     maxPoints: 5,
@@ -27,6 +29,8 @@ function mcqResponse(overrides: Partial<SessionResponseDetail> = {}): SessionRes
     },
     domainCode: 'M1',
     domainName: 'Software Development',
+    topicId: 'topic_1',
+    topicName: 'Encapsulation',
     ...overrides,
   };
 }
@@ -71,6 +75,26 @@ describe('buildSessionResultItems', () => {
 
     expect(item?.status).toBe('self');
     expect(item?.points).toBe(0);
+  });
+
+  it('lists a skipped question as "unanswered", 0 of its full points, with "No answer"', () => {
+    const [item] = buildSessionResultItems([
+      mcqResponse({
+        answered: false,
+        isCorrect: null,
+        pointsAwarded: null,
+        maxPoints: null,
+        responsePayload: null,
+      }),
+    ]);
+
+    expect(item).toMatchObject({
+      status: 'unanswered',
+      points: 0,
+      yourAnswer: 'No answer',
+      correctAnswer: 'Hiding internal state',
+    });
+    expect(item?.maxPoints).toBeGreaterThan(0);
   });
 
   it('reads an Identification short-answer response against its model answers', () => {
@@ -141,5 +165,45 @@ describe('sessionResultTitle', () => {
     expect(sessionResultTitle('ZEN', 3)).toBe('Zen Session #3 complete');
     expect(sessionResultTitle('STUDY_AREA', 1)).toBe('Study Session #1 complete');
     expect(sessionResultTitle('TARGETED', 7)).toBe('Practice Session #7 complete');
+  });
+});
+
+describe('buildSessionResultTopicDeltas', () => {
+  it("counts each chosen topic's given, answered and correct questions", () => {
+    const rows = buildSessionResultTopicDeltas(
+      [
+        { topicId: 'topic_1', name: 'Encapsulation', from: 40.4, to: 55.6, inSession: true },
+        { topicId: 'topic_2', name: 'Inheritance', from: 30, to: 30, inSession: false },
+      ],
+      [
+        mcqResponse({ itemId: 'a', isCorrect: true }),
+        mcqResponse({ itemId: 'b', isCorrect: false }),
+        mcqResponse({ itemId: 'c', answered: false, isCorrect: null }),
+        mcqResponse({ itemId: 'd', topicId: 'topic_2', answered: false, isCorrect: null }),
+      ],
+    );
+
+    expect(rows).toEqual([
+      {
+        topicId: 'topic_1',
+        name: 'Encapsulation',
+        from: 40,
+        to: 56,
+        inSession: true,
+        correct: 1,
+        answered: 2,
+        total: 3,
+      },
+      {
+        topicId: 'topic_2',
+        name: 'Inheritance',
+        from: 30,
+        to: 30,
+        inSession: false,
+        correct: 0,
+        answered: 0,
+        total: 1,
+      },
+    ]);
   });
 });

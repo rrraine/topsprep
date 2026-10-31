@@ -71,5 +71,18 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   counted like "Mock Session #N" (`meta.sessionNumber`); timer total = `meta.totalSeconds`; each
   question carries its real content-bank `points`, `typeLabel`, `subjectCode`/`subjectName`.
   Scope: the exam-taking screen only (`/practice/mock-exam/[attemptId]`).
+- **Practice Results — skipped questions and topic breakdown (2026-11-01):** a Zen/Study
+  Area/Targeted session's Results list every question the student was given, not just answered
+  ones — skipped ones show as `status: 'unanswered'` ("Not answered", 0 points, reviewable with
+  the answer key) and count toward the score ring's total at 0 points; mastery is untouched since
+  no response is recorded. TARGETED Results add `topicDeltas` — one row per chosen topic with its
+  mastery change (same rule as the domain rows) plus "N of M correct"; a chosen topic with
+  nothing answered is muted "Not answered in this session". Derived, no extra storage.
 
 ## DATABASE
+
+- **`PracticeSession.servedItemIds` (2026-11-01):** a `uuid[]` column (default empty) recording,
+  in order, every item the server handed out for a Zen/Study Area/Targeted session (appended by
+  `next-items`). Results use it to list skipped questions; sessions from before the column just
+  list their answered items, as before. Chosen over recording skips as misses on finish, which
+  would have lowered mastery for questions never attempted.

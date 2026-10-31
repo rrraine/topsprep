@@ -317,6 +317,11 @@ export type {
 
 export { ExternalLinkIcon } from './components/icons/ExternalLinkIcon';
 
+export { PracticeSessionFrame } from './components/practice-zen/PracticeSessionFrame';
+export type {
+  PracticeSessionFrameProps,
+  PracticeSessionFrameQuestion,
+} from './components/practice-zen/PracticeSessionFrame';
 export { PracticeZenHeader } from './components/practice-zen/PracticeZenHeader';
 export type {
   PracticeZenHeaderProps,
@@ -468,7 +473,7 @@ export { AccountPrivacyIcon } from './components/icons/AccountPrivacyIcon';
 export { MockExamIcon } from './components/icons/MockExamIcon';
 export { ExamShell } from './components/exam/ExamShell';
 export type { ExamShellProps } from './components/exam/ExamShell';
-export { ExamToolButtons, ExamToolsMenu } from './components/exam/ExamToolsMenu';
+export { ExamToolButtons, ExamToolsMenu, ExamToolsRail } from './components/exam/ExamToolsMenu';
 export type { ExamToolsMenuProps } from './components/exam/ExamToolsMenu';
 export { ExamQuestionDots } from './components/exam/ExamQuestionDots';
 export type { ExamQuestionDotsProps } from './components/exam/ExamQuestionDots';

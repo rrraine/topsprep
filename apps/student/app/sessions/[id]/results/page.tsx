@@ -7,8 +7,9 @@ import { useMemo, useState } from 'react';
 import { useSessionResult } from '../../../../lib/hooks/use-session-result';
 import { DomainDeltaRow } from './_components/DomainDeltaRow';
 import { QuestionRow } from './_components/QuestionRow';
+import { TopicDeltaRow } from './_components/TopicDeltaRow';
 
-type ResultsFilter = 'all' | 'right' | 'wrong' | 'self';
+type ResultsFilter = 'all' | 'right' | 'wrong';
 
 const MODE_LABEL: Record<SessionResult['mode'], string> = {
   ZEN: 'Zen Mode',
@@ -30,11 +31,12 @@ export default function SessionResultsPage(): React.JSX.Element {
   const items = useMemo(() => data?.items ?? [], [data]);
   const correctCount = items.filter((item) => item.status === 'right').length;
   const wrongCount = items.filter((item) => item.status === 'wrong').length;
-  const selfCount = items.filter((item) => item.status === 'self').length;
+  const unansweredCount = items.filter((item) => item.status === 'unanswered').length;
   const totalPoints = items.reduce((sum, item) => sum + item.maxPoints, 0);
   const earnedPoints = items.reduce((sum, item) => sum + item.points, 0);
 
   // v4.1: the question-order sort toggle was removed — rows are always in question order.
+  // Self-check and skipped questions have no filter of their own; they show under All.
   const filtered = useMemo(
     () => items.filter((item) => filter === 'all' || item.status === filter),
     [items, filter],
@@ -76,13 +78,14 @@ export default function SessionResultsPage(): React.JSX.Element {
     );
   }
 
-  const primaryLabel = wrongCount > 0 ? 'Review answers' : 'Back to dashboard';
-  const firstMissedIndex = items.find((item) => item.status === 'wrong')?.index ?? 1;
+  // Every question the session gave can be reviewed — answered or not — so Review answers shows
+  // whenever there's anything to review, and opens the full run from the first question.
+  const canReview = items.length > 0;
+  const primaryLabel = canReview ? 'Review answers' : 'Back to dashboard';
 
   function handlePrimaryAction(): void {
-    if (wrongCount > 0) {
-      setFilter('all');
-      openQuestion(firstMissedIndex);
+    if (canReview) {
+      router.push(`/sessions/${sessionId}/results/q/${items[0]?.index ?? 1}?filter=all&page=1`);
       return;
     }
     router.push('/dashboard');
@@ -128,12 +131,17 @@ export default function SessionResultsPage(): React.JSX.Element {
                   {wrongCount} missed
                 </span>
               ) : null}
+              {unansweredCount > 0 ? (
+                <span className="rounded-full bg-pb-surface-3 px-2.5 py-1 text-[11px] font-semibold text-pb-muted">
+                  {unansweredCount} not answered
+                </span>
+              ) : null}
             </div>
             <div className="mt-1.5 flex items-center gap-4">
               <PbButton
                 size="md"
                 onClick={handlePrimaryAction}
-                iconLeft={wrongCount > 0 ? <PlayIcon className="size-3.5" /> : undefined}
+                iconLeft={canReview ? <PlayIcon className="size-3.5" /> : undefined}
               >
                 {primaryLabel}
               </PbButton>
@@ -153,11 +161,24 @@ export default function SessionResultsPage(): React.JSX.Element {
         {/* This session card */}
         <div className="rounded-[20px] border border-pb-border bg-pb-surface p-5">
           <h2 className="text-[15px] font-bold text-pb-ink">This session</h2>
-          <div className="mt-3 flex flex-col divide-y divide-pb-divider">
-            {data.domainDeltas.map((delta) => (
-              <DomainDeltaRow key={delta.code} delta={delta} />
-            ))}
-          </div>
+          {data.topicDeltas ? (
+            <>
+              <p className="mt-0.5 text-[12px] text-pb-muted">
+                {data.topicDeltas.length === 1 ? 'Topic you chose' : 'Topics you chose'}
+              </p>
+              <div className="mt-3 flex flex-col divide-y divide-pb-divider">
+                {data.topicDeltas.map((delta) => (
+                  <TopicDeltaRow key={delta.topicId} delta={delta} />
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="mt-3 flex flex-col divide-y divide-pb-divider">
+              {data.domainDeltas.map((delta) => (
+                <DomainDeltaRow key={delta.code} delta={delta} />
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Questions card */}
@@ -173,7 +194,6 @@ export default function SessionResultsPage(): React.JSX.Element {
                   { id: 'all', label: 'All', count: items.length },
                   { id: 'right', label: 'Correct', count: correctCount },
                   { id: 'wrong', label: 'Wrong', count: wrongCount },
-                  { id: 'self', label: 'Self-check', count: selfCount },
                 ]}
               />
             </div>

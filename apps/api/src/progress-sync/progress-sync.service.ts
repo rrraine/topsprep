@@ -146,9 +146,11 @@ export interface PracticeSessionInfo {
   answeredItemIds: string[];
 }
 
-/** One answered item's raw data for the Results page — see `getSessionResponseDetails`. */
+/** One given item's raw data for the Results page — see `getSessionResponseDetails`. Skipped
+ *  items (served but never answered) have `answered: false` and `null` for every response field. */
 export interface SessionResponseDetail {
   itemId: string;
+  answered: boolean;
   isCorrect: boolean | null;
   pointsAwarded: number | null;
   /** `null` only for a Diagnostic row (not possible here — Study Area/Zen/Targeted always grade
@@ -166,6 +168,18 @@ export interface SessionResponseDetail {
   domainCode: string;
   /** Area name, e.g. `Software Development`. */
   domainName: string;
+  topicId: string;
+  topicName: string;
+}
+
+/** One topic's mastery change for a TARGETED session's Results — see `getSessionTopicDeltas`.
+ *  `from`/`to` are 0–100. */
+export interface SessionTopicDeltaRow {
+  topicId: string;
+  name: string;
+  from: number;
+  to: number;
+  inSession: boolean;
 }
 
 /** One domain's mastery change for the Results page — see `getSessionDomainDeltas`. `from`/`to`
@@ -844,10 +858,12 @@ export class ProgressSyncService {
     };
   }
 
-  /** Every answered/revealed item in a session, in answer order, with everything
-   *  `student/session-result.util.ts` needs to build the Results Questions card — content-bank
-   *  specific parsing (answer keys, readable rendering) happens there, this is just the raw
-   *  rows. Owner-checked the same way `getPracticeSessionSummary` is. */
+  /** Every item a session gave the student, with everything `student/session-result.util.ts`
+   *  needs to build the Results Questions card — content-bank specific parsing (answer keys,
+   *  readable rendering) happens there, this is just the raw rows. Ordered by `servedItemIds`
+   *  (serve order), skipped items included with `answered: false`; any answered item missing from
+   *  that list (sessions from before it existed) follows in answer order. Owner-checked the same
+   *  way `getPracticeSessionSummary` is. */
   async getSessionResponseDetails(
     userId: string,
     sessionId: string,
@@ -856,6 +872,25 @@ export class ProgressSyncService {
     if (!session || session.userId !== userId) {
       throw new NotFoundException('Practice session not found');
     }
+
+    // The Results page's "domain" is the Area (M1–M4, same as the Library's), not the
+    // CompetencyDomain TOPIC_DOMAIN_SELECT resolves (that one's for the Zen two-tier routing's
+    // Technology/Business&Strategy split) — selected directly here instead.
+    const itemSelect = {
+      type: true,
+      question: true,
+      explanation: true,
+      contentData: true,
+      topic: {
+        select: {
+          id: true,
+          name: true,
+          subsection: {
+            select: { section: { select: { area: { select: { code: true, name: true } } } } },
+          },
+        },
+      },
+    } as const;
 
     const rows = await this.prisma.itemResponse.findMany({
       where: { sessionId },
@@ -867,41 +902,146 @@ export class ProgressSyncService {
         maxPoints: true,
         responsePayload: true,
         gradingDetail: true,
-        item: {
-          select: {
-            type: true,
-            question: true,
-            explanation: true,
-            contentData: true,
-            // The Results page's "domain" is the Area (M1–M4, same as the Library's), not the
-            // CompetencyDomain TOPIC_DOMAIN_SELECT resolves (that one's for the Zen two-tier
-            // routing's Technology/Business&Strategy split) — selected directly here instead.
-            topic: {
-              select: {
-                subsection: {
-                  select: { section: { select: { area: { select: { code: true, name: true } } } } },
-                },
-              },
-            },
-          },
-        },
+        item: { select: itemSelect },
       },
     });
 
-    return rows.map((row) => ({
-      itemId: row.itemId,
+    type ItemRow = (typeof rows)[number]['item'];
+    const itemFields = (itemId: string, item: ItemRow) => ({
+      itemId,
+      type: item.type,
+      question: item.question,
+      explanation: item.explanation,
+      contentData: item.contentData,
+      domainCode: item.topic.subsection.section.area.code,
+      domainName: item.topic.subsection.section.area.name,
+      topicId: item.topic.id,
+      topicName: item.topic.name,
+    });
+
+    const answered: SessionResponseDetail[] = rows.map((row) => ({
+      ...itemFields(row.itemId, row.item),
+      answered: true,
       isCorrect: row.isCorrect,
       pointsAwarded: row.pointsAwarded === null ? null : Number(row.pointsAwarded),
       maxPoints: row.maxPoints,
       responsePayload: row.responsePayload,
       gradingDetail: row.gradingDetail,
-      type: row.item.type,
-      question: row.item.question,
-      explanation: row.item.explanation,
-      contentData: row.item.contentData,
-      domainCode: row.item.topic.subsection.section.area.code,
-      domainName: row.item.topic.subsection.section.area.name,
     }));
+
+    const answeredById = new Map(answered.map((detail) => [detail.itemId, detail]));
+    const servedIds = [...new Set(session.servedItemIds)];
+    const skippedIds = servedIds.filter((itemId) => !answeredById.has(itemId));
+    const skippedItems = skippedIds.length
+      ? await this.prisma.practiceItem.findMany({
+          where: { id: { in: skippedIds } },
+          select: { id: true, ...itemSelect },
+        })
+      : [];
+    const skippedById = new Map(skippedItems.map((item) => [item.id, item]));
+
+    const ordered: SessionResponseDetail[] = servedIds.flatMap((itemId) => {
+      const detail = answeredById.get(itemId);
+      if (detail) return [detail];
+      const item = skippedById.get(itemId);
+      if (!item) return [];
+      return [
+        {
+          ...itemFields(itemId, item),
+          answered: false,
+          isCorrect: null,
+          pointsAwarded: null,
+          maxPoints: null,
+          responsePayload: null,
+          gradingDetail: null,
+        },
+      ];
+    });
+    const servedSet = new Set(servedIds);
+    return [...ordered, ...answered.filter((detail) => !servedSet.has(detail.itemId))];
+  }
+
+  /**
+   * @description Appends items `next-items` just handed out to the session's `servedItemIds`
+   * (skipping any already there), so Results can list questions given but never answered.
+   */
+  async recordServedItems(userId: string, sessionId: string, itemIds: string[]): Promise<void> {
+    if (itemIds.length === 0) return;
+    const session = await this.prisma.practiceSession.findUnique({
+      where: { id: sessionId },
+      select: { userId: true, servedItemIds: true },
+    });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+    const known = new Set(session.servedItemIds);
+    const added = [...new Set(itemIds)].filter((itemId) => !known.has(itemId));
+    if (added.length === 0) return;
+    await this.prisma.practiceSession.update({
+      where: { id: sessionId },
+      data: { servedItemIds: { push: added } },
+    });
+  }
+
+  /**
+   * @description Per-topic mastery change for a TARGETED session's Results, one row per topic
+   * the Practice setup chose (`config.subtopicIds`, in that order), same rule as `getSessionDomainDeltas`: `from` is the
+   * latest snapshot before the session started (0 if none), `to` the one this session wrote. A
+   * topic the session never touched is `inSession: false`, with its current estimate as both.
+   */
+  async getSessionTopicDeltas(userId: string, sessionId: string): Promise<SessionTopicDeltaRow[]> {
+    const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+    const config = session.config as { subtopicIds?: unknown } | null;
+    const topicIds = Array.isArray(config?.subtopicIds)
+      ? config.subtopicIds.filter((id): id is string => typeof id === 'string')
+      : [];
+    if (topicIds.length === 0) return [];
+
+    const [topics, ownSnapshots, estimates] = await Promise.all([
+      this.prisma.topic.findMany({
+        where: { id: { in: topicIds } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.masterySnapshot.findMany({
+        where: { userId, sessionId, topicId: { in: topicIds } },
+        select: { topicId: true, estimate: true },
+      }),
+      this.prisma.masteryEstimate.findMany({
+        where: { userId, topicId: { in: topicIds } },
+        select: { topicId: true, estimate: true },
+      }),
+    ]);
+    const nameById = new Map(topics.map((topic) => [topic.id, topic.name]));
+    const toByTopicId = new Map(ownSnapshots.map((row) => [row.topicId, row.estimate]));
+    const currentByTopicId = new Map(estimates.map((row) => [row.topicId, row.estimate]));
+
+    return Promise.all(
+      topicIds
+        .filter((topicId) => nameById.has(topicId))
+        .map(async (topicId): Promise<SessionTopicDeltaRow> => {
+          const name = nameById.get(topicId) ?? '';
+          const to = toByTopicId.get(topicId);
+          if (to === undefined) {
+            const current = (currentByTopicId.get(topicId) ?? 0) * 100;
+            return { topicId, name, from: current, to: current, inSession: false };
+          }
+          const prior = await this.prisma.masterySnapshot.findFirst({
+            where: { userId, topicId, recordedAt: { lt: session.startedAt } },
+            orderBy: { recordedAt: 'desc' },
+            select: { estimate: true },
+          });
+          return {
+            topicId,
+            name,
+            from: (prior?.estimate ?? 0) * 100,
+            to: to * 100,
+            inSession: true,
+          };
+        }),
+    );
   }
 
   /**

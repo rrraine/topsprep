@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { FlagIcon } from '../icons/FlagIcon';
 
 export interface QuestionHeaderCardProps {
   /** e.g. "M1" — the number tile's content. Omit to hide the tile entirely (live Study Area/Zen
@@ -20,11 +19,9 @@ export interface QuestionHeaderCardProps {
 }
 
 /**
- * @description Question header row (`screenshots/14-zen-question.jpg`,
- * SCREEN_SPECS.md §S7): a domain-code number tile, category + "Question N", an always-outlined
- * red Flag/Flagged pill (not a plain toggle — both states use the same red accent, only the
- * icon/label differ), and the type/points chip on the right. Sits between
- * `<PracticeZenHeader>` and the question card itself.
+ * @description Question header row, laid out like the pre-assessment's (`ExamMcqQuestion`): an
+ * optional domain-code tile and the category over "Question N" on the left; the type/points chip
+ * and a red flag icon (filled once flagged) at the top right.
  */
 export function QuestionHeaderCard({
   domainCode,
@@ -42,35 +39,54 @@ export function QuestionHeaderCard({
     onToggleFlag();
   }
 
+  const flagLabel = flagged ? 'Flagged for review' : 'Flag for review';
+
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="flex items-center gap-3.5">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3.5">
         {domainCode ? (
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-pb-border text-[13px] font-bold text-pb-ink">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] border border-pb-border text-[15px] font-bold text-pb-ink">
             {domainCode}
           </span>
         ) : null}
-        <div>
-          <p className="text-[12px] text-pb-muted">{categoryLabel}</p>
-          <p className="text-[18px] font-bold text-pb-ink">Question {questionNumber}</p>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="truncate text-[12px] font-medium text-pb-muted">{categoryLabel}</p>
+          <p className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+            Question {questionNumber}
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={readOnly ? undefined : handleToggleFlag}
-          aria-pressed={flagged}
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-pb-red-300 px-3 py-1.5 text-[12px] font-semibold text-pb-red-600 transition-colors duration-150 hover:bg-pb-red-50 active:scale-95"
-        >
-          <FlagIcon
-            key={flagPulseKey}
-            className={`size-3 ${flagged ? 'motion-safe:animate-[flag-pulse_260ms_ease-out]' : ''}`}
-          />
-          {flagged ? 'Flagged' : 'Flag'}
-        </button>
       </div>
 
-      <span className="shrink-0 rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold text-pb-green-700">
-        {typeAndPointsLabel}
-      </span>
+      <div className="flex shrink-0 items-center gap-3">
+        <span className="rounded-full border border-pb-green-200 bg-pb-green-50 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-green-700">
+          {typeAndPointsLabel}
+        </span>
+        {readOnly ? null : (
+          <button
+            type="button"
+            onClick={handleToggleFlag}
+            aria-pressed={flagged}
+            aria-label={flagLabel}
+            title={flagLabel}
+            className="flex size-8 items-center justify-center rounded-lg transition-colors duration-200 hover:bg-pb-surface-3"
+          >
+            <svg
+              key={flagPulseKey}
+              viewBox="0 0 24 24"
+              className={`size-[18px] ${flagged ? 'motion-safe:animate-[flag-pulse_260ms_ease-out]' : ''}`}
+              fill={flagged ? 'var(--pb-red-600)' : 'none'}
+              stroke="var(--pb-red-600)"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 21V4" />
+              <path d="M5 4h11l-2 4 2 4H5" />
+            </svg>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

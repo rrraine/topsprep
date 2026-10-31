@@ -11,15 +11,25 @@ const STATUS_TILE: Record<SessionResultItem['status'], string> = {
   right: 'bg-pb-green-100 text-pb-green-700',
   wrong: 'bg-pb-red-50 text-pb-red-700',
   self: 'bg-pb-surface-3 text-pb-ink',
+  unanswered: 'bg-pb-surface-3 text-pb-muted',
+};
+
+const POINTS_TONE: Record<SessionResultItem['status'], string> = {
+  right: 'text-pb-green-700',
+  wrong: 'text-pb-red-700',
+  self: 'text-pb-muted',
+  unanswered: 'text-pb-muted',
 };
 
 /**
- * @description One row of the Results Questions card (Standards §6.18, v4.1 changes): a
- * status-colored number tile, the domain/type line above the question preview, the points (or
- * "Self-check"), and a chevron that opens the read-only view. Wrong rows get a single plain-ink
- * "Your answer · Correct" line underneath — no color highlights and no "Why" (v4.1 dropped both).
+ * @description One row of the Results Questions card (Standards §6.18): a status-colored number
+ * tile, the domain/type line above the question preview, the points ("Not answered" for a skipped
+ * question), and a chevron that opens the review. Missed and skipped rows add the correct answer
+ * with the student's own answer on the line below it — plain ink, no color highlights.
  */
 export function QuestionRow({ item, onOpen }: QuestionRowProps): React.JSX.Element {
+  const showAnswers = item.status === 'wrong' || item.status === 'unanswered';
+
   return (
     <button
       type="button"
@@ -38,25 +48,21 @@ export function QuestionRow({ item, onOpen }: QuestionRowProps): React.JSX.Eleme
           </p>
           <p className="truncate text-[13px] font-semibold text-pb-ink">{item.questionText}</p>
         </span>
-        <span
-          className={`text-[12px] font-bold ${
-            item.status === 'right'
-              ? 'text-pb-green-700'
-              : item.status === 'wrong'
-                ? 'text-pb-red-700'
-                : 'text-pb-muted'
-          }`}
-        >
-          {item.status === 'self' ? 'Self-check' : `${item.points} / ${item.maxPoints} pts`}
+        <span className={`text-[12px] font-bold whitespace-nowrap ${POINTS_TONE[item.status]}`}>
+          {item.status === 'unanswered' ? 'Not answered' : `${item.points} / ${item.maxPoints} pts`}
         </span>
         <ChevronDownIcon className="size-3.5 -rotate-90 text-pb-faint" />
       </div>
 
-      {item.status === 'wrong' ? (
-        <p className="mt-3 ml-12 border-t border-pb-divider pt-3 text-[12px] leading-[1.5] text-pb-ink">
-          <span className="text-pb-muted">Your answer</span> {item.yourAnswer} ·{' '}
-          <span className="text-pb-muted">Correct</span> {item.correctAnswer}
-        </p>
+      {showAnswers ? (
+        <div className="mt-3 ml-12 flex flex-col gap-1 border-t border-pb-divider pt-3 text-[12px] leading-[1.5] text-pb-ink">
+          <p>
+            <span className="text-pb-muted">Correct answer</span> {item.correctAnswer}
+          </p>
+          <p>
+            <span className="text-pb-muted">Your answer</span> {item.yourAnswer}
+          </p>
+        </div>
       ) : null}
     </button>
   );

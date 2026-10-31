@@ -253,10 +253,14 @@ export class StudentService {
       servedItemIds,
       targetMastery: targetMasteryFor(user.goalLevel),
     });
-    return {
-      items: await this.contentBankService.getStudentItems(routed.itemIds),
-      exhausted: routed.exhausted,
-    };
+    const items = await this.contentBankService.getStudentItems(routed.itemIds);
+    // Remembered so Results can list questions the student was given but skipped.
+    await this.progressSyncService.recordServedItems(
+      userId,
+      sessionId,
+      items.map((item) => item.id),
+    );
+    return { items, exhausted: routed.exhausted };
   }
 
   /**
@@ -546,9 +550,12 @@ export class StudentService {
       throw new BadRequestException('This session type has its own results page');
     }
 
-    const [responses, domainDeltas] = await Promise.all([
+    const [responses, domainDeltas, topicDeltas] = await Promise.all([
       this.progressSyncService.getSessionResponseDetails(userId, sessionId),
       this.progressSyncService.getSessionDomainDeltas(userId, sessionId),
+      summary.mode === 'TARGETED'
+        ? this.progressSyncService.getSessionTopicDeltas(userId, sessionId)
+        : Promise.resolve(null),
     ]);
 
     return buildSessionResult({
@@ -557,6 +564,7 @@ export class StudentService {
       sessionNumber: summary.sessionNumber,
       responses,
       domainDeltas,
+      topicDeltas,
     });
   }
 

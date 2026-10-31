@@ -358,6 +358,9 @@ model PracticeSession {
   /// nullable-column cost as `topicId`/the Mock Exam fields above (D4 option A), backstopped by
   /// the `practice_sessions_config_scoped` CHECK constraint.
   config           Json?
+  /// Study Area/Zen/Targeted — every item `next-items` handed out, in serve order, so Results can
+  /// list questions the student was given but skipped (no `ItemResponse` for those).
+  servedItemIds    String[]      @default([]) @map("served_item_ids") @db.Uuid
 
   startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
   /// Set when status leaves IN_PROGRESS. The Study Streak computation's only input.

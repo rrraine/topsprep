@@ -202,6 +202,84 @@ export function ExamToolButtons({ onRunCode }: ExamToolsMenuProps): React.JSX.El
   );
 }
 
+/**
+ * @description The practice footer's tools: a round tools button that slides the Calculator,
+ * Compiler and UML tool pills out sideways beside it (and tucks them back in, closing any open
+ * tool window). The pills open the same draggable floating windows as `ExamToolButtons`.
+ * @param props - The host's code runner for the Compiler panel.
+ */
+export function ExamToolsRail({ onRunCode }: ExamToolsMenuProps): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const [tool, setTool] = useState<ExamTool | null>(null);
+  const [layouts, setLayouts] = useState<Partial<Record<ExamTool, PanelLayout>>>({});
+
+  function layoutPropsFor(key: ExamTool): PanelLayoutProps {
+    return {
+      layout: layouts[key],
+      onLayoutChange: (layout) => setLayouts((current) => ({ ...current, [key]: layout })),
+    };
+  }
+
+  return (
+    <ToolPanelAnchorContext.Provider value={FOOTER_BAR_ANCHOR}>
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? 'Hide tools' : 'Show tools'}
+          title={open ? 'Hide tools' : 'Show tools'}
+          onClick={() => {
+            if (open) setTool(null);
+            setOpen((previous) => !previous);
+          }}
+          className={`flex size-9 shrink-0 items-center justify-center rounded-full border text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
+            open ? 'border-pb-ink bg-pb-green-50' : 'border-pb-border bg-pb-surface'
+          }`}
+        >
+          <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
+            <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+              <rect x="4" y="4" width="6" height="6" rx="1.5" />
+              <rect x="14" y="4" width="6" height="6" rx="1.5" />
+              <rect x="4" y="14" width="6" height="6" rx="1.5" />
+              <rect x="14" y="14" width="6" height="6" rx="1.5" />
+            </g>
+          </svg>
+        </button>
+        <div
+          className={`flex items-center gap-2.5 overflow-hidden transition-[max-width,opacity] duration-300 ease-out motion-reduce:transition-none ${
+            open ? 'max-w-[420px] opacity-100' : 'pointer-events-none max-w-0 opacity-0'
+          }`}
+          aria-hidden={!open}
+        >
+          {(Object.keys(TOOL_LABELS) as ExamTool[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              tabIndex={open ? 0 : -1}
+              aria-pressed={tool === key}
+              onClick={() => setTool((current) => (current === key ? null : key))}
+              className={`flex h-9 shrink-0 items-center gap-2 rounded-full border px-4 text-[12px] font-semibold whitespace-nowrap text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
+                tool === key ? 'border-pb-ink bg-pb-green-50' : 'border-pb-border bg-pb-surface'
+              }`}
+            >
+              <ToolGlyph tool={key} className="size-3.5" />
+              {TOOL_LABELS[key]}
+            </button>
+          ))}
+        </div>
+      </div>
+      {open ? (
+        <ToolPanels
+          tool={tool}
+          onClose={() => setTool(null)}
+          onRunCode={onRunCode}
+          layoutPropsFor={layoutPropsFor}
+        />
+      ) : null}
+    </ToolPanelAnchorContext.Provider>
+  );
+}
+
 /** Where a tool window first opens (before it's dragged): beside the collapsible Tools menu by
  *  default, or just above the footer's left edge for the Mock Exam's footer buttons. */
 const ToolPanelAnchorContext = createContext<{ left: number; bottom: number }>({
