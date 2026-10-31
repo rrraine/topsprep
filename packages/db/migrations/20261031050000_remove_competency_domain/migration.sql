@@ -14,13 +14,14 @@ TRUNCATE TABLE "subtopics", "topics", "subsections", "sections", "domains" CASCA
 ALTER TABLE "domains" DROP CONSTRAINT "domains_competency_domain_id_fkey";
 DROP TABLE "competency_domains";
 
+ALTER TABLE "sections" DROP CONSTRAINT "sections_domain_id_fkey";
+
 ALTER TABLE "domains" DROP CONSTRAINT "domains_pkey";
 ALTER TABLE "domains" DROP COLUMN "id";
 ALTER TABLE "domains" DROP COLUMN "competency_domain_id";
 ALTER TABLE "domains" DROP COLUMN "display_order";
 ALTER TABLE "domains" ADD COLUMN "id" SERIAL PRIMARY KEY;
 
-ALTER TABLE "sections" DROP CONSTRAINT "sections_domain_id_fkey";
 ALTER TABLE "sections" DROP COLUMN "domain_id";
 ALTER TABLE "sections" ADD COLUMN "domain_id" INTEGER NOT NULL;
 ALTER TABLE "sections" ADD CONSTRAINT "sections_domain_id_fkey" FOREIGN KEY ("domain_id") REFERENCES "domains"("id") ON UPDATE CASCADE ON DELETE RESTRICT;
