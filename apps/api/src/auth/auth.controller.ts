@@ -14,6 +14,7 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiCookieAuth, ApiOperation } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type { AuthSession, SafeUser } from '@topsprep/types';
@@ -53,6 +54,11 @@ export class AuthController {
     private readonly googleOAuthExchange: GoogleOAuthExchangeService,
   ) {}
 
+  @ApiOperation({
+    summary: 'Auth module status',
+    description: 'Public health check for the Auth module.',
+    security: [],
+  })
   @Get('status')
   getStatus(): ReturnType<AuthService['getModuleStatus']> {
     return this.authService.getModuleStatus();
@@ -62,6 +68,11 @@ export class AuthController {
   // abuse"), plus the per-account dimension (AccountLoginThrottleGuard) required alongside it.
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
   @UseGuards(AccountLoginThrottleGuard)
+  @ApiOperation({
+    summary: 'Register a student account',
+    description:
+      'Creates a STUDENT account (role is never taken from the body), returns `AuthSession` and sets the httpOnly refresh-token cookie. Rate limit: 5 per 15 min per IP, plus a per-account limit.',
+  })
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
   async register(
@@ -81,6 +92,11 @@ export class AuthController {
   // limiting granularity").
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
   @UseGuards(AccountLoginThrottleGuard)
+  @ApiOperation({
+    summary: 'Sign in with email and password',
+    description:
+      'Returns `AuthSession` and sets the httpOnly refresh-token cookie. Rate limit: 5 per 15 min per IP, plus a per-account limit.',
+  })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
@@ -107,6 +123,12 @@ export class AuthController {
   // requirement). Unblocks the real fix half of docs/TO-RESOLVE.md #34's stopgap: `authorizedFetch`
   // currently jumps straight to clearing the session on a 401 — a follow-up can now call this
   // first and only fall back to that redirect if refresh itself fails.
+  @ApiOperation({
+    summary: 'Rotate the session',
+    description:
+      'Trades the refresh-token cookie for a new access token and a new cookie; the old refresh token is revoked. Returns `AuthSession`. Rate limit: 5 per 15 min per IP.',
+  })
+  @ApiCookieAuth()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
@@ -133,8 +155,14 @@ export class AuthController {
   // cookie. Requires a valid access token — a logout request that isn't authenticated has
   // nothing to revoke. Returns 204. `?scope=all` ends every session this user holds on every
   // device (docs/ARCHITECTURE.md §9 forced invalidation, self-service form).
+  @ApiOperation({
+    summary: 'Sign out',
+    description:
+      'Revokes this access token and clears the refresh-token cookie. `?scope=all` ends every session on every device.',
+  })
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   async logout(
     @CurrentUser() user: AuthenticatedUser,
@@ -157,7 +185,13 @@ export class AuthController {
   // whole /auth/* surface. No per-account dimension needed on top of that: JwtAuthGuard already
   // scopes every request to one known account.
   @Throttle({ default: { limit: 10, ttl: 900_000 } })
+  @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
+  @ApiOperation({
+    summary: 'Update name or email',
+    description:
+      'Every field is optional; omitted fields are left as they are. Returns `SafeUser`. Rate limit: 10 per 15 min per IP.',
+  })
   @Patch('profile')
   @HttpCode(HttpStatus.OK)
   updateProfile(
@@ -171,7 +205,13 @@ export class AuthController {
   // gets the same limit login/register use for the same reason: bound brute-force attempts, here
   // against an already-stolen/leaked access token rather than an unauthenticated credential guess.
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
+  @ApiOperation({
+    summary: 'Change password',
+    description:
+      'Checks `currentPassword`, revokes the old sessions and issues a new one. Returns `AuthSession` and a new refresh-token cookie. Rate limit: 5 per 15 min per IP.',
+  })
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
   async changePassword(
@@ -194,7 +234,13 @@ export class AuthController {
 
   // Same tighter throttle rationale as changePassword() — this route takes a password guess too.
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
+  @ApiOperation({
+    summary: 'Delete own account',
+    description:
+      'Anonymizes the account and keeps its history. `currentPassword` is required for password accounts and ignored for Google-only ones. Rate limit: 5 per 15 min per IP.',
+  })
   @Delete('account')
   @HttpCode(HttpStatus.NO_CONTENT)
   deleteAccount(
@@ -213,6 +259,11 @@ export class AuthController {
   // not `email` matched an account (anti-enumeration, same rationale as login()).
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
   @UseGuards(AccountLoginThrottleGuard)
+  @ApiOperation({
+    summary: 'Request a password reset email',
+    description:
+      'Always returns the same message, whether or not the email matches an account. Rate limit: 5 per 15 min per IP, plus a per-account limit.',
+  })
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   async forgotPassword(@Body() dto: RequestPasswordResetDto): Promise<{ message: string }> {
@@ -225,6 +276,10 @@ export class AuthController {
   // ever no-op here. The 256-bit random token is itself the account-identifying credential; this
   // limit is defense-in-depth against brute-forcing it, not an anti-enumeration measure.
   @Throttle({ default: { limit: 10, ttl: 900_000 } })
+  @ApiOperation({
+    summary: 'Reset password with an emailed token',
+    description: "Doesn't sign the user in. Rate limit: 10 per 15 min per IP.",
+  })
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   async resetPassword(@Body() dto: ResetPasswordDto): Promise<{ message: string }> {
@@ -239,6 +294,11 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
   // Kicks off the redirect to Google's consent screen. GoogleAuthGuard (passport-google-oauth20)
   // handles the redirect itself — this method body never runs.
+  @ApiOperation({
+    summary: 'Start Google sign-in',
+    description:
+      'Redirects to Google\'s consent screen. Open it in the browser; it can\'t be run from "Try it out".',
+  })
   @Get('google')
   @UseGuards(GoogleAuthGuard)
   googleAuth(): void {}
@@ -255,6 +315,11 @@ export class AuthController {
   // via POST /auth/google/exchange for the real AuthSession. Failure: GoogleOAuthRedirectFilter
   // catches it and redirects to `${FRONTEND_URL}/?googleError=<code>` instead (docs/TO-RESOLVE.md
   // #8/#30).
+  @ApiOperation({
+    summary: 'Google sign-in callback',
+    description:
+      'Google redirects here. On success, sets the refresh-token cookie and redirects to `FRONTEND_URL/auth/callback?code=…`; on failure, to `FRONTEND_URL/?googleError=…`. Not called directly.',
+  })
   @Get('google/callback')
   @UseGuards(GoogleAuthCallbackGuard)
   @UseFilters(GoogleOAuthRedirectFilter)
@@ -275,6 +340,11 @@ export class AuthController {
   // (the whole point is that the caller doesn't have a token yet), and a real fetch this time, so
   // it returns AuthSession like login()/register() rather than redirecting.
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @ApiOperation({
+    summary: 'Exchange the one-time Google code',
+    description:
+      'Swaps the code from the callback redirect for `AuthSession`. Codes are single-use and short-lived.',
+  })
   @Post('google/exchange')
   @HttpCode(HttpStatus.OK)
   async exchangeGoogleCode(@Body() dto: ExchangeGoogleCodeDto): Promise<AuthSession> {

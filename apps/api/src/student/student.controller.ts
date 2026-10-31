@@ -12,6 +12,7 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type {
   CodeExecutionResult,
@@ -68,6 +69,7 @@ import { RunCodeThrottleGuard } from './guards/run-code-throttle.guard.js';
 import { StudentNotificationsService } from './student-notifications.service.js';
 import { StudentService } from './student.service.js';
 
+@ApiBearerAuth()
 @Controller('student')
 export class StudentController {
   constructor(
@@ -76,6 +78,11 @@ export class StudentController {
     private readonly studentNotifications: StudentNotificationsService,
   ) {}
 
+  @ApiOperation({
+    summary: 'Student module status',
+    description: 'Public health check for the Student module.',
+    security: [],
+  })
   @Get('status')
   getStatus(): ReturnType<StudentService['getModuleStatus']> {
     return this.studentService.getModuleStatus();
@@ -85,6 +92,11 @@ export class StudentController {
   // student's current data — at most once a minute — so the bell's polling keeps them current.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'List notifications',
+    description:
+      "Returns `NotificationsOverview`. Also refreshes the student's notifications from their data, at most once a minute.",
+  })
   @Get('notifications/overview')
   getNotificationsOverview(@CurrentUser() user: AuthenticatedUser): Promise<NotificationsOverview> {
     return this.studentNotifications.getOverview(user.id);
@@ -92,6 +104,7 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({ summary: 'Mark all notifications as read' })
   @Post('notifications/read-all')
   @HttpCode(HttpStatus.NO_CONTENT)
   markAllNotificationsRead(@CurrentUser() user: AuthenticatedUser): Promise<void> {
@@ -100,6 +113,7 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({ summary: 'Mark one notification as read' })
   @Patch('notifications/:id/read')
   @HttpCode(HttpStatus.NO_CONTENT)
   markNotificationRead(
@@ -111,6 +125,10 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Get notification settings',
+    description: 'Returns `StudentNotificationPreferences`.',
+  })
   @Get('notifications/preferences')
   getNotificationPreferences(
     @CurrentUser() user: AuthenticatedUser,
@@ -120,6 +138,11 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Save notification settings',
+    description:
+      'Replaces every setting (no partial update). Returns `StudentNotificationPreferences`.',
+  })
   @Put('notifications/preferences')
   updateNotificationPreferences(
     @CurrentUser() user: AuthenticatedUser,
@@ -131,6 +154,10 @@ export class StudentController {
   // Account Settings' "Report a problem" (S14) — store-only, no triage workflow (SupportService).
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Report a problem',
+    description: "Stored only; there's no triage workflow.",
+  })
   @Post('report-problem')
   @HttpCode(HttpStatus.NO_CONTENT)
   submitProblemReport(
@@ -142,6 +169,10 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Dashboard overview',
+    description: 'Returns `StudentDashboardOverview`.',
+  })
   @Get('dashboard/overview')
   getDashboardOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudentDashboardOverview> {
     return this.studentService.getDashboardOverview(user.id);
@@ -149,6 +180,7 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({ summary: 'Profile overview', description: 'Returns `StudentProfileOverview`.' })
   @Get('profile/overview')
   getProfileOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudentProfileOverview> {
     return this.studentService.getProfileOverview(user.id);
@@ -156,6 +188,11 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Library overview',
+    description:
+      "The syllabus tree (domain → section → subtopic → questions) with the student's own results. Returns `LibraryOverview`.",
+  })
   @Get('library')
   getLibraryOverview(@CurrentUser() user: AuthenticatedUser): Promise<LibraryOverview> {
     return this.studentService.getLibraryOverview(user.id);
@@ -163,6 +200,11 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Set exam date and goal level',
+    description:
+      'Both fields are optional. `targetExamDate: null` means "haven\'t decided"; leaving it out keeps the current value.',
+  })
   @Patch('profile/exam-goal')
   @HttpCode(HttpStatus.NO_CONTENT)
   updateExamGoal(
@@ -174,6 +216,11 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Start a practice session',
+    description:
+      '`topicId` is for `STUDY_AREA` only and `config` for `TARGETED` only. Returns `{ id, startedAt }`.',
+  })
   @Post('practice/sessions')
   startPracticeSession(
     @CurrentUser() user: AuthenticatedUser,
@@ -184,6 +231,7 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({ summary: 'Complete a practice session' })
   @Post('practice/sessions/:id/complete')
   @HttpCode(HttpStatus.NO_CONTENT)
   completePracticeSession(
@@ -197,6 +245,11 @@ export class StudentController {
   // call draws a fresh sample), so it's a plain GET, not scoped under a session id.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Draw diagnostic items',
+    description:
+      'A fresh, stratified MCQ sample on every call, with answer keys stripped. Returns `StudentPracticeItem[]`.',
+  })
   @Get('practice/diagnostic-items')
   getDiagnosticItems(): Promise<StudentPracticeItem[]> {
     return this.studentService.getDiagnosticItems();
@@ -209,6 +262,11 @@ export class StudentController {
   // against the Content Bank's real answer key.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Submit diagnostic answers',
+    description:
+      'Grades the answers server-side, stores the per-topic mastery baseline and completes the diagnostic session. Returns `DiagnosticBaselineResult`.',
+  })
   @Post('practice/sessions/:id/diagnostic-responses')
   @HttpCode(HttpStatus.OK)
   submitDiagnosticResponses(
@@ -224,6 +282,7 @@ export class StudentController {
   // target; the AI reason line is served from cache and generated in the background.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({ summary: 'Study plan (roadmap)', description: 'Returns `StudyPlanOverview`.' })
   @Get('study-plan/overview')
   getStudyPlanOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudyPlanOverview> {
     return this.studentService.getStudyPlanOverview(user.id);
@@ -232,6 +291,10 @@ export class StudentController {
   // Session header + resume state (title, "Session N", already-answered items).
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Session header and resume state',
+    description: 'Returns `PracticeSessionSummary`.',
+  })
   @Get('practice/sessions/:id')
   getPracticeSession(
     @CurrentUser() user: AuthenticatedUser,
@@ -243,6 +306,10 @@ export class StudentController {
   // Results page (Study Area/Zen/Targeted only — Mock Exam has its own result route).
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Session results',
+    description: 'Study Area, Zen and Targeted sessions only. Returns `SessionResult`.',
+  })
   @Get('practice/sessions/:id/results')
   getSessionResults(
     @CurrentUser() user: AuthenticatedUser,
@@ -255,6 +322,11 @@ export class StudentController {
   // session's own shape, so the client re-reveals it with the same functions a live session uses.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'One question from the results',
+    description:
+      "`index` is the item's position in the session. Returns `SessionResultItemDetail`.",
+  })
   @Get('practice/sessions/:id/results/:index')
   getSessionResultItemDetail(
     @CurrentUser() user: AuthenticatedUser,
@@ -269,6 +341,11 @@ export class StudentController {
   // long; it doesn't change server state.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Next adaptive items',
+    description:
+      "Picks the next items for a Study Area or Zen session, answer keys stripped. POST only because `servedItemIds` can be long; it doesn't change anything. Returns `NextPracticeItemsResult`.",
+  })
   @Post('practice/sessions/:id/next-items')
   @HttpCode(HttpStatus.OK)
   getNextPracticeItems(
@@ -287,6 +364,10 @@ export class StudentController {
   // Reveal-as-miss: peeking at an answer before answering records a miss, then reveals it.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Reveal an answer',
+    description: 'Records a miss, then reveals the answer. Returns `PracticeResponseResult`.',
+  })
   @Post('practice/sessions/:id/reveal')
   @HttpCode(HttpStatus.OK)
   revealPracticeItem(
@@ -301,6 +382,11 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Knowledge Map',
+    description:
+      "The student's own mastery per domain, section and topic. Returns `KnowledgeMapOverview`.",
+  })
   @Get('progress/knowledge-map')
   getKnowledgeMap(@CurrentUser() user: AuthenticatedUser): Promise<KnowledgeMapOverview> {
     return this.studentService.getKnowledgeMap(user.id);
@@ -308,6 +394,11 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Study Profile Radar',
+    description:
+      "Current mastery vs. the student's own baseline and last week. Returns `StudyProfileRadar`.",
+  })
   @Get('progress/radar')
   getStudyProfileRadar(@CurrentUser() user: AuthenticatedUser): Promise<StudyProfileRadar> {
     return this.studentService.getStudyProfileRadar(user.id);
@@ -316,6 +407,11 @@ export class StudentController {
   // Practice page: recent completed sessions + the Zen "Recommended" tag.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Practice page overview',
+    description:
+      'Recent sessions and whether Zen Mode is recommended. Returns `PracticeAreaOverview`.',
+  })
   @Get('practice/overview')
   getPracticeAreaOverview(@CurrentUser() user: AuthenticatedUser): Promise<PracticeAreaOverview> {
     return this.studentService.getPracticeAreaOverview(user.id);
@@ -326,6 +422,11 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Mock Exam eligibility',
+    description:
+      "Whether this week's attempt is available, in progress or used. Returns `MockExamEligibility`.",
+  })
   @Get('mock-exam/eligibility')
   getMockExamEligibility(@CurrentUser() user: AuthenticatedUser): Promise<MockExamEligibility> {
     return this.mockExamService.getEligibility(user.id);
@@ -333,6 +434,11 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Start or resume the Mock Exam',
+    description:
+      '`confirmed` must be `true`. One attempt per Mon–Sun week (Asia/Manila). Returns `StartMockExamResult`.',
+  })
   @Post('mock-exam/attempts')
   startMockExam(
     @CurrentUser() user: AuthenticatedUser,
@@ -343,6 +449,11 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Get a Mock Exam attempt',
+    description:
+      'Questions, saved answers and flags. Never includes correctness. Returns `MockExamAttempt`.',
+  })
   @Get('mock-exam/attempts/:id')
   getMockExamAttempt(
     @CurrentUser() user: AuthenticatedUser,
@@ -353,6 +464,7 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({ summary: 'Autosave an answer' })
   @Put('mock-exam/attempts/:id/answers/:itemId')
   @HttpCode(HttpStatus.NO_CONTENT)
   saveMockExamAnswer(
@@ -366,6 +478,7 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({ summary: 'Flag or unflag a question' })
   @Put('mock-exam/attempts/:id/flags/:itemId')
   @HttpCode(HttpStatus.NO_CONTENT)
   flagMockExamItem(
@@ -381,6 +494,11 @@ export class StudentController {
   @Throttle({ default: { limit: 5, ttl: 300_000 } })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Submit the Mock Exam',
+    description:
+      'Grades the attempt (can be slow: AI and Judge0 calls). Returns `SubmitMockExamResult`. Rate limit: 5 per 5 min per IP.',
+  })
   @Post('mock-exam/attempts/:id/submit')
   @HttpCode(HttpStatus.OK)
   submitMockExam(
@@ -392,6 +510,10 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Mock Exam result',
+    description: 'Available after submission. Returns `MockExamResult`.',
+  })
   @Get('mock-exam/attempts/:id/result')
   getMockExamResult(
     @CurrentUser() user: AuthenticatedUser,
@@ -402,6 +524,7 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({ summary: 'Mock Exam history', description: 'Returns `MockExamHistoryOverview`.' })
   @Get('mock-exam/history')
   getMockExamHistory(@CurrentUser() user: AuthenticatedUser): Promise<MockExamHistoryOverview> {
     return this.mockExamService.getHistory(user.id);
@@ -410,6 +533,10 @@ export class StudentController {
   // One published item with every answer key stripped (StudentPracticeItem).
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Get one practice item',
+    description: 'Answer keys stripped. Returns `StudentPracticeItem`.',
+  })
   @Get('practice/items/:id')
   getPracticeItem(@Param('id', ParseUUIDPipe) itemId: string): Promise<StudentPracticeItem> {
     return this.studentService.getPracticeItem(itemId);
@@ -422,6 +549,11 @@ export class StudentController {
   @Throttle({ default: { limit: 120, ttl: 300_000 } })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Submit an answer',
+    description:
+      "Graded on the server, then folded into the topic's mastery estimate. `answer` is a `PracticeItemAnswer` matching the item's type. Returns `PracticeResponseResult`. Rate limit: 120 per 5 min per IP.",
+  })
   @Post('practice/sessions/:id/responses')
   @HttpCode(HttpStatus.OK)
   submitPracticeResponse(
@@ -443,6 +575,11 @@ export class StudentController {
   // rule #5) — the redaction happens in `StudentService`, before the response is serialised.
   @UseGuards(JwtAuthGuard, RolesGuard, RunCodeThrottleGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'Run code against test cases',
+    description:
+      'Demo endpoint: runs client-supplied code and test cases on Judge0. Returns `CodeExecutionResult`, or a verdict-free `MockExamRunResult` when `context` is `mock-exam`. Per-account cooldown applies.',
+  })
   @Post('practice/run-code')
   @HttpCode(HttpStatus.OK)
   runCode(@Body() dto: RunCodeDto): Promise<CodeExecutionResult | MockExamRunResult> {
@@ -464,6 +601,11 @@ export class StudentController {
   @Throttle({ default: { limit: 30, ttl: 300_000 } })
   @UseGuards(JwtAuthGuard, RolesGuard, AiCallThrottleGuard)
   @Roles('STUDENT')
+  @ApiOperation({
+    summary: 'AI explanation of an answer',
+    description:
+      'Demo endpoint: the question text is client-supplied for now. Never fails on an AI error. Returns `ExplanationResult`. Rate limit: 30 per 5 min per IP, plus a per-account limit.',
+  })
   @Post('practice/explain-item')
   @HttpCode(HttpStatus.OK)
   explainItem(@Body() dto: ExplainItemDto): Promise<ExplanationResult> {

@@ -11,6 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import type {
   AdminDashboardOverview,
   AdminProfileOverview,
@@ -36,6 +37,7 @@ import { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import { ListUsersDto } from './dto/list-users.dto.js';
 import { UpdateAdminProfileDto } from './dto/update-admin-profile.dto.js';
 
+@ApiBearerAuth()
 @Controller('admin')
 export class AdminController {
   constructor(
@@ -44,6 +46,11 @@ export class AdminController {
     private readonly adminUserProfile: AdminUserProfileService,
   ) {}
 
+  @ApiOperation({
+    summary: 'Admin module status',
+    description: 'Public health check for the Admin module.',
+    security: [],
+  })
   @Get('status')
   getStatus(): ReturnType<AdminService['getModuleStatus']> {
     return this.adminService.getModuleStatus();
@@ -51,6 +58,7 @@ export class AdminController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({ summary: 'Dashboard overview', description: 'Returns `AdminDashboardOverview`.' })
   @Get('dashboard/overview')
   getDashboardOverview(): Promise<AdminDashboardOverview> {
     return this.adminService.getDashboardOverview();
@@ -59,6 +67,11 @@ export class AdminController {
   // In-app notifications (header bell) — platform events, refreshed on read at most once a minute.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({
+    summary: 'List notifications',
+    description:
+      'Platform events, refreshed at most once a minute. Returns `NotificationsOverview`.',
+  })
   @Get('notifications/overview')
   getNotificationsOverview(@CurrentUser() user: AuthenticatedUser): Promise<NotificationsOverview> {
     return this.adminNotifications.getOverview(user.id);
@@ -66,6 +79,7 @@ export class AdminController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({ summary: 'Mark all notifications as read' })
   @Post('notifications/read-all')
   @HttpCode(HttpStatus.NO_CONTENT)
   markAllNotificationsRead(@CurrentUser() user: AuthenticatedUser): Promise<void> {
@@ -74,6 +88,7 @@ export class AdminController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({ summary: 'Mark one notification as read' })
   @Patch('notifications/:id/read')
   @HttpCode(HttpStatus.NO_CONTENT)
   markNotificationRead(
@@ -85,6 +100,10 @@ export class AdminController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({
+    summary: 'List Content Bank items',
+    description: 'Filtered and paginated. Returns `ContentBankListResponse`.',
+  })
   @Get('content-bank/items')
   getContentBankItems(@Query() query: ListContentBankItemsDto): Promise<ContentBankListResponse> {
     return this.adminService.getContentBankItems(query);
@@ -92,6 +111,11 @@ export class AdminController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({
+    summary: 'Create a Content Bank item',
+    description:
+      'Fill in the content field that matches `type` (`options`/`correctAnswer`, `shortAnswer`, `description` or `performance`).',
+  })
   @Post('content-bank/items')
   @HttpCode(HttpStatus.CREATED)
   createContentBankItem(
@@ -103,6 +127,11 @@ export class AdminController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({
+    summary: 'Syllabus taxonomy',
+    description:
+      'Domain → section → subsection → topic → subtopic, for the authoring form. Returns `SyllabusTaxonomyDomain[]`.',
+  })
   @Get('content-bank/taxonomy')
   getSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {
     return this.adminService.getSyllabusTaxonomy();
@@ -112,6 +141,10 @@ export class AdminController {
   // verified JWT) — there is no id parameter to point it at anyone else.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({
+    summary: 'Own profile',
+    description: 'Always the signed-in admin. Returns `AdminProfileOverview`.',
+  })
   @Get('profile')
   getProfile(@CurrentUser() user: AuthenticatedUser): Promise<AdminProfileOverview> {
     return this.adminService.getAdminProfile(user.id);
@@ -121,6 +154,10 @@ export class AdminController {
   // route already re-issues the session after revoking the old tokens.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({
+    summary: 'Update own profile',
+    description: 'Every field is optional. Password changes use `POST /auth/change-password`.',
+  })
   @Patch('profile')
   @HttpCode(HttpStatus.NO_CONTENT)
   updateProfile(
@@ -132,6 +169,10 @@ export class AdminController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({
+    summary: 'List users',
+    description: 'Paginated, with an email search. Returns `UserManagementListResponse`.',
+  })
   @Get('users')
   getUsers(@Query() query: ListUsersDto): Promise<UserManagementListResponse> {
     return this.adminService.getUsers(query);
@@ -140,6 +181,11 @@ export class AdminController {
   // Add User modal. Creates a Student or Admin account; the new account isn't signed in.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({
+    summary: 'Create a user',
+    description:
+      'Creates a Student or Admin account. `studentId`, `yearLevel` and `program` are accepted but not stored yet.',
+  })
   @Post('users')
   @HttpCode(HttpStatus.CREATED)
   createUser(@Body() dto: CreateUserDto): Promise<void> {
@@ -150,6 +196,10 @@ export class AdminController {
   // to at sign-up (see AdminUserProfileService).
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({
+    summary: "One user's profile",
+    description: "Account info plus the student's study data. Returns `UserProfileDetail`.",
+  })
   @Get('users/:id')
   getUserProfile(@Param('id', ParseUUIDPipe) id: string): Promise<UserProfileDetail> {
     return this.adminUserProfile.getUserProfile(id);
@@ -162,6 +212,11 @@ export class AdminController {
   // their existing tokens are killed.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({
+    summary: "End all of a user's sessions",
+    description:
+      'Revokes every token the user holds, on every device. They can sign in again right away.',
+  })
   @Post('users/:id/revoke-sessions')
   @HttpCode(HttpStatus.NO_CONTENT)
   revokeUserSessions(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
