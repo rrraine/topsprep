@@ -6,6 +6,7 @@ import type {
 } from '@topsprep/types';
 import { CONTENT_BANK_TOGGLEABLE_COLUMNS } from '../../constants/content-bank.constant';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
+import { EyeIcon } from '../icons/EyeIcon';
 import { PencilIcon } from '../icons/PencilIcon';
 import { TrashIcon } from '../icons/TrashIcon';
 import { DashboardEmptyState } from '../dashboard/DashboardEmptyState';
@@ -65,6 +66,8 @@ export interface ContentBankTableProps {
   visibleColumnIds: string[];
   isLoading: boolean;
   emptyMessage?: string;
+  /** Opens the question in full. Each action button only renders when its handler is passed. */
+  onViewItem?: (item: ContentBankItem) => void;
   onEditItem?: (item: ContentBankItem) => void;
   onDeleteItem?: (item: ContentBankItem) => void;
   onShowMore?: () => void;
@@ -85,6 +88,7 @@ export function ContentBankTable({
   visibleColumnIds,
   isLoading,
   emptyMessage = 'No questions match yet.',
+  onViewItem,
   onEditItem,
   onDeleteItem,
   onShowMore,
@@ -187,22 +191,39 @@ export function ContentBankTable({
                     ) : null}
                     <td className="px-5 py-3 align-top whitespace-nowrap">
                       <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onEditItem?.(item)}
-                          aria-label={`Edit "${item.question}"`}
-                          className="pb-hit flex size-8 items-center justify-center rounded-full transition-colors duration-200 text-pb-muted hover:bg-pb-surface-3"
-                        >
-                          <PencilIcon className="size-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteItem?.(item)}
-                          aria-label={`Delete "${item.question}"`}
-                          className="pb-hit flex size-8 items-center justify-center rounded-full transition-colors duration-200 text-pb-red-700 hover:bg-pb-red-50"
-                        >
-                          <TrashIcon className="size-3.5" />
-                        </button>
+                        {onViewItem ? (
+                          <button
+                            type="button"
+                            onClick={() => onViewItem(item)}
+                            aria-label={`View "${item.question}"`}
+                            title="View question"
+                            className="pb-hit flex size-8 items-center justify-center rounded-full text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3"
+                          >
+                            <EyeIcon className="size-4" />
+                          </button>
+                        ) : null}
+                        {onEditItem ? (
+                          <button
+                            type="button"
+                            onClick={() => onEditItem(item)}
+                            aria-label={`Edit "${item.question}"`}
+                            title="Edit question"
+                            className="pb-hit flex size-8 items-center justify-center rounded-full text-pb-muted transition-colors duration-200 hover:bg-pb-surface-3"
+                          >
+                            <PencilIcon className="size-3.5" />
+                          </button>
+                        ) : null}
+                        {onDeleteItem ? (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteItem(item)}
+                            aria-label={`Delete "${item.question}"`}
+                            title="Delete question"
+                            className="pb-hit flex size-8 items-center justify-center rounded-full text-pb-red-700 transition-colors duration-200 hover:bg-pb-red-50"
+                          >
+                            <TrashIcon className="size-3.5" />
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>

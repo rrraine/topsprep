@@ -515,6 +515,9 @@ enum NotificationKind {
   REVIEW_QUEUE_PENDING
   GRADING_FAILURES
   MOCK_EXAM_POOL_LOW
+  /// One per Content Bank change (created, imported, status changed, deleted), pushed to every
+  /// admin except the one who made it.
+  QUESTION_BANK_ACTIVITY
 }
 
 /// One in-app notification for one user (student or admin), shown in the header bell. Rows are

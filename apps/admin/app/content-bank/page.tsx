@@ -21,6 +21,7 @@ import {
 } from '@topsprep/ui';
 import type {
   ContentBankItem,
+  ContentBankItemDetail,
   ContentBankStatus,
   CreateContentBankItemInput,
   SyllabusTaxonomyArea,
@@ -31,35 +32,40 @@ import {
   CONTENT_BANK_FILTER_GROUPS,
 } from '../constants/content-bank.constant';
 import { AdminShell } from '../_components/AdminShell';
-import { createContentBankItem, fetchSyllabusTaxonomy } from '../../lib/content-bank-api';
+import {
+  createContentBankItem,
+  fetchSyllabusTaxonomy,
+  importContentBankItems,
+} from '../../lib/content-bank-api';
 import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
-
-/** @description Builds the table-row shape for an item the admin just submitted — used to show a
- * Content Bank create attempt in the table immediately, since there's no server response to read
- * an id/lastUpdated back from yet. */
-function buildOptimisticItem(input: CreateContentBankItemInput): ContentBankItem {
-  return {
-    id: crypto.randomUUID(),
-    question: input.question,
-    topic: input.topic,
-    type: input.type,
-    difficulty: input.difficulty,
-    status: input.status,
-    lastUpdated: new Date().toISOString(),
-  };
-}
+import { useAdminRole } from '../_components/AdminRoleProvider';
+import {
+  QUESTION_STATUS_META,
+  REVIEWER_AUTHORING_STATUSES,
+} from '../constants/content-bank.constant';
+import {
+  DeleteQuestionConfirmModal,
+  type DeleteQuestionTarget,
+} from './_components/DeleteQuestionConfirmModal';
+import { QuestionDetailModal } from './_components/QuestionDetailModal';
 
 /**
  * Admin Content Bank: search + filter + column-visibility toolbar over a sticky-header,
  * internally-scrolling item table, wrapped in the Pebble `AdminShell`. Data comes from
- * `useContentBankItems`, which calls the `admin/content-bank/items` endpoint — not yet built on
- * the backend (`content-bank/` is a provider-only scaffold, see `apps/api/src/content-bank/`), so
- * the table renders its empty state until that endpoint ships real items. Filtering/search happen
- * client-side against whatever `items` the endpoint returns.
+ * `useContentBankItems` (`GET /admin/content-bank/items`); filtering and search run client-side.
+ *
+ * Each row opens in the View question modal (no page change), where the admin can move its status
+ * or delete it. Every delete goes through `DeleteQuestionConfirmModal` first. Adds, imports, status
+ * changes and deletes each notify the other admins (server-side), and the table refetches after
+ * each one.
  */
 export default function AdminContentBankPage(): React.JSX.Element {
   const toast = useToast();
-  const { data, isLoading, error, refetch, addLocalItems } = useContentBankItems();
+  // Admin reviewers add and import questions but can't delete them or publish directly: they
+  // reject a question instead, and publishing needs a second person's approval.
+  const isAdmin = useAdminRole() === 'admin';
+  const authoringStatuses = isAdmin ? undefined : REVIEWER_AUTHORING_STATUSES;
+  const { data, isLoading, error, refetch } = useContentBankItems();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>({});
@@ -90,6 +96,56 @@ export default function AdminContentBankPage(): React.JSX.Element {
     status: ContentBankStatus;
   } | null>(null);
   const [pendingRetryValues, setPendingRetryValues] = useState<CreateContentBankItemInput>();
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteQuestionTarget | null>(null);
+  // Set when Delete was pressed inside the View modal, so "Keep question" goes back to it.
+  const [returnToViewId, setReturnToViewId] = useState<string | null>(null);
+
+  const handleDeleteFromTable = (item: ContentBankItem): void => {
+    setReturnToViewId(null);
+    setDeleteTarget({
+      id: item.id,
+      question: item.question,
+      topic: item.topic,
+      status: item.status,
+    });
+  };
+
+  // One modal at a time: the View modal closes while the confirmation is up (both listen for
+  // Escape), and reopens if the admin keeps the question.
+  const handleDeleteFromView = (item: ContentBankItemDetail): void => {
+    setReturnToViewId(item.id);
+    setViewingId(null);
+    setDeleteTarget({
+      id: item.id,
+      question: item.question,
+      topic: item.topic.name,
+      status: item.status,
+    });
+  };
+
+  const handleCancelDelete = (): void => {
+    setDeleteTarget(null);
+    if (returnToViewId) setViewingId(returnToViewId);
+    setReturnToViewId(null);
+  };
+
+  const handleDeleted = (): void => {
+    setDeleteTarget(null);
+    setReturnToViewId(null);
+    toast.success('Question deleted.');
+    refetch();
+  };
+
+  const handleStatusChanged = (id: string, status: ContentBankStatus): void => {
+    setViewingId(id);
+    toast.success(
+      status === 'published'
+        ? 'Question approved and published.'
+        : `Question moved to ${QUESTION_STATUS_META[status].label}.`,
+    );
+    refetch();
+  };
 
   const handleOpenAddQuestion = (): void => {
     setPendingRetryValues(undefined);
@@ -110,20 +166,24 @@ export default function AdminContentBankPage(): React.JSX.Element {
     }
   };
 
-  // `ImportCsvModal` already validated/normalized every row it hands over (status included — read
-  // straight from the file, defaulting to 'under-review' when absent), so every `input` here is
-  // good data, not a guess. It's still submitted through the same create endpoint the Add Question
-  // modal uses — one at a time via `Promise.allSettled` so one bad row can't sink the rest — for
-  // when that endpoint ships and starts actually persisting rows. But it doesn't exist yet
-  // (`createContentBankItem`'s doc comment), so every call rejects today; gating the table update
-  // on that would mean an import always visibly does nothing. `addLocalItems` adds the already-
-  // validated rows to the table regardless of the network outcome, so the Content Bank view
-  // reflects the import immediately — the same rows will simply also exist server-side once the
-  // endpoint is real, at which point a page refresh's `refetch()` picks them up for real instead.
+  // `ImportCsvModal` already validated every row it hands over, so the rows go up in one request:
+  // the server saves them one by one (a bad row doesn't sink the rest) and sends the other admins
+  // one notification for the whole file. A failed request throws, which keeps the modal open.
   const handleImportCsv = async (inputs: CreateContentBankItemInput[]): Promise<void> => {
-    await Promise.allSettled(inputs.map((input) => createContentBankItem(input)));
-    addLocalItems(inputs.map(buildOptimisticItem));
-    toast.success(`${inputs.length} question${inputs.length === 1 ? '' : 's'} imported.`);
+    try {
+      const { created, failed } = await importContentBankItems(inputs);
+      const imported = `${created} question${created === 1 ? '' : 's'} imported`;
+      if (failed.length === 0) {
+        toast.success(`${imported}.`);
+      } else {
+        const rows = failed.map((row) => row.row).join(', ');
+        toast.error(`${imported}. Couldn't import row${failed.length === 1 ? '' : 's'} ${rows}.`);
+      }
+      refetch();
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : "Couldn't import these questions.");
+      throw caught;
+    }
   };
 
   const handleAddAnotherQuestion = (): void => {
@@ -247,6 +307,8 @@ export default function AdminContentBankPage(): React.JSX.Element {
               : 'No questions in the Content Bank yet.'
           }
           className="min-h-0 flex-1"
+          onViewItem={(item) => setViewingId(item.id)}
+          onDeleteItem={isAdmin ? handleDeleteFromTable : undefined}
         />
       </div>
 
@@ -256,12 +318,27 @@ export default function AdminContentBankPage(): React.JSX.Element {
         onSubmit={handleSubmitQuestion}
         taxonomy={taxonomy}
         initialValues={pendingRetryValues}
+        statusOptions={authoringStatuses}
       />
 
       <ImportCsvModal
         open={isImportCsvOpen}
         onClose={() => setIsImportCsvOpen(false)}
         onImport={handleImportCsv}
+        allowedStatuses={authoringStatuses}
+      />
+
+      <QuestionDetailModal
+        itemId={viewingId}
+        onClose={() => setViewingId(null)}
+        onRequestDelete={isAdmin ? handleDeleteFromView : undefined}
+        onStatusChanged={handleStatusChanged}
+      />
+
+      <DeleteQuestionConfirmModal
+        target={deleteTarget}
+        onCancel={handleCancelDelete}
+        onDeleted={handleDeleted}
       />
 
       <QuestionConfirmationModal

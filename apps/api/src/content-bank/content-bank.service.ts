@@ -1,4 +1,11 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ItemOrigin, ItemType, ReviewStatus, type Prisma } from '@topsprep/db';
 import {
   CODING_TEST_CASE_COUNT,
@@ -11,6 +18,8 @@ import {
   type StudentPracticeItem,
   type ContentBankDifficulty,
   type ContentBankItem,
+  type ContentBankItemContent,
+  type ContentBankItemDetail,
   type ContentBankItemType,
   type ContentBankStatus,
   type CreateContentBankItemInput,
@@ -20,6 +29,11 @@ import {
   type SyllabusTaxonomyArea,
 } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
+import {
+  CONTENT_BANK_STATUS_LABEL,
+  deleteBlockedReason,
+  statusMovesFor,
+} from './content-bank-rules.util.js';
 import type { GradableItem } from './grading/grading.service.js';
 import {
   maxPointsFor,
@@ -367,6 +381,61 @@ function buildContentData(input: CreateContentBankItemInput): unknown {
   }
 }
 
+/** What a Content Bank change was about, for the other admins' notification. */
+export interface ContentBankEventSubject {
+  question: string;
+  topicName: string;
+  status: ContentBankStatus;
+}
+
+export interface CreatedContentBankItem extends ContentBankEventSubject {
+  id: string;
+}
+
+export interface ContentBankStatusChange extends ContentBankEventSubject {
+  /** New id when publishing turned the draft into a live item, else the same id. */
+  id: string;
+  from: ContentBankStatus;
+}
+
+const ITEM_TOPIC_SELECT = {
+  code: true,
+  name: true,
+  subsection: { select: { section: { select: { area: { select: { code: true } } } } } },
+} as const;
+
+const ITEM_PERSON_SELECT = { firstName: true, lastName: true, email: true } as const;
+
+function displayName(
+  person: { firstName: string | null; lastName: string | null; email: string } | null,
+): string | null {
+  if (!person) return null;
+  return [person.firstName, person.lastName].filter(Boolean).join(' ') || person.email;
+}
+
+/** The stored body with its answer key, in the Admin detail shape. */
+function toItemContent(type: ItemType, contentData: unknown): ContentBankItemContent {
+  const content = readGradableContent(type, contentData);
+  switch (content.type) {
+    case 'multiple-choice':
+      return {
+        type: 'multiple-choice',
+        options: content.data.options,
+        answer: content.data.answer,
+      };
+    case 'short-answer':
+      return { type: 'short-answer', shortAnswer: content.data };
+    case 'description':
+      return { type: 'description', description: content.data };
+    case 'performance':
+      return { type: 'performance', performance: content.data };
+  }
+}
+
+function draftStatus(status: ReviewStatus): ContentBankStatus {
+  return status === ReviewStatus.REJECTED ? 'draft' : 'under-review';
+}
+
 @Injectable()
 export class ContentBankService {
   private readonly logger = new Logger(ContentBankService.name);
@@ -387,7 +456,10 @@ export class ContentBankService {
    * @param authorId - The authenticated admin creating the item (`PracticeItem.authorId` /
    * `ItemDraft.submittedById`).
    */
-  async createItem(input: CreateContentBankItemInput, authorId: string): Promise<void> {
+  async createItem(
+    input: CreateContentBankItemInput,
+    authorId: string,
+  ): Promise<CreatedContentBankItem> {
     // `topicId` (from the Add Question modal's Area → Section → Subsection → Topic selector) is
     // unambiguous and preferred; `topic` (a name, CSV import's only option) is a fallback — a
     // couple of real Topic names repeat across different Subsections, so name-matching alone
@@ -416,17 +488,245 @@ export class ContentBankService {
     };
 
     if (input.status === 'published') {
-      await this.prisma.practiceItem.create({ data: { ...shared, authorId } });
-      return;
+      const item = await this.prisma.practiceItem.create({ data: { ...shared, authorId } });
+      return { id: item.id, question: item.question, topicName: topic.name, status: 'published' };
     }
 
-    await this.prisma.itemDraft.create({
+    const draft = await this.prisma.itemDraft.create({
       data: {
         ...shared,
         status: input.status === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED,
         submittedById: authorId,
       },
     });
+    return {
+      id: draft.id,
+      question: draft.question,
+      topicName: topic.name,
+      status: draftStatus(draft.status),
+    };
+  }
+
+  /**
+   * @description One item in full for the Admin "View question" modal, with every answer key,
+   * plus what `viewerId` may do with it now (status moves and delete, each with its reason when
+   * not allowed). Looks in the live items first, then in drafts still in review; an approved draft
+   * is represented by its live item, so it's never returned on its own.
+   * @param id - The item's id, as listed in the Content Bank table.
+   * @param viewerId - The admin viewing it.
+   */
+  async getItemDetail(id: string, viewerId: string): Promise<ContentBankItemDetail> {
+    const item = await this.prisma.practiceItem.findUnique({
+      where: { id },
+      include: {
+        topic: { select: ITEM_TOPIC_SELECT },
+        author: { select: ITEM_PERSON_SELECT },
+        _count: { select: { responses: true, mockExamItems: true } },
+      },
+    });
+    if (item) {
+      const content = toItemContent(item.type, item.contentData);
+      const moves = statusMovesFor({ status: 'published', submittedById: null, viewerId });
+      return {
+        id: item.id,
+        question: item.question,
+        explanation: item.explanation,
+        type: toContentBankItemType(item.type),
+        performanceSubtype:
+          item.type === ItemType.PERFORMANCE ? toPerformanceSubtype(item.contentData) : undefined,
+        difficulty: toContentBankDifficulty(item.difficulty),
+        status: 'published',
+        origin: item.origin === ItemOrigin.AI_DRAFTED ? 'ai-drafted' : 'human-authored',
+        points: maxPointsFor(readGradableContent(item.type, item.contentData)),
+        topic: { code: item.topic.code, name: item.topic.name },
+        moduleCode: item.topic.subsection.section.area.code,
+        createdBy: displayName(item.author),
+        createdAt: item.createdAt.toISOString(),
+        lastUpdated: item.updatedAt.toISOString(),
+        content,
+        allowedStatuses: moves.allowed,
+        statusNote: moves.note,
+        deleteBlockedReason: deleteBlockedReason('published', {
+          responses: item._count.responses,
+          mockExamUses: item._count.mockExamItems,
+        }),
+      };
+    }
+
+    const draft = await this.prisma.itemDraft.findUnique({
+      where: { id },
+      include: {
+        topic: { select: ITEM_TOPIC_SELECT },
+        submittedBy: { select: ITEM_PERSON_SELECT },
+      },
+    });
+    if (!draft || draft.status === ReviewStatus.APPROVED) {
+      throw new NotFoundException('Question not found');
+    }
+    const status = draftStatus(draft.status);
+    const moves = statusMovesFor({ status, submittedById: draft.submittedById, viewerId });
+    return {
+      id: draft.id,
+      question: draft.question,
+      explanation: draft.explanation,
+      type: toContentBankItemType(draft.type),
+      performanceSubtype:
+        draft.type === ItemType.PERFORMANCE ? toPerformanceSubtype(draft.contentData) : undefined,
+      difficulty: toContentBankDifficulty(draft.difficulty),
+      status,
+      origin: draft.origin === ItemOrigin.AI_DRAFTED ? 'ai-drafted' : 'human-authored',
+      points: maxPointsFor(readGradableContent(draft.type, draft.contentData)),
+      topic: { code: draft.topic.code, name: draft.topic.name },
+      moduleCode: draft.topic.subsection.section.area.code,
+      createdBy: displayName(draft.submittedBy),
+      createdAt: draft.createdAt.toISOString(),
+      lastUpdated: draft.updatedAt.toISOString(),
+      content: toItemContent(draft.type, draft.contentData),
+      allowedStatuses: moves.allowed,
+      statusNote: moves.note,
+      deleteBlockedReason: null,
+    };
+  }
+
+  /**
+   * @description Moves an item to another status, following `statusMovesFor`. Draft ↔ Under
+   * review only flips the draft's status. Under review → Published is an approval: in one
+   * transaction the draft is marked approved with this admin as reviewer and copied into a new
+   * live item linked back to it (`draftId`), the same promotion the review workflow uses, so AI
+   * drafts only ever go live through a second admin (design rule #3).
+   * @param id - The item's id.
+   * @param next - The status to move it to.
+   * @param actorId - The admin making the change (must differ from the submitter to publish).
+   */
+  async updateItemStatus(
+    id: string,
+    next: ContentBankStatus,
+    actorId: string,
+  ): Promise<ContentBankStatusChange> {
+    const live = await this.prisma.practiceItem.findUnique({ where: { id }, select: { id: true } });
+    if (live) {
+      throw new ConflictException(
+        "Published questions can't be moved back, because students may already have answered them.",
+      );
+    }
+
+    const draft = await this.prisma.itemDraft.findUnique({
+      where: { id },
+      include: { topic: { select: { name: true } } },
+    });
+    if (!draft || draft.status === ReviewStatus.APPROVED) {
+      throw new NotFoundException('Question not found');
+    }
+
+    const from = draftStatus(draft.status);
+    if (from === next) {
+      return { id, from, status: next, question: draft.question, topicName: draft.topic.name };
+    }
+    const moves = statusMovesFor({
+      status: from,
+      submittedById: draft.submittedById,
+      viewerId: actorId,
+    });
+    if (!moves.allowed.includes(next)) {
+      const reason =
+        next === 'published' && from === 'under-review'
+          ? moves.note
+          : `A question can't move from ${CONTENT_BANK_STATUS_LABEL[from]} to ${CONTENT_BANK_STATUS_LABEL[next]}.`;
+      throw next === 'published' && from === 'under-review'
+        ? new ForbiddenException(reason)
+        : new BadRequestException(reason);
+    }
+
+    if (next !== 'published') {
+      await this.prisma.itemDraft.update({
+        where: { id },
+        data: {
+          status: next === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED,
+          ...(next === 'under-review' ? { submittedAt: new Date() } : {}),
+        },
+      });
+      return { id, from, status: next, question: draft.question, topicName: draft.topic.name };
+    }
+
+    const promoted = await this.prisma.$transaction(async (tx) => {
+      await tx.itemDraft.update({
+        where: { id },
+        data: { status: ReviewStatus.APPROVED, reviewerId: actorId, reviewedAt: new Date() },
+      });
+      return tx.practiceItem.create({
+        data: {
+          questionCode: draft.questionCode,
+          topicId: draft.topicId,
+          subtopicId: draft.subtopicId,
+          authorId: draft.submittedById,
+          draftId: draft.id,
+          type: draft.type,
+          difficulty: draft.difficulty,
+          question: draft.question,
+          explanation: draft.explanation,
+          contentData: draft.contentData as Prisma.InputJsonValue,
+          origin: draft.origin,
+          referenceLessonUrl: draft.referenceLessonUrl,
+        },
+        select: { id: true },
+      });
+    });
+    return {
+      id: promoted.id,
+      from,
+      status: 'published',
+      question: draft.question,
+      topicName: draft.topic.name,
+    };
+  }
+
+  /**
+   * @description Permanently deletes an item. Drafts can always go; a live item only while no
+   * student answer or Mock Exam paper references it (`deleteBlockedReason`, also enforced by the
+   * database). Returns what was deleted for the other admins' notification.
+   * @param id - The item's id.
+   */
+  async deleteItem(id: string): Promise<ContentBankEventSubject> {
+    const item = await this.prisma.practiceItem.findUnique({
+      where: { id },
+      include: {
+        topic: { select: { name: true } },
+        _count: { select: { responses: true, mockExamItems: true } },
+      },
+    });
+    if (item) {
+      const blocked = deleteBlockedReason('published', {
+        responses: item._count.responses,
+        mockExamUses: item._count.mockExamItems,
+      });
+      if (blocked) throw new ConflictException(blocked);
+      try {
+        await this.prisma.practiceItem.delete({ where: { id } });
+      } catch (error) {
+        // An answer or Mock Exam paper arrived between the check and the delete (FK Restrict).
+        if ((error as { code?: string }).code === 'P2003') {
+          throw new ConflictException(
+            "Students have already answered this question, so it can't be deleted.",
+          );
+        }
+        throw error;
+      }
+      return { question: item.question, topicName: item.topic.name, status: 'published' };
+    }
+
+    const draft = await this.prisma.itemDraft.findUnique({
+      where: { id },
+      include: { topic: { select: { name: true } } },
+    });
+    if (!draft || draft.status === ReviewStatus.APPROVED) {
+      throw new NotFoundException('Question not found');
+    }
+    await this.prisma.itemDraft.delete({ where: { id } });
+    return {
+      question: draft.question,
+      topicName: draft.topic.name,
+      status: draftStatus(draft.status),
+    };
   }
 
   /** Every syllabus topic with its published-item count — safe for both the Admin Content

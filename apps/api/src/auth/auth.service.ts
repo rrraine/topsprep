@@ -316,6 +316,15 @@ export class AuthService {
     });
   }
 
+  /** Ids of every admin except `exceptId` — who hears about another admin's Content Bank change. */
+  async listAdminIdsExcept(exceptId: string): Promise<string[]> {
+    const admins = await this.prisma.user.findMany({
+      where: { role: Role.ADMIN, id: { not: exceptId } },
+      select: { id: true },
+    });
+    return admins.map((admin) => admin.id);
+  }
+
   /** Summary counts for the User Management page's KPI cards. */
   async getStudentStats(): Promise<StudentStats> {
     const totalUsers = await this.prisma.user.count({ where: { role: Role.STUDENT } });

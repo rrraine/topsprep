@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   ItemType,
+  Role,
   SessionMode,
   SessionStatus,
   type PracticeSession,
@@ -19,6 +20,7 @@ import {
   computeMasteryEstimate,
   type BktObservation,
 } from './bkt.util.js';
+import { buildCohortMastery, type CohortMastery } from './cohort-mastery.util.js';
 import { pickNextItems, type RoutingCandidate, type RoutingItemType } from './item-routing.util.js';
 import { studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 
@@ -585,6 +587,51 @@ export class ProgressSyncService {
       studentsWithMastery: masteryStudents.length,
       mockExamsSubmittedThisWeek: mockExamsThisWeek,
     };
+  }
+
+  /**
+   * @description Where students are weak and strong across the whole cohort, for the Admin
+   * dashboard: each module's and topic's Weak / Building / Strong split, from answer-backed
+   * estimates of Student accounts only. Aggregate-only like `getPlatformActivity`: no per-student
+   * data leaves Progress Sync, and a split stays hidden until enough students are behind it (see
+   * `buildCohortMastery`).
+   */
+  async getCohortMastery(): Promise<CohortMastery> {
+    const [rows, topics, areas] = await Promise.all([
+      this.prisma.masteryEstimate.findMany({
+        where: { observationCount: { gt: 0 }, user: { role: Role.STUDENT } },
+        select: { userId: true, topicId: true, estimate: true },
+      }),
+      this.prisma.topic.findMany({
+        orderBy: [
+          { subsection: { section: { area: { displayOrder: 'asc' } } } },
+          { subsection: { section: { displayOrder: 'asc' } } },
+          { subsection: { displayOrder: 'asc' } },
+          { displayOrder: 'asc' },
+        ],
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          subsection: { select: { section: { select: { area: { select: { code: true } } } } } },
+        },
+      }),
+      this.prisma.area.findMany({
+        orderBy: { displayOrder: 'asc' },
+        select: { code: true, name: true },
+      }),
+    ]);
+
+    return buildCohortMastery(
+      rows,
+      topics.map((topic) => ({
+        id: topic.id,
+        code: topic.code,
+        name: topic.name,
+        moduleCode: topic.subsection.section.area.code,
+      })),
+      areas,
+    );
   }
 
   /** Every mastery snapshot this student has, oldest first — the Study Profile Radar's history. */

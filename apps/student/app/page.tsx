@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { SignInScreen, type SignInCredentials, type SignUpDetails } from '@topsprep/ui';
 import { buildHandoffHash, setAccessToken } from '@topsprep/ui/auth-token';
-import { setSessionCookie } from '@topsprep/ui/session';
+import { isStaffRole, setSessionCookie, toSessionRole } from '@topsprep/ui/session';
 import { FORGOT_PASSWORD_PATH } from './constants/auth-routes.constant';
 import { AuthApiError, login, register, startGoogleSignIn } from '../lib/auth-api';
 import { onboardingEntryPath } from '../lib/terms-acceptance';
@@ -111,15 +111,15 @@ function SignInPage(): React.JSX.Element {
     login(credentials)
       .then(({ user, accessToken }) => {
         setAccessToken(accessToken);
-        const role = user.role === 'ADMIN' ? 'admin' : 'student';
+        const role = toSessionRole(user.role);
         setSessionCookie(role, {
           email: user.email,
           firstName: user.firstName,
           lastName: user.lastName,
         });
 
-        if (role === 'admin') {
-          // An Admin account signed in from the Student app — hand off to the Admin app instead
+        if (isStaffRole(role)) {
+          // An Admin or Admin reviewer account signed in from the Student app — hand off to the Admin app instead
           // of routing internally, since the Student app has no admin routes. The access token
           // rides along in the URL fragment since sessionStorage doesn't cross origins (see
           // `buildHandoffHash`'s docs).

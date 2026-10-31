@@ -1,34 +1,31 @@
 'use client';
 
-import type { AdminDashboardOverview } from '@topsprep/types';
-import { useEffect, useState } from 'react';
-import { fetchAdminDashboardOverview } from '../dashboard-api';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  EMPTY_DASHBOARD_VIEW,
+  fetchAdminDashboardOverview,
+  type AdminDashboardView,
+} from '../dashboard-api';
 
 export interface UseAdminDashboardOverviewResult {
-  data: AdminDashboardOverview | null;
+  data: AdminDashboardView | null;
   isLoading: boolean;
   error: Error | null;
+  /** Fetches the overview again, e.g. from a section's "Try again" button. */
+  retry: () => void;
 }
 
-const EMPTY_OVERVIEW: AdminDashboardOverview = {
-  kpis: [],
-  userGrowth: [],
-  weeklySessions: [],
-  contentDistribution: [],
-  recentActivity: [],
-  quickStats: [],
-};
-
 /**
- * @description Loads the Admin dashboard overview once on mount. Exposes `isLoading` for a
- * per-section skeleton and `error` for a network/server failure — in the error case `data` still
- * resolves to an empty overview so every section can fall back to its own "no data yet" state
- * instead of the whole page breaking.
+ * @description Loads the Admin dashboard overview on mount and again on `retry()`. Exposes
+ * `isLoading` for per-section skeletons and `error` for a network or server failure. On error,
+ * `data` becomes `EMPTY_DASHBOARD_VIEW` so every section can show its own fallback instead of the
+ * whole page breaking.
  */
 export function useAdminDashboardOverview(): UseAdminDashboardOverviewResult {
-  const [data, setData] = useState<AdminDashboardOverview | null>(null);
+  const [data, setData] = useState<AdminDashboardView | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -41,14 +38,20 @@ export function useAdminDashboardOverview(): UseAdminDashboardOverviewResult {
       .catch((caught: unknown) => {
         if (controller.signal.aborted) return;
         setError(caught instanceof Error ? caught : new Error('Failed to load dashboard'));
-        setData(EMPTY_OVERVIEW);
+        setData(EMPTY_DASHBOARD_VIEW);
       })
       .finally(() => {
         if (!controller.signal.aborted) setIsLoading(false);
       });
 
     return () => controller.abort();
+  }, [attempt]);
+
+  const retry = useCallback((): void => {
+    setIsLoading(true);
+    setError(null);
+    setAttempt((current) => current + 1);
   }, []);
 
-  return { data, isLoading, error };
+  return { data, isLoading, error, retry };
 }

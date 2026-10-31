@@ -90,4 +90,78 @@ export interface CreateContentBankItemInput {
    * worth an admin-set 40–100 points) or UML/Diagram or Case Analysis (rubric-graded). See
    * `PerformanceContentData`. */
   performance?: PerformanceContentData;
+  /** The author's own declaration that AI wrote or helped write this question ("Made with AI" in
+   *  Add Question, the `origin` CSV column). Omitted means human-authored. It's a label telling
+   *  reviewers to check carefully, not a security control: every question still needs a second
+   *  person's approval to go live, however it was written. */
+  origin?: ContentBankItemOrigin;
+}
+
+/** Where an item came from — design rule #3: AI drafts can only go live through an approval. */
+export type ContentBankItemOrigin = 'human-authored' | 'ai-drafted';
+
+/** An item's type-specific body as stored, with every answer key (Admin only, never students). */
+export type ContentBankItemContent =
+  | { type: 'multiple-choice'; options: PracticeMcqOption[]; answer: string }
+  | { type: 'short-answer'; shortAnswer: ShortAnswerContentData }
+  | { type: 'description'; description: DescriptionContentData }
+  | { type: 'performance'; performance: PerformanceContentData };
+
+/**
+ * One Content Bank item in full, for the Admin "View question" modal: the question, its answer key
+ * and explanation, where it sits in the syllabus, who added it, and what this admin may do with it
+ * right now (status moves, delete) together with the reason when something isn't allowed.
+ */
+export interface ContentBankItemDetail {
+  id: string;
+  question: string;
+  explanation: string;
+  type: ContentBankItemType;
+  performanceSubtype?: PerformanceSubtype;
+  difficulty: ContentBankDifficulty;
+  status: ContentBankStatus;
+  origin: ContentBankItemOrigin;
+  /** Points the item is worth (fixed per type, admin-set for performance items). */
+  points: number;
+  topic: { code: string; name: string };
+  /** Syllabus Area code, e.g. `M2`. */
+  moduleCode: string;
+  /** Display name of the admin who authored or submitted it, `null` if that account is gone. */
+  createdBy: string | null;
+  /** ISO 8601. */
+  createdAt: string;
+  /** ISO 8601. */
+  lastUpdated: string;
+  content: ContentBankItemContent;
+  /** Statuses the viewing admin may move this item to now, empty when none. */
+  allowedStatuses: ContentBankStatus[];
+  /** Why a move the admin might expect isn't offered (e.g. their own submission), else `null`. */
+  statusNote: string | null;
+  /** `null` when the item can be deleted, otherwise why it can't. */
+  deleteBlockedReason: string | null;
+}
+
+/** Body of `PATCH /admin/content-bank/items/:id/status`. */
+export interface UpdateContentBankItemStatusRequest {
+  status: ContentBankStatus;
+}
+
+/**
+ * Result of a status change. `id` changes when a draft is published: the approved draft becomes a
+ * new live item, so the client should use this id from then on.
+ */
+export interface UpdateContentBankItemStatusResponse {
+  id: string;
+  status: ContentBankStatus;
+}
+
+/** Body of `POST /admin/content-bank/items/import` — one CSV import, created as one batch. */
+export interface ImportContentBankItemsRequest {
+  items: CreateContentBankItemInput[];
+}
+
+/** Outcome of a CSV import: how many rows were added and which ones failed (1-based row numbers). */
+export interface ImportContentBankItemsResponse {
+  created: number;
+  failed: { row: number; message: string }[];
 }
