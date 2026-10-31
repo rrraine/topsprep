@@ -5,6 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { AppConfigService } from './config/app-config.service.js';
 import { PrismaExceptionFilter } from './common/filters/index.js';
+import { setupSwagger } from './common/swagger/index.js';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -33,6 +34,11 @@ async function bootstrap(): Promise<void> {
   // whatever isn't caught closer to the call site.
   app.useGlobalFilters(new PrismaExceptionFilter());
   app.setGlobalPrefix('api/v1', { exclude: ['/', 'health'] });
+  // After the global prefix, so the documented paths carry `/api/v1`. Never in production: the
+  // docs map the whole public /auth/* surface (CLAUDE.md rule 7).
+  if (!config.isProduction) {
+    setupSwagger(app);
+  }
   await app.listen(config.port);
 }
 await bootstrap();
