@@ -59,6 +59,7 @@ model User {
   itemResponses           ItemResponse[]
   masteryEstimates        MasteryEstimate[]
   masterySnapshots        MasterySnapshot[]
+  diagnosticResult        DiagnosticResult?
   notifications           Notification[]
   notificationPreference  StudentNotificationPreference?
   reportedProblems        ReportedProblem[]
@@ -479,6 +480,29 @@ model MasterySnapshot {
 
   @@index([userId, topicId])
   @@map("mastery_snapshots")
+}
+
+/// The student's one pre-assessment attempt (Diagnostic Placement Assessment, SRS UC-2.1),
+/// graded against `apps/api/src/content-bank/pre-assessment/pre-assessment.json`. Its domain
+/// scores are the BKT priors every topic's mastery starts from (ProgressSyncService).
+model DiagnosticResult {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  /// Unique — the pre-assessment is taken once.
+  userId             String   @unique @map("user_id") @db.Uuid
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The question file's `meta.version` this attempt was graded against.
+  questionSetVersion Int      @map("question_set_version")
+  /// The items' `form` (e.g. "A").
+  form               String
+  /// `GradedPreAssessmentResponse[]` (@topsprep/types) — every question in the set. Audit only.
+  responses          Json
+  /// `PreAssessmentDomainScore[]` computed at submit — the basis of the domain priors.
+  domainScores       Json     @map("domain_scores")
+  totalEarned        Int      @map("total_earned")
+  totalPossible      Int      @map("total_possible")
+  submittedAt        DateTime @default(now()) @map("submitted_at") @db.Timestamptz(3)
+
+  @@map("diagnostic_results")
 }
 
 /// One slot of a Mock Exam attempt's fixed paper — the 75 items assembled at start against the

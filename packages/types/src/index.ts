@@ -40,3 +40,5 @@ export * from './interfaces/practice-session.interface.js';
 export * from './interfaces/ai-gateway.interface.js';
 export * from './interfaces/knowledge-map.interface.js';
 export * from './interfaces/password-reset.interface.js';
+export * from './interfaces/pre-assessment.interface.js';
+export * from './constants/pre-assessment.constant.js';
