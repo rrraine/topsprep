@@ -65,7 +65,7 @@ export function PbProfileMenu({
         title={`${name} · Profile`}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex size-12 items-center justify-center rounded-full bg-pb-green-200 text-[14px] font-bold text-pb-ink ring-1 ring-pb-border-strong"
+        className="flex size-12 items-center justify-center rounded-full bg-pb-avatar text-[14px] font-bold text-pb-nav-active-ink ring-1 ring-pb-border-strong"
       >
         {initials}
       </button>
@@ -76,7 +76,7 @@ export function PbProfileMenu({
           className="absolute top-[calc(100%+10px)] right-0 z-[21] w-[260px] rounded-[20px] border border-pb-border bg-pb-surface p-2.5 motion-safe:animate-[progress-fade-up_180ms_ease-out_both]"
         >
           <div className="mb-1.5 flex items-center gap-3 border-b border-pb-divider px-2.5 pb-2.5">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-pb-green-200 text-[13px] font-bold text-pb-ink">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-pb-avatar text-[13px] font-bold text-pb-nav-active-ink">
               {initials}
             </span>
             <div className="min-w-0 flex-1">

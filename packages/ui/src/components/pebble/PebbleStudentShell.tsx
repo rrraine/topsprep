@@ -125,6 +125,7 @@ export function PebbleStudentShell({
             <PbBrandMark size={30} />
           </span>
           <span
+            data-sidebar-label
             aria-hidden={collapsed}
             className={`flex-1 whitespace-nowrap transition-opacity duration-200 ${
               collapsed ? 'opacity-0' : 'opacity-100'

@@ -167,7 +167,7 @@ export function NotificationPanel({
                 onClick={() => onItemClick?.(item)}
                 className={
                   pebble
-                    ? `flex w-full gap-3 border-b border-pb-divider px-5 py-3.5 text-left transition-colors last:border-b-0 hover:bg-pb-surface-2 focus-visible:bg-pb-surface-2 focus-visible:outline-none ${item.isRead ? '' : 'bg-pb-green-50'}`
+                    ? `flex w-full gap-3 border-b border-pb-divider px-5 py-3.5 text-left transition-colors last:border-b-0 hover:bg-pb-surface-2 focus-visible:bg-pb-surface-2 focus-visible:outline-none ${item.isRead ? '' : 'bg-pb-choice'}`
                     : `flex w-full gap-3 border-b border-[#f3f4f6] px-5 py-3.5 text-left transition-colors last:border-b-0 hover:bg-[#faf8f5] focus-visible:bg-[#faf8f5] focus-visible:outline-none ${item.isRead ? '' : 'bg-[#fffbf2]'}`
                 }
               >

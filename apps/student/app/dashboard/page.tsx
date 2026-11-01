@@ -177,7 +177,8 @@ export default function StudentDashboardPage(): React.JSX.Element {
         ) : null}
 
         <div className="flex flex-wrap items-stretch gap-5">
-          <div id="d-score">
+          {/* `flex` so the countdown card stretches to the row's height when Up next grows. */}
+          <div id="d-score" className="flex">
             <TopcitCountdownCard
               days={countdown.days}
               examDateLabel={countdown.examDateLabel}
@@ -190,7 +191,9 @@ export default function StudentDashboardPage(): React.JSX.Element {
               moduleLabel={data.mission.moduleLabel}
               description={data.mission.description}
               reasonText={data.mission.reasonText}
-              illustrationSrc={shellProps.dark ? '/pebble/welcome-dark.svg' : '/pebble/welcome.svg'}
+              // The light illustration in both themes: the card itself stays a light sage in dark
+              // mode, so the dark variant looked out of place on it.
+              illustrationSrc="/pebble/welcome.svg"
               onStartSession={() =>
                 router.push(
                   data.mission.topicId

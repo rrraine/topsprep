@@ -37,7 +37,8 @@ export interface StudyRoadmapScreenProps {
 /**
  * @description The roadmap screen shown after the pre-assessment (`screenshots/07-roadmap.jpg`,
  * SCREEN_SPECS.md §S3): the readiness hero card, the Focus areas card, the Study sequence card,
- * then the closing CTA. Presentational — the host page computes every figure from the student's
+ * then the closing CTA — stacked up to laptop widths, and from `2xl` (1536px) up in two balanced
+ * columns with the Study sequence on the right. Presentational — the host page computes every figure from the student's
  * pre-assessment and Study Plan (`apps/student/lib/roadmap-view.ts`).
  * @param props - Load status, the computed content, and navigation callbacks.
  */
@@ -62,69 +63,85 @@ export function StudyRoadmapScreen({
       </div>
 
       <div className="relative flex flex-1 justify-center px-6 py-8">
-        <div className="flex w-full max-w-[720px] flex-col gap-5">
-          <div className="flex flex-col gap-1.5">
+        {/* One column up to laptop widths (a 15" MacBook included): title, cards, study sequence,
+         * button. From `2xl` (1536px) up, two balanced columns under a full-width title: the two
+         * cards with the button pinned to the bottom on the left, and the study sequence stretched
+         * to the same height on the right, so both columns end on one line. */}
+        <div className="grid w-full max-w-[720px] grid-cols-1 gap-5 2xl:max-w-[1200px] 2xl:grid-cols-2 2xl:grid-rows-[auto_1fr_auto] 2xl:gap-x-6">
+          <div className="flex flex-col gap-1.5 2xl:col-span-2 2xl:row-start-1">
             <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">
               Your suggested <OnboardingHighlight>roadmap</OnboardingHighlight>
             </h1>
             <p className="text-[13px] leading-relaxed text-pb-muted">{subheading}</p>
           </div>
 
+          <div className="flex flex-col gap-5 2xl:col-start-1 2xl:row-start-2 2xl:self-start">
+            {status === 'loading' ? (
+              <div className="flex flex-col gap-5" aria-busy="true">
+                <div className="h-[144px] animate-pulse rounded-[28px] bg-pb-surface-2" />
+                <div className="h-[220px] animate-pulse rounded-2xl bg-pb-surface-2" />
+              </div>
+            ) : status === 'error' ? (
+              <div
+                className="flex flex-col items-center gap-3 rounded-2xl border border-pb-border bg-pb-surface px-6 py-10 text-center"
+                role="alert"
+              >
+                <p className="text-[15px] font-bold text-pb-ink">
+                  Couldn&apos;t load your roadmap.
+                </p>
+                {onRetry ? (
+                  <PbButton variant="secondary" onClick={onRetry}>
+                    Try again
+                  </PbButton>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                {readiness ? (
+                  <ReadinessGaugeCard
+                    percent={readiness.percent}
+                    levelLabel={readiness.levelLabel}
+                    description={readiness.description}
+                  />
+                ) : (
+                  <div className="flex flex-col items-start gap-3 rounded-[28px] border border-pb-border bg-pb-surface p-6">
+                    <p className="text-[17px] font-bold text-pb-ink">
+                      Take the pre-assessment to see your readiness
+                    </p>
+                    <p className="text-[13px] leading-relaxed text-pb-muted">
+                      20 questions across the four domains set your starting point and your focus
+                      areas.
+                    </p>
+                    {onTakePreAssessment ? (
+                      <PbButton size="md" onClick={onTakePreAssessment}>
+                        Take the pre-assessment
+                      </PbButton>
+                    ) : null}
+                  </div>
+                )}
+
+                {focusAreas.length > 0 ? (
+                  <FocusAreaSummaryList
+                    areas={focusAreas}
+                    onReviewPreAssessment={onReviewPreAssessment}
+                  />
+                ) : null}
+              </>
+            )}
+          </div>
+
           {status === 'loading' ? (
-            <div className="flex flex-col gap-5" aria-busy="true">
-              <div className="h-[144px] animate-pulse rounded-[28px] bg-pb-surface-2" />
-              <div className="h-[220px] animate-pulse rounded-2xl bg-pb-surface-2" />
-              <div className="h-[280px] animate-pulse rounded-[20px] bg-pb-surface-2" />
-            </div>
-          ) : status === 'error' ? (
             <div
-              className="flex flex-col items-center gap-3 rounded-2xl border border-pb-border bg-pb-surface px-6 py-10 text-center"
-              role="alert"
-            >
-              <p className="text-[15px] font-bold text-pb-ink">Couldn&apos;t load your roadmap.</p>
-              {onRetry ? (
-                <PbButton variant="secondary" onClick={onRetry}>
-                  Try again
-                </PbButton>
-              ) : null}
+              aria-hidden="true"
+              className="h-[280px] animate-pulse rounded-[20px] bg-pb-surface-2 2xl:col-start-2 2xl:row-span-2 2xl:row-start-2 2xl:h-auto"
+            />
+          ) : status === 'ready' && studySequence.length > 0 ? (
+            <div className="2xl:col-start-2 2xl:row-span-2 2xl:row-start-2 2xl:flex 2xl:flex-col 2xl:[&>section]:flex-1">
+              <StudySequenceList items={studySequence} />
             </div>
-          ) : (
-            <>
-              {readiness ? (
-                <ReadinessGaugeCard
-                  percent={readiness.percent}
-                  levelLabel={readiness.levelLabel}
-                  description={readiness.description}
-                />
-              ) : (
-                <div className="flex flex-col items-start gap-3 rounded-[28px] border border-pb-border bg-pb-surface p-6">
-                  <p className="text-[17px] font-bold text-pb-ink">
-                    Take the pre-assessment to see your readiness
-                  </p>
-                  <p className="text-[13px] leading-relaxed text-pb-muted">
-                    20 questions across the four domains set your starting point and your focus
-                    areas.
-                  </p>
-                  {onTakePreAssessment ? (
-                    <PbButton size="md" onClick={onTakePreAssessment}>
-                      Take the pre-assessment
-                    </PbButton>
-                  ) : null}
-                </div>
-              )}
+          ) : null}
 
-              {focusAreas.length > 0 ? (
-                <FocusAreaSummaryList
-                  areas={focusAreas}
-                  onReviewPreAssessment={onReviewPreAssessment}
-                />
-              ) : null}
-
-              {studySequence.length > 0 ? <StudySequenceList items={studySequence} /> : null}
-            </>
-          )}
-
-          <div className="flex flex-col gap-4 pt-2">
+          <div className="flex flex-col gap-4 pt-2 2xl:col-start-1 2xl:row-start-3 2xl:self-end">
             {status === 'ready' && recommendedNextAction ? (
               <p className="text-xs text-pb-muted">
                 <span className="font-semibold text-pb-ink">Recommended next action: </span>

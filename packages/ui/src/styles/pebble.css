@@ -49,6 +49,18 @@
   --pb-choice-hover: #ddf7e7;
   --pb-choice-border: #353535;
 
+  /* Sidebar active tab and the profile avatar: mint in light mode; in dark mode the dark army
+   * green the "Start session" button shows on a sage card, with light text. */
+  --pb-nav-active: #eef8f0;
+  --pb-nav-active-ink: #353535;
+  --pb-avatar: #cde8d2;
+
+  /* The green parts of the sidebar and account icons: the fill shapes and the accent strokes.
+   * Light mode keeps the original green-200 fill and green-accent stroke; dark mode uses dark army
+   * green, a step lighter than the active tab (#2b3a2d) so the fill still shows on it. */
+  --pb-icon-fill: #cde8d2;
+  --pb-icon-accent: #25d366;
+
   /* Red */
   --pb-red-600: #d3253f;
   --pb-red-700: #b03a4d;
@@ -106,6 +118,13 @@
   --pb-choice: #263028;
   --pb-choice-hover: #2d3a30;
   --pb-choice-border: #a9c4ab;
+
+  --pb-nav-active: #2b3a2d;
+  --pb-nav-active-ink: #e3ede3;
+  --pb-avatar: #2b3a2d;
+
+  --pb-icon-fill: #3a4d3c;
+  --pb-icon-accent: #5c7a5f;
 
   --pb-red-600: #f0707f;
   --pb-red-700: #f59aa5;
@@ -179,6 +198,12 @@
   --color-pb-choice: var(--pb-choice);
   --color-pb-choice-hover: var(--pb-choice-hover);
   --color-pb-choice-border: var(--pb-choice-border);
+
+  --color-pb-nav-active: var(--pb-nav-active);
+  --color-pb-nav-active-ink: var(--pb-nav-active-ink);
+  --color-pb-avatar: var(--pb-avatar);
+  --color-pb-icon-fill: var(--pb-icon-fill);
+  --color-pb-icon-accent: var(--pb-icon-accent);
 
   --color-pb-red-600: var(--pb-red-600);
   --color-pb-red-700: var(--pb-red-700);
@@ -335,10 +360,21 @@ input:-webkit-autofill:focus {
  * itself never remounts, so this attribute is already correct before any page's sidebar mounts.
  * `overflow-x: hidden` guards the one real first-load case (a fresh document load renders the
  * uncollapsed 236px markup server-side before this rule narrows it) so nav labels/wordmark clip
- * instead of poking out for that frame. */
+ * instead of poking out for that frame.
+ *
+ * Only the width changes — the padding stays the shell's own 16px in both states, so the logo and
+ * nav icons never move. The labels (and the "Pebble" wordmark) are hidden off the same attribute
+ * rather than React state, so they're already gone on the first frame of every page. Collapsed,
+ * each nav row shrinks to a 46px circle around its icon (same icon center as expanded). */
 html[data-sidebar-collapsed='1'] [data-pebble-sidebar] {
-  width: 84px !important;
-  padding-left: 12px !important;
-  padding-right: 12px !important;
+  width: 80px !important;
   overflow-x: hidden;
+}
+
+html[data-sidebar-collapsed='1'] [data-pebble-sidebar] [data-sidebar-label] {
+  opacity: 0 !important;
+}
+
+html[data-sidebar-collapsed='1'] [data-pebble-sidebar] [data-sidebar-row] {
+  width: 46px;
 }

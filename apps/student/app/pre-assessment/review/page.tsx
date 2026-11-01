@@ -68,7 +68,12 @@ export default function PreAssessmentReviewPage(): React.JSX.Element {
   if (reviewQuery.isPending) {
     return (
       <div className="flex min-h-screen w-full flex-col bg-pb-surface">
-        <PebbleMinimalTopBar label="Pre-assessment" />
+        <PebbleMinimalTopBar
+          label="Pre-assessment"
+          className="sticky top-0 z-20"
+          onClose={() => router.push('/roadmap')}
+          closeLabel="Back to roadmap"
+        />
         <div className="py-16 text-center text-[13px] text-pb-muted">Loading your results…</div>
       </div>
     );
@@ -79,7 +84,12 @@ export default function PreAssessmentReviewPage(): React.JSX.Element {
       reviewQuery.error instanceof PreAssessmentApiError && reviewQuery.error.status === 404;
     return (
       <div className="flex min-h-screen w-full flex-col bg-pb-surface">
-        <PebbleMinimalTopBar label="Pre-assessment" />
+        <PebbleMinimalTopBar
+          label="Pre-assessment"
+          className="sticky top-0 z-20"
+          onClose={() => router.push('/roadmap')}
+          closeLabel="Back to roadmap"
+        />
         <div className="flex flex-col items-center gap-3 px-6 py-16 text-center" role="alert">
           <p className="text-[15px] font-bold text-pb-ink">
             {notTaken
@@ -103,72 +113,93 @@ export default function PreAssessmentReviewPage(): React.JSX.Element {
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-pb-surface">
-      <PebbleMinimalTopBar label="Pre-assessment" />
-      <div className="mx-auto flex w-full max-w-[820px] flex-col gap-4 px-6 pt-6 pb-10">
-        <div className="flex flex-col gap-6 rounded-[24px] border border-pb-border bg-pb-surface p-7 sm:flex-row sm:items-center">
-          <PbScoreRing
-            fraction={result.totalPossible > 0 ? result.totalEarned / result.totalPossible : 0}
-            value={`${result.totalEarned}/${result.totalPossible}`}
-            caption="points"
-            ariaLabel={`${result.totalEarned} of ${result.totalPossible} points`}
-          />
-          <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">
-              Pre-assessment results
-            </h1>
-            <div className="flex flex-wrap gap-2">
-              <span className="rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold text-pb-green-700">
-                {correctCount} correct
-              </span>
-              {missedCount > 0 ? (
-                <span className="rounded-full bg-pb-red-50 px-2.5 py-1 text-[11px] font-semibold text-pb-red-700">
-                  {missedCount} missed
+      <PebbleMinimalTopBar
+        label="Pre-assessment"
+        className="sticky top-0 z-20"
+        onClose={() => router.push('/roadmap')}
+        closeLabel="Back to roadmap"
+      />
+      {/* One column up to laptop widths. From `2xl` (1536px) up the page widens to use the screen:
+       * the score and By domain cards stay pinned on the left (below the sticky top bar, 56px)
+       * while the questions scroll past on the right. */}
+      <div className="mx-auto grid w-full max-w-[820px] grid-cols-1 gap-4 px-6 pt-6 pb-10 2xl:max-w-[1680px] 2xl:grid-cols-[minmax(0,480px)_minmax(0,1fr)] 2xl:gap-x-8 2xl:px-10">
+        <aside className="flex flex-col gap-4 2xl:sticky 2xl:top-20 2xl:max-h-[calc(100vh-6.5rem)] 2xl:self-start 2xl:overflow-y-auto">
+          <div className="flex flex-col gap-6 rounded-[24px] border border-pb-border bg-pb-surface p-7 sm:flex-row sm:items-center">
+            <PbScoreRing
+              fraction={result.totalPossible > 0 ? result.totalEarned / result.totalPossible : 0}
+              value={`${result.totalEarned}/${result.totalPossible}`}
+              caption="points"
+              ariaLabel={`${result.totalEarned} of ${result.totalPossible} points`}
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+              <h1 className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">
+                Pre-assessment results
+              </h1>
+              <div className="flex flex-wrap gap-2">
+                <span className="rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold text-pb-green-700">
+                  {correctCount} correct
                 </span>
-              ) : null}
-            </div>
-            <p className="text-[12px] text-pb-muted">
-              Taken{' '}
-              {new Date(result.submittedAt).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              })}
-              . Your scores set your starting point in each domain.
-            </p>
-            <div className="mt-1">
-              <PbButton size="md" onClick={() => router.push('/roadmap')}>
-                Back to roadmap
-              </PbButton>
+                {missedCount > 0 ? (
+                  <span className="rounded-full bg-pb-red-50 px-2.5 py-1 text-[11px] font-semibold text-pb-red-700">
+                    {missedCount} missed
+                  </span>
+                ) : null}
+              </div>
+              <p className="text-[12px] text-pb-muted">
+                Taken{' '}
+                {new Date(result.submittedAt).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                })}
+                . Your scores set your starting point in each domain.
+              </p>
+              {/* Same pairing as the session Results hero: a primary button, then an underlined
+               * text link for the secondary way out. */}
+              <div className="mt-1.5 flex flex-wrap items-center gap-4">
+                <PbButton size="md" onClick={() => router.push('/dashboard')}>
+                  Go to dashboard
+                </PbButton>
+                <button
+                  type="button"
+                  onClick={() => router.push('/roadmap')}
+                  className="text-[13px] font-semibold text-pb-ink underline decoration-[0.5px] underline-offset-[3px] hover:text-pb-green-700"
+                >
+                  Back to roadmap
+                </button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex flex-col gap-1 rounded-[20px] border border-pb-border bg-pb-surface px-6 py-4">
-          <h2 className="pb-1 text-[15px] font-bold text-pb-ink">By domain</h2>
-          {result.domains.map((domain) => (
-            <DomainScoreRow key={domain.code} domain={domain} />
-          ))}
-        </div>
+          <div className="flex flex-col gap-1 rounded-[20px] border border-pb-border bg-pb-surface px-6 py-4">
+            <h2 className="pb-1 text-[15px] font-bold text-pb-ink">By domain</h2>
+            {result.domains.map((domain) => (
+              <DomainScoreRow key={domain.code} domain={domain} />
+            ))}
+          </div>
+        </aside>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <h2 className="text-[15px] font-bold text-pb-ink">Your answers</h2>
-          <PbSegmented
-            aria-label="Filter questions"
-            activeId={filter}
-            onChange={(id) => setFilter(id as ReviewFilter)}
-            options={[
-              { id: 'all', label: 'All', count: questions.length },
-              { id: 'correct', label: 'Correct', count: correctCount },
-              { id: 'missed', label: 'Missed', count: missedCount },
-            ]}
-          />
-        </div>
+        <section className="flex min-w-0 flex-col gap-4" aria-label="Your answers">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 2xl:pt-0">
+            <h2 className="text-[15px] font-bold text-pb-ink">Your answers</h2>
+            <PbSegmented
+              aria-label="Filter questions"
+              activeId={filter}
+              onChange={(id) => setFilter(id as ReviewFilter)}
+              options={[
+                { id: 'all', label: 'All', count: questions.length },
+                { id: 'correct', label: 'Correct', count: correctCount },
+                { id: 'missed', label: 'Missed', count: missedCount },
+              ]}
+            />
+          </div>
 
-        <div className="flex flex-col gap-3">
-          {visible.map((question) => (
-            <ReviewQuestionCard key={question.id} question={question} />
-          ))}
-        </div>
+          <div className="flex flex-col gap-3">
+            {visible.map((question) => (
+              <ReviewQuestionCard key={question.id} question={question} />
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   );

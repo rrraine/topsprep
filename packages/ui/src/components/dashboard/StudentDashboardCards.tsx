@@ -51,7 +51,11 @@ export function UpNextCard({
   onViewPlan,
 }: Readonly<UpNextCardProps>): React.JSX.Element {
   return (
-    <section className="relative grid h-[194px] min-w-0 flex-[2_1_420px] grid-cols-1 gap-4 overflow-hidden rounded-[22px] border border-pb-border bg-pb-green-50 p-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)]">
+    // 194px by default, as before. `min-h` rather than a fixed height: when the column gets
+    // narrow, "View plan" wraps under the button and the card grows taller instead of squeezing —
+    // the 24px padding stays the same at every width. The countdown card beside it stretches to
+    // the same height (the dashboard row is `items-stretch`), so their tops and bottoms align.
+    <section className="relative grid min-h-[194px] min-w-0 flex-[2_1_420px] grid-cols-1 gap-4 overflow-hidden rounded-[22px] border border-pb-border bg-pb-green-50 p-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)]">
       <div className="flex min-w-0 flex-col justify-center gap-2">
         <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
           <DomainDataIcon className="size-5" />
@@ -63,33 +67,36 @@ export function UpNextCard({
         <p className="line-clamp-2 max-w-[420px] text-[12px] leading-[1.5] text-pb-muted">
           {reasonText ?? description ?? 'Your next recommended activity will appear here.'}
         </p>
-        <div className="flex items-center gap-5 pt-1">
+        {/* The labels never break; when both don't fit on one line, "View plan" moves below.
+         * "View plan" carries the button's own 20px side padding (instead of a 20px gap): side by
+         * side the spacing is unchanged, and wrapped below its text lines up with "Start
+         * session"'s rather than sitting flush against the card's left edge. */}
+        <div className="flex flex-wrap items-center gap-y-1 pt-1">
           <button
             type="button"
             onClick={onStartSession}
-            className="flex h-10 items-center justify-center rounded-full bg-pb-ink px-5 text-[13px] font-semibold text-pb-surface transition-colors duration-200 hover:bg-pb-ink-hover"
+            className="flex h-10 shrink-0 items-center justify-center rounded-full bg-pb-ink px-5 text-[13px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:bg-pb-ink-hover"
           >
             Start session
           </button>
           <button
             type="button"
             onClick={onViewPlan}
-            className="text-[13px] font-semibold text-pb-ink underline underline-offset-2 hover:text-pb-green-700"
+            className="flex h-10 shrink-0 items-center px-5 text-[13px] font-semibold whitespace-nowrap text-pb-ink underline underline-offset-2 hover:text-pb-green-700"
           >
             View plan
           </button>
         </div>
       </div>
 
-      {/* Bleeds past the card's own padding entirely (prototype: `margin:-24px -24px -24px 0`)
-       * — sized off the card's own fixed height/padding (not the column it sits in), so it reads
-       * larger than its column; the card's own `overflow-hidden` clips it back to the rounded
-       * corners. */}
-      <img
-        src={illustrationSrc}
-        alt=""
-        className="-m-6 ml-0 h-[194px] w-[calc(100%+24px)] shrink-0 object-contain justify-self-center"
-      />
+      {/* Bleeds past the card's own padding entirely (prototype: `margin:-24px -24px -24px 0`) so
+       * it reads larger than its column; the card's own `overflow-hidden` clips it back to the
+       * rounded corners. The image is absolutely positioned inside this box, so it never sets the
+       * card's height: the box just stretches to whatever height the text needs (194px by
+       * default). Hidden on phones, where the card is a single text column. */}
+      <div className="relative -m-6 ml-0 hidden sm:block">
+        <img src={illustrationSrc} alt="" className="absolute inset-0 size-full object-contain" />
+      </div>
     </section>
   );
 }
@@ -193,32 +200,36 @@ export function TopcitCountdownCard({
   onSetExamDateClick,
 }: Readonly<TopcitCountdownCardProps>): React.JSX.Element {
   return (
-    <section className="flex h-[194px] flex-[0_1_260px] min-w-[220px] items-stretch justify-between gap-2.5 rounded-[22px] border border-pb-border bg-pb-green-50 p-6">
-      <div className="flex flex-col">
-        <p className="text-[12px] font-medium text-pb-green-700">TOPCIT countdown</p>
-        {examDateLabel === null && onSetExamDateClick ? (
-          <button
-            type="button"
-            onClick={onSetExamDateClick}
-            className="mt-1.5 text-left text-[15px] font-bold text-pb-ink underline decoration-pb-border-strong underline-offset-2"
-          >
-            Choose an exam date
-          </button>
-        ) : (
-          <p className="mt-1.5 text-[15px] font-bold text-pb-ink">
-            {examDateLabel ?? 'Choose an exam date'}
+    // The card stretches to Up next's height (their tops and bottoms always align), but its content
+    // keeps the original 194px card's inner height (146px) and stays vertically centered.
+    <section className="flex min-h-[194px] flex-[0_1_260px] min-w-[220px] items-center rounded-[22px] border border-pb-border bg-pb-green-50 p-6">
+      <div className="flex h-[146px] w-full items-stretch justify-between gap-2.5">
+        <div className="flex flex-col">
+          <p className="text-[12px] font-medium text-pb-green-700">TOPCIT countdown</p>
+          {examDateLabel === null && onSetExamDateClick ? (
+            <button
+              type="button"
+              onClick={onSetExamDateClick}
+              className="mt-1.5 text-left text-[15px] font-bold text-pb-ink underline decoration-pb-border-strong underline-offset-2"
+            >
+              Choose an exam date
+            </button>
+          ) : (
+            <p className="mt-1.5 text-[15px] font-bold text-pb-ink">
+              {examDateLabel ?? 'Choose an exam date'}
+            </p>
+          )}
+          <p className="mt-3 text-[48px] leading-[0.95] font-bold tracking-[-0.02em] text-pb-ink">
+            {days}
           </p>
-        )}
-        <p className="mt-3 text-[48px] leading-[0.95] font-bold tracking-[-0.02em] text-pb-ink">
-          {days}
-        </p>
-        <p className="mt-1 text-[12px] font-semibold text-pb-ink">days to go</p>
+          <p className="mt-1 text-[12px] font-semibold text-pb-ink">days to go</p>
+        </div>
+        {/* Spans the card's full height — from the exam date line down to "days to go" — rather
+         * than sitting as a small fixed-size icon next to just the number. `preserveAspectRatio`
+         * (the SVG default) keeps the glass itself undistorted even though `max-w` caps how wide
+         * that height is allowed to render, so the text column keeps room to breathe. */}
+        <PbHourglass days={days} className="h-full max-w-[84px] shrink-0" />
       </div>
-      {/* Spans the card's full height — from the exam date line down to "days to go" — rather
-       * than sitting as a small fixed-size icon next to just the number. `preserveAspectRatio`
-       * (the SVG default) keeps the glass itself undistorted even though `max-w` caps how wide
-       * that height is allowed to render, so the text column keeps room to breathe. */}
-      <PbHourglass days={days} className="h-full max-w-[84px] shrink-0" />
     </section>
   );
 }
