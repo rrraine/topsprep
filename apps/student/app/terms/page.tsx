@@ -72,7 +72,7 @@ function TermsContent(): React.JSX.Element {
   const canAccept = hasReadToEnd && isChecked;
 
   return (
-    <div className="relative flex min-h-screen w-full justify-center bg-pb-surface px-4 py-10 sm:px-6">
+    <div className="relative flex min-h-screen w-full justify-center bg-pb-surface px-4 py-6 sm:px-6">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 opacity-10"
@@ -83,7 +83,7 @@ function TermsContent(): React.JSX.Element {
         }}
       />
 
-      <div className="relative flex w-full max-w-[600px] flex-col gap-5">
+      <div className="relative flex w-full max-w-[600px] flex-col gap-4">
         <div className="flex items-center justify-center gap-2.5">
           <PebbleMarkIcon className="h-[30px] w-[26px] text-pb-ink" />
           <PbWordmark className="text-[17px] tracking-[-0.02em]" />
@@ -101,7 +101,7 @@ function TermsContent(): React.JSX.Element {
         <div
           ref={scrollRef}
           onScroll={checkScrolledToEnd}
-          className="flex max-h-[55vh] flex-col gap-5 overflow-y-auto rounded-[20px] border border-pb-border bg-pb-surface p-6"
+          className="flex max-h-[38vh] flex-col gap-5 overflow-y-auto rounded-[20px] border border-pb-border bg-pb-surface p-6"
         >
           {TERMS_SECTIONS.map((section) => (
             <section key={section.heading} className="flex flex-col gap-2">

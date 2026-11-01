@@ -57,10 +57,11 @@ export function QuestionRow({ item, onOpen }: QuestionRowProps): React.JSX.Eleme
       {showAnswers ? (
         <div className="mt-3 ml-12 flex flex-col gap-1 border-t border-pb-divider pt-3 text-[12px] leading-[1.5] text-pb-ink">
           <p>
-            <span className="text-pb-muted">Correct answer</span> {item.correctAnswer}
+            <span className="font-semibold text-pb-green-700">Correct answer</span>{' '}
+            {item.correctAnswer}
           </p>
           <p>
-            <span className="text-pb-muted">Your answer</span> {item.yourAnswer}
+            <span className="font-semibold text-pb-ink">Your answer</span> {item.yourAnswer}
           </p>
         </div>
       ) : null}

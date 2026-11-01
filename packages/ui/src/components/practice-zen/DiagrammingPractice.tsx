@@ -559,7 +559,7 @@ function RationaleTab({
       ) : null}
 
       <div>
-        <p className="text-[10px] font-semibold tracking-wider text-pb-faint uppercase">
+        <p className="text-[10px] font-semibold tracking-wider text-pb-muted uppercase">
           Self-assessment
         </p>
         <div className="mt-2 flex gap-1.5">
@@ -601,7 +601,7 @@ function NotesTab({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <label htmlFor={`notes-${questionId}`} className="text-xs text-pb-faint">
+        <label htmlFor={`notes-${questionId}`} className="text-xs font-medium text-pb-muted">
           Your private notes for this question:
         </label>
         <SaveIndicator state={saveState} />

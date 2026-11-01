@@ -269,27 +269,62 @@ export function CodeExecutionPanelSlot({
   );
 }
 
+/**
+ * @description The sample test cases as tabs (Case 1, Case 2, …): the chosen case shows its Input
+ * and Expected output in labelled monospace boxes that keep line breaks, so multi-line stdin
+ * reads the way the program receives it. Blank values show "(empty)".
+ */
 function TestCasesList({ testCases }: { testCases: CodeTestCase[] }): React.JSX.Element {
+  const [selected, setSelected] = useState(0);
+
   if (testCases.length === 0) {
     return <p className="text-[12px] text-pb-muted">No test cases for this item yet.</p>;
   }
 
+  const index = Math.min(selected, testCases.length - 1);
+  const testCase = testCases[index]!;
+
   return (
-    <div className="flex flex-col gap-2">
-      {testCases.map((testCase, index) => (
-        <div
-          key={index}
-          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 font-mono text-[11px]"
-        >
-          <span className="font-semibold text-pb-ink">{testCase.name ?? `Case ${index + 1}`}</span>
-          <span className="text-pb-muted">
-            Input: <span className="text-pb-ink">{testCase.stdin}</span>
-          </span>
-          <span className="text-pb-muted">
-            Expected: <span className="text-pb-green-700">{testCase.expectedOutput}</span>
-          </span>
-        </div>
-      ))}
+    <div className="flex flex-col gap-3">
+      <div role="tablist" aria-label="Test cases" className="flex flex-wrap gap-1.5">
+        {testCases.map((candidate, caseIndex) => (
+          <button
+            key={caseIndex}
+            type="button"
+            role="tab"
+            aria-selected={caseIndex === index}
+            onClick={() => setSelected(caseIndex)}
+            className={`h-7 rounded-full border px-3 text-[12px] font-semibold transition-colors duration-200 ${
+              caseIndex === index
+                ? 'border-pb-ink bg-pb-surface text-pb-ink'
+                : 'border-pb-border bg-pb-surface text-pb-muted hover:border-pb-ink hover:text-pb-ink'
+            }`}
+          >
+            {candidate.name ?? `Case ${caseIndex + 1}`}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" className="grid gap-2.5 sm:grid-cols-2">
+        <TestCaseField label="Input" value={testCase.stdin} />
+        <TestCaseField label="Expected output" value={testCase.expectedOutput} />
+      </div>
+    </div>
+  );
+}
+
+function TestCaseField({ label, value }: { label: string; value: string }): React.JSX.Element {
+  const empty = value.trim().length === 0;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="text-[11px] font-semibold text-pb-muted">{label}</span>
+      <pre
+        className={`${OUTPUT_BLOCK_CLASS} border-pb-border bg-pb-surface ${
+          empty ? 'text-pb-faint italic' : 'text-pb-ink'
+        }`}
+      >
+        {empty ? '(empty)' : value}
+      </pre>
     </div>
   );
 }
