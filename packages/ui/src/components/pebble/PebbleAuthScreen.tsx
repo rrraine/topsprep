@@ -139,6 +139,46 @@ export function PebbleAuthScreen({
   const [tab, setTab] = useState<AuthTab>('sign-in');
 
   return (
+    <PebbleAuthShell dark={dark}>
+      {tab === 'sign-in' ? (
+        <PebbleSignInFormBody
+          errorMessage={signInError}
+          isSubmitting={signInSubmitting}
+          onSignIn={onSignIn}
+          onGoogleSignIn={onGoogleSignIn}
+          onForgotPasswordClick={onForgotPasswordClick}
+          onRegisterLinkClick={() => setTab('create-account')}
+        />
+      ) : (
+        <PebbleSignUpFormBody
+          errorMessage={signUpError}
+          isSubmitting={signUpSubmitting}
+          onSignUp={onSignUp}
+          onSignInLinkClick={() => setTab('sign-in')}
+        />
+      )}
+    </PebbleAuthShell>
+  );
+}
+
+export interface PebbleAuthShellProps {
+  /** Picks the brand panel's `-dark` illustration. */
+  dark?: boolean;
+  /** The form column's content, under the Pebble mark and wordmark. */
+  children: React.ReactNode;
+}
+
+/**
+ * @description The S1 auth layout shared by log in / register, forgot password and reset
+ * password: a dotted-grid background, a centered 380px form column topped by the Pebble mark and
+ * wordmark, and the green brand panel beside it (stacking below at narrow widths).
+ * @param props - Illustration theme and the form column's content.
+ */
+export function PebbleAuthShell({
+  dark = false,
+  children,
+}: PebbleAuthShellProps): React.JSX.Element {
+  return (
     <div
       className="relative grid min-h-screen gap-6 overflow-hidden bg-pb-surface p-6"
       style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 440px), 1fr))' }}
@@ -159,24 +199,7 @@ export function PebbleAuthScreen({
             <PebbleMarkIcon className="h-[34px] w-[30px] text-pb-ink" />
             <PbWordmark className="text-[19px] tracking-[-0.02em]" />
           </div>
-
-          {tab === 'sign-in' ? (
-            <PebbleSignInFormBody
-              errorMessage={signInError}
-              isSubmitting={signInSubmitting}
-              onSignIn={onSignIn}
-              onGoogleSignIn={onGoogleSignIn}
-              onForgotPasswordClick={onForgotPasswordClick}
-              onRegisterLinkClick={() => setTab('create-account')}
-            />
-          ) : (
-            <PebbleSignUpFormBody
-              errorMessage={signUpError}
-              isSubmitting={signUpSubmitting}
-              onSignUp={onSignUp}
-              onSignInLinkClick={() => setTab('sign-in')}
-            />
-          )}
+          {children}
         </div>
       </div>
 

@@ -9,6 +9,7 @@ import {
 } from '@topsprep/ui/password-reset';
 import { SIGN_IN_PATH } from '../constants/auth-routes.constant';
 import { AuthApiError, requestPasswordReset } from '../../lib/auth-api';
+import { useTheme } from '../../lib/hooks/use-theme';
 
 /**
  * @description Forgot-password page (UC-1.3 step 1): asks the backend to email a reset link, then
@@ -16,6 +17,7 @@ import { AuthApiError, requestPasswordReset } from '../../lib/auth-api';
  */
 export default function ForgotPasswordPage(): React.JSX.Element {
   const router = useRouter();
+  const { dark } = useTheme();
   const [isSent, setIsSent] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -38,6 +40,7 @@ export default function ForgotPasswordPage(): React.JSX.Element {
   return (
     <ForgotPasswordScreen
       brand="pebble"
+      dark={dark}
       isSent={isSent}
       errorMessage={errorMessage}
       isSubmitting={isSubmitting}

@@ -75,6 +75,22 @@ const LANGUAGE_LABELS: Record<string, string> = {
   typescript: 'TypeScript',
 };
 
+/** The editor's code surface per theme — the only part the Light/Dark toggle changes. The dark
+ *  surface is a fixed editor palette (like any code editor's dark theme); everything else uses
+ *  Pebble tokens and follows the app's own light/dark mode. Student app only (needs pebble.css). */
+const CODE_SURFACE: Record<CodeEditorTheme, { body: string; gutter: string; text: string }> = {
+  light: { body: 'bg-pb-surface', gutter: 'text-pb-disabled', text: 'text-pb-ink' },
+  dark: { body: 'bg-[#232322]', gutter: 'text-[#6b6b69]', text: 'text-[#ececea]' },
+};
+
+const TOOL_BUTTON_CLASS =
+  'flex h-8 items-center justify-center gap-1.5 rounded-full border border-pb-border bg-pb-surface px-3 text-[12px] font-semibold text-pb-ink transition-colors duration-200 hover:border-pb-ink disabled:cursor-not-allowed disabled:opacity-60';
+
+const OUTPUT_TABS: ReadonlyArray<readonly [CodeExecutionTab, string]> = [
+  ['test-cases', 'Test cases'],
+  ['output', 'Output'],
+];
+
 /**
  * @description Programming panel's code-editor chrome (Figma 520:4457 and its Test Cases/Output
  * sibling) — language dropdown, light/dark theme toggle, an editable code area standing in for
@@ -110,46 +126,32 @@ export function CodeExecutionPanelSlot({
   const [expanded, setExpanded] = useState(false);
   const lineCount = Math.max(value.split('\n').length, 1);
   const isDark = theme === 'dark';
+  const surface = CODE_SURFACE[theme];
   const running = runStatus === 'running' || runStatus === 'queued';
 
   return (
     <div
       className={
         expanded
-          ? 'fixed inset-0 z-50 flex flex-col bg-black/40 p-4 backdrop-blur-sm motion-safe:animate-[modal-backdrop-in_200ms_ease-out_forwards]'
+          ? 'fixed inset-0 z-50 flex flex-col bg-[rgba(var(--pb-shade),0.32)] p-4 motion-safe:animate-[modal-backdrop-in_200ms_ease-out_forwards]'
           : ''
       }
     >
       <div
-        className={`flex w-full flex-col overflow-hidden rounded-2xl border ${
-          isDark ? 'border-[#e5e7eb] bg-[#1e1e2e]' : 'border-[#e5e7eb] bg-white'
-        } ${
+        className={`flex w-full flex-col overflow-hidden rounded-[20px] border border-pb-border bg-pb-surface ${
           expanded
             ? 'mx-auto h-full max-w-6xl motion-safe:animate-[modal-panel-in_220ms_ease-out_forwards]'
             : ''
         }`}
       >
-        {/* Toolbar: traffic-light dots, language dropdown, theme toggle, expand */}
-        <div
-          className={`flex items-center gap-2 border-b px-4 py-2.5 ${
-            isDark ? 'border-[#313244] bg-[#181825]' : 'border-[#e5e7eb] bg-[#f9fafb]'
-          }`}
-        >
-          <div className="flex items-center gap-1.5">
-            <span className="size-3 rounded-full bg-[#fb2c36]/70" />
-            <span className="size-3 rounded-full bg-[#f0b100]/70" />
-            <span className="size-3 rounded-full bg-[#00c950]/70" />
-          </div>
-
-          <div className="relative pl-2">
+        {/* Toolbar: language, editor theme, expand */}
+        <div className="flex items-center gap-2 border-b border-pb-border bg-pb-surface-2 px-3 py-2">
+          <div className="relative">
             <select
               value={language}
               onChange={(event) => onLanguageChange(event.target.value)}
-              className={`appearance-none rounded-lg border py-1.5 pr-7 pl-3 text-xs font-semibold outline-none ${
-                isDark
-                  ? 'border-[#313244] bg-[#313244] text-[#cdd6f4]'
-                  : 'border-[#e5e7eb] bg-white text-[#26334d]'
-              }`}
+              aria-label="Language"
+              className="h-8 appearance-none rounded-full border border-pb-border bg-pb-surface py-0 pr-8 pl-3.5 text-[12px] font-semibold text-pb-ink outline-none transition-colors duration-200 hover:border-pb-ink"
             >
               {languages.map((lang) => (
                 <option key={lang} value={lang}>
@@ -157,22 +159,15 @@ export function CodeExecutionPanelSlot({
                 </option>
               ))}
             </select>
-            <ChevronDownIcon
-              className={`pointer-events-none absolute top-1/2 right-2 size-2.5 -translate-y-1/2 ${
-                isDark ? 'text-[#cdd6f4]' : 'text-[#4a5565]'
-              }`}
-            />
+            <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-2.5 -translate-y-1/2 text-pb-muted" />
           </div>
 
           <div className="flex flex-1 justify-end gap-2">
             <button
               type="button"
               onClick={() => onThemeChange(isDark ? 'light' : 'dark')}
-              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 active:scale-95 ${
-                isDark
-                  ? 'border-[#313244] bg-[#313244] text-[#cdd6f4] hover:bg-[#3b3b52]'
-                  : 'border-[#e5e7eb] bg-white text-[#4a5565] hover:bg-[#f3f4f6]'
-              }`}
+              aria-label={isDark ? 'Switch editor to light' : 'Switch editor to dark'}
+              className={TOOL_BUTTON_CLASS}
             >
               {isDark ? <MoonIcon className="size-3" /> : <SunIcon className="size-3" />}
               {isDark ? 'Dark' : 'Light'}
@@ -181,11 +176,7 @@ export function CodeExecutionPanelSlot({
               type="button"
               onClick={() => setExpanded((current) => !current)}
               aria-label={expanded ? 'Exit full-screen' : 'Expand editor'}
-              className={`flex items-center justify-center rounded-lg border p-1.5 transition-colors duration-150 active:scale-90 ${
-                isDark
-                  ? 'border-[#313244] bg-[#313244] text-[#cdd6f4] hover:bg-[#3b3b52]'
-                  : 'border-[#e5e7eb] bg-white text-[#4a5565] hover:bg-[#f3f4f6]'
-              }`}
+              className={`${TOOL_BUTTON_CLASS} w-8 px-0`}
             >
               {expanded ? <XIcon className="size-3" /> : <ExpandIcon className="size-3" />}
             </button>
@@ -193,12 +184,10 @@ export function CodeExecutionPanelSlot({
         </div>
 
         {/* Editor body — Monaco placeholder */}
-        <div className={`flex min-h-0 flex-1 ${isDark ? 'bg-[#1e1e2e]' : 'bg-white'}`}>
+        <div className={`flex min-h-0 flex-1 ${surface.body}`}>
           <div
             aria-hidden="true"
-            className={`flex select-none flex-col items-end px-3 py-3 font-mono text-xs leading-[21px] ${
-              isDark ? 'text-[#45475a]' : 'text-[#d1d5dc]'
-            }`}
+            className={`flex select-none flex-col items-end px-3 py-3 font-mono text-xs leading-[21px] ${surface.gutter}`}
           >
             {Array.from({ length: lineCount }, (_, index) => (
               <span key={index}>{index + 1}</span>
@@ -208,45 +197,38 @@ export function CodeExecutionPanelSlot({
             value={value}
             onChange={(event) => onChange(event.target.value)}
             spellCheck={false}
+            aria-label="Code editor"
             rows={expanded ? Math.max(lineCount, 28) : Math.min(Math.max(lineCount, 10), 18)}
-            className={`w-full resize-none py-3 pr-4 font-mono text-xs leading-[21px] outline-none ${
+            className={`w-full resize-none bg-transparent py-3 pr-4 font-mono text-xs leading-[21px] outline-none ${
               expanded ? 'h-full' : 'min-h-[280px]'
-            } ${isDark ? 'bg-[#1e1e2e] text-[#cdd6f4]' : 'bg-white text-[#26334d]'}`}
+            } ${surface.text}`}
           />
         </div>
 
-        {/* Test Cases / Output */}
-        <div
-          className={`border-t ${isDark ? 'border-[#313244] bg-[#181825]' : 'border-[#e5e7eb] bg-[#f9fafb]'}`}
-        >
+        {/* Test cases / Output */}
+        <div className="border-t border-pb-border bg-pb-surface-2">
           <div className="flex items-center gap-2 px-3 py-2">
-            <div className="relative grid grid-cols-2 rounded-lg bg-black/20 p-0.5">
-              <div
-                className="absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-[#313244] transition-transform duration-150 ease-out motion-reduce:transition-none"
-                style={{
-                  transform: activeTab === 'output' ? 'translateX(100%)' : 'translateX(0)',
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => onTabChange('test-cases')}
-                className={`relative z-10 rounded-md px-2.5 py-1 text-xs font-semibold capitalize transition-colors duration-150 ${
-                  activeTab === 'test-cases'
-                    ? 'text-[#cdd6f4]'
-                    : 'text-[#6c7086] hover:text-[#cdd6f4]'
-                }`}
-              >
-                Test Cases
-              </button>
-              <button
-                type="button"
-                onClick={() => onTabChange('output')}
-                className={`relative z-10 rounded-md px-2.5 py-1 text-xs font-semibold capitalize transition-colors duration-150 ${
-                  activeTab === 'output' ? 'text-[#cdd6f4]' : 'text-[#6c7086] hover:text-[#cdd6f4]'
-                }`}
-              >
-                Output
-              </button>
+            <div
+              role="tablist"
+              aria-label="Test cases and output"
+              className="inline-flex gap-0.5 rounded-full border border-pb-border bg-pb-surface p-[3px]"
+            >
+              {OUTPUT_TABS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === id}
+                  onClick={() => onTabChange(id)}
+                  className={`h-7 rounded-full px-3 text-[12px] font-semibold transition-colors duration-200 ${
+                    activeTab === id
+                      ? 'bg-pb-surface-3 text-pb-ink'
+                      : 'text-pb-muted hover:text-pb-ink'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
             <div className="flex flex-1 justify-end gap-2">
@@ -254,7 +236,7 @@ export function CodeExecutionPanelSlot({
                 type="button"
                 onClick={onRun}
                 disabled={running}
-                className="flex items-center gap-1.5 rounded-lg border border-[#313244] bg-[#313244] px-3 py-1.5 text-xs font-semibold text-[#cdd6f4] transition-colors duration-150 hover:bg-[#3b3b52] active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+                className={TOOL_BUTTON_CLASS}
               >
                 <PlayIcon className="size-2.5" />
                 {runStatus === 'running' ? 'Running…' : runStatus === 'queued' ? 'Queued…' : 'Run'}
@@ -263,7 +245,7 @@ export function CodeExecutionPanelSlot({
                 type="button"
                 onClick={onSubmit}
                 disabled={running}
-                className="rounded-lg bg-pb-green-700 px-3 py-1.5 text-xs font-bold text-pb-surface transition-colors duration-150 hover:bg-pb-green-800 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+                className="h-8 rounded-full border border-pb-green-700 bg-pb-green-700 px-4 text-[12px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-green-800 hover:bg-pb-green-800 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Submit
               </button>
@@ -276,9 +258,9 @@ export function CodeExecutionPanelSlot({
             }`}
           >
             {activeTab === 'test-cases' ? (
-              <TestCasesList testCases={testCases} isDark={isDark} />
+              <TestCasesList testCases={testCases} />
             ) : (
-              <OutputPane runStatus={runStatus} output={output ?? null} isDark={isDark} />
+              <OutputPane runStatus={runStatus} output={output ?? null} />
             )}
           </div>
         </div>
@@ -287,19 +269,9 @@ export function CodeExecutionPanelSlot({
   );
 }
 
-function TestCasesList({
-  testCases,
-  isDark,
-}: {
-  testCases: CodeTestCase[];
-  isDark: boolean;
-}): React.JSX.Element {
+function TestCasesList({ testCases }: { testCases: CodeTestCase[] }): React.JSX.Element {
   if (testCases.length === 0) {
-    return (
-      <p className={`text-xs ${isDark ? 'text-[#6c7086]' : 'text-[#99a1af]'}`}>
-        No test cases for this item yet.
-      </p>
-    );
+    return <p className="text-[12px] text-pb-muted">No test cases for this item yet.</p>;
   }
 
   return (
@@ -309,24 +281,21 @@ function TestCasesList({
           key={index}
           className="flex flex-wrap items-baseline gap-x-4 gap-y-1 font-mono text-[11px]"
         >
-          <span className={isDark ? 'text-[#cdd6f4]' : 'text-[#26334d]'}>
-            {testCase.name ?? `Case ${index + 1}`}
+          <span className="font-semibold text-pb-ink">{testCase.name ?? `Case ${index + 1}`}</span>
+          <span className="text-pb-muted">
+            Input: <span className="text-pb-ink">{testCase.stdin}</span>
           </span>
-          <span className={isDark ? 'text-[#45475a]' : 'text-[#99a1af]'}>
-            Input:{' '}
-            <span className={isDark ? 'text-[#ce9178]' : 'text-[#b45309]'}>{testCase.stdin}</span>
-          </span>
-          <span className={isDark ? 'text-[#45475a]' : 'text-[#99a1af]'}>
-            Expected:{' '}
-            <span className={isDark ? 'text-[#b5cea8]' : 'text-[#15803d]'}>
-              {testCase.expectedOutput}
-            </span>
+          <span className="text-pb-muted">
+            Expected: <span className="text-pb-green-700">{testCase.expectedOutput}</span>
           </span>
         </div>
       ))}
     </div>
   );
 }
+
+const OUTPUT_BLOCK_CLASS =
+  'overflow-x-auto rounded-xl border px-3 py-2 font-mono text-[11px] whitespace-pre-wrap';
 
 /**
  * Renders raw stdout/stderr and compile status only — never a pass/fail verdict. In Mock Exam
@@ -337,20 +306,18 @@ function TestCasesList({
 function OutputPane({
   runStatus,
   output,
-  isDark,
 }: {
   runStatus: CodeRunStatus;
   output: CodeRunOutput | null;
-  isDark: boolean;
 }): React.JSX.Element {
-  const mutedClass = isDark ? 'text-[#6c7086]' : 'text-[#99a1af]';
+  const mutedClass = 'text-[12px] text-pb-muted';
 
   if (runStatus === 'running') {
-    return <p className={`text-xs ${mutedClass}`}>Running your code…</p>;
+    return <p className={mutedClass}>Running your code…</p>;
   }
   if (runStatus === 'queued' || output?.kind === 'queued') {
     return (
-      <p className={`text-xs ${mutedClass}`}>
+      <p className={mutedClass}>
         Still running — the runner is taking longer than usual. Try Run again in a moment.
       </p>
     );
@@ -358,14 +325,8 @@ function OutputPane({
   if (output?.kind === 'compile-error') {
     return (
       <div className="flex flex-col gap-1.5">
-        <p className={`text-[11px] font-semibold ${isDark ? 'text-[#f38ba8]' : 'text-[#b91c1c]'}`}>
-          Compilation error
-        </p>
-        <pre
-          className={`overflow-x-auto rounded-md p-2 font-mono text-[11px] whitespace-pre-wrap ${
-            isDark ? 'bg-[#1e1e2e] text-[#f38ba8]' : 'bg-[#fef2f2] text-[#b91c1c]'
-          }`}
-        >
+        <p className="text-[11px] font-semibold text-pb-red-600">Compilation error</p>
+        <pre className={`${OUTPUT_BLOCK_CLASS} border-pb-red-300 bg-pb-red-50 text-pb-red-700`}>
           {output.compileOutput?.trim() || 'Your code did not compile.'}
         </pre>
       </div>
@@ -374,43 +335,33 @@ function OutputPane({
   if (output?.kind === 'ran') {
     const cases = output.cases ?? [];
     if (cases.length === 0) {
-      return <p className={`text-xs ${mutedClass}`}>Ran with no output.</p>;
+      return <p className={mutedClass}>Ran with no output.</p>;
     }
     return (
       <div className="flex flex-col gap-3">
         {cases.map((runCase, index) => (
           <div key={index} className="flex flex-col gap-1">
-            <span
-              className={`text-[10px] font-bold tracking-wider uppercase ${
-                isDark ? 'text-[#6c7086]' : 'text-[#99a1af]'
-              }`}
-            >
+            <span className="text-[10px] font-bold tracking-wider text-pb-muted uppercase">
               {runCase.name ?? `Case ${index + 1}`}
             </span>
-            <pre
-              className={`overflow-x-auto rounded-md p-2 font-mono text-[11px] whitespace-pre-wrap ${
-                isDark ? 'bg-[#1e1e2e] text-[#cdd6f4]' : 'bg-[#f9fafb] text-[#26334d]'
-              }`}
-            >
+            <pre className={`${OUTPUT_BLOCK_CLASS} border-pb-border bg-pb-surface text-pb-ink`}>
               {runCase.stdout.trim() || '(no stdout)'}
             </pre>
             {runCase.stderr.trim() ? (
               <pre
-                className={`overflow-x-auto rounded-md p-2 font-mono text-[11px] whitespace-pre-wrap ${
-                  isDark ? 'bg-[#1e1e2e] text-[#f38ba8]' : 'bg-[#fef2f2] text-[#b91c1c]'
-                }`}
+                className={`${OUTPUT_BLOCK_CLASS} border-pb-red-300 bg-pb-red-50 text-pb-red-700`}
               >
                 {runCase.stderr.trim()}
               </pre>
             ) : null}
           </div>
         ))}
-        <p className={`text-[10px] ${mutedClass}`}>Raw program output — no pass/fail shown here.</p>
+        <p className="text-[10px] text-pb-muted">Raw program output — no pass/fail shown here.</p>
       </div>
     );
   }
   if (runStatus === 'ran') {
-    return <p className={`text-xs ${mutedClass}`}>Run complete.</p>;
+    return <p className={mutedClass}>Run complete.</p>;
   }
-  return <p className={`text-xs ${mutedClass}`}>Run your code to see output here.</p>;
+  return <p className={mutedClass}>Run your code to see output here.</p>;
 }

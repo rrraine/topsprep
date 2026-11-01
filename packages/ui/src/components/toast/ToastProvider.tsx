@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { Toast, type ToastAction, type ToastData } from './Toast';
+import { Toast, type ToastAction, type ToastBrand, type ToastData } from './Toast';
 
 /**
  * Every toast — regardless of variant — auto-dismisses after this long, unless the user dismisses
@@ -53,7 +53,14 @@ interface TimerState {
  * fade-out instead of vanishing instantly, then actually removes it after `FADE_OUT_MS` — the same
  * path for both dismissal routes, so they animate identically.
  */
-export function ToastProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
+export function ToastProvider({
+  children,
+  brand = 'topsprep',
+}: {
+  children: React.ReactNode;
+  /** `'pebble'` in the student app; Admin keeps the default. */
+  brand?: ToastBrand;
+}): React.JSX.Element {
   const [toasts, setToasts] = useState<ToastData[]>([]);
   const timerStates = useRef(new Map<string, TimerState>());
   // Ids already fading out — guards a manual close racing the auto-dismiss timer (or a
@@ -146,6 +153,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }): Reac
             <Toast
               {...toast}
               durationMs={AUTO_DISMISS_MS}
+              brand={brand}
               onDismiss={dismiss}
               onPause={pause}
               onResume={resume}

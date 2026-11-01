@@ -3,6 +3,7 @@
 import {
   DiagrammingPractice,
   McqPractice,
+  PbButton,
   PracticeSessionFrame,
   ProgrammingPractice,
   ShortAnswerPractice,
@@ -137,20 +138,20 @@ export function AdaptivePracticeHost({
 
   if (session.status === 'success' && totalQuestions === 0) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-cream p-6 text-center">
-        <p className="text-base font-semibold text-[#101828]">No practice items here yet</p>
-        <p className="max-w-sm text-sm text-[#6a7282]">
-          {mode === 'STUDY_AREA'
-            ? "This topic doesn't have published practice items yet. Pick another topic from your Study Plan."
-            : 'The question bank is empty right now. Please check back later.'}
-        </p>
-        <button
-          type="button"
-          onClick={exit}
-          className="mt-2 h-10 rounded-full bg-gold px-5 text-sm font-semibold text-[#101828]"
-        >
-          Back
-        </button>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-pb-surface-2 bg-[radial-gradient(rgba(53,53,53,0.1)_1px,transparent_1px)] bg-size-[16px_16px] p-6 text-center">
+        <div className="flex max-w-[420px] flex-col items-center gap-3 rounded-[24px] border border-pb-border bg-pb-surface px-8 py-9">
+          <h1 className="text-[20px] font-bold tracking-[-0.02em] text-pb-ink">
+            No practice items here yet
+          </h1>
+          <p className="text-[13px] leading-relaxed text-pb-muted">
+            {mode === 'STUDY_AREA'
+              ? "This topic doesn't have published practice items yet. Pick another topic from your Study Plan."
+              : 'The question bank is empty right now. Please check back later.'}
+          </p>
+          <PbButton type="button" variant="primary" size="md" onClick={exit} className="mt-2">
+            Back
+          </PbButton>
+        </div>
       </div>
     );
   }

@@ -6,10 +6,13 @@ import {
   FORGOT_PASSWORD_SENT_MESSAGE,
 } from '../../lib/password-reset';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
+import { PebbleForgotPasswordScreen } from '../pebble/PebbleForgotPasswordScreen';
 import { AUTH_BRAND_TOKENS } from './auth-brand';
 import { AuthPageLayout, AuthPlainCard, type AuthBrandProps } from './AuthPageLayout';
 
 export interface ForgotPasswordScreenProps extends AuthBrandProps {
+  /** `'pebble'` only — picks the brand panel's dark illustration. */
+  dark?: boolean;
   emailPlaceholder?: string;
   /** True once the host app's request succeeded — swaps the form for the neutral "sent" note. */
   isSent: boolean;
@@ -30,6 +33,7 @@ export interface ForgotPasswordScreenProps extends AuthBrandProps {
  * @param props - Brand copy overrides, request state, and callbacks.
  */
 export function ForgotPasswordScreen({
+  dark = false,
   emailPlaceholder = 'you@university.edu.ph',
   isSent,
   errorMessage,
@@ -41,6 +45,21 @@ export function ForgotPasswordScreen({
 }: ForgotPasswordScreenProps): React.JSX.Element {
   const [email, setEmail] = useState('');
   const tokens = AUTH_BRAND_TOKENS[brand.brand ?? 'topsprep'];
+
+  // The student app's Pebble design — same layout as its log in / register screen.
+  if (brand.brand === 'pebble') {
+    return (
+      <PebbleForgotPasswordScreen
+        dark={dark}
+        isSent={isSent}
+        errorMessage={errorMessage}
+        isSubmitting={isSubmitting}
+        onSubmit={onSubmit}
+        onSendAnother={onSendAnother}
+        onBackToSignIn={onBackToSignIn}
+      />
+    );
+  }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();

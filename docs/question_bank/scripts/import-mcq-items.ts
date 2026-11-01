@@ -260,7 +260,7 @@ async function writePlans(prisma: PrismaClient, plans: ImportPlan[]): Promise<vo
         questionCode: plan.questionCode,
         topicId: plan.topicId,
         subtopicId: plan.subtopicId,
-        type: ItemType.MCQ,
+        type: ItemType.MULTIPLE_CHOICE,
         difficulty: plan.difficulty,
         question: plan.question,
         explanation: plan.explanation,

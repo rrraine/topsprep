@@ -7,6 +7,9 @@ import { XIcon } from '../icons/XIcon';
 
 export type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 
+/** `'topsprep'` (Admin's look, the default) or `'pebble'` (the student app — needs `pebble.css`). */
+export type ToastBrand = 'topsprep' | 'pebble';
+
 export interface ToastAction {
   label: string;
   onClick: () => void;
@@ -31,6 +34,8 @@ export interface ToastProps extends ToastData {
    * sizes its timer from, passed down so the bottom bar's animation always matches it exactly
    * instead of duplicating the duration as a separately hardcoded value. */
   durationMs: number;
+  /** Visual variant; Admin never loads `pebble.css`, so it must stay `'topsprep'` there. */
+  brand?: ToastBrand;
   onDismiss: (id: string) => void;
   onPause: (id: string) => void;
   onResume: (id: string) => void;
@@ -77,6 +82,34 @@ const VARIANT_STYLES: Record<
   },
 };
 
+/** Pebble tokens per variant — tinted card, ink text, accent from the same green/red family
+ *  as the rest of the student app (warning reuses the ink accent; Pebble has no amber). */
+const PEBBLE_VARIANT_STYLES: Record<
+  ToastVariant,
+  { background: string; accentText: string; accentBg: string }
+> = {
+  success: {
+    background: 'bg-pb-green-50 border-pb-green-200',
+    accentText: 'text-pb-green-700',
+    accentBg: 'bg-pb-green-500',
+  },
+  error: {
+    background: 'bg-pb-red-50 border-pb-red-300',
+    accentText: 'text-pb-red-600',
+    accentBg: 'bg-pb-red-600',
+  },
+  warning: {
+    background: 'bg-pb-surface-2 border-pb-border-strong',
+    accentText: 'text-pb-ink',
+    accentBg: 'bg-pb-ink',
+  },
+  info: {
+    background: 'bg-pb-surface border-pb-border',
+    accentText: 'text-pb-green-700',
+    accentBg: 'bg-pb-green-700',
+  },
+};
+
 /**
  * @description A single toast card per the shared Toast component in Figma (node 481:132):
  * tinted background, variant icon + colored accent bar, title/message, and a manual close button.
@@ -103,8 +136,13 @@ export function Toast({
   durationMs,
   exiting,
   paused,
+  brand = 'topsprep',
 }: ToastProps): React.JSX.Element {
-  const { background, accentText, accentBg, icon: Icon, defaultTitle } = VARIANT_STYLES[variant];
+  const { icon: Icon, defaultTitle } = VARIANT_STYLES[variant];
+  const pebble = brand === 'pebble';
+  const { background, accentText, accentBg } = pebble
+    ? PEBBLE_VARIANT_STYLES[variant]
+    : VARIANT_STYLES[variant];
   const isAssertive = variant === 'error' || variant === 'warning';
 
   const [isHovered, setIsHovered] = useState(false);
@@ -127,13 +165,21 @@ export function Toast({
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setIsFocused(true)}
       onBlur={() => setIsFocused(false)}
-      className={`relative flex w-full max-w-sm flex-col overflow-hidden rounded-xl shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] sm:max-w-md ${background} ${exiting ? 'toast-fade-out' : ''}`}
+      className={`relative flex w-full max-w-sm flex-col overflow-hidden sm:max-w-md ${
+        pebble
+          ? 'rounded-2xl border shadow-[var(--pb-shadow-pop)]'
+          : 'rounded-xl shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)]'
+      } ${background} ${exiting ? 'toast-fade-out' : ''}`}
     >
       <div className="flex items-start gap-3 p-4">
         <Icon className={`size-6 shrink-0 ${accentText}`} />
         <div className="min-w-0 flex-1 pt-0.5">
-          <p className="text-sm font-semibold text-[#101828]">{title ?? defaultTitle}</p>
-          <p className="pt-0.5 text-xs text-[#4a5565]">{message}</p>
+          <p className={`text-sm font-semibold ${pebble ? 'text-pb-ink' : 'text-[#101828]'}`}>
+            {title ?? defaultTitle}
+          </p>
+          <p className={`pt-0.5 text-xs ${pebble ? 'text-pb-muted' : 'text-[#4a5565]'}`}>
+            {message}
+          </p>
           {action ? (
             <button
               type="button"
@@ -148,7 +194,11 @@ export function Toast({
           type="button"
           aria-label="Dismiss notification"
           onClick={() => onDismiss(id)}
-          className="shrink-0 rounded p-0.5 text-[#4a5565] hover:bg-black/5"
+          className={`shrink-0 rounded p-0.5 ${
+            pebble
+              ? 'text-pb-muted hover:bg-pb-surface-3 hover:text-pb-ink'
+              : 'text-[#4a5565] hover:bg-black/5'
+          }`}
         >
           <XIcon className="size-4" />
         </button>
