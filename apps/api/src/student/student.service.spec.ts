@@ -376,6 +376,13 @@ describe('StudentService', () => {
       );
       expect(progressSyncService.startSession).not.toHaveBeenCalled();
     });
+
+    it('never starts a DIAGNOSTIC session (the pre-assessment has its own route)', async () => {
+      await expect(service.startPracticeSession('user_1', 'DIAGNOSTIC' as never)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(progressSyncService.startSession).not.toHaveBeenCalled();
+    });
   });
 
   describe('getPracticeAreaOverview', () => {

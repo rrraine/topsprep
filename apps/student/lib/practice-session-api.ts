@@ -4,7 +4,7 @@ import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { PRACTICE_SESSIONS_ENDPOINT } from '../app/constants/study-plan.constant';
 import { API_BASE_URL } from './env';
 
-export type PracticeSessionMode = 'DIAGNOSTIC' | 'STUDY_AREA' | 'ZEN' | 'MOCK_EXAM' | 'TARGETED';
+export type PracticeSessionMode = 'STUDY_AREA' | 'ZEN' | 'MOCK_EXAM' | 'TARGETED';
 
 export interface StartedPracticeSession {
   id: string;

@@ -193,6 +193,9 @@ export class StudentService {
     if (mode === SessionMode.MOCK_EXAM) {
       throw new BadRequestException('Start a Mock Exam from the Mock Exam page');
     }
+    if (mode === SessionMode.DIAGNOSTIC) {
+      throw new BadRequestException('The pre-assessment has its own route');
+    }
     const session = await this.progressSyncService.startSession(userId, mode, topicId, config);
     return { id: session.id, startedAt: session.startedAt };
   }
