@@ -73,7 +73,7 @@ export function PebbleResetPasswordScreen({
               {RESET_PASSWORD_SUCCESS_MESSAGE} You&apos;ve been signed out on every device.
             </span>
           </p>
-          <PbButton type="button" variant="primary" size="lg" fullWidth onClick={onSignIn}>
+          <PbButton type="button" variant="cta" size="lg" fullWidth onClick={onSignIn}>
             Log in
           </PbButton>
         </>
@@ -86,7 +86,7 @@ export function PebbleResetPasswordScreen({
             {RESET_PASSWORD_FAILURE_MESSAGES['invalid-link']} Reset links work once and expire after
             a short time.
           </p>
-          <PbButton type="button" variant="primary" size="lg" fullWidth onClick={onRequestNewLink}>
+          <PbButton type="button" variant="cta" size="lg" fullWidth onClick={onRequestNewLink}>
             Request a new link
           </PbButton>
           <p className="mt-8 text-center text-[13px] text-pb-ink">
@@ -201,7 +201,7 @@ function PebbleResetPasswordForm({
           </p>
         ) : null}
 
-        <PbButton type="submit" variant="primary" size="lg" fullWidth busy={isSubmitting}>
+        <PbButton type="submit" variant="cta" size="lg" fullWidth busy={isSubmitting}>
           {isSubmitting ? 'Updating…' : 'Update password'}
         </PbButton>
       </form>

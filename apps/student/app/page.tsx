@@ -12,6 +12,7 @@ import {
 import { buildHandoffHash, setAccessToken } from '@topsprep/ui/auth-token';
 import { setSessionCookie } from '@topsprep/ui/session';
 import { FORGOT_PASSWORD_PATH } from './constants/auth-routes.constant';
+import { TERMS_SECTIONS } from './constants/terms.constant';
 import { AuthApiError, login, register, startGoogleSignIn } from '../lib/auth-api';
 import { useTheme } from '../lib/hooks/use-theme';
 import { onboardingEntryPath } from '../lib/terms-acceptance';
@@ -205,6 +206,7 @@ function SignInPage(): React.JSX.Element {
         onGoogleSignIn={startGoogleSignIn}
         onForgotPasswordClick={() => router.push(FORGOT_PASSWORD_PATH)}
         onSignUp={handleSignUp}
+        termsSections={TERMS_SECTIONS}
       />
     </div>
   );

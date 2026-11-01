@@ -107,7 +107,7 @@ export function PebbleForgotPasswordScreen({
             </p>
           ) : null}
 
-          <PbButton type="submit" variant="primary" size="lg" fullWidth busy={isSubmitting}>
+          <PbButton type="submit" variant="cta" size="lg" fullWidth busy={isSubmitting}>
             {isSubmitting ? 'Sending…' : 'Send reset link'}
           </PbButton>
         </form>

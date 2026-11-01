@@ -133,6 +133,7 @@ export { ImportCsvModal } from './components/content-bank/ImportCsvModal';
 export type { ImportCsvModalProps } from './components/content-bank/ImportCsvModal';
 export { XCircleIcon } from './components/icons/XCircleIcon';
 export { CheckCircleIcon } from './components/icons/CheckCircleIcon';
+export { CheckCircleFilledIcon } from './components/icons/CheckCircleFilledIcon';
 export { UploadIcon } from './components/icons/UploadIcon';
 export {
   CONTENT_BANK_TOGGLEABLE_COLUMNS,
@@ -452,7 +453,7 @@ export type {
   PbScoreTrendPoint,
 } from './components/pebble/PbScoreTrendChart';
 export { PebbleAuthScreen } from './components/pebble/PebbleAuthScreen';
-export type { PebbleAuthScreenProps } from './components/pebble/PebbleAuthScreen';
+export type { AuthTermsSection, PebbleAuthScreenProps } from './components/pebble/PebbleAuthScreen';
 export { PebbleMinimalTopBar } from './components/pebble/PebbleMinimalTopBar';
 export type { PebbleMinimalTopBarProps } from './components/pebble/PebbleMinimalTopBar';
 export { PbTimelineList } from './components/pebble/PbTimelineList';

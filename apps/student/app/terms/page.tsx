@@ -101,7 +101,7 @@ function TermsContent(): React.JSX.Element {
         <div
           ref={scrollRef}
           onScroll={checkScrolledToEnd}
-          className="flex max-h-[38vh] flex-col gap-5 overflow-y-auto rounded-[20px] border border-pb-border bg-pb-surface p-6"
+          className="flex max-h-[46vh] flex-col gap-5 overflow-y-auto rounded-[20px] border border-pb-border bg-pb-surface p-6"
         >
           {TERMS_SECTIONS.map((section) => (
             <section key={section.heading} className="flex flex-col gap-2">

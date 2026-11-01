@@ -36,6 +36,13 @@
   --pb-green-50: #eef8f0;
   --pb-green-accent: #25d366; /* decorative only — not themed */
 
+  /* Auth screen: the main call-to-action button (ink in light mode, sage in dark) and the brand
+   * panel's fill (green-50 in light mode, off-white in dark). */
+  --pb-cta: #353535;
+  --pb-cta-hover: #474747;
+  --pb-cta-ink: #f9f9f7;
+  --pb-auth-panel: #eef8f0;
+
   /* Red */
   --pb-red-600: #d3253f;
   --pb-red-700: #b03a4d;
@@ -84,6 +91,12 @@
   --pb-green-100: #b8cfb9;
   --pb-green-50: #c5d8c5;
 
+  /* Sage — the brand panel's original dark fill (green-50), with the sage re-scope's dark ink. */
+  --pb-cta: #c5d8c5;
+  --pb-cta-hover: #d8e6d8;
+  --pb-cta-ink: #2b3a2d;
+  --pb-auth-panel: #f2f1ec;
+
   --pb-red-600: #f0707f;
   --pb-red-700: #f59aa5;
   --pb-red-300: #a8505c;
@@ -114,6 +127,13 @@
   --pb-divider: #b3c9b4;
 }
 
+/* The auth brand panel keeps `bg-pb-green-50` so the sage re-scoping above still gives its content
+ * dark, readable tokens — this only swaps the fill itself (off-white in dark mode). Unlayered, so
+ * it wins over the Tailwind utility. */
+.pb-auth-panel {
+  background-color: var(--pb-auth-panel);
+}
+
 /* Tailwind v4 theme mappings — lets components use e.g. `bg-pb-surface`, `text-pb-muted`,
  * `border-pb-border-strong`, `rounded-pb-pill` instead of arbitrary-value hex/px. */
 @theme inline {
@@ -138,6 +158,10 @@
   --color-pb-green-100: var(--pb-green-100);
   --color-pb-green-50: var(--pb-green-50);
   --color-pb-green-accent: var(--pb-green-accent);
+
+  --color-pb-cta: var(--pb-cta);
+  --color-pb-cta-hover: var(--pb-cta-hover);
+  --color-pb-cta-ink: var(--pb-cta-ink);
 
   --color-pb-red-600: var(--pb-red-600);
   --color-pb-red-700: var(--pb-red-700);
@@ -198,6 +222,20 @@ button:disabled,
   opacity: 0.4;
   pointer-events: none;
   cursor: not-allowed;
+}
+
+/* Browser autofill paints its own light background and dark text over inputs, which turned
+ * prefilled fields (e.g. a saved email) into white pills in dark mode. Keep the field on the theme's
+ * surface and ink instead: an inset shadow covers the autofill fill, and the long transition stops
+ * the browser's own background from ever showing. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--pb-ink);
+  caret-color: var(--pb-ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--pb-surface) inset;
+  box-shadow: 0 0 0 1000px var(--pb-surface) inset;
+  transition: background-color 9999s ease-out 0s;
 }
 
 .pb-link {

@@ -1,7 +1,7 @@
 'use client';
 
 export type PbButtonVariant =
-  'primary' | 'secondary' | 'green' | 'danger' | 'ghost' | 'danger-ghost';
+  'primary' | 'cta' | 'secondary' | 'green' | 'danger' | 'ghost' | 'danger-ghost';
 export type PbButtonSize = 'lg' | 'md' | 'sm' | 'xs';
 
 export interface PbButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -17,6 +17,8 @@ export interface PbButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElem
 const VARIANT_CLASSES: Record<PbButtonVariant, string> = {
   primary:
     'bg-pb-ink text-pb-surface border-[1.5px] border-pb-ink hover:bg-pb-ink-hover hover:border-pb-ink-hover',
+  /** Same as `primary` in light mode; sage in dark mode. Used for the auth screen's submit. */
+  cta: 'bg-pb-cta text-pb-cta-ink border-[1.5px] border-pb-cta hover:bg-pb-cta-hover hover:border-pb-cta-hover',
   secondary: 'bg-pb-surface text-pb-ink border-[1.5px] border-pb-ink hover:bg-pb-surface-3',
   green:
     'bg-pb-green-700 text-pb-surface border-[1.5px] border-pb-green-700 hover:bg-pb-green-800 hover:border-pb-green-800',
