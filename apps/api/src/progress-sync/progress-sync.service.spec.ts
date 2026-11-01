@@ -38,6 +38,11 @@ describe('ProgressSyncService', () => {
       create: ReturnType<typeof vi.fn>;
       createMany: ReturnType<typeof vi.fn>;
     };
+    diagnosticResult: {
+      findUnique: ReturnType<typeof vi.fn>;
+      create: ReturnType<typeof vi.fn>;
+      count: ReturnType<typeof vi.fn>;
+    };
     $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
   };
@@ -73,6 +78,11 @@ describe('ProgressSyncService', () => {
       masterySnapshot: {
         create: vi.fn(),
         createMany: vi.fn(),
+      },
+      diagnosticResult: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn(),
+        count: vi.fn().mockResolvedValue(0),
       },
       $executeRaw: vi.fn(),
       // Interactive transactions run against the same mocked client — every model method above
@@ -417,6 +427,31 @@ describe('ProgressSyncService', () => {
 
       await expect(service.recordPracticeResponse(input)).rejects.toThrow(BadRequestException);
       expect(prisma.itemResponse.create).not.toHaveBeenCalled();
+    });
+
+    it("starts the recompute from the topic's domain pre-assessment prior", async () => {
+      prisma.diagnosticResult.findUnique.mockResolvedValue({
+        domainScores: [{ code: 'M1', earned: 15, possible: 25 }],
+      });
+      prisma.topic.findMany.mockResolvedValue([
+        { id: 'topic_a', subsection: { section: { domain: { code: 'M1' } } } },
+      ]);
+      prisma.itemResponse.findMany.mockResolvedValue([
+        {
+          isCorrect: true,
+          item: { topicId: 'topic_a', type: 'MULTIPLE_CHOICE' },
+          session: { mode: 'ZEN' },
+        },
+      ]);
+
+      const result = await service.recordPracticeResponse(input);
+
+      const expected = bktUpdate(0.6, {
+        isCorrect: true,
+        guess: BKT_GUESS,
+        isLearningOpportunity: true,
+      });
+      expect(result!.estimate).toBeCloseTo(expected, 10);
     });
   });
 

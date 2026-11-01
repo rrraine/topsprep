@@ -16,8 +16,10 @@ import { PrismaService } from '../prisma/index.js';
 import {
   BKT_GUESS,
   BKT_GUESS_SHORT_ANSWER,
-  isRubricPass,
+  BKT_PRIOR_L0,
   computeMasteryEstimate,
+  diagnosticPrior,
+  isRubricPass,
   type BktObservation,
 } from './bkt.util.js';
 import {
@@ -305,6 +307,57 @@ async function loadTopicObservations(
   return byTopicId;
 }
 
+/** Reads `DiagnosticResult.domainScores` (`PreAssessmentDomainScore[]`) defensively. */
+function readDomainScores(
+  value: Prisma.JsonValue,
+): Map<string, { earned: number; possible: number }> {
+  const scores = new Map<string, { earned: number; possible: number }>();
+  if (!Array.isArray(value)) return scores;
+  for (const entry of value) {
+    if (
+      entry !== null &&
+      typeof entry === 'object' &&
+      !Array.isArray(entry) &&
+      typeof entry.code === 'string' &&
+      typeof entry.earned === 'number' &&
+      typeof entry.possible === 'number'
+    ) {
+      scores.set(entry.code, { earned: entry.earned, possible: entry.possible });
+    }
+  }
+  return scores;
+}
+
+/**
+ * @description Each topic's BKT starting point: its domain's pre-assessment score
+ * (`diagnosticPrior`), or `BKT_PRIOR_L0` for a student without a `DiagnosticResult`.
+ */
+async function loadTopicPriors(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  topicIds: string[],
+): Promise<Map<string, number>> {
+  const priors = new Map(topicIds.map((topicId) => [topicId, BKT_PRIOR_L0]));
+  if (topicIds.length === 0) return priors;
+
+  const result = await tx.diagnosticResult.findUnique({
+    where: { userId },
+    select: { domainScores: true },
+  });
+  if (!result) return priors;
+
+  const scores = readDomainScores(result.domainScores);
+  const topics = await tx.topic.findMany({
+    where: { id: { in: topicIds } },
+    select: { id: true, ...TOPIC_DOMAIN_SELECT },
+  });
+  for (const topic of topics) {
+    const score = scores.get(topic.subsection.section.domain.code);
+    if (score) priors.set(topic.id, diagnosticPrior(score.earned, score.possible));
+  }
+  return priors;
+}
+
 /** "7 Day Streak" widget data — shared by the Student dashboard's `StreakHeatmapCard` and the
  * Profile header's stat row. */
 export interface StudyActivitySummary {
@@ -561,9 +614,10 @@ export class ProgressSyncService {
       }
 
       const observationsByTopicId = await loadTopicObservations(tx, input.userId, topicIds);
+      const priors = await loadTopicPriors(tx, input.userId, topicIds);
       for (const topicId of topicIds) {
         const observations = observationsByTopicId.get(topicId) ?? [];
-        const estimate = computeMasteryEstimate(observations);
+        const estimate = computeMasteryEstimate(observations, priors.get(topicId) ?? BKT_PRIOR_L0);
         const observationCount = observations.length;
         await tx.masteryEstimate.upsert({
           where: { userId_topicId: { userId: input.userId, topicId } },
@@ -1364,7 +1418,10 @@ export class ProgressSyncService {
 
       const observations =
         (await loadTopicObservations(tx, input.userId, [input.topicId])).get(input.topicId) ?? [];
-      const estimate = computeMasteryEstimate(observations);
+      const prior =
+        (await loadTopicPriors(tx, input.userId, [input.topicId])).get(input.topicId) ??
+        BKT_PRIOR_L0;
+      const estimate = computeMasteryEstimate(observations, prior);
       const observationCount = observations.length;
       const lastComputedAt = new Date();
 
