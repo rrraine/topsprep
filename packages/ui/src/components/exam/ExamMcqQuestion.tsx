@@ -1,6 +1,8 @@
 'use client';
 
 import { EXAM_OPTION_FONT_PX, EXAM_QUESTION_FONT_PX } from './ExamZoomControl';
+import { ExamCodeBlock } from './ExamCodeBlock';
+import { MermaidDiagram } from './MermaidDiagram';
 
 export interface ExamMcqOption {
   id: string;
@@ -17,6 +19,12 @@ export interface ExamMcqQuestionProps {
   typeLabel: string;
   points: number;
   prompt: string;
+  /** Code snippet shown under the question. */
+  code?: { language: string; text: string } | null;
+  /** Mermaid diagram shown under the question (and under the code, if both). */
+  diagram?: { type: 'mermaid'; source: string } | null;
+  /** An extra choice shown last and unnumbered, e.g. "I don't know". */
+  extraOption?: { id: string; text: string } | null;
   options: readonly ExamMcqOption[];
   selectedOptionId: string | null;
   onSelect: (optionId: string) => void;
@@ -59,6 +67,9 @@ export function ExamMcqQuestion({
   typeLabel,
   points,
   prompt,
+  code = null,
+  diagram = null,
+  extraOption = null,
   options,
   selectedOptionId,
   onSelect,
@@ -128,6 +139,17 @@ export function ExamMcqQuestion({
         {prompt}
       </p>
 
+      {code ? (
+        <ExamCodeBlock language={code.language} text={code.text} zoomLevel={zoomLevel} />
+      ) : null}
+      {diagram ? (
+        <MermaidDiagram
+          key={diagram.source}
+          source={diagram.source}
+          label={`Diagram for question ${questionNumber}`}
+        />
+      ) : null}
+
       <div
         role="radiogroup"
         aria-label={`Question ${questionNumber} options`}
@@ -156,10 +178,40 @@ export function ExamMcqQuestion({
                 }`}
               />
               <span className="font-bold text-pb-muted">{OPTION_NUMERALS[index] ?? index + 1}</span>
-              <span>{option.text}</span>
+              <span
+                className={`whitespace-pre-wrap ${
+                  option.text.includes('\n') ? 'font-mono text-[0.92em] leading-[1.6]' : ''
+                }`}
+              >
+                {option.text}
+              </span>
             </button>
           );
         })}
+        {extraOption ? (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={extraOption.id === selectedOptionId}
+            onClick={() => onSelect(extraOption.id)}
+            className={`flex min-h-12 items-center gap-3 rounded-[14px] border border-dashed px-4 py-2.5 text-left font-medium transition-colors duration-200 hover:border-pb-ink ${
+              extraOption.id === selectedOptionId
+                ? 'border-pb-ink bg-pb-surface-3'
+                : 'border-pb-border-strong bg-pb-surface hover:bg-pb-surface-2'
+            }`}
+            style={{ fontSize: optionFont }}
+          >
+            <span
+              aria-hidden="true"
+              className={`size-[18px] shrink-0 rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--pb-surface)] ${
+                extraOption.id === selectedOptionId
+                  ? 'border-pb-ink bg-pb-ink'
+                  : 'border-pb-border-strong bg-pb-surface'
+              }`}
+            />
+            <span className="text-pb-muted">{extraOption.text}</span>
+          </button>
+        ) : null}
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 border-t border-pb-divider pt-[18px]">
