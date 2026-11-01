@@ -251,7 +251,7 @@ model DiagnosticResult {
   /// `[{ questionId, choice: optionIndex | "idk" | null (skipped), timeMs, earned }]` — every
   /// question in the set. Audit only; never returned with answer keys.
   responses          Json
-  /// `{ M1: { earned, possible }, ... }` computed at submit — the basis of the domain priors.
+  /// `PreAssessmentDomainScore[]` computed at submit — the basis of the domain priors.
   domainScores       Json     @map("domain_scores")
   totalEarned        Int      @map("total_earned")
   totalPossible      Int      @map("total_possible")
@@ -286,8 +286,8 @@ For every Topic in each domain (all syllabus topics, via `topic → subsection �
 - `computeMasteryEstimate(observations, prior = BKT_PRIOR_L0)` gains a `prior` parameter.
 - New helper `loadTopicPriors(tx, userId, topicIds): Map<topicId, number>` — the topic's domain
   prior from the user's `DiagnosticResult`, else `BKT_PRIOR_L0` (0.3) for a student without one.
-- All three recompute sites in `progress-sync.service.ts` (practice response, session completion,
-  Mock Exam) pass the topic's prior. Mastery stays fully server-derived: stored result + stored
+- Both recompute sites in `progress-sync.service.ts` (practice response, Mock Exam) pass the topic's
+  prior; the old Diagnostic recompute is removed. Mastery stays fully server-derived: stored result + stored
   responses.
 
 ### Seeded rows count as data
@@ -320,8 +320,8 @@ Keeps the current exam frame (header with zoom, footer with tools, question dots
   several lines (the SQL and pseudocode answers). Labels follow display order (①②③④), with
   **"I don't know"** always last and unnumbered.
 - The page tracks time on each question (time the question is on screen, summed across visits).
-- Responses and times are mirrored to `sessionStorage` (key includes user and `version`) so a
-  refresh keeps progress; cleared after a successful submit. Convenience only — the server never
+- Responses and times are mirrored to `sessionStorage` (key includes the student's email — the
+  identity cookie has no user id — and `version`) so a refresh keeps progress; cleared after a successful submit. Convenience only — the server never
   reads it.
 - Finish session posts the responses, then continues to "Your suggested roadmap".
 
@@ -359,7 +359,7 @@ review anyway); the implementation does not change question text.
   their client helpers in `apps/student/lib/diagnostic-api.ts`.
 - `student-notifications.service.ts`: the diagnostic reminder checks for a `DiagnosticResult` row
   instead of a completed DIAGNOSTIC session.
-- Add the `mermaid` dependency to `apps/student` (exact version).
+- Add `mermaid` to `packages/ui` (where `MermaidDiagram` lives), exact version `11.4.1`.
 - Update `docs/CODE-MAP.md`; log the decisions in `CLOSED_DECISIONS.md` (BACKEND, API-ENDPOINTS,
   DATABASE).
 

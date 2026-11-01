@@ -31,6 +31,12 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   attempt. The developer was told the prototype itself shows the weekly limit and chose to remove
   it anyway. The weekly "Mock Exam" notification stays as a once-a-week nudge (only when no
   attempt started that week), reworded so it no longer implies a limit.
+- **Pre-assessment from a JSON file (2026-11-01):** the Diagnostic is a fixed 20-question MCQ
+  set in `apps/api/src/content-bank/pre-assessment/pre-assessment.json`, tagged by domain (M1–M4)
+  with per-question points; questions and options shuffled per student (stable across reloads);
+  an "I don't know" choice scores 0; taken once. Production serves it only when every item is
+  `reviewStatus: "approved"` (design rule 3); development serves pending items with a banner.
+  Each domain's clamped score (0.05–0.95) is the BKT prior for every topic in it.
 
 ## API-ENDPOINTS
 
@@ -78,6 +84,10 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   no response is recorded. TARGETED Results add `topicDeltas` — one row per chosen topic with its
   mastery change (same rule as the domain rows) plus "N of M correct"; a chosen topic with
   nothing answered is muted "Not answered in this session". Derived, no extra storage.
+- **`GET/POST /student/pre-assessment` (2026-11-01):** replaces `GET /student/practice/diagnostic-items`
+  and `POST /student/practice/sessions/:id/diagnostic-responses`. Error codes:
+  `PRE_ASSESSMENT_VERSION_CHANGED` (409), `PRE_ASSESSMENT_ALREADY_COMPLETED` (409),
+  `PRE_ASSESSMENT_NOT_REVIEWED` (503).
 
 ## DATABASE
 
@@ -86,3 +96,6 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   `next-items`). Results use it to list skipped questions; sessions from before the column just
   list their answered items, as before. Chosen over recording skips as misses on finish, which
   would have lowered mastery for questions never attempted.
+- **`DiagnosticResult` (2026-11-01):** one row per user (`@unique userId`) storing responses
+  (choice or idk, time per question), domain scores computed at submit, totals and the
+  question-set version/form. Replaces DIAGNOSTIC-mode practice sessions for the pre-assessment.
