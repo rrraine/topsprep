@@ -17,6 +17,18 @@ function serviceWith(options: { isProduction: boolean; pending?: boolean }): Pre
   return service;
 }
 
+/** Returns what `fn` throws; fails the test if nothing is thrown. */
+function thrownBy(fn: () => unknown): unknown {
+  let caught: unknown;
+  try {
+    fn();
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeDefined();
+  return caught;
+}
+
 describe('PreAssessmentService.getStudentView', () => {
   it('never exposes answers or explanations', () => {
     const view = serviceWith({ isProduction: false }).getStudentView('user-1');
@@ -64,9 +76,11 @@ describe('PreAssessmentService.getStudentView', () => {
   });
 
   it('refuses pending items in production', () => {
-    expect(() => serviceWith({ isProduction: true, pending: true }).getStudentView('u')).toThrow(
-      ServiceUnavailableException,
-    );
+    const service = serviceWith({ isProduction: true, pending: true });
+    expect(() => service.getStudentView('u')).toThrow(ServiceUnavailableException);
+    expect(
+      (thrownBy(() => service.getStudentView('u')) as ServiceUnavailableException).getResponse(),
+    ).toMatchObject({ code: 'PRE_ASSESSMENT_NOT_REVIEWED' });
     expect(serviceWith({ isProduction: true }).getStudentView('u').unreviewed).toBe(false);
   });
 });
@@ -119,13 +133,21 @@ describe('PreAssessmentService.grade', () => {
     const service = serviceWith({ isProduction: false });
 
     expect(() => service.grade(2, [])).toThrow(ConflictException);
-    try {
-      service.grade(2, []);
-    } catch (error) {
-      expect((error as ConflictException).getResponse()).toMatchObject({
-        code: 'PRE_ASSESSMENT_VERSION_CHANGED',
-      });
-    }
+    expect(thrownBy(() => service.grade(2, []))).toMatchObject({
+      getResponse: expect.any(Function),
+    });
+    expect((thrownBy(() => service.grade(2, [])) as ConflictException).getResponse()).toMatchObject(
+      { code: 'PRE_ASSESSMENT_VERSION_CHANGED' },
+    );
+  });
+
+  it('refuses to grade pending items in production', () => {
+    const service = serviceWith({ isProduction: true, pending: true });
+
+    expect(() => service.grade(1, [])).toThrow(ServiceUnavailableException);
+    expect(
+      (thrownBy(() => service.grade(1, [])) as ServiceUnavailableException).getResponse(),
+    ).toMatchObject({ code: 'PRE_ASSESSMENT_NOT_REVIEWED' });
   });
 
   it.each([

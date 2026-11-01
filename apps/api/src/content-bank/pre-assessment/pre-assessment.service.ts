@@ -65,6 +65,18 @@ export class PreAssessmentService implements OnModuleInit {
     return this.questionSet.items[0]?.form ?? 'A';
   }
 
+  /** Design rule 3: in production, any unapproved item blocks both serving and grading. */
+  private assertServable(): void {
+    const unreviewed = this.questionSet.items.some((item) => item.reviewStatus !== 'approved');
+    if (unreviewed && this.appConfig.isProduction) {
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: 'PRE_ASSESSMENT_NOT_REVIEWED',
+        message: "The pre-assessment isn't available yet",
+      });
+    }
+  }
+
   /**
    * @description The questions as this student sees them. Outside production, pending items are
    * served with `unreviewed: true`; in production any pending item blocks the whole set.
@@ -76,15 +88,9 @@ export class PreAssessmentService implements OnModuleInit {
     unreviewed: boolean;
     questions: PreAssessmentQuestion[];
   } {
+    this.assertServable();
     const { meta, items } = this.questionSet;
     const unreviewed = items.some((item) => item.reviewStatus !== 'approved');
-    if (unreviewed && this.appConfig.isProduction) {
-      throw new ServiceUnavailableException({
-        statusCode: 503,
-        code: 'PRE_ASSESSMENT_NOT_REVIEWED',
-        message: "The pre-assessment isn't available yet",
-      });
-    }
 
     const questions = seededShuffle(items, `${userId}:${meta.version}`).map((item) => ({
       id: item.id,
@@ -109,6 +115,7 @@ export class PreAssessmentService implements OnModuleInit {
    * @param responses - The student's answers.
    */
   grade(version: number, responses: PreAssessmentResponseInput[]): PreAssessmentGrading {
+    this.assertServable();
     const { meta, items } = this.questionSet;
     if (version !== meta.version) {
       throw new ConflictException({
