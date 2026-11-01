@@ -40,7 +40,8 @@ function displayDomainName(name: string, code: string): string {
  * row above the panel's own `border-top` and overlaps it by 1px, so that border is covered by the
  * active tab's (color-matched, invisible) bottom edge instead of showing through as a stray line
  * under the active tab's title. The status line is either
- * "N% answered" (the share of the domain's questions answered at least once; no filter active — section/question counts are no longer shown), a "N matches"
+ * "N% completed" (the share of the domain's questions answered at least once; no filter
+ * active — section/question counts are no longer shown), a "N matches"
  * pill, or "No matches" (which drops the tab to 0.55 opacity but keeps it clickable — it never
  * disables). The active tab also gets a separate circular Practice button (v4.1), absolutely
  * positioned as a sibling of the tab button, not nested inside it, so its own hover/focus never
@@ -104,7 +105,7 @@ export function DomainTabs({
               <div className={`min-h-5 ${active ? '' : 'max-sm:hidden'}`}>
                 {matchCount === null ? (
                   <span className="text-[11px] font-medium text-pb-muted">
-                    {domain.pct ?? 0}% answered
+                    {domain.pct ?? 0}% completed
                   </span>
                 ) : matchCount > 0 ? (
                   <PbBadge tone="green">{matchCount} matches</PbBadge>

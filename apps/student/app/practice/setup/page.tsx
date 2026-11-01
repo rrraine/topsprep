@@ -29,6 +29,12 @@ const TIME_LIMIT_OPTIONS = [5, 10, 20, 30, 60] as const;
 type TimeLimitMinutes = 0 | (typeof TIME_LIMIT_OPTIONS)[number];
 type CheckMode = 'each' | 'end';
 
+/** Compact sizes for this page's choice controls, so the whole setup fits without scrolling on a
+ *  laptop screen (the shared defaults are 44–48px tall). */
+const CHIP_CLASS = 'h-9! px-3.5! text-[12px]!';
+const CELL_CLASS = 'h-10! text-[13px]!';
+const RADIO_CARD_CLASS = 'py-3!';
+
 function questionCountForTypes(subtopic: LibrarySubtopic, types: LibraryQuestionType[]): number {
   if (types.length === 0) return subtopic.questions.length;
   return subtopic.questions.filter((question) => types.includes(question.type)).length;
@@ -161,7 +167,7 @@ function PracticeSetupContent(): React.JSX.Element {
 
   return (
     <PebbleStudentShell {...shellProps}>
-      <div className="mx-auto flex max-w-[880px] flex-col gap-6 pb-28">
+      <div className="mx-auto flex max-w-[880px] flex-col gap-4 pb-24">
         <div className="flex items-start gap-3">
           <PbIconButton aria-label="Back to Library" onClick={() => router.back()}>
             <svg viewBox="0 0 24 24" className="size-3.5">
@@ -176,26 +182,27 @@ function PracticeSetupContent(): React.JSX.Element {
             </svg>
           </PbIconButton>
           <div className="pt-1.5">
-            <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">Practice setup</h1>
-            <p className="ml-12 mt-1 text-[13px] text-pb-muted">
+            <h1 className="text-[24px] font-bold tracking-[-0.02em] text-pb-ink">Practice setup</h1>
+            <p className="ml-12 mt-0.5 text-[13px] text-pb-muted">
               {domain.name} · {section.name}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-col gap-[30px] rounded-[22px] border border-pb-border bg-pb-surface p-[26px]">
+        <div className="flex flex-col gap-[18px] rounded-[22px] border border-pb-border bg-pb-surface p-5">
           <section>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-[15px] font-bold text-pb-ink">Subtopics</h2>
+              <h2 className="text-[14px] font-bold text-pb-ink">Subtopics</h2>
               <span className="text-[12px] text-pb-muted">
                 {selectedSubtopics.length} subtopics · {pool.length} questions
               </span>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-2 flex flex-wrap gap-2">
               {section.subtopics.map((subtopic) => {
                 const selected = selectedSubtopicIds.has(subtopic.id);
                 return (
                   <PbChoiceChip
+                    className={CHIP_CLASS}
                     key={subtopic.id}
                     selected={selected}
                     onClick={() => toggleSubtopic(subtopic.id)}
@@ -217,9 +224,10 @@ function PracticeSetupContent(): React.JSX.Element {
           </section>
 
           <section>
-            <h2 className="text-[15px] font-bold text-pb-ink">Question type</h2>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <h2 className="text-[14px] font-bold text-pb-ink">Question type</h2>
+            <div className="mt-2 flex flex-wrap gap-2">
               <PbChoiceChip
+                className={CHIP_CLASS}
                 selected={selectedTypes.length === 0}
                 onClick={() => setSelectedTypes([])}
               >
@@ -227,6 +235,7 @@ function PracticeSetupContent(): React.JSX.Element {
               </PbChoiceChip>
               {QUESTION_TYPES.map((type) => (
                 <PbChoiceChip
+                  className={CHIP_CLASS}
                   key={type}
                   selected={selectedTypes.includes(type)}
                   disabled={!availableTypesInSelection.has(type)}
@@ -239,10 +248,11 @@ function PracticeSetupContent(): React.JSX.Element {
           </section>
 
           <section>
-            <h2 className="text-[15px] font-bold text-pb-ink">Number of questions</h2>
-            <div className="mt-3 grid grid-cols-5 gap-2">
+            <h2 className="text-[14px] font-bold text-pb-ink">Number of questions</h2>
+            <div className="mt-2 grid grid-cols-5 gap-2">
               {COUNT_OPTIONS.map((option) => (
                 <PbChoiceGridCell
+                  className={CELL_CLASS}
                   key={option}
                   selected={count !== 'all' && count === option && option <= pool.length}
                   disabled={option > pool.length}
@@ -252,6 +262,7 @@ function PracticeSetupContent(): React.JSX.Element {
                 </PbChoiceGridCell>
               ))}
               <PbChoiceGridCell
+                className={CELL_CLASS}
                 selected={count === 'all' || effectiveCount === pool.length}
                 onClick={() => setCount('all')}
               >
@@ -261,13 +272,18 @@ function PracticeSetupContent(): React.JSX.Element {
           </section>
 
           <section>
-            <h2 className="text-[15px] font-bold text-pb-ink">Time limit</h2>
-            <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-2">
-              <PbChoiceGridCell selected={timeLimitMin === 0} onClick={() => setTimeLimitMin(0)}>
+            <h2 className="text-[14px] font-bold text-pb-ink">Time limit</h2>
+            <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-2">
+              <PbChoiceGridCell
+                className={CELL_CLASS}
+                selected={timeLimitMin === 0}
+                onClick={() => setTimeLimitMin(0)}
+              >
                 No limit
               </PbChoiceGridCell>
               {TIME_LIMIT_OPTIONS.map((option) => (
                 <PbChoiceGridCell
+                  className={CELL_CLASS}
                   key={option}
                   selected={timeLimitMin === option}
                   onClick={() => setTimeLimitMin(option)}
@@ -279,19 +295,21 @@ function PracticeSetupContent(): React.JSX.Element {
           </section>
 
           <section>
-            <h2 className="text-[15px] font-bold text-pb-ink">Check answers</h2>
+            <h2 className="text-[14px] font-bold text-pb-ink">Check answers</h2>
             <div
               role="radiogroup"
               aria-label="Check answers"
-              className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-2"
+              className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-2"
             >
               <PbRadioCard
+                className={RADIO_CARD_CLASS}
                 selected={check === 'each'}
                 onClick={() => setCheck('each')}
                 title="After each question"
                 description="See the answer and explanation right away, like Zen Mode."
               />
               <PbRadioCard
+                className={RADIO_CARD_CLASS}
                 selected={check === 'end'}
                 onClick={() => setCheck('end')}
                 title="At the end"

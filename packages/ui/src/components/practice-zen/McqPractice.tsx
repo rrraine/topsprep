@@ -346,25 +346,11 @@ export function McqPractice({
                         : 'border-pb-border hover:border-pb-border-strong hover:bg-pb-surface-2 cursor-pointer'
                 }`}
               >
-                <span
-                  className={`flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold transition-colors duration-150 ${
-                    isCorrect
-                      ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
-                      : isIncorrectSelected
-                        ? 'border-pb-red-600 bg-pb-red-600 text-pb-surface'
-                        : 'border-pb-border-strong text-pb-faint'
-                  }`}
-                >
-                  {isCorrect ? (
-                    <CheckIcon className="size-2.5" />
-                  ) : isIncorrectSelected ? (
-                    <XIcon className="size-2.5" />
-                  ) : (
-                    option.id
-                  )}
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-pb-border-strong text-xs font-bold text-pb-faint">
+                  {option.id}
                 </span>
                 <span
-                  className={`text-sm ${
+                  className={`min-w-0 flex-1 text-sm ${
                     isCorrect
                       ? 'font-medium text-pb-green-700'
                       : isIncorrectSelected
@@ -374,6 +360,18 @@ export function McqPractice({
                 >
                   {option.text}
                 </span>
+                {/* Right/wrong as a plain mark at the end of the row — no filled circle. */}
+                {isCorrect ? (
+                  <>
+                    <CheckIcon className="size-4 shrink-0 text-pb-green-700" />
+                    <span className="sr-only">Correct answer</span>
+                  </>
+                ) : isIncorrectSelected ? (
+                  <>
+                    <XIcon className="size-4 shrink-0 text-pb-red-600" />
+                    <span className="sr-only">Your answer, incorrect</span>
+                  </>
+                ) : null}
               </button>
             );
           })}

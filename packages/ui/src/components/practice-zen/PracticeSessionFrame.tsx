@@ -50,9 +50,9 @@ export interface PracticeSessionFrameProps {
   readonly onRunScratchCode: (language: string, sourceCode: string) => Promise<string>;
   /** Code and diagram questions get a wider column. */
   readonly wide?: boolean;
-  /** The current question's topic, shown at the top of the question panel — `trail` is its
-   *  parents (e.g. "M1 › Software Development › 1.2 Requirements"), `title` the topic itself.
-   *  `null` while it's still loading. */
+  /** Syllabus practice only: the current question's topic, shown above the question list —
+   *  `trail` is its parents (e.g. "M1 › Software Development › 1.2 Requirements"), `title` the
+   *  topic itself. Omitted in Zen Mode, which puts the full path in the question's own heading. */
   readonly topic?: PracticeSessionTopic | null;
   readonly children: React.ReactNode;
 }
@@ -63,32 +63,14 @@ export interface PracticeSessionTopic {
   title: string;
 }
 
-function FlagMark(): React.JSX.Element {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="size-[9px]"
-      fill="currentColor"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M5 21V4" />
-      <path d="M5 4h11l-2 4 2 4H5" />
-    </svg>
-  );
-}
-
 /**
  * @description The shared frame for every practice session — Zen Mode, Library practice and
  * Study Plan sessions — following the Mock Exam screen: a header with the elapsed time (or the
  * countdown for a timed session) and text size; a dotted problem-solving area; and a footer with
  * the question-list toggle, a round tools button that slides out Calculator/Compiler/UML,
- * Previous/Next and Finish session. The question list is a grid of numbered boxes — soft red when
- * flagged, soft green when answered, plain otherwise, with a black outline on the current one
- * (plus a correctness dot when feedback is on) with a Tracking
+ * Previous/Next and Finish session. The question list is a grid of numbered boxes — filled green
+ * when right, red when wrong, grey when answered without a verdict, plain otherwise, with a red
+ * dot when flagged and a black outline on the current one — with a Tracking
  * progress table under it that recounts as new questions are routed in. Rendered once by the host
  * so the timer, text size and open panels survive switching between question types.
  */
@@ -422,8 +404,10 @@ function trackingRows(
   return [...rows.values()].sort((a, b) => a.code.localeCompare(b.code));
 }
 
-/** One numbered box in the question list: soft red if flagged, soft green if answered, plain
- *  otherwise; the current question gets a black outline on top of whichever fill applies. */
+/** One numbered box in the question list. The fill is the result: green when right, red when
+ *  wrong (both borderless), grey when answered but not marked (no instant feedback, or ungraded),
+ *  plain and outlined when unanswered. Flagged adds a red dot at the top right; the current
+ *  question gets a black outline on top of whichever fill applies. */
 function QuestionBox({
   number,
   current,
@@ -438,15 +422,18 @@ function QuestionBox({
   onClick: () => void;
 }): React.JSX.Element {
   const answered = status !== 'unanswered';
-  const fill = flagged
-    ? 'bg-pb-red-50 text-pb-red-700'
-    : answered
-      ? 'bg-pb-track-fill text-pb-track-fill-ink'
-      : 'bg-pb-surface text-pb-muted';
+  const fill =
+    status === 'correct'
+      ? 'bg-pb-green-100 text-pb-green-700'
+      : status === 'wrong'
+        ? 'bg-pb-red-50 text-pb-red-700'
+        : answered
+          ? 'bg-pb-track-fill text-pb-track-fill-ink'
+          : 'bg-pb-surface text-pb-muted';
   const border = current
     ? 'border-2 border-pb-ink'
-    : flagged
-      ? 'border border-pb-red-300'
+    : status === 'correct' || status === 'wrong'
+      ? 'border border-transparent'
       : answered
         ? 'border border-pb-track-fill-border'
         : 'border border-pb-border';
@@ -464,15 +451,11 @@ function QuestionBox({
       title={label}
       className={`relative h-[34px] rounded-[10px_10px_10px_3px] text-[12px] font-bold tabular-nums transition-colors duration-200 hover:border-pb-ink ${fill} ${border}`}
     >
-      <span className="inline-flex items-center gap-1">
-        {number}
-        {flagged ? <FlagMark /> : null}
-      </span>
-      {verdict ? (
+      {number}
+      {flagged ? (
         <span
-          className={`absolute -top-[3px] -right-[3px] size-[9px] rounded-full border-2 border-pb-surface ${
-            verdict === 'correct' ? 'bg-pb-track-done' : 'bg-pb-red-600'
-          }`}
+          aria-hidden="true"
+          className="absolute -top-[3px] -right-[3px] size-[9px] rounded-full border-2 border-pb-surface bg-pb-red-600"
         />
       ) : null}
     </button>

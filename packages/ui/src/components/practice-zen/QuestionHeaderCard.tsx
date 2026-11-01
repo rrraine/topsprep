@@ -42,15 +42,20 @@ export function QuestionHeaderCard({
   const flagLabel = flagged ? 'Flagged for review' : 'Flag for review';
 
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3.5">
+    // No `flex-wrap`: a long label (Zen's full syllabus path) wraps inside the left column instead
+    // of pushing the type chip and flag down onto their own line.
+    <div className="flex items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3.5">
         {domainCode ? (
           <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] border border-pb-border text-[15px] font-bold text-pb-ink">
             {domainCode}
           </span>
         ) : null}
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="truncate text-[12px] font-medium text-pb-muted">{categoryLabel}</p>
+          {/* Wraps rather than truncates — Zen's label is the full syllabus path. */}
+          <p className="text-[12px] leading-snug font-medium text-pretty text-pb-muted">
+            {categoryLabel}
+          </p>
           <p className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
             Question {questionNumber}
           </p>

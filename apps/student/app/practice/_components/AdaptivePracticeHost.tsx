@@ -111,8 +111,9 @@ export function AdaptivePracticeHost({
   const totalQuestions = slots.length;
   const slot = slots[currentIndex];
 
-  // Every mode names the current question's topic in the question panel — in Zen, which mixes
-  // the whole syllabus, it changes from question to question.
+  // Every mode names the current question's topic. Syllabus practice shows it above the question
+  // list; Zen, which mixes the whole syllabus, shows the full path at the top of the question
+  // itself instead, since it changes from question to question.
   const libraryQuery = useQuery({
     queryKey: ['library-overview'],
     queryFn: ({ signal }) => fetchLibraryOverview(signal),
@@ -194,7 +195,12 @@ export function AdaptivePracticeHost({
   }
 
   const status = session.status;
-  const question = slot?.question;
+  // Zen's question heading: "M1 › Software Development › 1.1 Software Fundamentals › 1.1.1 …",
+  // falling back to the bare topic name until the syllabus lookup arrives.
+  const question =
+    mode === 'ZEN' && slot && topicHeading
+      ? { ...slot.question, topic: `${topicHeading.trail} › ${topicHeading.title}` }
+      : slot?.question;
   const sessionTitle =
     session.summary?.topicName ??
     (mode === 'ZEN' ? 'Mixed practice' : (slot?.item.topicName ?? '—'));
@@ -275,7 +281,7 @@ export function AdaptivePracticeHost({
       onFinishConfirmed={exit}
       onRunScratchCode={runScratchCode}
       wide={question?.type === 'programming' || question?.type === 'diagramming'}
-      topic={topicHeading}
+      topic={mode === 'ZEN' ? null : topicHeading}
     >
       {status === 'success' && slot ? renderQuestion() : null}
     </PracticeSessionFrame>
