@@ -811,9 +811,7 @@ export class MockExamService {
       this.progressSync.getMasteryEstimates(userId),
       this.progressSync.getMasterySnapshots(userId),
     ]);
-    const currentByTopic = new Map(
-      estimates.filter((row) => row.observationCount > 0).map((row) => [row.topicId, row.estimate]),
-    );
+    const currentByTopic = new Map(estimates.map((row) => [row.topicId, row.estimate]));
     const beforeByTopic = previousAttemptAt
       ? estimatesAsOf(snapshots, previousAttemptAt)
       : baselineEstimates(snapshots).estimates;

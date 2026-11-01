@@ -81,7 +81,8 @@ export function rankRoadmapTopics<T extends RoadmapTopicInput>(
 
   for (const topic of topics) {
     const mastery = masteryByTopicId.get(topic.id);
-    if (!mastery || mastery.observationCount === 0) notStarted.push(topic);
+    // A row with 0 answers is a pre-assessment-seeded estimate — real data, ranked by its value.
+    if (!mastery) notStarted.push(topic);
     else if (mastery.estimate >= target) strong.push({ topic, mastery });
     else weak.push({ topic, mastery });
   }
