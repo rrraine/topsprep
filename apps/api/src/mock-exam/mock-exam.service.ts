@@ -16,7 +16,6 @@ import {
   type ItemGradingResult,
   type MockExamAttempt,
   type MockExamBenchmark,
-  type MockExamBenchmarkRow,
   type MockExamBiggestGainTopic,
   type MockExamEligibility,
   type MockExamHistoryEntry,
@@ -52,6 +51,7 @@ import {
   type PaperScore,
   type ScoredSlot,
 } from './mock-exam-blueprint.util.js';
+import { buildBenchmark, type BenchmarkReport } from './mock-exam-benchmark.util.js';
 
 /** Answers arriving this long after the deadline still count — network latency on the last save. */
 const SUBMISSION_GRACE_MS = 60_000;
@@ -640,77 +640,50 @@ export class MockExamService {
   }
 
   /**
-   * @description The Dashboard Benchmark tab (v4.1 — see `CLOSED_DECISIONS.md` for why this one
-   * tab exists despite design rule #1). Built entirely from aggregates over other students' own
+   * @description The Dashboard Benchmark tab (v4.1 — see `CLOSED_DECISIONS.md` for why this tab
+   * exists despite design rule #1). Built entirely from aggregates over other students' own
    * *latest* submitted Mock Exam report (one per student, never more, so a student who retakes
-   * often can't skew it): a percentile rank, a 0–1000 score-distribution histogram, and this
-   * student's own M1–M4 percentages against the benchmark population's averages. `null` until the
-   * student has submitted a Mock Exam themselves.
+   * often can't skew it), split into All users / My region / My school groups — see
+   * `buildBenchmark`. `null` until the student has submitted a Mock Exam themselves.
    */
   async getBenchmark(userId: string): Promise<MockExamBenchmark | null> {
+    const reportSelect = {
+      projectedScore: true,
+      perDomainBreakdown: true,
+      session: { select: { userId: true, user: { select: { school: true, region: true } } } },
+    } as const;
+
     const ownLatest = await this.prisma.mockExamReport.findFirst({
       where: { session: { userId } },
       orderBy: { generatedAt: 'desc' },
-      select: { projectedScore: true, perDomainBreakdown: true },
+      select: reportSelect,
     });
     if (!ownLatest) return null;
 
     const allReports = await this.prisma.mockExamReport.findMany({
       orderBy: { generatedAt: 'desc' },
-      select: {
-        projectedScore: true,
-        perDomainBreakdown: true,
-        session: { select: { userId: true } },
-      },
+      select: reportSelect,
     });
 
-    const latestByOtherUser = new Map<string, (typeof allReports)[number]>();
+    type ReportRow = (typeof allReports)[number];
+    const toBenchmarkReport = (report: ReportRow): BenchmarkReport => ({
+      projectedScore: report.projectedScore,
+      subjects: (report.perDomainBreakdown as unknown as PaperScore['subjects']) ?? [],
+      school: report.session.user.school,
+      region: report.session.user.region,
+    });
+
+    const latestByOtherUser = new Map<string, ReportRow>();
     for (const report of allReports) {
       const otherUserId = report.session.userId;
       if (otherUserId === userId || latestByOtherUser.has(otherUserId)) continue;
       latestByOtherUser.set(otherUserId, report);
     }
-    const benchmarkReports = [...latestByOtherUser.values()];
-    const sampleSize = benchmarkReports.length;
 
-    const scores = benchmarkReports.map((report) => report.projectedScore);
-    const atOrBelow = scores.filter((score) => score <= ownLatest.projectedScore).length;
-    const percentile = sampleSize === 0 ? 100 : Math.round((atOrBelow / sampleSize) * 100);
-
-    const BUCKET_COUNT = 12;
-    const curve = Array.from({ length: BUCKET_COUNT }, () => 0);
-    for (const score of scores) {
-      const bucket = Math.min(
-        BUCKET_COUNT - 1,
-        Math.floor((score / MOCK_EXAM_TOTAL_POINTS) * BUCKET_COUNT),
-      );
-      curve[bucket] = (curve[bucket] ?? 0) + 1;
-    }
-
-    const ownSubjects = (ownLatest.perDomainBreakdown as unknown as PaperScore['subjects']) ?? [];
-    const rows: MockExamBenchmarkRow[] = MOCK_EXAM_SUBJECTS.map((subject) => {
-      const own = ownSubjects.find((entry) => entry.code === subject.code);
-      const otherPercents = benchmarkReports
-        .map((report) => {
-          const subjects = (report.perDomainBreakdown as unknown as PaperScore['subjects']) ?? [];
-          return subjects.find((entry) => entry.code === subject.code)?.percent;
-        })
-        .filter((percent): percent is number => percent !== undefined);
-      const benchmarkPercent =
-        otherPercents.length === 0
-          ? 0
-          : Math.round(
-              otherPercents.reduce((sum, percent) => sum + percent, 0) / otherPercents.length,
-            );
-      return {
-        code: subject.code,
-        name: subject.name,
-        yourPercent: Math.round(own?.percent ?? 0),
-        benchmarkPercent,
-      };
-    });
-
-    return { yourScore: ownLatest.projectedScore, percentile, sampleSize, curve, rows };
+    return buildBenchmark(
+      toBenchmarkReport(ownLatest),
+      [...latestByOtherUser.values()].map(toBenchmarkReport),
+    );
   }
 
   /**

@@ -123,6 +123,8 @@ describe('AuthService', () => {
         email: true,
         firstName: true,
         lastName: true,
+        school: true,
+        region: true,
         role: true,
         emailVerifiedAt: true,
         targetExamDate: true,
@@ -481,9 +483,33 @@ describe('AuthService', () => {
 
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'user_1' },
-        data: { firstName: 'Juan', lastName: undefined, email: undefined },
+        data: {
+          firstName: 'Juan',
+          lastName: undefined,
+          email: undefined,
+          school: undefined,
+          region: undefined,
+        },
         select: expect.objectContaining({ id: true, email: true }),
       });
+    });
+
+    it('trims the school and clears a blank one', async () => {
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateProfile('user_1', { school: '  Cebu Institute of Technology ' });
+      expect(prisma.user.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ school: 'Cebu Institute of Technology' }),
+        }),
+      );
+
+      await service.updateProfile('user_1', { school: '   ', region: null });
+      expect(prisma.user.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ school: null, region: null }),
+        }),
+      );
     });
 
     it('throws ConflictException on a duplicate email (Prisma P2002)', async () => {

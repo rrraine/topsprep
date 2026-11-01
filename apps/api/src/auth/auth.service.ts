@@ -141,7 +141,8 @@ export class AuthService {
 
   /**
    * @description Updates the Personal Information fields this schema actually backs
-   * (docs/TO-RESOLVE.md #14) — `firstName`/`lastName`/`email`. Student ID/Course/Year & Section
+   * (docs/TO-RESOLVE.md #14) — `firstName`/`lastName`/`email`, plus `school`/`region` (stored
+   * trimmed; a blank school or a `null` either clears it). Student ID/Course/Year & Section
    * have no backend field and stay local-only on the frontend. Every field is independently
    * optional, same "omitted means untouched" convention as `updateStudentExamGoal`. No session
    * rotation needed — the JWT payload only carries `sub`/`role`, never email or name, so nothing
@@ -153,7 +154,13 @@ export class AuthService {
     try {
       return await this.prisma.user.update({
         where: { id },
-        data: { firstName: dto.firstName, lastName: dto.lastName, email: dto.email },
+        data: {
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          email: dto.email,
+          school: dto.school === undefined ? undefined : dto.school?.trim() || null,
+          region: dto.region,
+        },
         select: userSafeSelect,
       });
     } catch (error) {
@@ -643,6 +650,8 @@ export class AuthService {
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
+      school: user.school,
+      region: user.region,
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
       targetExamDate: user.targetExamDate,

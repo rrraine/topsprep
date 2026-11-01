@@ -495,6 +495,7 @@ describe('MockExamService', () => {
     });
 
     it('computes a percentile and per-subject rows against other students’ latest attempts only', async () => {
+      const user = { school: null, region: null };
       prisma.mockExamReport.findFirst.mockResolvedValue({
         projectedScore: 600,
         perDomainBreakdown: [
@@ -503,39 +504,41 @@ describe('MockExamService', () => {
           { code: 'M3', percent: 50 },
           { code: 'M4', percent: 40 },
         ],
+        session: { userId: 'user_1', user },
       });
       prisma.mockExamReport.findMany.mockResolvedValue([
         {
           projectedScore: 900,
           perDomainBreakdown: [{ code: 'M1', percent: 95 }],
-          session: { userId: 'user_2' },
+          session: { userId: 'user_2', user },
         },
         {
           // An older attempt from user_2 — must be ignored in favor of their later 900 above.
           projectedScore: 300,
           perDomainBreakdown: [{ code: 'M1', percent: 30 }],
-          session: { userId: 'user_2' },
+          session: { userId: 'user_2', user },
         },
         {
           projectedScore: 500,
           perDomainBreakdown: [{ code: 'M1', percent: 55 }],
-          session: { userId: 'user_3' },
+          session: { userId: 'user_3', user },
         },
         {
           // The requesting student's own report must never count toward their own benchmark.
           projectedScore: 600,
           perDomainBreakdown: [{ code: 'M1', percent: 80 }],
-          session: { userId: 'user_1' },
+          session: { userId: 'user_1', user },
         },
       ]);
 
       const result = await service.getBenchmark('user_1');
+      const all = result?.groups.find((group) => group.scope === 'all');
 
       expect(result?.yourScore).toBe(600);
-      expect(result?.sampleSize).toBe(2);
+      expect(all?.sampleSize).toBe(2);
       // 600 beats user_3's 500 but not user_2's 900 → 1 of 2 at-or-below → 50th percentile.
-      expect(result?.percentile).toBe(50);
-      expect(result?.rows).toEqual(
+      expect(all?.percentile).toBe(50);
+      expect(all?.rows).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ code: 'M1', yourPercent: 80, benchmarkPercent: 75 }),
         ]),

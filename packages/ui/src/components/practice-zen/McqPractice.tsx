@@ -330,16 +330,19 @@ export function McqPractice({
               <button
                 key={option.id}
                 type="button"
+                // Locked once answered by `handleSelectOption` rather than `disabled`, which
+                // would dim the options through the global disabled style.
                 onClick={() => handleSelectOption(option.id)}
-                disabled={readOnly || hasAnswered}
                 aria-pressed={option.id === selectedOptionId}
-                className={`flex items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors duration-150 active:scale-[0.99] disabled:active:scale-100 ${
+                className={`flex items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors duration-150 ${
+                  readOnly || hasAnswered ? 'cursor-default' : 'active:scale-[0.99]'
+                } ${
                   isCorrect
                     ? 'border-pb-green-300 bg-pb-choice'
                     : isIncorrectSelected
                       ? 'border-pb-red-300 bg-pb-red-50'
-                      : hasAnswered
-                        ? 'border-pb-border cursor-default'
+                      : readOnly || hasAnswered
+                        ? 'border-pb-border'
                         : 'border-pb-border hover:border-pb-border-strong hover:bg-pb-surface-2 cursor-pointer'
                 }`}
               >

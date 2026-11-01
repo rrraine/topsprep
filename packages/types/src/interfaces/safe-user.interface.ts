@@ -7,6 +7,10 @@ export interface SafeUser {
   /** Null until set — captured at sign-up (optional) or via the Profile page. */
   firstName: string | null;
   lastName: string | null;
+  /** The school the student entered, as typed (trimmed) — `null` until set. */
+  school: string | null;
+  /** A `PH_REGIONS` code — `null` until set. */
+  region: string | null;
   role: Role;
   targetExamDate: Date | null;
   goalCompetencyLevel: number | null;

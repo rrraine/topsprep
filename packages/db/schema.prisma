@@ -26,6 +26,13 @@ model User {
   /// Null until set — never fabricated (docs/TO-RESOLVE.md #14).
   firstName       String?   @map("first_name")
   lastName        String?   @map("last_name")
+  /// The student's school as they typed it (trimmed), from onboarding or Account › Profile. Null
+  /// until set. The Benchmark tab's "My school" groups students by its normalized form
+  /// (`normalizeSchoolName` in @topsprep/types) — free text, so no FK to a schools table.
+  school          String?
+  /// A `PH_REGIONS` code (@topsprep/types), e.g. "VII" — validated in UpdateProfileDto, not by a
+  /// DB constraint. Null until set. Groups the Benchmark tab's "My region".
+  region          String?
   role            Role      @default(STUDENT)
   /// ARCHITECTURE.md §9 requires email verification before an account is fully active.
   emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)

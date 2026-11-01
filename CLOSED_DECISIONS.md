@@ -24,6 +24,15 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   implement it exactly as shown, overriding the rule for this one tab. Built as an aggregate-only
   computation (a percentile rank and anonymized score distribution) — no other student's identity,
   individual score, or any other per-student field is ever returned to the client.
+- **2026-11-02 — Benchmark tab gains "My region" and "My school" groups (further override of
+  design rule #1).** Flagged to the developer that this widens the peer comparison the
+  2026-10-30 entry allowed for one tab; they chose to add it, with the school and region
+  collected. Built as: optional `User.school` (free text, grouped case- and
+  spacing-insensitively) and `User.region` (one of the 18 `PH_REGIONS` codes), asked in a new,
+  skippable onboarding step 3 and editable in Account › Profile. The Benchmark tab switches between
+  All users / My region / My school. Region and school groups show no numbers until at least
+  `MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE` (5) other students are in them, so a small group's averages
+  can't give away one classmate's score; still aggregate-only, never another student's identity.
 - **2026-10-31 — Mock Exam weekly limit removed (behavior change).** The one-attempt-per-Mon–Sun
   -week rule (SRS UC-3.3, `docs/FEATURES.md`, the prototype's "1 of 1 left this week" chip) is
   dropped entirely: students can take as many Mock Exams as they want. The only remaining

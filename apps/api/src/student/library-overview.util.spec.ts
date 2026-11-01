@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildLibraryOverview,
+  domainDisplayName,
   sectionDisplayName,
   topicDisplayNum,
   type RawLibraryTopic,
@@ -177,6 +178,12 @@ describe('library display names', () => {
     expect(topicDisplayNum('1.1.2.1')).toBe('1.1.2.1');
   });
 
+  it('drops the domain code the name repeats', () => {
+    expect(domainDisplayName('M1', 'M1 Software Development')).toBe('Software Development');
+    expect(domainDisplayName('M1', 'Software Development')).toBe('Software Development');
+    expect(domainDisplayName('M1', 'M10 Something Else')).toBe('M10 Something Else');
+  });
+
   it('drops the section number the name repeats', () => {
     expect(sectionDisplayName('1.1', '1.1 Software Fundamentals')).toBe('Software Fundamentals');
     expect(sectionDisplayName('1.1', 'Software Fundamentals')).toBe('Software Fundamentals');
@@ -191,10 +198,12 @@ describe('library display names', () => {
           topicCode: '1.1.1__SOFTWARE_REUSE',
           sectionCode: '1.1',
           sectionName: '1.1 Software Fundamentals',
+          areaName: 'M1 Software Development',
         }),
       ],
       new Map(),
     );
+    expect(overview.domains[0]!.name).toBe('Software Development');
     const section = overview.domains[0]!.sections[0]!;
     expect(section.num).toBe('1.1');
     expect(section.name).toBe('Software Fundamentals');

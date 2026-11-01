@@ -60,8 +60,9 @@ const EMPTY_MCQ_QUESTION: PracticeMcqQuestion = {
   context: null,
 };
 
-/** Each topic's heading for the question panel: its domain and section as the trail, then the
- *  topic's own syllabus number and name. */
+/** Each topic's heading for the question panel: its domain code, domain and section as the trail
+ *  ("M1 › Software Development › 1.1 Software Fundamentals"), then the topic's own syllabus
+ *  number and name. */
 function buildTopicHeadings(
   overview: LibraryOverview,
 ): Map<string, { trail: string; title: string }> {
@@ -70,7 +71,7 @@ function buildTopicHeadings(
     for (const section of domain.sections) {
       for (const topic of section.subtopics) {
         headings.set(topic.id, {
-          trail: `${domain.code} ${domain.name} › ${section.num} ${section.name}`,
+          trail: `${domain.code} › ${domain.name} › ${section.num} ${section.name}`,
           title: `${topic.num} ${topic.name}`,
         });
       }
@@ -110,20 +111,18 @@ export function AdaptivePracticeHost({
   const totalQuestions = slots.length;
   const slot = slots[currentIndex];
 
-  // Syllabus practice (Library practice, Study Plan topic sessions) names the current question's
-  // topic in the question panel. Zen mixes the whole syllabus, so it skips this lookup.
+  // Every mode names the current question's topic in the question panel — in Zen, which mixes
+  // the whole syllabus, it changes from question to question.
   const libraryQuery = useQuery({
     queryKey: ['library-overview'],
     queryFn: ({ signal }) => fetchLibraryOverview(signal),
-    enabled: mode !== 'ZEN',
     staleTime: Infinity,
   });
   const topicHeadings = useMemo(
     () => (libraryQuery.data ? buildTopicHeadings(libraryQuery.data) : null),
     [libraryQuery.data],
   );
-  const topicHeading =
-    mode === 'ZEN' || !slot ? null : (topicHeadings?.get(slot.item.topicId) ?? null);
+  const topicHeading = slot ? (topicHeadings?.get(slot.item.topicId) ?? null) : null;
 
   useEffect(() => {
     if (session.status === 'success') ensureLookahead(currentIndex);

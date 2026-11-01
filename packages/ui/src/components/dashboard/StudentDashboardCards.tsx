@@ -1,8 +1,10 @@
-import type {
-  MockExamBenchmarkRow,
-  StudentDashboardModuleCompetency,
-  StudentDashboardWeeklyDay,
-  TopcitModuleCode,
+import {
+  MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE,
+  type MockExamBenchmarkGroup,
+  type MockExamBenchmarkScope,
+  type StudentDashboardModuleCompetency,
+  type StudentDashboardWeeklyDay,
+  type TopcitModuleCode,
 } from '@topsprep/types';
 import { useMemo, useState } from 'react';
 import {
@@ -24,6 +26,7 @@ import { DomainSecurityIcon } from '../icons/DomainSecurityIcon';
 import { DomainSoftwareIcon } from '../icons/DomainSoftwareIcon';
 import { useAfterFirstPaint } from '../progress/mastery-style';
 import { PbHourglass } from '../pebble/PbHourglass';
+import { PbSegmented } from '../pebble/PbSegmented';
 
 export interface UpNextCardProps {
   moduleLabel: string | null;
@@ -844,36 +847,104 @@ export function StudyRadarPanel({
 
 export interface BenchmarkPanelProps {
   yourScore: number;
-  percentile: number;
-  sampleSize: number;
-  curve: number[];
-  rows: MockExamBenchmarkRow[];
+  /** All users / My region / My school — see `MockExamBenchmarkGroup`. */
+  groups: MockExamBenchmarkGroup[];
+  /** Opens where the student sets their school and region (Account › Profile). */
+  onEditProfile: () => void;
+}
+
+const BENCHMARK_SCOPE_TABS: { id: MockExamBenchmarkScope; label: string }[] = [
+  { id: 'all', label: 'All users' },
+  { id: 'region', label: 'My region' },
+  { id: 'school', label: 'My school' },
+];
+
+/** "of all users" / "in Region VII – Central Visayas" / "at Cebu Institute of Technology". */
+function benchmarkGroupPhrase(group: MockExamBenchmarkGroup): string {
+  if (group.scope === 'all') return 'of all users';
+  return `${group.scope === 'school' ? 'at' : 'in'} ${group.label ?? ''}`;
 }
 
 /**
  * @description "Benchmark" tab content of the Focus area / Study radar / Benchmark card
- * (v4.1 prototype `dvBenchBody`) — overrides design rule #1; see `CLOSED_DECISIONS.md`. Your
- * score against an anonymized distribution of other students' latest Mock Exam attempts
- * (`MockExamService.getBenchmark`, never any other student's identity or individual score, only
- * aggregate counts/averages), plus your own M1–M4 percentages against the benchmark population's
- * averages. `sampleSize === 0` renders an honest "not enough data yet" state instead of a
- * fabricated curve.
+ * (v4.1 prototype `dvBenchBody`) — overrides design rule #1; see `CLOSED_DECISIONS.md`. A switch
+ * between All users, My region and My school, each showing your score against an anonymized
+ * distribution of that group's latest Mock Exam attempts (`MockExamService.getBenchmark`, never
+ * any other student's identity or individual score, only aggregate counts/averages), plus your own
+ * M1–M4 percentages against the group's averages. A group the student hasn't set up, or one too
+ * small to stay anonymous, renders an honest empty state instead of numbers.
  */
 export function BenchmarkPanel({
   yourScore,
-  percentile,
-  sampleSize,
-  curve,
-  rows,
+  groups,
+  onEditProfile,
 }: Readonly<BenchmarkPanelProps>): React.JSX.Element {
-  if (sampleSize === 0) {
+  const [scope, setScope] = useState<MockExamBenchmarkScope>('all');
+  const group = groups.find((candidate) => candidate.scope === scope) ?? null;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PbSegmented
+        aria-label="Compare with"
+        options={BENCHMARK_SCOPE_TABS}
+        activeId={scope}
+        onChange={(id) => setScope(id as MockExamBenchmarkScope)}
+        className="self-start"
+      />
+      {group?.status === 'ready' ? (
+        <BenchmarkGroupBody key={scope} yourScore={yourScore} group={group} />
+      ) : (
+        <BenchmarkGroupEmpty scope={scope} group={group} onEditProfile={onEditProfile} />
+      )}
+    </div>
+  );
+}
+
+function BenchmarkGroupEmpty({
+  scope,
+  group,
+  onEditProfile,
+}: {
+  scope: MockExamBenchmarkScope;
+  group: MockExamBenchmarkGroup | null;
+  onEditProfile: () => void;
+}): React.JSX.Element {
+  const field = scope === 'school' ? 'school' : 'region';
+  if (scope !== 'all' && (!group || group.status === 'not-set')) {
     return (
-      <p className="py-6 text-center text-[12px] text-pb-muted">
-        Not enough other students have submitted a Mock Exam yet to build a benchmark.
-      </p>
+      <div className="flex flex-col items-center gap-2 py-6 text-center">
+        <p className="text-[12px] text-pb-muted">
+          Add your {field} to compare with students{' '}
+          {scope === 'school' ? 'at your school' : 'near you'}.
+        </p>
+        <button
+          type="button"
+          onClick={onEditProfile}
+          className="pb-link text-[12px] font-semibold text-pb-green-700"
+        >
+          Add your {field}
+        </button>
+      </div>
     );
   }
+  return (
+    <p className="py-6 text-center text-[12px] text-pb-muted">
+      {scope === 'all'
+        ? 'Not enough other students have submitted a Mock Exam yet to build a benchmark.'
+        : `Not enough students ${group ? benchmarkGroupPhrase(group).replace(/^of /, '') : ''} have taken a Mock Exam yet. We show this once at least ${MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE} have, so no one's score can be singled out.`}
+    </p>
+  );
+}
 
+/** One ready group: the score line, the distribution curve and the M1–M4 rows. */
+function BenchmarkGroupBody({
+  yourScore,
+  group,
+}: {
+  yourScore: number;
+  group: MockExamBenchmarkGroup;
+}): React.JSX.Element {
+  const { percentile, curve, rows } = group;
   const bucketWidth = 1000 / curve.length;
   const chartData = curve.map((count, index) => ({
     x: Math.round(index * bucketWidth + bucketWidth / 2),
@@ -890,8 +961,8 @@ export function BenchmarkPanel({
         </span>
         <span className="text-[13px] text-pb-muted">
           your estimated score ·{' '}
-          <b className="font-bold text-pb-green-700">Top {Math.max(1, 100 - percentile)}%</b> of all
-          users
+          <b className="font-bold text-pb-green-700">Top {Math.max(1, 100 - percentile)}%</b>{' '}
+          {benchmarkGroupPhrase(group)}
         </span>
       </div>
 

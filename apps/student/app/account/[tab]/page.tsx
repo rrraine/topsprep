@@ -14,6 +14,7 @@ import {
   useSessionIdentity,
   useToast,
   type PbAccountTabId,
+  type ProfileTabEditableInfo,
   type StudyGoalTabValue,
 } from '@topsprep/ui';
 import {
@@ -89,10 +90,9 @@ export default function AccountPage(): React.JSX.Element {
 
   // Local overrides so the UI reflects a save immediately — `useStudentProfileOverview` fetches
   // once on mount with no refetch, same reasoning the pre-existing `/profile` page used.
-  const [personalInfoOverride, setPersonalInfoOverride] = useState<{
-    firstName: string;
-    lastName: string;
-  } | null>(null);
+  const [personalInfoOverride, setPersonalInfoOverride] = useState<ProfileTabEditableInfo | null>(
+    null,
+  );
   const [profileError, setProfileError] = useState<string | null>(null);
 
   const [examGoalOverride, setExamGoalOverride] = useState<StudyGoalTabValue | null>(null);
@@ -152,15 +152,24 @@ export default function AccountPage(): React.JSX.Element {
               firstName: personalInfoOverride?.firstName ?? identity.firstName ?? '',
               lastName: personalInfoOverride?.lastName ?? identity.lastName ?? '',
               email: identity.email ?? '',
+              school: personalInfoOverride?.school ?? data.university ?? '',
+              region: personalInfoOverride?.region ?? data.region ?? '',
             }}
             errorMessage={profileError}
-            onSave={async ({ firstName, lastName }) => {
+            onSave={async ({ firstName, lastName, school, region }) => {
               setProfileError(null);
               try {
-                const updated = await updateStudentProfile({ firstName, lastName });
+                const updated = await updateStudentProfile({
+                  firstName,
+                  lastName,
+                  school,
+                  region: region || null,
+                });
                 setPersonalInfoOverride({
                   firstName: updated.firstName ?? '',
                   lastName: updated.lastName ?? '',
+                  school: updated.school ?? '',
+                  region: updated.region ?? '',
                 });
                 setSessionCookie('student', {
                   email: updated.email ?? '',

@@ -573,12 +573,14 @@ describe('StudentService', () => {
   });
 
   describe('getProfileOverview', () => {
-    it('sources identity from the real user record and leaves program/university null', async () => {
+    it('sources identity, school and region from the real user record', async () => {
       authService.findSafeUserById.mockResolvedValue({
         id: 'user_1',
         email: 'student@example.com',
         firstName: 'Juan',
         lastName: 'Dela Cruz',
+        school: 'Cebu Institute of Technology',
+        region: 'VII',
         role: 'STUDENT',
         targetExamDate: null,
         goalCompetencyLevel: null,
@@ -600,9 +602,10 @@ describe('StudentService', () => {
         lastName: 'Dela Cruz',
         email: 'student@example.com',
       });
-      // program/university genuinely have no backend field at all, unlike firstName/lastName.
+      // program genuinely has no backend field at all; university is `User.school`.
       expect(overview.program).toBeNull();
-      expect(overview.university).toBeNull();
+      expect(overview.university).toBe('Cebu Institute of Technology');
+      expect(overview.region).toBe('VII');
       expect(overview.stats).toEqual({
         studyStreakDays: 3,
         sessionCount: 5,

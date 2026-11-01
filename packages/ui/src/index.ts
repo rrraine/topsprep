@@ -179,7 +179,11 @@ export type { NotificationsTabPanelProps } from './components/profile/Notificati
 export { AccountShell } from './components/profile/AccountShell';
 export type { AccountShellProps } from './components/profile/AccountShell';
 export { ProfileTab } from './components/profile/ProfileTab';
-export type { ProfileTabProps, ProfileTabPersonalInfo } from './components/profile/ProfileTab';
+export type {
+  ProfileTabEditableInfo,
+  ProfileTabProps,
+  ProfileTabPersonalInfo,
+} from './components/profile/ProfileTab';
 export { StudyGoalTab } from './components/profile/StudyGoalTab';
 export type { StudyGoalTabProps, StudyGoalTabValue } from './components/profile/StudyGoalTab';
 export { AccountSettingsTab } from './components/profile/AccountSettingsTab';

@@ -248,10 +248,8 @@ export default function StudentDashboardPage(): React.JSX.Element {
               ) : data.benchmark ? (
                 <BenchmarkPanel
                   yourScore={data.benchmark.yourScore}
-                  percentile={data.benchmark.percentile}
-                  sampleSize={data.benchmark.sampleSize}
-                  curve={data.benchmark.curve}
-                  rows={data.benchmark.rows}
+                  groups={data.benchmark.groups}
+                  onEditProfile={() => router.push('/account/profile')}
                 />
               ) : (
                 <p className="py-6 text-center text-[12px] text-pb-muted">

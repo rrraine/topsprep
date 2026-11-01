@@ -15,6 +15,8 @@ export const userSafeSelect = {
   email: true,
   firstName: true,
   lastName: true,
+  school: true,
+  region: true,
   role: true,
   emailVerifiedAt: true,
   targetExamDate: true,

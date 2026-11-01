@@ -50,9 +50,9 @@ export interface PracticeSessionFrameProps {
   readonly onRunScratchCode: (language: string, sourceCode: string) => Promise<string>;
   /** Code and diagram questions get a wider column. */
   readonly wide?: boolean;
-  /** Syllabus practice only: the current question's topic, shown at the top of the question
-   *  panel — `trail` is its parents (e.g. "M1 Software Development › 1.2 Requirements"),
-   *  `title` the topic itself. Omitted in Zen Mode, which mixes the whole syllabus. */
+  /** The current question's topic, shown at the top of the question panel — `trail` is its
+   *  parents (e.g. "M1 › Software Development › 1.2 Requirements"), `title` the topic itself.
+   *  `null` while it's still loading. */
   readonly topic?: PracticeSessionTopic | null;
   readonly children: React.ReactNode;
 }

@@ -28,6 +28,16 @@ export function sectionDisplayName(sectionCode: string, sectionName: string): st
 }
 
 /**
+ * @description A Domain's name without the code the syllabus data repeats in front of it
+ * (`M1 Software Development` with code `M1` → `Software Development`), for the same reason as
+ * `sectionDisplayName`.
+ */
+export function domainDisplayName(domainCode: string, domainName: string): string {
+  const prefix = `${domainCode} `;
+  return domainName.startsWith(prefix) ? domainName.slice(prefix.length).trim() : domainName;
+}
+
+/**
  * @description Assembles `GET /student/library`'s response from the raw syllabus-ordered Topic
  * list and this student's responses. Pure — `ContentBankService`/`ProgressSyncService` do the
  * Prisma reads, this just groups and computes rollups, so it's unit-testable without a DB.
@@ -56,7 +66,12 @@ export function buildLibraryOverview(
   for (const topic of topics) {
     let domain = domainsByCode.get(topic.areaCode);
     if (!domain) {
-      domain = { code: topic.areaCode, name: topic.areaName, pct: null, sections: [] };
+      domain = {
+        code: topic.areaCode,
+        name: domainDisplayName(topic.areaCode, topic.areaName),
+        pct: null,
+        sections: [],
+      };
       domainsByCode.set(topic.areaCode, domain);
     }
 

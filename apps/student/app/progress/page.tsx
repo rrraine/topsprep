@@ -54,8 +54,26 @@ const LOWER_TABS: Array<{ id: LowerTab; label: string }> = [
 const FILE_TAB_PANEL_CLASS =
   'rounded-tr-[22px] rounded-br-[22px] rounded-bl-[22px] rounded-tl-none border border-pb-border bg-pb-surface p-4 sm:p-6';
 
-const TREND_Y_MIN = 400;
-const TREND_Y_MAX = 700;
+/** The Score trend's y-axis is fitted to the scores: rounded out to this step, with at least
+ *  `TREND_MIN_SPAN` points between the ends so a flat run doesn't fill the whole height. */
+const TREND_Y_STEP = 100;
+const TREND_MIN_SPAN = 300;
+
+/** The y-axis range that fits every score with some room above and below, inside 0–1000. */
+function trendRange(values: readonly number[]): { yMin: number; yMax: number } {
+  if (values.length === 0) return { yMin: 0, yMax: 1000 };
+  let yMin = Math.floor((Math.min(...values) - TREND_Y_STEP / 2) / TREND_Y_STEP) * TREND_Y_STEP;
+  let yMax = Math.ceil((Math.max(...values) + TREND_Y_STEP / 2) / TREND_Y_STEP) * TREND_Y_STEP;
+  if (yMax - yMin < TREND_MIN_SPAN) {
+    const middle = (yMin + yMax) / 2;
+    yMin = middle - TREND_MIN_SPAN / 2;
+    yMax = middle + TREND_MIN_SPAN / 2;
+  }
+  // Slide the window back inside 0–1000 rather than squashing it.
+  if (yMin < 0) [yMin, yMax] = [0, yMax - yMin];
+  if (yMax > 1000) [yMin, yMax] = [yMin - (yMax - 1000), 1000];
+  return { yMin, yMax };
+}
 
 const MOCK_SCORES_PAGE_SIZE = 3;
 
@@ -216,6 +234,8 @@ function ProgressContent(): React.JSX.Element {
 
   const bestScore =
     history.length > 0 ? Math.max(...history.map((entry) => entry.projectedScore)) : 0;
+  // Ties go to the most recent attempt, so only one point ever carries the "Best" tag.
+  const bestAttemptId = history.find((entry) => entry.projectedScore === bestScore)?.attemptId;
   const trendPoints: PbScoreTrendPoint[] = [...history].reverse().map((entry) => {
     const attemptNumber = history.length - history.indexOf(entry);
     return {
@@ -224,14 +244,15 @@ function ProgressContent(): React.JSX.Element {
       dateLabel: SCORE_DATE_FORMATTER.format(new Date(entry.submittedAt)),
       value: entry.projectedScore,
       changeFromPrevious: entry.changeFromPrevious,
-      isBest: entry.projectedScore === bestScore,
+      isBest: entry.attemptId === bestAttemptId,
       onClick: () => router.push(`/sessions/${entry.attemptId}/results`),
     };
   });
+  const { yMin: trendYMin, yMax: trendYMax } = trendRange(trendPoints.map((point) => point.value));
   const trendLevelBand = {
     label: `Level ${currentLevel}`,
-    low: TOPCIT_LEVEL_SCORE_FLOORS[currentLevel - 1] ?? TREND_Y_MIN,
-    high: (TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? TREND_Y_MAX + 1) - 1,
+    low: TOPCIT_LEVEL_SCORE_FLOORS[currentLevel - 1] ?? trendYMin,
+    high: (TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? trendYMax + 1) - 1,
   };
 
   return (
@@ -275,19 +296,10 @@ function ProgressContent(): React.JSX.Element {
                     Range: {latest.rangeLow}–{latest.rangeHigh}
                   </p>
                 </div>
-                <div className="flex flex-col items-end gap-1.5">
-                  <span className="inline-flex items-center rounded-full bg-pb-green-100 px-[10px] py-1 text-[11px] font-semibold text-pb-green-700">
-                    {latest.changeFromPrevious >= 0 ? '↑' : '↓'}{' '}
-                    {Math.abs(latest.changeFromPrevious)} vs last attempt
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => router.push('/practice/mock-exam')}
-                    className="pb-link text-[12px] font-semibold text-pb-green-700"
-                  >
-                    Go to Mock Exam
-                  </button>
-                </div>
+                <span className="inline-flex items-center rounded-full bg-pb-green-100 px-[10px] py-1 text-[11px] font-semibold text-pb-green-700">
+                  {latest.changeFromPrevious >= 0 ? '↑' : '↓'} {Math.abs(latest.changeFromPrevious)}{' '}
+                  vs last attempt
+                </span>
               </div>
 
               <div className="mt-5">
@@ -347,8 +359,8 @@ function ProgressContent(): React.JSX.Element {
               <p className="mb-4 text-sm font-bold text-pb-ink">Score trend</p>
               <PbScoreTrendChart
                 points={trendPoints}
-                yMin={TREND_Y_MIN}
-                yMax={TREND_Y_MAX}
+                yMin={trendYMin}
+                yMax={trendYMax}
                 levelBand={trendLevelBand}
               />
             </div>

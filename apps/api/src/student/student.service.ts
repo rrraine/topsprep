@@ -490,8 +490,8 @@ export class StudentService {
   /**
    * @description Assembles the Student profile overview: `identity` is now fully real
    * (`firstName`/`lastName` — docs/TO-RESOLVE.md #14 — and `email`, all from
-   * `AuthService.findSafeUserById`); `program`/`university` stay `null` — no backing column exists
-   * for either. `stats` is sourced from the same call plus
+   * `AuthService.findSafeUserById`), and so are `university` (`User.school`) and `region`;
+   * `program` stays `null` — no backing column exists. `stats` is sourced from the same call plus
    * `ProgressSyncService.getStudyActivitySummary` (streak/session count). `examGoal` exposes the
    * raw `targetExamDate`/`goalCompetencyLevel` pick so the Profile page's Exam Goal editor can pre-select
    * the matching option — distinct from the Dashboard's derived `countdown`.
@@ -505,7 +505,8 @@ export class StudentService {
     return {
       identity: { firstName: user.firstName, lastName: user.lastName, email: user.email },
       program: null,
-      university: null,
+      university: user.school,
+      region: user.region,
       stats: {
         studyStreakDays: activity.currentStreakDays,
         sessionCount: activity.completedSessionCount,
