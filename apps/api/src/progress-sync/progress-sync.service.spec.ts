@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@topsprep/db';
 import { vi } from 'vitest';
 import { PrismaService } from '../prisma/index.js';
 import { BKT_GUESS, BKT_PRIOR_L0, bktPosterior, bktUpdate } from './bkt.util.js';
@@ -33,6 +34,8 @@ describe('ProgressSyncService', () => {
     masteryEstimate: {
       upsert: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
+      createMany: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
     };
     masterySnapshot: {
       create: ReturnType<typeof vi.fn>;
@@ -74,6 +77,8 @@ describe('ProgressSyncService', () => {
       masteryEstimate: {
         upsert: vi.fn(),
         findMany: vi.fn().mockResolvedValue([]),
+        createMany: vi.fn(),
+        update: vi.fn(),
       },
       masterySnapshot: {
         create: vi.fn(),
@@ -881,6 +886,168 @@ describe('ProgressSyncService', () => {
           { itemId: 'item_1', isCorrect: true },
         ]),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('recordPreAssessmentResult', () => {
+    const input = {
+      userId: 'user_1',
+      version: 1,
+      form: 'A',
+      responses: [{ questionId: 'dx-a-m1-1', choice: 1, timeMs: 4000, earned: 3 }],
+      domains: [
+        { code: 'M1' as const, earned: 15, possible: 25 },
+        { code: 'M2' as const, earned: 0, possible: 25 },
+        { code: 'M3' as const, earned: 25, possible: 25 },
+        { code: 'M4' as const, earned: 10, possible: 25 },
+      ],
+      totalEarned: 50,
+      totalPossible: 100,
+    };
+    const topics = [
+      { id: 'topic_m1', subsection: { section: { domain: { code: 'M1' } } } },
+      { id: 'topic_m2', subsection: { section: { domain: { code: 'M2' } } } },
+      { id: 'topic_m3', subsection: { section: { domain: { code: 'M3' } } } },
+    ];
+
+    beforeEach(() => {
+      prisma.topic.findMany.mockResolvedValue(topics);
+      prisma.masteryEstimate.findMany.mockResolvedValue([]);
+    });
+
+    it('stores the result and seeds every topic plus a baseline snapshot', async () => {
+      const stored = await service.recordPreAssessmentResult(input);
+
+      expect(prisma.diagnosticResult.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: 'user_1',
+          questionSetVersion: 1,
+          form: 'A',
+          responses: input.responses,
+          domainScores: input.domains,
+          totalEarned: 50,
+          totalPossible: 100,
+        }),
+      });
+      expect(prisma.masteryEstimate.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({ topicId: 'topic_m1', estimate: 0.6, observationCount: 0 }),
+          expect.objectContaining({ topicId: 'topic_m2', estimate: 0.05, observationCount: 0 }),
+          expect.objectContaining({ topicId: 'topic_m3', estimate: 0.95, observationCount: 0 }),
+        ],
+      });
+      expect(prisma.masterySnapshot.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            topicId: 'topic_m1',
+            estimate: 0.6,
+            isBaseline: true,
+            sessionId: null,
+          }),
+          expect.objectContaining({
+            topicId: 'topic_m2',
+            estimate: 0.05,
+            isBaseline: true,
+            sessionId: null,
+          }),
+          expect.objectContaining({
+            topicId: 'topic_m3',
+            estimate: 0.95,
+            isBaseline: true,
+            sessionId: null,
+          }),
+        ],
+      });
+      expect(stored).toMatchObject({ version: 1, form: 'A', totalEarned: 50, totalPossible: 100 });
+    });
+
+    it('seeds 0.05 everywhere for an all-skipped attempt', async () => {
+      await service.recordPreAssessmentResult({
+        ...input,
+        responses: [],
+        domains: input.domains.map((domain) => ({ ...domain, earned: 0 })),
+        totalEarned: 0,
+      });
+
+      const seeded = prisma.masteryEstimate.createMany.mock.calls[0]![0].data as Array<{
+        estimate: number;
+      }>;
+      expect(seeded.every((row) => row.estimate === 0.05)).toBe(true);
+    });
+
+    it('recomputes already-practised topics from the new prior instead of zeroing them', async () => {
+      prisma.masteryEstimate.findMany.mockResolvedValue([{ topicId: 'topic_m1' }]);
+      prisma.itemResponse.findMany.mockResolvedValue([
+        {
+          isCorrect: true,
+          item: { topicId: 'topic_m1', type: 'MULTIPLE_CHOICE' },
+          session: { mode: 'ZEN' },
+        },
+      ]);
+
+      await service.recordPreAssessmentResult(input);
+
+      const created = prisma.masteryEstimate.createMany.mock.calls[0]![0].data as Array<{
+        topicId: string;
+      }>;
+      expect(created.map((row) => row.topicId)).toEqual(['topic_m2', 'topic_m3']);
+      const expected = bktUpdate(0.6, {
+        isCorrect: true,
+        guess: BKT_GUESS,
+        isLearningOpportunity: true,
+      });
+      expect(prisma.masteryEstimate.update).toHaveBeenCalledWith({
+        where: { userId_topicId: { userId: 'user_1', topicId: 'topic_m1' } },
+        data: expect.objectContaining({ estimate: expected, observationCount: 1 }),
+      });
+    });
+
+    it('maps a second submission to PRE_ASSESSMENT_ALREADY_COMPLETED', async () => {
+      prisma.diagnosticResult.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: '7.10.0',
+        }),
+      );
+
+      const error = await service
+        .recordPreAssessmentResult(input)
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).getResponse()).toMatchObject({
+        code: 'PRE_ASSESSMENT_ALREADY_COMPLETED',
+      });
+    });
+  });
+
+  describe('getPreAssessmentResult / hasPreAssessmentResult', () => {
+    it('returns null / false when there is no result', async () => {
+      expect(await service.getPreAssessmentResult('user_1')).toBeNull();
+      expect(await service.hasPreAssessmentResult('user_1')).toBe(false);
+    });
+
+    it('maps a stored row', async () => {
+      const submittedAt = new Date('2026-11-01T05:00:00Z');
+      prisma.diagnosticResult.findUnique.mockResolvedValue({
+        questionSetVersion: 1,
+        form: 'A',
+        domainScores: [{ code: 'M1', earned: 15, possible: 25 }],
+        totalEarned: 15,
+        totalPossible: 100,
+        submittedAt,
+      });
+      prisma.diagnosticResult.count.mockResolvedValue(1);
+
+      expect(await service.getPreAssessmentResult('user_1')).toEqual({
+        version: 1,
+        form: 'A',
+        domains: [{ code: 'M1', earned: 15, possible: 25 }],
+        totalEarned: 15,
+        totalPossible: 100,
+        submittedAt,
+      });
+      expect(await service.hasPreAssessmentResult('user_1')).toBe(true);
     });
   });
 });

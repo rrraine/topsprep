@@ -4,14 +4,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  ItemType,
-  SessionMode,
-  SessionStatus,
-  type PracticeSession,
-  type Prisma,
-} from '@topsprep/db';
-import type { ContentBankItemType, PracticeConfig } from '@topsprep/types';
+import { ItemType, SessionMode, SessionStatus, type PracticeSession, Prisma } from '@topsprep/db';
+import type {
+  ContentBankItemType,
+  GradedPreAssessmentResponse,
+  PracticeConfig,
+  PreAssessmentDomainScore,
+  TopcitModuleCode,
+} from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 import {
   BKT_GUESS,
@@ -33,6 +33,27 @@ import { startOfStudyDay, studyDayKeysBackFrom, toStudyDayKey } from './study-da
 interface ModuleStatus {
   module: string;
   ready: boolean;
+}
+
+/** A graded pre-assessment, ready to store — see `recordPreAssessmentResult`. */
+export interface PreAssessmentResultInput {
+  userId: string;
+  version: number;
+  form: string;
+  responses: GradedPreAssessmentResponse[];
+  domains: PreAssessmentDomainScore[];
+  totalEarned: number;
+  totalPossible: number;
+}
+
+/** A stored pre-assessment result. */
+export interface StoredPreAssessmentResult {
+  version: number;
+  form: string;
+  domains: PreAssessmentDomainScore[];
+  totalEarned: number;
+  totalPossible: number;
+  submittedAt: Date;
 }
 
 /** One client-reported answer to a diagnostic item. `isCorrect` is client-supplied for now —
@@ -326,6 +347,15 @@ function readDomainScores(
     }
   }
   return scores;
+}
+
+/** `DiagnosticResult.domainScores` as the typed list the pre-assessment API returns. */
+function toDomainScoreList(value: Prisma.JsonValue): PreAssessmentDomainScore[] {
+  return [...readDomainScores(value)].map(([code, score]) => ({
+    code: code as TopcitModuleCode,
+    earned: score.earned,
+    possible: score.possible,
+  }));
 }
 
 /**
@@ -1577,6 +1607,144 @@ export class ProgressSyncService {
 
       return results;
     });
+  }
+
+  /**
+   * @description Stores a student's one pre-assessment result and, in the same transaction, seeds
+   * mastery: every syllabus topic gets its domain's prior (`diagnosticPrior`) as a
+   * `MasteryEstimate` with 0 answers, plus an `isBaseline` snapshot the Progress radar compares
+   * against. A topic the student already practised is recomputed from its full history starting
+   * at the new prior instead, keeping its real answer count. A second submission hits the unique
+   * `userId` and becomes 409 `PRE_ASSESSMENT_ALREADY_COMPLETED`.
+   */
+  async recordPreAssessmentResult(
+    input: PreAssessmentResultInput,
+  ): Promise<StoredPreAssessmentResult> {
+    const submittedAt = new Date();
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.diagnosticResult.create({
+          data: {
+            userId: input.userId,
+            questionSetVersion: input.version,
+            form: input.form,
+            responses: input.responses as unknown as Prisma.InputJsonValue,
+            domainScores: input.domains as unknown as Prisma.InputJsonValue,
+            totalEarned: input.totalEarned,
+            totalPossible: input.totalPossible,
+            submittedAt,
+          },
+        });
+
+        const priorByDomain = new Map(
+          input.domains.map((domain) => [
+            domain.code,
+            diagnosticPrior(domain.earned, domain.possible),
+          ]),
+        );
+        const topics = await tx.topic.findMany({ select: { id: true, ...TOPIC_DOMAIN_SELECT } });
+        const seeded = topics.flatMap((topic) => {
+          const prior = priorByDomain.get(topic.subsection.section.domain.code as TopcitModuleCode);
+          return prior === undefined ? [] : [{ topicId: topic.id, prior }];
+        });
+
+        const existing = await tx.masteryEstimate.findMany({
+          where: { userId: input.userId },
+          select: { topicId: true },
+        });
+        const practisedIds = new Set(existing.map((row) => row.topicId));
+
+        await tx.masteryEstimate.createMany({
+          data: seeded
+            .filter((row) => !practisedIds.has(row.topicId))
+            .map((row) => ({
+              userId: input.userId,
+              topicId: row.topicId,
+              estimate: row.prior,
+              observationCount: 0,
+              lastComputedAt: submittedAt,
+            })),
+        });
+
+        const practised = seeded.filter((row) => practisedIds.has(row.topicId));
+        if (practised.length > 0) {
+          const observationsByTopicId = await loadTopicObservations(
+            tx,
+            input.userId,
+            practised.map((row) => row.topicId),
+          );
+          for (const row of practised) {
+            const observations = observationsByTopicId.get(row.topicId) ?? [];
+            await tx.masteryEstimate.update({
+              where: { userId_topicId: { userId: input.userId, topicId: row.topicId } },
+              data: {
+                estimate: computeMasteryEstimate(observations, row.prior),
+                observationCount: observations.length,
+                lastComputedAt: submittedAt,
+              },
+            });
+          }
+        }
+
+        await tx.masterySnapshot.createMany({
+          data: seeded.map((row) => ({
+            userId: input.userId,
+            sessionId: null,
+            topicId: row.topicId,
+            estimate: row.prior,
+            isBaseline: true,
+            recordedAt: submittedAt,
+          })),
+        });
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'PRE_ASSESSMENT_ALREADY_COMPLETED',
+          message: 'You have already taken the pre-assessment.',
+        });
+      }
+      throw error;
+    }
+
+    return {
+      version: input.version,
+      form: input.form,
+      domains: input.domains,
+      totalEarned: input.totalEarned,
+      totalPossible: input.totalPossible,
+      submittedAt,
+    };
+  }
+
+  /** The student's stored pre-assessment result, or `null` if they haven't taken it. */
+  async getPreAssessmentResult(userId: string): Promise<StoredPreAssessmentResult | null> {
+    const row = await this.prisma.diagnosticResult.findUnique({
+      where: { userId },
+      select: {
+        questionSetVersion: true,
+        form: true,
+        domainScores: true,
+        totalEarned: true,
+        totalPossible: true,
+        submittedAt: true,
+      },
+    });
+    if (!row) return null;
+    return {
+      version: row.questionSetVersion,
+      form: row.form,
+      domains: toDomainScoreList(row.domainScores),
+      totalEarned: row.totalEarned,
+      totalPossible: row.totalPossible,
+      submittedAt: row.submittedAt,
+    };
+  }
+
+  /** Whether the student has taken the pre-assessment — the diagnostic reminder's signal. */
+  async hasPreAssessmentResult(userId: string): Promise<boolean> {
+    return (await this.prisma.diagnosticResult.count({ where: { userId } })) > 0;
   }
 }
 
