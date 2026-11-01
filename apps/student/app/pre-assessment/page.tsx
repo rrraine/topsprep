@@ -75,6 +75,7 @@ export default function PreAssessmentPage(): React.JSX.Element {
   const [finishOpen, setFinishOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [canStartOver, setCanStartOver] = useState(false);
   const clock = useRef(new QuestionClock());
 
   // Restore saved progress once the storage key is known (React's "adjust state during render"
@@ -153,10 +154,23 @@ export default function PreAssessmentPage(): React.JSX.Element {
     });
   }
 
+  /** Discards saved answers and times, returns to question 1 and reloads the questions. */
+  function startOver(): void {
+    if (storageKey) clearProgress(tabStorage(), storageKey);
+    setProgress({ choices: {}, timesMs: {} });
+    setFlaggedIds(new Set());
+    setCurrentIndex(0);
+    setSubmitError(null);
+    setCanStartOver(false);
+    clock.current.switchTo(questions[0]?.id ?? null, Date.now());
+    void viewQuery.refetch();
+  }
+
   async function finish(): Promise<void> {
     if (view?.status !== 'not-started') return;
     setFinishing(true);
     setSubmitError(null);
+    setCanStartOver(false);
     const owed = clock.current.pause(Date.now());
     const final: PreAssessmentProgress = owed
       ? { ...progress, timesMs: addTime(progress.timesMs, owed.questionId, owed.ms) }
@@ -180,6 +194,16 @@ export default function PreAssessmentPage(): React.JSX.Element {
       ) {
         if (storageKey) clearProgress(tabStorage(), storageKey);
         setSubmitError('The questions were updated. Reload to start again.');
+      } else if (
+        error instanceof PreAssessmentApiError &&
+        error.status >= 400 &&
+        error.status < 500
+      ) {
+        // 400: a stored choice or question id no longer matches — retrying can't succeed.
+        setSubmitError(
+          'Some of your saved answers no longer match the questions. Start over to continue.',
+        );
+        setCanStartOver(true);
       } else {
         setSubmitError("We couldn't submit your answers. Check your connection and try again.");
       }
@@ -257,9 +281,14 @@ export default function PreAssessmentPage(): React.JSX.Element {
         </p>
       ) : null}
       {submitError ? (
-        <p role="alert" className="px-6 pt-4 text-center text-[13px] font-semibold text-pb-red-600">
-          {submitError}
-        </p>
+        <div role="alert" className="flex flex-col items-center gap-2 px-6 pt-4 text-center">
+          <p className="text-[13px] font-semibold text-pb-red-600">{submitError}</p>
+          {canStartOver ? (
+            <PbButton variant="secondary" onClick={startOver}>
+              Start over
+            </PbButton>
+          ) : null}
+        </div>
       ) : null}
 
       {pending ? (
