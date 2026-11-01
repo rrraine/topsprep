@@ -3,6 +3,7 @@ import { AiGatewayModule } from '../ai-gateway/index.js';
 import { ExecutionModule } from '../execution/index.js';
 import { ContentBankService } from './content-bank.service.js';
 import { GradingService } from './grading/grading.service.js';
+import { PreAssessmentService } from './pre-assessment/pre-assessment.service.js';
 
 /**
  * @description Owns the content bank and its answer keys. `GradingService` lives here because
@@ -12,7 +13,7 @@ import { GradingService } from './grading/grading.service.js';
  */
 @Module({
   imports: [AiGatewayModule, ExecutionModule],
-  providers: [ContentBankService, GradingService],
-  exports: [ContentBankService, GradingService],
+  providers: [ContentBankService, GradingService, PreAssessmentService],
+  exports: [ContentBankService, GradingService, PreAssessmentService],
 })
 export class ContentBankModule {}
