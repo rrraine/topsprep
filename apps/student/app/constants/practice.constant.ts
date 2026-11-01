@@ -12,6 +12,10 @@ export const PRACTICE_CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascrip
 export const PRACTICE_INITIAL_BATCH = 5;
 export const PRACTICE_LOOKAHEAD = 2;
 export const PRACTICE_REFILL_BATCH = 3;
+/** `POST .../next-items` returns at most this many items per call (the API DTO's cap). */
+export const PRACTICE_MAX_FETCH_BATCH = 10;
+/** The API accepts at most this many held-item ids per call (`servedItemIds` cap). */
+export const PRACTICE_MAX_HELD_ITEMS = 100;
 
 /** Mock Exam routes (`student/` → `mock-exam/`). */
 export const MOCK_EXAM_ELIGIBILITY_ENDPOINT = '/student/mock-exam/eligibility';

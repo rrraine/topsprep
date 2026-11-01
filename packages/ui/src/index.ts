@@ -323,6 +323,7 @@ export { PracticeSessionFrame } from './components/practice-zen/PracticeSessionF
 export type {
   PracticeSessionFrameProps,
   PracticeSessionFrameQuestion,
+  PracticeSessionTopic,
 } from './components/practice-zen/PracticeSessionFrame';
 export { PracticeZenHeader } from './components/practice-zen/PracticeZenHeader';
 export type {

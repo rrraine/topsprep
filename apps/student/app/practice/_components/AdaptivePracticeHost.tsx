@@ -10,10 +10,12 @@ import {
   type AnswerSaveState,
   type QuestionDotStatus,
 } from '@topsprep/ui';
-import type { PracticeConfig, PracticeMcqQuestion } from '@topsprep/types';
+import { useQuery } from '@tanstack/react-query';
+import type { LibraryOverview, PracticeConfig, PracticeMcqQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { explainItem } from '../../../lib/explain-item-api';
+import { fetchLibraryOverview } from '../../../lib/library-api';
 import { runScratchCode } from '../../../lib/mock-exam-api';
 import {
   useAdaptivePracticeSession,
@@ -56,6 +58,25 @@ const EMPTY_MCQ_QUESTION: PracticeMcqQuestion = {
   context: null,
 };
 
+/** Each topic's heading for the question panel: its domain and section as the trail, then the
+ *  topic's own syllabus number and name. */
+function buildTopicHeadings(
+  overview: LibraryOverview,
+): Map<string, { trail: string; title: string }> {
+  const headings = new Map<string, { trail: string; title: string }>();
+  for (const domain of overview.domains) {
+    for (const section of domain.sections) {
+      for (const topic of section.subtopics) {
+        headings.set(topic.id, {
+          trail: `${domain.code} ${domain.name} › ${section.num} ${section.name}`,
+          title: `${topic.num} ${topic.name}`,
+        });
+      }
+    }
+  }
+  return headings;
+}
+
 function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
   if (!slot) return 'idle';
   if (slot.pending) return 'saving';
@@ -86,6 +107,21 @@ export function AdaptivePracticeHost({
   const { slots, ensureLookahead } = session;
   const totalQuestions = slots.length;
   const slot = slots[currentIndex];
+
+  // Syllabus practice (Library practice, Study Plan topic sessions) names the current question's
+  // topic in the question panel. Zen mixes the whole syllabus, so it skips this lookup.
+  const libraryQuery = useQuery({
+    queryKey: ['library-overview'],
+    queryFn: ({ signal }) => fetchLibraryOverview(signal),
+    enabled: mode !== 'ZEN',
+    staleTime: Infinity,
+  });
+  const topicHeadings = useMemo(
+    () => (libraryQuery.data ? buildTopicHeadings(libraryQuery.data) : null),
+    [libraryQuery.data],
+  );
+  const topicHeading =
+    mode === 'ZEN' || !slot ? null : (topicHeadings?.get(slot.item.topicId) ?? null);
 
   useEffect(() => {
     if (session.status === 'success') ensureLookahead(currentIndex);
@@ -234,6 +270,7 @@ export function AdaptivePracticeHost({
       onFinishConfirmed={exit}
       onRunScratchCode={runScratchCode}
       wide={question?.type === 'programming' || question?.type === 'diagramming'}
+      topic={topicHeading}
     >
       {status === 'success' && slot ? renderQuestion() : null}
     </PracticeSessionFrame>

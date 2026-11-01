@@ -50,7 +50,17 @@ export interface PracticeSessionFrameProps {
   readonly onRunScratchCode: (language: string, sourceCode: string) => Promise<string>;
   /** Code and diagram questions get a wider column. */
   readonly wide?: boolean;
+  /** Syllabus practice only: the current question's topic, shown at the top of the question
+   *  panel — `trail` is its parents (e.g. "M1 Software Development › 1.2 Requirements"),
+   *  `title` the topic itself. Omitted in Zen Mode, which mixes the whole syllabus. */
+  readonly topic?: PracticeSessionTopic | null;
   readonly children: React.ReactNode;
+}
+
+/** The topic heading for the question panel — see `PracticeSessionFrameProps.topic`. */
+export interface PracticeSessionTopic {
+  trail: string;
+  title: string;
 }
 
 function FlagMark(): React.JSX.Element {
@@ -101,6 +111,7 @@ export function PracticeSessionFrame({
   onFinishConfirmed,
   onRunScratchCode,
   wide = false,
+  topic = null,
   children,
 }: PracticeSessionFrameProps): React.JSX.Element {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -188,6 +199,14 @@ export function PracticeSessionFrame({
         {listOpen ? (
           <aside className="absolute inset-y-0 left-0 z-10 flex w-[268px] shrink-0 flex-col border-r border-pb-border bg-pb-surface-2 shadow-[0_12px_32px_rgba(53,53,53,0.08)] lg:static lg:shadow-none">
             <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto px-3.5 pt-[18px] pb-3">
+              {topic ? (
+                <div className="mb-3 flex flex-col gap-1 rounded-2xl border border-pb-border bg-pb-surface px-3.5 py-3">
+                  <span className="text-[11px] leading-snug text-pb-muted">{topic.trail}</span>
+                  <span className="text-[13px] leading-snug font-bold text-pb-ink">
+                    {topic.title}
+                  </span>
+                </div>
+              ) : null}
               <div className="px-1.5 pb-2 text-[12px] font-bold">Questions</div>
               <div className="grid grid-cols-6 gap-1.5 px-1.5">
                 {questions.map((question, index) => (
