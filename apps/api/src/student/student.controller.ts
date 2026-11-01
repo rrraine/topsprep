@@ -15,7 +15,8 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type {
   CodeExecutionResult,
-  DiagnosticBaselineResult,
+  PreAssessmentResult,
+  PreAssessmentView,
   ExplanationResult,
   KnowledgeMapOverview,
   LibraryOverview,
@@ -55,7 +56,7 @@ import {
   StartMockExamDto,
 } from './dto/mock-exam.dto.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
-import { SubmitDiagnosticResponsesDto } from './dto/submit-diagnostic-responses.dto.js';
+import { SubmitPreAssessmentDto } from './dto/submit-pre-assessment.dto.js';
 import { NextPracticeItemsDto } from './dto/next-practice-items.dto.js';
 import { RevealPracticeItemDto } from './dto/reveal-practice-item.dto.js';
 import { SubmitPracticeResponseDto } from './dto/submit-practice-response.dto.js';
@@ -194,30 +195,25 @@ export class StudentController {
     return this.studentService.completePracticeSession(user.id, sessionId);
   }
 
-  // A stratified MCQ sample for the Diagnostic Placement Assessment — session-agnostic (every
-  // call draws a fresh sample), so it's a plain GET, not scoped under a session id.
+  // The pre-assessment (Diagnostic Placement Assessment, SRS UC-2.1): the saved result if taken,
+  // else this student's shuffled questions from the content bank's question file.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
-  @Get('practice/diagnostic-items')
-  getDiagnosticItems(): Promise<StudentPracticeItem[]> {
-    return this.studentService.getDiagnosticItems();
+  @Get('pre-assessment')
+  getPreAssessment(@CurrentUser() user: AuthenticatedUser): Promise<PreAssessmentView> {
+    return this.studentService.getPreAssessment(user.id);
   }
 
-  // The Initial Knowledge Graph Calculation (SRS UC-2.1): submitting a Diagnostic Placement
-  // Assessment's answers computes and persists the per-topic mastery baseline that seeds the
-  // Knowledge Map/Study Roadmap. This *is* the diagnostic session's completion — no separate
-  // `.../complete` call for this mode. Each response's correctness is resolved server-side
-  // against the Content Bank's real answer key.
+  // Grades and stores the pre-assessment once, seeding the Knowledge Map and Study Plan.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
-  @Post('practice/sessions/:id/diagnostic-responses')
+  @Post('pre-assessment')
   @HttpCode(HttpStatus.OK)
-  submitDiagnosticResponses(
+  submitPreAssessment(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseUUIDPipe) sessionId: string,
-    @Body() dto: SubmitDiagnosticResponsesDto,
-  ): Promise<DiagnosticBaselineResult> {
-    return this.studentService.submitDiagnosticResponses(user.id, sessionId, dto.responses);
+    @Body() dto: SubmitPreAssessmentDto,
+  ): Promise<PreAssessmentResult> {
+    return this.studentService.submitPreAssessment(user.id, dto);
   }
 
   // The AI-Guided Study Roadmap (SRS UC-4.1) — the shape `apps/student/lib/study-plan-api.ts`

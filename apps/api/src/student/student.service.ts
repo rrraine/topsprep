@@ -5,6 +5,9 @@ import type {
   CodeExecutionRequest,
   CodeExecutionResult,
   DiagnosticBaselineResult,
+  PreAssessmentResult,
+  PreAssessmentView,
+  SubmitPreAssessmentRequest,
   ExplanationRequest,
   ExplanationResult,
   ItemGradingResult,
@@ -38,6 +41,7 @@ import { AuthService } from '../auth/index.js';
 import {
   ContentBankService,
   GradingService,
+  PreAssessmentService,
   maxPointsFor,
   parsePracticeItemAnswer,
   toAnswerReveal,
@@ -51,7 +55,7 @@ import {
   startOfStudyWeek,
   toStudyDayKey,
   type AnswerStats,
-  type DiagnosticResponseInput,
+  type StoredPreAssessmentResult,
   type RecentSessionInfo,
   type StudyActivitySummary,
   type TopicMasteryResult,
@@ -69,8 +73,6 @@ const MAX_EXAM_DATE_YEARS_AHEAD = 5;
 // roadmap's per-topic time estimate.
 const MISSION_ITEM_COUNT = 10;
 const RECENT_SESSION_LIMIT = 5;
-/** Target size of a Diagnostic Placement Assessment — see `ContentBankService.listDiagnosticItems`. */
-const DIAGNOSTIC_ITEM_COUNT = 20;
 
 const SESSION_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -118,6 +120,7 @@ export class StudentService {
     private readonly mockExamService: MockExamService,
     private readonly progressInsightsService: ProgressInsightsService,
     private readonly supportService: SupportService,
+    private readonly preAssessmentService: PreAssessmentService,
   ) {}
 
   getModuleStatus(): StudentModuleStatus {
@@ -433,54 +436,27 @@ export class StudentService {
   }
 
   /**
-   * @description Grades each diagnostic response server-side against the Content Bank's real MCQ
-   * answer key (closes docs/TO-RESOLVE.md #38 — `isCorrect` used to be client-supplied, back when
-   * `PracticeItem.contentData` had no typed MCQ shape to grade against), then hands the resolved
-   * `isCorrect` booleans to `ProgressSyncService.recordDiagnosticResponses` — the Initial
-   * Knowledge Graph Calculation — and maps its internal `TopicMasteryResult[]` shape to the public
-   * `DiagnosticBaselineResult` API response, same pattern as `toDashboardStreak`/
-   * `toWeeklyProgress` below.
+   * @description The student's pre-assessment: their saved result if they've taken it, else this
+   * student's shuffled questions (answer keys removed; may throw 503 in production while items
+   * are unreviewed).
    */
-  async submitDiagnosticResponses(
-    userId: string,
-    sessionId: string,
-    responses: Array<{ itemId: string; optionId: string }>,
-  ): Promise<DiagnosticBaselineResult> {
-    const items = await this.contentBankService.getGradableItems(
-      responses.map((response) => response.itemId),
-    );
-    const itemById = new Map(items.map((item) => [item.id, item]));
-
-    const graded: DiagnosticResponseInput[] = await Promise.all(
-      responses.map(async (response) => {
-        const item = itemById.get(response.itemId);
-        if (!item) throw new NotFoundException(`Item ${response.itemId} not found`);
-        const answer = parsePracticeItemAnswer(item.content, {
-          type: 'multiple-choice',
-          selectedOptionId: response.optionId,
-        });
-        const grading = await this.gradingService.grade(item, answer);
-        // MCQ grading is a synchronous exact-match (no AI call), so `isCorrect` is never actually
-        // null here — the `?? false` only satisfies `ItemGradingResult`'s general shape.
-        return { itemId: response.itemId, isCorrect: grading.isCorrect ?? false };
-      }),
-    );
-
-    const topics = await this.progressSyncService.recordDiagnosticResponses(
-      userId,
-      sessionId,
-      graded,
-    );
-    return { topics: topics.map(toTopicMasteryEstimate) };
+  async getPreAssessment(userId: string): Promise<PreAssessmentView> {
+    const stored = await this.progressSyncService.getPreAssessmentResult(userId);
+    if (stored) return { status: 'completed', result: toPreAssessmentResult(stored) };
+    return { status: 'not-started', ...this.preAssessmentService.getStudentView(userId) };
   }
 
-  /** @description A stratified MCQ sample for the Diagnostic Placement Assessment (SRS UC-2.1),
-   *  answer keys stripped — see `ContentBankService.listDiagnosticItems`'s doc comment. Returns
-   *  fewer than `DIAGNOSTIC_ITEM_COUNT` (even zero) items if the bank doesn't have enough real
-   *  content yet; the Diagnostic page's empty state handles that, same as every other screen that
-   *  renders real-but-possibly-absent data. */
-  getDiagnosticItems(): Promise<StudentPracticeItem[]> {
-    return this.contentBankService.listDiagnosticItems(DIAGNOSTIC_ITEM_COUNT);
+  /**
+   * @description Grades a pre-assessment submission and stores it, seeding the student's starting
+   * mastery (SRS UC-2.1). 409 if the questions changed or it was already taken.
+   */
+  async submitPreAssessment(
+    userId: string,
+    request: SubmitPreAssessmentRequest,
+  ): Promise<PreAssessmentResult> {
+    const graded = this.preAssessmentService.grade(request.version, request.responses);
+    const stored = await this.progressSyncService.recordPreAssessmentResult({ userId, ...graded });
+    return toPreAssessmentResult(stored);
   }
 
   /** @description Account Settings' "Report a problem" (S14) — store-only, see
@@ -724,6 +700,17 @@ function redactRunResultForMockExam(result: CodeExecutionResult): MockExamRunRes
       stderr: testCase.stderr,
       timeSeconds: testCase.timeSeconds,
     })),
+  };
+}
+
+function toPreAssessmentResult(stored: StoredPreAssessmentResult): PreAssessmentResult {
+  return {
+    version: stored.version,
+    form: stored.form,
+    domains: stored.domains,
+    totalEarned: stored.totalEarned,
+    totalPossible: stored.totalPossible,
+    submittedAt: stored.submittedAt.toISOString(),
   };
 }
 

@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { SessionMode } from '@topsprep/db';
 import type { NotificationsOverview, StudentNotificationPreferences } from '@topsprep/types';
 import { AuthService } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
@@ -76,7 +75,7 @@ export class StudentNotificationsService {
       lastWeek,
       newItems,
     ] = await Promise.all([
-      this.progressSync.hasCompletedSessionSince(userId, SessionMode.DIAGNOSTIC, new Date(0)),
+      this.progressSync.hasPreAssessmentResult(userId),
       this.progressSync.getLastCompletedSessionAt(userId),
       this.mockExam.isDueThisWeek(userId),
       this.mockExam.listOwnReportsSince(

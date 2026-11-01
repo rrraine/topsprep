@@ -4,7 +4,6 @@ export type {
   AnswerStats,
   PlatformActivity,
   StudyActivitySummary,
-  DiagnosticResponseInput,
   MockExamResponseInput,
   MockExamSubmission,
   PracticeResponseInput,

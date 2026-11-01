@@ -1,10 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
 import { AppConfigService } from '../config/index.js';
-import { ContentBankService, GradingService } from '../content-bank/index.js';
+import { ContentBankService, GradingService, PreAssessmentService } from '../content-bank/index.js';
 import { ExecutionService } from '../execution/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
@@ -24,7 +24,8 @@ describe('StudentService', () => {
     getStudyActivitySummary: ReturnType<typeof vi.fn>;
     startSession: ReturnType<typeof vi.fn>;
     completeSession: ReturnType<typeof vi.fn>;
-    recordDiagnosticResponses: ReturnType<typeof vi.fn>;
+    recordPreAssessmentResult: ReturnType<typeof vi.fn>;
+    getPreAssessmentResult: ReturnType<typeof vi.fn>;
     assertPracticeSessionOpen: ReturnType<typeof vi.fn>;
     recordPracticeResponse: ReturnType<typeof vi.fn>;
     routeNextItemIds: ReturnType<typeof vi.fn>;
@@ -49,6 +50,10 @@ describe('StudentService', () => {
     getAuthoredExplanation: ReturnType<typeof vi.fn>;
     getCachedExplanation: ReturnType<typeof vi.fn>;
     cacheExplanation: ReturnType<typeof vi.fn>;
+  };
+  let preAssessmentService: {
+    getStudentView: ReturnType<typeof vi.fn>;
+    grade: ReturnType<typeof vi.fn>;
   };
   let gradingService: { grade: ReturnType<typeof vi.fn> };
   let roadmapService: { buildStudyPlan: ReturnType<typeof vi.fn> };
@@ -79,7 +84,8 @@ describe('StudentService', () => {
       getStudyActivitySummary: vi.fn(),
       startSession: vi.fn(),
       completeSession: vi.fn(),
-      recordDiagnosticResponses: vi.fn(),
+      recordPreAssessmentResult: vi.fn(),
+      getPreAssessmentResult: vi.fn().mockResolvedValue(null),
       assertPracticeSessionOpen: vi.fn(),
       recordPracticeResponse: vi.fn(),
       routeNextItemIds: vi.fn(),
@@ -117,12 +123,12 @@ describe('StudentService', () => {
       getGradableItems: vi.fn().mockResolvedValue([]),
       getStudentItem: vi.fn(),
       getStudentItems: vi.fn(),
-      listDiagnosticItems: vi.fn(),
       getAuthoredExplanation: vi.fn().mockResolvedValue(null),
       getCachedExplanation: vi.fn().mockResolvedValue(null),
       cacheExplanation: vi.fn(),
     };
     gradingService = { grade: vi.fn() };
+    preAssessmentService = { getStudentView: vi.fn(), grade: vi.fn() };
     roadmapService = {
       buildStudyPlan: vi.fn().mockResolvedValue({
         priority: {
@@ -161,6 +167,7 @@ describe('StudentService', () => {
         { provide: AiGatewayService, useValue: aiGatewayService },
         { provide: ContentBankService, useValue: contentBankService },
         { provide: GradingService, useValue: gradingService },
+        { provide: PreAssessmentService, useValue: preAssessmentService },
         { provide: RoadmapService, useValue: roadmapService },
         { provide: RedisRateLimiterService, useValue: rateLimiter },
         { provide: AppConfigService, useValue: { isTest: false, aiModel: 'gemini-2.5-flash' } },
@@ -982,95 +989,80 @@ describe('StudentService', () => {
     });
   });
 
-  describe('submitDiagnosticResponses', () => {
-    it("grades each response server-side against the item's real answer key, then forwards isCorrect", async () => {
-      contentBankService.getGradableItems.mockResolvedValue([
-        {
-          id: 'item_1',
-          topicId: 'topic_a',
-          type: 'MULTIPLE_CHOICE',
-          question: 'Q1',
-          explanation: 'E1',
-          content: {
-            type: 'multiple-choice',
-            data: { options: [{ id: 'A', text: 'a' }], answer: 'A' },
-          },
-        },
-        {
-          id: 'item_2',
-          topicId: 'topic_a',
-          type: 'MULTIPLE_CHOICE',
-          question: 'Q2',
-          explanation: 'E2',
-          content: {
-            type: 'multiple-choice',
-            data: { options: [{ id: 'B', text: 'b' }], answer: 'A' },
-          },
-        },
-      ]);
-      gradingService.grade.mockImplementation(
-        (item: { id: string }, answer: { selectedOptionId: string }) =>
-          Promise.resolve({ isCorrect: answer.selectedOptionId === 'A' }),
-      );
-      progressSyncService.recordDiagnosticResponses.mockResolvedValue([
-        {
-          topicId: 'topic_a',
-          topicCode: 'TA',
-          topicName: 'Topic A',
-          domainCode: 'TECHNOLOGY',
-          estimate: 0.62,
-          observationCount: 3,
-        },
-      ]);
-      // A client sending a tampered `isCorrect: true` for a wrong answer must not survive —
-      // the server grades from `optionId` alone (closes docs/TO-RESOLVE.md #38).
-      const responses = [
-        { itemId: 'item_1', optionId: 'A' },
-        { itemId: 'item_2', optionId: 'Z' },
-      ];
-
-      const result = await service.submitDiagnosticResponses('user_1', 'session_1', responses);
-
-      expect(progressSyncService.recordDiagnosticResponses).toHaveBeenCalledWith(
-        'user_1',
-        'session_1',
-        [
-          { itemId: 'item_1', isCorrect: true },
-          { itemId: 'item_2', isCorrect: false },
-        ],
-      );
-      expect(result).toEqual({
-        topics: [
-          {
-            topicId: 'topic_a',
-            topicCode: 'TA',
-            topicName: 'Topic A',
-            domainCode: 'TECHNOLOGY',
-            estimate: 0.62,
-            observationCount: 3,
-          },
-        ],
+  describe('getPreAssessment', () => {
+    it('returns the saved result when the student already took it', async () => {
+      const submittedAt = new Date('2026-11-01T05:00:00Z');
+      progressSyncService.getPreAssessmentResult.mockResolvedValue({
+        version: 1,
+        form: 'A',
+        domains: [{ code: 'M1', earned: 15, possible: 25 }],
+        totalEarned: 15,
+        totalPossible: 100,
+        submittedAt,
       });
+
+      expect(await service.getPreAssessment('user_1')).toEqual({
+        status: 'completed',
+        result: {
+          version: 1,
+          form: 'A',
+          domains: [{ code: 'M1', earned: 15, possible: 25 }],
+          totalEarned: 15,
+          totalPossible: 100,
+          submittedAt: '2026-11-01T05:00:00.000Z',
+        },
+      });
+      expect(preAssessmentService.getStudentView).not.toHaveBeenCalled();
     });
 
-    it('rejects a response for an item that does not exist', async () => {
-      contentBankService.getGradableItems.mockResolvedValue([]);
+    it("otherwise returns this student's questions", async () => {
+      preAssessmentService.getStudentView.mockReturnValue({
+        version: 1,
+        form: 'A',
+        unreviewed: true,
+        questions: [],
+      });
 
-      await expect(
-        service.submitDiagnosticResponses('user_1', 'session_1', [
-          { itemId: 'missing_item', optionId: 'A' },
-        ]),
-      ).rejects.toThrow(NotFoundException);
+      expect(await service.getPreAssessment('user_1')).toEqual({
+        status: 'not-started',
+        version: 1,
+        form: 'A',
+        unreviewed: true,
+        questions: [],
+      });
+      expect(preAssessmentService.getStudentView).toHaveBeenCalledWith('user_1');
     });
   });
 
-  describe('getDiagnosticItems', () => {
-    it('delegates to ContentBankService.listDiagnosticItems', async () => {
-      contentBankService.listDiagnosticItems.mockResolvedValue([]);
+  describe('submitPreAssessment', () => {
+    it('grades, stores and returns the result', async () => {
+      const graded = {
+        version: 1,
+        form: 'A',
+        responses: [],
+        domains: [{ code: 'M1', earned: 0, possible: 25 }],
+        totalEarned: 0,
+        totalPossible: 100,
+      };
+      preAssessmentService.grade.mockReturnValue(graded);
+      progressSyncService.recordPreAssessmentResult.mockResolvedValue({
+        version: 1,
+        form: 'A',
+        domains: graded.domains,
+        totalEarned: 0,
+        totalPossible: 100,
+        submittedAt: new Date('2026-11-01T05:00:00Z'),
+      });
+      const request = { version: 1, responses: [{ questionId: 'q', choice: 'idk', timeMs: 10 }] };
 
-      await service.getDiagnosticItems();
+      const result = await service.submitPreAssessment('user_1', request);
 
-      expect(contentBankService.listDiagnosticItems).toHaveBeenCalledWith(20);
+      expect(preAssessmentService.grade).toHaveBeenCalledWith(1, request.responses);
+      expect(progressSyncService.recordPreAssessmentResult).toHaveBeenCalledWith({
+        userId: 'user_1',
+        ...graded,
+      });
+      expect(result.submittedAt).toBe('2026-11-01T05:00:00.000Z');
     });
   });
 
