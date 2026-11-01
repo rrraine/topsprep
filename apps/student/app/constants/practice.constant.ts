@@ -17,7 +17,6 @@ export const PRACTICE_REFILL_BATCH = 3;
 export const MOCK_EXAM_ELIGIBILITY_ENDPOINT = '/student/mock-exam/eligibility';
 export const MOCK_EXAM_ATTEMPTS_ENDPOINT = '/student/mock-exam/attempts';
 export const MOCK_EXAM_HISTORY_ENDPOINT = '/student/mock-exam/history';
-export const DIAGNOSTIC_ITEMS_ENDPOINT = '/student/practice/diagnostic-items';
 
 /** Pre-assessment route (`GET` the view, `POST` the submit). Replaces the Diagnostic items route. */
 export const PRE_ASSESSMENT_ENDPOINT = '/student/pre-assessment';
