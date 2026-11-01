@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildLibraryOverview, type RawLibraryTopic } from './library-overview.util.js';
+import {
+  buildLibraryOverview,
+  sectionDisplayName,
+  topicDisplayNum,
+  type RawLibraryTopic,
+} from './library-overview.util.js';
 
 function topic(overrides: Partial<RawLibraryTopic> = {}): RawLibraryTopic {
   return {
@@ -36,7 +41,6 @@ describe('buildLibraryOverview', () => {
           sectionName: 'Requirements',
         }),
       ],
-      new Map(),
       new Map(),
     );
 
@@ -78,7 +82,6 @@ describe('buildLibraryOverview', () => {
         }),
       ],
       new Map(),
-      new Map(),
     );
 
     const questions = overview.domains[0]!.sections[0]!.subtopics[0]!.questions;
@@ -116,7 +119,6 @@ describe('buildLibraryOverview', () => {
           ],
         }),
       ],
-      new Map(),
       new Map([
         ['i1', true],
         ['i2', false],
@@ -129,25 +131,73 @@ describe('buildLibraryOverview', () => {
     expect(questions[2]?.lastResult).toBe('none');
   });
 
-  it('rolls up Section/Domain pct as the average of known child pct, null when none practiced', () => {
+  it('reports pct as the share of questions answered, weighted by question count', () => {
+    const item = (id: string): RawLibraryTopic['items'][number] => ({
+      id,
+      questionCode: null,
+      type: 'multiple-choice',
+      question: id,
+      createdAt: new Date(0),
+    });
     const overview = buildLibraryOverview(
-      [topic({ topicId: 't1' }), topic({ topicId: 't2', topicCode: '1.1.2.1' })],
-      new Map([
-        ['t1', 80],
-        ['t2', 40],
+      [
+        topic({ topicId: 't1', items: [item('a'), item('b'), item('c'), item('d')] }),
+        topic({ topicId: 't2', topicCode: '1.1.2.1', items: [item('e')] }),
+      ],
+      // A self-assessed answer (null) still counts as answered.
+      new Map<string, boolean | null>([
+        ['a', true],
+        ['b', null],
+        ['e', false],
       ]),
-      new Map(),
     );
 
-    expect(overview.domains[0]?.sections[0]?.pct).toBe(60);
+    const section = overview.domains[0]!.sections[0]!;
+    expect(section.subtopics[0]?.pct).toBe(50);
+    expect(section.subtopics[1]?.pct).toBe(100);
+    // 3 of 5 questions — not the 75% an unweighted average of 50 and 100 would give.
+    expect(section.pct).toBe(60);
     expect(overview.domains[0]?.pct).toBe(60);
   });
 
-  it('leaves pct null at every level when no topic has a mastery estimate', () => {
-    const overview = buildLibraryOverview([topic()], new Map(), new Map());
+  it('leaves pct null at every level when there are no questions', () => {
+    const overview = buildLibraryOverview([topic()], new Map());
 
     expect(overview.domains[0]?.sections[0]?.subtopics[0]?.pct).toBeNull();
     expect(overview.domains[0]?.sections[0]?.pct).toBeNull();
     expect(overview.domains[0]?.pct).toBeNull();
+  });
+});
+
+describe('library display names', () => {
+  it('shows a topic code as its number, without the slug', () => {
+    expect(topicDisplayNum('1.1.1__BACKGROUND_TO_AND_PURPOSE_OF_SOFTWARE_ENGINEERING')).toBe(
+      '1.1.1',
+    );
+    expect(topicDisplayNum('1.1.2.1')).toBe('1.1.2.1');
+  });
+
+  it('drops the section number the name repeats', () => {
+    expect(sectionDisplayName('1.1', '1.1 Software Fundamentals')).toBe('Software Fundamentals');
+    expect(sectionDisplayName('1.1', 'Software Fundamentals')).toBe('Software Fundamentals');
+    expect(sectionDisplayName('1.1', '1.10 Something Else')).toBe('1.10 Something Else');
+  });
+
+  it('applies both when building the overview', () => {
+    const overview = buildLibraryOverview(
+      [
+        topic({
+          topicId: 't1',
+          topicCode: '1.1.1__SOFTWARE_REUSE',
+          sectionCode: '1.1',
+          sectionName: '1.1 Software Fundamentals',
+        }),
+      ],
+      new Map(),
+    );
+    const section = overview.domains[0]!.sections[0]!;
+    expect(section.num).toBe('1.1');
+    expect(section.name).toBe('Software Fundamentals');
+    expect(section.subtopics[0]!.num).toBe('1.1.1');
   });
 });

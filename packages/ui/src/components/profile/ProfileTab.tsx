@@ -150,7 +150,7 @@ export function ProfileTab({
         </div>
 
         <div className="flex items-center gap-3.5">
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-pb-green-200 text-[18px] font-bold text-pb-ink">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-pb-avatar text-[18px] font-bold text-pb-nav-active-ink">
             {initials}
           </span>
           <div>

@@ -3,7 +3,7 @@
 import { PbDialog } from '../pebble/PbDialog';
 
 const KEEP_BUTTON_CLASS =
-  'h-[42px] rounded-full border-[1.5px] border-pb-green-700 bg-pb-green-700 px-[22px] text-[13px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-green-800 hover:bg-pb-green-800 disabled:cursor-not-allowed disabled:opacity-60';
+  'h-[42px] rounded-full border-[1.5px] border-pb-action bg-pb-action px-[22px] text-[13px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-action-hover hover:bg-pb-action-hover disabled:cursor-not-allowed disabled:opacity-60';
 const CONFIRM_BUTTON_CLASS =
   'h-[42px] rounded-full border-[1.5px] border-pb-red-600 bg-pb-red-600 px-[22px] text-[13px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-red-700 hover:bg-pb-red-700 disabled:cursor-not-allowed disabled:opacity-60';
 

@@ -245,7 +245,7 @@ export function CodeExecutionPanelSlot({
                 type="button"
                 onClick={onSubmit}
                 disabled={running}
-                className="h-8 rounded-full border border-pb-green-700 bg-pb-green-700 px-4 text-[12px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-green-800 hover:bg-pb-green-800 disabled:cursor-not-allowed disabled:opacity-60"
+                className="h-8 rounded-full border border-pb-action bg-pb-action px-4 text-[12px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-action-hover hover:bg-pb-action-hover disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Submit
               </button>

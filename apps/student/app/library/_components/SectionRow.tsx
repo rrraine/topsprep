@@ -1,7 +1,7 @@
 'use client';
 
 import type { LibrarySection } from '@topsprep/types';
-import { ChevronDownIcon, PbButton, PbMasteryBar, PlayIcon } from '@topsprep/ui';
+import { ChevronDownIcon, PbButton, PlayIcon } from '@topsprep/ui';
 import type { LibraryTypeFilter } from '../../../lib/library-filter';
 import {
   matchingQuestionsInSection,
@@ -24,7 +24,7 @@ export interface SectionRowProps {
 }
 
 /**
- * @description One Section row (Standards §6.16): number/name/mastery-bar toggle on the left and
+ * @description One Section row (Standards §6.16): number/name/answered-bar toggle on the left and
  * an ink "Practice" button on the right, expanding into its Subtopic cards. The filtering is
  * resolved here (not passed pre-filtered), since a Section needs both its own total count and
  * its filtered count side by side ("6 of 24 questions · 2 subtopics").
@@ -72,10 +72,24 @@ export function SectionRow({
                 · {section.subtopics.length} subtopics
               </span>
             </span>
+            {/* How much of this section the student has answered — a plain progress bar, not
+             * the mastery-colored one (a low share answered isn't "weak"). */}
             <span className="flex items-center gap-2">
-              <PbMasteryBar pct={section.pct} maxWidthPx={320} />
-              <span className="min-w-8 text-[12px] font-bold text-pb-ink">
-                {section.pct === null ? '—' : `${section.pct}%`}
+              <span
+                className="h-1.5 w-full max-w-[320px] overflow-hidden rounded-full bg-pb-surface-3"
+                role="meter"
+                aria-label={`${section.name}: questions answered`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={section.pct ?? 0}
+              >
+                <span
+                  className="block h-full rounded-full bg-pb-green-500"
+                  style={{ width: `${section.pct ?? 0}%` }}
+                />
+              </span>
+              <span className="shrink-0 text-[12px] font-bold whitespace-nowrap text-pb-ink">
+                {section.pct === null ? '—' : `${section.pct}% answered`}
               </span>
             </span>
           </span>

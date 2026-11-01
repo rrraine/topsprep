@@ -44,7 +44,7 @@ export function QuestionBottomNav({
           <span
             key={index}
             className={`h-2 rounded-full transition-all duration-200 motion-reduce:transition-none ${
-              index === currentIndex ? 'w-5 bg-pb-green-700' : 'w-2 bg-pb-border-strong'
+              index === currentIndex ? 'w-5 bg-pb-track-current' : 'w-2 bg-pb-border-strong'
             }`}
           />
         ))}
@@ -56,8 +56,8 @@ export function QuestionBottomNav({
         disabled={isLast}
         className={`group flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors duration-150 active:scale-95 disabled:pointer-events-none ${
           isLast
-            ? 'bg-pb-green-100 text-pb-faint'
-            : 'bg-pb-green-700 text-pb-surface hover:bg-pb-green-800'
+            ? 'bg-pb-track-fill text-pb-faint'
+            : 'bg-pb-action text-pb-surface hover:bg-pb-action-hover'
         }`}
       >
         Next

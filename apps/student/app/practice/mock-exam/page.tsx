@@ -117,6 +117,14 @@ export default function MockExamOverviewPage(): React.JSX.Element {
                 Start Mock Exam
               </PbButton>
             )}
+            {/* Underlined text link, same as the results screens' secondary way out. */}
+            <button
+              type="button"
+              onClick={() => router.push('/practice')}
+              className="px-2 text-[13px] font-semibold text-pb-ink underline decoration-[0.5px] underline-offset-[3px] hover:text-pb-green-700"
+            >
+              I&apos;m not ready yet
+            </button>
             {eligibility?.lastResultAttemptId ? (
               <PbButton
                 variant="secondary"

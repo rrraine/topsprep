@@ -18,9 +18,10 @@ function questionNavState(
 }
 
 const NAV_BUTTON_CLASSES: Record<PracticeQuestionNavState, string> = {
-  current: 'bg-pb-green-700 text-pb-surface',
+  current: 'bg-pb-track-current text-pb-surface',
   flagged: 'bg-pb-red-50 text-pb-red-700 border border-pb-red-300 hover:brightness-95',
-  answered: 'bg-pb-green-100 text-pb-green-700 border border-pb-green-300 hover:bg-pb-green-150',
+  answered:
+    'bg-pb-track-fill text-pb-track-fill-ink border border-pb-track-fill-border hover:brightness-95',
   unanswered: 'bg-pb-surface-3 text-pb-faint hover:bg-pb-border',
 };
 
@@ -146,9 +147,9 @@ function SidebarContent({
         </div>
 
         <div className="flex flex-col gap-1.5 pt-4">
-          <LegendRow swatchClassName="bg-pb-green-700" label="Current" />
+          <LegendRow swatchClassName="bg-pb-track-current" label="Current" />
           <LegendRow
-            swatchClassName="border border-pb-green-300 bg-pb-green-100"
+            swatchClassName="border border-pb-track-fill-border bg-pb-track-fill"
             label="Answered"
           />
           <LegendRow swatchClassName="border border-pb-red-300 bg-pb-red-50" label="Flagged" />
@@ -173,7 +174,7 @@ function SidebarContent({
         <button
           type="button"
           onClick={onExit}
-          className="h-9 w-full rounded-lg bg-pb-green-700 text-xs font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-green-800 active:scale-[0.98]"
+          className="h-9 w-full rounded-lg bg-pb-action text-xs font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-action-hover active:scale-[0.98]"
         >
           Finish Session
         </button>

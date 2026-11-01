@@ -54,7 +54,7 @@ export function MockExamHeader({
       : 0;
 
   return (
-    <header className="flex h-16 min-w-0 shrink-0 items-center gap-3.5 border-b border-pb-border bg-pb-surface px-5">
+    <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 border-b border-pb-border bg-pb-surface px-3 sm:gap-3.5 sm:px-5">
       <div className="flex shrink-0 items-center gap-2.5">
         <button
           type="button"
@@ -66,7 +66,7 @@ export function MockExamHeader({
           <PbBrandMark size={26} />
           <span className="text-[15px] font-bold tracking-[-0.01em] text-pb-ink">Mock Exam</span>
         </button>
-        <span className="rounded-full bg-pb-ink px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-surface">
+        <span className="hidden rounded-full bg-pb-ink px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-surface sm:inline">
           Timed · scored
         </span>
       </div>
@@ -77,7 +77,7 @@ export function MockExamHeader({
         className="relative flex h-[34px] shrink-0 items-center gap-2 overflow-hidden rounded-full border border-pb-border bg-pb-surface px-3.5"
       >
         <div
-          className="absolute inset-y-0 left-0 bg-pb-green-100 transition-[width] duration-1000 ease-linear"
+          className="absolute inset-y-0 left-0 bg-pb-track-fill transition-[width] duration-1000 ease-linear"
           style={{ width: `${elapsedPercent}%` }}
         />
         <svg

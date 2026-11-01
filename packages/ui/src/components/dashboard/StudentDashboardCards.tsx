@@ -55,7 +55,7 @@ export function UpNextCard({
     // narrow, "View plan" wraps under the button and the card grows taller instead of squeezing —
     // the 24px padding stays the same at every width. The countdown card beside it stretches to
     // the same height (the dashboard row is `items-stretch`), so their tops and bottoms align.
-    <section className="relative grid min-h-[194px] min-w-0 flex-[2_1_420px] grid-cols-1 gap-4 overflow-hidden rounded-[22px] border border-pb-border bg-pb-green-50 p-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)]">
+    <section className="relative grid min-h-[194px] min-w-0 flex-[2_1_420px] grid-cols-1 gap-4 overflow-hidden rounded-[22px] border border-pb-border bg-pb-green-50 p-6 sm:grid-cols-[minmax(0,1fr)_180px] lg:grid-cols-[minmax(0,1fr)_220px]">
       <div className="flex min-w-0 flex-col justify-center gap-2">
         <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
           <DomainDataIcon className="size-5" />
@@ -93,7 +93,9 @@ export function UpNextCard({
        * it reads larger than its column; the card's own `overflow-hidden` clips it back to the
        * rounded corners. The image is absolutely positioned inside this box, so it never sets the
        * card's height: the box just stretches to whatever height the text needs (194px by
-       * default). Hidden on phones, where the card is a single text column. */}
+       * default). Its column has a fixed width (180px, 220px from `lg`) because the box has no
+       * content width of its own — a content-sized column would collapse to nothing. Hidden on
+       * phones, where the card is a single text column. */}
       <div className="relative -m-6 ml-0 hidden sm:block">
         <img src={illustrationSrc} alt="" className="absolute inset-0 size-full object-contain" />
       </div>

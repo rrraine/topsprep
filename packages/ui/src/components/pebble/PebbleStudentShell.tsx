@@ -197,13 +197,14 @@ export function PebbleStudentShell({
           }}
         />
 
-        <div className="absolute top-10 right-[152px] z-[2] print:hidden">
+        {/* Help, bell and profile. From `md` up they float at the top right (Standards §4.2:
+         * `top:40px`, profile `right:32px`). Below it they'd sit on top of the page title, so they
+         * become a normal right-aligned row above the content instead. */}
+        <div className="relative z-[2] mb-5 flex items-center justify-end gap-3 md:absolute md:top-10 md:right-8 md:mb-0 print:hidden">
           <PbIconButton aria-label="Help" onClick={onHelpClick}>
             <HelpIcon className="size-[18px]" />
           </PbIconButton>
-        </div>
 
-        <div className="absolute top-10 right-[92px] z-[2] print:hidden">
           <NotificationBell
             items={notificationItems}
             onMarkAllRead={onMarkAllNotificationsRead}
@@ -211,9 +212,7 @@ export function PebbleStudentShell({
             hasError={notificationsHaveError}
             variant="pebble"
           />
-        </div>
 
-        <div className="absolute top-10 right-8 z-[2] print:hidden">
           <PbProfileMenu
             name={identity.name}
             email={identity.email}

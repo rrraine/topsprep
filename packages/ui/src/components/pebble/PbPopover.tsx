@@ -15,6 +15,9 @@ export interface PbPopoverProps {
   widthClassName?: string;
   className?: string;
   'aria-label'?: string;
+  /** The button that toggles this popover. Clicks on it aren't treated as "outside", so the
+   * trigger's own toggle can close the popover instead of it closing and instantly reopening. */
+  triggerRef?: React.RefObject<HTMLElement | null>;
 }
 
 /**
@@ -33,10 +36,11 @@ export function PbPopover({
   align = 'right',
   widthClassName = 'w-[min(360px,calc(100vw-2rem))]',
   className = '',
+  triggerRef,
   ...rest
 }: PbPopoverProps): React.JSX.Element | null {
   const panelRef = useRef<HTMLDivElement>(null);
-  useClickOutside(panelRef, onClose, open);
+  useClickOutside(panelRef, onClose, open, triggerRef);
 
   useEffect(() => {
     if (!open) return;

@@ -3,35 +3,55 @@ import type { RawLibraryTopic } from '../content-bank/index.js';
 
 export type { RawLibraryTopic };
 
+/** Rounded 0–100 share of `answered` in `total`, or `null` when there are no questions. */
+function answeredPct(answered: number, total: number): number | null {
+  return total === 0 ? null : Math.round((answered / total) * 100);
+}
+
 /**
- * @description Rounds to a 0–100 int, or `null` if none of `values` has a mastery estimate yet —
- * used both for a Topic's own `pct` and for rolling a Section's/Domain's `pct` up from its
- * children. Plain average, not item-count-weighted: good enough for a rollup display, and keeps
- * this testable without also depending on each child's item count.
+ * @description A Topic's display number: its `code` up to the `__` slug separator
+ * (`1.1.1__SOFTWARE_REUSE` → `1.1.1`, the number of the Subsection it sits in). A code without
+ * a slug is returned as-is.
  */
-function averagePct(values: Array<number | null>): number | null {
-  const known = values.filter((value): value is number => value !== null);
-  if (known.length === 0) return null;
-  return Math.round(known.reduce((sum, value) => sum + value, 0) / known.length);
+export function topicDisplayNum(topicCode: string): string {
+  return topicCode.split('__')[0] ?? topicCode;
+}
+
+/**
+ * @description A Section's name without the number the syllabus data repeats in front of it
+ * (`1.1 Software Fundamentals` with code `1.1` → `Software Fundamentals`), so screens that show
+ * `num` and `name` side by side don't print the number twice.
+ */
+export function sectionDisplayName(sectionCode: string, sectionName: string): string {
+  const prefix = `${sectionCode} `;
+  return sectionName.startsWith(prefix) ? sectionName.slice(prefix.length).trim() : sectionName;
 }
 
 /**
  * @description Assembles `GET /student/library`'s response from the raw syllabus-ordered Topic
- * list and this student's mastery/response data. Pure — `ContentBankService`/`ProgressSyncService`
- * do the Prisma reads, this just groups and computes rollups, so it's unit-testable without a DB.
+ * list and this student's responses. Pure — `ContentBankService`/`ProgressSyncService` do the
+ * Prisma reads, this just groups and computes rollups, so it's unit-testable without a DB.
+ * Every `pct` is how much of that level's questions the student has answered at least once (not
+ * their mastery): a Topic's answered ÷ total, and a Section's/Domain's summed over all its
+ * questions, so a big topic counts for more than a small one.
  * @param topics - Published-item Topics in syllabus order (Area → Section → Topic), e.g. from
  * `ContentBankService.listLibraryTopics`.
- * @param masteryPercentByTopic - `Topic.id` → 0–100, from this student's `MasteryEstimate` rows.
  * @param lastResultByItem - `PracticeItem.id` → the student's most recent `ItemResponse.isCorrect`
- * for that item, already resolved to a single value (latest write wins).
+ * for that item (latest write wins). An item with an entry has been answered — including a
+ * `null` one, a self-assessed answer with no right/wrong.
  */
 export function buildLibraryOverview(
   topics: RawLibraryTopic[],
-  masteryPercentByTopic: Map<string, number>,
   lastResultByItem: Map<string, boolean | null>,
 ): LibraryOverview {
   const domainsByCode = new Map<string, LibraryDomain>();
   const sectionsByCode = new Map<string, LibrarySection>();
+  const counts = new Map<object, { answered: number; total: number }>();
+
+  function tally(level: object, answered: number, total: number): void {
+    const current = counts.get(level) ?? { answered: 0, total: 0 };
+    counts.set(level, { answered: current.answered + answered, total: current.total + total });
+  }
 
   for (const topic of topics) {
     let domain = domainsByCode.get(topic.areaCode);
@@ -45,7 +65,7 @@ export function buildLibraryOverview(
       section = {
         id: topic.sectionId,
         num: topic.sectionCode,
-        name: topic.sectionName,
+        name: sectionDisplayName(topic.sectionCode, topic.sectionName),
         pct: null,
         subtopics: [],
       };
@@ -53,18 +73,24 @@ export function buildLibraryOverview(
       domain.sections.push(section);
     }
 
-    const pct = masteryPercentByTopic.get(topic.topicId) ?? null;
+    const answered = topic.items.filter((item) => lastResultByItem.has(item.id)).length;
+    const total = topic.items.length;
+    tally(section, answered, total);
+    tally(domain, answered, total);
+
     section.subtopics.push({
       id: topic.topicId,
-      num: topic.topicCode,
+      num: topicDisplayNum(topic.topicCode),
       name: topic.topicName,
       // TODO(design): Topic has no description field yet (see library.interface.ts); the
       // Subtopic card's one-line description (Standards §6.16) is left blank until it does.
       desc: '',
-      pct,
+      pct: answeredPct(answered, total),
       questions: topic.items.map((item, index) => ({
         id: item.id,
-        num: item.questionCode ?? `${topic.topicCode}-${String(index + 1).padStart(2, '0')}`,
+        num:
+          item.questionCode ??
+          `${topicDisplayNum(topic.topicCode)}-${String(index + 1).padStart(2, '0')}`,
         type: item.type,
         text: item.question,
         lastResult: resultFor(lastResultByItem.get(item.id)),
@@ -75,9 +101,11 @@ export function buildLibraryOverview(
   const domains = [...domainsByCode.values()];
   for (const domain of domains) {
     for (const section of domain.sections) {
-      section.pct = averagePct(section.subtopics.map((subtopic) => subtopic.pct));
+      const sectionCount = counts.get(section);
+      section.pct = sectionCount ? answeredPct(sectionCount.answered, sectionCount.total) : null;
     }
-    domain.pct = averagePct(domain.sections.map((section) => section.pct));
+    const domainCount = counts.get(domain);
+    domain.pct = domainCount ? answeredPct(domainCount.answered, domainCount.total) : null;
   }
 
   return { domains };

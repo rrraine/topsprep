@@ -121,14 +121,14 @@ export function MockExamSidebar({
                         }${flagged ? ', flagged' : ''}`}
                         className={`flex w-full items-center gap-2 rounded-[10px] border px-2 py-1.5 text-left text-[12px] text-pb-ink transition-colors duration-200 ${
                           current
-                            ? 'border-pb-green-200 bg-pb-green-50 font-bold hover:bg-pb-green-100'
+                            ? 'border-pb-track-row-border bg-pb-track-row font-bold hover:brightness-95'
                             : 'border-transparent font-medium hover:bg-pb-surface-2'
                         }`}
                       >
                         <span
                           className={`flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border text-[10px] font-bold text-pb-surface ${
                             done
-                              ? 'border-pb-green-500 bg-pb-green-500'
+                              ? 'border-pb-track-done bg-pb-track-done'
                               : 'border-pb-border-strong bg-pb-surface'
                           }`}
                         >
@@ -191,7 +191,7 @@ export function MockExamSidebar({
               </div>
             );
           })}
-          <div className={`${TRACKING_GRID} bg-pb-green-50 font-bold tabular-nums`}>
+          <div className={`${TRACKING_GRID} bg-pb-track-row font-bold tabular-nums`}>
             <span className="px-2.5 py-1.5">All</span>
             <span className="py-[7px] text-center">{totalLeft}</span>
             <span className="py-[7px] text-center">{flaggedIndexes.size}</span>

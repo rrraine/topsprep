@@ -20,8 +20,9 @@ const VARIANT_CLASSES: Record<PbButtonVariant, string> = {
   /** Same as `primary` in light mode; sage in dark mode. Used for the auth screen's submit. */
   cta: 'bg-pb-cta text-pb-cta-ink border-[1.5px] border-pb-cta hover:bg-pb-cta-hover hover:border-pb-cta-hover',
   secondary: 'bg-pb-surface text-pb-ink border-[1.5px] border-pb-ink hover:bg-pb-surface-3',
+  /** green-700 in light mode; one shade darker than the dark-mode green-700 sage in dark mode. */
   green:
-    'bg-pb-green-700 text-pb-surface border-[1.5px] border-pb-green-700 hover:bg-pb-green-800 hover:border-pb-green-800',
+    'bg-pb-action text-pb-surface border-[1.5px] border-pb-action hover:bg-pb-action-hover hover:border-pb-action-hover',
   danger:
     'bg-pb-red-600 text-pb-surface border-[1.5px] border-pb-red-600 hover:bg-pb-red-700 hover:border-pb-red-700',
   ghost: 'bg-transparent text-pb-ink border border-transparent hover:bg-pb-surface-3',

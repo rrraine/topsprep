@@ -106,7 +106,7 @@ export function ExamMcqQuestion({
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <span className="rounded-full border border-pb-green-200 bg-pb-green-50 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-green-700">
+            <span className="rounded-full border border-pb-track-row-border bg-pb-track-row px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-track-fill-ink">
               {typeLabel} · {points} pts
             </span>
             <button

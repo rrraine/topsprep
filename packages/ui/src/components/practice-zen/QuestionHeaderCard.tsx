@@ -58,7 +58,7 @@ export function QuestionHeaderCard({
       </div>
 
       <div className="flex shrink-0 items-center gap-3">
-        <span className="rounded-full border border-pb-green-200 bg-pb-green-50 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-green-700">
+        <span className="rounded-full border border-pb-track-row-border bg-pb-track-row px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-track-fill-ink">
           {typeAndPointsLabel}
         </span>
         {readOnly ? null : (

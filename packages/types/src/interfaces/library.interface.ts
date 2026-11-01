@@ -38,7 +38,8 @@ export interface LibrarySubtopic {
   num: string;
   name: string;
   desc: string;
-  /** 0–100, or `null` if the student has no `MasteryEstimate` row for this Topic yet. */
+  /** 0–100: how many of this Topic's questions the student has answered at least once (not
+   *  their mastery). `null` when the Topic has no questions. */
   pct: number | null;
   questions: LibraryQuestion[];
 }
@@ -49,7 +50,7 @@ export interface LibrarySection {
   /** Official syllabus section code, e.g. `1.2`. */
   num: string;
   name: string;
-  /** Rollup of its Subtopics' `pct`, `null` if none has a mastery estimate yet. */
+  /** 0–100 share of all its questions answered, `null` when it has none. */
   pct: number | null;
   subtopics: LibrarySubtopic[];
 }
@@ -58,6 +59,7 @@ export interface LibrarySection {
 export interface LibraryDomain {
   code: string;
   name: string;
+  /** 0–100 share of all its questions answered, `null` when it has none. */
   pct: number | null;
   sections: LibrarySection[];
 }

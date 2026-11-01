@@ -40,7 +40,7 @@ function displayDomainName(name: string, code: string): string {
  * row above the panel's own `border-top` and overlaps it by 1px, so that border is covered by the
  * active tab's (color-matched, invisible) bottom edge instead of showing through as a stray line
  * under the active tab's title. The status line is either
- * "N% completed" (no filter active — section/question counts are no longer shown), a "N matches"
+ * "N% answered" (the share of the domain's questions answered at least once; no filter active — section/question counts are no longer shown), a "N matches"
  * pill, or "No matches" (which drops the tab to 0.55 opacity but keeps it clickable — it never
  * disables). The active tab also gets a separate circular Practice button (v4.1), absolutely
  * positioned as a sibling of the tab button, not nested inside it, so its own hover/focus never
@@ -60,7 +60,16 @@ export function DomainTabs({
     <div
       role="tablist"
       aria-label="Domain"
-      className="relative z-[1] mb-[-1px] grid grid-cols-4 items-end gap-1"
+      // Phones: the active tab takes the spare width, the other three stay just wide enough for
+      // their code. From `sm` up, four equal columns.
+      className="relative z-[1] mb-[-1px] grid [grid-template-columns:var(--library-tab-cols)] items-end gap-1 sm:grid-cols-4"
+      style={
+        {
+          '--library-tab-cols': domains
+            .map((domain) => (domain.code === activeDomainCode ? 'minmax(0,1fr)' : 'auto'))
+            .join(' '),
+        } as React.CSSProperties
+      }
     >
       {domains.map((domain) => {
         const active = domain.code === activeDomainCode;
@@ -85,15 +94,17 @@ export function DomainTabs({
               >
                 {domain.code}
               </span>
+              {/* On phones only the active tab has room for its name and status; the others
+               * shrink to just their code ("M2", "M3", "M4"). */}
               <p
-                className={`line-clamp-2 text-[13px] leading-[1.3] ${active ? 'font-bold' : 'font-medium'} text-pb-ink`}
+                className={`line-clamp-2 text-[13px] leading-[1.3] ${active ? 'font-bold' : 'font-medium max-sm:hidden'} text-pb-ink`}
               >
                 {displayDomainName(domain.name, domain.code)}
               </p>
-              <div className="min-h-5">
+              <div className={`min-h-5 ${active ? '' : 'max-sm:hidden'}`}>
                 {matchCount === null ? (
                   <span className="text-[11px] font-medium text-pb-muted">
-                    {domain.pct ?? 0}% completed
+                    {domain.pct ?? 0}% answered
                   </span>
                 ) : matchCount > 0 ? (
                   <PbBadge tone="green">{matchCount} matches</PbBadge>

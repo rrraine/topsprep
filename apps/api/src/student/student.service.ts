@@ -520,21 +520,16 @@ export class StudentService {
 
   /**
    * @description The Library's whole published question bank, syllabus-ordered, with this
-   * student's own mastery (`MasteryEstimate`) and per-item last result overlaid — see
+   * student's share of questions answered and per-item last result overlaid — see
    * `library-overview.util.ts` for the Topic-as-"Subtopic" mapping this builds on.
    */
   async getLibraryOverview(userId: string): Promise<LibraryOverview> {
-    const [topics, masteryEstimates, lastResultByItem] = await Promise.all([
+    const [topics, lastResultByItem] = await Promise.all([
       this.contentBankService.listLibraryTopics(),
-      this.progressSyncService.getMasteryEstimates(userId),
       this.progressSyncService.getLatestResultByItem(userId),
     ]);
 
-    const masteryPercentByTopic = new Map(
-      masteryEstimates.map((estimate) => [estimate.topicId, Math.round(estimate.estimate * 100)]),
-    );
-
-    return buildLibraryOverview(topics, masteryPercentByTopic, lastResultByItem);
+    return buildLibraryOverview(topics, lastResultByItem);
   }
 
   /**

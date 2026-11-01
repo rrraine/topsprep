@@ -135,7 +135,7 @@ export function PracticeSessionFrame({
 
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface text-[13px] text-pb-ink">
-      <header className="flex h-16 min-w-0 shrink-0 items-center gap-3.5 border-b border-pb-border bg-pb-surface px-5">
+      <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 border-b border-pb-border bg-pb-surface px-3 sm:gap-3.5 sm:px-5">
         <div className="flex shrink-0 items-center gap-2.5">
           <button
             type="button"
@@ -147,7 +147,7 @@ export function PracticeSessionFrame({
             <PbBrandMark size={26} />
             <span className="text-[15px] font-bold tracking-[-0.01em]">{modeLabel}</span>
           </button>
-          <span className="hidden rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-green-700 sm:inline">
+          <span className="hidden rounded-full bg-pb-track-fill px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-track-fill-ink sm:inline">
             {timed ? 'Timed' : 'Untimed'}
             {instantFeedback ? ' · instant feedback' : ''}
           </span>
@@ -159,7 +159,7 @@ export function PracticeSessionFrame({
         >
           {timed ? (
             <div
-              className="absolute inset-y-0 left-0 bg-pb-green-100 transition-[width] duration-1000 ease-linear"
+              className="absolute inset-y-0 left-0 bg-pb-track-fill transition-[width] duration-1000 ease-linear"
               style={{ width: `${elapsedPercent}%` }}
             />
           ) : null}
@@ -253,7 +253,7 @@ export function PracticeSessionFrame({
                     <span className="py-1.5 text-center text-pb-muted">{row.total}</span>
                   </div>
                 ))}
-                <div className="grid grid-cols-[minmax(0,1fr)_46px_46px_40px] bg-pb-green-50 font-bold tabular-nums">
+                <div className="grid grid-cols-[minmax(0,1fr)_46px_46px_40px] bg-pb-track-row font-bold tabular-nums">
                   <span className="px-2.5 py-1.5">All</span>
                   <span className="py-[7px] text-center">{questions.length - answeredCount}</span>
                   <span className="py-[7px] text-center">{flaggedSet.size}</span>
@@ -283,7 +283,7 @@ export function PracticeSessionFrame({
               <button
                 type="button"
                 onClick={onRetry}
-                className="h-9 rounded-full bg-pb-green-700 px-5 text-[12px] font-semibold text-pb-surface transition-colors duration-200 hover:bg-pb-green-800"
+                className="h-9 rounded-full bg-pb-action px-5 text-[12px] font-semibold text-pb-surface transition-colors duration-200 hover:bg-pb-action-hover"
               >
                 Retry
               </button>
@@ -303,7 +303,9 @@ export function PracticeSessionFrame({
         </main>
       </div>
 
-      <footer className="relative flex h-16 shrink-0 items-center gap-2.5 border-t border-pb-border bg-pb-surface px-5">
+      {/* Phones: compact "‹" / "›" / "Finish" labels, no divider and tighter padding, so the
+       * row fits a 375px screen instead of the buttons overlapping. */}
+      <footer className="relative flex h-16 shrink-0 items-center gap-2 border-t border-pb-border bg-pb-surface px-3 sm:gap-2.5 sm:px-5">
         <button
           type="button"
           onClick={() => setListOpen((open) => !open)}
@@ -311,7 +313,7 @@ export function PracticeSessionFrame({
           aria-label={listOpen ? 'Hide question list' : 'Show question list'}
           title={listOpen ? 'Hide question list' : 'Show question list'}
           className={`flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-[12px] font-semibold whitespace-nowrap transition-colors duration-200 hover:border-pb-ink ${
-            listOpen ? 'border-pb-ink bg-pb-green-50' : 'border-pb-border bg-pb-surface'
+            listOpen ? 'border-pb-ink bg-pb-track-row' : 'border-pb-border bg-pb-surface'
           }`}
         >
           <svg
@@ -338,24 +340,37 @@ export function PracticeSessionFrame({
           onClick={onPrevious}
           disabled={currentIndex === 0}
           className={NAV_BUTTON_CLASS}
+          aria-label="Previous question"
         >
-          ‹ Previous
+          <span aria-hidden="true" className="sm:hidden">
+            ‹
+          </span>
+          <span aria-hidden="true" className="hidden sm:inline">
+            ‹ Previous
+          </span>
         </button>
         <button
           type="button"
           onClick={onNext}
           disabled={currentIndex >= questions.length - 1}
           className={NAV_BUTTON_CLASS}
+          aria-label="Next question"
         >
-          Next ›
+          <span aria-hidden="true" className="sm:hidden">
+            ›
+          </span>
+          <span aria-hidden="true" className="hidden sm:inline">
+            Next ›
+          </span>
         </button>
-        <span className="mx-1 h-[22px] w-px bg-pb-border" />
+        <span className="mx-1 hidden h-[22px] w-px bg-pb-border sm:block" />
         <button
           type="button"
           onClick={() => setFinishOpen(true)}
-          className="h-9 rounded-full border-[1.5px] border-pb-green-700 bg-pb-green-700 px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-green-800 hover:bg-pb-green-800"
+          className="h-9 rounded-full border-[1.5px] border-pb-action bg-pb-action px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-action-hover hover:bg-pb-action-hover max-sm:px-4"
         >
-          Finish session
+          <span className="sm:hidden">Finish</span>
+          <span className="hidden sm:inline">Finish session</span>
         </button>
       </footer>
 
@@ -373,7 +388,7 @@ export function PracticeSessionFrame({
 }
 
 const NAV_BUTTON_CLASS =
-  'h-9 rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-[18px] text-[12px] font-semibold whitespace-nowrap text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-pb-surface';
+  'h-9 rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-3.5 text-[12px] sm:px-[18px] font-semibold whitespace-nowrap text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-pb-surface';
 
 interface TrackingRow {
   code: string;
@@ -426,14 +441,14 @@ function QuestionBox({
   const fill = flagged
     ? 'bg-pb-red-50 text-pb-red-700'
     : answered
-      ? 'bg-pb-green-100 text-pb-green-700'
+      ? 'bg-pb-track-fill text-pb-track-fill-ink'
       : 'bg-pb-surface text-pb-muted';
   const border = current
     ? 'border-2 border-pb-ink'
     : flagged
       ? 'border border-pb-red-300'
       : answered
-        ? 'border border-pb-green-300'
+        ? 'border border-pb-track-fill-border'
         : 'border border-pb-border';
   const verdict = status === 'correct' ? 'correct' : status === 'wrong' ? 'incorrect' : null;
   const label = `Question ${number}${current ? ' · current' : ''} · ${
@@ -456,7 +471,7 @@ function QuestionBox({
       {verdict ? (
         <span
           className={`absolute -top-[3px] -right-[3px] size-[9px] rounded-full border-2 border-pb-surface ${
-            verdict === 'correct' ? 'bg-pb-green-500' : 'bg-pb-red-600'
+            verdict === 'correct' ? 'bg-pb-track-done' : 'bg-pb-red-600'
           }`}
         />
       ) : null}

@@ -286,7 +286,7 @@ export function MockExamShell({
   }
 
   const navButtonClass =
-    'h-9 rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-[18px] text-[12px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-pb-surface';
+    'h-9 rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-3.5 text-[12px] sm:px-[18px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-pb-surface';
 
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface text-[13px] text-pb-ink">
@@ -358,7 +358,9 @@ export function MockExamShell({
         />
       </div>
 
-      <footer className="relative flex h-16 shrink-0 items-center gap-2.5 border-t border-pb-border bg-pb-surface px-5">
+      {/* Phones: compact "‹" / "›" / "Finish" labels, no divider and tighter padding, so the
+       * row fits a 375px screen instead of the buttons overlapping. */}
+      <footer className="relative flex h-16 shrink-0 items-center gap-2 border-t border-pb-border bg-pb-surface px-3 sm:gap-2.5 sm:px-5">
         <div className="hidden md:block">
           <ExamToolButtons onRunCode={runScratchCode} />
         </div>
@@ -368,25 +370,44 @@ export function MockExamShell({
           onClick={() => jumpTo(currentIndex - 1)}
           disabled={currentIndex === 0}
           className={navButtonClass}
+          aria-label="Previous question"
         >
-          ‹ Previous
+          <span aria-hidden="true" className="sm:hidden">
+            ‹
+          </span>
+          <span aria-hidden="true" className="hidden sm:inline">
+            ‹ Previous
+          </span>
         </button>
         <button
           type="button"
           onClick={() => jumpTo(currentIndex + 1)}
           disabled={currentIndex === totalQuestions - 1}
           className={navButtonClass}
+          aria-label="Next question"
         >
-          Next ›
+          <span aria-hidden="true" className="sm:hidden">
+            ›
+          </span>
+          <span aria-hidden="true" className="hidden sm:inline">
+            Next ›
+          </span>
         </button>
-        <span className="mx-1 h-[22px] w-px bg-pb-border" />
+        <span className="mx-1 hidden h-[22px] w-px bg-pb-border sm:block" />
         <button
           type="button"
           onClick={requestFinish}
           disabled={submitting}
-          className="h-9 rounded-full border-[1.5px] border-pb-green-700 bg-pb-green-700 px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-green-800 hover:bg-pb-green-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-9 rounded-full border-[1.5px] border-pb-action bg-pb-action px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-action-hover hover:bg-pb-action-hover disabled:cursor-not-allowed disabled:opacity-60 max-sm:px-4"
         >
-          {submitting ? 'Submitting…' : 'Finish session'}
+          {submitting ? (
+            'Submitting…'
+          ) : (
+            <>
+              <span className="sm:hidden">Finish</span>
+              <span className="hidden sm:inline">Finish session</span>
+            </>
+          )}
         </button>
       </footer>
 
@@ -459,7 +480,7 @@ function MockExamShellError({
       <button
         type="button"
         onClick={onRetry}
-        className="mt-1 rounded-xl bg-pb-green-700 px-5 py-2.5 text-sm font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-green-800 active:scale-95"
+        className="mt-1 rounded-xl bg-pb-action px-5 py-2.5 text-sm font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-action-hover active:scale-95"
       >
         Retry
       </button>

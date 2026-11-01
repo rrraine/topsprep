@@ -104,8 +104,11 @@ export default function LibraryPage(): React.JSX.Element {
       for (const id of activeSearchCollapse?.closedSectionIds ?? []) auto.delete(id);
       return auto;
     }
-    const sectionId =
-      browseOpen[activeDomain.code]?.sectionId ?? activeDomain.sections[0]?.id ?? null;
+    // A domain never visited opens its first section; once the student has collapsed
+    // everything (`sectionId: null`), it stays collapsed — `??` would treat that null as "never
+    // visited" and force the first section back open.
+    const visited = browseOpen[activeDomain.code];
+    const sectionId = visited ? visited.sectionId : (activeDomain.sections[0]?.id ?? null);
     return sectionId ? new Set([sectionId]) : new Set();
   }, [activeDomain, filtering, keyword, typeFilter, activeSearchCollapse, browseOpen]);
 
@@ -148,7 +151,7 @@ export default function LibraryPage(): React.JSX.Element {
     }
     setBrowseOpen((prev) => {
       const current = prev[activeDomain.code];
-      const currentSectionId = current?.sectionId ?? activeDomain.sections[0]?.id ?? null;
+      const currentSectionId = current ? current.sectionId : (activeDomain.sections[0]?.id ?? null);
       const isOpen = currentSectionId === sectionId;
       return {
         ...prev,

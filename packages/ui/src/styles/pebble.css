@@ -54,6 +54,26 @@
   --pb-nav-active: #eef8f0;
   --pb-nav-active-ink: #353535;
   --pb-avatar: #cde8d2;
+  /* A selected day/card (Study Plan week strip and calendar): green-200 in light mode; dark army
+   * green in dark mode, where green-200 turns pale sage under near-white text. */
+  --pb-selected: #cde8d2;
+
+  /* Practice / Mock Exam / pre-assessment test screens. `action`: their green buttons (light:
+   * green-700/800; dark: one shade darker than the dark green-700 sage, which glared).
+   * `track-*`: progress tracking and the question list (timer fill, progress dots, question
+   * tiles, totals rows) — green in light mode, neutral greys in dark mode so the tracking stays
+   * quiet. Flagged/wrong keep their red in both. */
+  --pb-action: #137a3c;
+  --pb-action-hover: #0f6531;
+  --pb-track-current: #137a3c;
+  --pb-track-fill: #ddf7e7;
+  --pb-track-fill-ink: #137a3c;
+  --pb-track-fill-border: #a8d5b0;
+  --pb-track-done: #6cc487;
+  --pb-track-ungraded: #a8d5b0;
+  --pb-track-answered-dot: #cde8d2;
+  --pb-track-row: #eef8f0;
+  --pb-track-row-border: #cde8d2;
 
   /* The green parts of the sidebar and account icons: the fill shapes and the accent strokes.
    * Light mode keeps the original green-200 fill and green-accent stroke; dark mode uses dark army
@@ -122,6 +142,19 @@
   --pb-nav-active: #2b3a2d;
   --pb-nav-active-ink: #e3ede3;
   --pb-avatar: #2b3a2d;
+  --pb-selected: #2b3a2d;
+
+  --pb-action: #a9c4ab;
+  --pb-action-hover: #b8cfb9;
+  --pb-track-current: #d4d4d2;
+  --pb-track-fill: #2b2b2a;
+  --pb-track-fill-ink: #d4d4d2;
+  --pb-track-fill-border: #4a4a48;
+  --pb-track-done: #a6a6a4;
+  --pb-track-ungraded: #6b6b69;
+  --pb-track-answered-dot: #6b6b69;
+  --pb-track-row: #262625;
+  --pb-track-row-border: #3a3a39;
 
   --pb-icon-fill: #3a4d3c;
   --pb-icon-accent: #5c7a5f;
@@ -143,7 +176,8 @@
  * rendering near-white ink on a light background. One rule, keyed on the background class, per
  * the Standards' own guidance — no component needs to opt in separately. */
 :root[data-theme='dark'] .bg-pb-green-50,
-:root[data-theme='dark'] .bg-pb-green-100 {
+:root[data-theme='dark'] .bg-pb-green-100,
+:root[data-theme='dark'] .bg-pb-green-200 {
   --pb-ink: #2b3a2d;
   --pb-ink-hover: #1f2b21;
   --pb-muted: #4e5f50;
@@ -202,6 +236,18 @@
   --color-pb-nav-active: var(--pb-nav-active);
   --color-pb-nav-active-ink: var(--pb-nav-active-ink);
   --color-pb-avatar: var(--pb-avatar);
+  --color-pb-selected: var(--pb-selected);
+  --color-pb-action: var(--pb-action);
+  --color-pb-action-hover: var(--pb-action-hover);
+  --color-pb-track-current: var(--pb-track-current);
+  --color-pb-track-fill: var(--pb-track-fill);
+  --color-pb-track-fill-ink: var(--pb-track-fill-ink);
+  --color-pb-track-fill-border: var(--pb-track-fill-border);
+  --color-pb-track-done: var(--pb-track-done);
+  --color-pb-track-ungraded: var(--pb-track-ungraded);
+  --color-pb-track-answered-dot: var(--pb-track-answered-dot);
+  --color-pb-track-row: var(--pb-track-row);
+  --color-pb-track-row-border: var(--pb-track-row-border);
   --color-pb-icon-fill: var(--pb-icon-fill);
   --color-pb-icon-accent: var(--pb-icon-accent);
 

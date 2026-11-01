@@ -1,9 +1,13 @@
 'use client';
 
 import type { LibraryQuestion, LibrarySubtopic } from '@topsprep/types';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDownIcon, PbBadge, PbIconButton, PlayIcon } from '@topsprep/ui';
 import { LIBRARY_QUESTION_TYPE_LABEL } from '../../constants/library.constant';
 import { LibraryHighlightedText } from './LibraryHighlightedText';
+
+/** Questions shown before the list scrolls. */
+const VISIBLE_QUESTION_COUNT = 10;
 
 const LAST_RESULT_DOT: Record<LibraryQuestion['lastResult'], { className: string; label: string }> =
   {
@@ -39,6 +43,22 @@ export function SubtopicCard({
   onStartQuestion,
 }: SubtopicCardProps): React.JSX.Element {
   const filtered = questions.length !== subtopic.questions.length;
+
+  // Long topics show their first 10 questions and scroll for the rest. Rows are one or two lines
+  // tall, so the cap is measured: the list stops where the 11th question starts.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [listMaxHeight, setListMaxHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!questionsOpen || !list || questions.length <= VISIBLE_QUESTION_COUNT) {
+      setListMaxHeight(null);
+      return;
+    }
+    const eleventh = list.children[VISIBLE_QUESTION_COUNT] as HTMLElement | undefined;
+    // The list is `relative`, so `offsetTop` is measured from its padding edge; add its 1px top
+    // border back in (the height cap is border-box).
+    setListMaxHeight(eleventh ? eleventh.offsetTop + list.clientTop : null);
+  }, [questionsOpen, questions]);
 
   return (
     <div className="ml-12 rounded-2xl border border-pb-border bg-pb-surface">
@@ -81,7 +101,11 @@ export function SubtopicCard({
       </div>
 
       {questionsOpen ? (
-        <div className="flex flex-col gap-1 border-t border-pb-divider p-1.5">
+        <div
+          ref={listRef}
+          className="relative flex flex-col gap-1 overflow-y-auto border-t border-pb-divider p-1.5"
+          style={listMaxHeight === null ? undefined : { maxHeight: listMaxHeight }}
+        >
           {questions.length === 0 ? (
             <p className="px-3 py-3 text-[12px] text-pb-muted">No questions here.</p>
           ) : (
