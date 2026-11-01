@@ -1664,6 +1664,7 @@ export class ProgressSyncService {
               observationCount: 0,
               lastComputedAt: submittedAt,
             })),
+          skipDuplicates: true,
         });
 
         const practised = seeded.filter((row) => practisedIds.has(row.topicId));
@@ -1698,7 +1699,13 @@ export class ProgressSyncService {
         });
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      // Only a P2002 with a stored result means a second submission; any other unique clash
+      // (e.g. a MasteryEstimate created concurrently) is rethrown as-is.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002' &&
+        (await this.hasPreAssessmentResult(input.userId))
+      ) {
         throw new ConflictException({
           statusCode: 409,
           code: 'PRE_ASSESSMENT_ALREADY_COMPLETED',

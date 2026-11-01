@@ -929,13 +929,15 @@ describe('ProgressSyncService', () => {
           totalPossible: 100,
         }),
       });
-      expect(prisma.masteryEstimate.createMany).toHaveBeenCalledWith({
-        data: [
-          expect.objectContaining({ topicId: 'topic_m1', estimate: 0.6, observationCount: 0 }),
-          expect.objectContaining({ topicId: 'topic_m2', estimate: 0.05, observationCount: 0 }),
-          expect.objectContaining({ topicId: 'topic_m3', estimate: 0.95, observationCount: 0 }),
-        ],
-      });
+      expect(prisma.masteryEstimate.createMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({ topicId: 'topic_m1', estimate: 0.6, observationCount: 0 }),
+            expect.objectContaining({ topicId: 'topic_m2', estimate: 0.05, observationCount: 0 }),
+            expect.objectContaining({ topicId: 'topic_m3', estimate: 0.95, observationCount: 0 }),
+          ],
+        }),
+      );
       expect(prisma.masterySnapshot.createMany).toHaveBeenCalledWith({
         data: [
           expect.objectContaining({
@@ -1002,6 +1004,14 @@ describe('ProgressSyncService', () => {
       });
     });
 
+    it('seeds with skipDuplicates so a concurrently created estimate does not abort the transaction', async () => {
+      await service.recordPreAssessmentResult(input);
+
+      expect(prisma.masteryEstimate.createMany).toHaveBeenCalledWith(
+        expect.objectContaining({ skipDuplicates: true }),
+      );
+    });
+
     it('maps a second submission to PRE_ASSESSMENT_ALREADY_COMPLETED', async () => {
       prisma.diagnosticResult.create.mockRejectedValue(
         new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
@@ -1009,6 +1019,7 @@ describe('ProgressSyncService', () => {
           clientVersion: '7.10.0',
         }),
       );
+      prisma.diagnosticResult.count.mockResolvedValue(1);
 
       const error = await service
         .recordPreAssessmentResult(input)
@@ -1018,6 +1029,22 @@ describe('ProgressSyncService', () => {
       expect((error as ConflictException).getResponse()).toMatchObject({
         code: 'PRE_ASSESSMENT_ALREADY_COMPLETED',
       });
+    });
+
+    it('rethrows an unrelated P2002 when no result exists', async () => {
+      const original = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '7.10.0',
+      });
+      prisma.masteryEstimate.createMany.mockRejectedValue(original);
+      prisma.diagnosticResult.count.mockResolvedValue(0);
+
+      const error = await service
+        .recordPreAssessmentResult(input)
+        .catch((caught: unknown) => caught);
+
+      expect(error).not.toBeInstanceOf(ConflictException);
+      expect(error).toBe(original);
     });
   });
 
