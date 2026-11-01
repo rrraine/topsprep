@@ -6,6 +6,7 @@ import type {
   CodeExecutionResult,
   DiagnosticBaselineResult,
   PreAssessmentResult,
+  PreAssessmentReview,
   PreAssessmentView,
   SubmitPreAssessmentRequest,
   ExplanationRequest,
@@ -447,6 +448,24 @@ export class StudentService {
     const stored = await this.progressSyncService.getPreAssessmentResult(userId);
     if (stored) return { status: 'completed', result: toPreAssessmentResult(stored) };
     return { status: 'not-started', ...this.preAssessmentService.getStudentView(userId) };
+  }
+
+  /**
+   * @description The student's pre-assessment score plus every question with their answer, the
+   * answer key and explanation, for the review screen. 404 until they've taken it.
+   */
+  async getPreAssessmentReview(userId: string): Promise<PreAssessmentReview> {
+    const [stored, responses] = await Promise.all([
+      this.progressSyncService.getPreAssessmentResult(userId),
+      this.progressSyncService.getPreAssessmentResponses(userId),
+    ]);
+    if (!stored || !responses) {
+      throw new NotFoundException("You haven't taken the pre-assessment yet.");
+    }
+    return {
+      result: toPreAssessmentResult(stored),
+      questions: this.preAssessmentService.buildReview(userId, stored.version, responses),
+    };
   }
 
   /**

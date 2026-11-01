@@ -77,6 +77,33 @@ export interface GradedPreAssessmentResponse {
   earned: number;
 }
 
+/** One question in the pre-assessment review, with the student's answer and the answer key. */
+export interface PreAssessmentReviewQuestion {
+  id: string;
+  /** 1-based position in the order the student saw. */
+  number: number;
+  domain: TopcitModuleCode;
+  points: number;
+  earned: number;
+  stem: string;
+  code: PreAssessmentCodeBlock | null;
+  diagram: PreAssessmentDiagram | null;
+  /** In the order the student saw them. `id` is the option's original index as a string. */
+  options: Array<{ id: string; text: string }>;
+  correctOptionId: string;
+  /** The option the student picked; `null` for "I don't know" or a skipped question. */
+  chosenOptionId: string | null;
+  outcome: 'correct' | 'wrong' | 'idk' | 'skipped';
+  explanation: string;
+}
+
+/** `GET /student/pre-assessment/review` — 404 until the pre-assessment is taken. */
+export interface PreAssessmentReview {
+  result: PreAssessmentResult;
+  /** Questions still in the current question file; one removed since is left out. */
+  questions: PreAssessmentReviewQuestion[];
+}
+
 export type PreAssessmentErrorCode =
   | 'PRE_ASSESSMENT_VERSION_CHANGED'
   | 'PRE_ASSESSMENT_ALREADY_COMPLETED'

@@ -355,6 +355,27 @@ function toDomainScoreList(value: Prisma.JsonValue): PreAssessmentDomainScore[] 
   }));
 }
 
+/** Reads `DiagnosticResult.responses` (`GradedPreAssessmentResponse[]`) defensively, dropping any
+ * malformed entry. */
+function toGradedResponseList(value: Prisma.JsonValue): GradedPreAssessmentResponse[] {
+  if (!Array.isArray(value)) return [];
+  const responses: GradedPreAssessmentResponse[] = [];
+  for (const entry of value) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const { questionId, choice, timeMs, earned } = entry;
+    const validChoice = choice === null || choice === 'idk' || typeof choice === 'number';
+    if (
+      typeof questionId === 'string' &&
+      validChoice &&
+      typeof timeMs === 'number' &&
+      typeof earned === 'number'
+    ) {
+      responses.push({ questionId, choice, timeMs, earned });
+    }
+  }
+  return responses;
+}
+
 /**
  * @description Each topic's BKT starting point: its domain's pre-assessment score
  * (`diagnosticPrior`), or `BKT_PRIOR_L0` for a student without a `DiagnosticResult`.
@@ -1617,6 +1638,16 @@ export class ProgressSyncService {
       totalPossible: row.totalPossible,
       submittedAt: row.submittedAt,
     };
+  }
+
+  /** The student's stored pre-assessment answers (one per question), or `null` if they haven't
+   * taken it — what the review screen is built from. */
+  async getPreAssessmentResponses(userId: string): Promise<GradedPreAssessmentResponse[] | null> {
+    const row = await this.prisma.diagnosticResult.findUnique({
+      where: { userId },
+      select: { responses: true },
+    });
+    return row ? toGradedResponseList(row.responses) : null;
   }
 
   /** Whether the student has taken the pre-assessment — the diagnostic reminder's signal. */

@@ -1,7 +1,14 @@
 'use client';
 
 import type { SessionResult } from '@topsprep/types';
-import { PbButton, PbPagination, PbSegmented, PebbleMinimalTopBar, PlayIcon } from '@topsprep/ui';
+import {
+  PbButton,
+  PbPagination,
+  PbScoreRing,
+  PbSegmented,
+  PebbleMinimalTopBar,
+  PlayIcon,
+} from '@topsprep/ui';
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useSessionResult } from '../../../../lib/hooks/use-session-result';
@@ -104,21 +111,12 @@ export default function SessionResultsPage(): React.JSX.Element {
       >
         {/* Hero card */}
         <div className="flex items-center gap-6 rounded-[24px] border border-pb-border bg-pb-surface p-7">
-          <div
-            className="relative flex size-[112px] shrink-0 items-center justify-center rounded-full"
-            style={{
-              background: `conic-gradient(var(--pb-green-500) ${
-                totalPoints > 0 ? (earnedPoints / totalPoints) * 360 : 0
-              }deg, var(--pb-surface-3) 0deg)`,
-            }}
-          >
-            <div className="flex size-[86px] flex-col items-center justify-center rounded-full bg-pb-surface">
-              <span className="text-[20px] font-bold text-pb-ink">
-                {earnedPoints}/{totalPoints}
-              </span>
-              <span className="text-[11px] font-semibold text-pb-muted">points</span>
-            </div>
-          </div>
+          <PbScoreRing
+            fraction={totalPoints > 0 ? earnedPoints / totalPoints : 0}
+            value={`${earnedPoints}/${totalPoints}`}
+            caption="points"
+            ariaLabel={`${earnedPoints} of ${totalPoints} points`}
+          />
 
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             <h1 className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">{data.title}</h1>

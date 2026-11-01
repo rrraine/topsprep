@@ -38,7 +38,10 @@ export {
 } from './constants/onboarding.constant';
 
 export { StudyRoadmapScreen } from './components/roadmap/StudyRoadmapScreen';
-export type { StudyRoadmapScreenProps } from './components/roadmap/StudyRoadmapScreen';
+export type {
+  RoadmapReadiness,
+  StudyRoadmapScreenProps,
+} from './components/roadmap/StudyRoadmapScreen';
 export type { FocusAreaSummaryItem } from './components/roadmap/FocusAreaSummaryList';
 export type {
   StudySequenceItemData,
@@ -46,10 +49,6 @@ export type {
 } from './components/roadmap/StudySequenceList';
 
 export { DEFAULT_FOCUS_AREA_OPTIONS } from './constants/focus-area.constant';
-export {
-  DEFAULT_FOCUS_AREA_SUMMARY,
-  DEFAULT_STUDY_SEQUENCE,
-} from './constants/study-roadmap.constant';
 
 export { AppSidebar } from './components/nav/AppSidebar';
 export type { AppSidebarProps, AppSidebarRole } from './components/nav/AppSidebar';
@@ -418,6 +417,8 @@ export { PbDialog } from './components/pebble/PbDialog';
 export type { PbDialogProps } from './components/pebble/PbDialog';
 export { PbMasteryRing, PbMasteryBar, masteryFillVar } from './components/pebble/PbMastery';
 export type { PbMasteryRingProps, PbMasteryBarProps } from './components/pebble/PbMastery';
+export { PbScoreRing } from './components/pebble/PbScoreRing';
+export type { PbScoreRingProps } from './components/pebble/PbScoreRing';
 export { PbBrandMark, PbWordmark } from './components/pebble/PbBrand';
 export type { PbBrandMarkProps, PbWordmarkProps } from './components/pebble/PbBrand';
 export { PbA11yGlobalKeys } from './components/pebble/PbA11yGlobalKeys';

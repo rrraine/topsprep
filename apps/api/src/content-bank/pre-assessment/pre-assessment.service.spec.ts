@@ -175,3 +175,57 @@ describe('PreAssessmentService.grade', () => {
     expect(graded.responses.find((r) => r.questionId === 'dx-t-m1-1')?.timeMs).toBe(86_400_000);
   });
 });
+
+describe('PreAssessmentService.buildReview', () => {
+  function gradedFor(service: PreAssessmentService) {
+    return service.grade(1, [
+      { questionId: 'dx-t-m1-1', choice: '1', timeMs: 4000 }, // right
+      { questionId: 'dx-t-m1-2', choice: '0', timeMs: 2000 }, // wrong
+      { questionId: 'dx-t-m2-1', choice: 'idk', timeMs: 1000 }, // idk
+    ]).responses;
+  }
+
+  it('returns every question in the order the student saw, with answer key and outcome', () => {
+    const service = serviceWith({ isProduction: false });
+    const review = service.buildReview('user-1', 1, gradedFor(service));
+    const seen = service.getStudentView('user-1').questions;
+
+    expect(review.map((question) => question.id)).toEqual(seen.map((question) => question.id));
+    expect(review.map((question) => question.number)).toEqual(seen.map((_, index) => index + 1));
+    expect(review[0]!.options).toEqual(seen[0]!.options);
+
+    const byId = new Map(review.map((question) => [question.id, question]));
+    expect(byId.get('dx-t-m1-1')).toMatchObject({
+      outcome: 'correct',
+      chosenOptionId: '1',
+      correctOptionId: '1',
+      earned: 3,
+      explanation: expect.any(String),
+    });
+    expect(byId.get('dx-t-m1-2')).toMatchObject({
+      outcome: 'wrong',
+      chosenOptionId: '0',
+      earned: 0,
+    });
+    expect(byId.get('dx-t-m2-1')).toMatchObject({ outcome: 'idk', chosenOptionId: null });
+    expect(byId.get('dx-t-m3-1')).toMatchObject({ outcome: 'skipped', chosenOptionId: null });
+  });
+
+  it('leaves out questions the student never received', () => {
+    const service = serviceWith({ isProduction: false });
+    const responses = gradedFor(service).filter((response) => response.questionId !== 'dx-t-m4-1');
+
+    const review = service.buildReview('user-1', 1, responses);
+
+    expect(review).toHaveLength(19);
+    expect(review.some((question) => question.id === 'dx-t-m4-1')).toBe(false);
+    expect(review.map((question) => question.number)).toEqual(review.map((_, index) => index + 1));
+  });
+
+  it('is available in production even while items are pending review', () => {
+    const service = serviceWith({ isProduction: true, pending: true });
+    const responses = serviceWith({ isProduction: false }).grade(1, []).responses;
+
+    expect(service.buildReview('user-1', 1, responses)).toHaveLength(20);
+  });
+});

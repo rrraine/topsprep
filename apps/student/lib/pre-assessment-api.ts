@@ -1,12 +1,16 @@
 import type {
   PreAssessmentErrorCode,
   PreAssessmentResult,
+  PreAssessmentReview,
   PreAssessmentView,
   SubmitPreAssessmentRequest,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
-import { PRE_ASSESSMENT_ENDPOINT } from '../app/constants/practice.constant';
+import {
+  PRE_ASSESSMENT_ENDPOINT,
+  PRE_ASSESSMENT_REVIEW_ENDPOINT,
+} from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
 
 /** A failed pre-assessment request, with the API's error code when it sent one. */
@@ -43,6 +47,18 @@ export async function fetchPreAssessment(signal?: AbortSignal): Promise<PreAsses
   });
   if (!response.ok) throw await toApiError(response);
   return (await response.json()) as PreAssessmentView;
+}
+
+/** @description `GET /student/pre-assessment/review` — the score plus every question with the
+ *  student's answer, the answer key and the explanation. 404 until it's taken. */
+export async function fetchPreAssessmentReview(signal?: AbortSignal): Promise<PreAssessmentReview> {
+  const response = await authorizedFetch(`${API_BASE_URL}${PRE_ASSESSMENT_REVIEW_ENDPOINT}`, {
+    credentials: 'include',
+    headers: { ...authHeader() },
+    signal,
+  });
+  if (!response.ok) throw await toApiError(response);
+  return (await response.json()) as PreAssessmentReview;
 }
 
 /** @description `POST /student/pre-assessment` — graded and stored on the server. */

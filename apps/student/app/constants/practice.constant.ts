@@ -24,6 +24,9 @@ export const MOCK_EXAM_HISTORY_ENDPOINT = '/student/mock-exam/history';
 
 /** Pre-assessment route (`GET` the view, `POST` the submit). Replaces the Diagnostic items route. */
 export const PRE_ASSESSMENT_ENDPOINT = '/student/pre-assessment';
+export const PRE_ASSESSMENT_REVIEW_ENDPOINT = '/student/pre-assessment/review';
+/** The student page that reviews a taken pre-assessment. */
+export const PRE_ASSESSMENT_REVIEW_PATH = '/pre-assessment/review';
 
 /** Progress views (`roadmap/` → Knowledge Map, Study Profile Radar). */
 export const KNOWLEDGE_MAP_ENDPOINT = '/student/progress/knowledge-map';

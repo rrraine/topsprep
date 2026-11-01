@@ -13,6 +13,7 @@ import {
   type PreAssessmentDomainScore,
   type PreAssessmentQuestion,
   type PreAssessmentResponseInput,
+  type PreAssessmentReviewQuestion,
 } from '@topsprep/types';
 import { AppConfigService } from '../../config/index.js';
 import {
@@ -106,6 +107,59 @@ export class PreAssessmentService implements OnModuleInit {
     }));
 
     return { version: meta.version, form: this.form, unreviewed, questions };
+  }
+
+  /**
+   * @description The review of a taken pre-assessment: each question in the order the student saw
+   * it (same per-student shuffle as `getStudentView`), with their answer, the answer key, the
+   * points earned and the explanation. Not gated on review status — a student who took it may see
+   * their own answers. A question no longer in the file, or added after they took it, is left out.
+   * @param userId - Seeds the same shuffle the student saw.
+   * @param version - The question-set version they took.
+   * @param responses - Their stored graded responses.
+   */
+  buildReview(
+    userId: string,
+    version: number,
+    responses: GradedPreAssessmentResponse[],
+  ): PreAssessmentReviewQuestion[] {
+    const responseById = new Map(responses.map((response) => [response.questionId, response]));
+    // Grading stores a response for every question, so one without a response was added to the
+    // file after this student took it — leave it out rather than show it as skipped.
+    const taken = seededShuffle(this.questionSet.items, `${userId}:${version}`).filter((item) =>
+      responseById.has(item.id),
+    );
+    return taken.map((item, index) => {
+      const response = responseById.get(item.id);
+      const choice = response?.choice ?? null;
+      const chosenOptionId = typeof choice === 'number' ? String(choice) : null;
+      const outcome: PreAssessmentReviewQuestion['outcome'] =
+        choice === null
+          ? 'skipped'
+          : choice === 'idk'
+            ? 'idk'
+            : choice === item.correctIndex
+              ? 'correct'
+              : 'wrong';
+      return {
+        id: item.id,
+        number: index + 1,
+        domain: item.module,
+        points: item.points,
+        earned: response?.earned ?? 0,
+        stem: item.stem,
+        code: item.code,
+        diagram: item.diagram,
+        options: seededShuffle(
+          item.options.map((text, optionIndex) => ({ id: String(optionIndex), text })),
+          `${userId}:${version}:${item.id}`,
+        ),
+        correctOptionId: String(item.correctIndex),
+        chosenOptionId,
+        outcome,
+        explanation: item.explanation,
+      };
+    });
   }
 
   /**

@@ -1,3 +1,5 @@
+import { PbButton } from '../pebble/PbButton';
+
 export interface FocusAreaSummaryItem {
   id: string;
   /** Module code shown in the leading badge, e.g. "M1". */
@@ -10,6 +12,8 @@ export interface FocusAreaSummaryItem {
 
 export interface FocusAreaSummaryListProps {
   areas: FocusAreaSummaryItem[];
+  /** Shows a "Review pre-assessment" button in the card's header when given. */
+  onReviewPreAssessment?: () => void;
 }
 
 /**
@@ -19,12 +23,22 @@ export interface FocusAreaSummaryListProps {
  * parent.
  * @param props - The list of domain/mastery pairs.
  */
-export function FocusAreaSummaryList({ areas }: FocusAreaSummaryListProps): React.JSX.Element {
+export function FocusAreaSummaryList({
+  areas,
+  onReviewPreAssessment,
+}: FocusAreaSummaryListProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-pb-border bg-pb-surface p-5">
-      <div>
-        <p className="text-[15px] font-bold text-pb-ink">Focus areas</p>
-        <p className="text-[12px] text-pb-muted">Readiness across the four TOPCIT domains.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[15px] font-bold text-pb-ink">Focus areas</p>
+          <p className="text-[12px] text-pb-muted">Readiness across the four TOPCIT domains.</p>
+        </div>
+        {onReviewPreAssessment ? (
+          <PbButton variant="secondary" size="sm" onClick={onReviewPreAssessment}>
+            Review pre-assessment
+          </PbButton>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-3">

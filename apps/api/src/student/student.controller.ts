@@ -16,6 +16,7 @@ import { Throttle } from '@nestjs/throttler';
 import type {
   CodeExecutionResult,
   PreAssessmentResult,
+  PreAssessmentReview,
   PreAssessmentView,
   ExplanationResult,
   KnowledgeMapOverview,
@@ -202,6 +203,15 @@ export class StudentController {
   @Get('pre-assessment')
   getPreAssessment(@CurrentUser() user: AuthenticatedUser): Promise<PreAssessmentView> {
     return this.studentService.getPreAssessment(user.id);
+  }
+
+  // The taken pre-assessment's score and every question with the student's answer, the key and
+  // the explanation (the roadmap's "Review pre-assessment"). 404 until it's taken.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('pre-assessment/review')
+  getPreAssessmentReview(@CurrentUser() user: AuthenticatedUser): Promise<PreAssessmentReview> {
+    return this.studentService.getPreAssessmentReview(user.id);
   }
 
   // Grades and stores the pre-assessment once, seeding the Knowledge Map and Study Plan.
