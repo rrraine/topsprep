@@ -183,6 +183,7 @@ export default function PreAssessmentPage(): React.JSX.Element {
       } else {
         setSubmitError("We couldn't submit your answers. Check your connection and try again.");
       }
+      charge(owed);
       clock.current.resume(Date.now());
       setFinishing(false);
       setFinishOpen(false);
