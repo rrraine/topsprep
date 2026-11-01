@@ -751,6 +751,15 @@ describe('ProgressSyncService', () => {
       prisma.masteryEstimate.findMany.mockResolvedValue([]);
     });
 
+    it('runs in a transaction with a longer timeout than Prisma defaults', async () => {
+      await service.recordPreAssessmentResult(input);
+
+      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        timeout: 15_000,
+        maxWait: 5_000,
+      });
+    });
+
     it('stores the result and seeds every topic plus a baseline snapshot', async () => {
       const stored = await service.recordPreAssessmentResult(input);
 

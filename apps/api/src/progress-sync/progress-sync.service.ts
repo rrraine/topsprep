@@ -35,6 +35,10 @@ interface ModuleStatus {
   ready: boolean;
 }
 
+/** Seeding can update one row per practised topic over a network DB, so allow more than Prisma's
+ *  default 5s timeout / 2s maxWait. */
+const PRE_ASSESSMENT_TRANSACTION_OPTIONS = { timeout: 15_000, maxWait: 5_000 };
+
 /** A graded pre-assessment, ready to store — see `recordPreAssessmentResult`. */
 export interface PreAssessmentResultInput {
   userId: string;
@@ -1563,7 +1567,7 @@ export class ProgressSyncService {
             recordedAt: submittedAt,
           })),
         });
-      });
+      }, PRE_ASSESSMENT_TRANSACTION_OPTIONS);
     } catch (error) {
       // Only a P2002 with a stored result means a second submission; any other unique clash
       // (e.g. a MasteryEstimate created concurrently) is rethrown as-is.
