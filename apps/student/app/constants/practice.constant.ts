@@ -19,6 +19,9 @@ export const MOCK_EXAM_ATTEMPTS_ENDPOINT = '/student/mock-exam/attempts';
 export const MOCK_EXAM_HISTORY_ENDPOINT = '/student/mock-exam/history';
 export const DIAGNOSTIC_ITEMS_ENDPOINT = '/student/practice/diagnostic-items';
 
+/** Pre-assessment route (`GET` the view, `POST` the submit). Replaces the Diagnostic items route. */
+export const PRE_ASSESSMENT_ENDPOINT = '/student/pre-assessment';
+
 /** Progress views (`roadmap/` → Knowledge Map, Study Profile Radar). */
 export const KNOWLEDGE_MAP_ENDPOINT = '/student/progress/knowledge-map';
 export const STUDY_PROFILE_RADAR_ENDPOINT = '/student/progress/radar';
