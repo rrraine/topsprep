@@ -301,6 +301,15 @@ export type {
 } from './components/mock-exam/MockExamQuestionPanels';
 export { SaveIndicator } from './components/shared/SaveIndicator';
 export type { AnswerSaveState } from './components/shared/SaveIndicator';
+export {
+  QUESTION_REPORT_REASONS,
+  ReportQuestionLink,
+} from './components/shared/ReportQuestionLink';
+export type {
+  OnReportQuestion,
+  QuestionReport,
+  QuestionReportReason,
+} from './components/shared/ReportQuestionLink';
 export { SidebarDrawer } from './components/shared/SidebarDrawer';
 export { DiagramCanvasSlot } from './components/shared/DiagramCanvasSlot';
 export type { DiagramCanvasSlotProps } from './components/shared/DiagramCanvasSlot';

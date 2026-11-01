@@ -22,6 +22,7 @@ import { PracticeZenExitModal } from './PracticeZenExitModal';
 import { PracticeZenHeader, type QuestionDotStatus } from './PracticeZenHeader';
 import { PracticeZenSessionSidebar } from './PracticeZenSessionSidebar';
 import { QuestionHeaderCard } from './QuestionHeaderCard';
+import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 
 const NOTES_DEBOUNCE_MS = 600;
 
@@ -34,6 +35,8 @@ const SELF_ASSESSMENT_OPTIONS: { value: PracticeSelfAssessment; label: string }[
 type FeedbackTab = 'rationale' | 'notes';
 
 export interface McqPracticeProps {
+  /** Shows a "Report this question" link under the answers when given. */
+  readonly onReportQuestion?: OnReportQuestion;
   /** Mirrors TanStack Query's `status` for the question fetch. */
   readonly status: 'pending' | 'error' | 'success';
   readonly error?: Error | null;
@@ -158,6 +161,7 @@ export function McqPractice({
   readOnly = false,
   embedded = false,
   onBackToResults,
+  onReportQuestion,
 }: McqPracticeProps): React.JSX.Element {
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -331,7 +335,7 @@ export function McqPractice({
                 aria-pressed={option.id === selectedOptionId}
                 className={`flex items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors duration-150 active:scale-[0.99] disabled:active:scale-100 ${
                   isCorrect
-                    ? 'border-pb-green-300 bg-pb-green-50'
+                    ? 'border-pb-green-300 bg-pb-choice'
                     : isIncorrectSelected
                       ? 'border-pb-red-300 bg-pb-red-50'
                       : hasAnswered
@@ -372,6 +376,10 @@ export function McqPractice({
           })}
         </div>
       </div>
+
+      {onReportQuestion ? (
+        <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-3" />
+      ) : null}
 
       {readOnly ? (
         <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">

@@ -20,6 +20,7 @@ import { PracticeZenExitModal } from './PracticeZenExitModal';
 import { PracticeZenHeader, type QuestionDotStatus } from './PracticeZenHeader';
 import { PracticeZenSessionSidebar } from './PracticeZenSessionSidebar';
 import { QuestionHeaderCard } from './QuestionHeaderCard';
+import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 
 const AUTOSAVE_DEBOUNCE_MS = 600;
 
@@ -32,6 +33,8 @@ const SELF_ASSESSMENT_OPTIONS: { value: PracticeSelfAssessment; label: string }[
 type FeedbackTab = 'rationale' | 'notes';
 
 export interface ShortAnswerPracticeProps {
+  /** Shows a "Report this question" link under the answers when given. */
+  readonly onReportQuestion?: OnReportQuestion;
   /** Mirrors TanStack Query's `status` for the question fetch. */
   readonly status: 'pending' | 'error' | 'success';
   readonly error?: Error | null;
@@ -155,6 +158,7 @@ export function ShortAnswerPractice({
   readOnly = false,
   embedded = false,
   onBackToResults,
+  onReportQuestion,
 }: ShortAnswerPracticeProps): React.JSX.Element {
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -329,6 +333,10 @@ export function ShortAnswerPractice({
           </div>
         </div>
       </div>
+
+      {onReportQuestion ? (
+        <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-3" />
+      ) : null}
 
       {readOnly ? (
         <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">

@@ -7,6 +7,7 @@ import {
   type CodeRunStatus,
 } from '../shared/CodeExecutionPanelSlot';
 import { DiagramCanvasSlot } from '../shared/DiagramCanvasSlot';
+import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 import type { AnswerSaveState } from '../shared/SaveIndicator';
 import { EXAM_OPTION_FONT_PX, EXAM_QUESTION_FONT_PX } from '../exam/ExamZoomControl';
 
@@ -41,6 +42,9 @@ export interface MockExamQuestionProps {
   readonly zoomLevel: number;
   /** Required when `question.type === 'programming'`; ignored for every other type. */
   readonly programming?: MockExamProgrammingRuntimeProps;
+  /** Shows a "Report this question" link under the answer when given. Reporting gives the
+   *  student no feedback on their answer, so it's allowed mid-attempt (design rule #5). */
+  readonly onReportQuestion?: OnReportQuestion;
 }
 
 const OPTION_MARKS = ['①', '②', '③', '④', '⑤', '⑥'];
@@ -94,6 +98,7 @@ export function MockExamQuestion({
   onToggleFlag,
   zoomLevel,
   programming,
+  onReportQuestion,
 }: MockExamQuestionProps): React.JSX.Element {
   const questionFontPx = EXAM_QUESTION_FONT_PX[zoomLevel] ?? EXAM_QUESTION_FONT_PX[1];
   const optionFontPx = EXAM_OPTION_FONT_PX[zoomLevel] ?? EXAM_OPTION_FONT_PX[1];
@@ -174,14 +179,16 @@ export function MockExamQuestion({
                   onClick={() => onChange(option.id)}
                   className={`flex min-h-12 max-w-[640px] items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
                     selected
-                      ? 'border-pb-ink bg-pb-green-50 hover:bg-pb-green-100'
+                      ? 'border-pb-choice-border bg-pb-choice hover:bg-pb-choice-hover'
                       : 'border-pb-border bg-pb-surface hover:bg-pb-surface-2'
                   }`}
                   style={{ fontSize: optionFontPx }}
                 >
                   <span
                     className={`size-[18px] shrink-0 rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--pb-surface)] ${
-                      selected ? 'border-pb-ink bg-pb-ink' : 'border-pb-border-strong bg-pb-surface'
+                      selected
+                        ? 'border-pb-choice-border bg-pb-choice-border'
+                        : 'border-pb-border-strong bg-pb-surface'
                     }`}
                   />
                   <span className="font-bold text-pb-muted">
@@ -233,6 +240,10 @@ export function MockExamQuestion({
             onRun={programming.onRun}
             onSubmit={programming.onSubmit}
           />
+        ) : null}
+
+        {onReportQuestion ? (
+          <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-1" />
         ) : null}
       </section>
     </>

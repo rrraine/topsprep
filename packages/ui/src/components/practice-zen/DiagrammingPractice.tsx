@@ -21,6 +21,7 @@ import { PracticeZenExitModal } from './PracticeZenExitModal';
 import { PracticeZenHeader, type QuestionDotStatus } from './PracticeZenHeader';
 import { PracticeZenSessionSidebar } from './PracticeZenSessionSidebar';
 import { QuestionHeaderCard } from './QuestionHeaderCard';
+import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 
 const NOTES_DEBOUNCE_MS = 600;
 /** Wider than the other Practice/Zen templates (700px) — draw.io canvases need real room to work
@@ -36,6 +37,8 @@ const SELF_ASSESSMENT_OPTIONS: { value: PracticeSelfAssessment; label: string }[
 type FeedbackTab = 'rationale' | 'notes';
 
 export interface DiagrammingPracticeProps {
+  /** Shows a "Report this question" link under the answers when given. */
+  readonly onReportQuestion?: OnReportQuestion;
   /** Mirrors TanStack Query's `status` for the question fetch. */
   readonly status: 'pending' | 'error' | 'success';
   readonly error?: Error | null;
@@ -163,6 +166,7 @@ export function DiagrammingPractice({
   readOnly = false,
   embedded = false,
   onBackToResults,
+  onReportQuestion,
 }: DiagrammingPracticeProps): React.JSX.Element {
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -337,6 +341,10 @@ export function DiagrammingPractice({
           </div>
         </div>
       </div>
+
+      {onReportQuestion ? (
+        <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-3" />
+      ) : null}
 
       {readOnly ? (
         <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">

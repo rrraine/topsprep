@@ -11,6 +11,7 @@ import {
   runScratchCode,
   submitCode,
 } from '../../../../lib/mock-exam-api';
+import { reportQuestion } from '../../../../lib/report-question';
 
 const EXIT_DESTINATION = '/practice';
 
@@ -138,6 +139,9 @@ export default function MockExamAttemptPage(): React.JSX.Element {
           submitCode(attemptId, questionId, language, source)
         }
         runScratchCode={runScratchCode}
+        onReportQuestion={(questionId, questionNumber, report) =>
+          reportQuestion('Mock Exam', questionId, questionNumber, report)
+        }
       />
     </>
   );

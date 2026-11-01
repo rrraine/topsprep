@@ -26,6 +26,7 @@ import { PracticeZenExitModal } from './PracticeZenExitModal';
 import { PracticeZenHeader, type QuestionDotStatus } from './PracticeZenHeader';
 import { PracticeZenSessionSidebar } from './PracticeZenSessionSidebar';
 import { QuestionHeaderCard } from './QuestionHeaderCard';
+import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 
 const CODE_DEBOUNCE_MS = 600;
 const NOTES_DEBOUNCE_MS = 600;
@@ -55,6 +56,8 @@ interface ProgrammingUiState {
 }
 
 export interface ProgrammingPracticeProps {
+  /** Shows a "Report this question" link under the answers when given. */
+  readonly onReportQuestion?: OnReportQuestion;
   /** Mirrors TanStack Query's `status` for the question fetch. */
   readonly status: 'pending' | 'error' | 'success';
   readonly error?: Error | null;
@@ -178,6 +181,7 @@ export function ProgrammingPractice({
   readOnly = false,
   embedded = false,
   onBackToResults,
+  onReportQuestion,
 }: ProgrammingPracticeProps): React.JSX.Element {
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -411,6 +415,10 @@ export function ProgrammingPractice({
           onSubmit={() => void handleSubmitCode()}
         />
       </div>
+
+      {onReportQuestion ? (
+        <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-3" />
+      ) : null}
 
       {readOnly ? (
         <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">

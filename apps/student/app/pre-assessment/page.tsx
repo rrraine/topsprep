@@ -30,6 +30,7 @@ import {
   type PreAssessmentProgress,
 } from '../../lib/pre-assessment-progress';
 import { QuestionClock, type ClockCharge } from '../../lib/question-clock';
+import { reportQuestion } from '../../lib/report-question';
 
 const EXAM_TITLE = 'Diagnostic assessment';
 const NEXT_STEP = '/roadmap';
@@ -136,7 +137,10 @@ export default function PreAssessmentPage(): React.JSX.Element {
     function handleKeyDown(event: KeyboardEvent): void {
       if (event.key !== 'Enter' || finishOpen || questions.length === 0) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      // Also skip keys inside a dialog (e.g. "Report this question"), which owns its own Enter.
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+        return;
+      }
       event.preventDefault();
       if (currentIndex >= questions.length - 1) setFinishOpen(true);
       else jumpTo(currentIndex + 1);
@@ -333,6 +337,9 @@ export default function PreAssessmentPage(): React.JSX.Element {
           }
           flagged={flaggedIds.has(question.id)}
           onToggleFlag={() => toggleFlag(question.id)}
+          onReportQuestion={(report) =>
+            reportQuestion('Pre-assessment', question.id, currentIndex + 1, report)
+          }
           zoomLevel={zoom}
           onPrevious={() => jumpTo(currentIndex - 1)}
           onNext={() => jumpTo(currentIndex + 1)}

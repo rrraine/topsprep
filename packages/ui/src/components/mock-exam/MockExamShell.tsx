@@ -13,6 +13,7 @@ import type {
   CodeRunOutput,
   CodeRunStatus,
 } from '../shared/CodeExecutionPanelSlot';
+import type { QuestionReport } from '../shared/ReportQuestionLink';
 import { ExamToolButtons } from '../exam/ExamToolsMenu';
 import { EXAM_DEFAULT_ZOOM } from '../exam/ExamZoomControl';
 import { MockExamHeader } from './MockExamHeader';
@@ -63,6 +64,13 @@ export interface MockExamShellProps {
   /** Runs scratch code for the footer's Compiler tool and resolves to the text to show as its
    *  output. Never tied to a question or graded. */
   readonly runScratchCode: (language: string, sourceCode: string) => Promise<string>;
+  /** Sends a "Report this question" report for the given question; the link is hidden when
+   *  omitted. */
+  readonly onReportQuestion?: (
+    questionId: string,
+    questionNumber: number,
+    report: QuestionReport,
+  ) => Promise<void>;
 }
 
 interface ProgrammingUiState {
@@ -118,6 +126,7 @@ export function MockExamShell({
   runCode,
   submitCode,
   runScratchCode,
+  onReportQuestion,
 }: MockExamShellProps): React.JSX.Element {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [zoomLevel, setZoomLevel] = useState(EXAM_DEFAULT_ZOOM);
@@ -312,6 +321,11 @@ export function MockExamShell({
             key={currentQuestion.id}
             question={currentQuestion}
             number={currentIndex + 1}
+            onReportQuestion={
+              onReportQuestion
+                ? (report) => onReportQuestion(currentQuestion.id, currentIndex + 1, report)
+                : undefined
+            }
             value={draft}
             onChange={handleDraftChange}
             saveState={displaySaveState}

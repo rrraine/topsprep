@@ -3,6 +3,7 @@
 import { EXAM_OPTION_FONT_PX, EXAM_QUESTION_FONT_PX } from './ExamZoomControl';
 import { ExamCodeBlock } from './ExamCodeBlock';
 import { MermaidDiagram } from './MermaidDiagram';
+import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 
 export interface ExamMcqOption {
   id: string;
@@ -35,6 +36,8 @@ export interface ExamMcqQuestionProps {
   onNext: () => void;
   isFirst: boolean;
   isLast: boolean;
+  /** Shows a "Report this question" link under the choices when given. */
+  onReportQuestion?: OnReportQuestion;
 }
 
 function EnterHint({ isLast }: { isLast: boolean }): React.JSX.Element {
@@ -80,6 +83,7 @@ export function ExamMcqQuestion({
   onNext,
   isFirst,
   isLast,
+  onReportQuestion,
 }: ExamMcqQuestionProps): React.JSX.Element {
   const questionFont = EXAM_QUESTION_FONT_PX[zoomLevel] ?? EXAM_QUESTION_FONT_PX[1];
   const optionFont = EXAM_OPTION_FONT_PX[zoomLevel] ?? EXAM_OPTION_FONT_PX[1];
@@ -166,7 +170,7 @@ export function ExamMcqQuestion({
               onClick={() => onSelect(option.id)}
               className={`flex min-h-12 items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium transition-colors duration-200 hover:border-pb-ink ${
                 selected
-                  ? 'border-pb-ink bg-pb-green-50 hover:bg-pb-green-100'
+                  ? 'border-pb-choice-border bg-pb-choice hover:bg-pb-choice-hover'
                   : 'border-pb-border bg-pb-surface hover:bg-pb-surface-2'
               }`}
               style={{ fontSize: optionFont }}
@@ -174,7 +178,9 @@ export function ExamMcqQuestion({
               <span
                 aria-hidden="true"
                 className={`size-[18px] shrink-0 rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--pb-surface)] ${
-                  selected ? 'border-pb-ink bg-pb-ink' : 'border-pb-border-strong bg-pb-surface'
+                  selected
+                    ? 'border-pb-choice-border bg-pb-choice-border'
+                    : 'border-pb-border-strong bg-pb-surface'
                 }`}
               />
               <span className="font-bold text-pb-muted">{OPTION_NUMERALS[index] ?? index + 1}</span>
@@ -196,7 +202,7 @@ export function ExamMcqQuestion({
             onClick={() => onSelect(extraOption.id)}
             className={`flex min-h-12 items-center gap-3 rounded-[14px] border border-dashed px-4 py-2.5 text-left font-medium transition-colors duration-200 hover:border-pb-ink ${
               extraOption.id === selectedOptionId
-                ? 'border-pb-ink bg-pb-surface-3'
+                ? 'border-pb-choice-border bg-pb-surface-3'
                 : 'border-pb-border-strong bg-pb-surface hover:bg-pb-surface-2'
             }`}
             style={{ fontSize: optionFont }}
@@ -205,7 +211,7 @@ export function ExamMcqQuestion({
               aria-hidden="true"
               className={`size-[18px] shrink-0 rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--pb-surface)] ${
                 extraOption.id === selectedOptionId
-                  ? 'border-pb-ink bg-pb-ink'
+                  ? 'border-pb-choice-border bg-pb-choice-border'
                   : 'border-pb-border-strong bg-pb-surface'
               }`}
             />
@@ -213,6 +219,10 @@ export function ExamMcqQuestion({
           </button>
         ) : null}
       </div>
+
+      {onReportQuestion ? (
+        <ReportQuestionLink key={`${questionNumber}-${prompt}`} onReport={onReportQuestion} />
+      ) : null}
 
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 border-t border-pb-divider pt-[18px]">
         <EnterHint isLast={isLast} />

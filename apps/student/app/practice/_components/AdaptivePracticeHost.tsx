@@ -9,6 +9,7 @@ import {
   ShortAnswerPractice,
   type AnswerSaveState,
   type QuestionDotStatus,
+  type QuestionReport,
 } from '@topsprep/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { LibraryOverview, PracticeConfig, PracticeMcqQuestion } from '@topsprep/types';
@@ -23,6 +24,7 @@ import {
   type PracticeSlot,
 } from '../../../lib/hooks/use-adaptive-practice-session';
 import { gradeSummaryOf, toFreeTextAnswer } from '../../../lib/practice-routing-api';
+import { reportQuestion } from '../../../lib/report-question';
 
 export interface AdaptivePracticeHostProps {
   readonly mode: AdaptivePracticeMode;
@@ -226,6 +228,10 @@ export function AdaptivePracticeHost({
     onNotesChange: (value: string) => {
       if (slot) session.updateSlot(slot.item.id, { notes: value });
     },
+    onReportQuestion: slot
+      ? (report: QuestionReport) =>
+          reportQuestion('Practice', slot.item.id, currentIndex + 1, report)
+      : undefined,
     notesSaveState: 'idle' as AnswerSaveState,
     flagged: slot?.flagged ?? false,
     onToggleFlag: () => {

@@ -14,6 +14,7 @@ import {
   PebbleMinimalTopBar,
   ProgrammingPractice,
   ShortAnswerPractice,
+  type QuestionReport,
 } from '@topsprep/ui';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -24,6 +25,7 @@ import {
 } from '../../../../../../lib/practice-routing-api';
 import { useSessionResult } from '../../../../../../lib/hooks/use-session-result';
 import { useSessionResultItems } from '../../../../../../lib/hooks/use-session-result-items';
+import { reportQuestion } from '../../../../../../lib/report-question';
 
 type ReviewView = 'all' | 'single';
 
@@ -274,6 +276,8 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
     flaggedQuestionIds: [],
     notesValue: '',
     onNotesChange: noop,
+    onReportQuestion: (report: QuestionReport) =>
+      reportQuestion('Session results', detail.item.id, detail.index, report),
     notesSaveState: 'idle' as const,
     flagged: false,
     onToggleFlag: noop,
