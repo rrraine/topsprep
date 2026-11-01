@@ -37,6 +37,13 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   an "I don't know" choice scores 0; taken once. Production serves it only when every item is
   `reviewStatus: "approved"` (design rule 3); development serves pending items with a banner.
   Each domain's clamped score (0.05–0.95) is the BKT prior for every topic in it.
+- **2026-11-01 — Official TOPCIT exam dates stay hard-coded (no scraping, no admin table yet).**
+  `DEFAULT_EXAM_DATE_OPTIONS` (`packages/ui/src/constants/onboarding.constant.ts`) holds one
+  official date, Nov 26, 2026, updated by hand when a new date is announced. Passed dates are
+  hidden automatically. Onboarding step 1 and Account → Study Goal also offer "Pick another date"
+  (any date from today up to 5 years ahead, saved to the same `User.targetExamDate`) and "Not sure
+  yet". Scraping the official site was rejected as fragile for ~2 dates a year; an admin-managed
+  exam-dates table remains the option if hand-editing becomes a burden.
 
 ## API-ENDPOINTS
 

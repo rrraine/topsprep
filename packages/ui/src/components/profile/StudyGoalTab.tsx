@@ -5,16 +5,25 @@ import {
   DEFAULT_EXAM_DATE_OPTIONS,
   DEFAULT_GOAL_LEVEL_OPTIONS,
 } from '../../constants/onboarding.constant';
+import { formatExamDate } from '../../lib/exam-date';
 import { CalendarIcon } from '../icons/CalendarIcon';
 import { CheckIcon } from '../icons/CheckIcon';
 import { PencilIcon } from '../icons/PencilIcon';
-import { OnboardingOptionCard, OnboardingOptionTile } from '../onboarding/OnboardingOptionCard';
-import { UNDECIDED_EXAM_DATE_COPY, UNDECIDED_EXAM_DATE_ID } from '../onboarding/steps/ExamDateStep';
+import {
+  CUSTOM_EXAM_DATE_ID,
+  ExamDateChoices,
+  isExamDateChoiceComplete,
+  UNDECIDED_EXAM_DATE_COPY,
+  UNDECIDED_EXAM_DATE_ID,
+} from '../onboarding/ExamDateChoices';
 import { PbButton } from '../pebble/PbButton';
 
 export interface StudyGoalTabValue {
-  /** A `DEFAULT_EXAM_DATE_OPTIONS` id, `UNDECIDED_EXAM_DATE_ID`, or `null` (nothing picked yet). */
+  /** A `DEFAULT_EXAM_DATE_OPTIONS` id, `UNDECIDED_EXAM_DATE_ID`, `CUSTOM_EXAM_DATE_ID`, or `null`
+   * (nothing picked yet). */
   examDateId: string | null;
+  /** `YYYY-MM-DD` when `examDateId` is `CUSTOM_EXAM_DATE_ID`, otherwise `null`. */
+  customDate: string | null;
   /** A `DEFAULT_GOAL_LEVEL_OPTIONS` id, or `null`. */
   goalLevelId: string | null;
 }
@@ -45,14 +54,29 @@ export function StudyGoalTab({
   const [savingDate, setSavingDate] = useState(false);
   const [savingLevel, setSavingLevel] = useState(false);
   const [draftDateId, setDraftDateId] = useState(value.examDateId);
+  const [draftCustomDate, setDraftCustomDate] = useState(value.customDate);
   const [draftLevelId, setDraftLevelId] = useState(value.goalLevelId);
 
   const selectedDate = DEFAULT_EXAM_DATE_OPTIONS.find((option) => option.id === value.examDateId);
+  const savedCustomDate =
+    value.examDateId === CUSTOM_EXAM_DATE_ID && value.customDate
+      ? formatExamDate(value.customDate).label
+      : null;
+  const savedDateTitle =
+    value.examDateId === UNDECIDED_EXAM_DATE_ID
+      ? UNDECIDED_EXAM_DATE_COPY.title
+      : (savedCustomDate ?? selectedDate?.label ?? 'Not set');
+  const savedDateSubtitle = savedCustomDate ? 'Your own date' : selectedDate?.sublabel;
 
   async function handleSaveDate(): Promise<void> {
+    if (!isExamDateChoiceComplete(draftDateId, draftCustomDate)) return;
     setSavingDate(true);
     try {
-      await onSave({ examDateId: draftDateId, goalLevelId: value.goalLevelId });
+      await onSave({
+        examDateId: draftDateId,
+        customDate: draftDateId === CUSTOM_EXAM_DATE_ID ? draftCustomDate : null,
+        goalLevelId: value.goalLevelId,
+      });
       setEditingDate(false);
     } finally {
       setSavingDate(false);
@@ -62,7 +86,11 @@ export function StudyGoalTab({
   async function handleSaveLevel(): Promise<void> {
     setSavingLevel(true);
     try {
-      await onSave({ examDateId: value.examDateId, goalLevelId: draftLevelId });
+      await onSave({
+        examDateId: value.examDateId,
+        customDate: value.customDate,
+        goalLevelId: draftLevelId,
+      });
       setEditingLevel(false);
     } finally {
       setSavingLevel(false);
@@ -86,12 +114,18 @@ export function StudyGoalTab({
                 size="sm"
                 onClick={() => {
                   setDraftDateId(value.examDateId);
+                  setDraftCustomDate(value.customDate);
                   setEditingDate(false);
                 }}
               >
                 Cancel
               </PbButton>
-              <PbButton size="sm" busy={savingDate} onClick={handleSaveDate}>
+              <PbButton
+                size="sm"
+                busy={savingDate}
+                disabled={!isExamDateChoiceComplete(draftDateId, draftCustomDate)}
+                onClick={handleSaveDate}
+              >
                 {savingDate ? 'Saving…' : 'Save'}
               </PbButton>
             </div>
@@ -100,7 +134,12 @@ export function StudyGoalTab({
               variant="secondary"
               size="sm"
               iconLeft={<PencilIcon className="size-3.5" />}
-              onClick={() => setEditingDate(true)}
+              onClick={() => {
+                // Start from what's saved now — `value` can arrive after this tab first mounts.
+                setDraftDateId(value.examDateId);
+                setDraftCustomDate(value.customDate);
+                setEditingDate(true);
+              }}
             >
               Edit
             </PbButton>
@@ -108,42 +147,23 @@ export function StudyGoalTab({
         </div>
 
         {editingDate ? (
-          <div className="flex flex-col gap-2.5">
-            {DEFAULT_EXAM_DATE_OPTIONS.map((option) => (
-              <OnboardingOptionCard
-                key={option.id}
-                selected={draftDateId === option.id}
-                onClick={() => setDraftDateId(option.id)}
-                title={option.label}
-                description={option.sublabel}
-                chip={{
-                  label: option.status,
-                  tone: option.status === 'Registration Open' ? 'success' : 'neutral',
-                }}
-                leading={<OnboardingOptionTile eyebrow={option.month} value={option.day} />}
-              />
-            ))}
-            <OnboardingOptionCard
-              selected={draftDateId === UNDECIDED_EXAM_DATE_ID}
-              onClick={() => setDraftDateId(UNDECIDED_EXAM_DATE_ID)}
-              title={UNDECIDED_EXAM_DATE_COPY.title}
-              description={UNDECIDED_EXAM_DATE_COPY.description}
-              leading={<OnboardingOptionTile eyebrow="TBD" value="?" />}
-            />
-          </div>
+          <ExamDateChoices
+            options={DEFAULT_EXAM_DATE_OPTIONS}
+            selectedId={draftDateId}
+            onSelect={setDraftDateId}
+            customDate={draftCustomDate}
+            onCustomDateChange={setDraftCustomDate}
+            idPrefix="study-goal"
+          />
         ) : (
           <div className="flex items-center gap-3.5">
             <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-pb-surface-3 text-pb-ink">
               <CalendarIcon className="size-5" />
             </span>
             <div>
-              <p className="text-[14px] font-bold text-pb-ink">
-                {value.examDateId === UNDECIDED_EXAM_DATE_ID
-                  ? UNDECIDED_EXAM_DATE_COPY.title
-                  : (selectedDate?.label ?? 'Not set')}
-              </p>
-              {selectedDate ? (
-                <p className="text-[12px] text-pb-muted">{selectedDate.sublabel}</p>
+              <p className="text-[14px] font-bold text-pb-ink">{savedDateTitle}</p>
+              {savedDateSubtitle ? (
+                <p className="text-[12px] text-pb-muted">{savedDateSubtitle}</p>
               ) : null}
             </div>
           </div>

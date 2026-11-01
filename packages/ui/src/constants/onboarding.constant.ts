@@ -11,33 +11,18 @@ function goalLevelName(level: TopcitGoalLevel): string {
   return TOPCIT_GOAL_LEVEL_LABELS[level].split('—')[1]?.trim() ?? TOPCIT_GOAL_LEVEL_LABELS[level];
 }
 
+/** Official TOPCIT exam dates offered in onboarding and Study Goal. Hard-coded and updated by hand
+ * when a new date is announced; dates that have passed are hidden automatically
+ * (`upcomingExamDates`). Students can still enter any other date via "Pick another date". */
 export const DEFAULT_EXAM_DATE_OPTIONS: ExamDateOption[] = [
   {
-    id: 'oct-10-2026',
-    month: 'OCT',
-    day: '10',
-    label: 'Oct 10, 2026',
-    sublabel: '26th Regular Evaluation',
-    status: 'Registration Open',
-    isoDate: '2026-10-10',
-  },
-  {
-    id: 'may-8-2027',
-    month: 'MAY',
-    day: '8',
-    label: 'May 8, 2027',
-    sublabel: '27th Regular Evaluation',
+    id: 'nov-26-2026',
+    month: 'NOV',
+    day: '26',
+    label: 'Nov 26, 2026',
+    sublabel: 'Next official TOPCIT exam',
     status: 'Upcoming',
-    isoDate: '2027-05-08',
-  },
-  {
-    id: 'oct-9-2027',
-    month: 'OCT',
-    day: '9',
-    label: 'Oct 9, 2027',
-    sublabel: '28th Regular Evaluation',
-    status: 'Upcoming',
-    isoDate: '2027-10-09',
+    isoDate: '2026-11-26',
   },
 ];
 

@@ -24,6 +24,7 @@ export type {
   OnboardingOutcome,
 } from './components/onboarding/OnboardingWizard';
 export {
+  CUSTOM_EXAM_DATE_ID,
   UNDECIDED_EXAM_DATE_ID,
   type ExamDateOption,
 } from './components/onboarding/steps/ExamDateStep';

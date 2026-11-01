@@ -8,7 +8,8 @@ import {
 import { DEFAULT_FOCUS_AREA_OPTIONS } from '../../constants/focus-area.constant';
 import { PbDotGrid } from '../pebble/PbDotGrid';
 import { OnboardingTopBar } from './OnboardingTopBar';
-import { ExamDateStep, UNDECIDED_EXAM_DATE_ID, type ExamDateOption } from './steps/ExamDateStep';
+import { isExamDateChoiceComplete, resolveExamDateChoice } from './ExamDateChoices';
+import { ExamDateStep, type ExamDateOption } from './steps/ExamDateStep';
 import { FocusAreaStep, type FocusAreaOption } from './steps/FocusAreaStep';
 import { GoalLevelStep, type GoalLevelOption } from './steps/GoalLevelStep';
 import { StartingPointStep } from './steps/StartingPointStep';
@@ -16,7 +17,8 @@ import { StartingPointStep } from './steps/StartingPointStep';
 export type OnboardingOutcome = {
   examDateId: string;
   goalLevelId: string;
-  /** `null` when `examDateId` is `'undecided'` — resolved from `examDateOptions` otherwise. */
+  /** `null` when `examDateId` is `'undecided'`; the entered date for `'custom'`; resolved from
+   * `examDateOptions` otherwise. */
   targetExamDate: string | null;
   /** Resolved from `goalLevelOptions` — the numeric level backing `goalLevelId`. */
   goalCompetencyLevel: number;
@@ -62,6 +64,7 @@ export function OnboardingWizard({
   const [step, setStep] = useState(1);
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [examDateId, setExamDateId] = useState<string | null>(null);
+  const [customExamDate, setCustomExamDate] = useState<string | null>(null);
   const [goalLevelId, setGoalLevelId] = useState<string | null>(null);
   const [focusAreaIds, setFocusAreaIds] = useState<string[]>([]);
 
@@ -74,13 +77,10 @@ export function OnboardingWizard({
     targetExamDate: string | null;
     goalCompetencyLevel: number;
   } | null {
-    if (!examDateId || !goalLevelId) return null;
+    if (!goalLevelId || !isExamDateChoiceComplete(examDateId, customExamDate)) return null;
     const goalOption = goalLevelOptions.find((option) => option.id === goalLevelId);
     if (!goalOption) return null;
-    const targetExamDate =
-      examDateId === UNDECIDED_EXAM_DATE_ID
-        ? null
-        : (examDateOptions.find((option) => option.id === examDateId)?.isoDate ?? null);
+    const targetExamDate = resolveExamDateChoice(examDateOptions, examDateId, customExamDate);
     return { targetExamDate, goalCompetencyLevel: goalOption.level };
   }
 
@@ -132,6 +132,8 @@ export function OnboardingWizard({
                 options={examDateOptions}
                 selectedId={examDateId}
                 onSelect={setExamDateId}
+                customDate={customExamDate}
+                onCustomDateChange={setCustomExamDate}
                 onContinue={() => goTo(2, 'forward')}
               />
             ) : null}

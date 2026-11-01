@@ -1,6 +1,13 @@
+import { ExamDateChoices, isExamDateChoiceComplete } from '../ExamDateChoices';
 import { OnboardingContinueButton } from '../OnboardingContinueButton';
-import { OnboardingOptionCard, OnboardingOptionTile } from '../OnboardingOptionCard';
 import { OnboardingHighlight, OnboardingStepHeader } from '../OnboardingStepHeader';
+
+export {
+  CUSTOM_EXAM_DATE_COPY,
+  CUSTOM_EXAM_DATE_ID,
+  UNDECIDED_EXAM_DATE_COPY,
+  UNDECIDED_EXAM_DATE_ID,
+} from '../ExamDateChoices';
 
 export interface ExamDateOption {
   id: string;
@@ -19,23 +26,17 @@ export interface ExamDateStepProps {
   options: ExamDateOption[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** `YYYY-MM-DD` for "Pick another date", or `null` before one is entered. */
+  customDate: string | null;
+  onCustomDateChange: (isoDate: string | null) => void;
   onContinue: () => void;
 }
 
-export const UNDECIDED_EXAM_DATE_ID = 'undecided';
-
-/** The "haven't picked a date" option's copy (prototype `OB_DATES` last entry), shared with the
- * Account → Study Goal tab so both read the same. */
-export const UNDECIDED_EXAM_DATE_COPY = {
-  title: 'Not sure yet',
-  description: "We'll use a flexible plan",
-} as const;
-
 /**
- * @description Onboarding step 1 (prototype `obIs1`): pick an upcoming TOPCIT exam date, or
- * "Not sure yet", to seed study-pace planning. Purely presentational and controlled — selection
- * state lives in the parent wizard.
- * @param props - Exam date options, current selection, and event callbacks.
+ * @description Onboarding step 1 (prototype `obIs1`): pick an upcoming official TOPCIT exam date,
+ * a custom date, or "Not sure yet", to seed study-pace planning. Purely presentational and
+ * controlled — selection state lives in the parent wizard.
+ * @param props - Exam date options, current selection and custom date, and event callbacks.
  */
 export function ExamDateStep({
   heading = (
@@ -47,6 +48,8 @@ export function ExamDateStep({
   options,
   selectedId,
   onSelect,
+  customDate,
+  onCustomDateChange,
   onContinue,
 }: ExamDateStepProps): React.JSX.Element {
   return (
@@ -54,33 +57,20 @@ export function ExamDateStep({
       <div className="flex flex-col gap-7">
         <OnboardingStepHeader heading={heading} subheading={subheading} />
 
-        <div className="flex flex-col gap-2.5">
-          {options.map((option) => (
-            <OnboardingOptionCard
-              key={option.id}
-              selected={selectedId === option.id}
-              onClick={() => onSelect(option.id)}
-              title={option.label}
-              description={option.sublabel}
-              chip={{
-                label: option.status,
-                tone: option.status === 'Registration Open' ? 'success' : 'neutral',
-              }}
-              leading={<OnboardingOptionTile eyebrow={option.month} value={option.day} />}
-            />
-          ))}
-
-          <OnboardingOptionCard
-            selected={selectedId === UNDECIDED_EXAM_DATE_ID}
-            onClick={() => onSelect(UNDECIDED_EXAM_DATE_ID)}
-            title={UNDECIDED_EXAM_DATE_COPY.title}
-            description={UNDECIDED_EXAM_DATE_COPY.description}
-            leading={<OnboardingOptionTile eyebrow="TBD" value="?" />}
-          />
-        </div>
+        <ExamDateChoices
+          options={options}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          customDate={customDate}
+          onCustomDateChange={onCustomDateChange}
+          idPrefix="onboarding"
+        />
       </div>
 
-      <OnboardingContinueButton disabled={selectedId === null} onClick={onContinue} />
+      <OnboardingContinueButton
+        disabled={!isExamDateChoiceComplete(selectedId, customDate)}
+        onClick={onContinue}
+      />
     </div>
   );
 }

@@ -103,6 +103,9 @@
   --pb-red-50: #3a2226;
 
   --pb-shade: 6, 6, 6;
+
+  /* Native controls (the date picker's calendar pop-up, scrollbars) follow the dark theme. */
+  color-scheme: dark;
 }
 
 /* Sage surface re-scoping (Standards §10, end of file): in dark mode, any element whose
