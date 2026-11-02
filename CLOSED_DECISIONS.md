@@ -119,3 +119,34 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   (`20261031040000`/`20261031050000`) that would have broken `migrate deploy` on any fresh
   database — a `RENAME CONSTRAINT` that should have been `RENAME INDEX`, and a `DROP CONSTRAINT`
   ordering issue — and reset the local dev DB (with developer consent) to pick up the fix.
+
+- **2026-11-02 — `Question`/`QuestionItem`/`QuestionDraft` class-table-inheritance split.**
+  Requested by the developer to fix a known gap: `QuestionDraft` (the 2026-10-31 rewrite's shape)
+  duplicated `Question`'s content columns but had no `mcqOption`/`modelAnswer`/`contextBlock`
+  relations, so a draft silently lost its type-specific content until promoted. Restructured so
+  `Question` is the shared content parent for both published and in-review rows (no column
+  changes to `Question` itself, just two new reverse relations); added `QuestionItem` (`id` only,
+  shared PK) marking a `Question` as the real admin-approved/published bank item; trimmed
+  `QuestionDraft` to `id` + `status` only (shared PK, no more domain/topic/type/text/explanation/
+  score duplication, no own `createdAt`/`updatedAt` — `Question`'s cover both). Removed the
+  `questionDrafts` reverse relation from `Domain`/`Topic` (no longer has `domainId`/`topicId`).
+  `QuestionResponse`/`MockExamItem` deliberately keep pointing at `Question.id`, not
+  `QuestionItem.id` — a response/mock-exam-slot must stay valid historical data even if the
+  question's publish state later changes. Introduced `PUBLISHED_QUESTION_FILTER` (`@topsprep/db`,
+  `{ questionItem: { isNot: null } }`) as the one mechanism every "published-only" read of
+  `Question` spreads into its `where` — content-bank.service.ts's `fetchQuestions`/
+  `getStudentItems`/`getGradableItems`/`listMockExamCandidates`/`getContentBankTotals`/
+  `listItemsCreatedSince`/`getContentStats` and the Topic-relation-nested
+  `listTopicsWithItemCounts`/`listSyllabusTopicsInOrder`/`listLibraryTopics`, plus
+  progress-sync.service.ts's `routeNextItemIds`/`routeTargetedItemIds` — since `Question` now
+  physically holds draft/rejected content too and no longer implicitly means "published" by
+  virtue of being a separate table. One exception pivots instead of filtering:
+  `getExplanation` now queries `QuestionItem.findUnique` (a bare `findUnique` can't take a
+  relation filter). No `review-queue/` module exists yet — this is schema-only + the minimum
+  adaptation of existing `content-bank.service.ts`/`progress-sync.service.ts` code to keep
+  working correctly; no approve/reject endpoint was built. Both `questions`/`question_drafts`
+  tables were empty at migration time — no data migration needed. The generated migration
+  (`20261102201738_question_item_class_table_inheritance`) bundles this with several previously
+  un-migrated schema edits from the same session (the `code` columns on `Domain`/`Section`/
+  `Subsection`/`Topic`, `ReportedProblem.isResolved`, `MockExamReport`'s `narrative`/`model`
+  removal) — all confirmed empty tables, no data loss.

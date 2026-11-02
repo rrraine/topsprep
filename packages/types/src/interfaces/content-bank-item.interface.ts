@@ -1,6 +1,6 @@
 import type {
   CriticalThinkingContentData,
-  DescriptionContentData,
+  DescriptiveContentData,
 } from './description-item.interface.js';
 import type { PracticeItemContext } from './practice-item-context.interface.js';
 import type { PracticeMcqOption } from './practice-session.interface.js';
@@ -48,7 +48,7 @@ export interface ContentBankListResponse {
 
 /**
  * Payload for authoring a new Content Bank item. `question`/`context` are common to every item
- * type (dedicated `Question`/`QuestionDraft` columns); everything else is type-specific, matching
+ * type (dedicated `Question` columns); everything else is type-specific, matching
  * `MCQOption`/`ModelAnswer`: `options`/`correctAnswer` for multiple-choice, `shortAnswer` for
  * short-answer, `description` for description, `criticalThinking` for critical-thinking (which
  * also sets `criticalThinkingScore`, a dedicated column rather than JSON content).
@@ -69,8 +69,7 @@ export interface CreateContentBankItemInput {
   topicId?: string;
   type: ContentBankItemType;
   status: ContentBankStatus;
-  /** The AI-generated explanation shown to a student after answering — `Question.aiExplanationText`/
-   *  `QuestionDraft.aiExplanationText`. */
+  /** The AI-generated explanation shown to a student after answering — `Question.aiExplanationText`. */
   aiExplanationText: string;
   /** multiple-choice only — up to 6 entries, matches `PracticeMcqOption`'s `{ id, text }` shape. */
   options?: PracticeMcqOption[];
@@ -83,12 +82,12 @@ export interface CreateContentBankItemInput {
    * `ShortAnswerContentData`). */
   shortAnswer?: ShortAnswerContentData;
   /** description only — worth a fixed 30 points, weight-scored by AI against the stored model
-   * answer at the chosen leniency level. See `DescriptionContentData`. */
-  description?: DescriptionContentData;
+   * answer at the chosen leniency level. See `DescriptiveContentData`. */
+  description?: DescriptiveContentData;
   /** critical-thinking only — same leniency-band grading as description. See
    * `CriticalThinkingContentData`. */
   criticalThinking?: CriticalThinkingContentData;
-  /** critical-thinking only — admin-adjustable, one of {40,60,80,100} — `Question`/
-   * `QuestionDraft.criticalThinkingScore`, a dedicated column rather than JSON content. */
+  /** critical-thinking only — admin-adjustable, one of {40,60,80,100} —
+   * `Question.criticalThinkingScore`, a dedicated column rather than JSON content. */
   criticalThinkingScore?: number;
 }

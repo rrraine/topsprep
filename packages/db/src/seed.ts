@@ -18,9 +18,12 @@ const prisma = new PrismaClient({
 // Topics — one row with a corrupted Domain cell was dropped during extraction; `Subtopic`, the
 // source JSON's finest grain, is no longer a modeled level and is ignored here).
 //
-// `code`/`displayOrder` are gone from this chain's schema, so there's no stable natural key to
+// `displayOrder` is still gone from this chain's schema, so there's no stable natural key to
 // upsert against — this always TRUNCATEs the chain first, then inserts fresh, same as the
-// `remove_competency_domain` migration's own reseed step.
+// `remove_competency_domain` migration's own reseed step. `code` (`Domain` "M1"-"M4", `Section`
+// "1.1", `Subsection` "1.1.1", `Topic` "1.1.1.1") is derived here from each array's 1-based
+// position among its siblings — the stored column is the single source of truth everywhere
+// else reads it, but reordering `syllabus-taxonomy.json` still reseeds different codes.
 //
 // `description` is a deliberate placeholder (no real section/subsection description text exists
 // yet) — replace once available, via `prisma migrate` + a data migration, not a silent edit here.
@@ -57,32 +60,38 @@ async function main(): Promise<void> {
     prisma.domain.deleteMany(),
   ]);
 
-  for (const domainData of SYLLABUS_TAXONOMY) {
+  for (const [domainIndex, domainData] of SYLLABUS_TAXONOMY.entries()) {
+    const domainCode = `M${domainIndex + 1}`;
     const domain = await prisma.domain.create({
-      data: { name: domainData.name },
+      data: { name: domainData.name, code: domainCode },
     });
 
-    for (const sectionData of domainData.sections) {
+    for (const [sectionIndex, sectionData] of domainData.sections.entries()) {
+      const sectionCode = `${domainIndex + 1}.${sectionIndex + 1}`;
       const section = await prisma.section.create({
         data: {
           name: sectionData.name,
           description: PLACEHOLDER_DESCRIPTION,
+          code: sectionCode,
           domain: { connect: { id: domain.id } },
         },
       });
 
-      for (const subsectionData of sectionData.subsections) {
+      for (const [subsectionIndex, subsectionData] of sectionData.subsections.entries()) {
+        const subsectionCode = `${sectionCode}.${subsectionIndex + 1}`;
         const subsection = await prisma.subsection.create({
           data: {
             name: subsectionData.name,
             description: PLACEHOLDER_DESCRIPTION,
+            code: subsectionCode,
             section: { connect: { id: section.id } },
           },
         });
 
         await prisma.topic.createMany({
-          data: subsectionData.topics.map((topicData) => ({
+          data: subsectionData.topics.map((topicData, topicIndex) => ({
             name: topicData.name,
+            code: `${subsectionCode}.${topicIndex + 1}`,
             subsectionId: subsection.id,
           })),
         });

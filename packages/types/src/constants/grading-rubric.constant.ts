@@ -5,11 +5,11 @@ import type { RubricQualityLevel } from '../interfaces/item-grading.interface.js
  *  admin-set per item instead — `Question.criticalThinkingScore`. */
 export const MCQ_POINTS = 5;
 export const SHORT_ANSWER_POINTS = 10;
-export const DESCRIPTION_POINTS = 30;
+export const DESCRIPTIVE_POINTS = 30;
 
 /** Answer-length caps shown to the student and passed to AI grading as part of the rubric. */
 export const WRITTEN_SHORT_ANSWER_MAX_WORDS = 50;
-export const DESCRIPTION_MAX_WORDS = 450;
+export const DESCRIPTIVE_MAX_WORDS = 450;
 
 /** Up to this many aliases per Identification model answer (authoring-UI-enforced). */
 export const SHORT_ANSWER_MAX_ALIASES = 7;
@@ -46,8 +46,8 @@ export interface StaticRubricCriterion {
   levels: Record<RubricQualityLevel, string>;
 }
 
-/** Description items (30 pts: 12/9/6/3). Not admin-editable — only the leniency is. */
-export const DESCRIPTION_RUBRIC: readonly StaticRubricCriterion[] = [
+/** Descriptive items (30 pts: 12/9/6/3). Not admin-editable — only the leniency is. */
+export const DESCRIPTIVE_RUBRIC: readonly StaticRubricCriterion[] = [
   {
     id: 'conceptual-accuracy',
     label: 'Conceptual Accuracy',
@@ -93,7 +93,7 @@ export const DESCRIPTION_RUBRIC: readonly StaticRubricCriterion[] = [
     label: 'Clarity & Organization',
     weightPercent: 10,
     levels: {
-      excellent: `Logically ordered, uses correct terminology throughout, and stays within ${DESCRIPTION_MAX_WORDS} words.`,
+      excellent: `Logically ordered, uses correct terminology throughout, and stays within ${DESCRIPTIVE_MAX_WORDS} words.`,
       satisfactory: 'Clear, with minor ordering or wording issues.',
       unsatisfactory: 'Hard to follow in places, or padded with irrelevant content.',
       poor: 'Disorganized, and the main point is hard to locate.',
@@ -102,8 +102,8 @@ export const DESCRIPTION_RUBRIC: readonly StaticRubricCriterion[] = [
   },
 ];
 
-/** Short Answer / Written (10 pts). Graded like Description but against a single criterion — these
- *  answers are 1-2 sentences, not a 450-word essay, so Description's completeness/justification/
+/** Short Answer / Written (10 pts). Graded like Descriptive but against a single criterion — these
+ *  answers are 1-2 sentences, not a 450-word essay, so Descriptive's completeness/justification/
  *  clarity split doesn't apply. Leniency is hardcoded 'standard' in the grading service, not
  *  admin-editable per item. */
 export const SHORT_ANSWER_WRITTEN_RUBRIC: readonly StaticRubricCriterion[] = [
