@@ -1,9 +1,7 @@
 'use client';
 
 import {
-  DiagrammingPractice,
   McqPractice,
-  ProgrammingPractice,
   ShortAnswerPractice,
   type AnswerSaveState,
   type QuestionDotStatus,
@@ -50,7 +48,7 @@ const EMPTY_MCQ_QUESTION: PracticeMcqQuestion = {
   wrongOptionReasons: {},
   reviewer: null,
   referenceLessonUrl: null,
-  exampleCode: null,
+  context: null,
 };
 
 function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
@@ -151,9 +149,7 @@ export function AdaptivePracticeHost({
 
   const status = session.status;
   const question = slot?.question;
-  const sessionTitle =
-    session.summary?.topicName ??
-    (mode === 'ZEN' ? 'Mixed practice' : (slot?.item.topicName ?? '—'));
+  const sessionTitle = mode === 'ZEN' ? 'Mixed practice' : (slot?.item.topicName ?? '—');
 
   // Drives the top bar's per-question dot strip. Correctness only ever shows when feedback is
   // allowed for this attempt (`revealFeedback`) — otherwise every answered question reads as the
@@ -218,55 +214,6 @@ export function AdaptivePracticeHost({
           void session
             .grade(slot.item.id, answer.trim() ? toFreeTextAnswer(slot.item, answer) : null)
             .catch(() => undefined);
-        }}
-      />
-    );
-  }
-
-  if (slot && question?.type === 'diagramming') {
-    return (
-      <DiagrammingPractice
-        {...sharedProps}
-        question={question}
-        diagramXml={slot.diagramXml}
-        onDiagramChange={(xml) => session.updateSlot(slot.item.id, { diagramXml: xml })}
-        markedAsDone={slot.result !== null}
-        markAsDoneSaveState={saveStateOf(slot)}
-        onToggleMarkedAsDone={() => {
-          if (slot.result || slot.pending) return;
-          if (!slot.diagramXml) {
-            void session.grade(slot.item.id, null).catch(() => undefined);
-            return;
-          }
-          void session
-            .grade(slot.item.id, {
-              type: 'performance',
-              subtype: 'UML_DIAGRAM',
-              diagramXml: slot.diagramXml,
-            })
-            .catch(() => undefined);
-        }}
-      />
-    );
-  }
-
-  if (slot && question?.type === 'programming') {
-    return (
-      <ProgrammingPractice
-        {...sharedProps}
-        question={question}
-        code={slot.draft}
-        onCodeChange={(value) => session.updateSlot(slot.item.id, { draft: value })}
-        codeSaveState={saveStateOf(slot)}
-        runCode={(itemId, language, source) => session.runSampleCode(itemId, language, source)}
-        submitCode={async (itemId, language, source) => {
-          if (slot.result) return;
-          await session.grade(itemId, {
-            type: 'performance',
-            subtype: 'CODING',
-            language,
-            sourceCode: source,
-          });
         }}
       />
     );

@@ -22,13 +22,12 @@ const TYPE_SORT_ORDER: Record<SessionResultItem['type'], number> = {
   'multiple-choice': 0,
   'short-answer': 1,
   description: 2,
-  performance: 3,
+  'critical-thinking': 3,
 };
 
 const MODE_LABEL: Record<SessionResult['mode'], string> = {
   ZEN: 'Zen Mode',
-  STUDY_AREA: 'Study Area',
-  TARGETED: 'Review',
+  TARGETED: 'Targeted Practice',
 };
 
 const PAGE_SIZE = 5;

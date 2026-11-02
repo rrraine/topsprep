@@ -27,7 +27,6 @@ import {
   type SubmitMockExamResult,
   type TopcitModuleCode,
 } from '@topsprep/types';
-import { AiGatewayService } from '../ai-gateway/index.js';
 import {
   ContentBankService,
   GradingService,
@@ -93,6 +92,14 @@ function deadlineOf(session: PracticeSession): Date {
   // `PracticeSession.timeLimitSeconds` was removed from the schema — Mock Exam's time limit is
   // always the fixed 150 minutes now, never a stored/variable value.
   return new Date(session.startedAt.getTime() + MOCK_EXAM_DURATION_SECONDS * 1000);
+}
+
+/** The blueprint/scoring util works in the official `"M1"`-`"M4"` TOPCIT subject codes;
+ *  `MockExamItem.domainId` stores the FK. Converts the blueprint's code to a `Domain.id` for
+ *  the write side — `Domain.code` follows the same `M${id}` convention (seed-assigned), so this
+ *  is a cheap parse rather than a lookup query. */
+function domainIdFromCode(code: string): number {
+  return Number(code.slice(1));
 }
 
 /** Context block above the question (markdown only — Mock Exam's plain-text templates have
@@ -165,20 +172,6 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-function fallbackNarrative(score: PaperScore, label: string): string {
-  const ranked = [...score.subjects].sort((a, b) => b.percent - a.percent);
-  const best = ranked[0];
-  const weakest = ranked[ranked.length - 1];
-  return (
-    `Your projected score is ${score.projectedScore} / 1000 (${label}), estimated from this ` +
-    `app's own practice items. ` +
-    (best && weakest && best.code !== weakest.code
-      ? `Your strongest subject was ${best.name} (${best.percent}%); focus next on ` +
-        `${weakest.name} (${weakest.percent}%) — your Study Plan has been re-ranked to match.`
-      : 'Your Study Plan has been re-ranked from these results.')
-  );
-}
-
 /** One of the student's own Mock Exam reports, for their result notification. */
 export interface OwnMockExamReportSummary {
   attemptId: string;
@@ -214,7 +207,6 @@ export class MockExamService {
     private readonly contentBank: ContentBankService,
     private readonly grading: GradingService,
     private readonly progressSync: ProgressSyncService,
-    private readonly aiGateway: AiGatewayService,
   ) {}
 
   async getEligibility(userId: string): Promise<MockExamEligibility> {
@@ -312,7 +304,7 @@ export class MockExamService {
           sessionId: session.id,
           questionId: slot.itemId,
           position,
-          subjectCode: slot.subjectCode,
+          domainId: domainIdFromCode(slot.subjectCode),
         })),
       });
       return { attemptId: session.id, resumed: false };
@@ -410,6 +402,7 @@ export class MockExamService {
     const slots = await this.prisma.mockExamItem.findMany({
       where: { sessionId: attemptId },
       orderBy: { position: 'asc' },
+      include: { domain: { select: { code: true } } },
     });
     const items = new Map(
       (await this.contentBank.getGradableItems(slots.map((slot) => slot.questionId))).map(
@@ -449,23 +442,14 @@ export class MockExamService {
 
     const present = graded.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
     const scoredSlots: ScoredSlot[] = present.map((entry) => ({
-      subjectCode: entry.slot.subjectCode,
+      subjectCode: entry.slot.domain.code,
       maxPoints: entry.maxPoints,
       pointsAwarded: entry.grading?.pointsAwarded ?? null,
       ungraded: entry.grading?.status === 'ungraded',
     }));
     const score = scorePaper(scoredSlots);
-    const label = topcitGoalLevelLabel(score.readinessLevel) ?? `Level ${score.readinessLevel}`;
     const answeredCount = present.filter((entry) => entry.stored !== null).length;
     const ungradedCount = scoredSlots.filter((slot) => slot.ungraded).length;
-
-    const aiNarrative = await this.aiGateway.writeMockExamReport({
-      projectedScore: score.projectedScore,
-      readinessLabel: label,
-      answeredCount,
-      totalCount: slots.length,
-      subjects: score.subjects.map(({ name, percent }) => ({ name, percent })),
-    });
 
     const responses: MockExamResponseInput[] = present
       .filter((entry) => entry.stored !== null && entry.grading !== null)
@@ -498,8 +482,6 @@ export class MockExamService {
           answeredCount,
           totalCount: slots.length,
           ungradedCount,
-          narrative: aiNarrative ?? fallbackNarrative(score, label),
-          model: aiNarrative ? 'ai-gateway' : null,
           generatedAt: submittedAt,
         },
       });
@@ -535,7 +517,6 @@ export class MockExamService {
         name: `${subject.code} · ${subject.name}`,
         scorePercent: subject.percent,
       })),
-      narrative: report.narrative,
     };
   }
 
@@ -664,9 +645,7 @@ export class MockExamService {
         bestDelta = delta;
         biggestGainTopic = {
           domainCode: topic.areaCode as TopcitModuleCode,
-          // `Section.code` was removed from the schema — the section's name stands in for its
-          // syllabus number now.
-          sectionNumber: topic.sectionName,
+          sectionNumber: topic.sectionCode,
           title: topic.name,
           subline: `${topic.areaCode} ${topic.areaName} · up to +${Math.round(delta * 100)}% mastery`,
           masteryPercent: Math.round(current * 100),

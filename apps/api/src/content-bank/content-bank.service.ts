@@ -1,8 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { QuestionType, ReviewStatus, type Prisma } from '@topsprep/db';
+import { PUBLISHED_QUESTION_FILTER, QuestionType, ReviewStatus, type Prisma } from '@topsprep/db';
 import {
   CRITICAL_THINKING_SCORE_TIERS,
-  DESCRIPTION_POINTS,
+  DESCRIPTIVE_POINTS,
   MCQ_POINTS,
   SHORT_ANSWER_POINTS,
   type StudentPracticeItem,
@@ -31,9 +31,8 @@ interface ModuleStatus {
 export interface TopicSummary {
   id: string;
   name: string;
-  /** The parent Section's name — used to disambiguate a repeated Topic name (`Topic.code` was
-   *  removed from the schema, so there's no dotted syllabus number left to append instead). */
-  sectionName: string;
+  /** The dotted syllabus number, e.g. `1.4.1` — used to disambiguate a repeated Topic name. */
+  code: string;
   /** Count of published (safe-to-serve) `Question` rows only — never `QuestionDraft` rows, so a
    * student-facing caller never learns about unapproved content (design rule #3). */
   itemCount: number;
@@ -82,6 +81,8 @@ export interface SyllabusTopicEntry {
   /** The Knowledge Map's second ring groups topics by Section (e.g. `Network Technologies`). */
   sectionId: string;
   sectionName: string;
+  /** The dotted syllabus number, e.g. `1.4`. */
+  sectionCode: string;
   subsectionName: string;
   /** Published items only (design rule #3). */
   itemCount: number;
@@ -128,7 +129,7 @@ export interface ContentBankTotals {
 const FIXED_POINTS_BY_TYPE: Record<Exclude<QuestionType, 'CRITICAL_THINKING'>, number> = {
   [QuestionType.MULTIPLE_CHOICE]: MCQ_POINTS,
   [QuestionType.SHORT_ANSWER]: SHORT_ANSWER_POINTS,
-  [QuestionType.DESCRIPTIVE]: DESCRIPTION_POINTS,
+  [QuestionType.DESCRIPTIVE]: DESCRIPTIVE_POINTS,
 };
 
 interface ListItemsQuery {
@@ -154,13 +155,6 @@ interface FetchedItems {
 // Merge-and-paginate in application code (see `listItems`) rather than a single cross-table SQL
 // query — bounded by this at each source table, well past the pilot's ≥600-item scale target.
 const MAX_MERGE_FETCH = 1000;
-
-/** `M${Domain.id}` (1→M1 … 4→M4) — `Domain.code` was removed from the schema; `id` is a stable
- *  1-4 autoincrement assigned in M1-M4 seed order, so this derivation holds as long as the seed
- *  order is never changed. */
-function domainCodeFor(domainId: number): string {
-  return `M${domainId}`;
-}
 
 /**
  * Hand-rolled runtime check for `shortAnswer` — see `CreateContentBankItemDto`'s doc comment for
@@ -370,11 +364,12 @@ export class ContentBankService {
 
   /**
    * @description Authors a new Content Bank item directly (human-authored, never through
-   * `review-queue/` — design rule #3 only applies to AI-drafted items). `status: 'published'`
-   * writes a `Question` row immediately (D1: approved by construction); `'draft'`/
-   * `'under-review'` write a `QuestionDraft` row instead, matching `listItems`'s reverse mapping
-   * (REJECTED ↔ draft, PENDING ↔ under-review). `QuestionDraft` carries no submitter/reviewer
-   * audit trail — `status` is its only workflow state.
+   * `review-queue/` — design rule #3 only applies to AI-drafted items). Always writes a
+   * `Question` row with its full content (shared regardless of lifecycle state — see
+   * `Question`'s doc comment); `status: 'published'` additionally attaches a `QuestionItem`
+   * marker (D1: approved by construction), while `'draft'`/`'under-review'` attach a
+   * `QuestionDraft` marker instead, matching `listItems`'s reverse mapping (REJECTED ↔ draft,
+   * PENDING ↔ under-review).
    * @param input - The authored item, shaped like the Admin `AddQuestionModal` form.
    */
   async createItem(input: CreateContentBankItemInput): Promise<void> {
@@ -398,29 +393,7 @@ export class ContentBankService {
     const { mcqOption, modelAnswer, contextBlock, criticalThinkingScore } =
       buildChildCreates(input);
 
-    if (input.status === 'published') {
-      await this.prisma.question.create({
-        data: {
-          domainId,
-          topicId: topic.id,
-          type: fromContentBankItemType(input.type),
-          questionText: input.question,
-          aiExplanationText: input.aiExplanationText,
-          criticalThinkingScore,
-          ...(mcqOption ? { mcqOption: { create: mcqOption } } : {}),
-          ...(modelAnswer ? { modelAnswer: { create: modelAnswer } } : {}),
-          ...(contextBlock ? { contextBlock: { create: contextBlock } } : {}),
-        },
-      });
-      return;
-    }
-
-    // KNOWN GAP: `QuestionDraft` has no `mcqOption`/`modelAnswer`/`contextBlock` relations (the
-    // pasted schema spec didn't give it any) — a draft only carries its shared fields. Until
-    // schema.prisma grows a place to stash a draft's type-specific content, `mcqOption`/
-    // `modelAnswer`/`contextBlock` built above are silently dropped for anything saved as
-    // 'draft'/'under-review' rather than 'published'. Flagged in CLOSED_DECISIONS.md.
-    await this.prisma.questionDraft.create({
+    await this.prisma.question.create({
       data: {
         domainId,
         topicId: topic.id,
@@ -428,7 +401,19 @@ export class ContentBankService {
         questionText: input.question,
         aiExplanationText: input.aiExplanationText,
         criticalThinkingScore,
-        status: input.status === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED,
+        ...(mcqOption ? { mcqOption: { create: mcqOption } } : {}),
+        ...(modelAnswer ? { modelAnswer: { create: modelAnswer } } : {}),
+        ...(contextBlock ? { contextBlock: { create: contextBlock } } : {}),
+        ...(input.status === 'published'
+          ? { questionItem: { create: {} } }
+          : {
+              questionDraft: {
+                create: {
+                  status:
+                    input.status === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED,
+                },
+              },
+            }),
       },
     });
   }
@@ -439,14 +424,13 @@ export class ContentBankService {
     const topics = await this.prisma.topic.findMany({
       orderBy: { id: 'asc' },
       include: {
-        subsection: { select: { section: { select: { name: true } } } },
-        _count: { select: { questions: true } },
+        _count: { select: { questions: { where: PUBLISHED_QUESTION_FILTER } } },
       },
     });
     return topics.map((topic) => ({
       id: topic.id,
       name: topic.name,
-      sectionName: topic.subsection.section.name,
+      code: topic.code,
       itemCount: topic._count.questions,
     }));
   }
@@ -494,7 +478,7 @@ export class ContentBankService {
   /** Summary counts for the Admin dashboard's Total Questions / Awaiting Review KPI cards. */
   async getContentStats(): Promise<ContentStats> {
     const [totalPublished, totalPendingReview] = await Promise.all([
-      this.prisma.question.count(),
+      this.prisma.question.count({ where: PUBLISHED_QUESTION_FILTER }),
       this.prisma.questionDraft.count({ where: { status: ReviewStatus.PENDING } }),
     ]);
     return { totalPublished, totalPendingReview };
@@ -503,42 +487,45 @@ export class ContentBankService {
   /** Drafts still awaiting review and when the newest was created — the admin's review-queue
    *  notification. */
   async getPendingReviewSummary(): Promise<PendingReviewSummary> {
-    const { _count, _max } = await this.prisma.questionDraft.aggregate({
-      where: { status: ReviewStatus.PENDING },
-      _count: { _all: true },
-      _max: { createdAt: true },
-    });
-    return { count: _count._all, latestSubmittedAt: _max.createdAt };
+    const [count, newest] = await Promise.all([
+      this.prisma.questionDraft.count({ where: { status: ReviewStatus.PENDING } }),
+      this.prisma.questionDraft.findFirst({
+        where: { status: ReviewStatus.PENDING },
+        orderBy: { question: { createdAt: 'desc' } },
+        select: { question: { select: { createdAt: true } } },
+      }),
+    ]);
+    return { count, latestSubmittedAt: newest?.question.createdAt ?? null };
   }
 
   /** Items published since `since`, with their TOPCIT subject (Domain code) — the "new practice
    *  items" notifications. Capped: only per-day and per-subject counts are shown. */
   async listItemsCreatedSince(since: Date): Promise<CreatedItemEvent[]> {
     const items = await this.prisma.question.findMany({
-      where: { createdAt: { gte: since } },
+      where: { ...PUBLISHED_QUESTION_FILTER, createdAt: { gte: since } },
       orderBy: { createdAt: 'desc' },
       take: 5000,
-      select: { createdAt: true, domainId: true },
+      select: { createdAt: true, domain: { select: { code: true } } },
     });
     return items.map((item) => ({
       createdAt: item.createdAt,
-      areaCode: domainCodeFor(item.domainId),
+      areaCode: item.domain.code,
     }));
   }
 
   /** Most-recently-updated review-queue events, for the Admin dashboard's Recent Activity feed. */
   async getRecentDraftEvents(limit: number): Promise<DraftActivityEvent[]> {
     const drafts = await this.prisma.questionDraft.findMany({
-      orderBy: { updatedAt: 'desc' },
+      orderBy: { question: { updatedAt: 'desc' } },
       take: limit,
-      include: { topic: true },
+      include: { question: { include: { topic: true } } },
     });
     return drafts.map((draft) => ({
       id: draft.id,
-      topicName: draft.topic.name,
+      topicName: draft.question.topic.name,
       status: draft.status,
-      createdAt: draft.createdAt,
-      updatedAt: draft.updatedAt,
+      createdAt: draft.question.createdAt,
+      updatedAt: draft.question.updatedAt,
     }));
   }
 
@@ -577,6 +564,7 @@ export class ContentBankService {
   private async fetchQuestions(query: ListItemsQuery): Promise<FetchedItems> {
     const mappedType = query.type ? fromContentBankItemType(query.type) : undefined;
     const where: Prisma.QuestionWhereInput = {
+      ...PUBLISHED_QUESTION_FILTER,
       ...(query.topic ? { topic: { name: query.topic } } : {}),
       ...(mappedType ? { type: mappedType } : {}),
     };
@@ -617,15 +605,17 @@ export class ContentBankService {
 
     const where: Prisma.QuestionDraftWhereInput = {
       status: statusFilter,
-      ...(query.topic ? { topic: { name: query.topic } } : {}),
-      ...(mappedType ? { type: mappedType } : {}),
+      question: {
+        ...(query.topic ? { topic: { name: query.topic } } : {}),
+        ...(mappedType ? { type: mappedType } : {}),
+      },
     };
 
     const [drafts, count] = await Promise.all([
       this.prisma.questionDraft.findMany({
         where,
-        include: { topic: true },
-        orderBy: { updatedAt: 'desc' },
+        include: { question: { include: { topic: true } } },
+        orderBy: { question: { updatedAt: 'desc' } },
         take: MAX_MERGE_FETCH,
       }),
       this.prisma.questionDraft.count({ where }),
@@ -634,11 +624,11 @@ export class ContentBankService {
     return {
       items: drafts.map((draft) => ({
         id: draft.id,
-        question: draft.questionText,
-        topic: draft.topic.name,
-        type: toContentBankItemType(draft.type),
+        question: draft.question.questionText,
+        topic: draft.question.topic.name,
+        type: toContentBankItemType(draft.question.type),
         status: draft.status === ReviewStatus.REJECTED ? 'draft' : 'under-review',
-        lastUpdated: draft.updatedAt.toISOString(),
+        lastUpdated: draft.question.updatedAt.toISOString(),
       })),
       count,
     };
@@ -659,7 +649,7 @@ export class ContentBankService {
   async getStudentItems(itemIds: string[]): Promise<StudentPracticeItem[]> {
     if (itemIds.length === 0) return [];
     const rows = await this.prisma.question.findMany({
-      where: { id: { in: itemIds } },
+      where: { id: { in: itemIds }, ...PUBLISHED_QUESTION_FILTER },
       include: { topic: true, mcqOption: true, modelAnswer: true },
     });
     const byId = new Map(rows.map((row) => [row.id, row]));
@@ -699,7 +689,9 @@ export class ContentBankService {
               include: {
                 topics: {
                   orderBy: { id: 'asc' },
-                  include: { _count: { select: { questions: true } } },
+                  include: {
+                    _count: { select: { questions: { where: PUBLISHED_QUESTION_FILTER } } },
+                  },
                 },
               },
             },
@@ -717,10 +709,11 @@ export class ContentBankService {
               id: topic.id,
               name: topic.name,
               syllabusOrder: entries.length,
-              areaCode: domainCodeFor(domain.id),
+              areaCode: domain.code,
               areaName: domain.name,
               sectionId: section.id,
               sectionName: section.name,
+              sectionCode: section.code,
               subsectionName: subsection.name,
               itemCount: topic._count.questions,
             });
@@ -746,6 +739,7 @@ export class ContentBankService {
                   orderBy: { id: 'asc' },
                   include: {
                     questions: {
+                      where: PUBLISHED_QUESTION_FILTER,
                       orderBy: { createdAt: 'asc' },
                       select: { id: true, type: true, questionText: true, createdAt: true },
                     },
@@ -768,7 +762,7 @@ export class ContentBankService {
               topicName: topic.name,
               sectionId: section.id,
               sectionName: section.name,
-              areaCode: domainCodeFor(domain.id),
+              areaCode: domain.code,
               areaName: domain.name,
               items: topic.questions.map((item) => ({
                 id: item.id,
@@ -796,7 +790,7 @@ export class ContentBankService {
   async getGradableItems(itemIds: string[]): Promise<GradableItemRecord[]> {
     if (itemIds.length === 0) return [];
     const items = await this.prisma.question.findMany({
-      where: { id: { in: itemIds } },
+      where: { id: { in: itemIds }, ...PUBLISHED_QUESTION_FILTER },
       include: { mcqOption: true, modelAnswer: true },
     });
     return items.map((item) => ({
@@ -814,13 +808,14 @@ export class ContentBankService {
    *  paper's assembly pool. No content, so it stays cheap at the full bank's size. */
   async listMockExamCandidates(): Promise<MockExamCandidate[]> {
     const items = await this.prisma.question.findMany({
-      select: { id: true, topicId: true, type: true, domainId: true },
+      where: PUBLISHED_QUESTION_FILTER,
+      select: { id: true, topicId: true, type: true, domain: { select: { code: true } } },
     });
     return items.map((item) => ({
       id: item.id,
       topicId: item.topicId,
       type: item.type,
-      subjectCode: domainCodeFor(item.domainId),
+      subjectCode: item.domain.code,
     }));
   }
 
@@ -831,9 +826,13 @@ export class ContentBankService {
    */
   async getContentBankTotals(): Promise<ContentBankTotals> {
     const [grouped, variableScoreItems] = await Promise.all([
-      this.prisma.question.groupBy({ by: ['topicId', 'type'], _count: { _all: true } }),
+      this.prisma.question.groupBy({
+        by: ['topicId', 'type'],
+        where: PUBLISHED_QUESTION_FILTER,
+        _count: { _all: true },
+      }),
       this.prisma.question.findMany({
-        where: { type: QuestionType.CRITICAL_THINKING },
+        where: { ...PUBLISHED_QUESTION_FILTER, type: QuestionType.CRITICAL_THINKING },
         select: { criticalThinkingScore: true },
       }),
     ]);
@@ -864,11 +863,11 @@ export class ContentBankService {
    */
   async getExplanation(itemId: string): Promise<string | null> {
     try {
-      const item = await this.prisma.question.findUnique({
+      const item = await this.prisma.questionItem.findUnique({
         where: { id: itemId },
-        select: { aiExplanationText: true },
+        select: { question: { select: { aiExplanationText: true } } },
       });
-      return item?.aiExplanationText.trim() || null;
+      return item?.question.aiExplanationText.trim() || null;
     } catch {
       return null;
     }

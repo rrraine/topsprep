@@ -29,20 +29,17 @@ function mcqInput(overrides: Partial<CreateContentBankItemInput> = {}): CreateCo
 function setup(): {
   service: ContentBankService;
   questionCreate: ReturnType<typeof vi.fn>;
-  draftCreate: ReturnType<typeof vi.fn>;
 } {
   const questionCreate = vi.fn().mockResolvedValue({});
-  const draftCreate = vi.fn().mockResolvedValue({});
   const prisma = {
     topic: { findUnique: vi.fn().mockResolvedValue(TOPIC_WITH_DOMAIN) },
     question: { create: questionCreate },
-    questionDraft: { create: draftCreate },
   };
-  return { service: new ContentBankService(prisma as never), questionCreate, draftCreate };
+  return { service: new ContentBankService(prisma as never), questionCreate };
 }
 
 describe('ContentBankService.createItem', () => {
-  it('creates a published multiple-choice Question with its MCQOption child row', async () => {
+  it('creates a published multiple-choice Question with its MCQOption child row and a QuestionItem marker', async () => {
     const { service, questionCreate } = setup();
     await service.createItem(mcqInput());
 
@@ -60,6 +57,7 @@ describe('ContentBankService.createItem', () => {
             correctAnswer: 'A',
           },
         },
+        questionItem: { create: {} },
       }),
     });
   });
@@ -72,22 +70,29 @@ describe('ContentBankService.createItem', () => {
     expect(questionCreate).not.toHaveBeenCalled();
   });
 
-  it('writes a QuestionDraft instead of a Question when status is not published', async () => {
-    const { service, questionCreate, draftCreate } = setup();
+  it('writes a Question with a QuestionDraft marker (not QuestionItem) when status is not published — proving draft content is no longer dropped', async () => {
+    const { service, questionCreate } = setup();
     await service.createItem(mcqInput({ status: 'under-review' }));
 
-    expect(questionCreate).not.toHaveBeenCalled();
-    expect(draftCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({ status: 'PENDING' }),
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        mcqOption: {
+          create: {
+            options: mcqInput().options,
+            correctAnswer: 'A',
+          },
+        },
+        questionDraft: { create: { status: 'PENDING' } },
+      }),
     });
   });
 
   it('maps draft status to REJECTED', async () => {
-    const { service, draftCreate } = setup();
+    const { service, questionCreate } = setup();
     await service.createItem(mcqInput({ status: 'draft' }));
 
-    expect(draftCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({ status: 'REJECTED' }),
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ questionDraft: { create: { status: 'REJECTED' } } }),
     });
   });
 
@@ -110,6 +115,7 @@ describe('ContentBankService.createItem', () => {
             modelText: { leniencyLevel: 'standard', modelAnswerText: 'Covers X, Y, Z.' },
           },
         },
+        questionItem: { create: {} },
       }),
     });
   });
@@ -126,7 +132,11 @@ describe('ContentBankService.createItem', () => {
       }),
     );
     expect(questionCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({ type: 'CRITICAL_THINKING', criticalThinkingScore: 60 }),
+      data: expect.objectContaining({
+        type: 'CRITICAL_THINKING',
+        criticalThinkingScore: 60,
+        questionItem: { create: {} },
+      }),
     });
 
     await expect(
@@ -143,24 +153,54 @@ describe('ContentBankService.createItem', () => {
   });
 });
 
+describe('ContentBankService published-only read filters', () => {
+  it('getStudentItems filters on PUBLISHED_QUESTION_FILTER', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const service = new ContentBankService({ question: { findMany } } as never);
+
+    await service.getStudentItems(['item-1']);
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ questionItem: { isNot: null } }),
+      }),
+    );
+  });
+
+  it('listMockExamCandidates filters on PUBLISHED_QUESTION_FILTER', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const service = new ContentBankService({ question: { findMany } } as never);
+
+    await service.listMockExamCandidates();
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ questionItem: { isNot: null } }),
+      }),
+    );
+  });
+});
+
 describe('ContentBankService.getExplanation', () => {
   it("returns the item's aiExplanationText when it has one", async () => {
-    const findUnique = vi.fn().mockResolvedValue({ aiExplanationText: 'Because X is right.' });
-    const service = new ContentBankService({ question: { findUnique } } as never);
+    const findUnique = vi
+      .fn()
+      .mockResolvedValue({ question: { aiExplanationText: 'Because X is right.' } });
+    const service = new ContentBankService({ questionItem: { findUnique } } as never);
 
     await expect(service.getExplanation('item-1')).resolves.toBe('Because X is right.');
   });
 
   it('returns null when the item has no matching row', async () => {
     const findUnique = vi.fn().mockResolvedValue(null);
-    const service = new ContentBankService({ question: { findUnique } } as never);
+    const service = new ContentBankService({ questionItem: { findUnique } } as never);
 
     await expect(service.getExplanation('item-1')).resolves.toBeNull();
   });
 
   it('returns null instead of throwing when itemId is not a well-formed id', async () => {
     const findUnique = vi.fn().mockRejectedValue(new Error('Inconsistent column data'));
-    const service = new ContentBankService({ question: { findUnique } } as never);
+    const service = new ContentBankService({ questionItem: { findUnique } } as never);
 
     await expect(service.getExplanation('not-a-uuid')).resolves.toBeNull();
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DESCRIPTION_RUBRIC } from '@topsprep/types';
+import { DESCRIPTIVE_RUBRIC } from '@topsprep/types';
 import {
   fromStaticRubric,
   scoreRubric,
@@ -30,7 +30,7 @@ describe('toQualityLevel', () => {
 
 describe('fromStaticRubric', () => {
   it('splits the Description rubric into the spec’s 12/9/6/3 of 30', () => {
-    expect(fromStaticRubric(DESCRIPTION_RUBRIC, 30).map((row) => row.points)).toEqual([
+    expect(fromStaticRubric(DESCRIPTIVE_RUBRIC, 30).map((row) => row.points)).toEqual([
       12, 9, 6, 3,
     ]);
   });
@@ -38,7 +38,7 @@ describe('fromStaticRubric', () => {
 
 describe('scoreRubric', () => {
   it('turns match percentages into level credit × points, and treats a missing row as 0%', () => {
-    const criteria = fromStaticRubric(DESCRIPTION_RUBRIC, 30);
+    const criteria = fromStaticRubric(DESCRIPTIVE_RUBRIC, 30);
     const scores = scoreRubric(
       criteria,
       'standard',

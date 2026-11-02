@@ -46,12 +46,3 @@ export interface RoadmapReasonRequest {
   observationCount: number;
   daysUntilExam: number | null;
 }
-
-/** Mock Exam performance report narrative — the student's own results only (design rule #1). */
-export interface MockExamReportRequest {
-  projectedScore: number;
-  readinessLabel: string;
-  answeredCount: number;
-  totalCount: number;
-  subjects: Array<{ name: string; percent: number }>;
-}

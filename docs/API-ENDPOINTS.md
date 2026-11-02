@@ -410,7 +410,7 @@ items from its own topic. Correctness is **never** client-supplied here.
 | MCQ                         | exact option match                                                          | 5      | yes     |
 | Short Answer/Identification | normalize → exact/alias → fuzzy; `10 / requiredCount × hits`                | 10     | yes     |
 | Short Answer/Written        | concept checker; AI concept check only if that can't confirm full credit    | 10     | yes     |
-| Description                 | AI rubric (static `DESCRIPTION_RUBRIC`) vs. `explanation`, at item leniency | 30     | no      |
+| Description                 | AI rubric (static `DESCRIPTIVE_RUBRIC`) vs. `explanation`, at item leniency | 30     | no      |
 | Performance/Case Analysis   | AI rubric (item's own rubric) vs. `modelAnswer`                             | 40–100 | no      |
 | Performance/UML Diagram     | draw.io XML → Mermaid text → AI rubric vs. `modelAnswer`                    | 40–100 | no      |
 | Performance/Coding          | Judge0 test cases (40%) + AI `PROGRAMMING_RUBRIC` (60%)                     | 40–100 | no      |

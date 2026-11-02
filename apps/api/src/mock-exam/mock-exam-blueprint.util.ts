@@ -1,5 +1,5 @@
 import {
-  DESCRIPTION_POINTS,
+  DESCRIPTIVE_POINTS,
   MCQ_POINTS,
   MOCK_EXAM_SUBJECTS,
   MOCK_EXAM_TYPE_SCORE_WEIGHTS,
@@ -19,7 +19,7 @@ export type PaperItemType = (typeof PAPER_TYPE_ORDER)[number];
 const TYPICAL_POINTS: Record<PaperItemType, number> = {
   MCQ: MCQ_POINTS,
   SHORT_ANSWER: SHORT_ANSWER_POINTS,
-  DESCRIPTION: DESCRIPTION_POINTS,
+  DESCRIPTION: DESCRIPTIVE_POINTS,
 };
 
 export interface PaperCandidate {

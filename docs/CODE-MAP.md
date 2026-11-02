@@ -54,28 +54,37 @@ backend support anymore — not mocked, deleted.
 
 ## Database (`packages/db/schema.prisma`)
 
-Current as of migration `20261031060000_rebrand_questions_schema` — a full rename/restructure:
-`PracticeItem` → `Question`, `ItemDraft` → `QuestionDraft`, `ItemResponse` → `QuestionResponse`,
-`ItemType` → `QuestionType`. Notable models beyond the obvious (`User`, `Question`,
-`PracticeSession`, `QuestionResponse`, `MasteryEstimate`/`MasterySnapshot`): `Domain → Section →
-Subsection → Topic` (the TOPCIT syllabus taxonomy, now 4 levels — `Subtopic` was removed; `Domain`
-has no `code` column anymore, so `M1`–`M4` is always derived as `` `M${domain.id}` `` relying on
-the seed script's fixed insertion order), `MCQOption`/`ModelAnswer`/`ContextBlock`/
-`ContextBlockImage` (a `Question`'s type-specific content, normalized out of the old single
-`contentData` JSON blob), `RegistrationDate`/`CompetencyLevel` (back `User.targetExamDate`/
-`goalCompetencyLevel`), `MockExamItem`/`MockExamReport`, `Notification`,
-`StudentNotificationPreference` (student-only), `ReportedProblem`. `User.softDeletedAt`/
-`isSoftDeleted` mark a soft-deleted account (email/name/password/googleId scrubbed;
-session/response history kept — both are `onDelete: Restrict` from `User` by design).
+Current as of migration `20261102201738_question_item_class_table_inheritance` — building on the
+`20261031060000_rebrand_questions_schema` rename/restructure (`PracticeItem` → `Question`,
+`ItemDraft` → `QuestionDraft`, `ItemResponse` → `QuestionResponse`, `ItemType` → `QuestionType`).
+Notable models beyond the obvious (`User`, `Question`, `PracticeSession`, `QuestionResponse`,
+`MasteryEstimate`/`MasterySnapshot`): `Domain → Section → Subsection → Topic` (the TOPCIT syllabus
+taxonomy, now 4 levels — `Subtopic` was removed; each level has a real `code` column again,
+seed-assigned in insertion order — `Domain` "M1"-"M4", `Section` "1.1", `Subsection` "1.1.1",
+`Topic` "1.1.1.1"), `MCQOption`/`ModelAnswer`/`ContextBlock`/`ContextBlockImage` (a `Question`'s
+type-specific content, normalized out of the old single `contentData` JSON blob), `ExamDate`/
+`CompetencyLevel` (back `User.targetExamDate`/`goalCompetencyLevel`), `MockExamItem`/
+`MockExamReport`, `Notification`, `StudentNotificationPreference` (student-only),
+`ReportedProblem`. `User.softDeletedAt` marks a soft-deleted account (email/name/passwordHash/
+googleId scrubbed; session/response history kept — both are `onDelete: Restrict` from `User` by
+design); `null` means active, reset to `null` on reinstatement.
 
-Also gone in this rewrite: the `PERFORMANCE` question type (Coding/UML-Diagram/Case-Analysis —
-`execution/`'s Judge0 client and draw.io have no backing item type until/unless revisited);
-`SessionMode.DIAGNOSTIC`/`STUDY_AREA` (`PracticeSession.topicId`, Study Area's attach point, is
-gone too); `QuestionResponse.countsTowardMastery`/`gradingDetail`; `QuestionDraft`'s
-submitter/reviewer/notes/timestamp audit trail (`status` is its only state now — and it has no
-`mcqOption`/`modelAnswer`/`contextBlock` relations, a known gap: a draft loses its type-specific
-content until it's published). See `CLOSED_DECISIONS.md` (DATABASE, 2026-10-31) for the full
-rationale.
+`Question`/`QuestionItem`/`QuestionDraft` are a class-table-inheritance split: `Question` holds
+all content (syllabus placement, type, text, AI explanation, critical-thinking score, and the
+`mcqOption`/`modelAnswer`/`contextBlock` children) for both published and in-review rows alike;
+`QuestionItem` (shared PK, `id` only) marks a `Question` as the real admin-approved/published bank
+item, and `QuestionDraft` (shared PK, `id` + `status`) marks one still in the review workflow —
+`status` is its only column now, no submitter/reviewer/notes/timestamp audit trail. This fixes a
+former known gap where a draft lost its type-specific content until promoted (content now always
+lives on `Question`, regardless of lifecycle state). Every read of `Question` that must never
+surface draft/rejected content (design rule #3) filters with `PUBLISHED_QUESTION_FILTER`
+(`@topsprep/db`) rather than assuming every row is published.
+
+Also gone in the `20261031060000` rewrite: the `PERFORMANCE` question type (Coding/UML-Diagram/
+Case-Analysis — `execution/`'s Judge0 client and draw.io have no backing item type until/unless
+revisited); `SessionMode.DIAGNOSTIC`/`STUDY_AREA` (`PracticeSession.topicId`, Study Area's attach
+point, is gone too); `QuestionResponse.countsTowardMastery`/`gradingDetail`. See
+`CLOSED_DECISIONS.md` (DATABASE, 2026-10-31) for the full rationale.
 
 `Question` content import (`pnpm import:mcq-items` and sibling `import:*-items` scripts in root
 `package.json`) has not been re-run against this new shape — it still targets the old

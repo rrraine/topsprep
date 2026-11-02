@@ -2,7 +2,7 @@
  * One-off importer: the Description rows in TOPSPREP_Question_Bank.xlsx -> PracticeItem.
  *
  * Scope: Question Type === "Description" only, from the "Copy of Question Bank 1" sheet — 334
- * rows. Description is graded by AI rubric scoring (`DESCRIPTION_RUBRIC`) against the item's
+ * rows. Description is graded by AI rubric scoring (`DESCRIPTIVE_RUBRIC`) against the item's
  * shared `explanation` column, so `explanation` has to read as the model answer. Nothing novel is
  * authored, so these import the same way the Short Answer rows did: straight to a published
  * `PracticeItem`, origin HUMAN_AUTHORED.
@@ -51,7 +51,7 @@ const SHEET_NAME = 'Copy of Question Bank 1';
 // Mirrors ContentBankService.fromContentBankDifficulty — same map every other import script uses.
 const DIFFICULTY_MAP: Record<string, number> = { Easy: 2, Medium: 3, Hard: 4 };
 
-// Matches DescriptionContentDataDto's @MaxLength on `scenario`.
+// Matches DescriptiveContentDataDto's @MaxLength on `scenario`.
 const MAX_SCENARIO_CHARS = 4_000;
 
 // Search order for the written-out sample answer. "Evaluation Criteria" is left out on purpose —

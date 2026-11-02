@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { MOCK_EXAM_SUBJECTS } from '@topsprep/types';
 import { vi } from 'vitest';
-import { AiGatewayService } from '../ai-gateway/index.js';
 import { ContentBankService, GradingService } from '../content-bank/index.js';
 import { PrismaService } from '../prisma/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
@@ -65,7 +64,6 @@ describe('MockExamService', () => {
     getMasteryEstimates: ReturnType<typeof vi.fn>;
     getMasterySnapshots: ReturnType<typeof vi.fn>;
   };
-  let aiGateway: { writeMockExamReport: ReturnType<typeof vi.fn> };
 
   const session = (overrides: Record<string, unknown> = {}) => ({
     id: 'attempt_1',
@@ -111,8 +109,6 @@ describe('MockExamService', () => {
       getMasteryEstimates: vi.fn().mockResolvedValue([]),
       getMasterySnapshots: vi.fn().mockResolvedValue([]),
     };
-    aiGateway = { writeMockExamReport: vi.fn().mockResolvedValue(null) };
-
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MockExamService,
@@ -120,7 +116,6 @@ describe('MockExamService', () => {
         { provide: ContentBankService, useValue: contentBank },
         { provide: GradingService, useValue: grading },
         { provide: ProgressSyncService, useValue: progressSync },
-        { provide: AiGatewayService, useValue: aiGateway },
       ],
     }).compile();
     service = module.get(MockExamService);
@@ -259,9 +254,9 @@ describe('MockExamService', () => {
     it('grades saved answers, scores to 1000, and records responses and the report together', async () => {
       prisma.practiceSession.findUnique.mockResolvedValue(session());
       prisma.mockExamItem.findMany.mockResolvedValue([
-        { questionId: 'right', subjectCode: 'M1', position: 0, answer: { value: 'A' } },
-        { questionId: 'wrong', subjectCode: 'M1', position: 1, answer: { value: 'B' } },
-        { questionId: 'blank', subjectCode: 'M4', position: 2, answer: null },
+        { questionId: 'right', domain: { code: 'M1' }, position: 0, answer: { value: 'A' } },
+        { questionId: 'wrong', domain: { code: 'M1' }, position: 1, answer: { value: 'B' } },
+        { questionId: 'blank', domain: { code: 'M4' }, position: 2, answer: null },
       ]);
       contentBank.getGradableItems.mockResolvedValue([
         mcqGradable('right', 'A'),
@@ -292,7 +287,6 @@ describe('MockExamService', () => {
           readinessEstimate: 1,
           answeredCount: 2,
           totalCount: 3,
-          model: null, // deterministic narrative — AI unavailable
         }),
       });
     });

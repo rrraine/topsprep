@@ -1,21 +1,21 @@
 import type { TopicSummary } from '../content-bank/index.js';
 import { toContentDistribution } from './content-distribution.util.js';
 
-function topic(id: string, sectionName: string, name: string, itemCount: number): TopicSummary {
-  return { id, name, sectionName, itemCount };
+function topic(id: string, code: string, name: string, itemCount: number): TopicSummary {
+  return { id, name, code, itemCount };
 }
 
 describe('toContentDistribution', () => {
-  it('appends the parent section name to topic names that repeat, keeping each row unique', () => {
+  it('appends the syllabus code to topic names that repeat, keeping each row unique', () => {
     const rows = toContentDistribution([
-      topic('t1', 'Requirements Engineering', 'Requirements Management', 3),
-      topic('t2', 'Business Analysis', 'Requirements Management', 2),
-      topic('t3', 'Database Design', 'Database Design', 5),
+      topic('t1', '1.4.1', 'Requirements Management', 3),
+      topic('t2', '4.1.1', 'Requirements Management', 2),
+      topic('t3', '2.1.1', 'Database Design', 5),
     ]);
 
     expect(rows).toEqual([
-      { id: 't1', topic: 'Requirements Management (Requirements Engineering)', count: 3 },
-      { id: 't2', topic: 'Requirements Management (Business Analysis)', count: 2 },
+      { id: 't1', topic: 'Requirements Management (1.4.1)', count: 3 },
+      { id: 't2', topic: 'Requirements Management (4.1.1)', count: 2 },
       { id: 't3', topic: 'Database Design', count: 5 },
     ]);
     expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
@@ -23,19 +23,19 @@ describe('toContentDistribution', () => {
 
   it('drops topics without published items', () => {
     const rows = toContentDistribution([
-      topic('t1', 'Databases', 'Database Design', 0),
-      topic('t2', 'Databases', 'SQL', 4),
+      topic('t1', '2.1.1', 'Database Design', 0),
+      topic('t2', '2.1.2', 'SQL', 4),
     ]);
 
     expect(rows).toEqual([{ id: 't2', topic: 'SQL', count: 4 }]);
   });
 
-  it('still labels a repeated name with its section when its twin has no items', () => {
+  it('still labels a repeated name with its code when its twin has no items', () => {
     const rows = toContentDistribution([
-      topic('t1', 'Information Security', 'Key Management', 1),
-      topic('t2', 'Cryptography', 'Key Management', 0),
+      topic('t1', '3.4.1', 'Key Management', 1),
+      topic('t2', '3.5.1', 'Key Management', 0),
     ]);
 
-    expect(rows).toEqual([{ id: 't1', topic: 'Key Management (Information Security)', count: 1 }]);
+    expect(rows).toEqual([{ id: 't1', topic: 'Key Management (3.4.1)', count: 1 }]);
   });
 });

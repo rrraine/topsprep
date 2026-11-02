@@ -320,7 +320,7 @@ describe('ProgressSyncService', () => {
       prisma.topic.findUniqueOrThrow.mockResolvedValue({
         id: 'topic_a',
         name: 'Topic A',
-        subsection: { section: { domain: { id: 1 } } },
+        subsection: { section: { domain: { code: 'M1' } } },
       });
     });
 
@@ -571,7 +571,12 @@ describe('ProgressSyncService', () => {
       });
 
       expect(prisma.question.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { topicId: { in: ['topic_1'] } } }),
+        expect.objectContaining({
+          where: expect.objectContaining({
+            questionItem: { isNot: null },
+            topicId: { in: ['topic_1'] },
+          }),
+        }),
       );
       expect(result.itemIds).toEqual(['item_1', 'item_2']);
     });

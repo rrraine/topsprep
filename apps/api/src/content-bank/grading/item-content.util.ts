@@ -1,13 +1,13 @@
 import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
 import { QuestionType } from '@topsprep/db';
 import {
-  DESCRIPTION_MAX_WORDS,
-  DESCRIPTION_POINTS,
+  DESCRIPTIVE_MAX_WORDS,
+  DESCRIPTIVE_POINTS,
   MCQ_POINTS,
   SHORT_ANSWER_POINTS,
   WRITTEN_SHORT_ANSWER_MAX_WORDS,
   type CriticalThinkingContentData,
-  type DescriptionContentData,
+  type DescriptiveContentData,
   type ItemAnswerReveal,
   type McqContentData,
   type PracticeItemAnswer,
@@ -27,7 +27,7 @@ const MAX_OPTION_ID_CHARS = 4;
 export type GradableContent =
   | { type: 'multiple-choice'; data: McqContentData }
   | { type: 'short-answer'; data: ShortAnswerContentData }
-  | { type: 'description'; data: DescriptionContentData }
+  | { type: 'description'; data: DescriptiveContentData }
   /** `score` is `Question.criticalThinkingScore` — a dedicated column, not part of the stored
    *  JSON content. */
   | { type: 'critical-thinking'; data: CriticalThinkingContentData; score: number };
@@ -88,7 +88,7 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
       ) {
         return malformed();
       }
-      return { type: 'description', data: data as unknown as DescriptionContentData };
+      return { type: 'description', data: data as unknown as DescriptiveContentData };
     }
     case QuestionType.CRITICAL_THINKING: {
       const data = row.modelAnswer?.modelText;
@@ -118,7 +118,7 @@ export function maxPointsFor(content: GradableContent): number {
     case 'short-answer':
       return SHORT_ANSWER_POINTS;
     case 'description':
-      return DESCRIPTION_POINTS;
+      return DESCRIPTIVE_POINTS;
     case 'critical-thinking':
       return content.score;
   }
@@ -144,11 +144,11 @@ export function toStudentItemContent(content: GradableContent): StudentItemConte
           }
         : { type: 'short-answer', subtype: 'WRITTEN', maxWords: WRITTEN_SHORT_ANSWER_MAX_WORDS };
     case 'description':
-      return { type: 'description', maxWords: DESCRIPTION_MAX_WORDS };
+      return { type: 'description', maxWords: DESCRIPTIVE_MAX_WORDS };
     case 'critical-thinking':
       return {
         type: 'critical-thinking',
-        maxWords: DESCRIPTION_MAX_WORDS,
+        maxWords: DESCRIPTIVE_MAX_WORDS,
         totalScore: content.score,
       };
   }

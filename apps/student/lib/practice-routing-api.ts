@@ -11,7 +11,7 @@ import type {
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { PRACTICE_SESSIONS_ENDPOINT } from '../app/constants/study-plan.constant';
-import { PRACTICE_CODE_LANGUAGES, RUN_CODE_ENDPOINT } from '../app/constants/practice.constant';
+import { RUN_CODE_ENDPOINT } from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
@@ -100,9 +100,8 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
     isNewTopic: false,
     isTeacherReviewed: false,
     reviewer: null,
-    referenceLessonUrl: item.referenceLessonUrl,
-    // MOCK: no content-bank field for this yet — see `PracticeQuestionMeta.exampleCode`'s doc.
-    exampleCode: null,
+    referenceLessonUrl: null,
+    context: item.context,
   };
   const content = item.content;
 
@@ -117,28 +116,6 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
       wrongOptionReasons: {},
     };
   }
-  if (content.type === 'performance' && content.subtype === 'CODING') {
-    return {
-      ...meta,
-      type: 'programming',
-      prompt: promptOf(item),
-      constraints: [],
-      languages: [...PRACTICE_CODE_LANGUAGES],
-      starterCodeByLanguage: {},
-      testCases: content.sampleTestCases,
-      rationale: 'Submit your solution to see how it scored.',
-    };
-  }
-  if (content.type === 'performance' && content.subtype === 'UML_DIAGRAM') {
-    return {
-      ...meta,
-      type: 'diagramming',
-      prompt: promptOf(item),
-      rationale: 'Mark your diagram as done to have it graded.',
-      referenceDiagramUrl: null,
-    };
-  }
-
   const hint =
     content.type === 'short-answer' &&
     content.subtype === 'IDENTIFICATION' &&
@@ -169,9 +146,6 @@ export function toFreeTextAnswer(item: StudentPracticeItem, value: string): Prac
             .filter(Boolean)
         : [value];
     return { type: 'short-answer', answers: answers.length > 0 ? answers : [value] };
-  }
-  if (content.type === 'performance' && content.subtype === 'CASE_ANALYSIS') {
-    return { type: 'performance', subtype: 'CASE_ANALYSIS', text: value };
   }
   return { type: 'description', text: value };
 }
@@ -223,11 +197,6 @@ export function applyGradedResult(
     case 'diagramming':
     case 'programming': {
       const parts = [gradeSummaryOf(result)];
-      if (grading.testCases) {
-        parts.push(
-          `Test cases: ${grading.testCases.passedCount} / ${grading.testCases.totalCount} passed.`,
-        );
-      }
       parts.push(
         ...grading.rubric.map(
           (row) => `${row.label}: ${row.pointsAwarded} / ${row.maxPoints} (${row.level}).`,

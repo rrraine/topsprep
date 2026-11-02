@@ -1,7 +1,7 @@
 export type LeniencyLevel = 'lenient' | 'standard' | 'strict';
 
 /** One row of a leniency band — a score-percentage range mapped to a 1–5 grading level. */
-export interface DescriptionGradingBand {
+export interface DescriptiveGradingBand {
   level: number;
   min: number;
   max: number;
@@ -10,10 +10,10 @@ export interface DescriptionGradingBand {
 /**
  * The full static rubric — one band list per leniency level. Matches
  * `DescriptionGradingConfig.bands` (a singleton row, system-wide policy, not admin-editable per
- * question); an admin authoring a Description item only picks which key applies
- * (`DescriptionContentData.leniencyLevel`).
+ * question); an admin authoring a Descriptive item only picks which key applies
+ * (`DescriptiveContentData.leniencyLevel`).
  */
-export type DescriptionGradingBands = Record<LeniencyLevel, DescriptionGradingBand[]>;
+export type DescriptiveGradingBands = Record<LeniencyLevel, DescriptiveGradingBand[]>;
 
 /**
  * Descriptive item content — lives in `ModelAnswer.modelText` (keyed by the question's id).
@@ -23,13 +23,13 @@ export type DescriptionGradingBands = Record<LeniencyLevel, DescriptionGradingBa
  * The optional context block lives in `ContextBlock`/`ContextBlockImage` — shared across every
  * item type, not just this one — see `PracticeItemContext`.
  */
-export interface DescriptionContentData {
+export interface DescriptiveContentData {
   leniencyLevel: LeniencyLevel;
   modelAnswerText: string;
 }
 
 /**
- * Critical Thinking item content — same shape and grading path as `DescriptionContentData`
+ * Critical Thinking item content — same shape and grading path as `DescriptiveContentData`
  * (leniency-band AI scoring against `modelAnswerText`). Worth an admin-adjustable
  * `Question.criticalThinkingScore` instead of Descriptive's fixed 30 points, matching
  * `Pebble_Question_Bank.xlsx`'s `{40, 60, 80, 100}` tiers (`CRITICAL_THINKING_SCORE_TIERS` in

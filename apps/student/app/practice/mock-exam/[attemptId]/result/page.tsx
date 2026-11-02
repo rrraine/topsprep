@@ -501,9 +501,6 @@ export default function MockExamResultPage(): React.JSX.Element {
           <p className="mt-1 text-[13px] font-semibold text-pb-muted">
             Readiness estimate: {result.readinessLabel}
           </p>
-          {result.narrative ? (
-            <p className="mt-2 max-w-md text-[13px] leading-6 text-pb-muted">{result.narrative}</p>
-          ) : null}
 
           <PbLevelMeter score={result.projectedScore} className="mt-5" />
 

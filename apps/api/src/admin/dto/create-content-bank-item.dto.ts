@@ -19,7 +19,7 @@ import {
   type ContentBankStatus,
   type CreateContentBankItemInput,
   type CriticalThinkingContentData,
-  type DescriptionContentData,
+  type DescriptiveContentData,
   type LeniencyLevel,
   type PracticeMcqOption,
   type ShortAnswerContentData,
@@ -42,7 +42,7 @@ class McqOptionDto implements PracticeMcqOption {
   text!: string;
 }
 
-class DescriptionContentDataDto implements DescriptionContentData {
+class DescriptiveContentDataDto implements DescriptiveContentData {
   @IsIn(LENIENCY_LEVELS)
   leniencyLevel!: LeniencyLevel;
 
@@ -112,8 +112,8 @@ export class CreateContentBankItemDto implements CreateContentBankItemInput {
   // --- description ---
   @IsOptional()
   @ValidateNested()
-  @Type(() => DescriptionContentDataDto)
-  description?: DescriptionContentDataDto;
+  @Type(() => DescriptiveContentDataDto)
+  description?: DescriptiveContentDataDto;
 
   // --- critical-thinking ---
   @IsOptional()

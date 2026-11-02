@@ -11,15 +11,16 @@ export const LIBRARY_OVERVIEW_ENDPOINT = '/student/library';
 
 /**
  * Display labels for `LibraryQuestionType` (docs/UI Design Standards.md §6A — "Multiple choice ·
- * Short answer · Descriptive · Performance", used verbatim per AGENT_INSTRUCTIONS' "copy is
- * final"). A presentation-layer map, not the type itself — other screens (e.g. the Admin Content
- * Bank) label the same values differently ("MCQ").
+ * Short answer · Descriptive", used verbatim per AGENT_INSTRUCTIONS' "copy is final"; `Performance`
+ * was cut along with the type itself, and `Critical Thinking` matches the label used elsewhere,
+ * e.g. `ContentBankTable`). A presentation-layer map, not the type itself — other screens (e.g.
+ * the Admin Content Bank) label the same values differently ("MCQ").
  */
 export const LIBRARY_QUESTION_TYPE_LABEL: Record<LibraryQuestionType, string> = {
   'multiple-choice': 'Multiple choice',
   'short-answer': 'Short answer',
   description: 'Descriptive',
-  performance: 'Performance',
+  'critical-thinking': 'Critical Thinking',
 };
 
 /** The Library search row's type `<select>` options (README "Search row"). */
@@ -28,7 +29,7 @@ export const LIBRARY_TYPE_FILTER_OPTIONS: Array<{ value: LibraryTypeFilter; labe
   { value: 'multiple-choice', label: 'Multiple choice' },
   { value: 'short-answer', label: 'Short answer' },
   { value: 'description', label: 'Descriptive' },
-  { value: 'performance', label: 'Performance' },
+  { value: 'critical-thinking', label: 'Critical Thinking' },
 ];
 
 /** Mastery below this percent is "Weak" (docs/UI Design Standards.md §2.3's `weakThreshold`,

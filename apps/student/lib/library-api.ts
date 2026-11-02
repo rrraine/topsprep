@@ -16,7 +16,7 @@ const VALID_QUESTION_TYPES = new Set<LibraryQuestionType>([
   'multiple-choice',
   'short-answer',
   'description',
-  'performance',
+  'critical-thinking',
 ]);
 const VALID_LAST_RESULTS = new Set<LibraryQuestion['lastResult']>(['none', 'correct', 'wrong']);
 

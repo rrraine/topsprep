@@ -23,7 +23,7 @@ export interface IdentificationContentData {
 
 /**
  * Graded like Description — AI rubric scoring (`SHORT_ANSWER_WRITTEN_RUBRIC`) against
- * `modelAnswerText` (lives in `ModelAnswer.modelText`, same as `DescriptionContentData`). No
+ * `modelAnswerText` (lives in `ModelAnswer.modelText`, same as `DescriptiveContentData`). No
  * leniency pick (the grading service hardcodes 'standard').
  */
 export interface WrittenContentData {

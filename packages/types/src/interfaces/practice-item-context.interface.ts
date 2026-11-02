@@ -1,7 +1,7 @@
 /**
  * The optional block shown above an item's `question` — `PracticeItem.context`/
  * `ItemDraft.context` in `schema.prisma`. Shared across every item type (renamed from the old
- * per-type `scenario` field, which only `DescriptionContentData`/`PerformanceContentData`
+ * per-type `scenario` field, which only `DescriptiveContentData`/`PerformanceContentData`
  * carried) since `Pebble_Question_Bank.xlsx`'s `question_items` table attaches a context block to
  * any question type, including Multiple Choice (its first sample row is an MCQ with a Java code
  * context block).

@@ -26,7 +26,6 @@ import {
   fetchNextPracticeItems,
   fetchPracticeSession,
   revealPracticeItem,
-  runSampleTests,
   submitPracticeAnswer,
   toPracticeQuestion,
 } from '../practice-routing-api';
@@ -40,7 +39,6 @@ export interface PracticeSlot {
   question: PracticeQuestion;
   /** Selected option id, free-text answer, or source code. */
   draft: string;
-  diagramXml: string | null;
   /** Private notes, flags, and self-ratings stay on this device — no backend for them yet. */
   notes: string;
   flagged: boolean;
@@ -62,7 +60,6 @@ export interface AdaptivePracticeSession {
   updateSlot: (itemId: string, patch: Partial<Omit<PracticeSlot, 'item'>>) => void;
   /** Grades an answer server-side (or records a peek when `answer` is `null`). */
   grade: (itemId: string, answer: PracticeItemAnswer | null) => Promise<PracticeResponseResult>;
-  runSampleCode: (itemId: string, language: string, source: string) => Promise<void>;
   /** Ends the session (counts toward the Study Streak) — call once, on exit. */
   complete: () => void;
 }
@@ -137,7 +134,6 @@ function toSlot(item: StudentPracticeItem): PracticeSlot {
     item,
     question: toPracticeQuestion(item),
     draft: '',
-    diagramXml: null,
     notes: '',
     flagged: false,
     selfAssessment: null,
@@ -290,19 +286,6 @@ export function useAdaptivePracticeSession(
     [toast, updateSlot],
   );
 
-  const runSampleCode = useCallback(
-    async (itemId: string, language: string, source: string): Promise<void> => {
-      const slot = slotsRef.current.find((candidate) => candidate.item.id === itemId);
-      const content = slot?.item.content;
-      if (!content || content.type !== 'performance' || content.subtype !== 'CODING') return;
-      const run = await runSampleTests(language, source, content.sampleTestCases);
-      if (run.verdict === 'compilation-error') toast.error('Compilation error — check your code.');
-      else if (run.verdict === 'queued') toast.info('The runner is busy — try again in a moment.');
-      else toast.info(`${run.passedCount} / ${run.totalCount} sample tests passed.`);
-    },
-    [toast],
-  );
-
   const complete = useCallback((): void => {
     const sessionId = sessionIdRef.current;
     if (!sessionId) return;
@@ -326,7 +309,6 @@ export function useAdaptivePracticeSession(
       ensureLookahead,
       updateSlot,
       grade,
-      runSampleCode,
       complete,
     };
   }
@@ -345,7 +327,6 @@ export function useAdaptivePracticeSession(
     ensureLookahead,
     updateSlot,
     grade,
-    runSampleCode,
     complete,
   };
 }

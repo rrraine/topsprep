@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
-  DESCRIPTION_POINTS,
-  DESCRIPTION_RUBRIC,
+  DESCRIPTIVE_POINTS,
+  DESCRIPTIVE_RUBRIC,
   MCQ_POINTS,
   SHORT_ANSWER_POINTS,
   SHORT_ANSWER_WRITTEN_RUBRIC,
@@ -76,7 +76,7 @@ function ungraded(base: ItemGradingResult): ItemGradingResult {
  * - **Short Answer / Written** — AI rubric (static `SHORT_ANSWER_WRITTEN_RUBRIC`, 10 pts, fixed
  *   'standard' leniency) against the stored model answer — same mechanism as Description, a
  *   smaller rubric.
- * - **Description** — AI rubric (static `DESCRIPTION_RUBRIC`, 30 pts) against the stored model
+ * - **Description** — AI rubric (static `DESCRIPTIVE_RUBRIC`, 30 pts) against the stored model
  *   answer.
  * - **Critical Thinking** — same leniency-band grading as Description, against the item's own
  *   admin-adjustable `criticalThinkingScore`.
@@ -127,7 +127,7 @@ export class GradingService {
         question: questionWithContext(item),
         modelAnswer: content.data.modelAnswerText,
         studentAnswer: answer.text,
-        criteria: fromStaticRubric(DESCRIPTION_RUBRIC, DESCRIPTION_POINTS),
+        criteria: fromStaticRubric(DESCRIPTIVE_RUBRIC, DESCRIPTIVE_POINTS),
         leniency: content.data.leniencyLevel,
       });
     }
@@ -141,7 +141,7 @@ export class GradingService {
         question: questionWithContext(item),
         modelAnswer: content.data.modelAnswerText,
         studentAnswer: answer.text,
-        criteria: fromStaticRubric(DESCRIPTION_RUBRIC, content.score),
+        criteria: fromStaticRubric(DESCRIPTIVE_RUBRIC, content.score),
         leniency: content.data.leniencyLevel,
       });
     }

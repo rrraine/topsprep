@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  PUBLISHED_QUESTION_FILTER,
   QuestionType,
   SessionMode,
   SessionStatus,
@@ -180,12 +181,6 @@ export interface RoutedItemIds {
   exhausted: boolean;
 }
 
-/** `Domain.code` was removed from the schema — every TOPCIT subject code is `M${Domain.id}`
- *  (1→M1 … 4→M4), relying on the seed script's fixed M1-M4 insertion order. */
-function domainCodeFor(domainId: number): string {
-  return `M${domainId}`;
-}
-
 // `Domain` is only recorded once, on `Section` — reaching it from a Topic walks the whole chain.
 // Zen Mode's two-tier routing (`item-routing.util.ts`) runs its domain tier over these 4 rows
 // directly.
@@ -193,9 +188,9 @@ const TOPIC_DOMAIN_INCLUDE = {
   subsection: { include: { section: { include: { domain: true } } } },
 } as const satisfies Prisma.TopicInclude;
 
-// Same chain as a `select`, for queries that only need the Domain id.
+// Same chain as a `select`, for queries that only need the Domain code.
 const TOPIC_DOMAIN_SELECT = {
-  subsection: { select: { section: { select: { domain: { select: { id: true } } } } } },
+  subsection: { select: { section: { select: { domain: { select: { code: true } } } } } },
 } as const satisfies Prisma.TopicSelect;
 
 // Modes whose responses are followed by immediate feedback — the BKT learning transition applies
@@ -805,7 +800,7 @@ export class ProgressSyncService {
               select: {
                 subsection: {
                   select: {
-                    section: { select: { domain: { select: { id: true, name: true } } } },
+                    section: { select: { domain: { select: { code: true, name: true } } } },
                   },
                 },
               },
@@ -827,7 +822,7 @@ export class ProgressSyncService {
       aiExplanationText: row.question.aiExplanationText,
       mcqOption: row.question.mcqOption,
       modelAnswer: row.question.modelAnswer,
-      domainCode: domainCodeFor(row.question.topic.subsection.section.domain.id),
+      domainCode: row.question.topic.subsection.section.domain.code,
       domainName: row.question.topic.subsection.section.domain.name,
     }));
   }
@@ -859,6 +854,7 @@ export class ProgressSyncService {
         orderBy: { id: 'asc' },
         select: {
           id: true,
+          code: true,
           name: true,
           sections: {
             select: {
@@ -894,7 +890,7 @@ export class ProgressSyncService {
       if (touched.length === 0) continue;
       touchedDomainIds.add(domain.id);
       results.push({
-        code: domainCodeFor(domain.id),
+        code: domain.code,
         name: domain.name,
         from: average(touched.map((topicId) => fromByTopicId.get(topicId) ?? 0)) * 100,
         to: average(touched.map((topicId) => toByTopicId.get(topicId) ?? 0)) * 100,
@@ -924,7 +920,7 @@ export class ProgressSyncService {
             ? average(known.map((topicId) => estimateByTopicId.get(topicId)!)) * 100
             : 0;
         results.push({
-          code: domainCodeFor(domain.id),
+          code: domain.code,
           name: domain.name,
           from: pct,
           to: pct,
@@ -954,7 +950,7 @@ export class ProgressSyncService {
         // (`ROUTING_ITEM_TYPES`) is defined over the three remaining TOPCIT types only; it has no
         // adaptive-routing slot yet (TARGETED mode can still serve it explicitly, by request —
         // see `routeTargetedItemIds`/`itemTypeFor`).
-        where: { type: { not: QuestionType.CRITICAL_THINKING } },
+        where: { ...PUBLISHED_QUESTION_FILTER, type: { not: QuestionType.CRITICAL_THINKING } },
         select: {
           id: true,
           topicId: true,
@@ -977,7 +973,7 @@ export class ProgressSyncService {
     const candidates: RoutingCandidate[] = items.map((item) => ({
       id: item.id,
       topicId: item.topicId,
-      domainCode: domainCodeFor(item.topic.subsection.section.domain.id),
+      domainCode: item.topic.subsection.section.domain.code,
       // Safe: the query above already excludes CRITICAL_THINKING.
       type: toRoutingItemType(item.type as Exclude<QuestionType, 'CRITICAL_THINKING'>),
     }));
@@ -1035,6 +1031,7 @@ export class ProgressSyncService {
       }),
       this.prisma.question.findMany({
         where: {
+          ...PUBLISHED_QUESTION_FILTER,
           topicId: { in: config.subtopicIds },
           ...(config.types.length > 0 ? { type: { in: config.types.map(itemTypeFor) } } : {}),
         },
@@ -1155,7 +1152,7 @@ export class ProgressSyncService {
       return {
         topicId: topic.id,
         topicName: topic.name,
-        domainCode: domainCodeFor(topic.subsection.section.domain.id),
+        domainCode: topic.subsection.section.domain.code,
         estimate,
         observationCount,
       };
