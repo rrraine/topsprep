@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildLibraryOverview,
   domainDisplayName,
+  topicDescription,
   sectionDisplayName,
   topicDisplayNum,
   type RawLibraryTopic,
@@ -17,6 +18,7 @@ function topic(overrides: Partial<RawLibraryTopic> = {}): RawLibraryTopic {
     sectionName: 'Software Fundamentals',
     areaCode: 'M1',
     areaName: 'Software Development',
+    subtopicNames: [],
     items: [],
     ...overrides,
   };
@@ -208,5 +210,20 @@ describe('library display names', () => {
     expect(section.num).toBe('1.1');
     expect(section.name).toBe('Software Fundamentals');
     expect(section.subtopics[0]!.num).toBe('1.1.1');
+  });
+});
+
+describe('topicDescription', () => {
+  it('is empty when the topic has no subtopics', () => {
+    expect(topicDescription([])).toBe('');
+  });
+
+  it('lists up to three subtopic names', () => {
+    expect(topicDescription(['A', 'B'])).toBe('Covers: A, B');
+    expect(topicDescription(['A', 'B', 'C'])).toBe('Covers: A, B, C');
+  });
+
+  it('collapses the rest into "+N more"', () => {
+    expect(topicDescription(['A', 'B', 'C', 'D', 'E'])).toBe('Covers: A, B, C +2 more');
   });
 });

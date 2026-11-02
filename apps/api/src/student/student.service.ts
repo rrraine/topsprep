@@ -66,7 +66,11 @@ import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 import { buildLibraryOverview } from './library-overview.util.js';
-import { buildSessionResult, buildSessionResultItemDetail } from './session-result.util.js';
+import {
+  buildSessionResult,
+  buildSessionResultItemDetail,
+  targetedSessionLabel,
+} from './session-result.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
 
@@ -867,7 +871,7 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
       session.mode === SessionMode.STUDY_AREA
         ? (session.topicName ?? 'Study Area')
         : session.mode === SessionMode.TARGETED
-          ? 'Targeted practice'
+          ? targetedSessionLabel(session.targetedTopicNames)
           : 'Mixed practice',
     mode: modeLabel,
     dateLabel,

@@ -28,9 +28,9 @@ export interface LibraryQuestion {
  * to this schema's `Topic`, not its `Subtopic` model — `Topic` is where `PracticeItem`s and
  * `MasteryEstimate` actually attach (schema.prisma's `Area` doc comment); the schema's own
  * `Subsection` layer in between is flattened away here, same as `SyllabusTopicEntry` already does
- * for the Knowledge Map. `desc` is always `''`: `Topic` has no description field and design rule
- * #4 forbids writing new syllabus-excerpt copy — TODO(design): Standards §6.16 "Subtopic card"
- * wants a one-line description; revisit if/when Topic gains a real one.
+ * for the Knowledge Map. `desc` is the card's one-line description (Standards §6.16), built from the Topic's own
+ * Subtopic names (`Covers: A, B, C +2 more`) — `Topic` has no description field and design rule
+ * #4 forbids writing new syllabus-excerpt copy. Empty when the Topic has no Subtopics.
  */
 export interface LibrarySubtopic {
   id: string;

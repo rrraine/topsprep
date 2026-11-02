@@ -6,6 +6,7 @@ import {
   buildSessionResultItems,
   buildSessionResultTopicDeltas,
   sessionResultTitle,
+  targetedSessionLabel,
 } from './session-result.util.js';
 
 function mcqResponse(overrides: Partial<SessionResponseDetail> = {}): SessionResponseDetail {
@@ -205,5 +206,21 @@ describe('buildSessionResultTopicDeltas', () => {
         total: 1,
       },
     ]);
+  });
+});
+
+describe('targetedSessionLabel', () => {
+  it('names a single-topic session by its topic', () => {
+    expect(targetedSessionLabel(['Software Reuse'])).toBe('Software Reuse');
+  });
+
+  it('collapses extra topics into "+N more"', () => {
+    expect(targetedSessionLabel(['Software Reuse', 'Testing', 'Design Patterns'])).toBe(
+      'Software Reuse +2 more',
+    );
+  });
+
+  it('falls back when no topic name resolves', () => {
+    expect(targetedSessionLabel([])).toBe('Targeted practice');
   });
 });

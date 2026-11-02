@@ -37,6 +37,21 @@ export function domainDisplayName(domainCode: string, domainName: string): strin
   return domainName.startsWith(prefix) ? domainName.slice(prefix.length).trim() : domainName;
 }
 
+/** How many Subtopic names a Library card's description lists before collapsing to "+N more". */
+const DESCRIPTION_SUBTOPIC_LIMIT = 3;
+
+/**
+ * @description A Library card's one-line description, built from the Topic's own Subtopic names
+ * (`Covers: A, B, C +2 more`) so no new syllabus copy is written (design rule #4). Empty when the
+ * Topic has no Subtopics.
+ */
+export function topicDescription(subtopicNames: string[]): string {
+  if (subtopicNames.length === 0) return '';
+  const shown = subtopicNames.slice(0, DESCRIPTION_SUBTOPIC_LIMIT).join(', ');
+  const rest = subtopicNames.length - DESCRIPTION_SUBTOPIC_LIMIT;
+  return rest > 0 ? `Covers: ${shown} +${rest} more` : `Covers: ${shown}`;
+}
+
 /**
  * @description Assembles `GET /student/library`'s response from the raw syllabus-ordered Topic
  * list and this student's responses. Pure — `ContentBankService`/`ProgressSyncService` do the
@@ -97,9 +112,7 @@ export function buildLibraryOverview(
       id: topic.topicId,
       num: topicDisplayNum(topic.topicCode),
       name: topic.topicName,
-      // TODO(design): Topic has no description field yet (see library.interface.ts); the
-      // Subtopic card's one-line description (Standards §6.16) is left blank until it does.
-      desc: '',
+      desc: topicDescription(topic.subtopicNames),
       pct: answeredPct(answered, total),
       questions: topic.items.map((item, index) => ({
         id: item.id,

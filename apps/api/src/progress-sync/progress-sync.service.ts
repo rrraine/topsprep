@@ -143,6 +143,9 @@ export interface RecentSessionInfo {
   completedAt: Date;
   /** Study Area only. */
   topicName: string | null;
+  /** Targeted only — names of the Topics the session was started against, in pick order. Empty
+   *  when none can be resolved (e.g. a Topic was removed). */
+  targetedTopicNames: string[];
   /** Mock Exam only. */
   projectedScore: number | null;
   answered: number;
@@ -822,11 +825,33 @@ export class ProgressSyncService {
         mode: true,
         completedAt: true,
         startedAt: true,
+        config: true,
         topic: { select: { name: true } },
         mockExamReport: { select: { projectedScore: true, answeredCount: true } },
       },
     });
     if (sessions.length === 0) return [];
+
+    const topicIdsBySession = new Map<string, string[]>();
+    for (const session of sessions) {
+      if (session.mode !== SessionMode.TARGETED) continue;
+      const ids = (session.config as { subtopicIds?: unknown } | null)?.subtopicIds;
+      if (Array.isArray(ids)) {
+        topicIdsBySession.set(
+          session.id,
+          ids.filter((id): id is string => typeof id === 'string'),
+        );
+      }
+    }
+    const topicNameById = new Map<string, string>();
+    const allTopicIds = [...new Set([...topicIdsBySession.values()].flat())];
+    if (allTopicIds.length > 0) {
+      const topics = await this.prisma.topic.findMany({
+        where: { id: { in: allTopicIds } },
+        select: { id: true, name: true },
+      });
+      for (const topic of topics) topicNameById.set(topic.id, topic.name);
+    }
 
     const counts = await this.prisma.itemResponse.groupBy({
       by: ['sessionId', 'isCorrect'],
@@ -847,6 +872,10 @@ export class ProgressSyncService {
       mode: session.mode,
       completedAt: session.completedAt ?? session.startedAt,
       topicName: session.topic?.name ?? null,
+      targetedTopicNames: (topicIdsBySession.get(session.id) ?? []).flatMap((id) => {
+        const name = topicNameById.get(id);
+        return name ? [name] : [];
+      }),
       projectedScore: session.mockExamReport?.projectedScore ?? null,
       ...(tally.get(session.id) ?? { answered: 0, graded: 0, correct: 0 }),
       ...(session.mockExamReport ? { answered: session.mockExamReport.answeredCount } : {}),

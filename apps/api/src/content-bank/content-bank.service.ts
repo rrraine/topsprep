@@ -116,6 +116,8 @@ export interface RawLibraryTopic {
   sectionName: string;
   areaCode: string;
   areaName: string;
+  /** The Topic's child Subtopic names in syllabus order — the Library card's description source. */
+  subtopicNames: string[];
   items: RawLibraryItem[];
 }
 
@@ -874,6 +876,7 @@ export class ContentBankService {
                 topics: {
                   orderBy: { displayOrder: 'asc' },
                   include: {
+                    subtopics: { orderBy: { displayOrder: 'asc' }, select: { name: true } },
                     practiceItems: {
                       orderBy: { createdAt: 'asc' },
                       select: {
@@ -907,6 +910,7 @@ export class ContentBankService {
               sectionName: section.name,
               areaCode: domain.code,
               areaName: domain.name,
+              subtopicNames: topic.subtopics.map((subtopic) => subtopic.name),
               items: topic.practiceItems.map((item) => ({
                 id: item.id,
                 questionCode: item.questionCode,

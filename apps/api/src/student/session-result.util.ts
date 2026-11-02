@@ -24,10 +24,6 @@ import type {
 const MODE_TITLE: Record<'ZEN' | 'STUDY_AREA' | 'TARGETED', string> = {
   ZEN: 'Zen Session',
   STUDY_AREA: 'Study Session',
-  // TODO(design): Standards §6.11 names a targeted session by its subsection instead of a
-  // number ("the subsection name for targeted sessions") for the Recent sessions timeline list —
-  // not implemented here, since reconstructing a readable name from `PracticeSession.config`
-  // after the fact needs another Topic-name lookup this endpoint doesn't otherwise need.
   TARGETED: 'Practice Session',
 };
 
@@ -205,6 +201,17 @@ export function buildSessionResultTopicDeltas(
       total: given.length,
     };
   });
+}
+
+/**
+ * @description The Recent sessions list label for a Targeted session (Standards §6.11 names it by
+ * what was practiced, not a number): the Topic's name, or `Name +N more` when several Topics were
+ * picked. Falls back to `Targeted practice` when no Topic name could be resolved.
+ */
+export function targetedSessionLabel(topicNames: string[]): string {
+  const [first, ...rest] = topicNames;
+  if (!first) return 'Targeted practice';
+  return rest.length > 0 ? `${first} +${rest.length} more` : first;
 }
 
 export function sessionResultTitle(

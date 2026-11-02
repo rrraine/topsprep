@@ -54,6 +54,12 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   yet". Scraping the official site was rejected as fragile for ~2 dates a year; an admin-managed
   exam-dates table remains the option if hand-editing becomes a burden.
 
+- **Library card descriptions + Targeted session names (2026-11-03):** a Library Subtopic
+  card's one-line description is built from the Topic's own Subtopic names (`Covers: A, B, C +2
+more`) instead of a new `Topic.description` column, so no new syllabus copy is written (rule
+  #4). A Targeted session in Recent sessions is named by its Topic name (`Name +N more` when
+  several), not its Subsection's; falls back to `Targeted practice`.
+
 ## API-ENDPOINTS
 
 - **2026-10-29 — Pebble handoff implementation: route map.** Keep the student app's existing
