@@ -24,6 +24,9 @@ import { writePendingTargetedConfig } from '../../../lib/targeted-practice-confi
 const QUESTION_TYPES: LibraryQuestionType[] = LIBRARY_TYPE_FILTER_OPTIONS.slice(1).map(
   (option) => option.value as LibraryQuestionType,
 );
+/** How many choice chips show before the "Show more" button — a Section can hold dozens of
+ *  subtopics, so the rest stay collapsed (all of them are still selected). */
+const COLLAPSED_CHIP_COUNT = 8;
 const COUNT_OPTIONS = [5, 10, 20, 50] as const;
 const TIME_LIMIT_OPTIONS = [5, 10, 20, 30, 60] as const;
 type TimeLimitMinutes = 0 | (typeof TIME_LIMIT_OPTIONS)[number];
@@ -35,28 +38,25 @@ const CHIP_CLASS = 'h-9! px-3.5! text-[12px]!';
 const CELL_CLASS = 'h-10! text-[13px]!';
 const RADIO_CARD_CLASS = 'py-3!';
 
-function questionCountForTypes(subtopic: LibrarySubtopic, types: LibraryQuestionType[]): number {
-  if (types.length === 0) return subtopic.questions.length;
-  return subtopic.questions.filter((question) => types.includes(question.type)).length;
+/** One choice chip: a single subtopic (Section/Subtopic Practice) or a whole Section's worth of
+ *  subtopics (Domain Practice, which lists topics only, never their subtopics). */
+interface SetupGroup {
+  id: string;
+  num: string;
+  name: string;
+  subtopics: LibrarySubtopic[];
 }
 
-function SetupChipLabel({
-  subtopic,
-  count,
-}: {
-  subtopic: LibrarySubtopic;
-  count: number;
-}): React.JSX.Element {
-  return (
-    <>
-      {subtopic.num} {subtopic.name} · {count}
-    </>
-  );
+function questionCountForTypes(group: SetupGroup, types: LibraryQuestionType[]): number {
+  const questions = group.subtopics.flatMap((subtopic) => subtopic.questions);
+  if (types.length === 0) return questions.length;
+  return questions.filter((question) => types.includes(question.type)).length;
 }
 
 /**
  * @description Practice setup (Standards §6.17). Reached from the Library's Practice buttons via
- * `?domain=&section=&subtopics=&type=` — see `handlePracticeSection`/`handlePracticeSubtopic` in
+ * `?domain=&section=&subtopics=&type=` — without `section` it is Domain Practice: every Section
+ * of the domain is listed (and pre-selected) as one chip each, with no subtopics shown. See `handlePracticeSection`/`handlePracticeSubtopic` in
  * `app/library/page.tsx`. Builds a `PracticeConfig` the same way the handoff describes; "Start
  * practice" hands it to `/practice/targeted` (via `writePendingTargetedConfig`), which starts the
  * real TARGETED session on `AdaptivePracticeHost` — `timeLimitMin` (the countdown bar) and
@@ -78,9 +78,34 @@ function PracticeSetupContent(): React.JSX.Element {
     (candidate) => candidate.id === sectionId,
   );
 
-  const [selectedSubtopicIds, setSelectedSubtopicIds] = useState<Set<string>>(
-    new Set(initialSubtopicIds),
+  // Domain Practice (no `section`): one chip per Section. Otherwise one chip per subtopic.
+  const groups: SetupGroup[] = !domain
+    ? []
+    : sectionId
+      ? (section?.subtopics ?? []).map((subtopic) => ({
+          id: subtopic.id,
+          num: subtopic.num,
+          name: subtopic.name,
+          subtopics: [subtopic],
+        }))
+      : domain.sections.map((candidate) => ({
+          id: candidate.id,
+          num: candidate.num,
+          name: candidate.name,
+          subtopics: candidate.subtopics,
+        }));
+  const groupNoun = sectionId ? 'subtopics' : 'topics';
+
+  // Everything starts selected unless the link names specific subtopics (Subtopic Practice).
+  const [selectedGroupIds, setSelectedGroupIds] = useState<Set<string>>(
+    () =>
+      new Set(
+        initialSubtopicIds.length > 0 && sectionId
+          ? initialSubtopicIds
+          : groups.map((group) => group.id),
+      ),
   );
+  const [showAllGroups, setShowAllGroups] = useState(false);
   const [selectedTypes, setSelectedTypes] = useState<LibraryQuestionType[]>(
     initialType &&
       initialType !== 'all' &&
@@ -93,7 +118,7 @@ function PracticeSetupContent(): React.JSX.Element {
   const [timeLimitMin, setTimeLimitMin] = useState<TimeLimitMinutes>(0);
   const [check, setCheck] = useState<CheckMode>('each');
 
-  if (!section || !domain) {
+  if (!domain || (sectionId && !section)) {
     return (
       <PebbleStudentShell {...shellProps}>
         <div className="flex flex-col items-center gap-3 py-16 text-center">
@@ -108,9 +133,19 @@ function PracticeSetupContent(): React.JSX.Element {
     );
   }
 
-  const selectedSubtopics = section.subtopics.filter((subtopic) =>
-    selectedSubtopicIds.has(subtopic.id),
-  );
+  const selectedSubtopics = groups
+    .filter((group) => selectedGroupIds.has(group.id))
+    .flatMap((group) => group.subtopics);
+  const selectedGroupCount = groups.filter((group) => selectedGroupIds.has(group.id)).length;
+  const allInitiallySelected = initialSubtopicIds.length === 0 || !sectionId;
+  const visibleGroups =
+    showAllGroups || groups.length <= COLLAPSED_CHIP_COUNT
+      ? groups
+      : groups.filter(
+          (group, index) =>
+            index < COLLAPSED_CHIP_COUNT ||
+            (!allInitiallySelected && initialSubtopicIds.includes(group.id)),
+        );
   const pool = selectedSubtopics.flatMap((subtopic) =>
     selectedTypes.length === 0
       ? subtopic.questions
@@ -125,19 +160,19 @@ function PracticeSetupContent(): React.JSX.Element {
   const checkLabel = check === 'each' ? 'Check after each' : 'Check at the end';
   const timeLabel = timeLimitMin === 0 ? 'No limit' : `${timeLimitMin} min`;
 
-  function toggleSubtopic(subtopicId: string): void {
+  function toggleGroup(groupId: string): void {
     setLastSubtopicAlert(false);
-    setSelectedSubtopicIds((prev) => {
-      if (prev.has(subtopicId)) {
+    setSelectedGroupIds((prev) => {
+      if (prev.has(groupId)) {
         if (prev.size === 1) {
           setLastSubtopicAlert(true);
           return prev;
         }
         const next = new Set(prev);
-        next.delete(subtopicId);
+        next.delete(groupId);
         return next;
       }
-      return new Set(prev).add(subtopicId);
+      return new Set(prev).add(groupId);
     });
   }
 
@@ -156,7 +191,7 @@ function PracticeSetupContent(): React.JSX.Element {
     if (pool.length === 0 || !domain) return;
     writePendingTargetedConfig({
       domain: domain.code,
-      subtopicIds: [...selectedSubtopicIds],
+      subtopicIds: selectedSubtopics.map((subtopic) => subtopic.id),
       types: selectedTypes,
       count: effectiveCount,
       timeLimitMin,
@@ -184,7 +219,7 @@ function PracticeSetupContent(): React.JSX.Element {
           <div className="pt-1.5">
             <h1 className="text-[24px] font-bold tracking-[-0.02em] text-pb-ink">Practice setup</h1>
             <p className="ml-12 mt-0.5 text-[13px] text-pb-muted">
-              {domain.name} · {section.name}
+              {domain.name} · {section ? section.name : 'All topics'}
             </p>
           </div>
         </div>
@@ -192,33 +227,43 @@ function PracticeSetupContent(): React.JSX.Element {
         <div className="flex flex-col gap-[18px] rounded-[22px] border border-pb-border bg-pb-surface p-5">
           <section>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-[14px] font-bold text-pb-ink">Subtopics</h2>
+              <h2 className="text-[14px] font-bold text-pb-ink">
+                {section ? 'Subtopics' : 'Topics'}
+              </h2>
               <span className="text-[12px] text-pb-muted">
-                {selectedSubtopics.length} subtopics · {pool.length} questions
+                {selectedGroupCount} {groupNoun} · {pool.length} questions
               </span>
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
-              {section.subtopics.map((subtopic) => {
-                const selected = selectedSubtopicIds.has(subtopic.id);
+              {visibleGroups.map((group) => {
+                const selected = selectedGroupIds.has(group.id);
                 return (
                   <PbChoiceChip
                     className={CHIP_CLASS}
-                    key={subtopic.id}
+                    key={group.id}
                     selected={selected}
-                    onClick={() => toggleSubtopic(subtopic.id)}
+                    onClick={() => toggleGroup(group.id)}
                   >
                     {selected ? <CheckIcon className="size-3.5" /> : null}
-                    <SetupChipLabel
-                      subtopic={subtopic}
-                      count={questionCountForTypes(subtopic, selectedTypes)}
-                    />
+                    {group.num} {group.name} · {questionCountForTypes(group, selectedTypes)}
                   </PbChoiceChip>
                 );
               })}
+              {groups.length > COLLAPSED_CHIP_COUNT ? (
+                <PbChoiceChip
+                  className={CHIP_CLASS}
+                  selected={false}
+                  onClick={() => setShowAllGroups((prev) => !prev)}
+                >
+                  {showAllGroups
+                    ? 'Show less'
+                    : `Show ${groups.length - visibleGroups.length} more`}
+                </PbChoiceChip>
+              ) : null}
             </div>
             {lastSubtopicAlert ? (
               <p className="mt-2 text-[12px] text-pb-red-600">
-                Keep at least one subtopic in the queue.
+                Keep at least one {section ? 'subtopic' : 'topic'} in the queue.
               </p>
             ) : null}
           </section>
