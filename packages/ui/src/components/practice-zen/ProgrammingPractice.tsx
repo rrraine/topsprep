@@ -31,9 +31,8 @@ import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuest
 const CODE_DEBOUNCE_MS = 600;
 const NOTES_DEBOUNCE_MS = 600;
 /** Judge0 submissions queue past this wait rather than reject (SRS non-functional requirement) —
- *  if the stubbed `runCode` hasn't settled by then, the UI must show "queued", not sit looking
- *  hung. Once real Judge0 wiring lands, the queued verdict should come from the service itself
- *  instead of this client-side timeout, but the visible behavior stays the same either way. */
+ *  if `runCode` hasn't settled by then, the UI must show "queued", not sit looking hung. The
+ *  Execution Service can also report `queued` itself; this client-side timeout is the backstop. */
 const RUN_QUEUED_AFTER_MS = 10_000;
 /** Wider than the other Practice/Zen templates (700px) — Programming's own Figma frames use an
  *  almost-full-width column (~1173px) for the code editor, and the user asked for both
@@ -102,9 +101,10 @@ export interface ProgrammingPracticeProps {
   readonly onNext: () => void;
   readonly onExitConfirmed: () => void;
 
-  /** Stub — TODO wire to the Execution Service. Resolves/rejects a mocked promise for now. */
+  /** Runs the code against the item's sample test cases (the host calls the Execution Service)
+   *  and resolves when the run settles; a rejection resets the Run button to idle. */
   readonly runCode: (questionId: string, language: string, source: string) => Promise<void>;
-  /** Stub — TODO wire to the real coding-item submit flow. */
+  /** Submits the code as the item's final attempt (the host grades it server-side). */
   readonly submitCode: (questionId: string, language: string, source: string) => Promise<void>;
 
   /** A TARGETED session's "Check answers: At the end" setting (Standards §6.17) — when `false`,
@@ -343,7 +343,7 @@ export function ProgrammingPractice({
     try {
       await submitCode(question.id, programmingState.language, codeDraft);
     } catch {
-      // Best-effort placeholder — real error surfacing lands with the Execution Service wiring.
+      // The host surfaces grading errors itself; the editor just stays as the student left it.
     }
   }
 

@@ -32,6 +32,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@monaco-editor/react": "4.7.0",
     "@topsprep/types": "workspace:*",
     "mermaid": "11.4.1",
     "recharts": "^3.10.1"

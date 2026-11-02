@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import Editor, { loader } from '@monaco-editor/react';
+import { useEffect, useState } from 'react';
 import type { CodeTestCase } from '@topsprep/types';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { ExpandIcon } from '../icons/ExpandIcon';
@@ -61,8 +62,8 @@ export interface CodeExecutionPanelSlotProps {
    * renders what it is given, and never a verdict.
    */
   readonly onRun: () => void;
-  /** Stub — TODO wire to the real coding-item submit flow. Distinct from `onRun`: this is the
-   *  item's final scored attempt, not a scratch run. */
+  /** Fires when the student hits Submit. Distinct from `onRun`: this is the item's final scored
+   *  attempt (graded server-side by the host), not a scratch run. */
   readonly onSubmit: () => void;
 }
 
@@ -86,6 +87,18 @@ const CODE_SURFACE: Record<CodeEditorTheme, { body: string; gutter: string; text
 const TOOL_BUTTON_CLASS =
   'flex h-8 items-center justify-center gap-1.5 rounded-full border border-pb-border bg-pb-surface px-3 text-[12px] font-semibold text-pb-ink transition-colors duration-200 hover:border-pb-ink disabled:cursor-not-allowed disabled:opacity-60';
 
+const MONACO_THEME: Record<CodeEditorTheme, string> = { light: 'light', dark: 'vs-dark' };
+const EDITOR_OPTIONS = {
+  minimap: { enabled: false },
+  fontSize: 12,
+  lineHeight: 21,
+  scrollBeyondLastLine: false,
+  automaticLayout: true,
+  tabSize: 4,
+  padding: { top: 12, bottom: 12 },
+  ariaLabel: 'Code editor',
+} as const;
+
 const OUTPUT_TABS: ReadonlyArray<readonly [CodeExecutionTab, string]> = [
   ['test-cases', 'Test cases'],
   ['output', 'Output'],
@@ -93,11 +106,10 @@ const OUTPUT_TABS: ReadonlyArray<readonly [CodeExecutionTab, string]> = [
 
 /**
  * @description Programming panel's code-editor chrome (Figma 520:4457 and its Test Cases/Output
- * sibling) — language dropdown, light/dark theme toggle, an editable code area standing in for
- * Monaco, and a lower Test Cases/Output panel with Run/Submit. The editor body is a plain
- * `<textarea>` styled to match the Figma frame — TODO swap for `@monaco-editor/react` once that
- * dependency is added; every other prop on this component (language, theme, tab, value) maps
- * directly onto Monaco's own API, so the swap shouldn't need prop-shape changes.
+ * sibling) — language dropdown, light/dark theme toggle, a Monaco code editor, and a lower Test
+ * Cases/Output panel with Run/Submit. Monaco is fetched from a CDN at runtime (the
+ * `@monaco-editor/react` default); if that fails to load, the editor falls back to a plain
+ * `<textarea>` so the student can still write and submit code.
  *
  * This component only owns chrome and local tab/editor state — the caller runs the code (via
  * `onRun`) and feeds the result back through `runStatus` and `output`.
@@ -124,6 +136,11 @@ export function CodeExecutionPanelSlot({
   onSubmit,
 }: CodeExecutionPanelSlotProps): React.JSX.Element {
   const [expanded, setExpanded] = useState(false);
+  // Monaco comes from a CDN; offline or blocked, `loader.init()` rejects and we use the textarea.
+  const [monacoFailed, setMonacoFailed] = useState(false);
+  useEffect(() => {
+    loader.init().catch(() => setMonacoFailed(true));
+  }, []);
   const lineCount = Math.max(value.split('\n').length, 1);
   const isDark = theme === 'dark';
   const surface = CODE_SURFACE[theme];
@@ -183,27 +200,41 @@ export function CodeExecutionPanelSlot({
           </div>
         </div>
 
-        {/* Editor body — Monaco placeholder */}
-        <div className={`flex min-h-0 flex-1 ${surface.body}`}>
-          <div
-            aria-hidden="true"
-            className={`flex select-none flex-col items-end px-3 py-3 font-mono text-xs leading-[21px] ${surface.gutter}`}
-          >
-            {Array.from({ length: lineCount }, (_, index) => (
-              <span key={index}>{index + 1}</span>
-            ))}
+        {/* Editor body */}
+        {monacoFailed ? (
+          <div className={`flex min-h-0 flex-1 ${surface.body}`}>
+            <div
+              aria-hidden="true"
+              className={`flex select-none flex-col items-end px-3 py-3 font-mono text-xs leading-[21px] ${surface.gutter}`}
+            >
+              {Array.from({ length: lineCount }, (_, index) => (
+                <span key={index}>{index + 1}</span>
+              ))}
+            </div>
+            <textarea
+              value={value}
+              onChange={(event) => onChange(event.target.value)}
+              spellCheck={false}
+              aria-label="Code editor"
+              rows={expanded ? Math.max(lineCount, 28) : Math.min(Math.max(lineCount, 10), 18)}
+              className={`w-full resize-none bg-transparent py-3 pr-4 font-mono text-xs leading-[21px] outline-none ${
+                expanded ? 'h-full' : 'min-h-[280px]'
+              } ${surface.text}`}
+            />
           </div>
-          <textarea
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            spellCheck={false}
-            aria-label="Code editor"
-            rows={expanded ? Math.max(lineCount, 28) : Math.min(Math.max(lineCount, 10), 18)}
-            className={`w-full resize-none bg-transparent py-3 pr-4 font-mono text-xs leading-[21px] outline-none ${
-              expanded ? 'h-full' : 'min-h-[280px]'
-            } ${surface.text}`}
-          />
-        </div>
+        ) : (
+          <div className={`min-h-0 ${expanded ? 'flex-1' : 'h-[300px]'} ${surface.body}`}>
+            <Editor
+              height="100%"
+              language={language}
+              theme={MONACO_THEME[theme]}
+              value={value}
+              onChange={(next) => onChange(next ?? '')}
+              options={EDITOR_OPTIONS}
+              loading={<p className="p-4 text-[12px] text-pb-muted">Loading editor…</p>}
+            />
+          </div>
+        )}
 
         {/* Test cases / Output */}
         <div className="border-t border-pb-border bg-pb-surface-2">
