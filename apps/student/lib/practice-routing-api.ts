@@ -8,6 +8,7 @@ import type {
   PracticeSessionSummary,
   StudentPracticeItem,
 } from '@topsprep/types';
+import { readApiErrorMessage } from '@topsprep/ui/api-error';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { PRACTICE_SESSIONS_ENDPOINT } from '../app/constants/study-plan.constant';
@@ -22,9 +23,7 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    const detail = (await response.json().catch(() => null)) as { message?: unknown } | null;
-    const message = typeof detail?.message === 'string' ? detail.message : null;
-    throw new Error(message ?? `Request failed: ${response.status}`);
+    throw new Error(await readApiErrorMessage(response, (res) => `Request failed: ${res.status}`));
   }
   return (await response.json()) as T;
 }

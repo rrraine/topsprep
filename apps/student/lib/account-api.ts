@@ -1,4 +1,5 @@
 import type { ReportProblemPayload, StudentNotificationPreferences } from '@topsprep/types';
+import { readApiErrorMessage as errorMessage } from '@topsprep/ui/api-error';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch, refreshAccessToken, signOutLocally } from '@topsprep/ui/authorized-fetch';
 import {
@@ -7,13 +8,6 @@ import {
 } from '../app/constants/account.constant';
 import { NOTIFICATION_PREFERENCES_ENDPOINT } from '../app/constants/notifications.constant';
 import { API_BASE_URL } from './env';
-
-async function errorMessage(response: Response, fallback: string): Promise<string> {
-  const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
-  if (typeof body?.message === 'string') return body.message;
-  if (Array.isArray(body?.message)) return body.message.join(' ');
-  return fallback;
-}
 
 /** @description Account Settings' Notifications tab — defaults until the student saves. */
 export async function fetchNotificationPreferences(
