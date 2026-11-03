@@ -12,6 +12,7 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
 import { AppConfigModule, AppConfigService } from '../config/index.js';
 import { MailModule } from '../mail/index.js';
 import { RedisModule } from '../redis/index.js';
+import { SchoolModule } from '../school/index.js';
 
 @Module({
   imports: [
@@ -30,6 +31,8 @@ import { RedisModule } from '../redis/index.js';
     // Sole path to the external email-sending API — PasswordResetService's token is Redis-only,
     // but AuthService#requestPasswordReset needs MailService to actually deliver the reset link.
     MailModule,
+    // Resolves a profile update's school pick (id or raw typed name) into a `schoolId`.
+    SchoolModule,
     // Configures the access-token secret/expiry as JwtService's default; the refresh token
     // is signed with a different secret via an explicit `secret` override in AuthService, since
     // a refresh token must never double as a valid access token.

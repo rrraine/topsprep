@@ -2,7 +2,6 @@ import {
   MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE,
   MOCK_EXAM_SUBJECTS,
   MOCK_EXAM_TOTAL_POINTS,
-  normalizeSchoolName,
   phRegionLabel,
   type MockExamBenchmark,
   type MockExamBenchmarkGroup,
@@ -19,11 +18,13 @@ export interface BenchmarkSubjectPercent {
   percent: number;
 }
 
-/** A student's latest Mock Exam report, with the school/region it's grouped by. */
+/** A student's latest Mock Exam report, with the school/region it's grouped by. `schoolName` is
+ *  only for the group's display label — grouping itself is by `schoolId` equality, not text. */
 export interface BenchmarkReport {
   projectedScore: number;
   subjects: BenchmarkSubjectPercent[];
-  school: string | null;
+  schoolId: string | null;
+  schoolName: string | null;
   region: string | null;
 }
 
@@ -103,8 +104,9 @@ function groupOf(
 /**
  * @description The Dashboard Benchmark tab from the student's own latest report and every other
  * student's latest one: an "All users" group, plus "My region" and "My school" groups of the
- * others who share the student's region code / school (compared by `normalizeSchoolName`, so
- * case and spacing don't split a school). Region and school groups need
+ * others who share the student's region code / `schoolId` — the FK to the admin-curated `School`
+ * table is already the canonical grouping key, so no text normalization happens here (unlike
+ * before the School table existed). Region and school groups need
  * `MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE` members before showing numbers; "All users" needs one.
  * Pure — the service does the Prisma reads.
  * @param own - The student's latest report, with their own school/region.
@@ -114,7 +116,6 @@ export function buildBenchmark(
   own: BenchmarkReport,
   others: readonly BenchmarkReport[],
 ): MockExamBenchmark {
-  const ownSchool = own.school ? normalizeSchoolName(own.school) : null;
   return {
     yourScore: own.projectedScore,
     groups: [
@@ -129,10 +130,10 @@ export function buildBenchmark(
       ),
       groupOf(
         'school',
-        ownSchool ? (own.school?.trim() ?? null) : null,
+        own.schoolId ? own.schoolName : null,
         own,
         others,
-        (report) => report.school !== null && normalizeSchoolName(report.school) === ownSchool,
+        (report) => report.schoolId !== null && report.schoolId === own.schoolId,
         MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE,
       ),
     ],

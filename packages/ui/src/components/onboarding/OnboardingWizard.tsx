@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import type { SchoolSuggestion } from '@topsprep/types';
 import {
   DEFAULT_EXAM_DATE_OPTIONS,
   DEFAULT_GOAL_LEVEL_OPTIONS,
@@ -25,6 +26,9 @@ export type OnboardingOutcome = {
   goalCompetencyLevel: number;
   /** Trimmed; `null` when left blank or skipped. */
   school: string | null;
+  /** Set only when `school` is an unmodified pick from `onSchoolQuery`'s suggestions — `null` for
+   *  free-typed/fallback text (the host resolves that case server-side). */
+  schoolId: string | null;
   /** A `PH_REGIONS` code; `null` when not picked or skipped. */
   region: string | null;
   startedPreTest: boolean;
@@ -42,6 +46,13 @@ export interface OnboardingWizardProps {
    * wizard's exit point either way.
    */
   onComplete?: (outcome: OnboardingOutcome) => void;
+  /** Step 3's school suggest lookup (`GET /student/schools/suggest` or equivalent). Defaults to
+   *  returning no suggestions, so a host that doesn't wire this up just gets plain free-text entry. */
+  onSchoolQuery?: (query: string) => Promise<SchoolSuggestion[]>;
+}
+
+async function noSchoolSuggestions(): Promise<SchoolSuggestion[]> {
+  return [];
 }
 
 /** The displayed step total ("Step N of 4") — internal step 5 (Focus Area, the "Skip for Now"
@@ -65,6 +76,7 @@ export function OnboardingWizard({
   goalLevelOptions = DEFAULT_GOAL_LEVEL_OPTIONS,
   focusAreaOptions = DEFAULT_FOCUS_AREA_OPTIONS,
   onComplete,
+  onSchoolQuery = noSchoolSuggestions,
 }: OnboardingWizardProps): React.JSX.Element {
   const [step, setStep] = useState(1);
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
@@ -73,7 +85,19 @@ export function OnboardingWizard({
   const [goalLevelId, setGoalLevelId] = useState<string | null>(null);
   const [focusAreaIds, setFocusAreaIds] = useState<string[]>([]);
   const [school, setSchool] = useState('');
+  // `null` whenever `school` is free-typed/fallback text, rather than an unmodified pick.
+  const [schoolId, setSchoolId] = useState<string | null>(null);
   const [region, setRegion] = useState('');
+
+  function handleSchoolChange(next: string): void {
+    setSchool(next);
+    setSchoolId(null);
+  }
+
+  function handleSchoolSelect(option: SchoolSuggestion): void {
+    setSchool(option.name);
+    setSchoolId(option.id);
+  }
 
   function goTo(nextStep: number, dir: 'forward' | 'backward'): void {
     setDirection(dir);
@@ -84,16 +108,20 @@ export function OnboardingWizard({
     targetExamDate: string | null;
     goalCompetencyLevel: number;
     school: string | null;
+    schoolId: string | null;
     region: string | null;
   } | null {
     if (!goalLevelId || !isExamDateChoiceComplete(examDateId, customExamDate)) return null;
     const goalOption = goalLevelOptions.find((option) => option.id === goalLevelId);
     if (!goalOption) return null;
     const targetExamDate = resolveExamDateChoice(examDateOptions, examDateId, customExamDate);
+    const trimmedSchool = school.trim();
     return {
       targetExamDate,
       goalCompetencyLevel: goalOption.level,
-      school: school.trim() || null,
+      school: trimmedSchool || null,
+      // A pick only still counts once the text hasn't since been edited away from it.
+      schoolId: trimmedSchool && schoolId ? schoolId : null,
       region: region || null,
     };
   }
@@ -164,12 +192,15 @@ export function OnboardingWizard({
             {step === 3 ? (
               <SchoolRegionStep
                 school={school}
-                onSchoolChange={setSchool}
+                onSchoolChange={handleSchoolChange}
+                onSchoolSelect={handleSchoolSelect}
+                onSchoolQuery={onSchoolQuery}
                 region={region}
                 onRegionChange={setRegion}
                 onContinue={() => goTo(4, 'forward')}
                 onSkip={() => {
                   setSchool('');
+                  setSchoolId(null);
                   setRegion('');
                   goTo(4, 'forward');
                 }}

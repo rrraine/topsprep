@@ -1,6 +1,7 @@
 # Code map
 
-**Last verified:** 2026-10-31, against `feat/rebrand-backend-plumb`, by reading the actual
+**Last verified:** 2026-11-03, against `feat/rebrand` (the `school/` module addition below), by
+reading the actual
 controllers/services/frontend files — not by trusting `TO-RESOLVE.md`/`API-ENDPOINTS.md`, both of
 which were found stale in places as of this date (they describe the state when each entry was
 written, not necessarily now). **Check this file first** when you need to know what's real vs.
@@ -14,27 +15,31 @@ point of it existing.
 Only `auth/`, `student/`, and `admin/` have controllers (public routes). Everything else is
 internal-only, called module-to-module — see `.claude/CLAUDE.md`'s module table for ownership.
 
-| Module           | State                                                                                                                                                                               |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth/`          | Full: register/login/refresh/logout, Google OAuth, profile/password update, **`DELETE /auth/account`** (soft-delete)                                                                |
-| `student/`       | Full route surface — see below                                                                                                                                                      |
-| `admin/`         | Full except 2FA/active-sessions-revoke/notification-prefs (deliberately disabled, "Coming soon" — TO-RESOLVE #40, not mocked)                                                       |
-| `content-bank/`  | Full for `Question`/`QuestionDraft` (MCQ/short-answer/description/critical-thinking only — `PERFORMANCE` and the Diagnostic sampler were both cut in the 2026-10-31 schema rewrite) |
-| `progress-sync/` | Full, incl. `getTopicsCompletedToday` (re-derived from any-mode `QuestionResponse`s today, not a Study-Area-scoped session — that mode is gone)                                     |
-| `roadmap/`       | Full — `RoadmapService.buildStudyPlan` now also returns `todayQueue`/`weeklyFocus`/`weekdayLessonCount`; `ProgressInsightsService` (Knowledge Map, Radar)                           |
-| `mock-exam/`     | Full, incl. `getHistory` (score history/score-card/biggest-gain/by-section-change)                                                                                                  |
-| `execution/`     | Full (Judge0 proxy only)                                                                                                                                                            |
-| `ai-gateway/`    | Full                                                                                                                                                                                |
-| `notifications/` | Full, incl. student notification preferences (`getPreferences`/`updatePreferences`)                                                                                                 |
-| `support/`       | **New** — store-only, no controller. `submitProblemReport`. No triage/Admin review UI.                                                                                              |
-| `mail/`          | Full                                                                                                                                                                                |
-| `review-queue/`  | **Does not exist as a module.** AI-drafted-item approval workflow is unimplemented.                                                                                                 |
+| Module           | State                                                                                                                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auth/`          | Full: register/login/refresh/logout, Google OAuth, profile/password update, **`DELETE /auth/account`** (soft-delete)                                                                                                                             |
+| `student/`       | Full route surface — see below                                                                                                                                                                                                                   |
+| `admin/`         | Full except 2FA/active-sessions-revoke/notification-prefs (deliberately disabled, "Coming soon" — TO-RESOLVE #40, not mocked)                                                                                                                    |
+| `content-bank/`  | Full for `Question`/`QuestionDraft` (MCQ/short-answer/description/critical-thinking only — `PERFORMANCE` and the Diagnostic sampler were both cut in the 2026-10-31 schema rewrite)                                                              |
+| `progress-sync/` | Full, incl. `getTopicsCompletedToday` (re-derived from any-mode `QuestionResponse`s today, not a Study-Area-scoped session — that mode is gone)                                                                                                  |
+| `roadmap/`       | Full — `RoadmapService.buildStudyPlan` now also returns `todayQueue`/`weeklyFocus`/`weekdayLessonCount`; `ProgressInsightsService` (Knowledge Map, Radar)                                                                                        |
+| `mock-exam/`     | Full, incl. `getHistory` (score history/score-card/biggest-gain/by-section-change)                                                                                                                                                               |
+| `execution/`     | Full (Judge0 proxy only)                                                                                                                                                                                                                         |
+| `ai-gateway/`    | Full                                                                                                                                                                                                                                             |
+| `notifications/` | Full, incl. student notification preferences (`getPreferences`/`updatePreferences`)                                                                                                                                                              |
+| `support/`       | **New** — store-only, no controller. `submitProblemReport`. No triage/Admin review UI.                                                                                                                                                           |
+| `mail/`          | Full                                                                                                                                                                                                                                             |
+| `review-queue/`  | **Does not exist as a module.** AI-drafted-item approval workflow is unimplemented.                                                                                                                                                              |
+| `school/`        | **New** — no controller; owns `schools` table (replaces free-text `User.school`). `suggest`/`resolveForUser` wired into `student/`/`auth/`. `listPendingSchools`/`approveSchool`/`rejectSchool` provisioned but unwired — no admin route/UI yet. |
 
 ### `student/` routes (base `/student`, `JwtAuthGuard`+`RolesGuard('STUDENT')` unless noted)
 
 - `notifications/overview`, `notifications/read-all`, `notifications/:id/read`
 - `notifications/preferences` GET/PUT
 - `dashboard/overview`, `profile/overview`, `library`, `profile/exam-goal` PATCH
+- `schools/suggest` GET — `?q=` typeahead for onboarding step 3 / Account › Profile's school field
+  (`school/`'s `SchoolService.suggest`); `PATCH /auth/profile` takes the pick as `schoolId`, or a
+  manual `schoolName` resolved server-side (exact-canonical reuse, else a new `PENDING` row)
 - `practice/sessions` POST, `practice/sessions/:id/complete` POST
 - `pre-assessment` GET/POST — 20 questions from `content-bank/pre-assessment/pre-assessment.json`
   (shuffled per student, answer keys server-only, unreviewed items blocked in production); one

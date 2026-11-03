@@ -40,7 +40,11 @@ import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
 import { useStudentProfileOverview } from '../../../lib/hooks/use-student-profile-overview';
 import { useTheme } from '../../../lib/hooks/use-theme';
 import { saveExamGoal } from '../../../lib/onboarding-api';
-import { changeStudentPassword, updateStudentProfile } from '../../../lib/profile-api';
+import {
+  changeStudentPassword,
+  suggestSchools,
+  updateStudentProfile,
+} from '../../../lib/profile-api';
 import { buildStudyDataCsv } from '../../../lib/mock-data/account.mock';
 
 const VALID_TABS: PbAccountTabId[] = ['profile', 'study-goal', 'settings', 'privacy'];
@@ -153,22 +157,29 @@ export default function AccountPage(): React.JSX.Element {
               lastName: personalInfoOverride?.lastName ?? identity.lastName ?? '',
               email: identity.email ?? '',
               school: personalInfoOverride?.school ?? data.university ?? '',
+              schoolId: personalInfoOverride?.schoolId ?? null,
               region: personalInfoOverride?.region ?? data.region ?? '',
             }}
             errorMessage={profileError}
-            onSave={async ({ firstName, lastName, school, region }) => {
+            onSchoolQuery={suggestSchools}
+            onSave={async ({ firstName, lastName, school, schoolId, region }) => {
               setProfileError(null);
               try {
                 const updated = await updateStudentProfile({
                   firstName,
                   lastName,
-                  school,
+                  // A picked suggestion is sent as-is; otherwise non-blank typed text goes as
+                  // schoolName, resolved server-side (exact-canonical reuse — including the
+                  // existing school when the field was simply left untouched — else a new
+                  // PENDING row pending admin review); blank clears it.
+                  ...(schoolId ? { schoolId } : { schoolName: school || null }),
                   region: region || null,
                 });
                 setPersonalInfoOverride({
                   firstName: updated.firstName ?? '',
                   lastName: updated.lastName ?? '',
-                  school: updated.school ?? '',
+                  school,
+                  schoolId: updated.schoolId,
                   region: updated.region ?? '',
                 });
                 setSessionCookie('student', {

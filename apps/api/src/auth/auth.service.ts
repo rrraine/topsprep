@@ -14,6 +14,7 @@ import { Prisma, Role, userSafeSelect, type User } from '@topsprep/db';
 import type { AuthSession } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 import { MailService } from '../mail/index.js';
+import { SchoolService } from '../school/index.js';
 import { BCRYPT_SALT_ROUNDS, DUMMY_BCRYPT_HASH } from './constants/auth.constant.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { DeleteAccountDto } from './dto/delete-account.dto.js';
@@ -98,6 +99,7 @@ export class AuthService {
     private readonly tokenRevocation: TokenRevocationService,
     private readonly passwordReset: PasswordResetService,
     private readonly mail: MailService,
+    private readonly schoolService: SchoolService,
   ) {}
 
   getModuleStatus(): ModuleStatus {
@@ -172,16 +174,25 @@ export class AuthService {
 
   /**
    * @description Updates the Personal Information fields this schema actually backs
-   * (docs/TO-RESOLVE.md #14) — `firstName`/`lastName`/`email`, plus `school`/`region` (stored
-   * trimmed; a blank school or a `null` either clears it). Student ID/Course/Year & Section
-   * have no backend field and stay local-only on the frontend. Every field is independently
-   * optional, same "omitted means untouched" convention as `updateStudentExamGoal`. No session
-   * rotation needed — the JWT payload only carries `sub`/`role`, never email or name, so nothing
-   * issued before this call becomes stale.
+   * (docs/TO-RESOLVE.md #14) — `firstName`/`lastName`/`email`, plus `schoolId`/`region`. Student
+   * ID/Course/Year & Section have no backend field and stay local-only on the frontend. Every
+   * field is independently optional, same "omitted means untouched" convention as
+   * `updateStudentExamGoal`. `schoolId`/`schoolName` are mutually exclusive — `schoolId` is a pick
+   * from the suggest list, `schoolName` is manual/fallback entry resolved via
+   * `SchoolService.resolveForUser` (exact-canonical reuse, else a new `PENDING` row); either
+   * `null` clears `schoolId` directly, no service call needed. No session rotation needed — the
+   * JWT payload only carries `sub`/`role`, never email or name, so nothing issued before this call
+   * becomes stale.
    * @param id - The authenticated user's id.
    * @param dto - Validated `UpdateProfileDto`.
    */
   async updateProfile(id: string, dto: UpdateProfileDto): Promise<SafeUserRecord> {
+    if (dto.schoolId !== undefined && dto.schoolName !== undefined) {
+      throw new BadRequestException('schoolId and schoolName cannot both be set');
+    }
+
+    const schoolId = await this.resolveProfileSchoolId(dto);
+
     try {
       return await this.prisma.user.update({
         where: { id },
@@ -189,7 +200,7 @@ export class AuthService {
           firstName: dto.firstName,
           lastName: dto.lastName,
           email: dto.email,
-          school: dto.school === undefined ? undefined : dto.school?.trim() || null,
+          schoolId,
           region: dto.region,
         },
         select: userSafeSelect,
@@ -200,6 +211,22 @@ export class AuthService {
       }
       throw error;
     }
+  }
+
+  /** `undefined` leaves `schoolId` untouched; `null` (on either field) clears it; a non-blank
+   *  `schoolId`/`schoolName` resolves through `SchoolService`. */
+  private async resolveProfileSchoolId(dto: UpdateProfileDto): Promise<string | null | undefined> {
+    if (dto.schoolId === null || dto.schoolName === null) return null;
+    if (dto.schoolId !== undefined) {
+      return this.schoolService.resolveForUser({ schoolId: dto.schoolId });
+    }
+    if (dto.schoolName !== undefined) {
+      // A blank string clears it too, same as `null` — avoids creating an empty PENDING row.
+      return dto.schoolName.trim()
+        ? this.schoolService.resolveForUser({ schoolName: dto.schoolName })
+        : null;
+    }
+    return undefined;
   }
 
   /**
@@ -699,7 +726,7 @@ export class AuthService {
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
-      school: user.school,
+      schoolId: user.schoolId,
       region: user.region,
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,

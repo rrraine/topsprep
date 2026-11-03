@@ -487,7 +487,7 @@ describe('MockExamService', () => {
     });
 
     it('computes a percentile and per-subject rows against other students’ latest attempts only', async () => {
-      const user = { school: null, region: null };
+      const user = { schoolId: null, schoolRef: null, region: null };
       prisma.mockExamReport.findFirst.mockResolvedValue({
         projectedScore: 600,
         perDomainBreakdown: [

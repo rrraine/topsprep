@@ -270,3 +270,35 @@ user.customTargetExamDate` so the countdown/profile/notification logic keeps wor
   column. Verified against the real local Postgres `topsprep_dev` DB (not just mocked unit tests):
   a date absent from `ExamDate` writes to `customTargetExamDate` with no FK error, and attempting
   to set both columns at once is rejected by the CHECK constraint as expected.
+
+- **2026-11-03 — Admin-curated `School` table, superseding the 2026-11-02/2026-11-03 free-text
+  `User.school` entries above.** Those entries deliberately kept `User.school` as ungoverned free
+  text, grouped only at read time via `normalizeSchoolName`; naming drift (e.g. "CIT-U" vs "Cebu
+  Institute of Technology" vs "Cebu Institute of Technology – University") was accepted as a
+  known gap. Requested by the developer to fix it: added `School` (`id`, `name` unique,
+  `normalizedName` unique — the `normalizeSchoolName` form, for exact-canonical lookup —, `status`
+  reusing the existing `ReviewStatus` enum, default `PENDING`) and replaced `User.school` with
+  `User.schoolId` (FK, `onDelete: SetNull`, same nullable-FK convention as
+  `targetExamDateRef`/`goalCompetencyLevelRef`). A new, internal-only `school/` module (mirrors
+  `content-bank/`'s shape, served by both `student/` and `auth/`) does deterministic matching only,
+  no AI: an exact-normalized hit short-circuits; otherwise fuzzy-ranks against `APPROVED` schools
+  via the Levenshtein pair already used for short-answer grading (now shared via
+  `@topsprep/types` as `levenshteinDistance`/`FUZZY_MATCH_THRESHOLD`, re-exported from
+  `content-bank/grading/text-match.util.ts` for its existing importers) — no trigram/Jaro-Winkler
+  added. A fallback name with no match creates a new `PENDING` row and links the student to it
+  immediately; that row _is_ the "send it to the admin for review" request, no separate queue
+  table. The migration (`20261103090000_add_school_table_replace_user_school_with_fk`) needed a
+  hand-written data-migration step before dropping the old column — the same documented exception
+  as the `customTargetExamDate` CHECK constraint, since `prisma migrate dev` only diffs schema, not
+  data: existing distinct `users.school` values were deduped by normalized form and backfilled as
+  `APPROVED` schools, then `users.school_id` was backfilled by matching normalized text, before
+  `users.school` was dropped. **Deliberately deferred, confirmed with the developer:** the actual
+  admin review page/endpoints (`listPendingSchools`/`approveSchool`/`rejectSchool` are provisioned
+  on `SchoolService` but wired to no controller route) and the matching `notifications/` signal —
+  a future pass wires both, following `content-bank/`'s `getPendingReviewSummary` →
+  `planAdminNotifications` pattern. Every existing admin route guards `@Roles('ADMIN')` only
+  (`ADMIN_REVIEWER` is a real, distinct `Role` enum value but wired into zero routes today), so
+  the request's "admin, not admin-reviewer" approval requirement needs no new guard — just the
+  same `@Roles('ADMIN')` the future admin route will use like everything else. The Dashboard
+  Benchmark tab's "My school" group (2026-11-02 entry above) now groups by `schoolId` equality
+  directly instead of re-normalizing text at read time — the FK is already the canonical key.

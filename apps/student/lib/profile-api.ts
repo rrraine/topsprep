@@ -1,5 +1,6 @@
 import type {
   AuthSession,
+  SchoolSuggestion,
   StudentProfileExamGoal,
   StudentProfileIdentity,
   StudentProfileOverview,
@@ -88,16 +89,45 @@ export interface UpdateProfileDetails {
   firstName?: string;
   lastName?: string;
   email?: string;
-  /** Blank or `null` clears it. */
-  school?: string | null;
+  /** A pick from `suggestSchools`. Mutually exclusive with `schoolName`; `null` clears it. */
+  schoolId?: string | null;
+  /** Manual/fallback entry when nothing suggested matched. Mutually exclusive with `schoolId`;
+   *  blank or `null` clears it. */
+  schoolName?: string | null;
   /** A `PH_REGIONS` code; `null` clears it. */
   region?: string | null;
 }
 
 /** What `PATCH /auth/profile` hands back that the student pages use. */
 export interface UpdatedStudentProfile extends StudentProfileIdentity {
-  school: string | null;
+  schoolId: string | null;
   region: string | null;
+}
+
+/**
+ * @description Onboarding step 3 and Account › Profile's school typeahead
+ * (`GET /student/schools/suggest`). Returns `[]` on a blank query or a network/parse failure —
+ * the suggest input degrades to plain free-text entry rather than surfacing an error.
+ */
+export async function suggestSchools(query: string): Promise<SchoolSuggestion[]> {
+  try {
+    const response = await authorizedFetch(
+      `${API_BASE_URL}/student/schools/suggest?q=${encodeURIComponent(query)}`,
+      { credentials: 'include', headers: { ...authHeader() } },
+    );
+    if (!response.ok) return [];
+    const raw: unknown = await response.json();
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(
+      (entry): entry is SchoolSuggestion =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        typeof (entry as SchoolSuggestion).id === 'string' &&
+        typeof (entry as SchoolSuggestion).name === 'string',
+    );
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -123,14 +153,14 @@ export async function updateStudentProfile(
     firstName: string | null;
     lastName: string | null;
     email: string;
-    school?: string | null;
+    schoolId?: string | null;
     region?: string | null;
   };
   return {
     firstName: user.firstName,
     lastName: user.lastName,
     email: user.email,
-    school: user.school ?? null,
+    schoolId: user.schoolId ?? null,
     region: user.region ?? null,
   };
 }

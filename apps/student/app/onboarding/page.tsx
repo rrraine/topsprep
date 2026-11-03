@@ -3,16 +3,22 @@
 import { useRouter } from 'next/navigation';
 import { OnboardingWizard, type OnboardingOutcome } from '@topsprep/ui';
 import { saveExamGoal } from '../../lib/onboarding-api';
-import { updateStudentProfile } from '../../lib/profile-api';
+import { suggestSchools, updateStudentProfile } from '../../lib/profile-api';
 
 export default function OnboardingPage(): React.JSX.Element {
   const router = useRouter();
 
   async function handleComplete(outcome: OnboardingOutcome): Promise<void> {
     // Best-effort — see saveExamGoal's own doc comment. The wizard's exit routing shouldn't
-    // block on either save.
+    // block on either save. A picked suggestion (schoolId set) is sent as-is; otherwise non-blank
+    // typed text goes as schoolName, resolved server-side (exact-canonical reuse, else a new
+    // PENDING row pending admin review).
     const schoolAndRegion = {
-      ...(outcome.school ? { school: outcome.school } : {}),
+      ...(outcome.schoolId
+        ? { schoolId: outcome.schoolId }
+        : outcome.school
+          ? { schoolName: outcome.school }
+          : {}),
       ...(outcome.region ? { region: outcome.region } : {}),
     };
     await Promise.allSettled([
@@ -27,5 +33,5 @@ export default function OnboardingPage(): React.JSX.Element {
     router.push(outcome.startedPreTest ? '/pre-assessment' : '/dashboard');
   }
 
-  return <OnboardingWizard onComplete={handleComplete} />;
+  return <OnboardingWizard onComplete={handleComplete} onSchoolQuery={suggestSchools} />;
 }

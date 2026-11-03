@@ -594,7 +594,12 @@ export class MockExamService {
     const reportSelect = {
       projectedScore: true,
       perDomainBreakdown: true,
-      session: { select: { userId: true, user: { select: { school: true, region: true } } } },
+      session: {
+        select: {
+          userId: true,
+          user: { select: { schoolId: true, schoolRef: { select: { name: true } }, region: true } },
+        },
+      },
     } as const;
 
     const ownLatest = await this.prisma.mockExamReport.findFirst({
@@ -613,7 +618,8 @@ export class MockExamService {
     const toBenchmarkReport = (report: ReportRow): BenchmarkReport => ({
       projectedScore: report.projectedScore,
       subjects: (report.perDomainBreakdown as unknown as PaperScore['subjects']) ?? [],
-      school: report.session.user.school,
+      schoolId: report.session.user.schoolId,
+      schoolName: report.session.user.schoolRef?.name ?? null,
       region: report.session.user.region,
     });
 

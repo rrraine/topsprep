@@ -6,7 +6,8 @@ function report(overrides: Partial<BenchmarkReport> = {}): BenchmarkReport {
   return {
     projectedScore: 500,
     subjects: [{ code: 'M1', percent: 50 }],
-    school: null,
+    schoolId: null,
+    schoolName: null,
     region: null,
     ...overrides,
   };
@@ -61,12 +62,24 @@ describe('buildBenchmark', () => {
     });
   });
 
-  it('groups schools ignoring case and spacing, and labels the group as the student typed it', () => {
-    const own = report({ projectedScore: 600, school: 'Cebu Institute of Technology ' });
+  it('groups by schoolId (the School table is already the canonical dedupe), labeled by schoolName', () => {
+    const own = report({
+      projectedScore: 600,
+      schoolId: 'school_1',
+      schoolName: 'Cebu Institute of Technology',
+    });
     const school = buildBenchmark(own, [
-      ...others(3, { school: 'cebu institute of technology', projectedScore: 400 }),
-      ...others(2, { school: '  CEBU  Institute of  Technology', projectedScore: 800 }),
-      ...others(10, { school: 'Another School' }),
+      ...others(3, {
+        schoolId: 'school_1',
+        schoolName: 'Cebu Institute of Technology',
+        projectedScore: 400,
+      }),
+      ...others(2, {
+        schoolId: 'school_1',
+        schoolName: 'Cebu Institute of Technology',
+        projectedScore: 800,
+      }),
+      ...others(10, { schoolId: 'school_2', schoolName: 'Another School' }),
     ]).groups[2];
 
     expect(school?.label).toBe('Cebu Institute of Technology');

@@ -15,6 +15,7 @@ import { PrismaService } from '../prisma/index.js';
 // (a documented @nestjs/config behavior), which this test's mocked provider doesn't need.
 import { AppConfigService } from '../config/app-config.service.js';
 import { MailService } from '../mail/index.js';
+import { SchoolService } from '../school/index.js';
 import { AuthService } from './auth.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { TokenRevocationService } from './token-revocation.service.js';
@@ -56,6 +57,7 @@ describe('AuthService', () => {
     consumeResetToken: ReturnType<typeof vi.fn>;
   };
   let mail: { sendPasswordResetEmail: ReturnType<typeof vi.fn> };
+  let schoolService: { resolveForUser: ReturnType<typeof vi.fn> };
 
   const dto: RegisterDto = {
     email: 'student@example.com',
@@ -97,6 +99,13 @@ describe('AuthService', () => {
       consumeResetToken: vi.fn(),
     };
     mail = { sendPasswordResetEmail: vi.fn() };
+    schoolService = {
+      resolveForUser: vi
+        .fn()
+        .mockImplementation((input) =>
+          Promise.resolve('schoolId' in input ? input.schoolId : 'resolved-school-id'),
+        ),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -107,6 +116,7 @@ describe('AuthService', () => {
         { provide: TokenRevocationService, useValue: tokenRevocation },
         { provide: PasswordResetService, useValue: passwordReset },
         { provide: MailService, useValue: mail },
+        { provide: SchoolService, useValue: schoolService },
       ],
     }).compile();
 
@@ -129,7 +139,7 @@ describe('AuthService', () => {
         email: true,
         firstName: true,
         lastName: true,
-        school: true,
+        schoolId: true,
         region: true,
         role: true,
         emailVerifiedAt: true,
@@ -494,29 +504,63 @@ describe('AuthService', () => {
           firstName: 'Juan',
           lastName: undefined,
           email: undefined,
-          school: undefined,
+          schoolId: undefined,
           region: undefined,
         },
         select: expect.objectContaining({ id: true, email: true }),
       });
+      expect(schoolService.resolveForUser).not.toHaveBeenCalled();
     });
 
-    it('trims the school and clears a blank one', async () => {
+    it('resolves a schoolId pick through SchoolService, verifying it exists', async () => {
       prisma.user.update.mockResolvedValue(safeUser);
 
-      await service.updateProfile('user_1', { school: '  Cebu Institute of Technology ' });
+      await service.updateProfile('user_1', { schoolId: 'school_1' });
+
+      expect(schoolService.resolveForUser).toHaveBeenCalledWith({ schoolId: 'school_1' });
+      expect(prisma.user.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ schoolId: 'school_1' }) }),
+      );
+    });
+
+    it('resolves a manual schoolName through SchoolService', async () => {
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateProfile('user_1', { schoolName: '  Cebu Institute of Technology ' });
+
+      expect(schoolService.resolveForUser).toHaveBeenCalledWith({
+        schoolName: '  Cebu Institute of Technology ',
+      });
       expect(prisma.user.update).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ school: 'Cebu Institute of Technology' }),
+          data: expect.objectContaining({ schoolId: 'resolved-school-id' }),
+        }),
+      );
+    });
+
+    it('clears schoolId for a null/blank schoolId or schoolName, without calling SchoolService', async () => {
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateProfile('user_1', { schoolId: null, region: null });
+      expect(prisma.user.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ schoolId: null, region: null }),
         }),
       );
 
-      await service.updateProfile('user_1', { school: '   ', region: null });
+      await service.updateProfile('user_1', { schoolName: '   ' });
       expect(prisma.user.update).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ school: null, region: null }),
-        }),
+        expect.objectContaining({ data: expect.objectContaining({ schoolId: null }) }),
       );
+
+      expect(schoolService.resolveForUser).not.toHaveBeenCalled();
+    });
+
+    it('rejects when both schoolId and schoolName are set', async () => {
+      await expect(
+        service.updateProfile('user_1', { schoolId: 'school_1', schoolName: 'New School' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
     it('throws ConflictException on a duplicate email (Prisma P2002)', async () => {

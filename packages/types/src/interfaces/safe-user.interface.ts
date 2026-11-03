@@ -6,8 +6,9 @@ export interface SafeUser {
   email: string;
   firstName: string;
   lastName: string;
-  /** The school the student entered, as typed (trimmed) — `null` until set. */
-  school: string | null;
+  /** FK to the admin-curated `School` table — `null` until set/skipped. Resolve the display name
+   *  via `SchoolService`/the `schoolRef` relation; this interface only carries the id. */
+  schoolId: string | null;
   /** A `PH_REGIONS` code — `null` until set. */
   region: string | null;
   role: Role;

@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -51,6 +52,7 @@ import {
   type AuthenticatedUser,
 } from '../auth/index.js';
 import { MockExamService } from '../mock-exam/index.js';
+import type { SchoolSuggestion } from '../school/index.js';
 import {
   FlagMockExamItemDto,
   SaveMockExamAnswerDto,
@@ -155,6 +157,16 @@ export class StudentController {
   @Get('profile/overview')
   getProfileOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudentProfileOverview> {
     return this.studentService.getProfileOverview(user.id);
+  }
+
+  // Onboarding step 3 and Account › Profile's school field typeahead. `q` is optional — a blank
+  // query returns no suggestions rather than erroring, so the frontend can fire this on every
+  // keystroke without guarding the empty case itself.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('schools/suggest')
+  suggestSchools(@Query('q') q: string | undefined): Promise<SchoolSuggestion[]> {
+    return this.studentService.suggestSchools(q ?? '');
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

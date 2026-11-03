@@ -1,5 +1,5 @@
-import { PH_REGIONS, SCHOOL_NAME_MAX_LENGTH } from '@topsprep/types';
-import { PbInput } from '../../pebble/PbInput';
+import { PH_REGIONS, SCHOOL_NAME_MAX_LENGTH, type SchoolSuggestion } from '@topsprep/types';
+import { PbSchoolSuggestInput } from '../../pebble/PbSchoolSuggestInput';
 import { PbSelect } from '../../pebble/PbSelect';
 import { OnboardingContinueButton } from '../OnboardingContinueButton';
 import { OnboardingHighlight, OnboardingStepHeader } from '../OnboardingStepHeader';
@@ -9,6 +9,11 @@ export interface SchoolRegionStepProps {
   subheading?: string;
   school: string;
   onSchoolChange: (school: string) => void;
+  /** Fires when a suggestion is picked (Tab/Enter/click) — `onSchoolChange` also fires first with
+   *  the matching name, so the two stay in sync for the host's `schoolId` bookkeeping. */
+  onSchoolSelect: (option: SchoolSuggestion) => void;
+  /** `GET /student/schools/suggest` (or equivalent), debounced internally by the input. */
+  onSchoolQuery: (query: string) => Promise<SchoolSuggestion[]>;
   /** A `PH_REGIONS` code, or blank. */
   region: string;
   onRegionChange: (region: string) => void;
@@ -38,6 +43,8 @@ export function SchoolRegionStep({
   subheading = 'Optional — lets you compare your Mock Exam score with students at your school and in your region. You can change this any time.',
   school,
   onSchoolChange,
+  onSchoolSelect,
+  onSchoolQuery,
   region,
   onRegionChange,
   onContinue,
@@ -49,13 +56,14 @@ export function SchoolRegionStep({
         <OnboardingStepHeader heading={heading} subheading={subheading} />
 
         <div className="flex flex-col gap-4">
-          <PbInput
+          <PbSchoolSuggestInput
             label="School"
             placeholder="e.g. Cebu Institute of Technology – University"
             maxLength={SCHOOL_NAME_MAX_LENGTH}
             value={school}
-            onChange={(event) => onSchoolChange(event.target.value)}
-            autoComplete="organization"
+            onChange={onSchoolChange}
+            onSelect={onSchoolSelect}
+            onQuery={onSchoolQuery}
           />
           <div>
             <span className="mb-1.5 block pl-3.5 text-[12px] font-semibold text-pb-ink">

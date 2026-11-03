@@ -1,12 +1,18 @@
 'use client';
 
-import { PH_REGIONS, SCHOOL_NAME_MAX_LENGTH, phRegionLabel } from '@topsprep/types';
+import {
+  PH_REGIONS,
+  SCHOOL_NAME_MAX_LENGTH,
+  phRegionLabel,
+  type SchoolSuggestion,
+} from '@topsprep/types';
 import { useEffect, useState } from 'react';
 import { GoogleIcon } from '../icons/GoogleIcon';
 import { PencilIcon } from '../icons/PencilIcon';
 import { PbButton } from '../pebble/PbButton';
 import { PbDialog } from '../pebble/PbDialog';
 import { PbInput } from '../pebble/PbInput';
+import { PbSchoolSuggestInput } from '../pebble/PbSchoolSuggestInput';
 import { PbSelect } from '../pebble/PbSelect';
 
 const REGION_OPTIONS = [
@@ -20,6 +26,9 @@ export interface ProfileTabPersonalInfo {
   email: string;
   /** Blank until set. */
   school: string;
+  /** Set only when `school` is an unmodified pick from `onSchoolQuery`'s suggestions — `null` for
+   *  free-typed/fallback text (the host resolves that case server-side). */
+  schoolId: string | null;
   /** A `PH_REGIONS` code, or blank until set. */
   region: string;
 }
@@ -34,6 +43,8 @@ export interface ProfileTabProps {
   /** Saves name, school and region (email is read-only, Standards §S14). Resolving ends the
    * "Saving…" state and flashes "Saved"; rejecting keeps the form open with `errorMessage`. */
   onSave: (values: ProfileTabEditableInfo) => Promise<void>;
+  /** `GET /student/schools/suggest` (or equivalent), debounced internally by the input. */
+  onSchoolQuery: (query: string) => Promise<SchoolSuggestion[]>;
   errorMessage?: string | null;
   onSignOutAllDevices: () => void;
   isSigningOutAllDevices?: boolean;
@@ -64,6 +75,7 @@ export function ProfileTab({
   memberSinceLabel,
   personalInfo,
   onSave,
+  onSchoolQuery,
   errorMessage,
   onSignOutAllDevices,
   isSigningOutAllDevices = false,
@@ -96,6 +108,7 @@ export function ProfileTab({
         firstName: draft.firstName,
         lastName: draft.lastName,
         school: draft.school,
+        schoolId: draft.schoolId,
         region: draft.region,
       });
       setEditing(false);
@@ -213,15 +226,27 @@ export function ProfileTab({
           title="Email can't be changed here"
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <PbInput
-            label="School"
-            placeholder={editing ? 'e.g. Cebu Institute of Technology – University' : 'Not set'}
-            maxLength={SCHOOL_NAME_MAX_LENGTH}
-            value={editing ? draft.school : personalInfo.school}
-            disabled={!editing}
-            className={editing ? '' : LOCKED_FIELD_CLASS}
-            onChange={(event) => setDraft((prev) => ({ ...prev, school: event.target.value }))}
-          />
+          {editing ? (
+            <PbSchoolSuggestInput
+              label="School"
+              placeholder="e.g. Cebu Institute of Technology – University"
+              maxLength={SCHOOL_NAME_MAX_LENGTH}
+              value={draft.school}
+              onChange={(value) => setDraft((prev) => ({ ...prev, school: value, schoolId: null }))}
+              onSelect={(option) =>
+                setDraft((prev) => ({ ...prev, school: option.name, schoolId: option.id }))
+              }
+              onQuery={onSchoolQuery}
+            />
+          ) : (
+            <PbInput
+              label="School"
+              placeholder="Not set"
+              value={personalInfo.school}
+              disabled
+              className={LOCKED_FIELD_CLASS}
+            />
+          )}
           {editing ? (
             <div>
               <span className="mb-1.5 block pl-3.5 text-[12px] font-semibold text-pb-ink">

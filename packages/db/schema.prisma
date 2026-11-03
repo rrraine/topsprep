@@ -25,10 +25,12 @@ model User {
   googleId        String?   @unique @map("google_id")
   firstName       String    @map("first_name")
   lastName        String    @map("last_name")
-  /// The student's school as they typed it (trimmed), from onboarding or Account › Profile. Null
-  /// until set. The Benchmark tab's "My school" groups students by its normalized form
-  /// (`normalizeSchoolName` in @topsprep/types) — free text, so no FK to a schools table.
-  school          String?
+  /// The student's school, from onboarding or Account › Profile. Null until set/skipped. FK to
+  /// the admin-curated `School` table (replaces the old free-text `school` column — see
+  /// `School`'s doc comment); the Benchmark tab's "My school" now groups by this id directly
+  /// instead of re-normalizing text at read time.
+  schoolId        String?   @map("school_id") @db.Uuid
+  schoolRef       School?   @relation(fields: [schoolId], references: [id], onDelete: SetNull)
   /// A `PH_REGIONS` code (@topsprep/types), e.g. "VII" — validated in UpdateProfileDto, not by a
   /// DB constraint. Null until set. Groups the Benchmark tab's "My region".
   region          String?
@@ -113,6 +115,29 @@ model CompetencyLevel {
   users User[]
 
   @@map("competency_levels")
+}
+
+/// Admin-curated school listing a student's `schoolId` points at (replaces the old free-text
+/// `User.school`, no FK — see CLOSED_DECISIONS.md DATABASE, superseding the 2026-11-02/2026-11-03
+/// entries that chose free text deliberately). `normalizedName` is the `normalizeSchoolName()`
+/// form (@topsprep/types) — trimmed/whitespace-collapsed/lowercased — used for exact-canonical
+/// lookup during onboarding's smart-suggest and to dedupe naming variants; `name` keeps display
+/// casing and is what's actually shown. A row starts `PENDING` when a student's typed name has no
+/// existing match (the "send it to the admin for review" fallback — the row itself *is* the
+/// pending request, no separate request table) and is only suggested to other students once
+/// `APPROVED`. `school/` owns this table; `auth/`/`student/` call into it, never query directly.
+model School {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  name           String       @unique
+  normalizedName String       @unique @map("normalized_name")
+  status         ReviewStatus @default(PENDING)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  users User[]
+
+  @@index([status])
+  @@map("schools")
 }
 
 /// D3 (DATA-MODEL.md) resolved: a syllabus division is a 4-level named chain — Domain → Section →

@@ -16,6 +16,7 @@ export type {
   UserSessionCounter,
   ExamDate,
   CompetencyLevel,
+  School,
   Domain,
   Section,
   Subsection,

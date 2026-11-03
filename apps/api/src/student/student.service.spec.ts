@@ -10,6 +10,7 @@ import { ProgressSyncService } from '../progress-sync/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
 import { MockExamService } from '../mock-exam/index.js';
 import { ProgressInsightsService, RoadmapService } from '../roadmap/index.js';
+import { SchoolService } from '../school/index.js';
 import { SupportService } from '../support/index.js';
 import { StudentService } from './student.service.js';
 
@@ -62,6 +63,7 @@ describe('StudentService', () => {
     explainItem: ReturnType<typeof vi.fn>;
   };
   let supportService: { submitProblemReport: ReturnType<typeof vi.fn> };
+  let schoolService: { suggest: ReturnType<typeof vi.fn>; getSchoolById: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     authService = {
@@ -154,6 +156,10 @@ describe('StudentService', () => {
       explainItem: vi.fn(),
     };
     supportService = { submitProblemReport: vi.fn() };
+    schoolService = {
+      suggest: vi.fn().mockResolvedValue([]),
+      getSchoolById: vi.fn().mockResolvedValue(null),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -171,6 +177,7 @@ describe('StudentService', () => {
         { provide: MockExamService, useValue: mockExamService },
         { provide: ProgressInsightsService, useValue: progressInsightsService },
         { provide: SupportService, useValue: supportService },
+        { provide: SchoolService, useValue: schoolService },
       ],
     }).compile();
 
@@ -574,13 +581,17 @@ describe('StudentService', () => {
         email: 'student@example.com',
         firstName: 'Juan',
         lastName: 'Dela Cruz',
-        school: 'Cebu Institute of Technology',
+        schoolId: 'school_1',
         region: 'VII',
         role: 'STUDENT',
         targetExamDate: null,
         goalCompetencyLevel: null,
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      schoolService.getSchoolById.mockResolvedValue({
+        id: 'school_1',
+        name: 'Cebu Institute of Technology',
       });
       progressSyncService.getStudyActivitySummary.mockResolvedValue({
         currentStreakDays: 3,
@@ -597,8 +608,9 @@ describe('StudentService', () => {
         lastName: 'Dela Cruz',
         email: 'student@example.com',
       });
-      // program genuinely has no backend field at all; university is `User.school`.
+      // program genuinely has no backend field at all; university is resolved from `User.schoolId`.
       expect(overview.program).toBeNull();
+      expect(schoolService.getSchoolById).toHaveBeenCalledWith('school_1');
       expect(overview.university).toBe('Cebu Institute of Technology');
       expect(overview.region).toBe('VII');
       expect(overview.stats).toEqual({

@@ -50,6 +50,7 @@ import {
 } from '../content-bank/index.js';
 import { AppConfigService } from '../config/index.js';
 import { ExecutionService } from '../execution/index.js';
+import { SchoolService, type SchoolSuggestion } from '../school/index.js';
 import { SupportService } from '../support/index.js';
 import {
   ProgressSyncService,
@@ -126,7 +127,13 @@ export class StudentService {
     private readonly progressInsightsService: ProgressInsightsService,
     private readonly supportService: SupportService,
     private readonly preAssessmentService: PreAssessmentService,
+    private readonly schoolService: SchoolService,
   ) {}
+
+  /** Onboarding/Account › Profile's school typeahead. See `SchoolService.suggest`'s doc comment. */
+  suggestSchools(query: string): Promise<SchoolSuggestion[]> {
+    return this.schoolService.suggest(query);
+  }
 
   getModuleStatus(): StudentModuleStatus {
     return {
@@ -475,8 +482,10 @@ export class StudentService {
   /**
    * @description Assembles the Student profile overview: `identity` is now fully real
    * (`firstName`/`lastName` — docs/TO-RESOLVE.md #14 — and `email`, all from
-   * `AuthService.findSafeUserById`), and so are `university` (`User.school`) and `region`;
-   * `program` stays `null` — no backing column exists. `stats` is sourced from the same call plus
+   * `AuthService.findSafeUserById`); `university` is resolved from `User.schoolId` via
+   * `SchoolService.getSchoolById` (`null` until a school is set/approved), `region` is the raw
+   * `User.region` code. `program` stays `null` — no backing column exists. `stats` is sourced from
+   * the same call plus
    * `ProgressSyncService.getStudyActivitySummary` (streak/session count). `examGoal` exposes the
    * raw `targetExamDate`/`goalCompetencyLevel` pick so the Profile page's Exam Goal editor can pre-select
    * the matching option — distinct from the Dashboard's derived `countdown`.
@@ -486,11 +495,12 @@ export class StudentService {
       this.authService.findSafeUserById(userId),
       this.progressSyncService.getStudyActivitySummary(userId),
     ]);
+    const school = user.schoolId ? await this.schoolService.getSchoolById(user.schoolId) : null;
 
     return {
       identity: { firstName: user.firstName, lastName: user.lastName, email: user.email },
       program: null,
-      university: user.school,
+      university: school?.name ?? null,
       region: user.region,
       stats: {
         studyStreakDays: activity.currentStreakDays,
