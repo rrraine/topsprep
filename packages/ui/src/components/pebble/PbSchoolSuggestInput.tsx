@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { SchoolSuggestion } from '@topsprep/types';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 
 export interface PbSchoolSuggestInputProps {
   label?: string;
@@ -90,6 +91,14 @@ export function PbSchoolSuggestInput({
     }
   }
 
+  // Shown once the lookup for the current text has settled and none of its results is that exact
+  // name — a passive notice, not a button: the typed text is already what gets used.
+  const typed = value.trim();
+  const showNotListedHint =
+    typed.length > 0 &&
+    debouncedValue === value &&
+    !suggestions.some((option) => option.name.toLowerCase() === typed.toLowerCase());
+
   return (
     <div ref={rootRef} className="relative">
       {label ? (
@@ -100,45 +109,54 @@ export function PbSchoolSuggestInput({
           {label}
         </label>
       ) : null}
-      <input
-        ref={inputRef}
-        id={generatedId}
-        role="combobox"
-        aria-expanded={isOpen}
-        aria-autocomplete="list"
-        autoComplete="organization"
-        placeholder={placeholder}
-        maxLength={maxLength}
-        value={value}
-        onChange={(event) => {
-          onChange(event.target.value);
-          setIsOpen(true);
-        }}
-        onFocus={() => setIsOpen(true)}
-        onKeyDown={handleKeyDown}
-        className="h-12 w-full rounded-full border border-pb-border bg-pb-surface px-[22px] text-[13px] text-pb-ink transition-colors duration-200 placeholder:text-pb-faint focus:border-pb-ink"
-      />
-      {isOpen && suggestions.length > 0 ? (
-        <ul
-          role="listbox"
-          className="absolute top-[calc(100%+6px)] left-0 z-20 max-h-56 w-full overflow-y-auto rounded-2xl border border-pb-border bg-pb-surface py-1.5 shadow-lg"
-        >
-          {suggestions.map((option, index) => (
-            <li key={option.id} role="option" aria-selected={index === highlightedIndex}>
-              <button
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => pick(option)}
-                onMouseEnter={() => setHighlightedIndex(index)}
-                className={`w-full px-4 py-2 text-left text-[13px] text-pb-ink ${
-                  index === highlightedIndex ? 'bg-pb-surface-2' : ''
-                }`}
-              >
-                {option.name}
-              </button>
-            </li>
-          ))}
-        </ul>
+      <div className="relative">
+        <input
+          ref={inputRef}
+          id={generatedId}
+          role="combobox"
+          aria-expanded={isOpen}
+          aria-autocomplete="list"
+          autoComplete="organization"
+          placeholder={placeholder}
+          maxLength={maxLength}
+          value={value}
+          onChange={(event) => {
+            onChange(event.target.value);
+            setIsOpen(true);
+          }}
+          onFocus={() => setIsOpen(true)}
+          onKeyDown={handleKeyDown}
+          className="h-12 w-full rounded-full border border-pb-border bg-pb-surface pr-11 pl-[22px] text-[13px] text-pb-ink transition-colors duration-200 placeholder:text-pb-faint focus:border-pb-ink"
+        />
+        <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-4 size-3 -translate-y-1/2 text-pb-muted" />
+        {isOpen && suggestions.length > 0 ? (
+          <ul
+            role="listbox"
+            className="absolute top-[calc(100%+6px)] left-0 z-20 max-h-56 w-full overflow-y-auto rounded-2xl border border-pb-border bg-pb-surface py-1.5 shadow-lg"
+          >
+            {suggestions.map((option, index) => (
+              <li key={option.id} role="option" aria-selected={index === highlightedIndex}>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => pick(option)}
+                  onMouseEnter={() => setHighlightedIndex(index)}
+                  className={`w-full px-4 py-2 text-left text-[13px] text-pb-ink ${
+                    index === highlightedIndex ? 'bg-pb-surface-2' : ''
+                  }`}
+                >
+                  {option.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      {showNotListedHint ? (
+        <p className="mt-1.5 pl-3.5 text-[12px] text-pb-muted">
+          Not in the list? We&apos;ll use &ldquo;{value.trim()}&rdquo; and send it to an admin for
+          review.
+        </p>
       ) : null}
     </div>
   );

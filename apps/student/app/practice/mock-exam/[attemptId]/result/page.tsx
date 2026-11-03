@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   DownloadIcon,
   PbButton,
+  PbPageLoader,
   PbScoreRing,
   PbLevelMeter,
   PebbleMinimalTopBar,
@@ -365,9 +366,7 @@ export default function MockExamResultPage(): React.JSX.Element {
   if (resultQuery.isPending) {
     return (
       <ResultPageShell>
-        <p className="py-16 text-center text-[13px] text-pb-muted" aria-live="polite">
-          Loading your result…
-        </p>
+        <PbPageLoader label="Loading your result…" />
       </ResultPageShell>
     );
   }

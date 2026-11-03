@@ -39,13 +39,23 @@ export class SchoolService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * @description Ranked suggestions for a partial school name: an exact normalized match
-   * short-circuits (deterministic, no ranking needed); otherwise the top `APPROVED` matches above
+   * @description Ranked suggestions for a partial school name: a blank query returns the first
+   * few `APPROVED` schools alphabetically; an exact normalized match short-circuits
+   * (deterministic, no ranking needed); otherwise the top `APPROVED` matches above
    * `FUZZY_MATCH_THRESHOLD`, closest first.
    */
   async suggest(query: string): Promise<SchoolSuggestion[]> {
     const trimmed = query.trim();
-    if (trimmed.length === 0) return [];
+    // Blank query: a starter list (alphabetical `APPROVED` schools) so the field opens like the
+    // Region dropdown does on focus, before anything is typed.
+    if (trimmed.length === 0) {
+      return this.prisma.school.findMany({
+        where: { status: ReviewStatus.APPROVED },
+        orderBy: { name: 'asc' },
+        take: MAX_SUGGESTIONS,
+        select: { id: true, name: true },
+      });
+    }
     const normalizedQuery = normalizeSchoolName(trimmed);
 
     const exact = await this.prisma.school.findUnique({

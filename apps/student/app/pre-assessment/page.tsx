@@ -10,6 +10,7 @@ import {
   ExamToolsMenu,
   PbButton,
   PbDialog,
+  PbPageLoader,
   useSessionIdentity,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
@@ -296,16 +297,7 @@ export default function PreAssessmentPage(): React.JSX.Element {
       ) : null}
 
       {pending ? (
-        <div
-          className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-7"
-          aria-busy="true"
-        >
-          <div className="h-10 w-48 animate-pulse rounded-xl bg-pb-surface-3" />
-          <div className="h-16 animate-pulse rounded-xl bg-pb-surface-3" />
-          {[0, 1, 2, 3].map((index) => (
-            <div key={index} className="h-12 animate-pulse rounded-[14px] bg-pb-surface-3" />
-          ))}
-        </div>
+        <PbPageLoader label="Loading your questions…" />
       ) : failed || !question ? (
         <div className="flex flex-col items-center gap-3 px-6 py-16 text-center" role="alert">
           <p className="text-[15px] font-bold text-pb-ink">

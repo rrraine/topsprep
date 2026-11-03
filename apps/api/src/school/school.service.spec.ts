@@ -67,12 +67,21 @@ describe('SchoolService.suggest', () => {
     expect(result).toEqual([]);
   });
 
-  it('returns no suggestions for a blank query without querying the database', async () => {
+  it('returns a starter list of APPROVED schools for a blank query, without an exact lookup', async () => {
     const findUnique = vi.fn();
-    const { service } = setup({ findUnique });
+    const starter = [{ id: 's1', name: 'Cebu Institute of Technology' }];
+    const findMany = vi.fn().mockResolvedValue(starter);
+    const { service } = setup({ findUnique, findMany });
 
-    expect(await service.suggest('   ')).toEqual([]);
+    expect(await service.suggest('   ')).toEqual(starter);
     expect(findUnique).not.toHaveBeenCalled();
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { status: 'APPROVED' },
+        orderBy: { name: 'asc' },
+        take: 8,
+      }),
+    );
   });
 });
 

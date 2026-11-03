@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { PbPageLoader } from '@topsprep/ui';
 import { setAccessToken } from '@topsprep/ui/auth-token';
 import { setSessionCookie } from '@topsprep/ui/session';
 import { exchangeGoogleCode } from '../../../lib/auth-api';
@@ -75,9 +76,5 @@ function GoogleAuthCallbackContent(): React.JSX.Element {
 }
 
 function CallbackFallback(): React.JSX.Element {
-  return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-pb-surface">
-      <p className="text-sm text-pb-faint">Finishing sign-in…</p>
-    </div>
-  );
+  return <PbPageLoader fullScreen label="Finishing sign-in…" />;
 }

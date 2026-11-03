@@ -10,6 +10,7 @@ import {
   ExamCodeBlock,
   MermaidDiagram,
   PbButton,
+  PbPageLoader,
   PbScoreRing,
   PbSegmented,
   PebbleMinimalTopBar,
@@ -74,7 +75,7 @@ export default function PreAssessmentReviewPage(): React.JSX.Element {
           onClose={() => router.push('/roadmap')}
           closeLabel="Back to roadmap"
         />
-        <div className="py-16 text-center text-[13px] text-pb-muted">Loading your results…</div>
+        <PbPageLoader label="Loading your results…" />
       </div>
     );
   }

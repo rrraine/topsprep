@@ -9,6 +9,7 @@ import {
   McqPractice,
   PbBrandMark,
   PbButton,
+  PbPageLoader,
   PbSegmented,
   PebbleMinimalTopBar,
   ShortAnswerPractice,
@@ -109,7 +110,7 @@ export default function SessionResultReviewPage(): React.JSX.Element {
     return (
       <div className="flex min-h-screen w-full flex-col bg-pb-surface">
         <PebbleMinimalTopBar label="Review" />
-        <div className="py-16 text-center text-[13px] text-pb-muted">Loading…</div>
+        <PbPageLoader label="Loading question…" />
       </div>
     );
   }
