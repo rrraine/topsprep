@@ -1,4 +1,4 @@
-# TOPSPREP
+# Pebble — TOPCIT Reviewer
 
 AI-adaptive web app helping Filipino BSIT/BSCS students review for the TOPCIT certification exam.
 Capstone project, team `2526-sem2-cs342-03`, Cebu Institute of Technology – University.
