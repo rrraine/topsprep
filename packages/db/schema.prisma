@@ -384,6 +384,10 @@ enum SessionMode {
 enum SessionStatus {
   IN_PROGRESS
   SUBMITTED
+  /// Set by a scheduled sweep (`progress-sync/practice-session-cleanup.task.ts`) for ZEN/TARGETED
+  /// sessions left `IN_PROGRESS` too long — never set for MOCK_EXAM, which auto-submits/grades
+  /// instead (`mock-exam/`'s `finalizeExpiredAttempts`).
+  ABANDONED
 }
 
 /// No `topicId` (Study Area's attach point, removed with that mode) and no `timeLimitSeconds` —

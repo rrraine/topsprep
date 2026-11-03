@@ -417,6 +417,10 @@ const DAYS_PER_WEEK = 7;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+// Comfortably longer than any realistic single Zen/Targeted session, so the scheduled sweep
+// (`PracticeSessionCleanupTask`) never abandons a session someone is still actively on.
+export const STALE_SESSION_HOURS = 6;
+
 /** Monday-start weekday index (0 = Monday … 6 = Sunday) for a UTC-anchored calendar date. */
 /** Plain average — `0` for an empty list rather than `NaN`, since every caller only hits that
  *  case when a domain truly has no measured topics yet. */
@@ -512,6 +516,28 @@ export class ProgressSyncService {
         config: config ? (config as unknown as Prisma.InputJsonValue) : undefined,
       },
     });
+  }
+
+  /**
+   * @description Bulk-flips every student's stale `IN_PROGRESS` ZEN/TARGETED sessions to
+   * `ABANDONED` — the real scheduled-job replacement for the old per-`startSession` lazy sweep
+   * (removed as collateral damage of the questions-schema rewrite; see `docs/TO-RESOLVE.md` #24).
+   * Never touches MOCK_EXAM: an expired attempt is auto-submitted and graded by `mock-exam/`'s
+   * `finalizeExpiredAttempts` instead, since it already used the week's attempt and must be
+   * scored, not discarded. Called on a timer by `PracticeSessionCleanupTask`, not from any
+   * request path, so it never blocks a student-facing response.
+   */
+  async sweepAbandonedSessions(): Promise<number> {
+    const staleThreshold = new Date(Date.now() - STALE_SESSION_HOURS * 60 * 60 * 1000);
+    const { count } = await this.prisma.practiceSession.updateMany({
+      where: {
+        status: SessionStatus.IN_PROGRESS,
+        startedAt: { lt: staleThreshold },
+        mode: { not: SessionMode.MOCK_EXAM },
+      },
+      data: { status: SessionStatus.ABANDONED },
+    });
+    return count;
   }
 
   /**

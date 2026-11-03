@@ -610,7 +610,7 @@ Fixed by adding `headers: { ...authHeader() }` to both `fetch` calls, matching t
 
 - `apps/student/lib/profile-api.ts`, `apps/student/lib/dashboard-api.ts`
 
-## 24. [API] `PracticeSession` cleanup is a lazy per-`startSession` sweep, not a scheduled job
+## 24. [API] `PracticeSession` cleanup is a lazy per-`startSession` sweep, not a scheduled job (fixed)
 
 A review of the Study Streak feature found that most real study sessions never reached
 `status: SUBMITTED` at all: `/study-plan/session` only completed a session from its explicit
@@ -620,24 +620,45 @@ all navigated away without ever calling `completePracticeSession`, leaving those
 navigating; a `pagehide` listener with a `keepalive` fetch covers tab close/refresh/back, since
 `sendBeacon` can't carry the `Authorization` header the backend requires).
 
-That still leaves a backstop question: what happens to a session that's abandoned anyway (crash,
-`keepalive` fetch dropped, a Strict-Mode dev artifact)? Rather than a scheduled job — no
-cron/scheduler infrastructure exists in this codebase, and one felt disproportionate for a
-5-person capstone team's pilot scale — `ProgressSyncService.startSession` now lazily flips any of
-the same user's `IN_PROGRESS` sessions older than 6 hours to `ABANDONED` before creating a new
-one. This is self-healing but not exhaustive: a student who never starts another session leaves
-their last abandoned row `IN_PROGRESS` forever, and `getStudyActivitySummary`'s streak/heatmap
-already ignore anything but `SUBMITTED`, so this has no correctness impact today — it's purely
-data hygiene for future Admin analytics that might query `PracticeSession` more broadly (e.g. the
-"Active this week" KPI in `docs/API-ENDPOINTS.md`'s Deferred table). Revisit with a real scheduled
-sweep (or a query that treats stale `IN_PROGRESS` as `ABANDONED` at read time) if Admin ever needs
-an accurate count of currently-abandoned sessions rather than just excluding them from student-
-facing streak math.
+That still left a backstop question: what happens to a session that's abandoned anyway (crash,
+`keepalive` fetch dropped, a Strict-Mode dev artifact)? The original fix was a lazy per-
+`startSession` sweep (`ProgressSyncService.startSession` flipped the same user's stale
+`IN_PROGRESS` sessions to `ABANDONED` before creating a new one) rather than a scheduled job —
+reasoned at the time as "no cron/scheduler infrastructure exists in this codebase, and one felt
+disproportionate for a 5-person capstone team's pilot scale."
 
-- `apps/api/src/progress-sync/progress-sync.service.ts` — `startSession`'s lazy cleanup,
+**That lazy sweep was then silently lost** during the Oct 31 questions-schema rewrite
+(`c8b684f`, "Rebuild apps/api against the questions schema rewrite") — collateral damage of a
+large rebuild, not a deliberate removal. The `ABANDONED` enum value itself was dropped from
+`SessionStatus` in the same window (migration `20261031060000_rebrand_questions_schema`). Net
+effect: for about three days of history, there was no cleanup at all — abandoned ZEN/TARGETED
+sessions just stayed `IN_PROGRESS` forever, silently, with no test catching the gap (nothing
+asserted the sweep still ran post-rewrite).
+
+**Now fixed for real, with the scheduled job originally deferred:**
+
+- `ABANDONED` restored to `SessionStatus` (migration `20261103130904_restore_session_status_abandoned`).
+- Added `@nestjs/schedule` (in-process cron, no new infra) and registered `ScheduleModule.forRoot()`
+  in `AppModule`.
+- `ProgressSyncService.sweepAbandonedSessions()` bulk-flips every stale `IN_PROGRESS` ZEN/TARGETED
+  session (excluding `MOCK_EXAM`, which `mock-exam/`'s `finalizeExpiredAttempts` auto-submits and
+  grades instead) to `ABANDONED`, run hourly by `PracticeSessionCleanupTask`'s `@Cron`.
+- `startSession` no longer does any sweep itself — cleanup is now fully decoupled from the request
+  path, so it never blocks a student starting a session and runs even for students who never start
+  another one (the old lazy sweep's main gap).
+- `PracticeSessionSummary.status` (`@topsprep/types`) widened to include `'ABANDONED'` — the
+  session-resume route (`GET /student/practice/sessions/:id`) can now legitimately return it; the
+  frontend's `use-adaptive-practice-session.ts` already treats anything but `'IN_PROGRESS'` as
+  not-resumable, so no frontend change was needed beyond the type.
+
+- `apps/api/src/progress-sync/progress-sync.service.ts` — `sweepAbandonedSessions`,
   `STALE_SESSION_HOURS`
+- `apps/api/src/progress-sync/practice-session-cleanup.task.ts` — the `@Cron` task (new)
+- `apps/api/src/progress-sync/progress-sync.module.ts`, `apps/api/src/app.module.ts` — wiring
+- `packages/db/schema.prisma`, `packages/db/migrations/20261103130904_restore_session_status_abandoned/`
+- `packages/types/src/interfaces/item-grading.interface.ts` — `PracticeSessionSummary.status`
 - `apps/student/app/study-plan/session/page.tsx` — `completeCurrentSession`, the `pagehide`
-  listener
+  listener (unchanged, still the frontend half of this fix)
 
 ## 25. [API] No UUID validation on `:id` route params is a codebase-wide pattern, not just the new session-complete route (fixed)
 
@@ -724,16 +745,16 @@ unbuilt internal package (starting with `@topsprep/db`, which already has the ne
 script and just needs a `dev` counterpart), or when adding a third internal package dependency to
 `apps/api` makes the piecemeal fix unsustainable.
 
-**The scoped `@topsprep/types` fix has since shipped:** `packages/types/package.json` now has
-`"dev": "tsc -p tsconfig.build.json --watch"`, and `turbo.json` wires `api#dev` with
-`"with": ["@topsprep/types#dev"]`. Only the general fix's `@topsprep/db` half remains open —
-`packages/db/package.json` still has no `dev` script, so a clean checkout's `pnpm dev` still relies
-on `dist/` existing as a side effect of a prior `typecheck`/`build`/pre-commit run, not on the `dev`
-task itself.
+**Fully resolved** (`987cb89`): `packages/db/package.json` now has
+`"dev": "tsc -p tsconfig.build.json --watch"`, matching `@topsprep/types`, and `turbo.json`'s
+`api#dev` task wires `"with": ["@topsprep/types#dev", "@topsprep/db#dev"]`. A clean checkout's
+`pnpm dev` (via `turbo run dev --filter=api`) now rebuilds both internal packages on their own
+watchers instead of relying on `dist/` existing as a side effect of a prior `typecheck`/`build`/
+pre-commit run.
 
-- `turbo.json` — `api#dev`/`@topsprep/types#dev` done; no equivalent for `@topsprep/db` yet
-- `packages/db/package.json` — has `build` but still no `dev` (watch) script
-- `packages/types/package.json` — fixed, now has a `dev` watch script
+- `turbo.json` — `api#dev`/`@topsprep/types#dev`/`@topsprep/db#dev` all wired
+- `packages/db/package.json` — has `build` and `dev` (watch) script
+- `packages/types/package.json` — has `build` and `dev` (watch) script
 
 ---
 

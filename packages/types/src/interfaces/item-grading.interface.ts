@@ -134,7 +134,7 @@ export interface PracticeResponseResult {
 export interface PracticeSessionSummary {
   id: string;
   mode: 'ZEN' | 'MOCK_EXAM' | 'TARGETED';
-  status: 'IN_PROGRESS' | 'SUBMITTED';
+  status: 'IN_PROGRESS' | 'SUBMITTED' | 'ABANDONED';
   /** 1-based ordinal among the student's sessions of this mode, e.g. "Session 4". */
   sessionNumber: number;
   /** Items already answered in this session, in answer order. */

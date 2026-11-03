@@ -5,6 +5,18 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
 
 ## BACKEND
 
+- **2026-11-03 — TO-RESOLVE #24: restore `PracticeSession` abandonment cleanup as a real scheduled
+  job.** Investigating the ticket found the lazy per-`startSession` sweep it described had actually
+  been silently deleted during the Oct 31 questions-schema rewrite (`c8b684f`), along with the
+  `ABANDONED` `SessionStatus` enum value it relied on (dropped in migration
+  `20261031060000_rebrand_questions_schema`) — collateral damage, not a deliberate change. So
+  before fixing the ticket's "not a scheduled job" complaint, there was briefly no cleanup at all.
+  Confirmed with the developer: (1) re-add `ABANDONED` to `SessionStatus` via a new migration
+  (`20261103130904_restore_session_status_abandoned`), and (2) use `@nestjs/schedule` (in-process
+  cron, no new infra) over an externally-triggered admin endpoint, since it needs no extra moving
+  parts and fits the modular-monolith decision. `ProgressSyncService.sweepAbandonedSessions()` now
+  runs hourly via `PracticeSessionCleanupTask`, fully decoupled from `startSession`. See
+  `docs/TO-RESOLVE.md` #24 for the full writeup.
 - **2026-11-03 — Open-items sweep: four flagged gaps resolved.** Asked the developer to resolve
   four items flagged across `docs/TO-RESOLVE.md`/`docs/CODE-MAP.md` as needing a decision:
   - **TO-RESOLVE #3 (email verification flow absent)** — build it now. **Done**, and with a
