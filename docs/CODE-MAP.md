@@ -1,7 +1,7 @@
 # Code map
 
-**Last verified:** 2026-11-03, against `feat/rebrand` (the `school/` module addition below), by
-reading the actual
+**Last verified:** 2026-11-03, against `feat/rebrand` (the `school/` module addition and the
+email-verification flow below), by reading the actual
 controllers/services/frontend files — not by trusting `TO-RESOLVE.md`/`API-ENDPOINTS.md`, both of
 which were found stale in places as of this date (they describe the state when each entry was
 written, not necessarily now). **Check this file first** when you need to know what's real vs.
@@ -17,7 +17,7 @@ internal-only, called module-to-module — see `.claude/CLAUDE.md`'s module tabl
 
 | Module           | State                                                                                                                                                                                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `auth/`          | Full: register/login/refresh/logout, Google OAuth, profile/password update, **`DELETE /auth/account`** (soft-delete)                                                                                                                             |
+| `auth/`          | Full: register/login/refresh/logout, Google OAuth, profile/password update, **`DELETE /auth/account`** (soft-delete), email verification (`GET /auth/verify-email`, `POST /auth/resend-verification` — soft, doesn't gate login/routes yet)      |
 | `student/`       | Full route surface — see below                                                                                                                                                                                                                   |
 | `admin/`         | Full except 2FA/active-sessions-revoke/notification-prefs (deliberately disabled, "Coming soon" — TO-RESOLVE #40, not mocked)                                                                                                                    |
 | `content-bank/`  | Full for `Question`/`QuestionDraft` (MCQ/short-answer/description/critical-thinking only — `PERFORMANCE` and the Diagnostic sampler were both cut in the 2026-10-31 schema rewrite)                                                              |

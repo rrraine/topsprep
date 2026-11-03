@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AppConfigService } from '../config/app-config.service.js';
 import { MAIL_REQUEST_TIMEOUT_MS, RESEND_API_BASE_URL } from './constants/mail.constant.js';
+import { buildEmailVerificationEmail } from './templates/email-verification.template.js';
 import { buildPasswordResetEmail } from './templates/password-reset.template.js';
 
 /**
@@ -41,6 +42,21 @@ export class MailService {
     expiryMinutes: number,
   ): Promise<void> {
     const { subject, html, text } = buildPasswordResetEmail(resetLink, expiryMinutes);
+    await this.send(to, subject, html, text);
+  }
+
+  /**
+   * @description Sends the email-verification link (docs/ARCHITECTURE.md §9).
+   * @param to - The account's email address.
+   * @param verifyLink - Full `${FRONTEND_URL}/verify-email?token=...` URL.
+   * @param expiryMinutes - How long the link is valid, surfaced in the email copy.
+   */
+  async sendVerificationEmail(
+    to: string,
+    verifyLink: string,
+    expiryMinutes: number,
+  ): Promise<void> {
+    const { subject, html, text } = buildEmailVerificationEmail(verifyLink, expiryMinutes);
     await this.send(to, subject, html, text);
   }
 

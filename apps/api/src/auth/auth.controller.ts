@@ -32,6 +32,7 @@ import { RegisterDto } from './dto/register.dto.js';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { GoogleOAuthRedirectFilter } from './filters/google-oauth-redirect.filter.js';
 import { GoogleOAuthExchangeService } from './google-oauth-exchange.service.js';
 import { AccountLoginThrottleGuard } from './guards/account-login-throttle.guard.js';
@@ -230,6 +231,28 @@ export class AuthController {
   async resetPassword(@Body() dto: ResetPasswordDto): Promise<{ message: string }> {
     await this.authService.resetPassword(dto);
     return { message: 'Password updated. Please log in.' };
+  }
+
+  // Same per-IP-only rationale as reset-password(): the token is itself the account-identifying
+  // credential, and this is a public GET (no email in the request) that AccountLoginThrottleGuard
+  // couldn't key on anyway.
+  @Throttle({ default: { limit: 10, ttl: 900_000 } })
+  @Get('verify-email')
+  @HttpCode(HttpStatus.OK)
+  async verifyEmail(@Query() dto: VerifyEmailDto): Promise<{ message: string }> {
+    await this.authService.verifyEmail(dto.token);
+    return { message: 'Email verified. You can now sign in.' };
+  }
+
+  // Same per-IP throttle config as changePassword()/updateProfile() — authenticated (a known
+  // account via JwtAuthGuard), so no per-account dimension needed on top of that.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @UseGuards(JwtAuthGuard)
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.OK)
+  async resendVerification(@CurrentUser() user: AuthenticatedUser): Promise<{ message: string }> {
+    await this.authService.resendVerificationEmail(user.id);
+    return { message: 'Verification email sent.' };
   }
 
   // Same per-IP throttle config as register/login (rule 7's blanket rate-limiting requirement

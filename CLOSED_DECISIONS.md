@@ -5,6 +5,25 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
 
 ## BACKEND
 
+- **2026-11-03 — Open-items sweep: four flagged gaps resolved.** Asked the developer to resolve
+  four items flagged across `docs/TO-RESOLVE.md`/`docs/CODE-MAP.md` as needing a decision:
+  - **TO-RESOLVE #3 (email verification flow absent)** — build it now. **Done**, and with a
+    smaller footprint than first proposed: the developer initially confirmed a schema change
+    (two new `User` columns for the token/expiry), but `PasswordResetService` turned out to
+    already establish a Redis-only pattern for exactly this shape (single-use, short-expiry,
+    self-evicting), so the schema change was dropped in favor of mirroring that — no
+    `schema.prisma` edit, no migration. See `docs/TO-RESOLVE.md` #3 for the full writeup.
+  - **TO-RESOLVE #37 (`explain-item`/`run-code` trust client-supplied item content)** — stays
+    deferred; still genuinely blocked on the Content Bank import script being re-run against the
+    current `Question` shape (near-zero real seeded items today), same blocker named when this was
+    first flagged.
+  - **`review-queue/` module (CLAUDE.md rule 3 enforcement has no module behind it)** — deferred;
+    no AI-drafted items are being created yet (`ai-gateway/` isn't wired to draft creation), so
+    there's nothing for a review queue to gate today. Revisit once AI item-drafting is built.
+  - **TO-RESOLVE #40 (Admin Profile 2FA / Active Sessions revoke / Notification preferences)** —
+    all three stay deferred/disabled exactly as shipped ("Coming soon"). No schema work taken on
+    any of the three.
+
 - **2026-10-29 — Pebble handoff implementation: test interface architecture.** Build one shared
   `QuestionRenderer` (question text, examples, answer types, feedback) plus two layouts — Zen
   (covers Zen, the diagnostic, targeted sessions and the read-only view) and Mock — instead of a

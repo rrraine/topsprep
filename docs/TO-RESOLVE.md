@@ -65,15 +65,48 @@ to that redirect if refresh itself fails, per that item's original note.
 - `apps/api/package.json` — new `cookie-parser`/`@types/cookie-parser` dependencies
 - `apps/api/src/auth/auth.service.spec.ts`, `apps/api/test/auth.e2e-spec.ts` — new coverage
 
-## 3. [AUTH] Email verification flow is absent
+## 3. [AUTH] Email verification flow is absent (fixed)
 
 `User.emailVerifiedAt` is set automatically for Google sign-ins (Google
 already verified the email) but stays `null` after password registration —
 there's no verification endpoint or email-sending step. `docs/ARCHITECTURE.md`
 §9 requires email verification before an account is fully active.
 
-- `apps/api/src/auth/auth.service.ts` — `register()`
-- `packages/db/schema.prisma` — `User.emailVerifiedAt`
+Fixed with the same Redis-only shape `PasswordResetService` already established for the
+forgot-password flow — no schema change (`User.emailVerifiedAt` already existed and is already
+exposed on `SafeUser`), just a token handoff + two routes. New `EmailVerificationService` mints a
+single-use, `EMAIL_VERIFICATION_TOKEN_TTL_MINUTES` (default 1440 = 24h, longer than the
+password-reset window on purpose — losing a just-created account to a short expiry is a worse
+failure mode than the password-reset token's tighter security bound) token, hashed in Redis the
+same way; `AuthService.createAccount` fires it (via `MailService#sendVerificationEmail`, fire-
+and-forget, same latency rationale as `sendResetEmail`) for every password account it creates —
+both self-registration and an Admin-created account — but **not** for a Google sign-up, which
+already self-verifies at creation. `GET /auth/verify-email?token=...` (public, per-IP throttled
+like `reset-password`) consumes the token and stamps `emailVerifiedAt`; `POST
+/auth/resend-verification` (authenticated, `JwtAuthGuard`) re-sends it, rejecting an
+already-verified account with 400 since there's no anti-enumeration concern on an authenticated
+route.
+
+**Deliberately not done in this pass:** verification is _soft_ — an unverified account can still
+log in and use every route exactly as before. `docs/ARCHITECTURE.md` §9's "fully active" language
+doesn't specify what should be gated, and nothing in the product today distinguishes verified vs.
+unverified users, so hard-gating (blocking login, or disabling specific actions) would be a scope
+decision of its own, not a mechanical extension of this one. Revisit if/when a feature actually
+needs to key off `emailVerifiedAt`. No frontend work either (no banner/CTA to resend) — purely the
+backend mechanism this item was scoped to.
+
+- `apps/api/src/auth/email-verification.service.ts`, `email-verification.service.spec.ts` — new
+- `apps/api/src/auth/auth.service.ts` — `createAccount()`, new `verifyEmail()`,
+  `resendVerificationEmail()`, `sendVerificationEmail()`
+- `apps/api/src/auth/auth.controller.ts` — new `verifyEmail()`, `resendVerification()`
+- `apps/api/src/auth/dto/verify-email.dto.ts` — new
+- `apps/api/src/auth/constants/auth.constant.ts` — `EMAIL_VERIFICATION_TOKEN_KEY_PREFIX`,
+  `EMAIL_VERIFICATION_ACTIVE_KEY_PREFIX`
+- `apps/api/src/mail/mail.service.ts`, `templates/email-verification.template.ts` — new
+  `sendVerificationEmail()`
+- `apps/api/src/config/env.validation.ts`, `app-config.service.ts` — new
+  `EMAIL_VERIFICATION_TOKEN_TTL_MINUTES`/`emailVerificationTokenTtlMinutes`
+- `.env.example`, `infra/.env.prod.example` — new var
 
 ## 4. [SETUP] No CORS configuration (fixed)
 
