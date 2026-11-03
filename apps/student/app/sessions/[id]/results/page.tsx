@@ -3,6 +3,7 @@
 import type { SessionResult } from '@topsprep/types';
 import {
   PbButton,
+  PbPageLoader,
   PbPagination,
   PbScoreRing,
   PbSegmented,
@@ -63,7 +64,7 @@ export default function SessionResultsPage(): React.JSX.Element {
     return (
       <div className="flex min-h-screen w-full flex-col bg-pb-surface">
         <PebbleMinimalTopBar label="Results" />
-        <div className="py-16 text-center text-[13px] text-pb-muted">Loading results…</div>
+        <PbPageLoader label="Loading results…" />
       </div>
     );
   }
