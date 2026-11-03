@@ -342,7 +342,11 @@ export default function PreAssessmentPage(): React.JSX.Element {
           }
           zoomLevel={zoom}
           onPrevious={() => jumpTo(currentIndex - 1)}
-          onNext={() => jumpTo(currentIndex + 1)}
+          // On the last question the button reads "Finish" and opens the same confirm dialog as
+          // the footer's "Finish session" button (and the Enter key).
+          onNext={() =>
+            currentIndex >= questions.length - 1 ? setFinishOpen(true) : jumpTo(currentIndex + 1)
+          }
           isFirst={currentIndex === 0}
           isLast={currentIndex === questions.length - 1}
         />

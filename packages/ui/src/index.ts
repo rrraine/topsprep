@@ -403,6 +403,8 @@ export { PbSearchInput } from './components/pebble/PbSearchInput';
 export type { PbSearchInputProps } from './components/pebble/PbSearchInput';
 export { PbSelect } from './components/pebble/PbSelect';
 export type { PbSelectProps, PbSelectOption } from './components/pebble/PbSelect';
+export { PbRegionSuggestInput } from './components/pebble/PbRegionSuggestInput';
+export type { PbRegionSuggestInputProps } from './components/pebble/PbRegionSuggestInput';
 export { PbSchoolSuggestInput } from './components/pebble/PbSchoolSuggestInput';
 export type { PbSchoolSuggestInputProps } from './components/pebble/PbSchoolSuggestInput';
 export { PbBadge, masteryTone } from './components/pebble/PbBadge';

@@ -1,6 +1,6 @@
-import { PH_REGIONS, SCHOOL_NAME_MAX_LENGTH, type SchoolSuggestion } from '@topsprep/types';
+import { SCHOOL_NAME_MAX_LENGTH, type SchoolSuggestion } from '@topsprep/types';
+import { PbRegionSuggestInput } from '../../pebble/PbRegionSuggestInput';
 import { PbSchoolSuggestInput } from '../../pebble/PbSchoolSuggestInput';
-import { PbSelect } from '../../pebble/PbSelect';
 import { OnboardingContinueButton } from '../OnboardingContinueButton';
 import { OnboardingHighlight, OnboardingStepHeader } from '../OnboardingStepHeader';
 
@@ -21,11 +21,6 @@ export interface SchoolRegionStepProps {
   /** Moves on without saving either field. */
   onSkip: () => void;
 }
-
-const REGION_OPTIONS = [
-  { value: '', label: 'Select your region' },
-  ...PH_REGIONS.map((region) => ({ value: region.code, label: region.label })),
-];
 
 /**
  * @description Onboarding step 3: the student's school and region, both optional, for the
@@ -56,6 +51,12 @@ export function SchoolRegionStep({
         <OnboardingStepHeader heading={heading} subheading={subheading} />
 
         <div className="flex flex-col gap-4">
+          <PbRegionSuggestInput
+            label="Region"
+            placeholder="Select or type your region"
+            value={region}
+            onChange={onRegionChange}
+          />
           <PbSchoolSuggestInput
             label="School"
             placeholder="e.g. Cebu Institute of Technology – University"
@@ -65,18 +66,6 @@ export function SchoolRegionStep({
             onSelect={onSchoolSelect}
             onQuery={onSchoolQuery}
           />
-          <div>
-            <span className="mb-1.5 block pl-3.5 text-[12px] font-semibold text-pb-ink">
-              Region
-            </span>
-            <PbSelect
-              aria-label="Region"
-              value={region}
-              onChange={onRegionChange}
-              options={REGION_OPTIONS}
-              className="w-full"
-            />
-          </div>
         </div>
       </div>
 
