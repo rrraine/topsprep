@@ -41,4 +41,5 @@ export * from './interfaces/password-reset.interface.js';
 export * from './interfaces/pre-assessment.interface.js';
 export * from './interfaces/school-suggestion.interface.js';
 export * from './constants/pre-assessment.constant.js';
+export * from './interfaces/api-error.interface.js';
 export * from './utils/text-similarity.util.js';
