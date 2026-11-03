@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import type { ExplanationRequest, ExplanationResult, LeniencyLevel } from '@topsprep/types';
 import { AppConfigService } from '../config/app-config.service.js';
 import {
@@ -286,12 +286,14 @@ export class AiGatewayService {
         signal: AbortSignal.timeout(options.timeoutMs),
       });
     } catch (error) {
-      throw new Error(`Could not reach the AI API: ${(error as Error).message}`);
+      throw new ServiceUnavailableException(
+        `Could not reach the AI API: ${(error as Error).message}`,
+      );
     }
 
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
-      throw new Error(
+      throw new ServiceUnavailableException(
         `AI API returned ${response.status}` + (detail ? `: ${detail.slice(0, 200)}` : ''),
       );
     }

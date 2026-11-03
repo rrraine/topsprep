@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  InternalServerErrorException,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
@@ -137,7 +138,8 @@ const ITEM_TYPE_LABEL: Record<StudentPracticeItem['content']['type'], string> = 
  *  ever fills slots from that blueprint. */
 function subjectOf(subjectCode: string): (typeof MOCK_EXAM_SUBJECTS)[number] {
   const subject = MOCK_EXAM_SUBJECTS.find((candidate) => candidate.code === subjectCode);
-  if (!subject) throw new Error(`Unknown Mock Exam subject code: ${subjectCode}`);
+  if (!subject)
+    throw new InternalServerErrorException(`Unknown Mock Exam subject code: ${subjectCode}`);
   return subject;
 }
 
