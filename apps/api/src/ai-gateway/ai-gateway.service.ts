@@ -7,13 +7,11 @@ import {
   AI_GATEWAY_GRADING_TIMEOUT_MS,
   AI_GATEWAY_MAX_ANSWER_CHARS,
   AI_GATEWAY_MAX_OUTPUT_TOKENS,
-  AI_GATEWAY_REPORT_MAX_OUTPUT_TOKENS,
   AI_GATEWAY_ROADMAP_REASON_MAX_OUTPUT_TOKENS,
   AI_GATEWAY_TIMEOUT_MS,
   GEMINI_API_BASE_URL,
 } from './constants/ai-gateway.constant.js';
 import type {
-  MockExamReportRequest,
   RoadmapReasonRequest,
   RubricGradingRequest,
   RubricGradingResult,
@@ -176,43 +174,6 @@ export class AiGatewayService {
       this.logger.warn(`Roadmap reason generation failed: ${(error as Error).message}`);
       return null;
     }
-  }
-
-  /**
-   * @description The Mock Exam performance report's narrative (SRS UC-3.3): a short paragraph on
-   * the student's projected level, strongest and weakest subjects, and what to study next — from
-   * their own results only. Always framed as an estimate from this app's items, never a real-exam
-   * prediction (design rule #2). `null` on any failure; the caller writes a deterministic summary.
-   */
-  async writeMockExamReport(request: MockExamReportRequest): Promise<string | null> {
-    if (!this.apiKey) return null;
-    try {
-      const text = await this.generateContent(this.buildMockExamReportPrompt(request), {
-        maxOutputTokens: AI_GATEWAY_REPORT_MAX_OUTPUT_TOKENS,
-        timeoutMs: AI_GATEWAY_TIMEOUT_MS,
-        temperature: 0.4,
-      });
-      return stringOrNull(text);
-    } catch (error) {
-      this.logger.warn(`Mock Exam report generation failed: ${(error as Error).message}`);
-      return null;
-    }
-  }
-
-  private buildMockExamReportPrompt(request: MockExamReportRequest): string {
-    return [
-      'You write the performance report for a Filipino BSIT/BSCS student who just finished a',
-      'full-length TOPCIT mock exam in a review app. In 3-5 sentences (max 110 words), summarize',
-      'their projected level, name their strongest and weakest subjects, and say what to focus on',
-      'next. Be encouraging and specific. ' + NO_PEER_COMPARISON_NOTICE,
-      "This is an estimate from the app's own originally authored practice items — never call it",
-      'a prediction of the real TOPCIT result. Plain text only, no markdown.',
-      '',
-      `Projected score: ${request.projectedScore} / 1000 (${request.readinessLabel})`,
-      `Answered: ${request.answeredCount} of ${request.totalCount} items`,
-      'Subject results:',
-      ...request.subjects.map((subject) => `- ${subject.name}: ${subject.percent}%`),
-    ].join('\n');
   }
 
   private buildExplanationPrompt(request: ExplanationRequest): string {

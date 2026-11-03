@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DESCRIPTION_RUBRIC, PROGRAMMING_RUBRIC, type ContentBankRubric } from '@topsprep/types';
+import { DESCRIPTIVE_RUBRIC } from '@topsprep/types';
 import {
-  fromItemRubric,
   fromStaticRubric,
   scoreRubric,
   sumRubricPoints,
@@ -31,53 +30,15 @@ describe('toQualityLevel', () => {
 
 describe('fromStaticRubric', () => {
   it('splits the Description rubric into the spec’s 12/9/6/3 of 30', () => {
-    expect(fromStaticRubric(DESCRIPTION_RUBRIC, 30).map((row) => row.points)).toEqual([
+    expect(fromStaticRubric(DESCRIPTIVE_RUBRIC, 30).map((row) => row.points)).toEqual([
       12, 9, 6, 3,
     ]);
-  });
-
-  it('gives the Programming rubric 60% of a Coding item’s total (test cases are the rest)', () => {
-    const rows = fromStaticRubric(PROGRAMMING_RUBRIC, 100);
-    expect(rows.reduce((sum, row) => sum + row.points, 0)).toBe(60);
-  });
-});
-
-describe('fromItemRubric', () => {
-  it("rescales an admin's criteria so they sum to the item's maxPoints", () => {
-    const rubric: ContentBankRubric = {
-      gradingLevel: 'standard',
-      maxPoints: 60,
-      criteria: [
-        {
-          id: 'a',
-          label: 'A',
-          points: 10,
-          excellent: '',
-          satisfactory: '',
-          unsatisfactory: '',
-          poor: '',
-          incorrect: '',
-        },
-        {
-          id: 'b',
-          label: 'B',
-          points: 30,
-          excellent: '',
-          satisfactory: '',
-          unsatisfactory: '',
-          poor: '',
-          incorrect: '',
-        },
-      ],
-    };
-
-    expect(fromItemRubric(rubric).map((row) => row.points)).toEqual([15, 45]);
   });
 });
 
 describe('scoreRubric', () => {
   it('turns match percentages into level credit × points, and treats a missing row as 0%', () => {
-    const criteria = fromStaticRubric(DESCRIPTION_RUBRIC, 30);
+    const criteria = fromStaticRubric(DESCRIPTIVE_RUBRIC, 30);
     const scores = scoreRubric(
       criteria,
       'standard',

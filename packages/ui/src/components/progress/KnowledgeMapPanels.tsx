@@ -345,7 +345,7 @@ export function KnowledgeMapSubjectList({
             <ChevronDownIcon className="size-4 shrink-0 text-pb-faint transition-transform duration-200 group-open:rotate-180" />
           </summary>
           <ul className="flex flex-col gap-1 border-t border-pb-border p-2">
-            {area.sections.map((section) => {
+            {area.sections.map((section, sectionIndex) => {
               const selected = section.id === selectedSectionId;
               return (
                 <li key={section.id}>
@@ -357,8 +357,10 @@ export function KnowledgeMapSubjectList({
                       selected ? 'bg-pb-green-50' : 'hover:bg-pb-surface-2'
                     }`}
                   >
+                    {/* `Section.code` was removed from the schema — this is a 1-based position
+                     *  within its subject now, not a stable syllabus reference. */}
                     <span className="w-8 shrink-0 text-xs font-bold text-pb-muted">
-                      {section.code}
+                      {sectionIndex + 1}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                       <span className="truncate text-sm text-pb-ink">{section.name}</span>

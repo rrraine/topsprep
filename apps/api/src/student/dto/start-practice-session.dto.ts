@@ -53,15 +53,11 @@ export class PracticeConfigDto {
   check!: (typeof CHECK_MODES)[number];
 }
 
-/** Payload for `POST /student/practice/sessions`. `topicId` is Study Area-only; `config` is
- *  TARGETED-only — both omitted for every other mode. */
+/** Payload for `POST /student/practice/sessions`. `config` is TARGETED-only — omitted for every
+ *  other mode. */
 export class StartPracticeSessionDto {
   @IsEnum(SessionMode)
   mode!: SessionMode;
-
-  @IsOptional()
-  @IsUUID()
-  topicId?: string;
 
   @IsOptional()
   @ValidateNested()

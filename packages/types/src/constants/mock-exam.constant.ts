@@ -30,12 +30,14 @@ export const MOCK_EXAM_TOTAL_POINTS = 1000;
 /** Official sitting time — 2 h 30 min. */
 export const MOCK_EXAM_DURATION_SECONDS = 150 * 60;
 
-/** Official score-weight share per question type (%), used to aim each subject's type mix. */
+/** Official score-weight share per question type (%), used to aim each subject's type mix.
+ *  `PERFORMANCE` was dropped from the schema entirely, and `CRITICAL_THINKING` has no paper slot
+ *  — these three don't sum to 100% on their own (the official exam's remaining 48% was
+ *  Performance's share), but `typeQuotas` only ever normalizes by their own sum, so that's fine. */
 export const MOCK_EXAM_TYPE_SCORE_WEIGHTS = {
   MCQ: 19,
   SHORT_ANSWER: 12,
   DESCRIPTION: 21,
-  PERFORMANCE: 48,
 } as const;
 
 /** No confidence-interval model exists yet (DATA-MODEL.md has no basis for one) — the Progress

@@ -3,8 +3,8 @@ export { PrismaClient, Prisma } from '../generated/prisma/client.js';
 // must be value exports, not `export type` — unlike the model interfaces below.
 export {
   Role,
-  ItemType,
-  ItemOrigin,
+  QuestionType,
+  ContextType,
   ReviewStatus,
   SessionMode,
   SessionStatus,
@@ -13,16 +13,22 @@ export {
 } from '../generated/prisma/client.js';
 export type {
   User,
+  UserSessionCounter,
+  ExamDate,
+  CompetencyLevel,
   Domain,
   Section,
   Subsection,
   Topic,
-  Subtopic,
-  PracticeItem,
-  ItemDraft,
-  ItemExplanation,
+  Question,
+  QuestionItem,
+  MCQOption,
+  ModelAnswer,
+  ContextBlock,
+  ContextBlockImage,
+  QuestionDraft,
   PracticeSession,
-  ItemResponse,
+  QuestionResponse,
   MasteryEstimate,
   MasterySnapshot,
   Notification,
@@ -31,3 +37,4 @@ export type {
 } from '../generated/prisma/client.js';
 export { PrismaPg } from '@prisma/adapter-pg';
 export { userSafeSelect } from './user-safe-select.js';
+export { PUBLISHED_QUESTION_FILTER } from './published-question-filter.js';

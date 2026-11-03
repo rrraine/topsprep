@@ -1,9 +1,4 @@
-import type {
-  ContentBankDifficulty,
-  ContentBankItem,
-  ContentBankStatus,
-  PerformanceSubtype,
-} from '@topsprep/types';
+import type { ContentBankItem, ContentBankStatus } from '@topsprep/types';
 import { CONTENT_BANK_TOGGLEABLE_COLUMNS } from '../../constants/content-bank.constant';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { PencilIcon } from '../icons/PencilIcon';
@@ -22,29 +17,9 @@ const TYPE_META: Record<
   'critical-thinking': { code: 'CT', label: 'Critical Thinking' },
 };
 
-// Performance's three sub-formats keep distinct badges, same as before the Coding/Diagramming
-// flat types were merged into one Performance `ItemType` — see `PerformanceSubtype`.
-const PERFORMANCE_SUBTYPE_META: Record<PerformanceSubtype, TypeMeta> = {
-  CODING: { code: '{ }', label: 'Coding' },
-  UML_DIAGRAM: { code: '∿', label: 'UML/Diagram' },
-  CASE_ANALYSIS: { code: 'CA', label: 'Case Analysis' },
-};
-const PERFORMANCE_FALLBACK_META: TypeMeta = { code: 'PF', label: 'Performance' };
-
 function typeMetaFor(item: ContentBankItem): TypeMeta {
-  if (item.type === 'performance') {
-    return item.performanceSubtype
-      ? PERFORMANCE_SUBTYPE_META[item.performanceSubtype]
-      : PERFORMANCE_FALLBACK_META;
-  }
   return TYPE_META[item.type];
 }
-
-const DIFFICULTY_META: Record<ContentBankDifficulty, { label: string; classes: string }> = {
-  easy: { label: 'Easy', classes: 'bg-[#fef9eb] text-[#c9940a]' },
-  medium: { label: 'Medium', classes: 'bg-[#fffbeb] text-[#92400e]' },
-  hard: { label: 'Hard', classes: 'bg-[#fef2f2] text-[#991b1b]' },
-};
 
 const STATUS_META: Record<ContentBankStatus, { label: string; classes: string }> = {
   published: { label: 'Published', classes: 'bg-[#eff6ff] text-[#1e40af]' },
@@ -136,7 +111,6 @@ export function ContentBankTable({
             ) : (
               items.map((item) => {
                 const typeMeta = typeMetaFor(item);
-                const difficultyMeta = DIFFICULTY_META[item.difficulty];
                 const statusMeta = STATUS_META[item.status];
 
                 return (
@@ -161,15 +135,6 @@ export function ContentBankTable({
                           </span>
                           <span className="text-xs text-[#6a7282]">{typeMeta.label}</span>
                         </div>
-                      </td>
-                    ) : null}
-                    {visibleColumnIds.includes('difficulty') ? (
-                      <td className="px-5 py-3 align-top whitespace-nowrap">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${difficultyMeta.classes}`}
-                        >
-                          {difficultyMeta.label}
-                        </span>
                       </td>
                     ) : null}
                     {visibleColumnIds.includes('status') ? (

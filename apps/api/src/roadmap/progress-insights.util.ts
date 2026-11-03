@@ -79,7 +79,6 @@ export function buildKnowledgeMap(
       const standing = standingByTopicId.get(topic.id);
       const section = sections.get(topic.sectionId) ?? {
         id: topic.sectionId,
-        code: topic.sectionCode,
         name: topic.sectionName,
         masteryPercent: null,
         practicedTopicCount: 0,
@@ -89,7 +88,6 @@ export function buildKnowledgeMap(
       };
       section.topics.push({
         id: topic.id,
-        code: topic.code,
         name: topic.name,
         subsectionName: topic.subsectionName,
         masteryPercent:

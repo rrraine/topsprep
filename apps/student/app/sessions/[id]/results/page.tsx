@@ -12,8 +12,7 @@ type ResultsFilter = 'all' | 'right' | 'wrong' | 'self';
 
 const MODE_LABEL: Record<SessionResult['mode'], string> = {
   ZEN: 'Zen Mode',
-  STUDY_AREA: 'Study Area',
-  TARGETED: 'Review',
+  TARGETED: 'Targeted Practice',
 };
 
 const PAGE_SIZE = 5;

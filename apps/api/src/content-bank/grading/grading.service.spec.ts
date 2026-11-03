@@ -1,89 +1,50 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { vi } from 'vitest';
 import { AiGatewayService } from '../../ai-gateway/index.js';
-import { ExecutionService } from '../../execution/index.js';
 import { GradingService, type GradableItem } from './grading.service.js';
-import { readGradableContent } from './item-content.util.js';
+import { readGradableContent, type QuestionContentRow } from './item-content.util.js';
 
-const item = (
-  type: string,
-  contentData: unknown,
-  explanation = 'Model explanation',
-): GradableItem => ({
+const mcqOption = (
+  options: Array<{ id: string; text: string }>,
+  correctAnswer: string,
+): QuestionContentRow['mcqOption'] => ({ options, correctAnswer });
+
+const modelAnswer = (modelText: unknown): QuestionContentRow['modelAnswer'] => ({ modelText });
+
+const item = (row: QuestionContentRow): GradableItem => ({
   question: 'Q?',
-  explanation,
   context: null,
-  content: readGradableContent(type as never, contentData),
+  content: readGradableContent(row),
 });
 
-const rubric = {
-  gradingLevel: 'standard',
-  maxPoints: 40,
-  criteria: [
-    {
-      id: 'notation',
-      label: 'Notation',
-      points: 10,
-      excellent: 'e',
-      satisfactory: 's',
-      unsatisfactory: 'u',
-      poor: 'p',
-      incorrect: 'i',
-    },
-    {
-      id: 'elements',
-      label: 'Elements',
-      points: 30,
-      excellent: 'e',
-      satisfactory: 's',
-      unsatisfactory: 'u',
-      poor: 'p',
-      incorrect: 'i',
-    },
-  ],
-};
-
-const written = { subtype: 'WRITTEN' };
-
-const mermaidReference = {
-  format: 'mermaid',
-  fileName: 'library.mmd',
-  content: 'flowchart LR\n  Book --> Loan\n',
-};
-
-const uml = (referenceDiagram: unknown): unknown => ({
-  subtype: 'UML_DIAGRAM',
-  referenceDiagram,
-  totalScore: 60,
-});
+const written = { subtype: 'WRITTEN', modelAnswerText: 'A stack is LIFO and a queue is FIFO.' };
 
 describe('GradingService', () => {
   let service: GradingService;
   let ai: {
     gradeWithRubric: ReturnType<typeof vi.fn>;
   };
-  let execution: { run: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     ai = { gradeWithRubric: vi.fn() };
-    execution = { run: vi.fn() };
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        GradingService,
-        { provide: AiGatewayService, useValue: ai },
-        { provide: ExecutionService, useValue: execution },
-      ],
+      providers: [GradingService, { provide: AiGatewayService, useValue: ai }],
     }).compile();
     service = module.get(GradingService);
   });
 
   it('grades MCQ all-or-nothing for 5 points without the AI', async () => {
-    const mcq = item('MULTIPLE_CHOICE', {
-      options: [
-        { id: 'A', text: 'x' },
-        { id: 'B', text: 'y' },
-      ],
-      answer: 'B',
+    const mcq = item({
+      type: 'MULTIPLE_CHOICE',
+      criticalThinkingScore: null,
+      mcqOption: mcqOption(
+        [
+          { id: 'A', text: 'x' },
+          { id: 'B', text: 'y' },
+        ],
+        'B',
+      ),
+      modelAnswer: null,
     });
 
     const right = await service.grade(mcq, { type: 'multiple-choice', selectedOptionId: 'B' });
@@ -100,7 +61,7 @@ describe('GradingService', () => {
   });
 
   describe('Written short answer', () => {
-    it('scores through the single-criterion rubric against the item explanation, capped at 10', async () => {
+    it('scores through the single-criterion rubric against the stored model answer, capped at 10', async () => {
       ai.gradeWithRubric.mockResolvedValue({
         succeeded: true,
         criteria: [{ id: 'correctness', matchPercent: 100, comment: null }],
@@ -108,7 +69,12 @@ describe('GradingService', () => {
       });
 
       const result = await service.grade(
-        item('SHORT_ANSWER', written, 'A stack is LIFO and a queue is FIFO.'),
+        item({
+          type: 'SHORT_ANSWER',
+          criticalThinkingScore: null,
+          mcqOption: null,
+          modelAnswer: modelAnswer(written),
+        }),
         {
           type: 'short-answer',
           answers: ['A stack is LIFO; the other serves first-arrived first.'],
@@ -133,10 +99,15 @@ describe('GradingService', () => {
     it('leaves it ungraded (never guessed) when the AI fails', async () => {
       ai.gradeWithRubric.mockResolvedValue({ succeeded: false, criteria: [], feedback: null });
 
-      const result = await service.grade(item('SHORT_ANSWER', written), {
-        type: 'short-answer',
-        answers: ['A stack is LIFO.'],
-      });
+      const result = await service.grade(
+        item({
+          type: 'SHORT_ANSWER',
+          criticalThinkingScore: null,
+          mcqOption: null,
+          modelAnswer: modelAnswer(written),
+        }),
+        { type: 'short-answer', answers: ['A stack is LIFO.'] },
+      );
 
       expect(result).toMatchObject({ status: 'ungraded', pointsAwarded: null, isCorrect: null });
     });
@@ -154,10 +125,18 @@ describe('GradingService', () => {
       feedback: 'Well argued.',
     });
 
-    const lenient = await service.grade(item('DESCRIPTIVE', { leniencyLevel: 'lenient' }), {
-      type: 'description',
-      text: 'An answer',
-    });
+    const lenient = await service.grade(
+      item({
+        type: 'DESCRIPTIVE',
+        criticalThinkingScore: null,
+        mcqOption: null,
+        modelAnswer: modelAnswer({
+          leniencyLevel: 'lenient',
+          modelAnswerText: 'Model explanation',
+        }),
+      }),
+      { type: 'description', text: 'An answer' },
+    );
 
     expect(ai.gradeWithRubric).toHaveBeenCalledWith(
       expect.objectContaining({ modelAnswer: 'Model explanation', leniency: 'lenient' }),
@@ -166,159 +145,52 @@ describe('GradingService', () => {
     expect(lenient).toMatchObject({ pointsAwarded: 30, maxPoints: 30, isCorrect: true });
   });
 
+  it('scores Critical Thinking through the Description rubric against its own admin-set score', async () => {
+    ai.gradeWithRubric.mockResolvedValue({
+      succeeded: true,
+      criteria: [
+        { id: 'conceptual-accuracy', matchPercent: 100, comment: null },
+        { id: 'completeness', matchPercent: 100, comment: null },
+        { id: 'application-justification', matchPercent: 100, comment: null },
+        { id: 'clarity-organization', matchPercent: 100, comment: null },
+      ],
+      feedback: null,
+    });
+
+    const result = await service.grade(
+      item({
+        type: 'CRITICAL_THINKING',
+        criticalThinkingScore: 80,
+        mcqOption: null,
+        modelAnswer: modelAnswer({
+          leniencyLevel: 'standard',
+          modelAnswerText: 'Model explanation',
+        }),
+      }),
+      { type: 'critical-thinking', text: 'An answer' },
+    );
+
+    expect(result).toMatchObject({ pointsAwarded: 80, maxPoints: 80, isCorrect: true });
+  });
+
   it('leaves an AI-only grade ungraded (never guessed) when the AI fails', async () => {
     ai.gradeWithRubric.mockResolvedValue({ succeeded: false, criteria: [], feedback: null });
 
     const result = await service.grade(
-      item('PERFORMANCE', { subtype: 'CASE_ANALYSIS', modelAnswer: 'm', rubric }),
-      { type: 'performance', subtype: 'CASE_ANALYSIS', text: 'Analysis' },
+      item({
+        type: 'DESCRIPTIVE',
+        criticalThinkingScore: null,
+        mcqOption: null,
+        modelAnswer: modelAnswer({ leniencyLevel: 'standard', modelAnswerText: 'm' }),
+      }),
+      { type: 'description', text: 'Analysis' },
     );
 
     expect(result).toMatchObject({
       status: 'ungraded',
       pointsAwarded: null,
       isCorrect: null,
-      maxPoints: 40,
-    });
-  });
-
-  it('converts a UML diagram to Mermaid and grades it against DIAGRAMMING_RUBRIC', async () => {
-    ai.gradeWithRubric.mockResolvedValue({
-      succeeded: true,
-      criteria: [
-        { id: 'notation-syntax', matchPercent: 100, comment: null },
-        { id: 'elements', matchPercent: 70, comment: null },
-        { id: 'relationships-constraints', matchPercent: 100, comment: null },
-        { id: 'requirement-coverage', matchPercent: 100, comment: null },
-        { id: 'layout-readability', matchPercent: 100, comment: null },
-      ],
-      feedback: null,
-    });
-
-    const result = await service.grade(
-      item('PERFORMANCE', uml(mermaidReference), 'Book has many Loans'),
-      {
-        type: 'performance',
-        subtype: 'UML_DIAGRAM',
-        diagramXml:
-          '<mxGraphModel><root><mxCell id="a" value="Book" vertex="1"/></root></mxGraphModel>',
-      },
-    );
-
-    const request = ai.gradeWithRubric.mock.calls[0]?.[0] as {
-      studentAnswer: string;
-      modelAnswer: string;
-      leniency: string;
-    };
-    expect(request.studentAnswer).toContain('n1["Book"]');
-    expect(request.modelAnswer).toBe(
-      'Book has many Loans\n\nReference diagram (Mermaid):\nflowchart LR\n  Book --> Loan',
-    );
-    expect(request.leniency).toBe('standard');
-    // DIAGRAMMING weights 20/30/30/15/5 of a 60-point item (TOPCIT Rubric.md weight table).
-    expect(result.rubric.map(({ criterionId, maxPoints }) => [criterionId, maxPoints])).toEqual([
-      ['notation-syntax', 12],
-      ['elements', 18],
-      ['relationships-constraints', 18],
-      ['requirement-coverage', 9],
-      ['layout-readability', 3],
-    ]);
-    // 12 + 18 × 0.70 (70% → unsatisfactory at standard) + 18 + 9 + 3
-    expect(result).toMatchObject({ pointsAwarded: 54.6, maxPoints: 60 });
-  });
-
-  it('condenses a draw.io reference diagram to Mermaid for the model answer', async () => {
-    ai.gradeWithRubric.mockResolvedValue({ succeeded: false, criteria: [], feedback: null });
-
-    await service.grade(
-      item(
-        'PERFORMANCE',
-        uml({
-          format: 'drawio',
-          fileName: 'library.xml',
-          content:
-            '<mxGraphModel><root><mxCell id="a" value="Member" vertex="1"/></root></mxGraphModel>',
-        }),
-      ),
-      {
-        type: 'performance',
-        subtype: 'UML_DIAGRAM',
-        diagramXml:
-          '<mxGraphModel><root><mxCell id="a" value="Book" vertex="1"/></root></mxGraphModel>',
-      },
-    );
-
-    const request = ai.gradeWithRubric.mock.calls[0]?.[0] as { modelAnswer: string };
-    expect(request.modelAnswer).toContain('n1["Member"]');
-  });
-
-  it('scores an empty diagram 0 without calling the AI', async () => {
-    const result = await service.grade(item('PERFORMANCE', uml(mermaidReference)), {
-      type: 'performance',
-      subtype: 'UML_DIAGRAM',
-      diagramXml: '<mxfile></mxfile>',
-    });
-
-    expect(result).toMatchObject({ status: 'graded', pointsAwarded: 0 });
-    expect(ai.gradeWithRubric).not.toHaveBeenCalled();
-  });
-
-  describe('Coding', () => {
-    const testCases = Array.from({ length: 25 }, () => ({ stdin: '', expectedOutput: '' }));
-    const coding = item('PERFORMANCE', {
-      subtype: 'CODING',
-      testCases,
-      totalScore: 100,
-    });
-    const answer = {
-      type: 'performance',
-      subtype: 'CODING',
-      language: 'python',
-      sourceCode: 'print(1)',
-    } as const;
-
-    it('adds the test-case share (40%) to the AI rubric share (60%)', async () => {
-      execution.run.mockResolvedValue({
-        verdict: 'failed',
-        passedCount: 20,
-        totalCount: 25,
-        compileOutput: null,
-        testCaseResults: [],
-      });
-      ai.gradeWithRubric.mockResolvedValue({
-        succeeded: true,
-        criteria: [
-          { id: 'algorithm-efficiency', matchPercent: 100, comment: null },
-          { id: 'edge-cases', matchPercent: 100, comment: null },
-          { id: 'specification-compliance', matchPercent: 100, comment: null },
-          { id: 'code-quality', matchPercent: 100, comment: null },
-        ],
-        feedback: null,
-      });
-
-      const result = await service.grade(coding, answer);
-
-      // 100 × 40% × 20/25 = 32, plus the full 60-point rubric share.
-      expect(result).toMatchObject({
-        pointsAwarded: 92,
-        methods: ['test-cases', 'ai-rubric'],
-        testCases: { verdict: 'failed', passedCount: 20, totalCount: 25 },
-      });
-    });
-
-    it('stays ungraded while Judge0 is still queued', async () => {
-      execution.run.mockResolvedValue({
-        verdict: 'queued',
-        passedCount: 0,
-        totalCount: 25,
-        compileOutput: null,
-        testCaseResults: [],
-      });
-
-      const result = await service.grade(coding, answer);
-
-      expect(result.status).toBe('ungraded');
-      expect(ai.gradeWithRubric).not.toHaveBeenCalled();
+      maxPoints: 30,
     });
   });
 });

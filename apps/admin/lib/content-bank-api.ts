@@ -75,10 +75,10 @@ export async function createContentBankItem(
 }
 
 /**
- * @description Fetches the full Area → Section → Subsection → Topic → Subtopic tree backing the
- * Add Question modal's cascading selector. Returns an empty array on any failure (network,
- * non-OK response, or a malformed body) — the modal falls back to a disabled/empty selector
- * rather than crashing the whole Content Bank page over one failed fetch.
+ * @description Fetches the full Domain → Section → Subsection → Topic tree backing the Add
+ * Question modal's cascading selector. Returns an empty array on any failure (network, non-OK
+ * response, or a malformed body) — the modal falls back to a disabled/empty selector rather than
+ * crashing the whole Content Bank page over one failed fetch.
  */
 export async function fetchSyllabusTaxonomy(
   signal?: AbortSignal,

@@ -37,6 +37,9 @@ interface PlacedSection {
   cx: number;
   cy: number;
   index: number;
+  /** 1-based position within its own subject — `Section.code` was removed from the schema, so
+   *  this is the node's display label now, not a stable syllabus reference. */
+  positionInArea: number;
 }
 
 function polar(radius: number, degrees: number): [number, number] {
@@ -58,7 +61,7 @@ function layout(areas: KnowledgeMapArea[]): { areas: PlacedArea[]; sections: Pla
 
   areas.forEach((area, areaIndex) => {
     const start = angle;
-    area.sections.forEach((section) => {
+    area.sections.forEach((section, sectionIndexInArea) => {
       const theta = angle + step / 2;
       const [x, y] = polar(R_SECTION, theta);
       const areaTheta = start + (area.sections.length * step) / 2;
@@ -71,6 +74,7 @@ function layout(areas: KnowledgeMapArea[]): { areas: PlacedArea[]; sections: Pla
         cx,
         cy,
         index: placedSections.length,
+        positionInArea: sectionIndexInArea + 1,
       });
       angle += step;
     });
@@ -370,7 +374,7 @@ export function KnowledgeMapGraph({
                 role="button"
                 tabIndex={0}
                 aria-pressed={selected}
-                aria-label={`Section ${section.code} ${section.name}: ${
+                aria-label={`Section ${entry.positionInArea} ${section.name}: ${
                   notStarted ? 'not started' : `${section.masteryPercent}% mastery`
                 }, ${style.label}, ${section.practicedTopicCount} of ${section.topicCount} topics practiced`}
                 onClick={select}
@@ -427,7 +431,7 @@ export function KnowledgeMapGraph({
                   className="text-[13px] font-bold"
                   fill={notStarted ? 'var(--pb-faint)' : 'var(--pb-ink)'}
                 >
-                  {section.code}
+                  {entry.positionInArea}
                 </text>
               </g>
             </g>
@@ -453,7 +457,7 @@ export function KnowledgeMapGraph({
             className="w-max max-w-[220px] rounded-xl bg-pb-ink px-3 py-2 text-pb-surface motion-safe:animate-[progress-fade-up_160ms_ease-out_both]"
             style={{ boxShadow: 'var(--pb-shadow-pop)' }}
           >
-            <p className="text-[11px] font-semibold text-pb-green-500">{hovered.section.code}</p>
+            <p className="text-[11px] font-semibold text-pb-green-500">{hovered.positionInArea}</p>
             <p className="text-xs leading-snug font-semibold">{hovered.section.name}</p>
             <p className="mt-0.5 text-[11px] opacity-70">
               {hovered.section.masteryPercent === null

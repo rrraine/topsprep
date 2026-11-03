@@ -49,7 +49,7 @@ export default function PreAssessmentPage(): React.JSX.Element {
 
   const items = itemsQuery.data ?? [];
   const pointsById = new Map(items.map((item) => [item.id, item.maxPoints]));
-  const areaCodeById = new Map(items.map((item) => [item.id, item.areaCode]));
+  const domainCodeById = new Map(items.map((item) => [item.id, item.domainCode]));
   const questions: PracticeMcqQuestion[] = items
     .map(toPracticeQuestion)
     .filter((question): question is PracticeMcqQuestion => question.type === 'mcq');
@@ -189,7 +189,7 @@ export default function PreAssessmentPage(): React.JSX.Element {
         </div>
       ) : (
         <ExamMcqQuestion
-          domainCode={areaCodeById.get(question.id) ?? null}
+          domainCode={domainCodeById.get(question.id) ?? null}
           eyebrow={question.topic}
           questionNumber={currentIndex + 1}
           typeLabel="Multiple choice"

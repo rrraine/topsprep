@@ -2,11 +2,9 @@
 
 import type { PracticeItemAnswer, PracticeQuestion } from '@topsprep/types';
 import {
-  DiagrammingPractice,
   McqPractice,
   PbButton,
   PebbleMinimalTopBar,
-  ProgrammingPractice,
   ShortAnswerPractice,
   type QuestionDotStatus,
 } from '@topsprep/ui';
@@ -25,12 +23,10 @@ function shortAnswerValueOf(answer: PracticeItemAnswer | null): string {
   if (!answer) return '';
   if (answer.type === 'short-answer') return answer.answers.join('\n');
   if (answer.type === 'description') return answer.text;
-  if (answer.type === 'performance' && answer.subtype === 'CASE_ANALYSIS') return answer.text;
   return '';
 }
 
 const noop = (): void => undefined;
-const asyncNoop = async (): Promise<void> => undefined;
 
 /**
  * @description The Results page's read-only step-through (Standards §6.18 "Read-only question
@@ -175,41 +171,21 @@ export default function SessionResultQuestionPage(): React.JSX.Element {
     );
   }
 
-  if (question.type === 'diagramming') {
+  if (question.type !== 'mcq') {
+    // Unreachable in practice — `toPracticeQuestion` only ever returns 'mcq' or 'short-answer'
+    // (handled above) now that the dead 'performance'-derived 'diagramming'/'programming'
+    // branches are gone; those template types remain in `PracticeQuestion`'s union for other
+    // callers, not this one. Satisfies the type narrowing for `McqPractice` below.
     return (
-      <DiagrammingPractice
-        {...sharedProps}
-        question={question}
-        diagramXml={
-          detail.submittedAnswer?.type === 'performance' &&
-          detail.submittedAnswer.subtype === 'UML_DIAGRAM'
-            ? detail.submittedAnswer.diagramXml
-            : null
-        }
-        onDiagramChange={noop}
-        markedAsDone
-        markAsDoneSaveState="saved"
-        onToggleMarkedAsDone={noop}
-      />
-    );
-  }
-
-  if (question.type === 'programming') {
-    return (
-      <ProgrammingPractice
-        {...sharedProps}
-        question={question}
-        code={
-          detail.submittedAnswer?.type === 'performance' &&
-          detail.submittedAnswer.subtype === 'CODING'
-            ? detail.submittedAnswer.sourceCode
-            : ''
-        }
-        onCodeChange={noop}
-        codeSaveState="saved"
-        runCode={asyncNoop}
-        submitCode={asyncNoop}
-      />
+      <div className="flex min-h-screen w-full flex-col bg-pb-surface">
+        <PebbleMinimalTopBar label="Review" />
+        <div className="flex flex-col items-center gap-3 py-16 text-center">
+          <p className="text-[15px] font-bold text-pb-ink">Couldn&apos;t load this question.</p>
+          <PbButton variant="secondary" onClick={() => router.push(backHref)}>
+            Back to results
+          </PbButton>
+        </div>
+      </div>
     );
   }
 

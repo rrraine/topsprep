@@ -123,7 +123,7 @@ describe('questionMatchesKeyword', () => {
 
 describe('questionMatchesType', () => {
   it('"all" matches every type', () => {
-    expect(questionMatchesType(question({ type: 'performance' }), 'all')).toBe(true);
+    expect(questionMatchesType(question({ type: 'critical-thinking' }), 'all')).toBe(true);
   });
 
   it('matches only the selected type', () => {
@@ -140,7 +140,7 @@ describe('questionMatches (keyword AND type, "stacked")', () => {
 
     expect(questionMatches(q, sec, sub, 'recursion', 'all')).toBe(true);
     expect(questionMatches(q, sec, sub, 'recursion', 'description')).toBe(true);
-    expect(questionMatches(q, sec, sub, 'recursion', 'performance')).toBe(false);
+    expect(questionMatches(q, sec, sub, 'recursion', 'multiple-choice')).toBe(false);
     expect(questionMatches(q, sec, sub, 'zzz', 'description')).toBe(false);
   });
 });

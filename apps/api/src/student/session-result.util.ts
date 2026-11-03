@@ -15,9 +15,8 @@ import type {
   StudentPracticeItem,
 } from '@topsprep/types';
 
-const MODE_TITLE: Record<'ZEN' | 'STUDY_AREA' | 'TARGETED', string> = {
+const MODE_TITLE: Record<'ZEN' | 'TARGETED', string> = {
   ZEN: 'Zen Session',
-  STUDY_AREA: 'Study Session',
   // TODO(design): Standards §6.11 names a targeted session by its subsection instead of a
   // number ("the subsection name for targeted sessions") for the Recent sessions timeline list —
   // not implemented here, since reconstructing a readable name from `PracticeSession.config`
@@ -56,26 +55,11 @@ function readableAnswer(payload: unknown, content: GradableContent): string {
       const text = typeof record.text === 'string' ? record.text.trim() : '';
       return text || 'No answer';
     }
-    case 'performance':
-      switch (content.data.subtype) {
-        case 'CODING':
-          return typeof record.sourceCode === 'string' && record.sourceCode.trim()
-            ? `${typeof record.language === 'string' ? record.language : 'Code'} submitted`
-            : 'No answer';
-        case 'UML_DIAGRAM':
-          return typeof record.diagramXml === 'string' && record.diagramXml.trim()
-            ? 'Diagram submitted'
-            : 'No answer';
-        case 'CASE_ANALYSIS': {
-          const text = typeof record.text === 'string' ? record.text.trim() : '';
-          return text || 'No answer';
-        }
-      }
   }
 }
 
-function readableCorrectAnswer(content: GradableContent, explanation: string): string {
-  const reveal = toAnswerReveal(content, explanation);
+function readableCorrectAnswer(content: GradableContent): string {
+  const reveal = toAnswerReveal(content);
   if (reveal.correctOptionId !== null) {
     const option =
       content.type === 'multiple-choice'
@@ -100,10 +84,10 @@ function resultStatus(isCorrect: boolean | null): SessionResultItem['status'] {
  */
 export function buildSessionResultItems(responses: SessionResponseDetail[]): SessionResultItem[] {
   return responses.map((response, index) => {
-    const content = readGradableContent(response.type, response.contentData);
+    const content = readGradableContent(response);
     return {
       index: index + 1,
-      questionId: response.itemId,
+      questionId: response.questionId,
       type: content.type,
       domain: response.domainCode,
       domainName: response.domainName,
@@ -111,8 +95,8 @@ export function buildSessionResultItems(responses: SessionResponseDetail[]): Ses
       points: response.pointsAwarded ?? 0,
       maxPoints: response.maxPoints ?? 0,
       yourAnswer: readableAnswer(response.responsePayload, content),
-      correctAnswer: readableCorrectAnswer(content, response.explanation),
-      why: firstSentence(response.explanation),
+      correctAnswer: readableCorrectAnswer(content),
+      why: firstSentence(response.aiExplanationText),
       questionText: response.question,
     };
   });
@@ -132,11 +116,11 @@ export function buildSessionResultItemDetail(
   response: SessionResponseDetail,
   item: StudentPracticeItem,
 ): SessionResultItemDetail {
-  const content = readGradableContent(response.type, response.contentData);
+  const content = readGradableContent(response);
 
-  // Older rows predate the `gradingDetail` column — fall back to the summary fields every row
-  // has always carried (full detail like rubric breakdowns is simply unavailable for those).
-  const grading: ItemGradingResult = (response.gradingDetail as ItemGradingResult | null) ?? {
+  // `gradingDetail` was removed from the schema — full per-criterion detail (rubric breakdowns,
+  // etc.) isn't retained for a past response, only the summary fields below.
+  const grading: ItemGradingResult = {
     status: response.isCorrect === null ? 'ungraded' : 'graded',
     pointsAwarded: response.pointsAwarded,
     maxPoints: response.maxPoints ?? 0,
@@ -144,7 +128,6 @@ export function buildSessionResultItemDetail(
     methods: [],
     rubric: [],
     matchedAnswers: [],
-    testCases: null,
     feedback: null,
   };
 
@@ -154,8 +137,8 @@ export function buildSessionResultItemDetail(
     submittedAnswer: (response.responsePayload as PracticeItemAnswer | null) ?? null,
     result: {
       grading,
-      reveal: toAnswerReveal(content, response.explanation),
-      explanation: response.explanation,
+      reveal: toAnswerReveal(content),
+      explanation: response.aiExplanationText,
       mastery: null,
     },
   };

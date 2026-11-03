@@ -150,7 +150,6 @@ export interface MockExamResult {
   /** Items whose AI grading failed — left out of the score instead of counted wrong. */
   ungradedCount: number;
   competencies: MockExamCompetencyResult[];
-  narrative: string;
 }
 
 /** One past attempt in the student's own Mock Exam history, newest first. */

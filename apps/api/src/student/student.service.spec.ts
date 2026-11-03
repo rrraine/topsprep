@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
@@ -24,7 +24,6 @@ describe('StudentService', () => {
     getStudyActivitySummary: ReturnType<typeof vi.fn>;
     startSession: ReturnType<typeof vi.fn>;
     completeSession: ReturnType<typeof vi.fn>;
-    recordDiagnosticResponses: ReturnType<typeof vi.fn>;
     assertPracticeSessionOpen: ReturnType<typeof vi.fn>;
     recordPracticeResponse: ReturnType<typeof vi.fn>;
     routeNextItemIds: ReturnType<typeof vi.fn>;
@@ -43,11 +42,10 @@ describe('StudentService', () => {
   };
   let contentBankService: {
     getGradableItem: ReturnType<typeof vi.fn>;
+    getGradableItems: ReturnType<typeof vi.fn>;
     getStudentItem: ReturnType<typeof vi.fn>;
     getStudentItems: ReturnType<typeof vi.fn>;
-    getAuthoredExplanation: ReturnType<typeof vi.fn>;
-    getCachedExplanation: ReturnType<typeof vi.fn>;
-    cacheExplanation: ReturnType<typeof vi.fn>;
+    getExplanation: ReturnType<typeof vi.fn>;
   };
   let gradingService: { grade: ReturnType<typeof vi.fn> };
   let roadmapService: { buildStudyPlan: ReturnType<typeof vi.fn> };
@@ -78,7 +76,6 @@ describe('StudentService', () => {
       getStudyActivitySummary: vi.fn(),
       startSession: vi.fn(),
       completeSession: vi.fn(),
-      recordDiagnosticResponses: vi.fn(),
       assertPracticeSessionOpen: vi.fn(),
       recordPracticeResponse: vi.fn(),
       routeNextItemIds: vi.fn(),
@@ -115,10 +112,7 @@ describe('StudentService', () => {
       getGradableItems: vi.fn().mockResolvedValue([]),
       getStudentItem: vi.fn(),
       getStudentItems: vi.fn(),
-      listDiagnosticItems: vi.fn(),
-      getAuthoredExplanation: vi.fn().mockResolvedValue(null),
-      getCachedExplanation: vi.fn().mockResolvedValue(null),
-      cacheExplanation: vi.fn(),
+      getExplanation: vi.fn().mockResolvedValue(null),
     };
     gradingService = { grade: vi.fn() };
     roadmapService = {
@@ -177,7 +171,8 @@ describe('StudentService', () => {
       topicId: 'topic_a',
       type: 'MULTIPLE_CHOICE',
       question: 'Which data structure is FIFO?',
-      explanation: 'A queue removes the oldest element first.',
+      aiExplanationText: 'A queue removes the oldest element first.',
+      context: null,
       content: {
         type: 'multiple-choice',
         data: {
@@ -197,7 +192,6 @@ describe('StudentService', () => {
       methods: ['exact-match'],
       rubric: [],
       matchedAnswers: [],
-      testCases: null,
       feedback: null,
     };
 
@@ -223,19 +217,17 @@ describe('StudentService', () => {
       expect(progressSyncService.assertPracticeSessionOpen).toHaveBeenCalledWith(
         'user_1',
         'session_1',
-        'topic_a',
       );
       expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
         expect.objectContaining({
           topicId: 'topic_a',
-          countsTowardMastery: true,
           isCorrect: true,
           pointsAwarded: 5,
           responsePayload: { type: 'multiple-choice', selectedOptionId: 'B' },
         }),
       );
       expect(result.reveal.correctOptionId).toBe('B');
-      expect(result.explanation).toBe(mcqItem.explanation);
+      expect(result.explanation).toBe(mcqItem.aiExplanationText);
       expect(result.mastery).toMatchObject({ topicId: 'topic_a', estimate: 0.64 });
       // MCQ never reaches the AI, so it never spends the per-account AI budget.
       expect(rateLimiter.checkAndIncrement).not.toHaveBeenCalled();
@@ -269,7 +261,10 @@ describe('StudentService', () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
         type: 'DESCRIPTIVE',
-        content: { type: 'description', data: { leniencyLevel: 'standard' } },
+        content: {
+          type: 'description',
+          data: { leniencyLevel: 'standard', modelAnswerText: 'Model answer.' },
+        },
       });
       rateLimiter.checkAndIncrement.mockResolvedValue({ isBlocked: true, timeToBlockExpire: 120 });
 
@@ -282,11 +277,14 @@ describe('StudentService', () => {
       expect(gradingService.grade).not.toHaveBeenCalled();
     });
 
-    it('counts Description responses toward mastery', async () => {
+    it('records a Description response and reveals its stored model answer text', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
         type: 'DESCRIPTIVE',
-        content: { type: 'description', data: { leniencyLevel: 'standard' } },
+        content: {
+          type: 'description',
+          data: { leniencyLevel: 'standard', modelAnswerText: 'Covers X, Y and Z.' },
+        },
       });
       progressSyncService.recordPracticeResponse.mockResolvedValue(null);
 
@@ -296,10 +294,11 @@ describe('StudentService', () => {
       });
 
       expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
-        expect.objectContaining({ countsTowardMastery: true }),
+        expect.objectContaining({ topicId: 'topic_a' }),
       );
       expect(result.mastery).toBeNull();
-      expect(result.reveal.modelAnswer).toBe(mcqItem.explanation);
+      expect(result.reveal.modelAnswer).toBe('Covers X, Y and Z.');
+      expect(result.explanation).toBe(mcqItem.aiExplanationText);
     });
   });
 
@@ -310,7 +309,8 @@ describe('StudentService', () => {
         topicId: 'topic_a',
         type: 'MULTIPLE_CHOICE',
         question: 'Q',
-        explanation: 'Because.',
+        aiExplanationText: 'Because.',
+        context: null,
         content: {
           type: 'multiple-choice',
           data: { options: [{ id: 'A', text: 'x' }], answer: 'A' },
@@ -323,10 +323,9 @@ describe('StudentService', () => {
       expect(progressSyncService.assertPracticeSessionOpen).toHaveBeenCalledWith(
         'user_1',
         'session_1',
-        'topic_a',
       );
       expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
-        expect.objectContaining({ isCorrect: false, pointsAwarded: 0, countsTowardMastery: true }),
+        expect.objectContaining({ isCorrect: false, pointsAwarded: 0 }),
       );
       expect(result.grading).toMatchObject({ methods: ['revealed'], pointsAwarded: 0 });
       expect(result.reveal.correctOptionId).toBe('A');
@@ -379,10 +378,9 @@ describe('StudentService', () => {
           correct: 30,
         },
         {
-          id: 'study_1',
-          mode: 'STUDY_AREA',
+          id: 'targeted_1',
+          mode: 'TARGETED',
           completedAt: new Date('2026-10-08T03:00:00Z'),
-          topicName: 'Normalization',
           projectedScore: null,
           answered: 8,
           graded: 8,
@@ -414,13 +412,13 @@ describe('StudentService', () => {
           href: '/practice/mock-exam/mock_1/result',
         },
         {
-          id: 'study_1',
-          label: 'Normalization',
-          mode: 'Study Area',
+          id: 'targeted_1',
+          label: 'Targeted practice',
+          mode: 'Practice',
           dateLabel: 'Oct 8, 2026',
           questionCount: 8,
           accuracyPercent: 75,
-          href: '/sessions/study_1/results',
+          href: '/sessions/targeted_1/results',
         },
         {
           id: 'zen_1',
@@ -976,98 +974,6 @@ describe('StudentService', () => {
     });
   });
 
-  describe('submitDiagnosticResponses', () => {
-    it("grades each response server-side against the item's real answer key, then forwards isCorrect", async () => {
-      contentBankService.getGradableItems.mockResolvedValue([
-        {
-          id: 'item_1',
-          topicId: 'topic_a',
-          type: 'MULTIPLE_CHOICE',
-          question: 'Q1',
-          explanation: 'E1',
-          content: {
-            type: 'multiple-choice',
-            data: { options: [{ id: 'A', text: 'a' }], answer: 'A' },
-          },
-        },
-        {
-          id: 'item_2',
-          topicId: 'topic_a',
-          type: 'MULTIPLE_CHOICE',
-          question: 'Q2',
-          explanation: 'E2',
-          content: {
-            type: 'multiple-choice',
-            data: { options: [{ id: 'B', text: 'b' }], answer: 'A' },
-          },
-        },
-      ]);
-      gradingService.grade.mockImplementation(
-        (item: { id: string }, answer: { selectedOptionId: string }) =>
-          Promise.resolve({ isCorrect: answer.selectedOptionId === 'A' }),
-      );
-      progressSyncService.recordDiagnosticResponses.mockResolvedValue([
-        {
-          topicId: 'topic_a',
-          topicCode: 'TA',
-          topicName: 'Topic A',
-          domainCode: 'TECHNOLOGY',
-          estimate: 0.62,
-          observationCount: 3,
-        },
-      ]);
-      // A client sending a tampered `isCorrect: true` for a wrong answer must not survive —
-      // the server grades from `optionId` alone (closes docs/TO-RESOLVE.md #38).
-      const responses = [
-        { itemId: 'item_1', optionId: 'A' },
-        { itemId: 'item_2', optionId: 'Z' },
-      ];
-
-      const result = await service.submitDiagnosticResponses('user_1', 'session_1', responses);
-
-      expect(progressSyncService.recordDiagnosticResponses).toHaveBeenCalledWith(
-        'user_1',
-        'session_1',
-        [
-          { itemId: 'item_1', isCorrect: true },
-          { itemId: 'item_2', isCorrect: false },
-        ],
-      );
-      expect(result).toEqual({
-        topics: [
-          {
-            topicId: 'topic_a',
-            topicCode: 'TA',
-            topicName: 'Topic A',
-            domainCode: 'TECHNOLOGY',
-            estimate: 0.62,
-            observationCount: 3,
-          },
-        ],
-      });
-    });
-
-    it('rejects a response for an item that does not exist', async () => {
-      contentBankService.getGradableItems.mockResolvedValue([]);
-
-      await expect(
-        service.submitDiagnosticResponses('user_1', 'session_1', [
-          { itemId: 'missing_item', optionId: 'A' },
-        ]),
-      ).rejects.toThrow(NotFoundException);
-    });
-  });
-
-  describe('getDiagnosticItems', () => {
-    it('delegates to ContentBankService.listDiagnosticItems', async () => {
-      contentBankService.listDiagnosticItems.mockResolvedValue([]);
-
-      await service.getDiagnosticItems();
-
-      expect(contentBankService.listDiagnosticItems).toHaveBeenCalledWith(20);
-    });
-  });
-
   describe('explainItem', () => {
     const request = {
       itemId: 'item_1',
@@ -1077,8 +983,8 @@ describe('StudentService', () => {
       studentAnswer: '403',
     };
 
-    it('returns the authored explanation without touching the AI cache or Gateway', async () => {
-      contentBankService.getAuthoredExplanation.mockResolvedValue(
+    it("returns the item's stored aiExplanationText without calling the AI Gateway", async () => {
+      contentBankService.getExplanation.mockResolvedValue(
         'A 404 response means the server could not find the requested resource.',
       );
 
@@ -1086,50 +992,25 @@ describe('StudentService', () => {
         succeeded: true,
         explanation: 'A 404 response means the server could not find the requested resource.',
       });
-      expect(contentBankService.getAuthoredExplanation).toHaveBeenCalledWith('item_1');
-      expect(contentBankService.getCachedExplanation).not.toHaveBeenCalled();
+      expect(contentBankService.getExplanation).toHaveBeenCalledWith('item_1');
       expect(aiGatewayService.explainItem).not.toHaveBeenCalled();
-      expect(contentBankService.cacheExplanation).not.toHaveBeenCalled();
     });
 
-    it('calls the AI Gateway and caches the result when there is no authored explanation and no cache hit', async () => {
-      contentBankService.getCachedExplanation.mockResolvedValue(null);
+    it('falls through to the AI Gateway when the item has no stored explanation (not a real item)', async () => {
+      contentBankService.getExplanation.mockResolvedValue(null);
       const result = { succeeded: true, explanation: '404 means the resource was not found.' };
       aiGatewayService.explainItem.mockResolvedValue(result);
 
       await expect(service.explainItem(request)).resolves.toEqual(result);
-      expect(contentBankService.getCachedExplanation).toHaveBeenCalledWith(
-        'item_1',
-        'gemini-2.5-flash',
-      );
       expect(aiGatewayService.explainItem).toHaveBeenCalledWith(request);
-      expect(contentBankService.cacheExplanation).toHaveBeenCalledWith(
-        'item_1',
-        result.explanation,
-        'gemini-2.5-flash',
-      );
     });
 
-    it('returns the cached explanation without calling the AI Gateway on a cache hit', async () => {
-      contentBankService.getCachedExplanation.mockResolvedValue(
-        '404 means the resource was not found.',
-      );
-
-      await expect(service.explainItem(request)).resolves.toEqual({
-        succeeded: true,
-        explanation: '404 means the resource was not found.',
-      });
-      expect(aiGatewayService.explainItem).not.toHaveBeenCalled();
-      expect(contentBankService.cacheExplanation).not.toHaveBeenCalled();
-    });
-
-    it('does not cache a failed AI Gateway result', async () => {
-      contentBankService.getCachedExplanation.mockResolvedValue(null);
+    it('surfaces a failed AI Gateway result as-is', async () => {
+      contentBankService.getExplanation.mockResolvedValue(null);
       const result = { succeeded: false, explanation: "We couldn't generate an explanation..." };
       aiGatewayService.explainItem.mockResolvedValue(result);
 
       await expect(service.explainItem(request)).resolves.toEqual(result);
-      expect(contentBankService.cacheExplanation).not.toHaveBeenCalled();
     });
   });
 });

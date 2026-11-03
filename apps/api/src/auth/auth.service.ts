@@ -176,17 +176,20 @@ export class AuthService {
    * @param dto - Validated `ChangePasswordDto`.
    */
   async changePassword(id: string, dto: ChangePasswordDto): Promise<IssuedSession> {
-    const user = await this.prisma.user.findUnique({ where: { id }, select: { password: true } });
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { passwordHash: true },
+    });
     if (!user) {
       throw new UnauthorizedException('Account no longer exists; sign in again');
     }
-    if (!user.password) {
+    if (!user.passwordHash) {
       throw new BadRequestException(
         'This account signed in with Google and has no password to change',
       );
     }
 
-    const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.password);
+    const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.passwordHash);
     if (!currentPasswordMatches) {
       // 400, not 401: the request *is* authenticated (JwtAuthGuard passed) — the form input is
       // wrong. Clients treat a 401 here as "session expired" and sign the user out, so a wrong
@@ -197,7 +200,7 @@ export class AuthService {
     const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);
     const updated = await this.prisma.user.update({
       where: { id },
-      data: { password: newPasswordHash },
+      data: { passwordHash: newPasswordHash },
       select: userSafeSelect,
     });
 
@@ -210,7 +213,7 @@ export class AuthService {
    * `DELETE`: `PracticeSession`/`ItemResponse` are `onDelete: Restrict` from `User` by design
    * ("a user with history can't be deleted out from under it"), so a real row delete would always
    * fail once a student has any session/response history, which is most students. Instead this
-   * scrubs `email`/`firstName`/`lastName`/`password`/`googleId` and stamps `deletedAt`; every
+   * scrubs `email`/`firstName`/`lastName`/`passwordHash`/`googleId` and stamps `deletedAt`; every
    * session/response row stays intact for aggregate integrity, and `login()` rejects any row with
    * `deletedAt` set. Revokes every session, same as `changePassword` — this is at least as
    * sensitive.
@@ -222,16 +225,19 @@ export class AuthService {
    * case. Documented trade-off, not an oversight; revisit if a real re-auth mechanism exists.
    */
   async deleteAccount(id: string, dto: DeleteAccountDto): Promise<void> {
-    const user = await this.prisma.user.findUnique({ where: { id }, select: { password: true } });
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { passwordHash: true },
+    });
     if (!user) {
       throw new UnauthorizedException('Account no longer exists; sign in again');
     }
 
-    if (user.password) {
+    if (user.passwordHash) {
       if (!dto.currentPassword) {
         throw new BadRequestException('currentPassword is required');
       }
-      const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.password);
+      const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.passwordHash);
       if (!currentPasswordMatches) {
         throw new BadRequestException('Current password is incorrect');
       }
@@ -241,11 +247,12 @@ export class AuthService {
       where: { id },
       data: {
         email: `deleted-${id}@deleted.topsprep.invalid`,
-        firstName: null,
-        lastName: null,
-        password: null,
+        // firstName/lastName are NOT NULL — scrubbed to a fixed placeholder, not null.
+        firstName: '[deleted]',
+        lastName: '[deleted]',
+        passwordHash: null,
         googleId: null,
-        deletedAt: new Date(),
+        softDeletedAt: new Date(),
       },
     });
     await this.tokenRevocation.revokeAllSessionsForUser(id);
@@ -268,7 +275,7 @@ export class AuthService {
    */
   async requestPasswordReset(email: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || !user.password) {
+    if (!user || !user.passwordHash) {
       return;
     }
 
@@ -322,7 +329,10 @@ export class AuthService {
     }
 
     const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);
-    await this.prisma.user.update({ where: { id: userId }, data: { password: newPasswordHash } });
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: newPasswordHash },
+    });
     await this.tokenRevocation.revokeAllSessionsForUser(userId);
   }
 
@@ -442,7 +452,7 @@ export class AuthService {
       return await this.prisma.user.create({
         data: {
           email: input.email,
-          password: passwordHash,
+          passwordHash,
           role,
           firstName: input.firstName,
           lastName: input.lastName,
@@ -467,9 +477,12 @@ export class AuthService {
   async login(dto: LoginDto): Promise<IssuedSession> {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
 
-    const passwordMatches = await bcrypt.compare(dto.password, user?.password ?? DUMMY_BCRYPT_HASH);
+    const passwordMatches = await bcrypt.compare(
+      dto.password,
+      user?.passwordHash ?? DUMMY_BCRYPT_HASH,
+    );
 
-    if (!user || !user.password || !passwordMatches || user.deletedAt) {
+    if (!user || !user.passwordHash || !passwordMatches || user.softDeletedAt) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -589,6 +602,11 @@ export class AuthService {
           email: profile.email,
           googleId: profile.googleId,
           role: Role.STUDENT,
+          // GoogleProfile carries no name yet (GoogleStrategy#validate doesn't extract one) —
+          // firstName/lastName are NOT NULL, so this is a placeholder the Profile page lets the
+          // student replace, not a real name.
+          firstName: profile.email.split('@')[0] ?? 'Student',
+          lastName: '',
           // Google already verified this email, so there's nothing left for us to verify.
           emailVerifiedAt: new Date(),
         },

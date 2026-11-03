@@ -15,7 +15,6 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type {
   CodeExecutionResult,
-  DiagnosticBaselineResult,
   ExplanationResult,
   KnowledgeMapOverview,
   LibraryOverview,
@@ -55,7 +54,6 @@ import {
   StartMockExamDto,
 } from './dto/mock-exam.dto.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
-import { SubmitDiagnosticResponsesDto } from './dto/submit-diagnostic-responses.dto.js';
 import { NextPracticeItemsDto } from './dto/next-practice-items.dto.js';
 import { RevealPracticeItemDto } from './dto/reveal-practice-item.dto.js';
 import { SubmitPracticeResponseDto } from './dto/submit-practice-response.dto.js';
@@ -180,7 +178,7 @@ export class StudentController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: StartPracticeSessionDto,
   ): Promise<{ id: string; startedAt: Date }> {
-    return this.studentService.startPracticeSession(user.id, dto.mode, dto.topicId, dto.config);
+    return this.studentService.startPracticeSession(user.id, dto.mode, dto.config);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -192,32 +190,6 @@ export class StudentController {
     @Param('id', ParseUUIDPipe) sessionId: string,
   ): Promise<void> {
     return this.studentService.completePracticeSession(user.id, sessionId);
-  }
-
-  // A stratified MCQ sample for the Diagnostic Placement Assessment — session-agnostic (every
-  // call draws a fresh sample), so it's a plain GET, not scoped under a session id.
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('STUDENT')
-  @Get('practice/diagnostic-items')
-  getDiagnosticItems(): Promise<StudentPracticeItem[]> {
-    return this.studentService.getDiagnosticItems();
-  }
-
-  // The Initial Knowledge Graph Calculation (SRS UC-2.1): submitting a Diagnostic Placement
-  // Assessment's answers computes and persists the per-topic mastery baseline that seeds the
-  // Knowledge Map/Study Roadmap. This *is* the diagnostic session's completion — no separate
-  // `.../complete` call for this mode. Each response's correctness is resolved server-side
-  // against the Content Bank's real answer key.
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('STUDENT')
-  @Post('practice/sessions/:id/diagnostic-responses')
-  @HttpCode(HttpStatus.OK)
-  submitDiagnosticResponses(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseUUIDPipe) sessionId: string,
-    @Body() dto: SubmitDiagnosticResponsesDto,
-  ): Promise<DiagnosticBaselineResult> {
-    return this.studentService.submitDiagnosticResponses(user.id, sessionId, dto.responses);
   }
 
   // The AI-Guided Study Roadmap (SRS UC-4.1) — the shape `apps/student/lib/study-plan-api.ts`

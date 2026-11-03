@@ -12,6 +12,7 @@ generator client {
 enum Role {
   STUDENT
   ADMIN
+  ADMIN_REVIEWER
 }
 
 model User {
@@ -19,22 +20,24 @@ model User {
   /// citext: case-insensitive, so Aaron@x.com and aaron@x.com cannot both register.
   email           String    @unique @db.Citext
   /// Nullable: a Google-only account has no password to hash (see DATA-MODEL.md A1).
-  password        String?
+  passwordHash    String?   @map("password_hash")
   /// OAuth subject — plain text, not citext: an opaque provider identifier is case-sensitive.
   googleId        String?   @unique @map("google_id")
-  /// Captured at sign-up (optional there) or via the Profile page's Personal Information form.
-  /// Null until set — never fabricated (docs/TO-RESOLVE.md #14).
-  firstName       String?   @map("first_name")
-  lastName        String?   @map("last_name")
+  firstName       String    @map("first_name")
+  lastName        String    @map("last_name")
   role            Role      @default(STUDENT)
   /// ARCHITECTURE.md §9 requires email verification before an account is fully active.
   emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
-  /// Onboarding step 1. Calendar date only — no sitting time is modeled, so the TOPCIT Countdown
-  /// treats it as 00:00 Asia/Manila (STUDY_DAY_TIME_ZONE). Null means "haven't decided yet".
-  targetExamDate  DateTime? @map("target_exam_date") @db.Date
-  /// Onboarding step 2. 1-5 against TOPCIT's level scale (CHECK added by hand in the migration,
-  /// same discipline as practice_items.difficulty). Null until the student picks a goal.
-  goalCompetencyLevel Int?  @map("goal_competency_level") @db.SmallInt
+  school          String?   @db.VarChar(100)
+  country         String?   @db.VarChar(50)
+  /// Onboarding step 1. Must be an open registration window, not a free-form date — null means
+  /// "haven't decided yet".
+  targetExamDate       DateTime?         @map("target_exam_date") @db.Date
+  targetExamDateRef    ExamDate?         @relation(fields: [targetExamDate], references: [date], onDelete: SetNull)
+  /// Onboarding step 2. FK, not a CHECK range, since the 5-level scale now lives in
+  /// `CompetencyLevel`. Null until the student picks a goal.
+  goalCompetencyLevel  Int?              @map("goal_competency_level")
+  goalCompetencyLevelRef CompetencyLevel? @relation(fields: [goalCompetencyLevel], references: [competencyCode], onDelete: SetNull)
   /// Study Plan's "My plan" card: which weekdays the student wants to study, Monday-first (index
   /// 0 = Monday ... 6 = Sunday), matching STUDY_DAY_TIME_ZONE. Defaults to Mon-Sat on, Sun off —
   /// the same "Sunday is always a rest day" assumption the week strip used before this was
@@ -44,154 +47,158 @@ model User {
   /// enforced in UpdateStudyPlanDto, not by a DB constraint; the default must stay one of those
   /// four so a freshly-created row always matches a selectable "Session length" option.
   sessionLengthMinutes Int  @default(30) @map("session_length_minutes")
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  /// Account Settings' "Delete account" (soft-delete/anonymize — `AuthService#deleteAccount`):
-  /// `email`/`firstName`/`lastName`/`password`/`googleId` are scrubbed, this is stamped, and the
-  /// row is kept so `PracticeSession`/`ItemResponse` (both `onDelete: Restrict` from `User`) never
-  /// lose their owner. `null` means the account is active. Login rejects any row with this set.
-  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  authoredItems           PracticeItem[]                  @relation("PracticeItemAuthor")
-  submittedDrafts         ItemDraft[]                     @relation("ItemDraftSubmitter")
-  reviewedDrafts          ItemDraft[]                     @relation("ItemDraftReviewer")
-  practiceSessions        PracticeSession[]
-  itemResponses           ItemResponse[]
-  masteryEstimates        MasteryEstimate[]
-  masterySnapshots        MasterySnapshot[]
-  notifications           Notification[]
-  notificationPreference  StudentNotificationPreference?
-  reportedProblems        ReportedProblem[]
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Account Settings' "Delete account" (soft-delete/anonymize). `null` means active; login
+  /// rejects any row with this set. Sole soft-delete indicator — must be reset to `null` on
+  /// reinstatement.
+  softDeletedAt DateTime? @map("soft_deleted_at") @db.Timestamptz(3)
+
+  practiceSessions       PracticeSession[]
+  questionResponses      QuestionResponse[]
+  masteryEstimates       MasteryEstimate[]
+  masterySnapshots       MasterySnapshot[]
+  notifications          Notification[]
+  notificationPreference StudentNotificationPreference?
+  reportedProblems       ReportedProblem[]
+  sessionCounter         UserSessionCounter?
 
   @@map("users")
 }
 
-/// D3 (DATA-MODEL.md) resolved: a syllabus division is a 5-level named chain, not one flat
-/// table or a generic self-referencing node — Domain → Section → Subsection → Topic → Subtopic,
-/// matching the official TOPCIT syllabus breakdown exactly and `Pebble_Question_Bank.xlsx`'s own
-/// `domain`/`section`/`subsection`/`topic` tables (that bank is partial — it stops at `topic`;
-/// `Subtopic` stays, unchanged, as the one level it doesn't cover, since the Library screen
-/// already groups by it). Renamed from `Area` to match the bank's naming exactly, and now the
-/// topmost level — `CompetencyDomain` (the old Technology/Business-Strategy axis this used to sit
-/// under) is removed. Zen Mode's two-tier routing (`item-routing.util.ts`) now runs its domain
-/// tier over these 4 rows directly instead of that axis's 2 — same "pick a domain, then a topic"
-/// shape, just at the syllabus's own grain. `id` is a plain autoincrement int, not this schema's
-/// usual `uuid(7)` — there are only 4 rows, ever, and nothing references one from outside this
-/// chain. `PracticeItem`/`ItemDraft`/`PracticeSession` attach at `Topic` (not the finer-grained
-/// `Subtopic`) — same grain the old flat `SyllabusTopic` served, so their `topicId`/`topic`
-/// fields are unaffected by any of this.
+/// Per-user running counts of ZEN/MOCK_EXAM sessions started — app-incremented (`UPDATE ...
+/// SET zen_count = zen_count + 1`), not a Postgres-sequence auto-increment (that generates a
+/// unique value per inserted row, not a running total per user).
+model UserSessionCounter {
+  id            String @id @db.Uuid @map("user_id")
+  user          User   @relation(fields: [id], references: [id], onDelete: Cascade)
+  zenCount      Int    @default(0) @map("zen_count") @db.SmallInt
+  mockExamCount Int    @default(0) @map("mock_exam_count") @db.SmallInt
+
+  @@map("user_session_counter")
+}
+
+/// Admin-curated TOPCIT registration windows a student picks `targetExamDate` from.
+model ExamDate {
+  date   DateTime @id @db.Date
+  name   String
+  isOpen Boolean  @default(false) @map("is_open")
+  isOver Boolean  @default(false) @map("is_over")
+
+  users User[]
+
+  @@map("exam_dates")
+}
+
+/// TOPCIT's 5-level competency scale (Novice..Expert), formalized as a lookup table instead of a
+/// bare 1-5 int — see CLAUDE.md terminology (`readinessEstimate` scores against this same scale).
+/// Seeded with its 5 fixed rows in the migration (reference data that never changes), not seed.ts.
+model CompetencyLevel {
+  competencyCode Int    @id @map("competency_code")
+  competencyName String @map("competency_name") @db.VarChar(100)
+  minScore       Int    @map("min_score") @db.SmallInt
+  maxScore       Int    @map("max_score") @db.SmallInt
+
+  users User[]
+
+  @@map("competency_levels")
+}
+
+/// D3 (DATA-MODEL.md) resolved: a syllabus division is a 4-level named chain — Domain → Section →
+/// Subsection → Topic, matching the official TOPCIT syllabus breakdown. `Subtopic` is removed —
+/// `Topic` is now the finest grain, and the only one `Question`/`QuestionDraft` attach to.
+/// `code`/`displayOrder` columns are dropped across this chain; `id` stays the lookup key. `id` is
+/// a plain autoincrement int, not this schema's usual `uuid(7)` — there are only 4 rows, ever.
 model Domain {
   id   Int    @id @default(autoincrement())
-  /// Official syllabus domain code, e.g. `M1`.
+  /// Fixed TOPCIT convention `M1`–`M4`. Assigned at seed time from insertion order — see
+  /// `seed.ts`; there is still no `displayOrder` column, so reordering the source JSON reseeds
+  /// different codes.
   code String @unique
   name String
-  sections Section[]
+
+  sections      Section[]
+  questions     Question[]
+  mockExamItems MockExamItem[]
 
   @@map("domains")
 }
 
 model Section {
-  id           String       @id @default(uuid(7)) @db.Uuid
-  domainId     Int          @map("domain_id")
-  domain       Domain       @relation(fields: [domainId], references: [id], onDelete: Restrict)
-  /// Official syllabus section code, e.g. `1.2`.
-  code         String       @unique
-  name         String
-  displayOrder Int          @map("display_order") @db.SmallInt
-  subsections  Subsection[]
+  id          String  @id @default(uuid(7)) @db.Uuid
+  domainId    Int     @map("domain_id")
+  domain      Domain  @relation(fields: [domainId], references: [id], onDelete: Restrict)
+  /// `{domainId}.{1-based position within the domain}`, e.g. `1.1`. Assigned at seed time — see
+  /// `seed.ts`.
+  code        String  @unique
+  name        String
+  description String
+
+  subsections Subsection[]
 
   @@map("sections")
 }
 
 model Subsection {
-  id           String  @id @default(uuid(7)) @db.Uuid
-  sectionId    String  @map("section_id") @db.Uuid
-  section      Section @relation(fields: [sectionId], references: [id], onDelete: Restrict)
-  /// Official syllabus subsection code, e.g. `1.2.1`.
-  code         String  @unique
-  name         String
-  displayOrder Int     @map("display_order") @db.SmallInt
-  topics       Topic[]
+  id          String  @id @default(uuid(7)) @db.Uuid
+  sectionId   String  @map("section_id") @db.Uuid
+  section     Section @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  /// `{Section.code}.{1-based position within the section}`, e.g. `1.1.1`. Assigned at seed
+  /// time — see `seed.ts`.
+  code        String  @unique
+  name        String
+  description String
+
+  topics Topic[]
 
   @@map("subsections")
 }
 
-/// The grain `PracticeItem`/`ItemDraft`/`PracticeSession` attach to — same role the old flat
-/// `SyllabusTopic` played (Knowledge Map node, Roadmap entry target, item category, D2's
-/// `MasteryEstimate` scope). `referenceUrl` lives here (not on `Subtopic`): it's a per-lesson
-/// link-out (design rule #4), and `Subtopic` is too fine-grained (near one-per-item) for that to
-/// mean anything.
+/// The grain `Question`/`QuestionDraft` attach to (Knowledge Map node, Roadmap entry target,
+/// mastery scope) — same role `Subtopic` used to play one level down, before it was removed.
 model Topic {
   id           String     @id @default(uuid(7)) @db.Uuid
   subsectionId String     @map("subsection_id") @db.Uuid
   subsection   Subsection @relation(fields: [subsectionId], references: [id], onDelete: Restrict)
-  /// Official syllabus competency/topic code, e.g. `1.2.1.1`.
+  /// `{Subsection.code}.{1-based position within the subsection}`, e.g. `1.1.1.1`. Assigned at
+  /// seed time — see `seed.ts`.
   code         String     @unique
   name         String
-  /// Links out to the official syllabus — design rule #4 forbids reproducing excerpts in-app.
-  referenceUrl String     @map("reference_url")
-  displayOrder Int        @map("display_order") @db.SmallInt
-  subtopics    Subtopic[]
 
-  practiceItems    PracticeItem[]
-  itemDrafts       ItemDraft[]
-  practiceSessions PracticeSession[]
+  questions        Question[]
   masteryEstimates MasteryEstimate[]
   masterySnapshots MasterySnapshot[]
 
   @@map("topics")
 }
 
-/// Finer-grained than `Topic` — descriptive categorization only, no items attach here directly
-/// (see `Topic`'s doc comment). Near item-level granularity in the question bank, so not a
-/// sensible scope for mastery rollups or a reference-lesson link of its own.
-model Subtopic {
-  id           String @id @default(uuid(7)) @db.Uuid
-  topicId      String @map("topic_id") @db.Uuid
-  topic        Topic  @relation(fields: [topicId], references: [id], onDelete: Restrict)
-  code         String @unique
-  name         String
-  displayOrder Int    @map("display_order") @db.SmallInt
-
-  /// Descriptive label only — see `PracticeItem.subtopicId`'s doc comment.
-  practiceItems PracticeItem[]
-  itemDrafts    ItemDraft[]
-
-  @@map("subtopics")
-}
-
-/// Named to match `Pebble_Question_Bank.xlsx`'s `question_type` table exactly (`MCQ` →
-/// `MULTIPLE_CHOICE`, `DESCRIPTION` → `DESCRIPTIVE`). `CRITICAL_THINKING` is new — same shape as
-/// `DESCRIPTIVE` (shared `context`, `contentData.leniencyLevel`) plus an admin-adjustable
-/// `contentData.totalScore` (40–100, the bank's `{40,60,80,100}` tiers) — see
-/// `CriticalThinkingContentData` in @topsprep/types. Its grading rubric is deferred: for now it's
-/// graded the same leniency-band way as `DESCRIPTIVE` (`DescriptionGradingConfig`), not a
-/// per-item `ContentBankRubric` like `PERFORMANCE`/`CASE_ANALYSIS`.
-/// `PERFORMANCE` isn't in that spreadsheet at all (it's a partial bank — Coding/UML-Diagram
-/// aren't in scope there) and keeps its `CODING`/`UML_DIAGRAM`/`CASE_ANALYSIS` subtypes unchanged.
-enum ItemType {
+/// Named to match `Pebble_Question_Bank.xlsx`'s `question_type` table (`MCQ` → `MULTIPLE_CHOICE`,
+/// `DESCRIPTION` → `DESCRIPTIVE`). `PERFORMANCE` (CODING/UML_DIAGRAM/CASE_ANALYSIS) is dropped —
+/// deliberate scope cut; `execution/` (Judge0) and draw.io have no backing item type until/unless
+/// this is revisited.
+enum QuestionType {
   MULTIPLE_CHOICE
   SHORT_ANSWER
   DESCRIPTIVE
   CRITICAL_THINKING
-  PERFORMANCE
+}
+
+/// Whether a `ContextBlock` carries prose/table/code (`TEXTCODE`) or an image (`IMAGE`).
+enum ContextType {
+  TEXTCODE
+  IMAGE
 }
 
 /// Singleton — expected to hold exactly one row. The rubric is static system-wide policy (not
-/// admin-editable per question); an admin authoring a DESCRIPTION item only picks which of the
-/// three named bands inside `bands` applies (`contentData.leniencyLevel`), not the cutoffs
-/// themselves. `bands` shape: `Record<'lenient' | 'standard' | 'strict', { level, min, max }[]>` —
-/// see `DescriptionGradingBands` in @topsprep/types.
+/// admin-editable per question); an admin authoring a DESCRIPTIVE/CRITICAL_THINKING item only
+/// picks which named band applies. `bands` shape: `Record<'lenient' | 'standard' | 'strict',
+/// { level, min, max }[]>` — see `DescriptiveGradingBands` in @topsprep/types.
 model DescriptionGradingConfig {
   id    Int  @id @default(autoincrement())
   bands Json
 
   @@map("description_grading_configs")
-}
-
-enum ItemOrigin {
-  HUMAN_AUTHORED
-  AI_DRAFTED
 }
 
 enum ReviewStatus {
@@ -200,269 +207,228 @@ enum ReviewStatus {
   REJECTED
 }
 
-/// No `status` column: design rule #3 / D1 mean a row here is approved by
-/// construction — unapproved content lives in ItemDraft until promoted.
-model PracticeItem {
-  id           String     @id @default(uuid(7)) @db.Uuid
-  /// The official TOPCIT question bank's stable "Question ID" (e.g. `M3-3.3.1.1-001`) — only set
-  /// for items sourced from that bank; an admin authoring a new item by hand has no such code.
-  /// Deliberately separate from `id`: every model in this schema keys on `uuid(7)`, and nothing
-  /// else references this column, so there's no reason to break that convention.
-  questionCode String?    @unique @map("question_code")
-  topicId      String     @map("topic_id") @db.Uuid
-  topic        Topic      @relation(fields: [topicId], references: [id], onDelete: Restrict)
-  /// Descriptive only — narrower than `topicId` but not itself the Study Area/mastery-rollup
-  /// scope (that stays `Topic`, same grain the old flat `SyllabusTopic` used). `SetNull`, not
-  /// `Restrict`: reorganizing/removing a Subtopic must never block deleting or orphan an item.
-  subtopicId   String?    @map("subtopic_id") @db.Uuid
-  subtopic     Subtopic?  @relation(fields: [subtopicId], references: [id], onDelete: SetNull)
-  /// Nullable: the human author or approving admin may later leave (Set null, not a content delete).
-  authorId     String?    @map("author_id") @db.Uuid
-  author       User?      @relation("PracticeItemAuthor", fields: [authorId], references: [id], onDelete: SetNull)
-  /// Null for items authored directly, not via the review queue.
-  draftId      String?    @unique @map("draft_id") @db.Uuid
-  draft        ItemDraft? @relation(fields: [draftId], references: [id], onDelete: SetNull)
+/// Renamed from `PracticeItem`. Class-table-inheritance parent: every `Question` row holds all
+/// common content (syllabus placement, type, text, AI explanation, critical-thinking score) and
+/// its type-specific child rows (`mcqOption`/`modelAnswer`/`contextBlock`) regardless of
+/// lifecycle state — a `Question` with only a `QuestionDraft` marker still has fully joinable
+/// content, fixing the former gap where a draft silently lost its type-specific content (see
+/// `QuestionDraft`'s doc comment). `QuestionResponse`/`MockExamItem` deliberately keep pointing
+/// at `Question.id`, not `QuestionItem.id` — a response/mock-exam-slot must stay valid historical
+/// data even if the question's publish state later changes, and other tables need one stable
+/// "common reference" regardless of lifecycle. Reads that must never surface unapproved content
+/// filter with `PUBLISHED_QUESTION_FILTER` (`@topsprep/db`) rather than assuming every row here
+/// is published — see `QuestionItem`.
+model Question {
+  id       String       @id @default(uuid(7)) @db.Uuid
+  domainId Int          @map("domain_id")
+  domain   Domain       @relation(fields: [domainId], references: [id], onDelete: Restrict)
+  topicId  String       @map("topic_id") @db.Uuid
+  topic    Topic        @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  type     QuestionType
 
-  type               ItemType
-  /// 1–5, deferred tier naming (A2). CHECK (difficulty BETWEEN 1 AND 5) added by hand in the migration.
-  difficulty         Int        @db.SmallInt
-  /// Prompt text shown to the student — common to every item type.
-  question           String
-  /// Author-written rationale shown after answering — common to every item type. Distinct from
-  /// `aiExplanation` (ItemExplanation), the AI Gateway's separately-cached, on-demand explanation.
-  explanation        String
-  /// Optional context block shown above the question — `PracticeItemContext` in @topsprep/types:
-  /// `{ type: 'text', markdown }` (prose/table/code, matches `Pebble_Question_Bank.xlsx`'s
-  /// `contextblock_type` 1) or `{ type: 'image', imageUrl, altText }` (its type 2, e.g. a UML/
-  /// seating diagram the student must read to answer). Renamed from the old per-type `scenario`
-  /// field and hoisted here: every item type can carry one now (the bank has an MCQ-with-code-
-  /// context item), not just Description/Performance — same "every type has it, give it its own
-  /// column" reasoning `question`/`explanation` already got. Null when the item has none.
-  context            Json?      @map("context")
-  /// Type-specific body only (`MULTIPLE_CHOICE`: `{ options: [{id, text}], answer: id }`;
-  /// `SHORT_ANSWER`: `ShortAnswerContentData`, discriminated by `subtype` (Identification/
-  /// Written); `DESCRIPTIVE`: `DescriptionContentData` (`leniencyLevel`) — `explanation` doubles
-  /// as the model answer AI grading compares against; `CRITICAL_THINKING`:
-  /// `CriticalThinkingContentData` (`leniencyLevel`, admin-adjustable 40–100 `totalScore`) — same
-  /// grading path as Descriptive for now, no rubric (deferred); `PERFORMANCE`:
-  /// `PerformanceContentData`, discriminated by `subtype` — `CODING` (25 Judge0 test cases, an
-  /// admin-set 40–100 `totalScore`), `UML_DIAGRAM` (`referenceDiagram` (draw.io XML or Mermaid),
-  /// 40–100 `totalScore`; `explanation` doubles as the model answer, like Descriptive) or
-  /// `CASE_ANALYSIS` (`modelAnswer`, rubric)). `question`/`explanation`/the old `scenario` used to
-  /// live in here too — pulled out to their own columns since every item type has them.
-  contentData        Json       @map("content_data")
-  /// Makes design rule #3 (AI-drafted items always route through review) auditable.
-  origin             ItemOrigin
-  /// Per-item override of the topic's referenceUrl.
-  referenceLessonUrl String?    @map("reference_lesson_url")
+  questionText      String  @map("question_text")
+  /// AI-generated explanation shown after answering — generated once and stored directly (no
+  /// separate per-model cache table, unlike the old `ItemExplanation`).
+  aiExplanationText String  @map("ai_explanation_text")
+  /// Only for `CRITICAL_THINKING`, one of the bank's {40,60,80,100} tiers. CHECK
+  /// (critical_thinking_score_check) added by hand in the migration.
+  criticalThinkingScore Int? @map("critical_thinking_score") @db.SmallInt
 
+  /// `updated_at` is maintained by a Postgres trigger (`set_updated_at`, added by hand in the
+  /// migration), not Prisma's `@updatedAt` — intentional per the pasted spec.
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
 
-  aiExplanation ItemExplanation?
-  responses     ItemResponse[]
+  mcqOption     MCQOption?
+  modelAnswer   ModelAnswer?
+  contextBlock  ContextBlock?
+  responses     QuestionResponse[]
   mockExamItems MockExamItem[]
 
+  /// Present iff this `Question` is published — see `QuestionItem`'s doc comment.
+  questionItem  QuestionItem?
+  /// Present iff this `Question` is still in the review workflow — see `QuestionDraft`'s doc
+  /// comment. At most one of `questionItem`/`questionDraft` is non-null at a time (app-enforced).
+  questionDraft QuestionDraft?
+
+  @@index([domainId])
   @@index([topicId])
-  @@index([type, difficulty])
-  @@map("practice_items")
+  @@index([type])
+  @@map("questions")
 }
 
-/// Introduced by D1's resolution: the review workflow is the draft's own
-/// lifecycle rather than a status column shared with PracticeItem.
-model ItemDraft {
-  id           String    @id @default(uuid(7)) @db.Uuid
-  /// Same shape as PracticeItem.questionCode.
-  questionCode String?   @unique @map("question_code")
-  topicId      String    @map("topic_id") @db.Uuid
-  topic        Topic     @relation(fields: [topicId], references: [id], onDelete: Restrict)
-  /// Same shape as PracticeItem.subtopicId.
-  subtopicId   String?   @map("subtopic_id") @db.Uuid
-  subtopic     Subtopic? @relation(fields: [subtopicId], references: [id], onDelete: SetNull)
+/// Class-table-inheritance "subclass" marking a `Question` as the real, admin-approved/published
+/// bank item — no columns beyond the shared PK; all content lives on `Question` itself. A
+/// `Question` has at most one of {`QuestionItem`, `QuestionDraft`} in steady state:
+/// PENDING/REJECTED are resting states for `QuestionDraft` (unchanged from today), but APPROVED
+/// is still transient — the future `review-queue/` promotion step is expected to create this row
+/// and delete the matching `QuestionDraft` row in one transaction, never leaving both present
+/// (app-enforced invariant, same convention as `ContextBlock`/`ContextBlockImage`'s
+/// textcode/image split — a cross-table rule a CHECK can't express). Every "published-only" read
+/// of `Question` filters on this via `PUBLISHED_QUESTION_FILTER` (`@topsprep/db`).
+model QuestionItem {
+  id       String   @id @db.Uuid
+  question Question @relation(fields: [id], references: [id], onDelete: Cascade)
 
-  type               ItemType
-  /// 1–5, deferred tier naming (A2).
-  difficulty         Int        @db.SmallInt
-  /// Same shape as PracticeItem.question.
-  question           String
-  /// Same shape as PracticeItem.explanation.
-  explanation        String
-  /// Same shape as PracticeItem.context.
-  context            Json?      @map("context")
-  /// Same shape as PracticeItem.contentData.
-  contentData        Json       @map("content_data")
-  origin             ItemOrigin
-  referenceLessonUrl String?    @map("reference_lesson_url")
+  @@map("question_items")
+}
 
-  status        ReviewStatus
-  /// Nullable: the submitting admin may later leave without deleting the draft.
-  submittedById String?      @map("submitted_by_id") @db.Uuid
-  submittedBy   User?        @relation("ItemDraftSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
-  /// Null while pending. CHECK (reviewer_id IS NULL OR reviewer_id <> submitted_by_id) added by hand — a second admin must approve.
-  reviewerId    String?      @map("reviewer_id") @db.Uuid
-  reviewer      User?        @relation("ItemDraftReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
-  reviewNotes   String?      @map("review_notes")
+/// 1:1 with `Question` (shared PK/FK) — only present for `MULTIPLE_CHOICE` questions.
+model MCQOption {
+  id            String   @id @db.Uuid
+  question      Question @relation(fields: [id], references: [id], onDelete: Cascade)
+  options       Json
+  correctAnswer String   @map("correct_ans") @db.Char(1)
 
-  submittedAt DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(3)
-  reviewedAt  DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  @@map("mcq_options")
+}
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+/// 1:1 with `Question` (shared PK/FK) — the AI-graded model answer for `SHORT_ANSWER`/
+/// `DESCRIPTIVE`/`CRITICAL_THINKING` questions.
+model ModelAnswer {
+  id        String   @id @db.Uuid
+  question  Question @relation(fields: [id], references: [id], onDelete: Cascade)
+  modelText Json     @map("model_text")
 
-  promotedItem PracticeItem?
+  @@map("model_answers")
+}
+
+/// 1:1 with `Question` (shared PK/FK), optional — not every question has a context block. CHECK
+/// (context_blocks_textcode_scoped) added by hand in the migration: `contextTextcode` is set iff
+/// `contextType = TEXTCODE`; an `IMAGE` block instead carries a `ContextBlockImage` row
+/// (app-enforced — a cross-table invariant a CHECK can't express).
+model ContextBlock {
+  id              String      @id @db.Uuid
+  question        Question    @relation(fields: [id], references: [id], onDelete: Cascade)
+  contextType     ContextType @map("context_type")
+  contextTextcode String?     @map("context_textcode")
+
+  image ContextBlockImage?
+
+  @@map("context_blocks")
+}
+
+/// 1:1 with `ContextBlock` (shared PK/FK) — present only when `contextType = IMAGE`.
+model ContextBlockImage {
+  id           String       @id @db.Uuid
+  contextBlock ContextBlock @relation(fields: [id], references: [id], onDelete: Cascade)
+  imagePath    String       @map("image_path")
+  altText      String       @map("alt_text")
+
+  @@map("context_block_images")
+}
+
+/// Renamed from `ItemDraft`. Trimmed to a pure review-workflow marker: all content this used to
+/// duplicate (domain/topic/type/text/explanation/score) now lives only on the related `Question`
+/// — fixing the former gap where a draft silently lost its type-specific content until promoted
+/// (see `Question`'s doc comment; was flagged `KNOWN GAP` in `content-bank.service.ts` and
+/// `docs/CODE-MAP.md` prior to this change). Deliberately has no submitter/reviewer/notes column
+/// (dropped per the original pasted spec, unchanged here) and no own `createdAt`/`updatedAt` —
+/// the related `Question.createdAt`/`updatedAt` (DB-trigger-maintained) cover both, since editing
+/// a draft's content is editing the `Question` row. On `APPROVED`, the (not yet built)
+/// `review-queue/` promotion step is expected to create the matching `QuestionItem` row and
+/// delete this row in the same transaction — `APPROVED` is never a resting state, same as before.
+model QuestionDraft {
+  id       String       @id @db.Uuid
+  question Question     @relation(fields: [id], references: [id], onDelete: Cascade)
+  status   ReviewStatus @default(PENDING)
 
   @@index([status])
-  @@map("item_drafts")
+  @@map("question_drafts")
 }
 
-/// Cache written on first generation by AI Gateway (A4).
-model ItemExplanation {
-  id          String       @id @default(uuid(7)) @db.Uuid
-  itemId      String       @unique @map("item_id") @db.Uuid
-  item        PracticeItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  content     String
-  /// Which model produced it — lets stale caches be invalidated per model.
-  model       String
-  generatedAt DateTime     @default(now()) @map("generated_at") @db.Timestamptz(3)
-
-  @@map("item_explanations")
-}
-
+/// `DIAGNOSTIC`/`STUDY_AREA` modes are dropped per the pasted spec — a deliberate scope cut, not
+/// an oversight. The only modes left are a one-off configured session (`TARGETED`), adaptive
+/// zen practice (`ZEN`), and the weekly official-paper attempt (`MOCK_EXAM`).
 enum SessionMode {
-  DIAGNOSTIC
-  STUDY_AREA
+  TARGETED
   ZEN
   MOCK_EXAM
-  /// Pebble rebrand Phase 2.4: a one-off session built from the Library's Practice setup page
-  /// (`PracticeConfig` in @topsprep/types) — a fixed pool drawn from `config.subtopicIds`/
-  /// `types`/`count`, not the adaptive BKT routing Study Area/Zen use.
-  TARGETED
 }
 
 enum SessionStatus {
   IN_PROGRESS
   SUBMITTED
-  ABANDONED
 }
 
-/// DATA-MODEL.md D4, resolved: one table across all four modes rather than one per mode. The
-/// nullable columns below are the cost of that choice — topicId applies only to Study Area,
-/// timeLimitSeconds/scorePercent only to Mock Exam.
+/// No `topicId` (Study Area's attach point, removed with that mode) and no `timeLimitSeconds` —
+/// Mock Exam's time limit is a fixed 150 minutes, never a stored/variable value.
 model PracticeSession {
   id     String @id @default(uuid(7)) @db.Uuid
   userId String @map("user_id") @db.Uuid
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
 
-  mode    SessionMode
-  /// Study Area only — enforced by the app layer (ProgressSyncService.startSession rejects a
-  /// topicId on any other mode) and backstopped by a DB CHECK constraint
-  /// (practice_sessions_topic_id_scoped), same as the Mock Exam fields below.
-  topicId String?     @map("topic_id") @db.Uuid
-  topic   Topic?      @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  mode   SessionMode
+  status SessionStatus @default(IN_PROGRESS)
 
-  status           SessionStatus @default(IN_PROGRESS)
-  /// Mock Exam only.
-  timeLimitSeconds Int?          @map("time_limit_seconds")
-  /// Mock Exam only — percentage-scored per the SRS.
-  scorePercent     Decimal?      @map("score_percent") @db.Decimal(5, 2)
-  /// TARGETED only — the `PracticeConfig` (@topsprep/types) it was started from. Same
-  /// nullable-column cost as `topicId`/the Mock Exam fields above (D4 option A), backstopped by
-  /// the `practice_sessions_config_scoped` CHECK constraint.
-  config           Json?
+  /// Mock Exam only — percentage-scored per the SRS. CHECK
+  /// (practice_sessions_mock_exam_fields_scoped) added by hand in the migration.
+  scorePercent Decimal? @map("score_percent") @db.Decimal(5, 2)
+  /// TARGETED only — the `PracticeConfig` (@topsprep/types) it was started from. CHECK
+  /// (practice_sessions_config_scoped) added by hand in the migration.
+  config       Json?
 
   startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
-  /// Set when status leaves IN_PROGRESS. The Study Streak computation's only input.
   completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
 
-  itemResponses    ItemResponse[]
-  masterySnapshots MasterySnapshot[]
-  mockExamItems    MockExamItem[]
-  mockExamReport   MockExamReport?
+  questionResponses QuestionResponse[]
+  masterySnapshots  MasterySnapshot[]
+  mockExamItems     MockExamItem[]
+  mockExamReport    MockExamReport?
 
   @@index([userId, completedAt])
   @@index([userId, mode, startedAt])
   @@map("practice_sessions")
 }
 
-/// DATA-MODEL.md Part 4 ("Documented"), previously gated pending this ticket (Progress Sync's
-/// response-log/BKT ticket, referenced from D4). One row per submitted answer, any session mode
-/// (matches PracticeSession's D4 "one table across modes" choice) — written by the Diagnostic
-/// flow (client-graded) and by Study Area/Zen practice (server-graded, see `pointsAwarded`). No
-/// `topicId` column here (unlike MasteryEstimate/MasterySnapshot) — deliberately matches the
-/// documented shape: a response's topic is `item.topicId`, resolved via join, not denormalized.
-/// `clientResponseId` (A5's offline-replay idempotency key), `timeSpentMs`, and a client-clock
-/// `answeredAt` are in the documented shape but omitted here — none has a real data source yet (no
-/// offline-capable client exists), see docs/TO-RESOLVE.md.
-model ItemResponse {
-  id        String          @id @default(uuid(7)) @db.Uuid
-  sessionId String          @map("session_id") @db.Uuid
-  session   PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  userId    String          @map("user_id") @db.Uuid
-  /// Denormalized off sessionId — mastery recompute scans by user, not session (matches
-  /// DATA-MODEL.md's own note on this column). Restrict, not Cascade: same "a user with history
-  /// can't be deleted out from under it" deliberateness as User → PracticeSession.
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
-  itemId String       @map("item_id") @db.Uuid
-  item   PracticeItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+/// Renamed from `ItemResponse`. Deliberately has no `countsTowardMastery`/`gradingDetail` columns
+/// (dropped per the pasted spec) — the BKT binary-evidence flag and the per-criterion audit JSON
+/// this used to carry are gone.
+model QuestionResponse {
+  id         String          @id @default(uuid(7)) @db.Uuid
+  sessionId  String          @map("session_id") @db.Uuid
+  session    PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId     String          @map("user_id") @db.Uuid
+  user       User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  questionId String          @map("question_id") @db.Uuid
+  question   Question        @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
-  /// Full credit on the item. Server-graded on the practice path; still client-supplied on the
-  /// MCQ diagnostic path (docs/TO-RESOLVE.md). Null when grading couldn't complete (an AI-graded
-  /// type whose AI call failed).
-  isCorrect Boolean? @map("is_correct")
-  /// True only for MCQ/short-answer — the BKT mastery model's binary evidence. Description and
-  /// Performance responses are graded and stored but stay out of the model (open measurement
-  /// question, FEATURES.md "Explicitly out of scope").
-  countsTowardMastery Boolean @map("counts_toward_mastery")
-
-  /// The student's submitted answer — `PracticeItemAnswer` in @topsprep/types. Null on diagnostic
-  /// rows (client-graded, no answer is sent).
+  isCorrect       Boolean? @map("is_correct")
   responsePayload Json?    @map("response_payload")
-  /// Server-graded score. Null on diagnostic rows and when grading couldn't complete. CHECK
-  /// (points_awarded BETWEEN 0 AND max_points) added by hand in the migration.
+  /// CHECK (item_responses_points_awarded_check) added by hand in the migration.
   pointsAwarded   Decimal? @map("points_awarded") @db.Decimal(6, 2)
   maxPoints       Int?     @map("max_points") @db.SmallInt
-  /// `ItemGradingResult` in @topsprep/types — per-criterion rubric scores, matched answers,
-  /// test-case counts. Audit/feedback only; never read back into the mastery model.
-  gradingDetail   Json?    @map("grading_detail")
 
-  /// Server clock — authoritative. Stamped `now + arrayIndex` ms on batch insert so ordering
-  /// survives a same-instant batch — see ProgressSyncService.recordDiagnosticResponses.
   recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
 
-  @@index([userId, itemId])
+  @@index([userId, questionId])
   @@index([sessionId])
-  @@map("item_responses")
+  @@map("question_responses")
 }
 
 /// DATA-MODEL.md D2, resolved. Current state only — one row per (userId, topicId). Domain-level
 /// mastery is never stored here; it's aggregated from these rows on read.
 model MasteryEstimate {
-  id      String        @id @default(uuid(7)) @db.Uuid
-  userId  String        @map("user_id") @db.Uuid
-  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId  String @map("user_id") @db.Uuid
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   topicId String @map("topic_id") @db.Uuid
   topic   Topic  @relation(fields: [topicId], references: [id], onDelete: Restrict)
 
   /// 0-1 probability. Never accepted from a client — always server-recomputed. CHECK (estimate
-  /// BETWEEN 0 AND 1) added by hand in the migration, same discipline as practice_items.difficulty.
+  /// BETWEEN 0 AND 1) added by hand in the migration.
   estimate         Float
-  /// Responses behind the estimate — drives confidence display.
   observationCount Int      @default(0) @map("observation_count")
   lastComputedAt   DateTime @default(now()) @map("last_computed_at") @db.Timestamptz(3)
 
-  @@unique([userId, topicId])
+  @@id([userId, topicId])
   @@map("mastery_estimates")
 }
 
-/// DATA-MODEL.md Part 4 ("Inferred", not yet formally "Resolved" — included here because SRS
-/// UC-2.1's postcondition explicitly requires a stored diagnostic baseline, and the Study Profile
-/// Radar's own precondition needs at least two data points to compare). History of MasteryEstimate
-/// values over time; `isBaseline` marks the diagnostic-seeded row.
+/// History of MasteryEstimate values over time; `isBaseline` marks a diagnostic-seeded row.
 model MasterySnapshot {
   id        String           @id @default(uuid(7)) @db.Uuid
   userId    String           @map("user_id") @db.Uuid
   user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// Null for a non-session-scoped snapshot. Diagnostic baselines always set this.
   sessionId String?          @map("session_id") @db.Uuid
   session   PracticeSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   topicId   String           @map("topic_id") @db.Uuid
@@ -470,7 +436,6 @@ model MasterySnapshot {
 
   /// Value at snapshot time. CHECK (estimate BETWEEN 0 AND 1) added by hand in the migration.
   estimate   Float
-  /// Marks the diagnostic-seeded row the Radar compares against.
   isBaseline Boolean  @default(false) @map("is_baseline")
   recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
 
@@ -479,32 +444,32 @@ model MasterySnapshot {
 }
 
 /// One slot of a Mock Exam attempt's fixed paper — the 75 items assembled at start against the
-/// official TOPCIT subject blueprint (mock-exam/), in display order. Holds the autosaved answer and
-/// flag until submission; grading reads these, then writes ItemResponse rows like any session.
+/// official TOPCIT subject blueprint, in display order.
 model MockExamItem {
-  id        String          @id @default(uuid(7)) @db.Uuid
-  sessionId String          @map("session_id") @db.Uuid
-  session   PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  /// Restrict: an item that appeared on an attempt can't be deleted out from under its record.
-  itemId    String          @map("item_id") @db.Uuid
-  item      PracticeItem    @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  id          String          @id @default(uuid(7)) @db.Uuid
+  sessionId   String          @map("session_id") @db.Uuid
+  session     PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionId  String          @map("question_id") @db.Uuid
+  question    Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
   /// 0-based display order.
-  position  Int             @db.SmallInt
-  /// Official subject this slot fills (`M1`–`M4`) — the scoring scale it counts toward.
-  subjectCode String        @map("subject_code")
-  /// `{ value, language? }` — option id, free text, draw.io XML, or source code. Null until saved.
-  answer    Json?
-  flagged   Boolean         @default(false)
-  savedAt   DateTime?       @map("saved_at") @db.Timestamptz(3)
+  position    Int             @db.SmallInt
+  /// Official subject this slot fills — the scoring scale it counts toward. `M${Domain.id}`
+  /// (1→M1 … 4→M4) is derived at the application boundary, same convention as `Question.domainId`.
+  domainId    Int             @map("domain_id")
+  domain      Domain          @relation(fields: [domainId], references: [id], onDelete: Restrict)
+  /// `{ value, language? }` — option id, free text, or source code. Null until saved.
+  answer      Json?
+  flagged     Boolean         @default(false)
+  savedAt     DateTime?       @map("saved_at") @db.Timestamptz(3)
 
   @@unique([sessionId, position])
-  @@unique([sessionId, itemId])
+  @@unique([sessionId, questionId])
   @@map("mock_exam_items")
 }
 
-/// DATA-MODEL.md Part 4 MockExamReport (A3): one per submitted Mock Exam. Carries both the 5-level
-/// `readinessEstimate` shown to the student and the 0–1000 `projectedScore`. Always phrased as an
-/// estimate from this app's own item bank, never a guaranteed real-exam outcome (design rule #2).
+/// One per submitted Mock Exam. Carries both the 5-level `readinessEstimate` shown to the student
+/// and the 0–1000 `projectedScore`. Always phrased as an estimate from this app's own item bank,
+/// never a guaranteed real-exam outcome (design rule #2).
 model MockExamReport {
   id        String          @id @default(uuid(7)) @db.Uuid
   sessionId String          @unique @map("session_id") @db.Uuid
@@ -514,16 +479,11 @@ model MockExamReport {
   readinessEstimate  Int      @map("readiness_estimate") @db.SmallInt
   /// 0–1000, TOPCIT's raw scale. CHECK added by hand in the migration.
   projectedScore     Int      @map("projected_score") @db.SmallInt
-  /// Per subject (M1–M4): raw points earned/possible and the scaled official-points score.
   perDomainBreakdown Json     @map("per_domain_breakdown")
   answeredCount      Int      @map("answered_count") @db.SmallInt
   totalCount         Int      @map("total_count") @db.SmallInt
   /// Items whose AI grading failed — excluded from scoring rather than counted as wrong.
   ungradedCount      Int      @default(0) @map("ungraded_count") @db.SmallInt
-  /// AI-authored report body; a deterministic summary when the AI is unavailable.
-  narrative          String
-  /// Model that wrote `narrative`, or null for the deterministic fallback.
-  model              String?
   generatedAt        DateTime @default(now()) @map("generated_at") @db.Timestamptz(3)
 
   @@map("mock_exam_reports")
@@ -579,8 +539,7 @@ model Notification {
 }
 
 /// Account Settings' Notifications tab (S14). Student-only for now — Admin Profile's identical
-/// gap (docs/TO-RESOLVE.md #40) stays separately deferred, not solved by this table.
-/// One row per student; `notifications/` consults this before sending a study reminder.
+/// gap stays separately deferred, not solved by this table.
 model StudentNotificationPreference {
   id     String @id @default(uuid(7)) @db.Uuid
   userId String @unique @map("user_id") @db.Uuid
@@ -606,19 +565,17 @@ enum ReportProblemType {
   OTHER
 }
 
-/// Account Settings' "Report a problem" (S14). No module in CLAUDE.md's backend map owns a
-/// support-ticket concern — this is a new, minimal `support/` module: store-only, no triage
-/// workflow or Admin review UI (out of scope for this pass; revisit if that's ever needed).
+/// Account Settings' "Report a problem" (S14). Store-only, no triage workflow or Admin review UI.
 model ReportedProblem {
   id          String            @id @default(uuid(7)) @db.Uuid
   userId      String            @map("user_id") @db.Uuid
   user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   type        ReportProblemType
-  /// Free-text page name from the report form's page select (not a route/enum — matches the
-  /// frontend's `REPORT_PROBLEM_PAGES` list, which is presentation data, not a schema concern).
+  /// Free-text page name from the report form's page select (not a route/enum).
   page        String
   description String
   createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  isResolved  Boolean           @default(false) @map("is_resolved")
 
   @@index([userId, createdAt])
   @@map("reported_problems")

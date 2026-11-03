@@ -49,7 +49,6 @@ function buildOptimisticItem(input: CreateContentBankItemInput): ContentBankItem
     question: input.question,
     topic: input.topic,
     type: input.type,
-    difficulty: input.difficulty,
     status: input.status,
     lastUpdated: new Date().toISOString(),
   };
@@ -192,11 +191,9 @@ export default function AdminContentBankPage(): React.JSX.Element {
     const matchesTopic =
       !selectedFilters.topic?.length || selectedFilters.topic.includes(item.topic);
     const matchesType = !selectedFilters.type?.length || selectedFilters.type.includes(item.type);
-    const matchesDifficulty =
-      !selectedFilters.difficulty?.length || selectedFilters.difficulty.includes(item.difficulty);
     const matchesStatus =
       !selectedFilters.status?.length || selectedFilters.status.includes(item.status);
-    return matchesSearch && matchesTopic && matchesType && matchesDifficulty && matchesStatus;
+    return matchesSearch && matchesTopic && matchesType && matchesStatus;
   });
 
   const isFiltering = normalizedQuery !== '' || hasActiveFilters;

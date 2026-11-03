@@ -14,6 +14,7 @@ export interface AccountTabPanelProps {
 
 const ROLE_LABEL: Record<AdminProfileAccount['role'], string> = {
   ADMIN: 'Administrator',
+  ADMIN_REVIEWER: 'Review Admin',
   STUDENT: 'Student',
 };
 

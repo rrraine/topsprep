@@ -1,7 +1,6 @@
 import {
   LENIENCY_THRESHOLDS,
   RUBRIC_QUALITY_CREDIT,
-  type ContentBankRubric,
   type LeniencyLevel,
   type RubricCriterionScore,
   type RubricQualityLevel,
@@ -42,28 +41,6 @@ export function fromStaticRubric(
     label: criterion.label,
     points: (totalPoints * criterion.weightPercent) / 100,
     levels: criterion.levels,
-  }));
-}
-
-/**
- * @description An admin-authored Performance rubric (UML/Diagram, Case Analysis). Rows keep their
- * authored proportions but are rescaled so they sum to `rubric.maxPoints` exactly — an admin's
- * criteria won't always add up to the item's total by hand.
- */
-export function fromItemRubric(rubric: ContentBankRubric): ScorableCriterion[] {
-  const authoredTotal = rubric.criteria.reduce((sum, row) => sum + Math.max(0, row.points), 0);
-  const scale = authoredTotal > 0 ? rubric.maxPoints / authoredTotal : 0;
-  return rubric.criteria.map((row) => ({
-    id: row.id,
-    label: row.label,
-    points: Math.max(0, row.points) * scale,
-    levels: {
-      excellent: row.excellent,
-      satisfactory: row.satisfactory,
-      unsatisfactory: row.unsatisfactory,
-      poor: row.poor,
-      incorrect: row.incorrect,
-    },
   }));
 }
 

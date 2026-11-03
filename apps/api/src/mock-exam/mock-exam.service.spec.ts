@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { MOCK_EXAM_SUBJECTS } from '@topsprep/types';
 import { vi } from 'vitest';
-import { AiGatewayService } from '../ai-gateway/index.js';
 import { ContentBankService, GradingService } from '../content-bank/index.js';
 import { PrismaService } from '../prisma/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
@@ -25,7 +24,7 @@ const mcqGradable = (id: string, answer: string) => ({
   topicId: 'topic_a',
   type: 'MULTIPLE_CHOICE',
   question: 'Q',
-  explanation: 'E',
+  aiExplanationText: 'E',
   context: null,
   content: { type: 'multiple-choice', data: { options: [{ id: 'A', text: 'a' }], answer } },
 });
@@ -66,7 +65,6 @@ describe('MockExamService', () => {
     getMasteryEstimates: ReturnType<typeof vi.fn>;
     getMasterySnapshots: ReturnType<typeof vi.fn>;
   };
-  let aiGateway: { writeMockExamReport: ReturnType<typeof vi.fn> };
 
   const session = (overrides: Record<string, unknown> = {}) => ({
     id: 'attempt_1',
@@ -75,7 +73,6 @@ describe('MockExamService', () => {
     status: 'IN_PROGRESS',
     startedAt: new Date(NOW.getTime() - 30 * 60 * 1000),
     completedAt: null,
-    timeLimitSeconds: 9000,
     ...overrides,
   });
 
@@ -115,8 +112,6 @@ describe('MockExamService', () => {
       getMasteryEstimates: vi.fn().mockResolvedValue([]),
       getMasterySnapshots: vi.fn().mockResolvedValue([]),
     };
-    aiGateway = { writeMockExamReport: vi.fn().mockResolvedValue(null) };
-
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MockExamService,
@@ -124,7 +119,6 @@ describe('MockExamService', () => {
         { provide: ContentBankService, useValue: contentBank },
         { provide: GradingService, useValue: grading },
         { provide: ProgressSyncService, useValue: progressSync },
-        { provide: AiGatewayService, useValue: aiGateway },
       ],
     }).compile();
     service = module.get(MockExamService);
@@ -191,7 +185,7 @@ describe('MockExamService', () => {
       expect(result).toEqual({ attemptId: 'attempt_new', resumed: false });
       expect(prisma.$executeRaw).toHaveBeenCalled(); // per-student lock
       expect(prisma.practiceSession.create).toHaveBeenCalledWith({
-        data: { userId: 'user_1', mode: 'MOCK_EXAM', timeLimitSeconds: 9000 },
+        data: { userId: 'user_1', mode: 'MOCK_EXAM' },
       });
       const rows = prisma.mockExamItem.createMany.mock.calls[0]?.[0].data as unknown[];
       expect(rows).toHaveLength(75);
@@ -225,8 +219,8 @@ describe('MockExamService', () => {
       prisma.practiceSession.count.mockResolvedValue(3);
       prisma.mockExamItem.findMany.mockResolvedValue([
         {
-          itemId: 'i1',
-          subjectCode: 'M2',
+          questionId: 'i1',
+          domainId: 2,
           position: 0,
           answer: { value: 'B' },
           flagged: true,
@@ -284,9 +278,9 @@ describe('MockExamService', () => {
     it('grades saved answers, scores to 1000, and records responses and the report together', async () => {
       prisma.practiceSession.findUnique.mockResolvedValue(session());
       prisma.mockExamItem.findMany.mockResolvedValue([
-        { itemId: 'right', subjectCode: 'M1', position: 0, answer: { value: 'A' } },
-        { itemId: 'wrong', subjectCode: 'M1', position: 1, answer: { value: 'B' } },
-        { itemId: 'blank', subjectCode: 'M4', position: 2, answer: null },
+        { questionId: 'right', domain: { code: 'M1' }, position: 0, answer: { value: 'A' } },
+        { questionId: 'wrong', domain: { code: 'M1' }, position: 1, answer: { value: 'B' } },
+        { questionId: 'blank', domain: { code: 'M4' }, position: 2, answer: null },
       ]);
       contentBank.getGradableItems.mockResolvedValue([
         mcqGradable('right', 'A'),
@@ -301,7 +295,6 @@ describe('MockExamService', () => {
         methods: ['exact-match'],
         rubric: [],
         matchedAnswers: [],
-        testCases: null,
         feedback: null,
       }));
 
@@ -310,7 +303,7 @@ describe('MockExamService', () => {
       // M1 50% of 365 → 183; M4 unanswered → 0.
       const submission = progressSync.recordMockExamResponses.mock.calls[0]?.[0];
       expect(submission.responses).toHaveLength(2); // the blank item isn't evidence
-      expect(submission.responses[0]).toMatchObject({ countsTowardMastery: true, isCorrect: true });
+      expect(submission.responses[0]).toMatchObject({ isCorrect: true });
       expect(submission.scorePercent).toBe(18.3);
       expect(prisma.mockExamReport.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
@@ -318,7 +311,6 @@ describe('MockExamService', () => {
           readinessEstimate: 1,
           answeredCount: 2,
           totalCount: 3,
-          model: null, // deterministic narrative — AI unavailable
         }),
       });
     });

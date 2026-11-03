@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { ItemType, SessionMode, SessionStatus, type PracticeSession } from '@topsprep/db';
+import { QuestionType, SessionMode, SessionStatus, type PracticeSession } from '@topsprep/db';
 import {
   MOCK_EXAM_DURATION_SECONDS,
   MOCK_EXAM_SCORE_RANGE_MARGIN,
@@ -29,7 +29,6 @@ import {
   type SubmitMockExamResult,
   type TopcitModuleCode,
 } from '@topsprep/types';
-import { AiGatewayService } from '../ai-gateway/index.js';
 import {
   ContentBankService,
   GradingService,
@@ -58,10 +57,6 @@ const SUBMISSION_GRACE_MS = 60_000;
 
 /** Parallel grading calls at submit — bounded so one submission can't flood the AI API/Judge0. */
 const GRADING_CONCURRENCY = 4;
-
-/** Languages a Mock Exam coding item accepts — mirrors `execution/`'s `SUPPORTED_LANGUAGES`. */
-const CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascript'];
-const DEFAULT_CODE_LANGUAGE = 'python';
 
 const MOCK_EXAM_TITLE = 'TOPCIT Mock Exam';
 
@@ -101,8 +96,17 @@ function readStoredAnswer(value: unknown): StoredAnswer | null {
 }
 
 function deadlineOf(session: PracticeSession): Date {
-  const seconds = session.timeLimitSeconds ?? MOCK_EXAM_DURATION_SECONDS;
-  return new Date(session.startedAt.getTime() + seconds * 1000);
+  // `PracticeSession.timeLimitSeconds` was removed from the schema — Mock Exam's time limit is
+  // always the fixed 150 minutes now, never a stored/variable value.
+  return new Date(session.startedAt.getTime() + MOCK_EXAM_DURATION_SECONDS * 1000);
+}
+
+/** The blueprint/scoring util works in the official `"M1"`-`"M4"` TOPCIT subject codes;
+ *  `MockExamItem.domainId` stores the FK. Converts the blueprint's code to a `Domain.id` for
+ *  the write side — `Domain.code` follows the same `M${id}` convention (seed-assigned), so this
+ *  is a cheap parse rather than a lookup query. */
+function domainIdFromCode(code: string): number {
+  return Number(code.slice(1));
 }
 
 /** Context block above the question (markdown only — Mock Exam's plain-text templates have
@@ -120,14 +124,13 @@ function promptOf(item: StudentPracticeItem): string {
   return `${context ? `${context}\n\n` : ''}${item.question}${hint}`;
 }
 
-/** Maps a routed item onto the Mock Exam templates — answer keys never included. Description,
- *  Critical Thinking, and Case Analysis use the free-text (short-answer) panel. */
+/** Maps a routed item onto the Mock Exam templates — answer keys never included. Description
+ *  and Critical Thinking use the free-text (short-answer) panel. */
 const ITEM_TYPE_LABEL: Record<StudentPracticeItem['content']['type'], string> = {
   'multiple-choice': 'Multiple choice',
   'short-answer': 'Short answer',
   description: 'Descriptive',
   'critical-thinking': 'Critical thinking',
-  performance: 'Performance',
 };
 
 /** The paper slot's subject — always one of `MOCK_EXAM_SUBJECTS`, since `assemblePaper` only
@@ -150,20 +153,6 @@ function toMockExamQuestion(item: StudentPracticeItem, subjectCode: string): Moc
   };
   if (content.type === 'multiple-choice') {
     return { ...common, type: 'mcq', prompt: item.question, options: content.options };
-  }
-  if (content.type === 'performance' && content.subtype === 'CODING') {
-    return {
-      ...common,
-      type: 'programming',
-      prompt: promptOf(item),
-      constraints: [],
-      languages: CODE_LANGUAGES,
-      starterCodeByLanguage: {},
-      testCases: content.sampleTestCases,
-    };
-  }
-  if (content.type === 'performance' && content.subtype === 'UML_DIAGRAM') {
-    return { ...common, type: 'diagramming', prompt: promptOf(item) };
   }
   return { ...common, type: 'short-answer', prompt: promptOf(item) };
 }
@@ -192,19 +181,6 @@ function toRawAnswer(item: GradableItemRecord, stored: StoredAnswer): Record<str
       // `toPaperItemType` in mock-exam-blueprint.util.ts) — kept only so this switch stays
       // exhaustive against `GradableContent`.
       return { type: 'critical-thinking', text: stored.value };
-    case 'performance':
-      if (content.data.subtype === 'CODING') {
-        return {
-          type: 'performance',
-          subtype: 'CODING',
-          language: stored.language ?? DEFAULT_CODE_LANGUAGE,
-          sourceCode: stored.value,
-        };
-      }
-      if (content.data.subtype === 'UML_DIAGRAM') {
-        return { type: 'performance', subtype: 'UML_DIAGRAM', diagramXml: stored.value };
-      }
-      return { type: 'performance', subtype: 'CASE_ANALYSIS', text: stored.value };
   }
 }
 
@@ -224,20 +200,6 @@ async function mapWithConcurrency<T, R>(
   });
   await Promise.all(workers);
   return results;
-}
-
-function fallbackNarrative(score: PaperScore, label: string): string {
-  const ranked = [...score.subjects].sort((a, b) => b.percent - a.percent);
-  const best = ranked[0];
-  const weakest = ranked[ranked.length - 1];
-  return (
-    `Your projected score is ${score.projectedScore} / 1000 (${label}), estimated from this ` +
-    `app's own practice items. ` +
-    (best && weakest && best.code !== weakest.code
-      ? `Your strongest subject was ${best.name} (${best.percent}%); focus next on ` +
-        `${weakest.name} (${weakest.percent}%) — your Study Plan has been re-ranked to match.`
-      : 'Your Study Plan has been re-ranked from these results.')
-  );
 }
 
 /** One of the student's own Mock Exam reports, for their result notification. */
@@ -275,7 +237,6 @@ export class MockExamService {
     private readonly contentBank: ContentBankService,
     private readonly grading: GradingService,
     private readonly progressSync: ProgressSyncService,
-    private readonly aiGateway: AiGatewayService,
   ) {}
 
   async getEligibility(userId: string): Promise<MockExamEligibility> {
@@ -326,7 +287,7 @@ export class MockExamService {
       this.contentBank.listMockExamCandidates(),
       this.prisma.mockExamItem.findMany({
         where: { session: { userId } },
-        select: { itemId: true },
+        select: { questionId: true },
       }),
     ]);
 
@@ -344,7 +305,7 @@ export class MockExamService {
 
       const paper = assemblePaper(
         toPaperCandidates(candidates),
-        new Set(previous.map((row) => row.itemId)),
+        new Set(previous.map((row) => row.questionId)),
         Math.random,
       );
       if (!paper) {
@@ -354,18 +315,14 @@ export class MockExamService {
       }
 
       const session = await tx.practiceSession.create({
-        data: {
-          userId,
-          mode: SessionMode.MOCK_EXAM,
-          timeLimitSeconds: MOCK_EXAM_DURATION_SECONDS,
-        },
+        data: { userId, mode: SessionMode.MOCK_EXAM },
       });
       await tx.mockExamItem.createMany({
         data: paper.map((slot, position) => ({
           sessionId: session.id,
-          itemId: slot.itemId,
+          questionId: slot.itemId,
           position,
-          subjectCode: slot.subjectCode,
+          domainId: domainIdFromCode(slot.subjectCode),
         })),
       });
       return { attemptId: session.id, resumed: false };
@@ -394,15 +351,17 @@ export class MockExamService {
         where: { userId, mode: SessionMode.MOCK_EXAM, startedAt: { lte: session.startedAt } },
       }),
     ]);
-    const items = await this.contentBank.getStudentItems(slots.map((slot) => slot.itemId));
-    const subjectCodeByItemId = new Map(slots.map((slot) => [slot.itemId, slot.subjectCode]));
+    const items = await this.contentBank.getStudentItems(slots.map((slot) => slot.questionId));
+    const subjectCodeByItemId = new Map(
+      slots.map((slot) => [slot.questionId, `M${slot.domainId}`]),
+    );
     const deadline = deadlineOf(session);
 
     const answers: MockExamAttempt['answers'] = {};
     for (const slot of slots) {
       const stored = readStoredAnswer(slot.answer);
       if (stored) {
-        answers[slot.itemId] = {
+        answers[slot.questionId] = {
           value: stored.value,
           savedAt: slot.savedAt?.toISOString() ?? null,
         };
@@ -418,13 +377,13 @@ export class MockExamService {
         endsAt: deadline.toISOString(),
         startedAt: session.startedAt.toISOString(),
         sessionNumber,
-        totalSeconds: session.timeLimitSeconds ?? MOCK_EXAM_DURATION_SECONDS,
+        totalSeconds: MOCK_EXAM_DURATION_SECONDS,
       },
       questions: items.map((item) =>
         toMockExamQuestion(item, subjectCodeByItemId.get(item.id) ?? ''),
       ),
       answers,
-      flaggedQuestionIds: slots.filter((slot) => slot.flagged).map((slot) => slot.itemId),
+      flaggedQuestionIds: slots.filter((slot) => slot.flagged).map((slot) => slot.questionId),
     };
   }
 
@@ -437,7 +396,7 @@ export class MockExamService {
   ): Promise<void> {
     await this.assertOpenForAnswers(userId, attemptId);
     const { count } = await this.prisma.mockExamItem.updateMany({
-      where: { sessionId: attemptId, itemId },
+      where: { sessionId: attemptId, questionId: itemId },
       data: {
         answer: { value: answer.value, ...(answer.language ? { language: answer.language } : {}) },
         savedAt: new Date(),
@@ -454,7 +413,7 @@ export class MockExamService {
   ): Promise<void> {
     await this.assertOpenForAnswers(userId, attemptId);
     const { count } = await this.prisma.mockExamItem.updateMany({
-      where: { sessionId: attemptId, itemId },
+      where: { sessionId: attemptId, questionId: itemId },
       data: { flagged },
     });
     if (count === 0) throw new NotFoundException('Item is not part of this Mock Exam');
@@ -475,16 +434,16 @@ export class MockExamService {
     const slots = await this.prisma.mockExamItem.findMany({
       where: { sessionId: attemptId },
       orderBy: { position: 'asc' },
+      include: { domain: { select: { code: true } } },
     });
     const items = new Map(
-      (await this.contentBank.getGradableItems(slots.map((slot) => slot.itemId))).map((item) => [
-        item.id,
-        item,
-      ]),
+      (await this.contentBank.getGradableItems(slots.map((slot) => slot.questionId))).map(
+        (item) => [item.id, item],
+      ),
     );
 
     const graded = await mapWithConcurrency(slots, GRADING_CONCURRENCY, async (slot) => {
-      const item = items.get(slot.itemId);
+      const item = items.get(slot.questionId);
       const stored = readStoredAnswer(slot.answer);
       if (!item) return null;
       const maxPoints = maxPointsFor(item.content);
@@ -497,7 +456,7 @@ export class MockExamService {
         grading = await this.grading.grade(item, answer);
       } catch (error) {
         this.logger.warn(
-          `Mock Exam answer for ${slot.itemId} not gradable: ${(error as Error).message}`,
+          `Mock Exam answer for ${slot.questionId} not gradable: ${(error as Error).message}`,
         );
         grading = {
           status: 'graded',
@@ -507,7 +466,6 @@ export class MockExamService {
           methods: [],
           rubric: [],
           matchedAnswers: [],
-          testCases: null,
           feedback: null,
         };
       }
@@ -516,35 +474,24 @@ export class MockExamService {
 
     const present = graded.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
     const scoredSlots: ScoredSlot[] = present.map((entry) => ({
-      subjectCode: entry.slot.subjectCode,
+      subjectCode: entry.slot.domain.code,
       maxPoints: entry.maxPoints,
       pointsAwarded: entry.grading?.pointsAwarded ?? null,
       ungraded: entry.grading?.status === 'ungraded',
     }));
     const score = scorePaper(scoredSlots);
-    const label = topcitGoalLevelLabel(score.readinessLevel) ?? `Level ${score.readinessLevel}`;
     const answeredCount = present.filter((entry) => entry.stored !== null).length;
     const ungradedCount = scoredSlots.filter((slot) => slot.ungraded).length;
-
-    const aiNarrative = await this.aiGateway.writeMockExamReport({
-      projectedScore: score.projectedScore,
-      readinessLabel: label,
-      answeredCount,
-      totalCount: slots.length,
-      subjects: score.subjects.map(({ name, percent }) => ({ name, percent })),
-    });
 
     const responses: MockExamResponseInput[] = present
       .filter((entry) => entry.stored !== null && entry.grading !== null)
       .map((entry) => ({
-        itemId: entry.item.id,
+        questionId: entry.item.id,
         topicId: entry.item.topicId,
-        countsTowardMastery: true,
         isCorrect: entry.grading!.isCorrect,
         pointsAwarded: entry.grading!.pointsAwarded,
         maxPoints: entry.maxPoints,
         responsePayload: entry.stored,
-        gradingDetail: entry.grading,
       }));
 
     const submittedAt = new Date();
@@ -567,8 +514,6 @@ export class MockExamService {
           answeredCount,
           totalCount: slots.length,
           ungradedCount,
-          narrative: aiNarrative ?? fallbackNarrative(score, label),
-          model: aiNarrative ? 'ai-gateway' : null,
           generatedAt: submittedAt,
         },
       });
@@ -604,7 +549,6 @@ export class MockExamService {
         name: `${subject.code} · ${subject.name}`,
         scorePercent: subject.percent,
       })),
-      narrative: report.narrative,
     };
   }
 
@@ -900,28 +844,25 @@ export class MockExamService {
   }
 }
 
-/** Maps `ItemType` (the `PracticeItem` schema's enum) to `PaperItemType` (the official TOPCIT
- *  paper's own type labels) — the two diverge now: `CRITICAL_THINKING` isn't one of the four
- *  question types the real exam structure/score weights are defined over
- *  (`MOCK_EXAM_TYPE_SCORE_WEIGHTS`), so it has no paper slot and is filtered out by callers before
- *  this runs (see the `.filter` at every `toPaperCandidate` call site). */
-function toPaperItemType(type: Exclude<ItemType, 'CRITICAL_THINKING'>): PaperItemType {
+/** Maps `QuestionType` to `PaperItemType` (the official TOPCIT paper's own type labels) — the two
+ *  diverge: `CRITICAL_THINKING` isn't one of the official question types the real exam
+ *  structure/score weights are defined over (`MOCK_EXAM_TYPE_SCORE_WEIGHTS`), so it has no paper
+ *  slot and is filtered out by callers before this runs (see `toPaperCandidates`). */
+function toPaperItemType(type: Exclude<QuestionType, 'CRITICAL_THINKING'>): PaperItemType {
   switch (type) {
-    case ItemType.MULTIPLE_CHOICE:
+    case QuestionType.MULTIPLE_CHOICE:
       return 'MCQ';
-    case ItemType.SHORT_ANSWER:
+    case QuestionType.SHORT_ANSWER:
       return 'SHORT_ANSWER';
-    case ItemType.DESCRIPTIVE:
+    case QuestionType.DESCRIPTIVE:
       return 'DESCRIPTION';
-    case ItemType.PERFORMANCE:
-      return 'PERFORMANCE';
   }
 }
 
 function toPaperCandidate(candidate: {
   id: string;
   topicId: string;
-  type: Exclude<ItemType, 'CRITICAL_THINKING'>;
+  type: Exclude<QuestionType, 'CRITICAL_THINKING'>;
   subjectCode: string;
 }): { id: string; topicId: string; type: PaperItemType; subjectCode: string } {
   return { ...candidate, type: toPaperItemType(candidate.type) };
@@ -931,9 +872,9 @@ function toPaperCandidate(candidate: {
  *  rest onto `PaperCandidate`. The one place every `listMockExamCandidates()` result must pass
  *  through before reaching `canAssemblePaper`/`assemblePaper`. */
 function toPaperCandidates(
-  candidates: Array<{ id: string; topicId: string; type: ItemType; subjectCode: string }>,
+  candidates: Array<{ id: string; topicId: string; type: QuestionType; subjectCode: string }>,
 ): Array<{ id: string; topicId: string; type: PaperItemType; subjectCode: string }> {
   return candidates
-    .filter((candidate) => candidate.type !== ItemType.CRITICAL_THINKING)
+    .filter((candidate) => candidate.type !== QuestionType.CRITICAL_THINKING)
     .map((candidate) => toPaperCandidate(candidate as Parameters<typeof toPaperCandidate>[0]));
 }

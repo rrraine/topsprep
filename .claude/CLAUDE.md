@@ -8,8 +8,18 @@ those when a task needs more than what's here.
 
 ## Default behavior
 
-Use the `explain-simply` skill on every invocation for clear, accessible explanations throughout
-all interactions and explanations.
+1. Use the `explain-simply` skill on every invocation for clear, accessible explanations throughout
+   all interactions and explanations.
+
+2. **Schema modifications require confirmation and reporting:**
+   - Before modifying `packages/db/schema.prisma` or creating/applying migrations, explicitly ask
+     the user to confirm the changes with a summary of what will change.
+   - After any schema modification is completed, provide a detailed report including:
+     - What tables/columns/relations were added, modified, or removed
+     - Any migrations created and their status
+     - Rebuild/regenerate commands that were run
+     - Any downstream impacts on generated types (`@topsprep/db`) or dependent apps/modules
+   - This ensures schema changes are deliberate and fully tracked.
 
 ## What this is
 

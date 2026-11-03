@@ -3,290 +3,205 @@ import type { CreateContentBankItemInput } from '@topsprep/types';
 import { describe, expect, it, vi } from 'vitest';
 import { ContentBankService } from './content-bank.service.js';
 
-const mermaid = { format: 'mermaid', fileName: 'library.mmd', content: 'flowchart LR\n  A --> B' };
+const TOPIC_WITH_DOMAIN = {
+  id: 'topic-1',
+  subsectionId: 'sub-1',
+  subsection: { section: { domainId: 1 } },
+};
 
-function umlInput(
-  performance: Record<string, unknown>,
-  explanation = 'Book has many Loans',
-): CreateContentBankItemInput {
+function mcqInput(overrides: Partial<CreateContentBankItemInput> = {}): CreateContentBankItemInput {
   return {
-    question: 'Draw the library model.',
+    question: 'What does encapsulation mean?',
     topic: 'Topic',
     topicId: 'topic-1',
-    type: 'performance',
-    difficulty: 'medium',
+    type: 'multiple-choice',
     status: 'published',
-    explanation,
-    performance: {
-      subtype: 'UML_DIAGRAM',
-      referenceDiagram: mermaid,
-      totalScore: 60,
-      ...performance,
-    } as never,
-  };
-}
-
-function setup(): { service: ContentBankService; create: ReturnType<typeof vi.fn> } {
-  const create = vi.fn().mockResolvedValue({});
-  const prisma = {
-    topic: { findUnique: vi.fn().mockResolvedValue({ id: 'topic-1' }) },
-    practiceItem: { create },
-  };
-  return { service: new ContentBankService(prisma as never), create };
-}
-
-describe('ContentBankService.listDiagnosticItems', () => {
-  function mcqRow(id: string, topicId: string, areaCode: string) {
-    return {
-      id,
-      topicId,
-      topic: { subsection: { section: { domain: { code: areaCode } } } },
-    };
-  }
-
-  function fullItemRow(id: string, topicId: string) {
-    return {
-      id,
-      topicId,
-      type: 'MULTIPLE_CHOICE',
-      question: `Q ${id}`,
-      explanation: 'E',
-      difficulty: 'MEDIUM',
-      referenceLessonUrl: null,
-      contentData: { options: [{ id: 'A', text: 'a' }], answer: 'A' },
-      topic: { name: 'Topic', referenceUrl: 'https://example.com' },
-    };
-  }
-
-  it('caps at one item per topic and never exceeds the requested count', async () => {
-    // 3 topics in M1 alone — the cap must still stop at one item per topic.
-    const pool = [
-      mcqRow('m1-a-1', 'm1-a', 'M1'),
-      mcqRow('m1-a-2', 'm1-a', 'M1'),
-      mcqRow('m1-b-1', 'm1-b', 'M1'),
-      mcqRow('m1-c-1', 'm1-c', 'M1'),
-    ];
-    const practiceItem = {
-      findMany: vi.fn().mockImplementation(({ where }: { where: Record<string, unknown> }) => {
-        if (where.type) return Promise.resolve(pool);
-        const ids = (where.id as { in: string[] }).in;
-        return Promise.resolve(ids.map((id) => fullItemRow(id, 'm1-a')));
-      }),
-    };
-    const service = new ContentBankService({ practiceItem } as never);
-
-    const items = await service.listDiagnosticItems(2);
-
-    // At most one item per topic — never both m1-a-1 and m1-a-2.
-    expect(items.length).toBeLessThanOrEqual(2);
-    const topicIds = new Set(items.map((item) => item.topicId));
-    expect(topicIds.size).toBe(items.length);
-  });
-
-  it('returns fewer than requested when the bank has less than count items', async () => {
-    const pool = [mcqRow('only-item', 'topic-1', 'M1')];
-    const practiceItem = {
-      findMany: vi.fn().mockImplementation(({ where }: { where: Record<string, unknown> }) => {
-        if (where.type) return Promise.resolve(pool);
-        const ids = (where.id as { in: string[] }).in;
-        return Promise.resolve(ids.map((id) => fullItemRow(id, 'topic-1')));
-      }),
-    };
-    const service = new ContentBankService({ practiceItem } as never);
-
-    const items = await service.listDiagnosticItems(20);
-
-    expect(items).toHaveLength(1);
-    expect(items[0]?.id).toBe('only-item');
-  });
-
-  it('returns an empty array when the content bank has no MCQ items at all', async () => {
-    const practiceItem = { findMany: vi.fn().mockResolvedValue([]) };
-    const service = new ContentBankService({ practiceItem } as never);
-
-    const items = await service.listDiagnosticItems(20);
-
-    expect(items).toEqual([]);
-  });
-});
-
-describe('ContentBankService.createItem — UML/Diagram', () => {
-  it('stores only the known UML fields', async () => {
-    const { service, create } = setup();
-    await service.createItem(umlInput({ modelAnswer: 'stray', rubric: {} }), 'admin-1');
-
-    const data = (create.mock.calls[0]?.[0] as { data: { contentData: unknown } }).data;
-    expect(data.contentData).toEqual({
-      subtype: 'UML_DIAGRAM',
-      referenceDiagram: mermaid,
-      totalScore: 60,
-    });
-  });
-
-  it('accepts a draw.io reference diagram', async () => {
-    const { service, create } = setup();
-    await service.createItem(
-      umlInput({
-        referenceDiagram: {
-          format: 'drawio',
-          fileName: 'library.xml',
-          content: '<mxfile><diagram><mxGraphModel /></diagram></mxfile>',
-        },
-      }),
-      'admin-1',
-    );
-    expect(create).toHaveBeenCalledOnce();
-  });
-
-  it.each([
-    ['an unsupported format', { referenceDiagram: { ...mermaid, format: 'pdf' } }],
-    ['an empty diagram', { referenceDiagram: { ...mermaid, content: '   ' } }],
-    ['a missing diagram', { referenceDiagram: undefined }],
-    [
-      'XML that is not a draw.io file',
-      { referenceDiagram: { format: 'drawio', fileName: 'a.xml', content: '<note>hi</note>' } },
+    aiExplanationText: 'It hides internal state.',
+    options: [
+      { id: 'A', text: 'Hiding internal state' },
+      { id: 'B', text: 'Inheriting behavior' },
     ],
-    ['an oversized diagram', { referenceDiagram: { ...mermaid, content: 'x'.repeat(90_001) } }],
-    ['a score under 40', { totalScore: 35 }],
-    ['a score over 100', { totalScore: 105 }],
-  ])('rejects %s', async (_label, performance) => {
-    const { service, create } = setup();
-    await expect(service.createItem(umlInput(performance), 'admin-1')).rejects.toThrow(
-      BadRequestException,
-    );
-    expect(create).not.toHaveBeenCalled();
+    correctAnswer: 'A',
+    ...overrides,
+  };
+}
+
+function setup(): {
+  service: ContentBankService;
+  questionCreate: ReturnType<typeof vi.fn>;
+} {
+  const questionCreate = vi.fn().mockResolvedValue({});
+  const prisma = {
+    topic: { findUnique: vi.fn().mockResolvedValue(TOPIC_WITH_DOMAIN) },
+    question: { create: questionCreate },
+  };
+  return { service: new ContentBankService(prisma as never), questionCreate };
+}
+
+describe('ContentBankService.createItem', () => {
+  it('creates a published multiple-choice Question with its MCQOption child row and a QuestionItem marker', async () => {
+    const { service, questionCreate } = setup();
+    await service.createItem(mcqInput());
+
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        domainId: 1,
+        topicId: 'topic-1',
+        type: 'MULTIPLE_CHOICE',
+        questionText: 'What does encapsulation mean?',
+        aiExplanationText: 'It hides internal state.',
+        criticalThinkingScore: null,
+        mcqOption: {
+          create: {
+            options: mcqInput().options,
+            correctAnswer: 'A',
+          },
+        },
+        questionItem: { create: {} },
+      }),
+    });
   });
 
-  it('rejects an empty explanation, since it is the model answer', async () => {
-    const { service } = setup();
-    await expect(service.createItem(umlInput({}, '  '), 'admin-1')).rejects.toThrow(
-      BadRequestException,
+  it('rejects multiple-choice with fewer than 2 options', async () => {
+    const { service, questionCreate } = setup();
+    await expect(
+      service.createItem(mcqInput({ options: [{ id: 'A', text: 'x' }] })),
+    ).rejects.toThrow(BadRequestException);
+    expect(questionCreate).not.toHaveBeenCalled();
+  });
+
+  it('writes a Question with a QuestionDraft marker (not QuestionItem) when status is not published — proving draft content is no longer dropped', async () => {
+    const { service, questionCreate } = setup();
+    await service.createItem(mcqInput({ status: 'under-review' }));
+
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        mcqOption: {
+          create: {
+            options: mcqInput().options,
+            correctAnswer: 'A',
+          },
+        },
+        questionDraft: { create: { status: 'PENDING' } },
+      }),
+    });
+  });
+
+  it('maps draft status to REJECTED', async () => {
+    const { service, questionCreate } = setup();
+    await service.createItem(mcqInput({ status: 'draft' }));
+
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ questionDraft: { create: { status: 'REJECTED' } } }),
+    });
+  });
+
+  it('stores a Description item with its leniency/model-answer-text ModelAnswer row', async () => {
+    const { service, questionCreate } = setup();
+    await service.createItem(
+      mcqInput({
+        type: 'description',
+        options: undefined,
+        correctAnswer: undefined,
+        description: { leniencyLevel: 'standard', modelAnswerText: 'Covers X, Y, Z.' },
+      }),
+    );
+
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        type: 'DESCRIPTIVE',
+        modelAnswer: {
+          create: {
+            modelText: { leniencyLevel: 'standard', modelAnswerText: 'Covers X, Y, Z.' },
+          },
+        },
+        questionItem: { create: {} },
+      }),
+    });
+  });
+
+  it('stores a Critical Thinking item with its score, rejecting a score outside the tiers', async () => {
+    const { service, questionCreate } = setup();
+    await service.createItem(
+      mcqInput({
+        type: 'critical-thinking',
+        options: undefined,
+        correctAnswer: undefined,
+        criticalThinking: { leniencyLevel: 'standard', modelAnswerText: 'Covers X, Y, Z.' },
+        criticalThinkingScore: 60,
+      }),
+    );
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        type: 'CRITICAL_THINKING',
+        criticalThinkingScore: 60,
+        questionItem: { create: {} },
+      }),
+    });
+
+    await expect(
+      service.createItem(
+        mcqInput({
+          type: 'critical-thinking',
+          options: undefined,
+          correctAnswer: undefined,
+          criticalThinking: { leniencyLevel: 'standard', modelAnswerText: 'x' },
+          criticalThinkingScore: 50,
+        }),
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+});
+
+describe('ContentBankService published-only read filters', () => {
+  it('getStudentItems filters on PUBLISHED_QUESTION_FILTER', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const service = new ContentBankService({ question: { findMany } } as never);
+
+    await service.getStudentItems(['item-1']);
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ questionItem: { isNot: null } }),
+      }),
+    );
+  });
+
+  it('listMockExamCandidates filters on PUBLISHED_QUESTION_FILTER', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const service = new ContentBankService({ question: { findMany } } as never);
+
+    await service.listMockExamCandidates();
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ questionItem: { isNot: null } }),
+      }),
     );
   });
 });
 
-describe('ContentBankService explanation cache (A4 — per item, not per student)', () => {
-  function setupExplanationCache(): {
-    service: ContentBankService;
-    findUnique: ReturnType<typeof vi.fn>;
-    upsert: ReturnType<typeof vi.fn>;
-  } {
-    const findUnique = vi.fn();
-    const upsert = vi.fn().mockResolvedValue({});
-    const prisma = { itemExplanation: { findUnique, upsert } };
-    return { service: new ContentBankService(prisma as never), findUnique, upsert };
-  }
+describe('ContentBankService.getExplanation', () => {
+  it("returns the item's aiExplanationText when it has one", async () => {
+    const findUnique = vi
+      .fn()
+      .mockResolvedValue({ question: { aiExplanationText: 'Because X is right.' } });
+    const service = new ContentBankService({ questionItem: { findUnique } } as never);
 
-  describe('getCachedExplanation', () => {
-    it('returns null when no row exists for the item', async () => {
-      const { service, findUnique } = setupExplanationCache();
-      findUnique.mockResolvedValue(null);
-
-      await expect(service.getCachedExplanation('item-1', 'gemini-2.5-flash')).resolves.toBeNull();
-      expect(findUnique).toHaveBeenCalledWith({ where: { itemId: 'item-1' } });
-    });
-
-    it('returns null when the cached row was generated by a different model', async () => {
-      const { service, findUnique } = setupExplanationCache();
-      findUnique.mockResolvedValue({ content: 'stale', model: 'gemini-2.0-flash' });
-
-      await expect(service.getCachedExplanation('item-1', 'gemini-2.5-flash')).resolves.toBeNull();
-    });
-
-    it('returns the cached content when the model matches', async () => {
-      const { service, findUnique } = setupExplanationCache();
-      findUnique.mockResolvedValue({ content: 'Because X.', model: 'gemini-2.5-flash' });
-
-      await expect(service.getCachedExplanation('item-1', 'gemini-2.5-flash')).resolves.toBe(
-        'Because X.',
-      );
-    });
-
-    it('returns null instead of throwing when itemId is not a well-formed id', async () => {
-      const { service, findUnique } = setupExplanationCache();
-      findUnique.mockRejectedValue(new Error('Inconsistent column data: Malformed UUID'));
-
-      await expect(
-        service.getCachedExplanation('not-a-uuid', 'gemini-2.5-flash'),
-      ).resolves.toBeNull();
-    });
+    await expect(service.getExplanation('item-1')).resolves.toBe('Because X is right.');
   });
 
-  describe('cacheExplanation', () => {
-    it('upserts the explanation row for the item', async () => {
-      const { service, upsert } = setupExplanationCache();
+  it('returns null when the item has no matching row', async () => {
+    const findUnique = vi.fn().mockResolvedValue(null);
+    const service = new ContentBankService({ questionItem: { findUnique } } as never);
 
-      await service.cacheExplanation('item-1', 'Because X.', 'gemini-2.5-flash');
-
-      expect(upsert).toHaveBeenCalledWith({
-        where: { itemId: 'item-1' },
-        create: { itemId: 'item-1', content: 'Because X.', model: 'gemini-2.5-flash' },
-        update: expect.objectContaining({ content: 'Because X.', model: 'gemini-2.5-flash' }),
-      });
-    });
-
-    it('swallows a write failure instead of throwing (e.g. itemId has no matching PracticeItem)', async () => {
-      const { service, upsert } = setupExplanationCache();
-      upsert.mockRejectedValue(new Error('Foreign key constraint failed'));
-
-      await expect(
-        service.cacheExplanation('not-a-real-item', 'Because X.', 'gemini-2.5-flash'),
-      ).resolves.toBeUndefined();
-    });
+    await expect(service.getExplanation('item-1')).resolves.toBeNull();
   });
 
-  describe('getAuthoredExplanation', () => {
-    function setupAuthored(): {
-      service: ContentBankService;
-      findUnique: ReturnType<typeof vi.fn>;
-    } {
-      const findUnique = vi.fn();
-      const prisma = { practiceItem: { findUnique } };
-      return { service: new ContentBankService(prisma as never), findUnique };
-    }
+  it('returns null instead of throwing when itemId is not a well-formed id', async () => {
+    const findUnique = vi.fn().mockRejectedValue(new Error('Inconsistent column data'));
+    const service = new ContentBankService({ questionItem: { findUnique } } as never);
 
-    it("returns the item's authored explanation when it has one", async () => {
-      const { service, findUnique } = setupAuthored();
-      findUnique.mockResolvedValue({ explanation: 'Because X is the right answer.' });
-
-      await expect(service.getAuthoredExplanation('item-1')).resolves.toBe(
-        'Because X is the right answer.',
-      );
-      expect(findUnique).toHaveBeenCalledWith({
-        where: { id: 'item-1' },
-        select: { explanation: true },
-      });
-    });
-
-    it('returns null when the item has no matching row', async () => {
-      const { service, findUnique } = setupAuthored();
-      findUnique.mockResolvedValue(null);
-
-      await expect(service.getAuthoredExplanation('item-1')).resolves.toBeNull();
-    });
-
-    it('returns null when the explanation is blank', async () => {
-      const { service, findUnique } = setupAuthored();
-      findUnique.mockResolvedValue({ explanation: '   ' });
-
-      await expect(service.getAuthoredExplanation('item-1')).resolves.toBeNull();
-    });
-
-    it.each(['N/A', 'No additional explanation provided.'])(
-      'returns null when the stored value is the import pipeline\'s "%s" sentinel, not a real explanation',
-      async (sentinel) => {
-        const { service, findUnique } = setupAuthored();
-        findUnique.mockResolvedValue({ explanation: sentinel });
-
-        await expect(service.getAuthoredExplanation('item-1')).resolves.toBeNull();
-      },
-    );
-
-    it('returns null instead of throwing when itemId is not a well-formed id', async () => {
-      const { service, findUnique } = setupAuthored();
-      findUnique.mockRejectedValue(new Error('Inconsistent column data: Malformed UUID'));
-
-      await expect(service.getAuthoredExplanation('not-a-uuid')).resolves.toBeNull();
-    });
+    await expect(service.getExplanation('not-a-uuid')).resolves.toBeNull();
   });
 });

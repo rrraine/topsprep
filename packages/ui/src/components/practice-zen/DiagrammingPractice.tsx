@@ -243,7 +243,9 @@ export function DiagrammingPractice({
     setExplainStatus('loading');
     onExplainAnswer({
       itemId: question.id,
-      itemType: 'performance',
+      // `performance` was dropped from `ContentBankItemType` — this template (and Programming's)
+      // has no reachable question type anymore, kept only until a decision is made to remove it.
+      itemType: 'description',
       question: question.prompt,
       studentAnswer: diagramXml ?? '',
     })

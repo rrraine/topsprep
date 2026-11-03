@@ -13,124 +13,94 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL }),
 });
 
-// Real TOPCIT Domain/Section/Subsection/Topic/Subtopic names and codes (Domain renamed from
-// Area), extracted from docs/question_bank/TOPSPREP_Question_Bank.xlsx (4 Domains, 24 Sections,
-// 62 Subsections, 391 Topics, 1370 Subtopics — one row with a corrupted Domain cell was dropped
-// during extraction).
-// `referenceUrl` is still a deliberate placeholder (design rule #4 forbids reproducing syllabus
-// excerpts, and no real official per-topic URL exists yet) — replace once available, via
-// `prisma migrate` + a data migration, not a silent edit here. Deliberately NOT seeding
-// PracticeItem/ItemDraft rows here — importing the question bank's actual items is a separate,
-// deferred step.
-interface TaxonomySubtopic {
-  code: string;
-  name: string;
-}
+// Real TOPCIT Domain/Section/Subsection/Topic names, extracted from
+// docs/question_bank/TOPSPREP_Question_Bank.xlsx (4 Domains, 24 Sections, 62 Subsections, 391
+// Topics — one row with a corrupted Domain cell was dropped during extraction; `Subtopic`, the
+// source JSON's finest grain, is no longer a modeled level and is ignored here).
+//
+// `displayOrder` is still gone from this chain's schema, so there's no stable natural key to
+// upsert against — this always TRUNCATEs the chain first, then inserts fresh, same as the
+// `remove_competency_domain` migration's own reseed step. `code` (`Domain` "M1"-"M4", `Section`
+// "1.1", `Subsection` "1.1.1", `Topic` "1.1.1.1") is derived here from each array's 1-based
+// position among its siblings — the stored column is the single source of truth everywhere
+// else reads it, but reordering `syllabus-taxonomy.json` still reseeds different codes.
+//
+// `description` is a deliberate placeholder (no real section/subsection description text exists
+// yet) — replace once available, via `prisma migrate` + a data migration, not a silent edit here.
 interface TaxonomyTopic {
-  code: string;
   name: string;
-  subtopics: TaxonomySubtopic[];
 }
 interface TaxonomySubsection {
-  code: string;
   name: string;
   topics: TaxonomyTopic[];
 }
 interface TaxonomySection {
-  code: string;
   name: string;
   subsections: TaxonomySubsection[];
 }
 interface TaxonomyDomain {
-  code: string;
   name: string;
   sections: TaxonomySection[];
 }
 
 const SYLLABUS_TAXONOMY = syllabusTaxonomy as TaxonomyDomain[];
-const PLACEHOLDER_REFERENCE_URL = 'https://example.com/topcit-syllabus-placeholder';
+const PLACEHOLDER_DESCRIPTION = 'No description yet.';
 
 /**
- * Seeds the full real Domain → Section → Subsection → Topic → Subtopic taxonomy and the
- * singleton `DescriptionGradingConfig` row. Idempotent via upsert so re-running is safe. Upserts
- * fan out with `Promise.all` once a parent row exists — safe because siblings share a resolved
- * parent id, never each other.
+ * Seeds the full real Domain → Section → Subsection → Topic taxonomy and the singleton
+ * `DescriptionGradingConfig` row. Not idempotent for the taxonomy chain (truncates first) — safe
+ * to re-run since nothing with real data (questions/question_drafts/practice_sessions, all empty
+ * at seed time) depends on these rows yet.
  */
 async function main(): Promise<void> {
-  for (const domainData of SYLLABUS_TAXONOMY) {
-    const domain = await prisma.domain.upsert({
-      where: { code: domainData.code },
-      update: { name: domainData.name },
-      create: {
-        code: domainData.code,
-        name: domainData.name,
-      },
+  await prisma.$transaction([
+    prisma.topic.deleteMany(),
+    prisma.subsection.deleteMany(),
+    prisma.section.deleteMany(),
+    prisma.domain.deleteMany(),
+  ]);
+
+  for (const [domainIndex, domainData] of SYLLABUS_TAXONOMY.entries()) {
+    const domainCode = `M${domainIndex + 1}`;
+    const domain = await prisma.domain.create({
+      data: { name: domainData.name, code: domainCode },
     });
 
-    await Promise.all(
-      domainData.sections.map(async (sectionData, sectionIndex) => {
-        const section = await prisma.section.upsert({
-          where: { code: sectionData.code },
-          update: { name: sectionData.name },
-          create: {
-            code: sectionData.code,
-            name: sectionData.name,
-            displayOrder: sectionIndex + 1,
-            domain: { connect: { id: domain.id } },
+    for (const [sectionIndex, sectionData] of domainData.sections.entries()) {
+      const sectionCode = `${domainIndex + 1}.${sectionIndex + 1}`;
+      const section = await prisma.section.create({
+        data: {
+          name: sectionData.name,
+          description: PLACEHOLDER_DESCRIPTION,
+          code: sectionCode,
+          domain: { connect: { id: domain.id } },
+        },
+      });
+
+      for (const [subsectionIndex, subsectionData] of sectionData.subsections.entries()) {
+        const subsectionCode = `${sectionCode}.${subsectionIndex + 1}`;
+        const subsection = await prisma.subsection.create({
+          data: {
+            name: subsectionData.name,
+            description: PLACEHOLDER_DESCRIPTION,
+            code: subsectionCode,
+            section: { connect: { id: section.id } },
           },
         });
 
-        await Promise.all(
-          sectionData.subsections.map(async (subsectionData, subsectionIndex) => {
-            const subsection = await prisma.subsection.upsert({
-              where: { code: subsectionData.code },
-              update: { name: subsectionData.name },
-              create: {
-                code: subsectionData.code,
-                name: subsectionData.name,
-                displayOrder: subsectionIndex + 1,
-                section: { connect: { id: section.id } },
-              },
-            });
-
-            await Promise.all(
-              subsectionData.topics.map(async (topicData, topicIndex) => {
-                const topic = await prisma.topic.upsert({
-                  where: { code: topicData.code },
-                  update: { name: topicData.name },
-                  create: {
-                    code: topicData.code,
-                    name: topicData.name,
-                    referenceUrl: PLACEHOLDER_REFERENCE_URL,
-                    displayOrder: topicIndex + 1,
-                    subsection: { connect: { id: subsection.id } },
-                  },
-                });
-
-                await Promise.all(
-                  topicData.subtopics.map((subtopicData, subtopicIndex) =>
-                    prisma.subtopic.upsert({
-                      where: { code: subtopicData.code },
-                      update: { name: subtopicData.name },
-                      create: {
-                        code: subtopicData.code,
-                        name: subtopicData.name,
-                        displayOrder: subtopicIndex + 1,
-                        topic: { connect: { id: topic.id } },
-                      },
-                    }),
-                  ),
-                );
-              }),
-            );
-          }),
-        );
-      }),
-    );
+        await prisma.topic.createMany({
+          data: subsectionData.topics.map((topicData, topicIndex) => ({
+            name: topicData.name,
+            code: `${subsectionCode}.${topicIndex + 1}`,
+            subsectionId: subsection.id,
+          })),
+        });
+      }
+    }
   }
 
   // The static rubric an admin picks a leniency level from when authoring a DESCRIPTIVE/
-  // CRITICAL_THINKING item — not admin-editable per question (see schema.prisma's
+  // CRITICAL_THINKING question — not admin-editable per question (see schema.prisma's
   // DescriptionGradingConfig doc comment).
   await prisma.descriptionGradingConfig.upsert({
     where: { id: 1 },
