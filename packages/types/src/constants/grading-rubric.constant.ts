@@ -11,9 +11,6 @@ export const DESCRIPTIVE_POINTS = 30;
 export const WRITTEN_SHORT_ANSWER_MAX_WORDS = 50;
 export const DESCRIPTIVE_MAX_WORDS = 450;
 
-/** Up to this many aliases per Identification model answer (authoring-UI-enforced). */
-export const SHORT_ANSWER_MAX_ALIASES = 7;
-
 /** Credit earned at each quality level, as a fraction of a criterion's points. */
 export const RUBRIC_QUALITY_CREDIT: Record<RubricQualityLevel, number> = {
   excellent: 1,

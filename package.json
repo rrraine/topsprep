@@ -13,15 +13,7 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky",
-    "import:mcq-items": "tsx docs/question_bank/scripts/import-mcq-items.ts",
-    "import:short-answer-items": "tsx docs/question_bank/scripts/import-short-answer-identification.ts",
-    "import:short-answer-written-items": "tsx docs/question_bank/scripts/import-short-answer-written.ts",
-    "import:description-items": "tsx docs/question_bank/scripts/import-description-items.ts",
-    "build:coding-test-cases": "tsx docs/question_bank/scripts/build-coding-test-cases.ts",
-    "import:coding-items": "tsx docs/question_bank/scripts/import-coding-items.ts",
-    "import:diagram-items": "tsx docs/question_bank/scripts/import-diagram-items.ts",
-    "import:case-analysis-items": "tsx docs/question_bank/scripts/import-case-analysis-items.ts"
+    "prepare": "husky"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.2",
@@ -35,8 +27,7 @@
     "tsx": "^4.19.0",
     "turbo": "^2.10.12",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.68.0",
-    "xlsx": "^0.18.5"
+    "typescript-eslint": "^8.68.0"
   },
   "lint-staged": {
     "apps/student/**/*.{ts,tsx}": [

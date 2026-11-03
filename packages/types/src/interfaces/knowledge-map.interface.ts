@@ -18,16 +18,6 @@ export interface TopicMasteryEstimate {
 }
 
 /**
- * Response to submitting a completed Diagnostic Placement Assessment: the Initial Knowledge Graph
- * Calculation's output — one `TopicMasteryEstimate` per syllabus topic the assessment covered.
- * This is the baseline that seeds the Knowledge Map, Study Roadmap, and adaptive engine starting
- * state (SRS UC-2.1).
- */
-export interface DiagnosticBaselineResult {
-  topics: TopicMasteryEstimate[];
-}
-
-/**
  * A Knowledge Map node's standing against the student's own goal — the Study Plan's statuses,
  * aggregated upward: a section/subject is `priority` if it holds a priority topic, `strong` when
  * its practiced topics average at or above target, `developing` otherwise, and `not-started` until

@@ -388,7 +388,7 @@ actually editable" surface:
 - `apps/student/lib/auth-api.ts`, `apps/student/app/page.tsx` — register sends real names
 - `apps/student/app/profile/page.tsx`, `packages/ui/src/components/profile/StudentProfileCards.tsx`
 
-## 15. [FE] `student/practice/overview` contract should cap `recentSessions` server-side
+## 15. [FE] `student/practice/overview` contract should cap `recentSessions` server-side (fixed)
 
 `RecentSessionsList` now defensively slices to `MAX_VISIBLE_SESSIONS` (5) client-side, so an
 unbounded `recentSessions` payload no longer renders unbounded rows. Still open: whether
@@ -396,7 +396,17 @@ unbounded `recentSessions` payload no longer renders unbounded rows. Still open:
 since `recentSessions` is otherwise unpaginated) rather than relying solely on the client's
 defensive slice.
 
-- `apps/student/lib/practice-api.ts` — `PRACTICE_AREA_OVERVIEW_ENDPOINT` contract
+Already resolved by the time this was rechecked (2026-11-03) — not by a new change, just never
+marked: `StudentService.getPracticeAreaOverview` calls
+`ProgressSyncService.getRecentSessions(userId, RECENT_SESSION_LIMIT)` with `RECENT_SESSION_LIMIT =
+5`, and `getRecentSessions` passes that straight through as Prisma's `take: limit` — the query
+itself is bounded, not just the in-memory array. Matches the frontend's `MAX_VISIBLE_SESSIONS`
+(5), so the client-side slice is now redundant defense-in-depth rather than the only cap. No
+pagination (next-page cursor) exists, but none was asked for — "cap," not "paginate" — and five
+recent sessions has no next page to reach today.
+
+- `apps/api/src/student/student.service.ts` — `getPracticeAreaOverview`, `RECENT_SESSION_LIMIT`
+- `apps/api/src/progress-sync/progress-sync.service.ts` — `getRecentSessions` (`take: limit`)
 - `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`, `MAX_VISIBLE_SESSIONS`
 
 ## 16. [FE] Notification panel can crash on an unrecognized `icon` value — no per-item validation (fixed)
@@ -1010,9 +1020,12 @@ the other 4 findings from that review (rate limiting, key-in-URL logging, a time
 and documenting both routes) but correctly left this one as an explicit documented limitation rather
 than a partial/fake fix — there's no real seeded Content Bank item yet to resolve `itemId` against.
 
-Not implementing now — blocked on Content Bank having real seeded items (item #20 has the same root
-blocker: `packages/db/src/seed.ts` seeds no real content yet). Fix once Content Bank ships real data:
-trim `ExplainItemDto` to `itemId` + `studentAnswer`, and have `StudentService` resolve the real
+Not implementing now — blocked on Content Bank having real seeded items. The blocker got heavier
+on 2026-11-03: the `docs/question_bank/` import scripts and source spreadsheets this was waiting on
+being "updated and re-run" were deleted outright (dead `PERFORMANCE`-type tooling, swept up
+together with its still-live-type siblings — see `docs/CODE-MAP.md`), so unblocking this now needs
+a from-scratch importer, not a re-run of anything that still exists. Fix once Content Bank ships
+real data: trim `ExplainItemDto` to `itemId` + `studentAnswer`, and have `StudentService` resolve the real
 item's `question`/`correctAnswer` server-side from `content-bank/` before calling the AI Gateway,
 same shape as `run-code`'s eventual fix (load hidden test cases by item id instead of trusting the
 client's).

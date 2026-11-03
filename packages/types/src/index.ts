@@ -1,5 +1,3 @@
-export * from './interfaces/scaffold-placeholder.interface.js';
-export * from './constants/scaffold-placeholder.constant.js';
 export * from './constants/topcit-goal-level.constant.js';
 export * from './constants/ph-region.constant.js';
 export * from './types/role.type.js';

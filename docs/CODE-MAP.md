@@ -103,12 +103,15 @@ revisited); `SessionMode.DIAGNOSTIC`/`STUDY_AREA` (`PracticeSession.topicId`, St
 point, is gone too); `QuestionResponse.countsTowardMastery`/`gradingDetail`. See
 `CLOSED_DECISIONS.md` (DATABASE, 2026-10-31) for the full rationale.
 
-`Question` content import (`pnpm import:mcq-items` and sibling `import:*-items` scripts in root
-`package.json`) pulls real, team-authored content from `docs/question_bank/
-TOPSPREP_Question_Bank.xlsx` — dry-run by default, `--commit`-gated, idempotent — but has not been
-re-run against this new shape — it still targets the old `PracticeItem.contentData` JSON and needs
-updating before it can write real content again, so practice sessions return zero items until it
-does. The pre-assessment does not depend on this import — it's served from
+**No `Question` content import tooling exists anymore (removed 2026-11-03).** The old
+`docs/question_bank/` tree (per-type `import:*-items` scripts in root `package.json`, the source
+spreadsheets, and the `coding/`/`diagramming/` reference content) was deleted wholesale — the
+`PERFORMANCE`-type (`CODING`/`UML_DIAGRAM`/`CASE_ANALYSIS`) half was genuinely dead (targeted a
+question type cut from the schema in the 2026-10-31 rewrite), but the still-live-type importers
+(`MULTIPLE_CHOICE`/`SHORT_ANSWER`/`DESCRIPTIVE`) and their source spreadsheets went with it too.
+Practice sessions return zero real items, and there is currently no path to import any — rebuilding
+an importer against the current `Question`/`QuestionItem` shape is a from-scratch effort, not a
+re-run of anything that still exists. The pre-assessment doesn't depend on this — it's served from
 `content-bank/pre-assessment/pre-assessment.json` instead (see `pre-assessment` above).
 
 ## Frontend data layer (`apps/student/lib/`)
