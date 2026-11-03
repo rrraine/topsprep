@@ -428,7 +428,7 @@ apps' `notifications-api.ts`, checking `id`/`title`/`description`/`timestampLabe
 - `packages/ui/src/components/notifications/NotificationBell.tsx` — `ICON_META[item.icon]` lookup
   in `NotificationPanel`
 
-## 17. [API] Student dashboard endpoint's response shape reconciled with the FE — real data dropped, needs a real implementation
+## 17. [API] Student dashboard endpoint's response shape reconciled with the FE — real data dropped, needs a real implementation (fixed)
 
 Merging `origin/main` into `origin/backend/endpoint` surfaced two independently-built,
 incompatible versions of `StudentDashboardOverview`: this branch's own last commit
@@ -461,6 +461,10 @@ TOPCIT Countdown ticket (`ec7d760`) each replaced one stubbed slice with a real 
 tables and the adaptive engine: `mission` (all fields null/zero — no real "today's mission" logic
 exists yet), `goal.currentPoints`/`targetPoints`/`pointsToNextLevel` (still `0`), and the whole
 `competencyProfile` block (all four modules `percent: null, status: 'none'`).
+
+**Fully resolved as of this writing** — see #39: `competencyProfile` is now wired to real data
+too, closing the last stubbed slice this item named. `docs/CODE-MAP.md`'s Dashboard row confirms
+the whole endpoint is real.
 
 - `apps/api/src/student/student.service.ts` — `getDashboardOverview`
 - `apps/api/src/student/student.controller.ts` — `getDashboardOverview`
@@ -499,7 +503,7 @@ handler now awaits it, then clears the access token and session cookie and redir
 - `apps/admin/lib/auth-api.ts`, `apps/student/lib/auth-api.ts` — new `logout()`
 - All 10 pages rendering `AppSidebar` in `apps/admin/app/` and `apps/student/app/`
 
-## 20. [API] Content Bank `topic` filter has no real topic list to draw from — needs a topics endpoint
+## 20. [API] Content Bank `topic` filter has no real topic list to draw from — needs a topics endpoint (fixed)
 
 `ListContentBankItemsDto.topic` filters via `topic: { name: query.topic }`
 (`ContentBankService`, backing `GET /admin/content-bank/items`) — an exact match against
@@ -520,11 +524,15 @@ the dropdown against. Fix once topics are seeded: add `GET /admin/content-bank/t
 hardcoded `CONTENT_BANK_FILTER_GROUPS` list — same fix for `CONTENT_BANK_TOPICS` (the Add Question
 modal's topic options, currently derived from the same hardcoded list).
 
-- `apps/api/src/admin/admin.controller.ts` — add `GET /admin/content-bank/topics`
-- `apps/api/src/content-bank/content-bank.service.ts` — existing topic-listing query (currently
-  only called by `AdminService.getDashboardOverview`)
-- `apps/admin/app/constants/content-bank.constant.ts` — `CONTENT_BANK_FILTER_GROUPS` topic
-  options, `CONTENT_BANK_TOPICS`
+Superseded by the real 4-level syllabus taxonomy (`Domain`/`Section`/`Subsection`/`Topic`) the
+2026-10-31 schema rewrite introduced (see `CLOSED_DECISIONS.md` DATABASE), which resolved D3 and
+made the old flat `SyllabusTopic` moot. `GET /admin/content-bank/taxonomy` now exists for real,
+and `apps/admin/lib/content-bank-api.ts` fetches it — the hardcoded `CONTENT_BANK_FILTER_GROUPS`/
+`CONTENT_BANK_TOPICS` lists this item worried about are gone.
+
+- `apps/api/src/admin/admin.controller.ts` — `GET /admin/content-bank/taxonomy`
+- `apps/api/src/content-bank/content-bank.service.ts` — `getSyllabusTaxonomy`
+- `apps/admin/lib/content-bank-api.ts` — fetches the real taxonomy
 - `apps/admin/lib/content-bank-api.ts` — needs a fetch for the new endpoint
 - `packages/db/src/seed.ts` — blocked on this seeding real `SyllabusTopic` rows first
 
@@ -1015,7 +1023,7 @@ client's).
 - `apps/api/src/student/student.controller.ts` — `explainItem`, `runCode` route comments
 - `docs/API-ENDPOINTS.md` — "Demo/stepping-stone routes — client-supplied item content" section
 
-## 38. [API] Diagnostic response grading (`isCorrect`) is client-supplied, not server-graded
+## 38. [API] Diagnostic response grading (`isCorrect`) is client-supplied, not server-graded (moot)
 
 `POST /student/practice/sessions/:id/diagnostic-responses` (the Initial Knowledge Graph
 Calculation — `ProgressSyncService.recordDiagnosticResponses`) takes `isCorrect` straight from
@@ -1049,7 +1057,17 @@ values in the meantime.
 - `packages/db/schema.prisma` — `ItemResponse` (`clientResponseId`/`answeredAt`/`timeSpentMs` not
   yet columns)
 
-## 39. [DASHBOARD] Student dashboard's `competencyProfile` (M1–M4) still isn't wired to real `MasteryEstimate` data
+**Moot as of the 2026-10-31 questions/review-queue/session schema rewrite** (see
+`CLOSED_DECISIONS.md` DATABASE): `SessionMode.DIAGNOSTIC` and the whole
+`practice/sessions/:id/diagnostic-responses` route this item is about were deleted outright, not
+fixed in place — `docs/CODE-MAP.md`'s "Removed 2026-10-31" note confirms. The pre-assessment
+feature that replaced the Diagnostic (`GET/POST /student/pre-assessment`,
+`PreAssessmentService`) grades for real: `correctOptionId` is read server-side from the question
+file and compared against the student's `chosenOptionId`, never trusted from the client. The
+underlying principle this item raised (grade server-side, not from a client-supplied boolean) is
+satisfied by the feature that exists today — there's nothing left to fix here.
+
+## 39. [DASHBOARD] Student dashboard's `competencyProfile` (M1–M4) still isn't wired to real `MasteryEstimate` data (fixed)
 
 This ticket ("Implement Initial Knowledge Graph Calculation") shipped the calculation engine —
 `ItemResponse`/`MasteryEstimate`/`MasterySnapshot` tables, the BKT fold, and
@@ -1074,11 +1092,17 @@ both land: resolve each `MasteryEstimate` row's domain aggregate (D2: "domain-le
 calculated from the topic scores on read") into whatever shape D3 settles on, and replace
 `getDashboardOverview`'s hardcoded `competencyProfile.modules` array with a real query.
 
-- `apps/api/src/student/student.service.ts` — `getDashboardOverview`'s `competencyProfile` literal
+Fixed once D3 resolved (the 4-level `Domain → Section → Subsection → Topic` taxonomy — see
+`CLOSED_DECISIONS.md` DATABASE, 2026-10-31) and the pre-assessment shipped real domain scores:
+`getDashboardOverview`'s `competencyProfile` now comes from `toCompetencyProfile(radar)`, backed
+by `ProgressInsightsService`'s real per-domain `MasteryEstimate` aggregates — no hardcoded
+literal left.
+
+- `apps/api/src/student/student.service.ts` — `getDashboardOverview`'s `competencyProfile` (now
+  `toCompetencyProfile(radar)`)
+- `apps/api/src/roadmap/progress-insights.service.ts` — the real radar/competency-profile source
 - `packages/types/src/interfaces/student-dashboard.interface.ts` — `TopcitModuleCode`,
   `StudentDashboardCompetencyProfile`
-- `packages/db/src/seed.ts` — `CompetencyDomain`/`SyllabusTopic` seeding
-- `docs/DATA-MODEL.md` — D3 (deferred)
 
 ## 40. [ADMIN] Admin Profile's 2FA, Active Sessions revoke, and Notification preferences have no backend — controls disabled
 

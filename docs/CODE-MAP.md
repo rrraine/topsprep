@@ -137,8 +137,9 @@ explicitly-disabled Admin Profile controls noted above (TO-RESOLVE #40) — not 
 
 ## Known stale docs
 
-`docs/TO-RESOLVE.md` and `docs/API-ENDPOINTS.md` lag behind the code in places (e.g. they
-describe the dashboard's `competencyProfile` and the Study Plan's `priority`/`topics` as stubbed —
-both are real now, wired through `RoadmapService`/`ProgressInsightsService`). Treat both as
-historical narrative, not a live contract; verify against the actual controller/service before
-trusting either.
+`docs/API-ENDPOINTS.md` lags behind the code in places (e.g. it describes the Study Plan's
+`priority`/`topics` as stubbed — real now, wired through `RoadmapService`/`ProgressInsightsService`).
+Treat it as historical narrative, not a live contract; verify against the actual controller/
+service before trusting it. `docs/TO-RESOLVE.md` was swept and its stale entries marked
+`(fixed)`/`(moot)` as of 2026-11-03 (#17, #20, #38, #39) — still worth a skeptical read on
+anything not marked, since new drift accumulates between sweeps.
