@@ -1,10 +1,12 @@
 import type { CodeTestCase } from './code-execution.interface.js';
 import type { PracticeItemContext } from './practice-item-context.interface.js';
 
-// Note: Descriptive, Critical Thinking, and Performance/Case Analysis all render through the
-// 'short-answer' template below (a free-text box) at this layer — same as Descriptive already
-// does (see `toPracticeQuestion`/`toFreeTextAnswer` in apps/student/lib/practice-routing-api.ts).
-// They stay distinct types one layer up, in `StudentItemContent`/`ContentBankItemType`.
+// Note: Descriptive and Critical Thinking both render through the 'short-answer' template below
+// (a free-text box) at this layer (see `toPracticeQuestion`/`toFreeTextAnswer` in
+// apps/student/lib/practice-routing-api.ts). They stay distinct types one layer up, in
+// `StudentItemContent`/`ContentBankItemType`. 'diagramming'/'programming' have no backing item
+// type currently (Performance/Case-Analysis/UML/Coding are cut) — kept here, unreachable, for the
+// future practice-compiler/diagramming-tool feature (execution/draw.io retention).
 export type PracticeQuestionType = 'mcq' | 'short-answer' | 'diagramming' | 'programming';
 
 /** Student's own self-rating for a question — distinct from the knowledge-tracing mastery

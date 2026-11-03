@@ -210,6 +210,33 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   database — a `RENAME CONSTRAINT` that should have been `RENAME INDEX`, and a `DROP CONSTRAINT`
   ordering issue — and reset the local dev DB (with developer consent) to pick up the fix.
 
+- **`execution/`/Judge0 and draw.io retention, confirmed (2026-11-03):** no `QuestionType`
+  backing exists for either (coding/diagram items stay cut), but both modules are kept in the
+  codebase on purpose — `execution/` for a future practice-compiler feature, draw.io for a future
+  diagramming-tool feature. Not dead code; don't remove as part of unrelated cleanup. Also
+  reconfirmed same day: Case Analysis (the third `PERFORMANCE` subtype, alongside Coding/
+  UML-Diagram) stays cut too — no partial revival. Several stale comments/docs still described
+  Performance/Case-Analysis/Coding/UML-Diagram as live (`bkt.util.ts`, `ai-grading.interface.ts`,
+  `practice-session.interface.ts`, `practice-routing-api.ts`, `topsprep-context` skill,
+  `docs/FEATURES.md`) — corrected to Description/Critical Thinking as the two current AI-rubric
+  types.
+- **Doc sync pass, `topsprep-context` skill + `docs/FEATURES.md` (2026-11-03).** Fixed several
+  more items that had drifted from already-decided/already-implemented state, none newly decided
+  today: (1) Mock Exam is unlimited attempts, one in progress at a time — the skill still said
+  "one attempt per calendar week" (that limit was removed 2026-10-31); (2) confirmed Zen Mode,
+  Study Area/`TARGETED`, and Mock Exam all count toward BKT mastery (`loadTopicObservations` has
+  no mode filter) — Mock Exam responses are evidence-only (skip the P(T) learning-transition step,
+  via `LEARNING_MODES` covering only Zen/`TARGETED`), consistent with "no feedback during the
+  attempt"; (3) the app is online-only (confirmed same day as the 2026-11-03 scope change below) —
+  no offline/IndexedDB/service-worker code exists anywhere in `apps/student`, so Session History
+  Log is server-persisted (`PracticeSession`/`QuestionResponse`), not local/PWA-cached as the docs
+  claimed; (4) the Diagnostic Placement Assessment was renamed Pre-Assessment 2026-11-01 (see
+  DATABASE below) — fixed count (20 MCQ from a fixed JSON file, not a random 15–25 sample — the
+  content-bank diagnostic sampler was cut 2026-10-31); (5) `Question.difficulty` was dropped
+  2026-10-31, so "two-tier routing" is domain (Zen only, M1–M4) + item (topic weight, then
+  recency) — no stored difficulty tier, and no Technology-vs-Business/Strategy axis above domain
+  (that axis was already removed per `CLAUDE.md`'s terminology section, but the skill still
+  described it).
 - **`PracticeSession.servedItemIds` (2026-11-01):** a `uuid[]` column (default empty) recording,
   in order, every item the server handed out for a Zen/Targeted session (appended by
   `next-items`). Results use it to list skipped questions; sessions from before the column just

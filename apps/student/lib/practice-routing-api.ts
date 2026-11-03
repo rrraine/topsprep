@@ -89,8 +89,9 @@ function promptOf(item: StudentPracticeItem): string {
 /**
  * @description Maps a routed item onto the practice templates' question shape, with every answer
  * field left empty — the templates treat an empty key (`correctOptionId`/`modelAnswer`) as "not
- * graded yet" and the host fills it in from `applyGradedResult`. Description and Case Analysis
- * render in the Short Answer template (free text); UML in Diagramming; Coding in Programming.
+ * graded yet" and the host fills it in from `applyGradedResult`. Description and Critical Thinking
+ * both render in the Short Answer template (free text) — Diagramming/Programming have no backing
+ * item type currently and are never produced here.
  */
 export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion {
   const meta = {

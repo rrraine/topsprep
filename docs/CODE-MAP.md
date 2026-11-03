@@ -98,10 +98,13 @@ surface draft/rejected content (design rule #3) filters with `PUBLISHED_QUESTION
 (`@topsprep/db`) rather than assuming every row is published.
 
 Also gone in the `20261031060000` rewrite: the `PERFORMANCE` question type (Coding/UML-Diagram/
-Case-Analysis — `execution/`'s Judge0 client and draw.io have no backing item type until/unless
-revisited); `SessionMode.DIAGNOSTIC`/`STUDY_AREA` (`PracticeSession.topicId`, Study Area's attach
-point, is gone too); `QuestionResponse.countsTowardMastery`/`gradingDetail`. See
-`CLOSED_DECISIONS.md` (DATABASE, 2026-10-31) for the full rationale.
+Case-Analysis — `execution/`'s Judge0 client and draw.io have no backing item type for now).
+Both modules stay in the codebase: confirmed 2026-11-03 they're being kept specifically for a
+future practice-compiler feature (`execution/`/Judge0) and a future diagramming-tool feature
+(draw.io), not speculative retention. Also gone: `SessionMode.DIAGNOSTIC`/`STUDY_AREA`
+(`PracticeSession.topicId`, Study Area's attach point, is gone too);
+`QuestionResponse.countsTowardMastery`/`gradingDetail`. See `CLOSED_DECISIONS.md` (DATABASE,
+2026-10-31 and 2026-11-03) for the full rationale.
 
 **No `Question` content import tooling exists anymore (removed 2026-11-03).** The old
 `docs/question_bank/` tree (per-type `import:*-items` scripts in root `package.json`, the source

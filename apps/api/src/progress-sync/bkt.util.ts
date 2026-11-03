@@ -13,7 +13,7 @@ export const BKT_GUESS = 0.25;
 export const BKT_GUESS_SHORT_ANSWER = 0.05;
 
 /**
- * Share of a rubric-graded item's points (Description, Performance) that counts as a "correct"
+ * Share of a rubric-graded item's points (Description, Critical Thinking) that counts as a "correct"
  * observation for BKT. These items are partial-credit, so full marks would be too strict; the
  * score itself is still stored and shown as-is — this only derives the binary evidence.
  */
