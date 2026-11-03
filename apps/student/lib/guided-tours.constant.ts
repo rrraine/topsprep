@@ -2,9 +2,9 @@ import type { PbGuidedTourStep } from '@topsprep/ui';
 
 /**
  * Per-screen guided tour copy, transcribed verbatim from the design handoff's prototype
- * (`docs/design_handoff_pebble_full/Pebble v4.dc.html`, `const TOURS`). Target ids must exist as
+ * (`docs/handoff/Pebble v4.dc.html`, `const TOURS`). Target ids must exist as
  * `id` attributes on the matching wrapper element on each screen before that screen's tour can be
- * wired up (Standards: "Steps per screen" table, `docs/design_handoff_pebble_full/SCREEN_SPECS.md`
+ * wired up (Standards: "Steps per screen" table, `docs/handoff/SCREEN_SPECS.md`
  * §G). Only `dashboard` is currently wired to a trigger (`apps/student/app/dashboard/page.tsx`) —
  * the rest are kept here, ready to wire, so their copy doesn't need re-deriving from the handoff
  * when Plan/Library/Review/Progress get their own tours.
