@@ -18,15 +18,25 @@ export function writePendingTargetedConfig(config: PracticeConfig): void {
   }
 }
 
+/** Last raw value read and its parsed config — see `readPendingTargetedConfig`. */
+let cachedRaw: string | null = null;
+let cachedConfig: PracticeConfig | null = null;
+
 /**
  * @description Reads the config written by `writePendingTargetedConfig`. Deliberately not
  * cleared after reading — `useAdaptivePracticeSession`'s resume-by-storage-key needs the same
  * config to still be here across a reload of `/practice/targeted` while that session is open.
+ * Returns the same object for as long as the stored text is unchanged: the targeted page reads it
+ * through `useSyncExternalStore`, which re-renders forever if every read hands back a fresh object.
  */
 export function readPendingTargetedConfig(): PracticeConfig | null {
   try {
     const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as PracticeConfig) : null;
+    if (raw !== cachedRaw) {
+      cachedRaw = raw;
+      cachedConfig = raw ? (JSON.parse(raw) as PracticeConfig) : null;
+    }
+    return cachedConfig;
   } catch {
     return null;
   }

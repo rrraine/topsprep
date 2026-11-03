@@ -125,11 +125,9 @@ DROP COLUMN "reference_url";
 ALTER TABLE "users" DROP COLUMN "deleted_at",
 DROP COLUMN "goal_level",
 DROP COLUMN "password",
-ADD COLUMN     "country" VARCHAR(50),
 ADD COLUMN     "goal_competency_level" INTEGER,
 ADD COLUMN     "is_soft_deleted" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN     "password_hash" TEXT,
-ADD COLUMN     "school" VARCHAR(100),
 ADD COLUMN     "soft_deleted_at" TIMESTAMPTZ(3),
 ALTER COLUMN "first_name" SET NOT NULL,
 ALTER COLUMN "last_name" SET NOT NULL;

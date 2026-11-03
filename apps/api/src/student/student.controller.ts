@@ -15,6 +15,9 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type {
   CodeExecutionResult,
+  PreAssessmentResult,
+  PreAssessmentReview,
+  PreAssessmentView,
   ExplanationResult,
   KnowledgeMapOverview,
   LibraryOverview,
@@ -54,6 +57,7 @@ import {
   StartMockExamDto,
 } from './dto/mock-exam.dto.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
+import { SubmitPreAssessmentDto } from './dto/submit-pre-assessment.dto.js';
 import { NextPracticeItemsDto } from './dto/next-practice-items.dto.js';
 import { RevealPracticeItemDto } from './dto/reveal-practice-item.dto.js';
 import { SubmitPracticeResponseDto } from './dto/submit-practice-response.dto.js';
@@ -190,6 +194,36 @@ export class StudentController {
     @Param('id', ParseUUIDPipe) sessionId: string,
   ): Promise<void> {
     return this.studentService.completePracticeSession(user.id, sessionId);
+  }
+
+  // The pre-assessment (Diagnostic Placement Assessment, SRS UC-2.1): the saved result if taken,
+  // else this student's shuffled questions from the content bank's question file.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('pre-assessment')
+  getPreAssessment(@CurrentUser() user: AuthenticatedUser): Promise<PreAssessmentView> {
+    return this.studentService.getPreAssessment(user.id);
+  }
+
+  // The taken pre-assessment's score and every question with the student's answer, the key and
+  // the explanation (the roadmap's "Review pre-assessment"). 404 until it's taken.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('pre-assessment/review')
+  getPreAssessmentReview(@CurrentUser() user: AuthenticatedUser): Promise<PreAssessmentReview> {
+    return this.studentService.getPreAssessmentReview(user.id);
+  }
+
+  // Grades and stores the pre-assessment once, seeding the Knowledge Map and Study Plan.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('pre-assessment')
+  @HttpCode(HttpStatus.OK)
+  submitPreAssessment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: SubmitPreAssessmentDto,
+  ): Promise<PreAssessmentResult> {
+    return this.studentService.submitPreAssessment(user.id, dto);
   }
 
   // The AI-Guided Study Roadmap (SRS UC-4.1) — the shape `apps/student/lib/study-plan-api.ts`

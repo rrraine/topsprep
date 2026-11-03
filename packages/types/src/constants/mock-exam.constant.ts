@@ -44,6 +44,11 @@ export const MOCK_EXAM_TYPE_SCORE_WEIGHTS = {
  *  page's "likely range" band is this fixed margin around the latest projected score. */
 export const MOCK_EXAM_SCORE_RANGE_MARGIN = 25;
 
+/** The Benchmark tab's "My region"/"My school" groups need at least this many other students
+ *  before showing any numbers — below it, a group's averages could give away one classmate's
+ *  score. ("All users" shows from the first other student, as it always has.) */
+export const MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE = 5;
+
 /** Lowest projected score for each TOPCIT level, 1 → 5 (0–199, 200–399, … 800–1000). */
 export const TOPCIT_LEVEL_SCORE_FLOORS = [0, 200, 400, 600, 800] as const;
 

@@ -9,16 +9,24 @@ import {
   QuestionType,
   SessionMode,
   SessionStatus,
+  Prisma,
   type PracticeSession,
-  type Prisma,
 } from '@topsprep/db';
-import type { ContentBankItemType, PracticeConfig } from '@topsprep/types';
+import type {
+  ContentBankItemType,
+  GradedPreAssessmentResponse,
+  PracticeConfig,
+  PreAssessmentDomainScore,
+  TopcitModuleCode,
+} from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 import {
   BKT_GUESS,
   BKT_GUESS_SHORT_ANSWER,
-  isRubricPass,
+  BKT_PRIOR_L0,
   computeMasteryEstimate,
+  diagnosticPrior,
+  isRubricPass,
   type BktObservation,
 } from './bkt.util.js';
 import {
@@ -32,6 +40,31 @@ import { startOfStudyDay, studyDayKeysBackFrom, toStudyDayKey } from './study-da
 interface ModuleStatus {
   module: string;
   ready: boolean;
+}
+
+/** Seeding can update one row per practised topic over a network DB, so allow more than Prisma's
+ *  default 5s timeout / 2s maxWait. */
+const PRE_ASSESSMENT_TRANSACTION_OPTIONS = { timeout: 15_000, maxWait: 5_000 };
+
+/** A graded pre-assessment, ready to store — see `recordPreAssessmentResult`. */
+export interface PreAssessmentResultInput {
+  userId: string;
+  version: number;
+  form: string;
+  responses: GradedPreAssessmentResponse[];
+  domains: PreAssessmentDomainScore[];
+  totalEarned: number;
+  totalPossible: number;
+}
+
+/** A stored pre-assessment result. */
+export interface StoredPreAssessmentResult {
+  version: number;
+  form: string;
+  domains: PreAssessmentDomainScore[];
+  totalEarned: number;
+  totalPossible: number;
+  submittedAt: Date;
 }
 
 /** The Initial Knowledge Graph Calculation's per-topic result: the BKT-computed mastery estimate
@@ -108,6 +141,9 @@ export interface RecentSessionInfo {
   id: string;
   mode: SessionMode;
   completedAt: Date;
+  /** Targeted only — names of the Topics the session was started against, in pick order. Empty
+   *  when none can be resolved (e.g. a Topic was removed). */
+  targetedTopicNames: string[];
   /** Mock Exam only. */
   projectedScore: number | null;
   answered: number;
@@ -134,9 +170,11 @@ export interface PracticeSessionInfo {
   answeredItemIds: string[];
 }
 
-/** One answered item's raw data for the Results page — see `getSessionResponseDetails`. */
+/** One given item's raw data for the Results page — see `getSessionResponseDetails`. Skipped
+ *  items (served but never answered) have `answered: false` and `null` for every response field. */
 export interface SessionResponseDetail {
   questionId: string;
+  answered: boolean;
   isCorrect: boolean | null;
   pointsAwarded: number | null;
   maxPoints: number | null;
@@ -151,6 +189,18 @@ export interface SessionResponseDetail {
   domainCode: string;
   /** Domain name, e.g. `Software Development`. */
   domainName: string;
+  topicId: string;
+  topicName: string;
+}
+
+/** One topic's mastery change for a TARGETED session's Results — see `getSessionTopicDeltas`.
+ *  `from`/`to` are 0–100. */
+export interface SessionTopicDeltaRow {
+  topicId: string;
+  name: string;
+  from: number;
+  to: number;
+  inSession: boolean;
 }
 
 /** One domain's mastery change for the Results page — see `getSessionDomainDeltas`. `from`/`to`
@@ -263,6 +313,87 @@ async function loadTopicObservations(
     byTopicId.set(row.question.topicId, bucket);
   }
   return byTopicId;
+}
+
+/** Reads `DiagnosticResult.domainScores` (`PreAssessmentDomainScore[]`) defensively. */
+function readDomainScores(
+  value: Prisma.JsonValue,
+): Map<string, { earned: number; possible: number }> {
+  const scores = new Map<string, { earned: number; possible: number }>();
+  if (!Array.isArray(value)) return scores;
+  for (const entry of value) {
+    if (
+      entry !== null &&
+      typeof entry === 'object' &&
+      !Array.isArray(entry) &&
+      typeof entry.code === 'string' &&
+      typeof entry.earned === 'number' &&
+      typeof entry.possible === 'number'
+    ) {
+      scores.set(entry.code, { earned: entry.earned, possible: entry.possible });
+    }
+  }
+  return scores;
+}
+
+/** `DiagnosticResult.domainScores` as the typed list the pre-assessment API returns. */
+function toDomainScoreList(value: Prisma.JsonValue): PreAssessmentDomainScore[] {
+  return [...readDomainScores(value)].map(([code, score]) => ({
+    code: code as TopcitModuleCode,
+    earned: score.earned,
+    possible: score.possible,
+  }));
+}
+
+/** Reads `DiagnosticResult.responses` (`GradedPreAssessmentResponse[]`) defensively, dropping any
+ * malformed entry. */
+function toGradedResponseList(value: Prisma.JsonValue): GradedPreAssessmentResponse[] {
+  if (!Array.isArray(value)) return [];
+  const responses: GradedPreAssessmentResponse[] = [];
+  for (const entry of value) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const { questionId, choice, timeMs, earned } = entry;
+    const validChoice = choice === null || choice === 'idk' || typeof choice === 'number';
+    if (
+      typeof questionId === 'string' &&
+      validChoice &&
+      typeof timeMs === 'number' &&
+      typeof earned === 'number'
+    ) {
+      responses.push({ questionId, choice, timeMs, earned });
+    }
+  }
+  return responses;
+}
+
+/**
+ * @description Each topic's BKT starting point: its domain's pre-assessment score
+ * (`diagnosticPrior`), or `BKT_PRIOR_L0` for a student without a `DiagnosticResult`.
+ */
+async function loadTopicPriors(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  topicIds: string[],
+): Promise<Map<string, number>> {
+  const priors = new Map(topicIds.map((topicId) => [topicId, BKT_PRIOR_L0]));
+  if (topicIds.length === 0) return priors;
+
+  const result = await tx.diagnosticResult.findUnique({
+    where: { userId },
+    select: { domainScores: true },
+  });
+  if (!result) return priors;
+
+  const scores = readDomainScores(result.domainScores);
+  const topics = await tx.topic.findMany({
+    where: { id: { in: topicIds } },
+    select: { id: true, ...TOPIC_DOMAIN_SELECT },
+  });
+  for (const topic of topics) {
+    const score = scores.get(topic.subsection.section.domain.code);
+    if (score) priors.set(topic.id, diagnosticPrior(score.earned, score.possible));
+  }
+  return priors;
 }
 
 /** "7 Day Streak" widget data — shared by the Student dashboard's `StreakHeatmapCard` and the
@@ -485,9 +616,10 @@ export class ProgressSyncService {
       }
 
       const observationsByTopicId = await loadTopicObservations(tx, input.userId, topicIds);
+      const priors = await loadTopicPriors(tx, input.userId, topicIds);
       for (const topicId of topicIds) {
         const observations = observationsByTopicId.get(topicId) ?? [];
-        const estimate = computeMasteryEstimate(observations);
+        const estimate = computeMasteryEstimate(observations, priors.get(topicId) ?? BKT_PRIOR_L0);
         const observationCount = observations.length;
         await tx.masteryEstimate.upsert({
           where: { userId_topicId: { userId: input.userId, topicId } },
@@ -636,10 +768,32 @@ export class ProgressSyncService {
         mode: true,
         completedAt: true,
         startedAt: true,
+        config: true,
         mockExamReport: { select: { projectedScore: true, answeredCount: true } },
       },
     });
     if (sessions.length === 0) return [];
+
+    const topicIdsBySession = new Map<string, string[]>();
+    for (const session of sessions) {
+      if (session.mode !== SessionMode.TARGETED) continue;
+      const ids = (session.config as { subtopicIds?: unknown } | null)?.subtopicIds;
+      if (Array.isArray(ids)) {
+        topicIdsBySession.set(
+          session.id,
+          ids.filter((id): id is string => typeof id === 'string'),
+        );
+      }
+    }
+    const topicNameById = new Map<string, string>();
+    const allTopicIds = [...new Set([...topicIdsBySession.values()].flat())];
+    if (allTopicIds.length > 0) {
+      const topics = await this.prisma.topic.findMany({
+        where: { id: { in: allTopicIds } },
+        select: { id: true, name: true },
+      });
+      for (const topic of topics) topicNameById.set(topic.id, topic.name);
+    }
 
     const counts = await this.prisma.questionResponse.groupBy({
       by: ['sessionId', 'isCorrect'],
@@ -659,6 +813,10 @@ export class ProgressSyncService {
       id: session.id,
       mode: session.mode,
       completedAt: session.completedAt ?? session.startedAt,
+      targetedTopicNames: (topicIdsBySession.get(session.id) ?? []).flatMap((id) => {
+        const name = topicNameById.get(id);
+        return name ? [name] : [];
+      }),
       projectedScore: session.mockExamReport?.projectedScore ?? null,
       ...(tally.get(session.id) ?? { answered: 0, graded: 0, correct: 0 }),
       ...(session.mockExamReport ? { answered: session.mockExamReport.answeredCount } : {}),
@@ -766,10 +924,12 @@ export class ProgressSyncService {
     };
   }
 
-  /** Every answered/revealed item in a session, in answer order, with everything
-   *  `student/session-result.util.ts` needs to build the Results Questions card — content-bank
-   *  specific parsing (answer keys, readable rendering) happens there, this is just the raw
-   *  rows. Owner-checked the same way `getPracticeSessionSummary` is. */
+  /** Every item a session gave the student, with everything `student/session-result.util.ts`
+   *  needs to build the Results Questions card — content-bank specific parsing (answer keys,
+   *  readable rendering) happens there, this is just the raw rows. Ordered by `servedItemIds`
+   *  (serve order), skipped items included with `answered: false`; any answered item missing from
+   *  that list (sessions from before it existed) follows in answer order. Owner-checked the same
+   *  way `getPracticeSessionSummary` is. */
   async getSessionResponseDetails(
     userId: string,
     sessionId: string,
@@ -778,6 +938,26 @@ export class ProgressSyncService {
     if (!session || session.userId !== userId) {
       throw new NotFoundException('Practice session not found');
     }
+
+    // The Results page's "domain" is `Domain` (M1–M4) — same level `TOPIC_DOMAIN_SELECT`
+    // resolves, but this needs `name` too, which that constant doesn't select.
+    const questionSelect = {
+      type: true,
+      criticalThinkingScore: true,
+      questionText: true,
+      aiExplanationText: true,
+      mcqOption: { select: { options: true, correctAnswer: true } },
+      modelAnswer: { select: { modelText: true } },
+      topic: {
+        select: {
+          id: true,
+          name: true,
+          subsection: {
+            select: { section: { select: { domain: { select: { code: true, name: true } } } } },
+          },
+        },
+      },
+    } as const;
 
     const rows = await this.prisma.questionResponse.findMany({
       where: { sessionId },
@@ -788,43 +968,146 @@ export class ProgressSyncService {
         pointsAwarded: true,
         maxPoints: true,
         responsePayload: true,
-        question: {
-          select: {
-            type: true,
-            criticalThinkingScore: true,
-            questionText: true,
-            aiExplanationText: true,
-            mcqOption: { select: { options: true, correctAnswer: true } },
-            modelAnswer: { select: { modelText: true } },
-            topic: {
-              select: {
-                subsection: {
-                  select: {
-                    section: { select: { domain: { select: { code: true, name: true } } } },
-                  },
-                },
-              },
-            },
-          },
-        },
+        question: { select: questionSelect },
       },
     });
 
-    return rows.map((row) => ({
-      questionId: row.questionId,
+    type QuestionRow = (typeof rows)[number]['question'];
+    const questionFields = (questionId: string, question: QuestionRow) => ({
+      questionId,
+      type: question.type,
+      criticalThinkingScore: question.criticalThinkingScore,
+      question: question.questionText,
+      aiExplanationText: question.aiExplanationText,
+      mcqOption: question.mcqOption,
+      modelAnswer: question.modelAnswer,
+      domainCode: question.topic.subsection.section.domain.code,
+      domainName: question.topic.subsection.section.domain.name,
+      topicId: question.topic.id,
+      topicName: question.topic.name,
+    });
+
+    const answered: SessionResponseDetail[] = rows.map((row) => ({
+      ...questionFields(row.questionId, row.question),
+      answered: true,
       isCorrect: row.isCorrect,
       pointsAwarded: row.pointsAwarded === null ? null : Number(row.pointsAwarded),
       maxPoints: row.maxPoints,
       responsePayload: row.responsePayload,
-      type: row.question.type,
-      criticalThinkingScore: row.question.criticalThinkingScore,
-      question: row.question.questionText,
-      aiExplanationText: row.question.aiExplanationText,
-      mcqOption: row.question.mcqOption,
-      modelAnswer: row.question.modelAnswer,
-      domainCode: row.question.topic.subsection.section.domain.code,
-      domainName: row.question.topic.subsection.section.domain.name,
     }));
+
+    const answeredById = new Map(answered.map((detail) => [detail.questionId, detail]));
+    const servedIds = [...new Set(session.servedItemIds)];
+    const skippedIds = servedIds.filter((questionId) => !answeredById.has(questionId));
+    const skippedQuestions = skippedIds.length
+      ? await this.prisma.question.findMany({
+          where: { id: { in: skippedIds } },
+          select: { id: true, ...questionSelect },
+        })
+      : [];
+    const skippedById = new Map(skippedQuestions.map((question) => [question.id, question]));
+
+    const ordered: SessionResponseDetail[] = servedIds.flatMap((questionId) => {
+      const detail = answeredById.get(questionId);
+      if (detail) return [detail];
+      const question = skippedById.get(questionId);
+      if (!question) return [];
+      return [
+        {
+          ...questionFields(questionId, question),
+          answered: false,
+          isCorrect: null,
+          pointsAwarded: null,
+          maxPoints: null,
+          responsePayload: null,
+        },
+      ];
+    });
+    const servedSet = new Set(servedIds);
+    return [...ordered, ...answered.filter((detail) => !servedSet.has(detail.questionId))];
+  }
+
+  /**
+   * @description Appends items `next-items` just handed out to the session's `servedItemIds`
+   * (skipping any already there), so Results can list questions given but never answered.
+   */
+  async recordServedItems(userId: string, sessionId: string, itemIds: string[]): Promise<void> {
+    if (itemIds.length === 0) return;
+    const session = await this.prisma.practiceSession.findUnique({
+      where: { id: sessionId },
+      select: { userId: true, servedItemIds: true },
+    });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+    const known = new Set(session.servedItemIds);
+    const added = [...new Set(itemIds)].filter((itemId) => !known.has(itemId));
+    if (added.length === 0) return;
+    await this.prisma.practiceSession.update({
+      where: { id: sessionId },
+      data: { servedItemIds: { push: added } },
+    });
+  }
+
+  /**
+   * @description Per-topic mastery change for a TARGETED session's Results, one row per topic
+   * the Practice setup chose (`config.subtopicIds`, in that order), same rule as `getSessionDomainDeltas`: `from` is the
+   * latest snapshot before the session started (0 if none), `to` the one this session wrote. A
+   * topic the session never touched is `inSession: false`, with its current estimate as both.
+   */
+  async getSessionTopicDeltas(userId: string, sessionId: string): Promise<SessionTopicDeltaRow[]> {
+    const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+    const config = session.config as { subtopicIds?: unknown } | null;
+    const topicIds = Array.isArray(config?.subtopicIds)
+      ? config.subtopicIds.filter((id): id is string => typeof id === 'string')
+      : [];
+    if (topicIds.length === 0) return [];
+
+    const [topics, ownSnapshots, estimates] = await Promise.all([
+      this.prisma.topic.findMany({
+        where: { id: { in: topicIds } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.masterySnapshot.findMany({
+        where: { userId, sessionId, topicId: { in: topicIds } },
+        select: { topicId: true, estimate: true },
+      }),
+      this.prisma.masteryEstimate.findMany({
+        where: { userId, topicId: { in: topicIds } },
+        select: { topicId: true, estimate: true },
+      }),
+    ]);
+    const nameById = new Map(topics.map((topic) => [topic.id, topic.name]));
+    const toByTopicId = new Map(ownSnapshots.map((row) => [row.topicId, row.estimate]));
+    const currentByTopicId = new Map(estimates.map((row) => [row.topicId, row.estimate]));
+
+    return Promise.all(
+      topicIds
+        .filter((topicId) => nameById.has(topicId))
+        .map(async (topicId): Promise<SessionTopicDeltaRow> => {
+          const name = nameById.get(topicId) ?? '';
+          const to = toByTopicId.get(topicId);
+          if (to === undefined) {
+            const current = (currentByTopicId.get(topicId) ?? 0) * 100;
+            return { topicId, name, from: current, to: current, inSession: false };
+          }
+          const prior = await this.prisma.masterySnapshot.findFirst({
+            where: { userId, topicId, recordedAt: { lt: session.startedAt } },
+            orderBy: { recordedAt: 'desc' },
+            select: { estimate: true },
+          });
+          return {
+            topicId,
+            name,
+            from: (prior?.estimate ?? 0) * 100,
+            to: to * 100,
+            inSession: true,
+          };
+        }),
+    );
   }
 
   /**
@@ -1129,7 +1412,10 @@ export class ProgressSyncService {
 
       const observations =
         (await loadTopicObservations(tx, input.userId, [input.topicId])).get(input.topicId) ?? [];
-      const estimate = computeMasteryEstimate(observations);
+      const prior =
+        (await loadTopicPriors(tx, input.userId, [input.topicId])).get(input.topicId) ??
+        BKT_PRIOR_L0;
+      const estimate = computeMasteryEstimate(observations, prior);
       const observationCount = observations.length;
       const lastComputedAt = new Date();
 
@@ -1157,6 +1443,161 @@ export class ProgressSyncService {
         observationCount,
       };
     });
+  }
+
+  /**
+   * @description Stores a student's one pre-assessment result and, in the same transaction, seeds
+   * mastery: every syllabus topic gets its domain's prior (`diagnosticPrior`) as a
+   * `MasteryEstimate` with 0 answers, plus an `isBaseline` snapshot the Progress radar compares
+   * against. A topic the student already practised is recomputed from its full history starting
+   * at the new prior instead, keeping its real answer count. A second submission hits the unique
+   * `userId` and becomes 409 `PRE_ASSESSMENT_ALREADY_COMPLETED`.
+   */
+  async recordPreAssessmentResult(
+    input: PreAssessmentResultInput,
+  ): Promise<StoredPreAssessmentResult> {
+    const submittedAt = new Date();
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.diagnosticResult.create({
+          data: {
+            userId: input.userId,
+            questionSetVersion: input.version,
+            form: input.form,
+            responses: input.responses as unknown as Prisma.InputJsonValue,
+            domainScores: input.domains as unknown as Prisma.InputJsonValue,
+            totalEarned: input.totalEarned,
+            totalPossible: input.totalPossible,
+            submittedAt,
+          },
+        });
+
+        const priorByDomain = new Map(
+          input.domains.map((domain) => [
+            domain.code,
+            diagnosticPrior(domain.earned, domain.possible),
+          ]),
+        );
+        const topics = await tx.topic.findMany({ select: { id: true, ...TOPIC_DOMAIN_SELECT } });
+        const seeded = topics.flatMap((topic) => {
+          const prior = priorByDomain.get(topic.subsection.section.domain.code as TopcitModuleCode);
+          return prior === undefined ? [] : [{ topicId: topic.id, prior }];
+        });
+
+        const existing = await tx.masteryEstimate.findMany({
+          where: { userId: input.userId },
+          select: { topicId: true },
+        });
+        const practisedIds = new Set(existing.map((row) => row.topicId));
+
+        await tx.masteryEstimate.createMany({
+          data: seeded
+            .filter((row) => !practisedIds.has(row.topicId))
+            .map((row) => ({
+              userId: input.userId,
+              topicId: row.topicId,
+              estimate: row.prior,
+              observationCount: 0,
+              lastComputedAt: submittedAt,
+            })),
+          skipDuplicates: true,
+        });
+
+        const practised = seeded.filter((row) => practisedIds.has(row.topicId));
+        if (practised.length > 0) {
+          const observationsByTopicId = await loadTopicObservations(
+            tx,
+            input.userId,
+            practised.map((row) => row.topicId),
+          );
+          for (const row of practised) {
+            const observations = observationsByTopicId.get(row.topicId) ?? [];
+            await tx.masteryEstimate.update({
+              where: { userId_topicId: { userId: input.userId, topicId: row.topicId } },
+              data: {
+                estimate: computeMasteryEstimate(observations, row.prior),
+                observationCount: observations.length,
+                lastComputedAt: submittedAt,
+              },
+            });
+          }
+        }
+
+        await tx.masterySnapshot.createMany({
+          data: seeded.map((row) => ({
+            userId: input.userId,
+            sessionId: null,
+            topicId: row.topicId,
+            estimate: row.prior,
+            isBaseline: true,
+            recordedAt: submittedAt,
+          })),
+        });
+      }, PRE_ASSESSMENT_TRANSACTION_OPTIONS);
+    } catch (error) {
+      // Only a P2002 with a stored result means a second submission; any other unique clash
+      // (e.g. a MasteryEstimate created concurrently) is rethrown as-is.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002' &&
+        (await this.hasPreAssessmentResult(input.userId))
+      ) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'PRE_ASSESSMENT_ALREADY_COMPLETED',
+          message: 'You have already taken the pre-assessment.',
+        });
+      }
+      throw error;
+    }
+
+    return {
+      version: input.version,
+      form: input.form,
+      domains: input.domains,
+      totalEarned: input.totalEarned,
+      totalPossible: input.totalPossible,
+      submittedAt,
+    };
+  }
+
+  /** The student's stored pre-assessment result, or `null` if they haven't taken it. */
+  async getPreAssessmentResult(userId: string): Promise<StoredPreAssessmentResult | null> {
+    const row = await this.prisma.diagnosticResult.findUnique({
+      where: { userId },
+      select: {
+        questionSetVersion: true,
+        form: true,
+        domainScores: true,
+        totalEarned: true,
+        totalPossible: true,
+        submittedAt: true,
+      },
+    });
+    if (!row) return null;
+    return {
+      version: row.questionSetVersion,
+      form: row.form,
+      domains: toDomainScoreList(row.domainScores),
+      totalEarned: row.totalEarned,
+      totalPossible: row.totalPossible,
+      submittedAt: row.submittedAt,
+    };
+  }
+
+  /** The student's stored pre-assessment answers (one per question), or `null` if they haven't
+   * taken it — what the review screen is built from. */
+  async getPreAssessmentResponses(userId: string): Promise<GradedPreAssessmentResponse[] | null> {
+    const row = await this.prisma.diagnosticResult.findUnique({
+      where: { userId },
+      select: { responses: true },
+    });
+    return row ? toGradedResponseList(row.responses) : null;
+  }
+
+  /** Whether the student has taken the pre-assessment — the diagnostic reminder's signal. */
+  async hasPreAssessmentResult(userId: string): Promise<boolean> {
+    return (await this.prisma.diagnosticResult.count({ where: { userId } })) > 0;
   }
 }
 

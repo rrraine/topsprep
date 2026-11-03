@@ -14,6 +14,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   PRACTICE_INITIAL_BATCH,
   PRACTICE_LOOKAHEAD,
+  PRACTICE_MAX_FETCH_BATCH,
+  PRACTICE_MAX_HELD_ITEMS,
   PRACTICE_REFILL_BATCH,
 } from '../../app/constants/practice.constant';
 import {
@@ -120,13 +122,25 @@ async function resumeOrStart(
     writeStoredSessionId(key, started.id);
     session = await fetchPracticeSession(started.id);
   }
-  // TARGETED's own pool-size cap already bounds this — the initial batch just can't be bigger
-  // than the whole configured count.
-  const initialBatch = config
-    ? Math.min(PRACTICE_INITIAL_BATCH, config.count)
-    : PRACTICE_INITIAL_BATCH;
-  const first = await fetchNextPracticeItems(session.id, initialBatch, []);
-  return { session, items: first.items, exhausted: first.exhausted };
+  // Zen/Study Area start with a small batch and keep routing ahead. TARGETED (Library practice)
+  // has a fixed count, so the whole set is loaded up front — the question panel can then list
+  // every question — fetched in API-sized batches.
+  if (!config) {
+    const first = await fetchNextPracticeItems(session.id, PRACTICE_INITIAL_BATCH, []);
+    return { session, items: first.items, exhausted: first.exhausted };
+  }
+  const items: StudentPracticeItem[] = [];
+  let exhausted = false;
+  while (items.length < config.count && !exhausted && items.length < PRACTICE_MAX_HELD_ITEMS) {
+    const next = await fetchNextPracticeItems(
+      session.id,
+      Math.min(PRACTICE_MAX_FETCH_BATCH, config.count - items.length),
+      items.map((item) => item.id),
+    );
+    items.push(...next.items);
+    exhausted = next.exhausted || next.items.length === 0;
+  }
+  return { session, items, exhausted: exhausted || items.length >= config.count };
 }
 
 function toSlot(item: StudentPracticeItem): PracticeSlot {

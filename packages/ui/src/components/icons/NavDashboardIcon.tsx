@@ -6,7 +6,7 @@ export function NavDashboardIcon({ className }: IconProps): React.JSX.Element {
   return (
     <RoughNavIcon className={className}>
       <path d="M8 23L24 9l16 14" />
-      <path d="M13 19v20h22V19" className="fill-pb-green-200" />
+      <path d="M13 19v20h22V19" className="fill-pb-icon-fill" />
       <path d="M21 39v-9h6v9" />
     </RoughNavIcon>
   );

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import type { PracticeMcqQuestion } from '@topsprep/types';
+import { PRE_ASSESSMENT_IDK_CHOICE, type PreAssessmentQuestion } from '@topsprep/types';
 import {
   EXAM_DEFAULT_ZOOM,
   ExamMcqQuestion,
@@ -10,81 +10,144 @@ import {
   ExamToolsMenu,
   PbButton,
   PbDialog,
+  useSessionIdentity,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import { fetchDiagnosticItems, submitDiagnosticResponses } from '../../lib/diagnostic-api';
-// The Compiler tool runs through the Mock Exam's verdict-free run-code route, since the
-// Diagnostic gives no feedback either.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { runScratchCode } from '../../lib/mock-exam-api';
-import { startPracticeSession } from '../../lib/practice-session-api';
-import { toPracticeQuestion } from '../../lib/practice-routing-api';
+import {
+  PreAssessmentApiError,
+  fetchPreAssessment,
+  submitPreAssessment,
+} from '../../lib/pre-assessment-api';
+import {
+  addTime,
+  clearProgress,
+  progressStorageKey,
+  readProgress,
+  toSubmitResponses,
+  writeProgress,
+  type PreAssessmentProgress,
+} from '../../lib/pre-assessment-progress';
+import { QuestionClock, type ClockCharge } from '../../lib/question-clock';
+import { reportQuestion } from '../../lib/report-question';
 
 const EXAM_TITLE = 'Diagnostic assessment';
+const NEXT_STEP = '/roadmap';
+const IDK_OPTION = { id: PRE_ASSESSMENT_IDK_CHOICE, text: "I don't know" };
+
+function tabStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Diagnostic (Pre-Assessment) — SCREEN_SPECS.md §S7b, in the full-screen exam frame: the Pebble
- * mark, title and text size in the header; one multiple-choice question at a time with its type,
- * points and flag; and a footer with the Tools menu, the question indicator and Finish. Starts a
- * real `DIAGNOSTIC` session, fetches a stratified MCQ sample from the Content Bank, and submits
- * answers for server-side grading on Finish — the Initial Knowledge Graph Calculation (SRS
- * UC-2.1). The Diagnostic never reveals feedback.
+ * Diagnostic (Pre-Assessment) — SCREEN_SPECS.md §S7b in the full-screen exam frame. Loads this
+ * student's 20 shuffled questions from `GET /student/pre-assessment` (the content bank's question
+ * file; answer keys never reach the browser), shows each with its code block or Mermaid diagram
+ * and an "I don't know" choice, times each question while it's on screen, keeps choices and times
+ * in tab storage across a refresh, and submits once for server-side grading — which seeds the
+ * Knowledge Map and Study Plan (SRS UC-2.1). No feedback is shown.
  */
 export default function PreAssessmentPage(): React.JSX.Element {
   const router = useRouter();
-  const sessionIdRef = useRef<string | null>(null);
-
-  const sessionQuery = useQuery({
-    queryKey: ['pre-assessment', 'session'],
-    queryFn: async () => {
-      const session = await startPracticeSession('DIAGNOSTIC');
-      sessionIdRef.current = session.id;
-      return session;
-    },
-  });
-  const itemsQuery = useQuery({
-    queryKey: ['pre-assessment', 'items'],
-    queryFn: ({ signal }) => fetchDiagnosticItems(signal),
+  const identity = useSessionIdentity();
+  const viewQuery = useQuery({
+    queryKey: ['pre-assessment'],
+    queryFn: ({ signal }) => fetchPreAssessment(signal),
+    retry: false,
   });
 
-  const items = itemsQuery.data ?? [];
-  const pointsById = new Map(items.map((item) => [item.id, item.maxPoints]));
-  const domainCodeById = new Map(items.map((item) => [item.id, item.domainCode]));
-  const questions: PracticeMcqQuestion[] = items
-    .map(toPracticeQuestion)
-    .filter((question): question is PracticeMcqQuestion => question.type === 'mcq');
+  const view = viewQuery.data;
+  const questions: PreAssessmentQuestion[] = view?.status === 'not-started' ? view.questions : [];
+  const storageKey =
+    view?.status === 'not-started' && identity
+      ? progressStorageKey(identity.email, view.version)
+      : null;
 
+  const [progress, setProgress] = useState<PreAssessmentProgress>({ choices: {}, timesMs: {} });
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [flaggedIds, setFlaggedIds] = useState<Set<string>>(new Set());
   const [zoom, setZoom] = useState(EXAM_DEFAULT_ZOOM);
   const [finishOpen, setFinishOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [canStartOver, setCanStartOver] = useState(false);
+  const clock = useRef(new QuestionClock());
 
-  const pending = sessionQuery.isPending || itemsQuery.isPending;
-  const failed = sessionQuery.isError || itemsQuery.isError;
+  // Restore saved progress once the storage key is known (React's "adjust state during render"
+  // pattern — no effect needed).
+  if (storageKey && loadedKey !== storageKey) {
+    setLoadedKey(storageKey);
+    setProgress(readProgress(tabStorage(), storageKey));
+  }
+
   const question = questions[currentIndex];
-  const isLast = currentIndex === questions.length - 1;
+  const firstQuestionId = questions[0]?.id ?? null;
 
-  // Enter moves to the next question, or asks to finish on the last one (the "Enter for next"
-  // hint under the options). Ignored while typing in a tool (code, UML names) or with the finish
-  // dialog open; on a focused button it overrides the button's own Enter activation.
+  /** Adds time the clock charged to a question. Called from handlers and listeners only. */
+  const charge = useCallback((entry: ClockCharge | null): void => {
+    if (!entry) return;
+    setProgress((previous) => ({
+      ...previous,
+      timesMs: addTime(previous.timesMs, entry.questionId, entry.ms),
+    }));
+  }, []);
+
+  // Start timing the first question once the set loads — nothing is owed yet, so no state update.
+  useEffect(() => {
+    if (firstQuestionId) clock.current.switchTo(firstQuestionId, Date.now());
+  }, [firstQuestionId]);
+
+  // Stop the clock while the tab is hidden (time in another app isn't counted).
+  useEffect(() => {
+    function handleVisibility(): void {
+      if (document.visibilityState === 'hidden') charge(clock.current.pause(Date.now()));
+      else clock.current.resume(Date.now());
+    }
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [charge]);
+
+  // Mirror progress to tab storage so a refresh keeps it.
+  useEffect(() => {
+    if (storageKey && loadedKey === storageKey) writeProgress(tabStorage(), storageKey, progress);
+  }, [progress, storageKey, loadedKey]);
+
+  // Already taken → continue onboarding.
+  useEffect(() => {
+    if (view?.status === 'completed') router.replace(NEXT_STEP);
+  }, [view?.status, router]);
+
+  /** Moves to a question, charging the time spent on the one being left. */
+  function jumpTo(index: number): void {
+    const next = Math.max(0, Math.min(questions.length - 1, index));
+    if (next === currentIndex) return;
+    charge(clock.current.switchTo(questions[next]?.id ?? null, Date.now()));
+    setCurrentIndex(next);
+  }
+
+  // Enter moves to the next question, or asks to finish on the last one. No dependency array:
+  // it re-subscribes each render so it always calls the current `jumpTo`.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
       if (event.key !== 'Enter' || finishOpen || questions.length === 0) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      // Also skip keys inside a dialog (e.g. "Report this question"), which owns its own Enter.
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+        return;
+      }
       event.preventDefault();
       if (currentIndex >= questions.length - 1) setFinishOpen(true);
-      else setCurrentIndex((index) => Math.min(questions.length - 1, index + 1));
+      else jumpTo(currentIndex + 1);
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentIndex, finishOpen, questions.length]);
-
-  function jumpTo(index: number): void {
-    setCurrentIndex(Math.max(0, Math.min(questions.length - 1, index)));
-  }
+  });
 
   function toggleFlag(questionId: string): void {
     setFlaggedIds((previous) => {
@@ -95,28 +158,78 @@ export default function PreAssessmentPage(): React.JSX.Element {
     });
   }
 
-  /** Submits every answered item for server-side grading, then hands off to the Study Roadmap —
-   *  best-effort, same as `practice-session-api.ts`'s session writes: a failed submission
-   *  shouldn't trap the student on this screen. */
-  async function finish(): Promise<void> {
-    setFinishing(true);
-    const sessionId = sessionIdRef.current;
-    const responses = Object.entries(answers).map(([itemId, optionId]) => ({ itemId, optionId }));
-    if (sessionId && responses.length > 0) {
-      await submitDiagnosticResponses(sessionId, responses).catch(() => undefined);
-    }
-    router.push('/roadmap');
+  /** Discards saved answers and times, returns to question 1 and reloads the questions. */
+  function startOver(): void {
+    if (storageKey) clearProgress(tabStorage(), storageKey);
+    setProgress({ choices: {}, timesMs: {} });
+    setFlaggedIds(new Set());
+    setCurrentIndex(0);
+    setSubmitError(null);
+    setCanStartOver(false);
+    clock.current.switchTo(questions[0]?.id ?? null, Date.now());
+    void viewQuery.refetch();
   }
 
-  if (!pending && !failed && questions.length === 0) {
+  async function finish(): Promise<void> {
+    if (view?.status !== 'not-started') return;
+    setFinishing(true);
+    setSubmitError(null);
+    setCanStartOver(false);
+    const owed = clock.current.pause(Date.now());
+    const final: PreAssessmentProgress = owed
+      ? { ...progress, timesMs: addTime(progress.timesMs, owed.questionId, owed.ms) }
+      : progress;
+    try {
+      await submitPreAssessment({ version: view.version, responses: toSubmitResponses(final) });
+      if (storageKey) clearProgress(tabStorage(), storageKey);
+      router.push(NEXT_STEP);
+    } catch (error) {
+      if (
+        error instanceof PreAssessmentApiError &&
+        error.code === 'PRE_ASSESSMENT_ALREADY_COMPLETED'
+      ) {
+        if (storageKey) clearProgress(tabStorage(), storageKey);
+        router.push(NEXT_STEP);
+        return;
+      }
+      if (
+        error instanceof PreAssessmentApiError &&
+        error.code === 'PRE_ASSESSMENT_VERSION_CHANGED'
+      ) {
+        if (storageKey) clearProgress(tabStorage(), storageKey);
+        setSubmitError('The questions were updated. Reload to start again.');
+      } else if (
+        error instanceof PreAssessmentApiError &&
+        error.status >= 400 &&
+        error.status < 500
+      ) {
+        // 400: a stored choice or question id no longer matches — retrying can't succeed.
+        setSubmitError(
+          'Some of your saved answers no longer match the questions. Start over to continue.',
+        );
+        setCanStartOver(true);
+      } else {
+        setSubmitError("We couldn't submit your answers. Check your connection and try again.");
+      }
+      charge(owed);
+      clock.current.resume(Date.now());
+      setFinishing(false);
+      setFinishOpen(false);
+    }
+  }
+
+  const notReviewed =
+    viewQuery.error instanceof PreAssessmentApiError &&
+    viewQuery.error.code === 'PRE_ASSESSMENT_NOT_REVIEWED';
+  if (notReviewed) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center">
         <p className="text-sm font-semibold text-pb-ink">
-          The Diagnostic isn&apos;t ready yet — check back soon.
+          The pre-assessment isn&apos;t available yet.
         </p>
         <button
           type="button"
-          onClick={() => router.push('/roadmap')}
+          onClick={() => router.push(NEXT_STEP)}
           className="pb-link text-[12px] font-semibold text-pb-green-700"
         >
           Continue to Study Roadmap
@@ -125,8 +238,10 @@ export default function PreAssessmentPage(): React.JSX.Element {
     );
   }
 
+  const pending = viewQuery.isPending || view?.status === 'completed';
+  const failed = viewQuery.isError;
   const answeredIndices = new Set(
-    questions.flatMap((item, index) => (answers[item.id] ? [index] : [])),
+    questions.flatMap((item, index) => (progress.choices[item.id] ? [index] : [])),
   );
   const flaggedIndices = new Set(
     questions.flatMap((item, index) => (flaggedIds.has(item.id) ? [index] : [])),
@@ -161,6 +276,25 @@ export default function PreAssessmentPage(): React.JSX.Element {
         </button>
       }
     >
+      {view?.status === 'not-started' && view.unreviewed ? (
+        <p
+          role="status"
+          className="bg-pb-red-50 px-4 py-2 text-center text-[12px] font-semibold text-pb-red-700"
+        >
+          Unreviewed questions — development only
+        </p>
+      ) : null}
+      {submitError ? (
+        <div role="alert" className="flex flex-col items-center gap-2 px-6 pt-4 text-center">
+          <p className="text-[13px] font-semibold text-pb-red-600">{submitError}</p>
+          {canStartOver ? (
+            <PbButton variant="secondary" onClick={startOver}>
+              Start over
+            </PbButton>
+          ) : null}
+        </div>
+      ) : null}
+
       {pending ? (
         <div
           className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-7"
@@ -177,36 +311,40 @@ export default function PreAssessmentPage(): React.JSX.Element {
           <p className="text-[15px] font-bold text-pb-ink">
             We couldn&apos;t load the Diagnostic. Check your connection and try again.
           </p>
-          <PbButton
-            variant="secondary"
-            onClick={() => {
-              void sessionQuery.refetch();
-              void itemsQuery.refetch();
-            }}
-          >
+          <PbButton variant="secondary" onClick={() => void viewQuery.refetch()}>
             Retry
           </PbButton>
         </div>
       ) : (
         <ExamMcqQuestion
-          domainCode={domainCodeById.get(question.id) ?? null}
-          eyebrow={question.topic}
+          key={question.id}
+          domainCode={question.domain}
+          eyebrow="Pre-assessment"
           questionNumber={currentIndex + 1}
           typeLabel="Multiple choice"
-          points={pointsById.get(question.id) ?? 0}
-          prompt={question.prompt}
+          points={question.points}
+          prompt={question.stem}
+          code={question.code}
+          diagram={question.diagram}
           options={question.options}
-          selectedOptionId={answers[question.id] ?? null}
-          onSelect={(optionId) =>
-            setAnswers((previous) => ({ ...previous, [question.id]: optionId }))
+          extraOption={IDK_OPTION}
+          selectedOptionId={progress.choices[question.id] ?? null}
+          onSelect={(choice) =>
+            setProgress((previous) => ({
+              ...previous,
+              choices: { ...previous.choices, [question.id]: choice },
+            }))
           }
           flagged={flaggedIds.has(question.id)}
           onToggleFlag={() => toggleFlag(question.id)}
+          onReportQuestion={(report) =>
+            reportQuestion('Pre-assessment', question.id, currentIndex + 1, report)
+          }
           zoomLevel={zoom}
           onPrevious={() => jumpTo(currentIndex - 1)}
           onNext={() => jumpTo(currentIndex + 1)}
           isFirst={currentIndex === 0}
-          isLast={isLast}
+          isLast={currentIndex === questions.length - 1}
         />
       )}
 
@@ -216,8 +354,8 @@ export default function PreAssessmentPage(): React.JSX.Element {
         title="Finish this session?"
         description={
           unansweredCount > 0
-            ? `You have ${unansweredCount} unanswered question${unansweredCount === 1 ? '' : 's'}. Your results build your first study plan from what you've answered.`
-            : 'Your results build your first study plan.'
+            ? `You have ${unansweredCount} unanswered question${unansweredCount === 1 ? '' : 's'}. Unanswered questions score 0, and you can't change your answers after finishing.`
+            : "You've answered every question. You can't change your answers after finishing."
         }
         footer={
           <>

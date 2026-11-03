@@ -199,21 +199,42 @@ export interface MockExamBenchmarkRow {
   benchmarkPercent: number;
 }
 
+/** Who a Benchmark group compares the student with. */
+export type MockExamBenchmarkScope = 'all' | 'region' | 'school';
+
+/**
+ * One group of the Benchmark tab: every other student, the student's region, or their school.
+ * `status` says whether there's anything to show — `'not-set'` when the student hasn't entered a
+ * region/school, `'too-few'` when fewer than `MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE` (region/school)
+ * or no (all users) other students fed it. Only `'ready'` groups carry numbers: a small group's
+ * averages could give away one classmate's score, so the server never sends them.
+ */
+export interface MockExamBenchmarkGroup {
+  scope: MockExamBenchmarkScope;
+  /** e.g. "All users", "Region VII – Central Visayas", or the school as the student typed it —
+   *  `null` when `status` is `'not-set'`. */
+  label: string | null;
+  status: 'ready' | 'too-few' | 'not-set';
+  /** 0–100 — the share of the group your score beats or matches. `0` unless `'ready'`. */
+  percentile: number;
+  /** How many other students' latest attempts fed the group. `0` unless `'ready'`. */
+  sampleSize: number;
+  /** Evenly-spaced bucket counts across the 0–1000 scale (real aggregate counts, for the
+   *  distribution curve's shape) — length is the number of buckets. Empty unless `'ready'`. */
+  curve: number[];
+  /** Empty unless `'ready'`. */
+  rows: MockExamBenchmarkRow[];
+}
+
 /**
  * The Dashboard Benchmark tab (v4.1, overrides design rule #1 per `CLOSED_DECISIONS.md` — the
- * developer explicitly asked for peer comparison here). Built only from other students' latest
- * submitted Mock Exam report per student — never any other student's identity or individual
- * score. `null` until the student has submitted a Mock Exam themselves (nothing to benchmark).
+ * developer explicitly asked for peer comparison here, and later for the region/school groups).
+ * Built only from other students' latest submitted Mock Exam report per student — never any other
+ * student's identity or individual score. `null` until the student has submitted a Mock Exam
+ * themselves (nothing to benchmark).
  */
 export interface MockExamBenchmark {
   yourScore: number;
-  /** 0–100 — the share of the benchmark population your score beats or matches. */
-  percentile: number;
-  /** How many other students' latest attempts fed the benchmark — `0` renders an honest "not
-   *  enough data yet" state instead of a fabricated curve. */
-  sampleSize: number;
-  /** Evenly-spaced bucket counts across the 0–1000 scale (real aggregate counts, for the
-   *  distribution curve's shape) — length is the number of buckets. */
-  curve: number[];
-  rows: MockExamBenchmarkRow[];
+  /** Always all three, in `all`, `region`, `school` order. */
+  groups: MockExamBenchmarkGroup[];
 }

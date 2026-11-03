@@ -309,10 +309,9 @@ async function writePlans(prisma: PrismaClient, plans: ImportPlan[]): Promise<vo
   let created = 0;
   let updated = 0;
   for (const plan of plans) {
-    const contentData = {
-      scenario: plan.scenario,
-      leniencyLevel: 'standard',
-    } satisfies Record<string, unknown>;
+    // `scenario` moved out of contentData into the shared `context` column (a text block).
+    const contentData = { leniencyLevel: 'standard' } satisfies Record<string, unknown>;
+    const context = plan.scenario ? { type: 'text', markdown: plan.scenario } : undefined;
 
     await prisma.practiceItem.upsert({
       where: { questionCode: plan.questionCode },
@@ -323,16 +322,18 @@ async function writePlans(prisma: PrismaClient, plans: ImportPlan[]): Promise<vo
         question: plan.question,
         explanation: plan.explanation,
         contentData: contentData as Prisma.InputJsonValue,
+        context,
       },
       create: {
         questionCode: plan.questionCode,
         topicId: plan.topicId,
         subtopicId: plan.subtopicId,
-        type: ItemType.DESCRIPTION,
+        type: ItemType.DESCRIPTIVE,
         difficulty: plan.difficulty,
         question: plan.question,
         explanation: plan.explanation,
         contentData: contentData as Prisma.InputJsonValue,
+        context,
         origin: ItemOrigin.HUMAN_AUTHORED,
       },
     });

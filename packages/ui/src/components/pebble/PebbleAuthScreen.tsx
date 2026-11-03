@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { PASSWORD_REQUIREMENTS } from '../../constants/security.constant';
 import { AdaptiveReviewIcon } from '../icons/AdaptiveReviewIcon';
+import { CheckCircleFilledIcon } from '../icons/CheckCircleFilledIcon';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
 import { DiagnosticIcon } from '../icons/DiagnosticIcon';
 import { GoogleIcon } from '../icons/GoogleIcon';
@@ -12,15 +13,23 @@ import { RoadmapIcon } from '../icons/RoadmapIcon';
 import type { SignInCredentials } from '../auth/SignInForm';
 import type { SignUpDetails } from '../auth/SignUpForm';
 import { PbButton } from './PbButton';
+import { PbDialog } from './PbDialog';
 import { PbInput } from './PbInput';
 import { PbPasswordField } from './PbPasswordField';
 import { PbWordmark } from './PbBrand';
 
 export type { SignInCredentials, SignUpDetails };
 
+/** One section of the Terms & Conditions, shown in the sign-up form's terms dialog. */
+export interface AuthTermsSection {
+  heading: string;
+  paragraphs: readonly string[];
+}
+
 export interface PebbleAuthScreenProps {
-  /** Picks the `-dark` illustration variant. The page owns the theme toggle itself (Standards
-   * §S1: pinned top-left, 40px) — this only controls the brand-panel illustration swap. */
+  /** No visual effect any more: the brand panel is off-white in both themes, so it always shows
+   * the light illustration. Kept so host pages that pass it still compile. The page owns the
+   * theme toggle itself (Standards §S1: pinned top-left, 40px). */
   dark?: boolean;
   signInError?: string | null;
   signUpError?: string | null;
@@ -30,6 +39,9 @@ export interface PebbleAuthScreenProps {
   onGoogleSignIn?: () => void;
   onForgotPasswordClick?: () => void;
   onSignUp?: (details: SignUpDetails) => void;
+  /** The Terms & Conditions text. When given, the sign-up form's "Terms" link opens it in a
+   * dialog instead of leaving the half-filled form. */
+  termsSections?: readonly AuthTermsSection[];
 }
 
 type AuthTab = 'sign-in' | 'create-account';
@@ -90,23 +102,24 @@ function validateSignIn(email: string, password: string): SignInFieldErrors {
 }
 
 interface SignUpFieldErrors {
-  name?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
   password?: string;
   confirmPassword?: string;
 }
 
-/** Exact copy per SCREEN_SPECS.md §S1 "Error messages". */
+/** Field-level checks. `password` only gates submit — the live requirements checklist under the
+ * Password field is its visible feedback, so no separate message is shown for it. */
 function validateSignUp(details: SignUpDetails): SignUpFieldErrors {
   const errors: SignUpFieldErrors = {};
-  if (!details.firstName.trim() || !details.lastName.trim()) {
-    errors.name = 'Enter your first and last name.';
-  }
+  if (!details.firstName.trim()) errors.firstName = 'Enter your first name.';
+  if (!details.lastName.trim()) errors.lastName = 'Enter your last name.';
   if (!details.email.trim() || !EMAIL_PATTERN.test(details.email.trim())) {
     errors.email = 'Enter a valid email address.';
   }
   if (!PASSWORD_REQUIREMENTS.every((requirement) => requirement.test(details.password))) {
-    errors.password = 'Password must be 8+ characters.';
+    errors.password = 'Password does not meet the requirements.';
   }
   if (details.password !== details.confirmPassword) {
     errors.confirmPassword = "Passwords don't match.";
@@ -126,7 +139,6 @@ function validateSignUp(details: SignUpDetails): SignUpFieldErrors {
  * @param props - Error/busy state and auth callbacks — the host app owns actual authentication.
  */
 export function PebbleAuthScreen({
-  dark = false,
   signInError,
   signUpError,
   signInSubmitting = false,
@@ -135,9 +147,48 @@ export function PebbleAuthScreen({
   onGoogleSignIn,
   onForgotPasswordClick,
   onSignUp,
+  termsSections,
 }: PebbleAuthScreenProps): React.JSX.Element {
   const [tab, setTab] = useState<AuthTab>('sign-in');
 
+  return (
+    <PebbleAuthShell>
+      {tab === 'sign-in' ? (
+        <PebbleSignInFormBody
+          errorMessage={signInError}
+          isSubmitting={signInSubmitting}
+          onSignIn={onSignIn}
+          onGoogleSignIn={onGoogleSignIn}
+          onForgotPasswordClick={onForgotPasswordClick}
+          onRegisterLinkClick={() => setTab('create-account')}
+        />
+      ) : (
+        <PebbleSignUpFormBody
+          errorMessage={signUpError}
+          isSubmitting={signUpSubmitting}
+          onSignUp={onSignUp}
+          onSignInLinkClick={() => setTab('sign-in')}
+          termsSections={termsSections}
+        />
+      )}
+    </PebbleAuthShell>
+  );
+}
+
+export interface PebbleAuthShellProps {
+  /** No visual effect any more — see `PebbleAuthScreenProps.dark`. */
+  dark?: boolean;
+  /** The form column's content, under the Pebble mark and wordmark. */
+  children: React.ReactNode;
+}
+
+/**
+ * @description The S1 auth layout shared by log in / register, forgot password and reset
+ * password: a dotted-grid background, a centered 380px form column topped by the Pebble mark and
+ * wordmark, and the brand panel beside it (stacking below at narrow widths).
+ * @param props - The form column's content.
+ */
+export function PebbleAuthShell({ children }: PebbleAuthShellProps): React.JSX.Element {
   return (
     <div
       className="relative grid min-h-screen gap-6 overflow-hidden bg-pb-surface p-6"
@@ -159,28 +210,11 @@ export function PebbleAuthScreen({
             <PebbleMarkIcon className="h-[34px] w-[30px] text-pb-ink" />
             <PbWordmark className="text-[19px] tracking-[-0.02em]" />
           </div>
-
-          {tab === 'sign-in' ? (
-            <PebbleSignInFormBody
-              errorMessage={signInError}
-              isSubmitting={signInSubmitting}
-              onSignIn={onSignIn}
-              onGoogleSignIn={onGoogleSignIn}
-              onForgotPasswordClick={onForgotPasswordClick}
-              onRegisterLinkClick={() => setTab('create-account')}
-            />
-          ) : (
-            <PebbleSignUpFormBody
-              errorMessage={signUpError}
-              isSubmitting={signUpSubmitting}
-              onSignUp={onSignUp}
-              onSignInLinkClick={() => setTab('sign-in')}
-            />
-          )}
+          {children}
         </div>
       </div>
 
-      <PebbleAuthBrandPanel dark={dark} />
+      <PebbleAuthBrandPanel />
     </div>
   );
 }
@@ -266,7 +300,7 @@ function PebbleSignInFormBody({
           </p>
         ) : null}
 
-        <PbButton type="submit" variant="primary" size="lg" fullWidth busy={isSubmitting}>
+        <PbButton type="submit" variant="cta" size="lg" fullWidth busy={isSubmitting}>
           {isSubmitting ? 'Logging in…' : 'Log in'}
         </PbButton>
       </form>
@@ -302,16 +336,49 @@ function PebbleSignInFormBody({
   );
 }
 
+/**
+ * @description One password rule in the sign-up checklist: the outline check circle while unmet
+ * (red if the form was submitted with it unmet), its filled version once met.
+ */
+function PasswordRequirementItem({
+  label,
+  isMet,
+  showUnmetAsError,
+}: {
+  label: string;
+  isMet: boolean;
+  showUnmetAsError: boolean;
+}): React.JSX.Element {
+  const unmetColor = showUnmetAsError ? 'text-pb-red-600' : 'text-pb-faint';
+  return (
+    <li
+      className={`flex items-center gap-1 text-[11px] ${isMet ? 'text-pb-green-700' : unmetColor}`}
+    >
+      {isMet ? (
+        <CheckCircleFilledIcon className="size-3.5 shrink-0" />
+      ) : (
+        <CheckCircleIcon className="size-3.5 shrink-0" />
+      )}
+      <span>
+        {label}
+        <span className="sr-only">{isMet ? ' (met)' : ' (not met yet)'}</span>
+      </span>
+    </li>
+  );
+}
+
 function PebbleSignUpFormBody({
   errorMessage,
   isSubmitting,
   onSignUp,
   onSignInLinkClick,
+  termsSections,
 }: {
   errorMessage?: string | null;
   isSubmitting: boolean;
   onSignUp?: (details: SignUpDetails) => void;
   onSignInLinkClick: () => void;
+  termsSections?: readonly AuthTermsSection[];
 }): React.JSX.Element {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -320,7 +387,7 @@ function PebbleSignUpFormBody({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [touched, setTouched] = useState<Partial<Record<keyof SignUpFieldErrors, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
-  const [hasFocusedPassword, setHasFocusedPassword] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   // One toggle shared by Password and Confirm password — matches Pebble v4.dc.html's register
   // form, which drives both fields off a single {{ pwType }} rather than independent toggles.
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -329,6 +396,14 @@ function PebbleSignUpFormBody({
   const fieldErrors = validateSignUp(details);
   const shows = (field: keyof SignUpFieldErrors): string | undefined =>
     (touched[field] || submitted) && fieldErrors[field] ? fieldErrors[field] : undefined;
+  // Checked live while typing: a confirmation that's still a correct prefix of the password is
+  // just unfinished, so the mismatch shows as soon as a wrong character is typed, or once it is
+  // as long as the password. Submitting always shows it.
+  const confirmGoneWrong =
+    confirmPassword.length > 0 &&
+    (!password.startsWith(confirmPassword) || confirmPassword.length >= password.length);
+  const confirmPasswordError =
+    submitted || confirmGoneWrong ? fieldErrors.confirmPassword : undefined;
 
   function markTouched(field: keyof SignUpFieldErrors): void {
     setTouched((prev) => ({ ...prev, [field]: true }));
@@ -358,17 +433,18 @@ function PebbleSignUpFormBody({
           label="First name"
           value={firstName}
           onChange={(event) => setFirstName(event.target.value)}
-          onBlur={() => markTouched('name')}
+          onBlur={() => markTouched('firstName')}
           placeholder="Minji"
-          error={shows('name')}
+          error={shows('firstName')}
         />
         <PbInput
           id="lastName"
           label="Last name"
           value={lastName}
           onChange={(event) => setLastName(event.target.value)}
-          onBlur={() => markTouched('name')}
+          onBlur={() => markTouched('lastName')}
           placeholder="Kim"
+          error={shows('lastName')}
         />
 
         <PbInput
@@ -382,18 +458,33 @@ function PebbleSignUpFormBody({
           error={shows('email')}
         />
 
-        <div onFocus={() => setHasFocusedPassword(true)}>
+        {/* The requirements checklist sits right under the Password field and is the only
+         * password feedback — no separate error line under the field. */}
+        <div>
           <PbPasswordField
             id="signUpPassword"
             label="Password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            onBlur={() => markTouched('password')}
             placeholder="At least 8 characters"
-            error={shows('password')}
+            aria-describedby="signUpPasswordRequirements"
             visible={passwordVisible}
             onVisibleChange={setPasswordVisible}
           />
+          <ul
+            id="signUpPasswordRequirements"
+            className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 pl-3.5"
+            aria-label="Password requirements"
+          >
+            {PASSWORD_REQUIREMENTS.map((requirement) => (
+              <PasswordRequirementItem
+                key={requirement.id}
+                label={requirement.label}
+                isMet={requirement.test(password)}
+                showUnmetAsError={submitted}
+              />
+            ))}
+          </ul>
         </div>
 
         <PbInput
@@ -402,37 +493,9 @@ function PebbleSignUpFormBody({
           label="Confirm password"
           value={confirmPassword}
           onChange={(event) => setConfirmPassword(event.target.value)}
-          onBlur={() => markTouched('confirmPassword')}
           placeholder="Repeat password"
-          error={shows('confirmPassword')}
+          error={confirmPasswordError}
         />
-
-        {/* Standards' register layout reserves this row for a single evolving password hint
-         * (SCREEN_SPECS.md §S1); the backend's complexity policy needs more than length alone, so
-         * this keeps the real per-requirement feedback but compacts it into that same row/slot
-         * (right-aligned, same spot as the login form's "Forgot password?") instead of a bulky
-         * grid wedged between the two password fields. */}
-        {hasFocusedPassword ? (
-          <ul
-            className="-mt-2 flex flex-wrap justify-end gap-x-3 gap-y-1 px-4"
-            aria-label="Password requirements"
-          >
-            {PASSWORD_REQUIREMENTS.map((requirement) => {
-              const isMet = requirement.test(password);
-              return (
-                <li
-                  key={requirement.id}
-                  className={`flex items-center gap-1 text-[11px] ${
-                    isMet ? 'text-pb-green-700' : 'text-pb-faint'
-                  }`}
-                >
-                  <CheckCircleIcon className="size-3 shrink-0" />
-                  {requirement.label}
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
 
         {errorMessage ? (
           <p role="alert" className="text-center text-[12px] text-pb-red-600">
@@ -440,25 +503,54 @@ function PebbleSignUpFormBody({
           </p>
         ) : null}
 
-        <PbButton
-          type="submit"
-          variant="primary"
-          size="lg"
-          fullWidth
-          busy={isSubmitting}
-          className="mt-1"
-        >
+        <p className="text-center text-[11px] leading-relaxed text-pb-muted">
+          By creating an account you agree to the{' '}
+          {termsSections ? (
+            <button
+              type="button"
+              onClick={() => setTermsOpen(true)}
+              className="font-semibold text-pb-ink underline underline-offset-2 hover:text-pb-green-700"
+            >
+              Terms &amp; Conditions
+            </button>
+          ) : (
+            <a href="/terms" className="font-semibold text-pb-ink hover:text-pb-green-700">
+              Terms &amp; Conditions
+            </a>
+          )}
+          .
+        </p>
+
+        <PbButton type="submit" variant="cta" size="lg" fullWidth busy={isSubmitting}>
           {isSubmitting ? 'Creating account…' : 'Create account'}
         </PbButton>
       </form>
 
-      <p className="mt-3 text-center text-[11px] leading-relaxed text-pb-muted">
-        By creating an account you agree to the{' '}
-        <a href="/terms" className="font-semibold text-pb-ink hover:text-pb-green-700">
-          Terms
-        </a>{' '}
-        and Privacy Policy.
-      </p>
+      {termsSections ? (
+        <PbDialog
+          open={termsOpen}
+          onClose={() => setTermsOpen(false)}
+          title="Terms & Conditions"
+          footer={
+            <PbButton type="button" variant="cta" size="md" onClick={() => setTermsOpen(false)}>
+              Close
+            </PbButton>
+          }
+        >
+          <div className="-mr-2 flex max-h-[55vh] flex-col gap-4 overflow-y-auto pr-2">
+            {termsSections.map((section) => (
+              <section key={section.heading} className="flex flex-col gap-1.5">
+                <h3 className="text-[13px] font-bold text-pb-ink">{section.heading}</h3>
+                {section.paragraphs.map((paragraph) => (
+                  <p key={paragraph} className="text-[12px] leading-relaxed text-pb-muted">
+                    {paragraph}
+                  </p>
+                ))}
+              </section>
+            ))}
+          </div>
+        </PbDialog>
+      ) : null}
 
       <p className="mt-6 text-center text-[13px] text-pb-ink">
         Already a member?{' '}
@@ -481,11 +573,11 @@ function PebbleSignUpFormBody({
  * (`FEATURE_CARDS[].positionClassName`), with a hand-drawn icon and the `aria-expanded`/"only one
  * open at a time" behavior the prototype's `lc_diag`/`lc_plan`/`lc_practice` state implements.
  */
-function PebbleAuthBrandPanel({ dark }: { dark: boolean }): React.JSX.Element {
+function PebbleAuthBrandPanel(): React.JSX.Element {
   const [openCardId, setOpenCardId] = useState<string | null>(null);
 
   return (
-    <div className="relative flex min-h-[580px] flex-col items-center justify-center gap-7 overflow-hidden rounded-[24px] bg-pb-green-50 px-9 py-11">
+    <div className="pb-auth-panel relative flex min-h-[580px] flex-col items-center justify-center gap-7 overflow-hidden rounded-[24px] bg-pb-green-50 px-9 py-11">
       <div className="flex max-w-[460px] flex-col items-center gap-3 text-center">
         <h2 className="text-[30px] leading-[1.2] font-bold tracking-[-0.02em] text-pb-ink text-balance">
           Your <span className="rounded bg-pb-green-100 px-1.5 text-pb-green-700">TOPCIT</span>{' '}
@@ -498,7 +590,7 @@ function PebbleAuthBrandPanel({ dark }: { dark: boolean }): React.JSX.Element {
 
       <div className="relative h-[440px] w-full max-w-[580px]">
         <img
-          src={dark ? '/pebble/studying-bro-dark.svg' : '/pebble/studying-bro.svg'}
+          src="/pebble/studying-bro.svg"
           alt="Student studying"
           className="block h-full w-full object-contain"
         />

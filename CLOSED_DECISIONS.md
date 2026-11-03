@@ -24,6 +24,15 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   implement it exactly as shown, overriding the rule for this one tab. Built as an aggregate-only
   computation (a percentile rank and anonymized score distribution) — no other student's identity,
   individual score, or any other per-student field is ever returned to the client.
+- **2026-11-02 — Benchmark tab gains "My region" and "My school" groups (further override of
+  design rule #1).** Flagged to the developer that this widens the peer comparison the
+  2026-10-30 entry allowed for one tab; they chose to add it, with the school and region
+  collected. Built as: optional `User.school` (free text, grouped case- and
+  spacing-insensitively) and `User.region` (one of the 18 `PH_REGIONS` codes), asked in a new,
+  skippable onboarding step 3 and editable in Account › Profile. The Benchmark tab switches between
+  All users / My region / My school. Region and school groups show no numbers until at least
+  `MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE` (5) other students are in them, so a small group's averages
+  can't give away one classmate's score; still aggregate-only, never another student's identity.
 - **2026-10-31 — Mock Exam weekly limit removed (behavior change).** The one-attempt-per-Mon–Sun
   -week rule (SRS UC-3.3, `docs/FEATURES.md`, the prototype's "1 of 1 left this week" chip) is
   dropped entirely: students can take as many Mock Exams as they want. The only remaining
@@ -31,6 +40,25 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
   attempt. The developer was told the prototype itself shows the weekly limit and chose to remove
   it anyway. The weekly "Mock Exam" notification stays as a once-a-week nudge (only when no
   attempt started that week), reworded so it no longer implies a limit.
+- **Pre-assessment from a JSON file (2026-11-01):** the Diagnostic is a fixed 20-question MCQ
+  set in `apps/api/src/content-bank/pre-assessment/pre-assessment.json`, tagged by domain (M1–M4)
+  with per-question points; questions and options shuffled per student (stable across reloads);
+  an "I don't know" choice scores 0; taken once. Production serves it only when every item is
+  `reviewStatus: "approved"` (design rule 3); development serves pending items with a banner.
+  Each domain's clamped score (0.05–0.95) is the BKT prior for every topic in it.
+- **2026-11-01 — Official TOPCIT exam dates stay hard-coded (no scraping, no admin table yet).**
+  `DEFAULT_EXAM_DATE_OPTIONS` (`packages/ui/src/constants/onboarding.constant.ts`) holds one
+  official date, Nov 26, 2026, updated by hand when a new date is announced. Passed dates are
+  hidden automatically. Onboarding step 1 and Account → Study Goal also offer "Pick another date"
+  (any date from today up to 5 years ahead, saved to the same `User.targetExamDate`) and "Not sure
+  yet". Scraping the official site was rejected as fragile for ~2 dates a year; an admin-managed
+  exam-dates table remains the option if hand-editing becomes a burden.
+
+- **Library card descriptions + Targeted session names (2026-11-03):** a Library Subtopic
+  card's one-line description is built from the Topic's own Subtopic names (`Covers: A, B, C +2
+more`) instead of a new `Topic.description` column, so no new syllabus copy is written (rule
+  #4). A Targeted session in Recent sessions is named by its Topic name (`Name +N more` when
+  several), not its Subsection's; falls back to `Targeted practice`.
 
 - **2026-10-31 — apps/api fallout from the questions/review-queue/session schema rewrite.**
   Rewrote `content-bank/`, `progress-sync/`, `mock-exam/`, `student/`, `roadmap/`, `admin/`,
@@ -111,6 +139,17 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   counted like "Mock Session #N" (`meta.sessionNumber`); timer total = `meta.totalSeconds`; each
   question carries its real content-bank `points`, `typeLabel`, `subjectCode`/`subjectName`.
   Scope: the exam-taking screen only (`/practice/mock-exam/[attemptId]`).
+- **Practice Results — skipped questions and topic breakdown (2026-11-01):** a Zen/Study
+  Area/Targeted session's Results list every question the student was given, not just answered
+  ones — skipped ones show as `status: 'unanswered'` ("Not answered", 0 points, reviewable with
+  the answer key) and count toward the score ring's total at 0 points; mastery is untouched since
+  no response is recorded. TARGETED Results add `topicDeltas` — one row per chosen topic with its
+  mastery change (same rule as the domain rows) plus "N of M correct"; a chosen topic with
+  nothing answered is muted "Not answered in this session". Derived, no extra storage.
+- **`GET/POST /student/pre-assessment` (2026-11-01):** replaces `GET /student/practice/diagnostic-items`
+  and `POST /student/practice/sessions/:id/diagnostic-responses`. Error codes:
+  `PRE_ASSESSMENT_VERSION_CHANGED` (409), `PRE_ASSESSMENT_ALREADY_COMPLETED` (409),
+  `PRE_ASSESSMENT_NOT_REVIEWED` (503).
 
 ## DATABASE
 
@@ -139,6 +178,15 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   (`20261031040000`/`20261031050000`) that would have broken `migrate deploy` on any fresh
   database — a `RENAME CONSTRAINT` that should have been `RENAME INDEX`, and a `DROP CONSTRAINT`
   ordering issue — and reset the local dev DB (with developer consent) to pick up the fix.
+
+- **`PracticeSession.servedItemIds` (2026-11-01):** a `uuid[]` column (default empty) recording,
+  in order, every item the server handed out for a Zen/Targeted session (appended by
+  `next-items`). Results use it to list skipped questions; sessions from before the column just
+  list their answered items, as before. Chosen over recording skips as misses on finish, which
+  would have lowered mastery for questions never attempted.
+- **`DiagnosticResult` (2026-11-01):** one row per user (`@unique userId`) storing responses
+  (choice or idk, time per question), domain scores computed at submit, totals and the
+  question-set version/form. Replaces DIAGNOSTIC-mode practice sessions for the pre-assessment.
 
 - **2026-11-02 — `Question`/`QuestionItem`/`QuestionDraft` class-table-inheritance split.**
   Requested by the developer to fix a known gap: `QuestionDraft` (the 2026-10-31 rewrite's shape)
@@ -170,3 +218,55 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   un-migrated schema edits from the same session (the `code` columns on `Domain`/`Section`/
   `Subsection`/`Topic`, `ReportedProblem.isResolved`, `MockExamReport`'s `narrative`/`model`
   removal) — all confirmed empty tables, no data loss.
+
+- **2026-11-03 — Deleted dead migration `20261031195649_rename_goal_level_to_goal_competency_level`
+  and reset the local dev DB.** The local Docker DB (`topsprep_dev`) was built on 2026-11-02,
+  before this migration and five others (`20261030194249`, `20261030205759`, `20261031161222`,
+  `20261101054652`, `20261101202644`) existed on this branch, so none had run. Replaying them
+  cleanly exposed that `20261031195649` renamed `users.goal_level` → `goal_competency_level`, but
+  `20261031060000_rebrand_questions_schema` (which runs earlier and was already applied) already
+  does that same rename as a drop+add — confirmed in its originally-committed content, not just
+  the uncommitted school/country edit sitting on top of it. `20261031195649` was therefore fully
+  superseded and had never applied successfully anywhere (`goal_level`/`users_goal_level_range`
+  didn't exist to rename). Confirmed with the developer: deleted the migration folder outright
+  rather than patching it into a no-op, then ran `prisma migrate reset --force` (explicit consent
+  given — this wipes local dev data) to replay the full, now-consistent history. Net effect vs.
+  pre-reset schema: `users.country` dropped, `users.school` widened from `VARCHAR(100)` to `TEXT`,
+  `users.region` added, `practice_sessions.served_item_ids` added, `diagnostic_results` table
+  added — all already reflected in `schema.prisma`, no new modeling decisions. Local seed data was
+  lost; re-run `pnpm --filter @topsprep/db seed` if needed.
+
+- **2026-11-03 — Added `User.customTargetExamDate` + mutual-exclusivity CHECK constraint.**
+  Fixes a real onboarding bug: `User.targetExamDate` is an FK to `ExamDate.date`, so a student
+  picking a date outside the admin-curated `ExamDate` windows violated the FK during onboarding.
+  Added `customTargetExamDate DateTime? @db.Date` as a free-form fallback, with a Postgres CHECK
+  (`target_exam_date IS NULL OR custom_target_exam_date IS NULL`) enforcing that only one of the
+  two is ever set. Prisma 7.10 has no schema-level `@@check` attribute (confirmed via `prisma
+validate` — "Attribute not known: `@check`"), so the constraint can't be declared in
+  `schema.prisma`; the column was generated normally via `prisma migrate dev --create-only`, then
+  the CHECK constraint SQL was appended by hand to that generated migration
+  (`20261103074552_add_custom_target_exam_date`) before applying — the one exception to "schema
+  changes only via migrate dev/deploy, never hand-edited SQL" this repo has needed so far, since
+  Prisma has no other way to express it. Confirmed with the developer (chose this over app-layer-
+  only enforcement). Onboarding DTO/service wiring to actually populate `customTargetExamDate`
+  when the picked date has no matching `ExamDate` row was NOT done in this pass — schema only.
+
+- **2026-11-03 — Wired `customTargetExamDate` into the write path, entirely server-side.**
+  Resolves the bug the above schema change set up for: `AuthService.updateStudentExamGoal`/
+  `updateStudentStudyPlan` now run a new private `resolveExamDateColumns(date)` before writing —
+  it looks the picked date up against `ExamDate` and routes it onto `targetExamDate` (FK, official
+  window) or `customTargetExamDate` (free-form fallback) accordingly, clearing the other column so
+  the CHECK constraint from the prior entry is never violated. `undefined` (field omitted) still
+  skips the lookup entirely and leaves both columns untouched, preserving the existing "omitted
+  means untouched, `null` means clear" DTO convention. No DTO, controller, or frontend changes were
+  needed — `UpdateExamGoalDto`/`student.service.ts`'s `updateExamGoal`/`updateStudyPlan` already
+  passed a single resolved `Date | null` through to `AuthService`, so the routing decision could
+  live entirely behind that one call. All three pickers that funnel into it — onboarding's
+  `ExamDateStep`, Account → Study Goal's `StudyGoalTab`, and Study Plan's `MyPlanCard` free-date
+  input — are fixed by this alone. Read sites (`student.service.ts`'s dashboard/study-plan/profile
+  overviews, `student-notifications.service.ts`) now read `user.targetExamDate ??
+user.customTargetExamDate` so the countdown/profile/notification logic keeps working regardless
+  of which column holds the date; `userSafeSelect` and `AuthService.toSafeUser` both expose the new
+  column. Verified against the real local Postgres `topsprep_dev` DB (not just mocked unit tests):
+  a date absent from `ExamDate` writes to `customTargetExamDate` with no FK error, and attempting
+  to set both columns at once is rejected by the CHECK constraint as expected.

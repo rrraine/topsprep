@@ -8,18 +8,25 @@ import {
 import { DEFAULT_FOCUS_AREA_OPTIONS } from '../../constants/focus-area.constant';
 import { PbDotGrid } from '../pebble/PbDotGrid';
 import { OnboardingTopBar } from './OnboardingTopBar';
-import { ExamDateStep, UNDECIDED_EXAM_DATE_ID, type ExamDateOption } from './steps/ExamDateStep';
+import { isExamDateChoiceComplete, resolveExamDateChoice } from './ExamDateChoices';
+import { ExamDateStep, type ExamDateOption } from './steps/ExamDateStep';
 import { FocusAreaStep, type FocusAreaOption } from './steps/FocusAreaStep';
 import { GoalLevelStep, type GoalLevelOption } from './steps/GoalLevelStep';
+import { SchoolRegionStep } from './steps/SchoolRegionStep';
 import { StartingPointStep } from './steps/StartingPointStep';
 
 export type OnboardingOutcome = {
   examDateId: string;
   goalLevelId: string;
-  /** `null` when `examDateId` is `'undecided'` — resolved from `examDateOptions` otherwise. */
+  /** `null` when `examDateId` is `'undecided'`; the entered date for `'custom'`; resolved from
+   * `examDateOptions` otherwise. */
   targetExamDate: string | null;
   /** Resolved from `goalLevelOptions` — the numeric level backing `goalLevelId`. */
   goalCompetencyLevel: number;
+  /** Trimmed; `null` when left blank or skipped. */
+  school: string | null;
+  /** A `PH_REGIONS` code; `null` when not picked or skipped. */
+  region: string | null;
   startedPreTest: boolean;
   /** Only populated when the student skipped the pre-test and picked focus areas manually. */
   focusAreaIds: string[];
@@ -30,27 +37,27 @@ export interface OnboardingWizardProps {
   goalLevelOptions?: GoalLevelOption[];
   focusAreaOptions?: FocusAreaOption[];
   /**
-   * Fires when the student either starts the pre-test (from step 3, without visiting step 4) or
-   * finishes manually picking focus areas (step 4, reached only via "Skip for Now") — the
+   * Fires when the student either starts the pre-test (from step 4, without visiting step 5) or
+   * finishes manually picking focus areas (step 5, reached only via "Skip for Now") — the
    * wizard's exit point either way.
    */
   onComplete?: (outcome: OnboardingOutcome) => void;
 }
 
-/** The displayed step total (`screenshots/03-06-onboarding-*.jpg`: "Step N of 3") — internal
- * step 4 (Focus Area, the "Skip for Now" branch) shows the same "Step 3 of 3" as step 3's
- * diagnostic, since they're two branches of the same displayed step, not sequential ones. */
-const DISPLAY_TOTAL_STEPS = 3;
+/** The displayed step total ("Step N of 4") — internal step 5 (Focus Area, the "Skip for Now"
+ * branch) shows the same "Step 4 of 4" as step 4's diagnostic, since they're two branches of the
+ * same displayed step, not sequential ones. */
+const DISPLAY_TOTAL_STEPS = 4;
 
 /**
  * @description Single-screen onboarding wizard for new students: exam date → target level →
- * pre-test starting point, with an optional 4th step for manually picking focus areas on the
- * "Skip for Now" branch. All steps live in one component and swap in place with a
- * direction-aware slide/fade rather than routing between pages, so state (selections, scroll
- * position) never resets between steps. Taking the pre-test exits the wizard directly from step
- * 3 into a separate `PreAssessmentQuiz` flow; skipping advances to step 4 and exits from there
- * once the student taps "Create My Roadmap". Selection and navigation state is all local — this
- * is a UI-only build with no persistence or API calls yet.
+ * school and region (optional) → pre-test starting point, with an optional 5th step for manually
+ * picking focus areas on the "Skip for Now" branch. All steps live in one component and swap in
+ * place with a direction-aware slide/fade rather than routing between pages, so state
+ * (selections, scroll position) never resets between steps. Taking the pre-test exits the wizard
+ * directly from step 4 into a separate `PreAssessmentQuiz` flow; skipping advances to step 5 and
+ * exits from there once the student taps "Create My Roadmap". The wizard itself saves nothing —
+ * the host persists `OnboardingOutcome` in `onComplete`.
  * @param props - Optional data overrides and the completion callback.
  */
 export function OnboardingWizard({
@@ -62,8 +69,11 @@ export function OnboardingWizard({
   const [step, setStep] = useState(1);
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [examDateId, setExamDateId] = useState<string | null>(null);
+  const [customExamDate, setCustomExamDate] = useState<string | null>(null);
   const [goalLevelId, setGoalLevelId] = useState<string | null>(null);
   const [focusAreaIds, setFocusAreaIds] = useState<string[]>([]);
+  const [school, setSchool] = useState('');
+  const [region, setRegion] = useState('');
 
   function goTo(nextStep: number, dir: 'forward' | 'backward'): void {
     setDirection(dir);
@@ -73,15 +83,19 @@ export function OnboardingWizard({
   function resolveOutcomeFields(): {
     targetExamDate: string | null;
     goalCompetencyLevel: number;
+    school: string | null;
+    region: string | null;
   } | null {
-    if (!examDateId || !goalLevelId) return null;
+    if (!goalLevelId || !isExamDateChoiceComplete(examDateId, customExamDate)) return null;
     const goalOption = goalLevelOptions.find((option) => option.id === goalLevelId);
     if (!goalOption) return null;
-    const targetExamDate =
-      examDateId === UNDECIDED_EXAM_DATE_ID
-        ? null
-        : (examDateOptions.find((option) => option.id === examDateId)?.isoDate ?? null);
-    return { targetExamDate, goalCompetencyLevel: goalOption.level };
+    const targetExamDate = resolveExamDateChoice(examDateOptions, examDateId, customExamDate);
+    return {
+      targetExamDate,
+      goalCompetencyLevel: goalOption.level,
+      school: school.trim() || null,
+      region: region || null,
+    };
   }
 
   function handleTakePreTest(): void {
@@ -132,6 +146,8 @@ export function OnboardingWizard({
                 options={examDateOptions}
                 selectedId={examDateId}
                 onSelect={setExamDateId}
+                customDate={customExamDate}
+                onCustomDateChange={setCustomExamDate}
                 onContinue={() => goTo(2, 'forward')}
               />
             ) : null}
@@ -146,13 +162,28 @@ export function OnboardingWizard({
             ) : null}
 
             {step === 3 ? (
-              <StartingPointStep
-                onTakePreTest={handleTakePreTest}
-                onSkip={() => goTo(4, 'forward')}
+              <SchoolRegionStep
+                school={school}
+                onSchoolChange={setSchool}
+                region={region}
+                onRegionChange={setRegion}
+                onContinue={() => goTo(4, 'forward')}
+                onSkip={() => {
+                  setSchool('');
+                  setRegion('');
+                  goTo(4, 'forward');
+                }}
               />
             ) : null}
 
             {step === 4 ? (
+              <StartingPointStep
+                onTakePreTest={handleTakePreTest}
+                onSkip={() => goTo(5, 'forward')}
+              />
+            ) : null}
+
+            {step === 5 ? (
               <FocusAreaStep
                 options={focusAreaOptions}
                 selectedIds={focusAreaIds}

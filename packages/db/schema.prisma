@@ -25,15 +25,24 @@ model User {
   googleId        String?   @unique @map("google_id")
   firstName       String    @map("first_name")
   lastName        String    @map("last_name")
+  /// The student's school as they typed it (trimmed), from onboarding or Account › Profile. Null
+  /// until set. The Benchmark tab's "My school" groups students by its normalized form
+  /// (`normalizeSchoolName` in @topsprep/types) — free text, so no FK to a schools table.
+  school          String?
+  /// A `PH_REGIONS` code (@topsprep/types), e.g. "VII" — validated in UpdateProfileDto, not by a
+  /// DB constraint. Null until set. Groups the Benchmark tab's "My region".
+  region          String?
   role            Role      @default(STUDENT)
   /// ARCHITECTURE.md §9 requires email verification before an account is fully active.
   emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
-  school          String?   @db.VarChar(100)
-  country         String?   @db.VarChar(50)
   /// Onboarding step 1. Must be an open registration window, not a free-form date — null means
   /// "haven't decided yet".
   targetExamDate       DateTime?         @map("target_exam_date") @db.Date
   targetExamDateRef    ExamDate?         @relation(fields: [targetExamDate], references: [date], onDelete: SetNull)
+  /// Onboarding step 1 fallback: a student-picked date that isn't one of the admin-curated
+  /// `ExamDate` windows. Mutually exclusive with `targetExamDate` (enforced by the CHECK below) —
+  /// avoids violating the targetExamDate FK when the chosen date has no matching ExamDate row.
+  customTargetExamDate DateTime?         @map("custom_target_exam_date") @db.Date
   /// Onboarding step 2. FK, not a CHECK range, since the 5-level scale now lives in
   /// `CompetencyLevel`. Null until the student picks a goal.
   goalCompetencyLevel  Int?              @map("goal_competency_level")
@@ -59,6 +68,7 @@ model User {
   questionResponses      QuestionResponse[]
   masteryEstimates       MasteryEstimate[]
   masterySnapshots       MasterySnapshot[]
+  diagnosticResult       DiagnosticResult?
   notifications          Notification[]
   notificationPreference StudentNotificationPreference?
   reportedProblems       ReportedProblem[]
@@ -367,6 +377,9 @@ model PracticeSession {
   /// TARGETED only — the `PracticeConfig` (@topsprep/types) it was started from. CHECK
   /// (practice_sessions_config_scoped) added by hand in the migration.
   config       Json?
+  /// ZEN/TARGETED — every item `next-items` handed out, in serve order, so Results can list
+  /// questions the student was given but skipped (no `QuestionResponse` for those).
+  servedItemIds String[] @default([]) @map("served_item_ids") @db.Uuid
 
   startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
   completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
@@ -441,6 +454,29 @@ model MasterySnapshot {
 
   @@index([userId, topicId])
   @@map("mastery_snapshots")
+}
+
+/// The student's one pre-assessment attempt (Diagnostic Placement Assessment, SRS UC-2.1),
+/// graded against `apps/api/src/content-bank/pre-assessment/pre-assessment.json`. Its domain
+/// scores are the BKT priors every topic's mastery starts from (ProgressSyncService).
+model DiagnosticResult {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  /// Unique — the pre-assessment is taken once.
+  userId             String   @unique @map("user_id") @db.Uuid
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The question file's `meta.version` this attempt was graded against.
+  questionSetVersion Int      @map("question_set_version")
+  /// The items' `form` (e.g. "A").
+  form               String
+  /// `GradedPreAssessmentResponse[]` (@topsprep/types) — every question in the set. Audit only.
+  responses          Json
+  /// `PreAssessmentDomainScore[]` computed at submit — the basis of the domain priors.
+  domainScores       Json     @map("domain_scores")
+  totalEarned        Int      @map("total_earned")
+  totalPossible      Int      @map("total_possible")
+  submittedAt        DateTime @default(now()) @map("submitted_at") @db.Timestamptz(3)
+
+  @@map("diagnostic_results")
 }
 
 /// One slot of a Mock Exam attempt's fixed paper — the 75 items assembled at start against the

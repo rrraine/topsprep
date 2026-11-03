@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
 import { AppConfigService } from '../config/index.js';
-import { ContentBankService, GradingService } from '../content-bank/index.js';
+import { ContentBankService, GradingService, PreAssessmentService } from '../content-bank/index.js';
 import { ExecutionService } from '../execution/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
@@ -24,9 +24,12 @@ describe('StudentService', () => {
     getStudyActivitySummary: ReturnType<typeof vi.fn>;
     startSession: ReturnType<typeof vi.fn>;
     completeSession: ReturnType<typeof vi.fn>;
+    recordPreAssessmentResult: ReturnType<typeof vi.fn>;
+    getPreAssessmentResult: ReturnType<typeof vi.fn>;
     assertPracticeSessionOpen: ReturnType<typeof vi.fn>;
     recordPracticeResponse: ReturnType<typeof vi.fn>;
     routeNextItemIds: ReturnType<typeof vi.fn>;
+    recordServedItems: ReturnType<typeof vi.fn>;
     getAnswerStatsSince: ReturnType<typeof vi.fn>;
     getRecentSessions: ReturnType<typeof vi.fn>;
     hasCompletedSessionSince: ReturnType<typeof vi.fn>;
@@ -46,6 +49,10 @@ describe('StudentService', () => {
     getStudentItem: ReturnType<typeof vi.fn>;
     getStudentItems: ReturnType<typeof vi.fn>;
     getExplanation: ReturnType<typeof vi.fn>;
+  };
+  let preAssessmentService: {
+    getStudentView: ReturnType<typeof vi.fn>;
+    grade: ReturnType<typeof vi.fn>;
   };
   let gradingService: { grade: ReturnType<typeof vi.fn> };
   let roadmapService: { buildStudyPlan: ReturnType<typeof vi.fn> };
@@ -76,9 +83,12 @@ describe('StudentService', () => {
       getStudyActivitySummary: vi.fn(),
       startSession: vi.fn(),
       completeSession: vi.fn(),
+      recordPreAssessmentResult: vi.fn(),
+      getPreAssessmentResult: vi.fn().mockResolvedValue(null),
       assertPracticeSessionOpen: vi.fn(),
       recordPracticeResponse: vi.fn(),
       routeNextItemIds: vi.fn(),
+      recordServedItems: vi.fn().mockResolvedValue(undefined),
       getAnswerStatsSince: vi.fn().mockResolvedValue({ answered: 0, graded: 0, correct: 0 }),
       getRecentSessions: vi.fn().mockResolvedValue([]),
       hasCompletedSessionSince: vi.fn().mockResolvedValue(false),
@@ -115,6 +125,7 @@ describe('StudentService', () => {
       getExplanation: vi.fn().mockResolvedValue(null),
     };
     gradingService = { grade: vi.fn() };
+    preAssessmentService = { getStudentView: vi.fn(), grade: vi.fn() };
     roadmapService = {
       buildStudyPlan: vi.fn().mockResolvedValue({
         priority: {
@@ -153,6 +164,7 @@ describe('StudentService', () => {
         { provide: AiGatewayService, useValue: aiGatewayService },
         { provide: ContentBankService, useValue: contentBankService },
         { provide: GradingService, useValue: gradingService },
+        { provide: PreAssessmentService, useValue: preAssessmentService },
         { provide: RoadmapService, useValue: roadmapService },
         { provide: RedisRateLimiterService, useValue: rateLimiter },
         { provide: AppConfigService, useValue: { isTest: false, aiModel: 'gemini-2.5-flash' } },
@@ -351,6 +363,10 @@ describe('StudentService', () => {
         targetMastery: 0.9,
       });
       expect(contentBankService.getStudentItems).toHaveBeenCalledWith(['i1', 'i2']);
+      expect(progressSyncService.recordServedItems).toHaveBeenCalledWith('user_1', 'session_1', [
+        'i1',
+        'i2',
+      ]);
       expect(result).toEqual({ items: [{ id: 'i1' }, { id: 'i2' }], exhausted: false });
     });
   });
@@ -371,7 +387,7 @@ describe('StudentService', () => {
           id: 'mock_1',
           mode: 'MOCK_EXAM',
           completedAt: new Date('2026-10-09T03:00:00Z'),
-          topicName: null,
+          targetedTopicNames: [],
           projectedScore: 455,
           answered: 60,
           graded: 60,
@@ -381,6 +397,7 @@ describe('StudentService', () => {
           id: 'targeted_1',
           mode: 'TARGETED',
           completedAt: new Date('2026-10-08T03:00:00Z'),
+          targetedTopicNames: [],
           projectedScore: null,
           answered: 8,
           graded: 8,
@@ -390,7 +407,7 @@ describe('StudentService', () => {
           id: 'zen_1',
           mode: 'ZEN',
           completedAt: new Date('2026-10-07T03:00:00Z'),
-          topicName: null,
+          targetedTopicNames: [],
           projectedScore: null,
           answered: 2,
           graded: 0,
@@ -551,12 +568,14 @@ describe('StudentService', () => {
   });
 
   describe('getProfileOverview', () => {
-    it('sources identity from the real user record and leaves program/university null', async () => {
+    it('sources identity, school and region from the real user record', async () => {
       authService.findSafeUserById.mockResolvedValue({
         id: 'user_1',
         email: 'student@example.com',
         firstName: 'Juan',
         lastName: 'Dela Cruz',
+        school: 'Cebu Institute of Technology',
+        region: 'VII',
         role: 'STUDENT',
         targetExamDate: null,
         goalCompetencyLevel: null,
@@ -578,9 +597,10 @@ describe('StudentService', () => {
         lastName: 'Dela Cruz',
         email: 'student@example.com',
       });
-      // program/university genuinely have no backend field at all, unlike firstName/lastName.
+      // program genuinely has no backend field at all; university is `User.school`.
       expect(overview.program).toBeNull();
-      expect(overview.university).toBeNull();
+      expect(overview.university).toBe('Cebu Institute of Technology');
+      expect(overview.region).toBe('VII');
       expect(overview.stats).toEqual({
         studyStreakDays: 3,
         sessionCount: 5,
@@ -971,6 +991,83 @@ describe('StudentService', () => {
       ).rejects.toThrow(BadRequestException);
 
       vi.useRealTimers();
+    });
+  });
+
+  describe('getPreAssessment', () => {
+    it('returns the saved result when the student already took it', async () => {
+      const submittedAt = new Date('2026-11-01T05:00:00Z');
+      progressSyncService.getPreAssessmentResult.mockResolvedValue({
+        version: 1,
+        form: 'A',
+        domains: [{ code: 'M1', earned: 15, possible: 25 }],
+        totalEarned: 15,
+        totalPossible: 100,
+        submittedAt,
+      });
+
+      expect(await service.getPreAssessment('user_1')).toEqual({
+        status: 'completed',
+        result: {
+          version: 1,
+          form: 'A',
+          domains: [{ code: 'M1', earned: 15, possible: 25 }],
+          totalEarned: 15,
+          totalPossible: 100,
+          submittedAt: '2026-11-01T05:00:00.000Z',
+        },
+      });
+      expect(preAssessmentService.getStudentView).not.toHaveBeenCalled();
+    });
+
+    it("otherwise returns this student's questions", async () => {
+      preAssessmentService.getStudentView.mockReturnValue({
+        version: 1,
+        form: 'A',
+        unreviewed: true,
+        questions: [],
+      });
+
+      expect(await service.getPreAssessment('user_1')).toEqual({
+        status: 'not-started',
+        version: 1,
+        form: 'A',
+        unreviewed: true,
+        questions: [],
+      });
+      expect(preAssessmentService.getStudentView).toHaveBeenCalledWith('user_1');
+    });
+  });
+
+  describe('submitPreAssessment', () => {
+    it('grades, stores and returns the result', async () => {
+      const graded = {
+        version: 1,
+        form: 'A',
+        responses: [],
+        domains: [{ code: 'M1', earned: 0, possible: 25 }],
+        totalEarned: 0,
+        totalPossible: 100,
+      };
+      preAssessmentService.grade.mockReturnValue(graded);
+      progressSyncService.recordPreAssessmentResult.mockResolvedValue({
+        version: 1,
+        form: 'A',
+        domains: graded.domains,
+        totalEarned: 0,
+        totalPossible: 100,
+        submittedAt: new Date('2026-11-01T05:00:00Z'),
+      });
+      const request = { version: 1, responses: [{ questionId: 'q', choice: 'idk', timeMs: 10 }] };
+
+      const result = await service.submitPreAssessment('user_1', request);
+
+      expect(preAssessmentService.grade).toHaveBeenCalledWith(1, request.responses);
+      expect(progressSyncService.recordPreAssessmentResult).toHaveBeenCalledWith({
+        userId: 'user_1',
+        ...graded,
+      });
+      expect(result.submittedAt).toBe('2026-11-01T05:00:00.000Z');
     });
   });
 

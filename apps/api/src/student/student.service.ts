@@ -4,6 +4,10 @@ import { SessionMode } from '@topsprep/db';
 import type {
   CodeExecutionRequest,
   CodeExecutionResult,
+  PreAssessmentResult,
+  PreAssessmentReview,
+  PreAssessmentView,
+  SubmitPreAssessmentRequest,
   ExplanationRequest,
   ExplanationResult,
   ItemGradingResult,
@@ -38,6 +42,7 @@ import { AuthService } from '../auth/index.js';
 import {
   ContentBankService,
   GradingService,
+  PreAssessmentService,
   maxPointsFor,
   parsePracticeItemAnswer,
   toAnswerReveal,
@@ -51,6 +56,7 @@ import {
   startOfStudyWeek,
   toStudyDayKey,
   type AnswerStats,
+  type StoredPreAssessmentResult,
   type RecentSessionInfo,
   type StudyActivitySummary,
   type TopicMasteryResult,
@@ -60,7 +66,11 @@ import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 import { buildLibraryOverview } from './library-overview.util.js';
-import { buildSessionResult, buildSessionResultItemDetail } from './session-result.util.js';
+import {
+  buildSessionResult,
+  buildSessionResultItemDetail,
+  targetedSessionLabel,
+} from './session-result.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
 
@@ -115,6 +125,7 @@ export class StudentService {
     private readonly mockExamService: MockExamService,
     private readonly progressInsightsService: ProgressInsightsService,
     private readonly supportService: SupportService,
+    private readonly preAssessmentService: PreAssessmentService,
   ) {}
 
   getModuleStatus(): StudentModuleStatus {
@@ -234,10 +245,14 @@ export class StudentService {
       servedItemIds,
       targetMastery: targetMasteryFor(user.goalCompetencyLevel),
     });
-    return {
-      items: await this.contentBankService.getStudentItems(routed.itemIds),
-      exhausted: routed.exhausted,
-    };
+    const items = await this.contentBankService.getStudentItems(routed.itemIds);
+    // Remembered so Results can list questions the student was given but skipped.
+    await this.progressSyncService.recordServedItems(
+      userId,
+      sessionId,
+      items.map((item) => item.id),
+    );
+    return { items, exhausted: routed.exhausted };
   }
 
   /**
@@ -356,7 +371,12 @@ export class StudentService {
    */
   async getStudyPlanOverview(userId: string): Promise<StudyPlanOverview> {
     const user = await this.authService.findSafeUserById(userId);
-    const countdown = toExamCountdown(user.targetExamDate, user.goalCompetencyLevel, new Date());
+    const effectiveTargetExamDate = user.targetExamDate ?? user.customTargetExamDate;
+    const countdown = toExamCountdown(
+      effectiveTargetExamDate,
+      user.goalCompetencyLevel,
+      new Date(),
+    );
     const plan = await this.roadmapService.buildStudyPlan(userId, {
       goalCompetencyLevel: user.goalCompetencyLevel,
       daysUntilExam: daysUntilExamFrom(countdown),
@@ -366,7 +386,7 @@ export class StudentService {
       studyPlanPreferences: {
         studyDays: user.studyDays,
         sessionLengthMinutes: user.sessionLengthMinutes,
-        targetExamDate: user.targetExamDate ? toIsoDateOnly(user.targetExamDate) : null,
+        targetExamDate: effectiveTargetExamDate ? toIsoDateOnly(effectiveTargetExamDate) : null,
       },
     };
   }
@@ -404,6 +424,48 @@ export class StudentService {
     await this.authService.updateStudentStudyPlan(userId, data);
   }
 
+  /**
+   * @description The student's pre-assessment: their saved result if they've taken it, else this
+   * student's shuffled questions (answer keys removed; may throw 503 in production while items
+   * are unreviewed).
+   */
+  async getPreAssessment(userId: string): Promise<PreAssessmentView> {
+    const stored = await this.progressSyncService.getPreAssessmentResult(userId);
+    if (stored) return { status: 'completed', result: toPreAssessmentResult(stored) };
+    return { status: 'not-started', ...this.preAssessmentService.getStudentView(userId) };
+  }
+
+  /**
+   * @description The student's pre-assessment score plus every question with their answer, the
+   * answer key and explanation, for the review screen. 404 until they've taken it.
+   */
+  async getPreAssessmentReview(userId: string): Promise<PreAssessmentReview> {
+    const [stored, responses] = await Promise.all([
+      this.progressSyncService.getPreAssessmentResult(userId),
+      this.progressSyncService.getPreAssessmentResponses(userId),
+    ]);
+    if (!stored || !responses) {
+      throw new NotFoundException("You haven't taken the pre-assessment yet.");
+    }
+    return {
+      result: toPreAssessmentResult(stored),
+      questions: this.preAssessmentService.buildReview(userId, stored.version, responses),
+    };
+  }
+
+  /**
+   * @description Grades a pre-assessment submission and stores it, seeding the student's starting
+   * mastery (SRS UC-2.1). 409 if the questions changed or it was already taken.
+   */
+  async submitPreAssessment(
+    userId: string,
+    request: SubmitPreAssessmentRequest,
+  ): Promise<PreAssessmentResult> {
+    const graded = this.preAssessmentService.grade(request.version, request.responses);
+    const stored = await this.progressSyncService.recordPreAssessmentResult({ userId, ...graded });
+    return toPreAssessmentResult(stored);
+  }
+
   /** @description Account Settings' "Report a problem" (S14) — store-only, see
    *  `SupportService`'s doc comment. */
   submitProblemReport(userId: string, payload: ReportProblemPayload): Promise<void> {
@@ -413,8 +475,8 @@ export class StudentService {
   /**
    * @description Assembles the Student profile overview: `identity` is now fully real
    * (`firstName`/`lastName` — docs/TO-RESOLVE.md #14 — and `email`, all from
-   * `AuthService.findSafeUserById`); `program`/`university` stay `null` — no backing column exists
-   * for either. `stats` is sourced from the same call plus
+   * `AuthService.findSafeUserById`), and so are `university` (`User.school`) and `region`;
+   * `program` stays `null` — no backing column exists. `stats` is sourced from the same call plus
    * `ProgressSyncService.getStudyActivitySummary` (streak/session count). `examGoal` exposes the
    * raw `targetExamDate`/`goalCompetencyLevel` pick so the Profile page's Exam Goal editor can pre-select
    * the matching option — distinct from the Dashboard's derived `countdown`.
@@ -428,14 +490,19 @@ export class StudentService {
     return {
       identity: { firstName: user.firstName, lastName: user.lastName, email: user.email },
       program: null,
-      university: null,
+      university: user.school,
+      region: user.region,
       stats: {
         studyStreakDays: activity.currentStreakDays,
         sessionCount: activity.completedSessionCount,
         memberSinceLabel: formatMemberSinceLabel(user.createdAt),
       },
       examGoal: {
-        targetExamDate: user.targetExamDate ? toIsoDateOnly(user.targetExamDate) : null,
+        targetExamDate: user.targetExamDate
+          ? toIsoDateOnly(user.targetExamDate)
+          : user.customTargetExamDate
+            ? toIsoDateOnly(user.customTargetExamDate)
+            : null,
         goalCompetencyLevel: user.goalCompetencyLevel,
       },
     };
@@ -443,7 +510,7 @@ export class StudentService {
 
   /**
    * @description The Library's whole published question bank, syllabus-ordered, with this
-   * student's own mastery (`MasteryEstimate`) and per-item last result overlaid — see
+   * student's share of questions answered and per-item last result overlaid — see
    * `library-overview.util.ts` for the Topic-as-"Subtopic" mapping this builds on.
    */
   async getLibraryOverview(userId: string): Promise<LibraryOverview> {
@@ -471,9 +538,12 @@ export class StudentService {
       throw new BadRequestException('This session type has its own results page');
     }
 
-    const [responses, domainDeltas] = await Promise.all([
+    const [responses, domainDeltas, topicDeltas] = await Promise.all([
       this.progressSyncService.getSessionResponseDetails(userId, sessionId),
       this.progressSyncService.getSessionDomainDeltas(userId, sessionId),
+      summary.mode === 'TARGETED'
+        ? this.progressSyncService.getSessionTopicDeltas(userId, sessionId)
+        : Promise.resolve(null),
     ]);
 
     return buildSessionResult({
@@ -482,6 +552,7 @@ export class StudentService {
       sessionNumber: summary.sessionNumber,
       responses,
       domainDeltas,
+      topicDeltas,
     });
   }
 
@@ -568,7 +639,11 @@ export class StudentService {
   async getDashboardOverview(userId: string): Promise<StudentDashboardOverview> {
     const user = await this.authService.findSafeUserById(userId);
     const now = new Date();
-    const countdown = toExamCountdown(user.targetExamDate, user.goalCompetencyLevel, now);
+    const countdown = toExamCountdown(
+      user.targetExamDate ?? user.customTargetExamDate,
+      user.goalCompetencyLevel,
+      now,
+    );
     const daysUntilExam = daysUntilExamFrom(countdown);
 
     const [activity, plan, weekStats, latestScore, radar, scoreChange, benchmark] =
@@ -641,6 +716,17 @@ function redactRunResultForMockExam(result: CodeExecutionResult): MockExamRunRes
       stderr: testCase.stderr,
       timeSeconds: testCase.timeSeconds,
     })),
+  };
+}
+
+function toPreAssessmentResult(stored: StoredPreAssessmentResult): PreAssessmentResult {
+  return {
+    version: stored.version,
+    form: stored.form,
+    domains: stored.domains,
+    totalEarned: stored.totalEarned,
+    totalPossible: stored.totalPossible,
+    submittedAt: stored.submittedAt.toISOString(),
   };
 }
 
@@ -767,7 +853,10 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
   const modeLabel = session.mode === SessionMode.TARGETED ? 'Practice' : 'Zen Mode';
   return {
     id: session.id,
-    label: session.mode === SessionMode.TARGETED ? 'Targeted practice' : 'Mixed practice',
+    label:
+      session.mode === SessionMode.TARGETED
+        ? targetedSessionLabel(session.targetedTopicNames)
+        : 'Mixed practice',
     mode: modeLabel,
     dateLabel,
     questionCount: session.answered,

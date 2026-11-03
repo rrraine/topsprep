@@ -87,9 +87,7 @@ export class ProgressInsightsService {
       this.progressSync.getMasterySnapshots(userId),
     ]);
 
-    const current = new Map(
-      estimates.filter((row) => row.observationCount > 0).map((row) => [row.topicId, row.estimate]),
-    );
+    const current = new Map(estimates.map((row) => [row.topicId, row.estimate]));
     const baseline = baselineEstimates(snapshots);
     const lastWeekAt = new Date(Date.now() - LAST_WEEK_DAYS * MS_PER_DAY);
 

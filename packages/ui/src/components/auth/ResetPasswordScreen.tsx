@@ -11,6 +11,7 @@ import {
   RESET_PASSWORD_SUCCESS_MESSAGE,
 } from '../../lib/password-reset';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
+import { PebbleResetPasswordScreen } from '../pebble/PebbleResetPasswordScreen';
 import { PasswordField } from '../PasswordField';
 import { AUTH_BRAND_TOKENS, type AuthBrand } from './auth-brand';
 import { AuthPageLayout, AuthPlainCard, type AuthBrandProps } from './AuthPageLayout';
@@ -19,6 +20,8 @@ import { AuthPageLayout, AuthPlainCard, type AuthBrandProps } from './AuthPageLa
 export type ResetPasswordScreenStatus = 'form' | 'success' | 'invalid-link';
 
 export interface ResetPasswordScreenProps extends AuthBrandProps {
+  /** `'pebble'` only — picks the brand panel's dark illustration. */
+  dark?: boolean;
   status: ResetPasswordScreenStatus;
   /** User-facing failure message for the form (weak password, rate limit, network), or `null`. */
   errorMessage?: string | null;
@@ -38,6 +41,7 @@ export interface ResetPasswordScreenProps extends AuthBrandProps {
  * @param props - Brand copy overrides, screen status, request state, and callbacks.
  */
 export function ResetPasswordScreen({
+  dark = false,
   status,
   errorMessage,
   isSubmitting = false,
@@ -48,6 +52,22 @@ export function ResetPasswordScreen({
 }: ResetPasswordScreenProps): React.JSX.Element {
   const resolvedBrand = brand.brand ?? 'topsprep';
   const tokens = AUTH_BRAND_TOKENS[resolvedBrand];
+
+  // The student app's Pebble design — same layout as its log in / register screen.
+  if (resolvedBrand === 'pebble') {
+    return (
+      <PebbleResetPasswordScreen
+        dark={dark}
+        status={status}
+        errorMessage={errorMessage}
+        isSubmitting={isSubmitting}
+        onSubmit={onSubmit}
+        onSignIn={onSignIn}
+        onRequestNewLink={onRequestNewLink}
+      />
+    );
+  }
+
   return (
     <AuthPageLayout {...brand}>
       <AuthPlainCard brand={resolvedBrand}>

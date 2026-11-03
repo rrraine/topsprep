@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { PebbleAuthScreen } from '../pebble/PebbleAuthScreen';
+import { PebbleAuthScreen, type AuthTermsSection } from '../pebble/PebbleAuthScreen';
 import type { AuthBrand } from './auth-brand';
 import { AuthCard } from './AuthCard';
 import { AuthPageLayout } from './AuthPageLayout';
@@ -51,6 +51,8 @@ export interface SignInScreenProps {
   onGoogleSignIn?: () => void;
   onForgotPasswordClick?: () => void;
   onSignUp?: (details: SignUpDetails) => void;
+  /** `'pebble'` only — the Terms & Conditions text, opened in a dialog from the sign-up form. */
+  termsSections?: readonly AuthTermsSection[];
 }
 
 /**
@@ -83,6 +85,7 @@ export function SignInScreen({
   onGoogleSignIn,
   onForgotPasswordClick,
   onSignUp,
+  termsSections,
 }: SignInScreenProps): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<AuthTab>('sign-in');
   const effectiveTab = allowSignUp ? activeTab : 'sign-in';
@@ -99,6 +102,7 @@ export function SignInScreen({
         onGoogleSignIn={onGoogleSignIn}
         onForgotPasswordClick={onForgotPasswordClick}
         onSignUp={onSignUp}
+        termsSections={termsSections}
       />
     );
   }

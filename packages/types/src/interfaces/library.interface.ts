@@ -13,10 +13,8 @@ export type LibraryQuestionType = ContentBankItemType;
 /** One practice item in the Library's inline question list under a Topic. */
 export interface LibraryQuestion {
   id: string;
-  /** 1-based position within its Topic's question list (`"<topic position>-NN"` in
-   *  `library-overview.util.ts`) — the syllabus `code`/`questionCode` columns this used to derive
-   *  from were both removed from the schema, so this is positional now, not a stable syllabus
-   *  reference. */
+  /** `"<Topic's syllabus code>-NN"` (1-based position within its Topic's question list) — there's
+   *  no per-question syllabus code to derive from. */
   num: string;
   type: LibraryQuestionType;
   /** The item's `questionText`, shown clamped to 2 lines — not truncated server-side. */
@@ -33,8 +31,7 @@ export interface LibraryQuestion {
  */
 export interface LibrarySubtopic {
   id: string;
-  /** 1-based position within its Section — `Topic.code` was removed from the schema, so this is
-   *  positional now, not a stable syllabus reference. */
+  /** The Topic's official syllabus code up to its `__` slug separator (e.g. `1.1.1`). */
   num: string;
   name: string;
   desc: string;
@@ -46,7 +43,7 @@ export interface LibrarySubtopic {
 /** The handoff's "Section" — this schema's `Section` (same word, same grain). */
 export interface LibrarySection {
   id: string;
-  /** 1-based position within its Domain — `Section.code` was removed from the schema. */
+  /** The Section's official syllabus code (e.g. `1.1`). */
   num: string;
   name: string;
   /** Rollup of its Subtopics' `pct`, `null` if none has a mastery estimate yet. */
@@ -56,11 +53,10 @@ export interface LibrarySection {
 
 /** The handoff's "Domain" (M1–M4) — this schema's `Domain`. */
 export interface LibraryDomain {
-  /** `M${Domain.id}` (1→M1 … 4→M4) — `Domain.code` was removed from the schema; `id` is a stable
-   *  1-4 autoincrement assigned in M1-M4 seed order, so this derivation holds as long as the seed
-   *  order is never changed. */
+  /** `Domain.code`, the fixed TOPCIT convention `M1`–`M4`. */
   code: string;
   name: string;
+  /** Rollup of its Sections' `pct`, `null` if none has a mastery estimate yet. */
   pct: number | null;
   sections: LibrarySection[];
 }

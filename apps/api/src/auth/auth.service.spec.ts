@@ -31,6 +31,9 @@ describe('AuthService', () => {
       findUnique: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
+    examDate: {
+      findUnique: ReturnType<typeof vi.fn>;
+    };
   };
   let jwt: { sign: ReturnType<typeof vi.fn>; verifyAsync: ReturnType<typeof vi.fn> };
   let appConfig: {
@@ -69,7 +72,10 @@ describe('AuthService', () => {
   };
 
   beforeEach(async () => {
-    prisma = { user: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() } };
+    prisma = {
+      user: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+      examDate: { findUnique: vi.fn() },
+    };
     jwt = { sign: vi.fn().mockReturnValue('signed.jwt.token'), verifyAsync: vi.fn() };
     appConfig = {
       jwtRefreshSecret: 'a'.repeat(32),
@@ -123,9 +129,12 @@ describe('AuthService', () => {
         email: true,
         firstName: true,
         lastName: true,
+        school: true,
+        region: true,
         role: true,
         emailVerifiedAt: true,
         targetExamDate: true,
+        customTargetExamDate: true,
         goalCompetencyLevel: true,
         studyDays: true,
         sessionLengthMinutes: true,
@@ -481,9 +490,33 @@ describe('AuthService', () => {
 
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'user_1' },
-        data: { firstName: 'Juan', lastName: undefined, email: undefined },
+        data: {
+          firstName: 'Juan',
+          lastName: undefined,
+          email: undefined,
+          school: undefined,
+          region: undefined,
+        },
         select: expect.objectContaining({ id: true, email: true }),
       });
+    });
+
+    it('trims the school and clears a blank one', async () => {
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateProfile('user_1', { school: '  Cebu Institute of Technology ' });
+      expect(prisma.user.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ school: 'Cebu Institute of Technology' }),
+        }),
+      );
+
+      await service.updateProfile('user_1', { school: '   ', region: null });
+      expect(prisma.user.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ school: null, region: null }),
+        }),
+      );
     });
 
     it('throws ConflictException on a duplicate email (Prisma P2002)', async () => {
@@ -504,6 +537,91 @@ describe('AuthService', () => {
       prisma.user.update.mockRejectedValue(unexpected);
 
       await expect(service.updateProfile('user_1', { firstName: 'Juan' })).rejects.toBe(unexpected);
+    });
+  });
+
+  describe('updateStudentExamGoal', () => {
+    it('writes an official date to targetExamDate and clears customTargetExamDate', async () => {
+      const officialDate = new Date('2026-12-15T00:00:00.000Z');
+      prisma.examDate.findUnique.mockResolvedValue({
+        date: officialDate,
+        name: 'Dec 2026',
+        isOpen: true,
+        isOver: false,
+      });
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateStudentExamGoal('user_1', { targetExamDate: officialDate });
+
+      expect(prisma.examDate.findUnique).toHaveBeenCalledWith({ where: { date: officialDate } });
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: { targetExamDate: officialDate, customTargetExamDate: null },
+        select: expect.objectContaining({ id: true }),
+      });
+    });
+
+    it('falls back to customTargetExamDate for a date with no matching ExamDate row, avoiding the FK violation', async () => {
+      const pickedDate = new Date('2026-12-20T00:00:00.000Z');
+      prisma.examDate.findUnique.mockResolvedValue(null);
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateStudentExamGoal('user_1', { targetExamDate: pickedDate });
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: { targetExamDate: null, customTargetExamDate: pickedDate },
+        select: expect.objectContaining({ id: true }),
+      });
+    });
+
+    it('clears both date columns when targetExamDate is explicitly nulled ("haven\'t decided yet")', async () => {
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateStudentExamGoal('user_1', { targetExamDate: null });
+
+      expect(prisma.examDate.findUnique).not.toHaveBeenCalled();
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: { targetExamDate: null, customTargetExamDate: null },
+        select: expect.objectContaining({ id: true }),
+      });
+    });
+
+    it('leaves both date columns untouched when targetExamDate is omitted', async () => {
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateStudentExamGoal('user_1', { goalCompetencyLevel: 4 });
+
+      expect(prisma.examDate.findUnique).not.toHaveBeenCalled();
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: { goalCompetencyLevel: 4 },
+        select: expect.objectContaining({ id: true }),
+      });
+    });
+  });
+
+  describe('updateStudentStudyPlan', () => {
+    it('routes a non-official exam date to customTargetExamDate the same way updateStudentExamGoal does', async () => {
+      const pickedDate = new Date('2026-12-25T00:00:00.000Z');
+      prisma.examDate.findUnique.mockResolvedValue(null);
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateStudentStudyPlan('user_1', {
+        studyDays: [true, true, true, true, true, false, false],
+        targetExamDate: pickedDate,
+      });
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: {
+          studyDays: [true, true, true, true, true, false, false],
+          targetExamDate: null,
+          customTargetExamDate: pickedDate,
+        },
+        select: expect.objectContaining({ id: true }),
+      });
     });
   });
 

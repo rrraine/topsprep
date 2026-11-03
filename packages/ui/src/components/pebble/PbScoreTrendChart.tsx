@@ -62,95 +62,101 @@ export function PbScoreTrendChart({
 
   return (
     <div className={`relative h-[220px] w-full ${className}`}>
-      {levelBand ? (
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bg-pb-green-700 opacity-10"
-          style={{
-            top: `${yPercent(Math.min(levelBand.high, yMax))}%`,
-            bottom: `${100 - yPercent(Math.max(levelBand.low, yMin))}%`,
-          }}
-        />
-      ) : null}
-      {levelBand ? (
-        <span
-          aria-hidden="true"
-          className="absolute left-1 text-[10px] font-semibold text-pb-green-700"
-          style={{ top: `${yPercent(Math.min(levelBand.high, yMax))}%` }}
-        >
-          {levelBand.label}
-        </span>
-      ) : null}
-
-      <svg
-        className="absolute inset-0 size-full"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <polyline
-          points={polylinePoints}
-          fill="none"
-          stroke="var(--pb-green-700)"
-          strokeWidth={1.5}
-          vectorEffect="non-scaling-stroke"
-        />
-      </svg>
-
-      {points.map((point, index) => {
-        const left = xPercent(index);
-        const top = yPercent(point.value);
-        const flip = left < 30 ? 'right' : left > 70 ? 'left' : undefined;
-        return (
-          <button
-            key={point.id}
-            type="button"
-            aria-label={`${point.label}, ${point.dateLabel}, ${point.value} points`}
-            onMouseEnter={() => setHoveredId(point.id)}
-            onMouseLeave={() => setHoveredId((current) => (current === point.id ? null : current))}
-            onFocus={() => setHoveredId(point.id)}
-            onBlur={() => setHoveredId((current) => (current === point.id ? null : current))}
-            onClick={point.onClick}
-            className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-pb-surface bg-pb-green-700"
-            style={{ left: `${left}%`, top: `${top}%` }}
+      {/* Plot area inset from the edges, so a point at the top or bottom of the range (a score of
+          0, say) keeps its whole dot, line and "Best" tag in view instead of being clipped. */}
+      <div className="absolute inset-x-3 top-7 bottom-3">
+        {levelBand ? (
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bg-pb-green-700 opacity-10"
+            style={{
+              top: `${yPercent(Math.min(levelBand.high, yMax))}%`,
+              bottom: `${100 - yPercent(Math.max(levelBand.low, yMin))}%`,
+            }}
+          />
+        ) : null}
+        {levelBand ? (
+          <span
+            aria-hidden="true"
+            className="absolute left-1 text-[10px] font-semibold text-pb-green-700"
+            style={{ top: `${yPercent(Math.min(levelBand.high, yMax))}%` }}
           >
-            {point.isBest ? (
-              <span
-                aria-hidden="true"
-                className="absolute left-1/2 bottom-[calc(100%+4px)] -translate-x-1/2 rounded-full bg-pb-ink px-1.5 py-0.5 text-[9px] font-bold whitespace-nowrap text-pb-surface"
-              >
-                Best
-              </span>
-            ) : null}
-            {hoveredId === point.id ? (
-              <div
-                className={`absolute bottom-[calc(100%+8px)] z-10 ${
-                  flip === 'right'
-                    ? 'left-0'
-                    : flip === 'left'
-                      ? 'right-0'
-                      : 'left-1/2 -translate-x-1/2'
-                }`}
-              >
-                <PbChartPopup
-                  label={point.label}
-                  value={`${point.value} pts`}
-                  change={
-                    point.changeFromPrevious === null
-                      ? { text: 'First attempt', tone: 'neutral' }
-                      : {
-                          text: `${point.changeFromPrevious >= 0 ? '↑' : '↓'} ${Math.abs(point.changeFromPrevious)} vs previous`,
-                          tone: point.changeFromPrevious >= 0 ? 'up' : 'down',
-                        }
-                  }
-                  hint={point.onClick ? 'Click to view results' : undefined}
-                  flip={flip}
-                />
-              </div>
-            ) : null}
-          </button>
-        );
-      })}
+            {levelBand.label}
+          </span>
+        ) : null}
+
+        <svg
+          className="absolute inset-0 size-full overflow-visible"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <polyline
+            points={polylinePoints}
+            fill="none"
+            stroke="var(--pb-green-700)"
+            strokeWidth={1.5}
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+
+        {points.map((point, index) => {
+          const left = xPercent(index);
+          const top = yPercent(point.value);
+          const flip = left < 30 ? 'right' : left > 70 ? 'left' : undefined;
+          return (
+            <button
+              key={point.id}
+              type="button"
+              aria-label={`${point.label}, ${point.dateLabel}, ${point.value} points`}
+              onMouseEnter={() => setHoveredId(point.id)}
+              onMouseLeave={() =>
+                setHoveredId((current) => (current === point.id ? null : current))
+              }
+              onFocus={() => setHoveredId(point.id)}
+              onBlur={() => setHoveredId((current) => (current === point.id ? null : current))}
+              onClick={point.onClick}
+              className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-pb-surface bg-pb-green-700"
+              style={{ left: `${left}%`, top: `${top}%` }}
+            >
+              {point.isBest ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-1/2 bottom-[calc(100%+4px)] -translate-x-1/2 rounded-full bg-pb-ink px-1.5 py-0.5 text-[9px] font-bold whitespace-nowrap text-pb-surface"
+                >
+                  Best
+                </span>
+              ) : null}
+              {hoveredId === point.id ? (
+                <div
+                  className={`absolute bottom-[calc(100%+8px)] z-10 ${
+                    flip === 'right'
+                      ? 'left-0'
+                      : flip === 'left'
+                        ? 'right-0'
+                        : 'left-1/2 -translate-x-1/2'
+                  }`}
+                >
+                  <PbChartPopup
+                    label={point.label}
+                    value={`${point.value} pts`}
+                    change={
+                      point.changeFromPrevious === null
+                        ? { text: 'First attempt', tone: 'neutral' }
+                        : {
+                            text: `${point.changeFromPrevious >= 0 ? '↑' : '↓'} ${Math.abs(point.changeFromPrevious)} vs previous`,
+                            tone: point.changeFromPrevious >= 0 ? 'up' : 'down',
+                          }
+                    }
+                    hint={point.onClick ? 'Click to view results' : undefined}
+                    flip={flip}
+                  />
+                </div>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -104,8 +104,11 @@ export default function LibraryPage(): React.JSX.Element {
       for (const id of activeSearchCollapse?.closedSectionIds ?? []) auto.delete(id);
       return auto;
     }
-    const sectionId =
-      browseOpen[activeDomain.code]?.sectionId ?? activeDomain.sections[0]?.id ?? null;
+    // A domain never visited opens its first section; once the student has collapsed
+    // everything (`sectionId: null`), it stays collapsed — `??` would treat that null as "never
+    // visited" and force the first section back open.
+    const visited = browseOpen[activeDomain.code];
+    const sectionId = visited ? visited.sectionId : (activeDomain.sections[0]?.id ?? null);
     return sectionId ? new Set([sectionId]) : new Set();
   }, [activeDomain, filtering, keyword, typeFilter, activeSearchCollapse, browseOpen]);
 
@@ -148,7 +151,7 @@ export default function LibraryPage(): React.JSX.Element {
     }
     setBrowseOpen((prev) => {
       const current = prev[activeDomain.code];
-      const currentSectionId = current?.sectionId ?? activeDomain.sections[0]?.id ?? null;
+      const currentSectionId = current ? current.sectionId : (activeDomain.sections[0]?.id ?? null);
       const isOpen = currentSectionId === sectionId;
       return {
         ...prev,
@@ -213,29 +216,16 @@ export default function LibraryPage(): React.JSX.Element {
     );
   }
 
-  // v4.1: the active domain tab's play button starts a Zen-layout practice exam of every
-  // question in that domain directly — unlike Section/Subtopic Practice, it skips Practice setup.
+  // The active domain tab's play button opens Practice setup like a Section's does, but for the
+  // whole domain: every Section is pre-selected and listed as a topic (no subtopics shown).
   function handlePracticeDomain(domainCode: string): void {
     const domain = domains.find((candidate) => candidate.code === domainCode);
     if (!domain) return;
-    const subtopicIds = domain.sections.flatMap((section) =>
-      section.subtopics.map((subtopic) => subtopic.id),
+    const hasQuestions = domain.sections.some((section) =>
+      section.subtopics.some((subtopic) => subtopic.questions.length > 0),
     );
-    const count = domain.sections.reduce(
-      (sum, section) =>
-        sum + section.subtopics.reduce((inner, subtopic) => inner + subtopic.questions.length, 0),
-      0,
-    );
-    if (subtopicIds.length === 0 || count === 0) return;
-    writePendingTargetedConfig({
-      domain: domainCode,
-      subtopicIds,
-      types: [],
-      count,
-      timeLimitMin: 0,
-      check: 'each',
-    });
-    router.push('/practice/targeted');
+    if (!hasQuestions) return;
+    router.push(`/practice/setup?${toQuery({ domain: domainCode, type: typeFilter })}`);
   }
 
   // README: "Clicking a question starts a session on that question" — a TARGETED session scoped

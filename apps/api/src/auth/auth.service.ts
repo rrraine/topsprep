@@ -125,7 +125,14 @@ export class AuthService {
     id: string,
     data: { targetExamDate?: Date | null; goalCompetencyLevel?: number },
   ): Promise<SafeUserRecord> {
-    return this.prisma.user.update({ where: { id }, data, select: userSafeSelect });
+    const { targetExamDate, ...rest } = data;
+    const examDateColumns =
+      targetExamDate !== undefined ? await this.resolveExamDateColumns(targetExamDate) : {};
+    return this.prisma.user.update({
+      where: { id },
+      data: { ...rest, ...examDateColumns },
+      select: userSafeSelect,
+    });
   }
 
   /**
@@ -136,12 +143,37 @@ export class AuthService {
     id: string,
     data: { studyDays?: boolean[]; sessionLengthMinutes?: number; targetExamDate?: Date | null },
   ): Promise<SafeUserRecord> {
-    return this.prisma.user.update({ where: { id }, data, select: userSafeSelect });
+    const { targetExamDate, ...rest } = data;
+    const examDateColumns =
+      targetExamDate !== undefined ? await this.resolveExamDateColumns(targetExamDate) : {};
+    return this.prisma.user.update({
+      where: { id },
+      data: { ...rest, ...examDateColumns },
+      select: userSafeSelect,
+    });
+  }
+
+  /**
+   * @description Routes a picked exam date onto the right `User` column: `targetExamDate` (the
+   * `ExamDate` FK) when the date matches an admin-curated registration window, otherwise the
+   * free-form `customTargetExamDate` fallback — never both, satisfying the `users` table's
+   * mutual-exclusivity CHECK constraint. A date that used to be official but was removed from
+   * `ExamDate` falls back to `customTargetExamDate` rather than failing the FK.
+   */
+  private async resolveExamDateColumns(
+    date: Date | null,
+  ): Promise<{ targetExamDate: Date | null; customTargetExamDate: Date | null }> {
+    if (!date) return { targetExamDate: null, customTargetExamDate: null };
+    const officialMatch = await this.prisma.examDate.findUnique({ where: { date } });
+    return officialMatch
+      ? { targetExamDate: date, customTargetExamDate: null }
+      : { targetExamDate: null, customTargetExamDate: date };
   }
 
   /**
    * @description Updates the Personal Information fields this schema actually backs
-   * (docs/TO-RESOLVE.md #14) — `firstName`/`lastName`/`email`. Student ID/Course/Year & Section
+   * (docs/TO-RESOLVE.md #14) — `firstName`/`lastName`/`email`, plus `school`/`region` (stored
+   * trimmed; a blank school or a `null` either clears it). Student ID/Course/Year & Section
    * have no backend field and stay local-only on the frontend. Every field is independently
    * optional, same "omitted means untouched" convention as `updateStudentExamGoal`. No session
    * rotation needed — the JWT payload only carries `sub`/`role`, never email or name, so nothing
@@ -153,7 +185,13 @@ export class AuthService {
     try {
       return await this.prisma.user.update({
         where: { id },
-        data: { firstName: dto.firstName, lastName: dto.lastName, email: dto.email },
+        data: {
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          email: dto.email,
+          school: dto.school === undefined ? undefined : dto.school?.trim() || null,
+          region: dto.region,
+        },
         select: userSafeSelect,
       });
     } catch (error) {
@@ -661,9 +699,12 @@ export class AuthService {
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
+      school: user.school,
+      region: user.region,
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
       targetExamDate: user.targetExamDate,
+      customTargetExamDate: user.customTargetExamDate,
       goalCompetencyLevel: user.goalCompetencyLevel,
       studyDays: user.studyDays,
       sessionLengthMinutes: user.sessionLengthMinutes,

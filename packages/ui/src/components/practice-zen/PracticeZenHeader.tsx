@@ -13,11 +13,11 @@ export type QuestionDotStatus = 'unanswered' | 'correct' | 'wrong' | 'ungraded';
 
 const DOT_STATUS_CLASS: Record<QuestionDotStatus, string> = {
   unanswered: 'bg-pb-border-strong',
-  correct: 'bg-pb-green-500',
+  correct: 'bg-pb-track-done',
   // Standards §S7 specs a striped fill for "wrong" — approximated here with a solid tone; a true
   // diagonal-stripe fill is a finer-grained follow-up, not core to this pass.
   wrong: 'bg-pb-red-300',
-  ungraded: 'bg-pb-green-300',
+  ungraded: 'bg-pb-track-ungraded',
 };
 
 export interface PracticeZenHeaderProps {

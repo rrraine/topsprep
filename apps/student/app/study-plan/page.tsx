@@ -18,12 +18,17 @@ import {
   PlayIcon,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { EMPTY_STUDY_PLAN_OVERVIEW, fetchStudyPlanOverview } from '../../lib/study-plan-api';
 import { MyPlanCard } from './_components/MyPlanCard';
+
+/** Week-strip days shown at once on phones, where seven don't fit. */
+const MOBILE_VISIBLE_DAYS = 2;
+/** Matches Tailwind's below-`sm` (640px) range, the strip's two-day layout. */
+const PHONE_MEDIA_QUERY = '(max-width: 639.98px)';
 
 interface WeekDay {
   weekdayIndex: number;
@@ -183,6 +188,7 @@ export default function StudyPlanPage(): React.JSX.Element {
   const [weekAnchor, setWeekAnchor] = useState(today);
   const [selectedDate, setSelectedDate] = useState(today);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarTriggerRef = useRef<HTMLButtonElement>(null);
   const [calendarMonth, setCalendarMonth] = useState(today);
   const [tourOpen, setTourOpen] = useState(false);
 
@@ -205,6 +211,13 @@ export default function StudyPlanPage(): React.JSX.Element {
   const isCurrentWeek = weekDays.some((day) => isSameDay(day.date, today));
   const selectedDay = weekDays.find((day) => isSameDay(day.date, selectedDate)) ?? weekDays[0];
   const isSelectedToday = Boolean(selectedDay && isSameDay(selectedDay.date, today));
+  // Phones show two days of the week strip: the selected day and the one after it (or the one
+  // before, when Sunday is selected).
+  const selectedIndex = Math.max(
+    0,
+    weekDays.findIndex((day) => isSameDay(day.date, selectedDate)),
+  );
+  const mobilePairStart = Math.min(selectedIndex, weekDays.length - MOBILE_VISIBLE_DAYS);
 
   function goToLesson(lesson: StudyPlanLesson): void {
     router.push(
@@ -218,6 +231,19 @@ export default function StudyPlanPage(): React.JSX.Element {
     const next = new Date(weekAnchor);
     next.setDate(next.getDate() + deltaDays);
     setWeekAnchor(next);
+  }
+
+  /** The week strip's arrows: a whole week on wider screens; on phones, where only two days
+   *  fit (see `mobilePairStart`), they step the selected day by two instead. */
+  function stepStrip(direction: 1 | -1): void {
+    if (window.matchMedia(PHONE_MEDIA_QUERY).matches) {
+      const next = new Date(selectedDate);
+      next.setDate(next.getDate() + direction * MOBILE_VISIBLE_DAYS);
+      setSelectedDate(next);
+      setWeekAnchor(next);
+      return;
+    }
+    shiftWeek(direction * 7);
   }
 
   function selectDate(date: Date): void {
@@ -239,7 +265,9 @@ export default function StudyPlanPage(): React.JSX.Element {
         <div id="p-week" className="flex flex-wrap items-center gap-2">
           <div className="relative w-fit">
             <button
+              ref={calendarTriggerRef}
               type="button"
+              aria-expanded={calendarOpen}
               onClick={() => setCalendarOpen((open) => !open)}
               className="flex h-10 items-center gap-2 rounded-full border border-pb-border bg-pb-surface pr-4 pl-3.5 text-[13px] font-bold text-pb-ink transition-colors duration-200 hover:border-pb-ink"
             >
@@ -262,6 +290,7 @@ export default function StudyPlanPage(): React.JSX.Element {
               align="left"
               widthClassName="w-[340px]"
               aria-label="Choose a date"
+              triggerRef={calendarTriggerRef}
             >
               <div className="p-4">
                 <div className="mb-3 flex items-center justify-between">
@@ -309,37 +338,41 @@ export default function StudyPlanPage(): React.JSX.Element {
                     const isAllDone = heatmapHasData && intensity !== null && intensity >= 3;
                     const hasSessions = heatmapHasData && intensity !== null && intensity > 0;
                     return (
+                      // One 40px box per day holding both the number and its dot
+                      // (screenshots/10-study-plan-calendar): the selected day is a filled box
+                      // with an ink outline, today an outline only.
                       <button
                         key={date.toISOString()}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => selectDate(date)}
-                        className="flex flex-col items-center gap-0.5 py-1"
+                        className="flex justify-center py-0.5"
                       >
                         <span
-                          className={`flex size-7 items-center justify-center rounded-[8px] text-[12px] ${
+                          className={`flex size-10 flex-col items-center justify-center gap-[3px] rounded-[10px] border-[1.5px] text-[12px] transition-colors duration-200 ${
                             isSelected
-                              ? 'bg-pb-green-200 font-bold text-pb-ink'
+                              ? 'border-pb-ink bg-pb-green-200 font-bold text-pb-ink'
                               : isToday
-                                ? 'border-[1.5px] border-pb-ink font-bold text-pb-ink'
+                                ? 'border-pb-ink font-bold text-pb-ink'
                                 : inMonth
-                                  ? 'text-pb-ink'
-                                  : 'text-pb-faint'
+                                  ? 'border-transparent text-pb-ink hover:bg-pb-surface-2'
+                                  : 'border-transparent text-pb-faint hover:bg-pb-surface-2'
                           }`}
                         >
-                          {date.getDate()}
+                          <span className="leading-none">{date.getDate()}</span>
+                          <span
+                            aria-hidden="true"
+                            className={`size-[5px] rounded-full ${
+                              isExam
+                                ? 'border-[1.5px] border-pb-red-300'
+                                : isAllDone
+                                  ? 'bg-pb-green-500'
+                                  : hasSessions
+                                    ? 'bg-pb-faint'
+                                    : 'bg-transparent'
+                            }`}
+                          />
                         </span>
-                        <span
-                          aria-hidden="true"
-                          className={`size-[5px] rounded-full ${
-                            isExam
-                              ? 'border-[1.5px] border-pb-red-300'
-                              : isAllDone
-                                ? 'bg-pb-green-500'
-                                : hasSessions
-                                  ? 'bg-pb-faint'
-                                  : 'bg-transparent'
-                          }`}
-                        />
                       </button>
                     );
                   })}
@@ -349,10 +382,6 @@ export default function StudyPlanPage(): React.JSX.Element {
                   <span className="flex items-center gap-1.5">
                     <span className="size-2.5 rounded-[3px] border-[1.5px] border-pb-ink" />
                     Today
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-[3px] bg-pb-green-200" />
-                    Selected
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="size-2.5 rounded-full border-[1.5px] border-pb-red-300" />
@@ -408,15 +437,17 @@ export default function StudyPlanPage(): React.JSX.Element {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            aria-label="Previous week"
-            onClick={() => shiftWeek(-7)}
+            aria-label="Previous"
+            onClick={() => stepStrip(-1)}
             className="flex size-8 shrink-0 items-center justify-center rounded-full text-pb-muted hover:bg-pb-surface-2 hover:text-pb-ink"
           >
             <ChevronLeftIcon className="size-4" />
           </button>
 
-          <div className="grid flex-1 grid-cols-7 gap-2">
-            {weekDays.map((day) => {
+          <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-7">
+            {weekDays.map((day, index) => {
+              const shownOnPhone =
+                index >= mobilePairStart && index < mobilePairStart + MOBILE_VISIBLE_DAYS;
               const selected = isSameDay(day.date, selectedDate);
               const isToday = isSameDay(day.date, today);
               const isPast = day.date < today && !isToday;
@@ -426,6 +457,8 @@ export default function StudyPlanPage(): React.JSX.Element {
                   type="button"
                   onClick={() => selectDate(day.date)}
                   className={`flex flex-col items-center gap-1 rounded-2xl border-[1.5px] px-2 py-3 transition-colors duration-200 ${
+                    shownOnPhone ? '' : 'max-sm:hidden'
+                  } ${
                     selected
                       ? 'border-pb-green-200 bg-pb-green-200'
                       : isToday
@@ -453,8 +486,8 @@ export default function StudyPlanPage(): React.JSX.Element {
 
           <button
             type="button"
-            aria-label="Next week"
-            onClick={() => shiftWeek(7)}
+            aria-label="Next"
+            onClick={() => stepStrip(1)}
             className="flex size-8 shrink-0 items-center justify-center rounded-full text-pb-muted hover:bg-pb-surface-2 hover:text-pb-ink"
           >
             <ChevronLeftIcon className="size-4 rotate-180" />

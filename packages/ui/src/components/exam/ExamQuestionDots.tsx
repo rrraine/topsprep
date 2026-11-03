@@ -35,9 +35,9 @@ export function ExamQuestionDots({
         const isAnswered = answered.has(index);
         const isFlagged = flagged.has(index);
         const fill = current
-          ? 'bg-pb-green-700'
+          ? 'bg-pb-track-current'
           : isAnswered
-            ? 'bg-pb-green-200'
+            ? 'bg-pb-track-answered-dot'
             : 'bg-pb-border-strong';
         return (
           <button

@@ -1,6 +1,8 @@
 import type {
   MockExamBenchmark,
+  MockExamBenchmarkGroup,
   MockExamBenchmarkRow,
+  MockExamBenchmarkScope,
   StudentDashboardCompetencyProfile,
   StudentDashboardCountdown,
   StudentDashboardGoal,
@@ -96,10 +98,17 @@ export const EMPTY_STUDENT_DASHBOARD_OVERVIEW: StudentDashboardOverview = {
   benchmark: null,
 };
 
-function parseBenchmark(raw: unknown): MockExamBenchmark | null {
+const BENCHMARK_SCOPES: readonly MockExamBenchmarkScope[] = ['all', 'region', 'school'];
+const BENCHMARK_STATUSES: readonly MockExamBenchmarkGroup['status'][] = [
+  'ready',
+  'too-few',
+  'not-set',
+];
+
+function parseBenchmarkGroup(raw: unknown): MockExamBenchmarkGroup | null {
   if (!raw || typeof raw !== 'object') return null;
-  const value = raw as Partial<MockExamBenchmark>;
-  if (typeof value.yourScore !== 'number' || typeof value.percentile !== 'number') return null;
+  const value = raw as Partial<MockExamBenchmarkGroup>;
+  if (!value.scope || !BENCHMARK_SCOPES.includes(value.scope)) return null;
   const rows: MockExamBenchmarkRow[] = Array.isArray(value.rows)
     ? value.rows.filter(
         (row): row is MockExamBenchmarkRow =>
@@ -110,12 +119,26 @@ function parseBenchmark(raw: unknown): MockExamBenchmark | null {
       )
     : [];
   return {
-    yourScore: value.yourScore,
-    percentile: value.percentile,
+    scope: value.scope,
+    label: typeof value.label === 'string' ? value.label : null,
+    status: value.status && BENCHMARK_STATUSES.includes(value.status) ? value.status : 'too-few',
+    percentile: numberOrDefault(value.percentile, 0),
     sampleSize: numberOrDefault(value.sampleSize, 0),
     curve: Array.isArray(value.curve) ? value.curve.filter((n) => typeof n === 'number') : [],
     rows,
   };
+}
+
+function parseBenchmark(raw: unknown): MockExamBenchmark | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Partial<MockExamBenchmark>;
+  if (typeof value.yourScore !== 'number') return null;
+  const groups = Array.isArray(value.groups)
+    ? value.groups
+        .map(parseBenchmarkGroup)
+        .filter((group): group is MockExamBenchmarkGroup => group !== null)
+    : [];
+  return { yourScore: value.yourScore, groups };
 }
 
 /**

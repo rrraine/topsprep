@@ -7,7 +7,7 @@ export function AccountGoalIcon({ className }: IconProps): React.JSX.Element {
   return (
     <RoughNavIcon className={className}>
       <circle cx="24" cy="24" r="15" />
-      <circle cx="24" cy="24" r="9" className="fill-pb-green-200" />
+      <circle cx="24" cy="24" r="9" className="fill-pb-icon-fill" />
       <circle cx="24" cy="24" r="3" className="fill-pb-ink" />
     </RoughNavIcon>
   );

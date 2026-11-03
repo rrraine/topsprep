@@ -8,13 +8,16 @@ export type {
   MockExamSubmission,
   PracticeResponseInput,
   PracticeSessionInfo,
+  PreAssessmentResultInput,
   RecentSessionInfo,
   StoredMasterySnapshot,
   RoutedItemIds,
   RouteNextItemsInput,
   SessionDomainDeltaRow,
   SessionResponseDetail,
+  SessionTopicDeltaRow,
   StoredMasteryEstimate,
+  StoredPreAssessmentResult,
   TopicMasteryResult,
 } from './progress-sync.service.js';
 export { BKT_PRIOR_L0 } from './bkt.util.js';

@@ -1,26 +1,39 @@
 'use client';
 
+import { PH_REGIONS, SCHOOL_NAME_MAX_LENGTH, phRegionLabel } from '@topsprep/types';
 import { useEffect, useState } from 'react';
 import { GoogleIcon } from '../icons/GoogleIcon';
 import { PencilIcon } from '../icons/PencilIcon';
 import { PbButton } from '../pebble/PbButton';
 import { PbDialog } from '../pebble/PbDialog';
 import { PbInput } from '../pebble/PbInput';
+import { PbSelect } from '../pebble/PbSelect';
+
+const REGION_OPTIONS = [
+  { value: '', label: 'Select your region' },
+  ...PH_REGIONS.map((region) => ({ value: region.code, label: region.label })),
+];
 
 export interface ProfileTabPersonalInfo {
   firstName: string;
   lastName: string;
   email: string;
+  /** Blank until set. */
+  school: string;
+  /** A `PH_REGIONS` code, or blank until set. */
+  region: string;
 }
+
+export type ProfileTabEditableInfo = Omit<ProfileTabPersonalInfo, 'email'>;
 
 export interface ProfileTabProps {
   initials: string;
   fullName: string | null;
   memberSinceLabel: string | null;
   personalInfo: ProfileTabPersonalInfo;
-  /** Saves first/last name (email is read-only, Standards §S14). Resolving ends the "Saving…"
-   * state and flashes "Saved"; rejecting keeps the form open with `errorMessage`. */
-  onSave: (values: { firstName: string; lastName: string }) => Promise<void>;
+  /** Saves name, school and region (email is read-only, Standards §S14). Resolving ends the
+   * "Saving…" state and flashes "Saved"; rejecting keeps the form open with `errorMessage`. */
+  onSave: (values: ProfileTabEditableInfo) => Promise<void>;
   errorMessage?: string | null;
   onSignOutAllDevices: () => void;
   isSigningOutAllDevices?: boolean;
@@ -79,7 +92,12 @@ export function ProfileTab({
   async function handleSave(): Promise<void> {
     setSaving(true);
     try {
-      await onSave({ firstName: draft.firstName, lastName: draft.lastName });
+      await onSave({
+        firstName: draft.firstName,
+        lastName: draft.lastName,
+        school: draft.school,
+        region: draft.region,
+      });
       setEditing(false);
       setSaved(true);
     } finally {
@@ -150,7 +168,7 @@ export function ProfileTab({
         </div>
 
         <div className="flex items-center gap-3.5">
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-pb-green-200 text-[18px] font-bold text-pb-ink">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-pb-avatar text-[18px] font-bold text-pb-nav-active-ink">
             {initials}
           </span>
           <div>
@@ -194,6 +212,43 @@ export function ProfileTab({
           className={`${LOCKED_FIELD_CLASS} text-pb-muted!`}
           title="Email can't be changed here"
         />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <PbInput
+            label="School"
+            placeholder={editing ? 'e.g. Cebu Institute of Technology – University' : 'Not set'}
+            maxLength={SCHOOL_NAME_MAX_LENGTH}
+            value={editing ? draft.school : personalInfo.school}
+            disabled={!editing}
+            className={editing ? '' : LOCKED_FIELD_CLASS}
+            onChange={(event) => setDraft((prev) => ({ ...prev, school: event.target.value }))}
+          />
+          {editing ? (
+            <div>
+              <span className="mb-1.5 block pl-3.5 text-[12px] font-semibold text-pb-ink">
+                Region
+              </span>
+              <PbSelect
+                aria-label="Region"
+                value={draft.region}
+                onChange={(value) => setDraft((prev) => ({ ...prev, region: value }))}
+                options={REGION_OPTIONS}
+                className="w-full"
+              />
+            </div>
+          ) : (
+            <PbInput
+              label="Region"
+              value={phRegionLabel(personalInfo.region) ?? ''}
+              placeholder="Not set"
+              disabled
+              className={LOCKED_FIELD_CLASS}
+            />
+          )}
+        </div>
+        <p className="-mt-2 pl-3.5 text-[11px] text-pb-muted">
+          School and region are only used to compare your Mock Exam score with students there on the
+          Dashboard&apos;s Benchmark tab. No one else sees them.
+        </p>
       </div>
 
       <div className="flex flex-col gap-4 rounded-[20px] border border-pb-border bg-pb-surface p-6">

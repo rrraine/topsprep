@@ -24,7 +24,7 @@ export interface SectionRowProps {
 }
 
 /**
- * @description One Section row (Standards §6.16): number/name/mastery-bar toggle on the left and
+ * @description One Section row (Standards §6.16): number/name/progress-bar toggle on the left and
  * an ink "Practice" button on the right, expanding into its Subtopic cards. The filtering is
  * resolved here (not passed pre-filtered), since a Section needs both its own total count and
  * its filtered count side by side ("6 of 24 questions · 2 subtopics").
@@ -72,6 +72,7 @@ export function SectionRow({
                 · {section.subtopics.length} subtopics
               </span>
             </span>
+            {/* `pct` is the share of this section's questions answered. */}
             <span className="flex items-center gap-2">
               <PbMasteryBar pct={section.pct} maxWidthPx={320} />
               <span className="min-w-8 text-[12px] font-bold text-pb-ink">

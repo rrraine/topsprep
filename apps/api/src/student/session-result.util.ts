@@ -1,6 +1,11 @@
 import type { SessionMode } from '@topsprep/db';
-import type { SessionDomainDeltaRow, SessionResponseDetail } from '../progress-sync/index.js';
+import type {
+  SessionDomainDeltaRow,
+  SessionResponseDetail,
+  SessionTopicDeltaRow,
+} from '../progress-sync/index.js';
 import {
+  maxPointsFor,
   readGradableContent,
   toAnswerReveal,
   type GradableContent,
@@ -12,15 +17,12 @@ import type {
   SessionResultDomainDelta,
   SessionResultItem,
   SessionResultItemDetail,
+  SessionResultTopicDelta,
   StudentPracticeItem,
 } from '@topsprep/types';
 
 const MODE_TITLE: Record<'ZEN' | 'TARGETED', string> = {
   ZEN: 'Zen Session',
-  // TODO(design): Standards §6.11 names a targeted session by its subsection instead of a
-  // number ("the subsection name for targeted sessions") for the Recent sessions timeline list —
-  // not implemented here, since reconstructing a readable name from `PracticeSession.config`
-  // after the fact needs another Topic-name lookup this endpoint doesn't otherwise need.
   TARGETED: 'Practice Session',
 };
 
@@ -71,15 +73,17 @@ function readableCorrectAnswer(content: GradableContent): string {
   return reveal.modelAnswer ?? '';
 }
 
-function resultStatus(isCorrect: boolean | null): SessionResultItem['status'] {
+function resultStatus(response: SessionResponseDetail): SessionResultItem['status'] {
+  if (!response.answered) return 'unanswered';
+  const { isCorrect } = response;
   if (isCorrect === true) return 'right';
   if (isCorrect === false) return 'wrong';
   return 'self';
 }
 
 /**
- * @description Assembles `SessionResult.items` from the raw response rows
- * `ProgressSyncService.getSessionResponseDetails` returns. Pure (given already-fetched rows) —
+ * @description Assembles `SessionResult.items` from the raw rows
+ * `ProgressSyncService.getSessionResponseDetails` returns — skipped questions included. Pure (given already-fetched rows) —
  * all the content-bank parsing (answer keys, readable rendering) happens here, once, server-side.
  */
 export function buildSessionResultItems(responses: SessionResponseDetail[]): SessionResultItem[] {
@@ -91,9 +95,10 @@ export function buildSessionResultItems(responses: SessionResponseDetail[]): Ses
       type: content.type,
       domain: response.domainCode,
       domainName: response.domainName,
-      status: resultStatus(response.isCorrect),
+      status: resultStatus(response),
       points: response.pointsAwarded ?? 0,
-      maxPoints: response.maxPoints ?? 0,
+      // A skipped question still counts toward the total, at 0 points.
+      maxPoints: response.maxPoints ?? maxPointsFor(content),
       yourAnswer: readableAnswer(response.responsePayload, content),
       correctAnswer: readableCorrectAnswer(content),
       why: firstSentence(response.aiExplanationText),
@@ -122,8 +127,8 @@ export function buildSessionResultItemDetail(
   // etc.) isn't retained for a past response, only the summary fields below.
   const grading: ItemGradingResult = {
     status: response.isCorrect === null ? 'ungraded' : 'graded',
-    pointsAwarded: response.pointsAwarded,
-    maxPoints: response.maxPoints ?? 0,
+    pointsAwarded: response.answered ? response.pointsAwarded : 0,
+    maxPoints: response.maxPoints ?? maxPointsFor(content),
     isCorrect: response.isCorrect,
     methods: [],
     rubric: [],
@@ -133,6 +138,7 @@ export function buildSessionResultItemDetail(
 
   return {
     index,
+    answered: response.answered,
     item,
     submittedAnswer: (response.responsePayload as PracticeItemAnswer | null) ?? null,
     result: {
@@ -158,6 +164,39 @@ export function buildSessionResultDomainDeltas(
   }));
 }
 
+/** One row per chosen topic: its rounded mastery change plus how many of the topic's given
+ *  questions were answered and answered correctly. */
+export function buildSessionResultTopicDeltas(
+  rows: SessionTopicDeltaRow[],
+  responses: SessionResponseDetail[],
+): SessionResultTopicDelta[] {
+  return rows.map((row) => {
+    const given = responses.filter((response) => response.topicId === row.topicId);
+    const answered = given.filter((response) => response.answered);
+    return {
+      topicId: row.topicId,
+      name: row.name,
+      from: Math.round(row.from),
+      to: Math.round(row.to),
+      inSession: row.inSession,
+      correct: answered.filter((response) => response.isCorrect === true).length,
+      answered: answered.length,
+      total: given.length,
+    };
+  });
+}
+
+/**
+ * @description The Recent sessions list label for a Targeted session (Standards §6.11 names it by
+ * what was practiced, not a number): the Topic's name, or `Name +N more` when several Topics were
+ * picked. Falls back to `Targeted practice` when no Topic name could be resolved.
+ */
+export function targetedSessionLabel(topicNames: string[]): string {
+  const [first, ...rest] = topicNames;
+  if (!first) return 'Targeted practice';
+  return rest.length > 0 ? `${first} +${rest.length} more` : first;
+}
+
 export function sessionResultTitle(
   mode: Extract<SessionMode, 'ZEN' | 'STUDY_AREA' | 'TARGETED'>,
   sessionNumber: number,
@@ -171,6 +210,8 @@ export function buildSessionResult(input: {
   sessionNumber: number;
   responses: SessionResponseDetail[];
   domainDeltas: SessionDomainDeltaRow[];
+  /** TARGETED only — `null` for the other modes. */
+  topicDeltas: SessionTopicDeltaRow[] | null;
 }): SessionResult {
   return {
     id: input.id,
@@ -178,5 +219,8 @@ export function buildSessionResult(input: {
     mode: input.mode,
     items: buildSessionResultItems(input.responses),
     domainDeltas: buildSessionResultDomainDeltas(input.domainDeltas),
+    topicDeltas: input.topicDeltas
+      ? buildSessionResultTopicDeltas(input.topicDeltas, input.responses)
+      : null,
   };
 }

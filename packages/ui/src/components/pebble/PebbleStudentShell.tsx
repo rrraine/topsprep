@@ -114,17 +114,25 @@ export function PebbleStudentShell({
           // Clicking empty sidebar space (not a nav row, button or the logo) also toggles it.
           if (event.target === event.currentTarget) toggleCollapsed();
         }}
-        className={`sticky top-0 flex h-screen shrink-0 flex-col gap-7 overflow-y-auto border-r border-pb-divider bg-pb-surface py-7 transition-[width] duration-200 print:hidden ${
-          collapsed ? 'w-[clamp(84px,6vw,104px)] px-3' : 'w-[clamp(236px,15vw,300px)] px-5'
+        // Same padding in both states, so the logo and nav icons never shift — only the width
+        // animates, and labels fade out behind the clipped edge (no horizontal scrollbar).
+        className={`sticky top-0 flex h-screen shrink-0 flex-col gap-7 overflow-x-hidden overflow-y-auto border-r border-pb-divider bg-pb-surface px-4 py-7 transition-[width] duration-300 ease-out motion-reduce:transition-none print:hidden ${
+          collapsed ? 'w-[80px]' : 'w-[clamp(236px,15vw,300px)]'
         }`}
       >
-        <div
-          className={
-            collapsed ? 'flex flex-col items-center gap-1 px-0' : 'flex items-center gap-3 px-1'
-          }
-        >
-          <PbBrandMark size={30} />
-          <PbWordmark className={collapsed ? 'text-[11px]' : 'flex-1 text-[18px]'} />
+        <div className="flex items-center gap-3 px-2">
+          <span className="flex w-[30px] shrink-0 justify-center">
+            <PbBrandMark size={30} />
+          </span>
+          <span
+            data-sidebar-label
+            aria-hidden={collapsed}
+            className={`flex-1 whitespace-nowrap transition-opacity duration-200 ${
+              collapsed ? 'opacity-0' : 'opacity-100'
+            }`}
+          >
+            <PbWordmark className="text-[18px]" />
+          </span>
         </div>
 
         <div aria-hidden="true" className="h-px shrink-0 bg-pb-border" />
@@ -137,17 +145,15 @@ export function PebbleStudentShell({
             onNavigate={onNavigate}
           />
 
-          {/* Standards §G: "...then a separator, then Settings." */}
+          {/* Standards §G: "...then a separator, then Settings." The Settings item carries
+           * `sep`, so PbSidebarNav draws that one separator itself. */}
           {navItems.some((item) => item.id === 'settings') ? (
-            <>
-              <div aria-hidden="true" className="h-px shrink-0 bg-pb-border" />
-              <PbSidebarNav
-                items={navItems.filter((item) => item.id === 'settings')}
-                activeId={activeNavId}
-                collapsed={collapsed}
-                onNavigate={onNavigate}
-              />
-            </>
+            <PbSidebarNav
+              items={navItems.filter((item) => item.id === 'settings')}
+              activeId={activeNavId}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+            />
           ) : null}
         </div>
 
@@ -160,7 +166,9 @@ export function PebbleStudentShell({
           size={30}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           onClick={toggleCollapsed}
-          className={collapsed ? 'self-center' : 'self-end'}
+          className={`transition-[margin] duration-300 ease-out motion-reduce:transition-none ${
+            collapsed ? 'mr-[9px] self-end' : 'mr-0 self-end'
+          }`}
         >
           <svg
             viewBox="0 0 24 24"
@@ -189,13 +197,14 @@ export function PebbleStudentShell({
           }}
         />
 
-        <div className="absolute top-10 right-[152px] z-[2] print:hidden">
+        {/* Help, bell and profile. From `md` up they float at the top right (Standards §4.2:
+         * `top:40px`, profile `right:32px`). Below it they'd sit on top of the page title, so they
+         * become a normal right-aligned row above the content instead. */}
+        <div className="relative z-[2] mb-5 flex items-center justify-end gap-3 md:absolute md:top-10 md:right-8 md:mb-0 print:hidden">
           <PbIconButton aria-label="Help" onClick={onHelpClick}>
             <HelpIcon className="size-[18px]" />
           </PbIconButton>
-        </div>
 
-        <div className="absolute top-10 right-[92px] z-[2] print:hidden">
           <NotificationBell
             items={notificationItems}
             onMarkAllRead={onMarkAllNotificationsRead}
@@ -203,9 +212,7 @@ export function PebbleStudentShell({
             hasError={notificationsHaveError}
             variant="pebble"
           />
-        </div>
 
-        <div className="absolute top-10 right-8 z-[2] print:hidden">
           <PbProfileMenu
             name={identity.name}
             email={identity.email}

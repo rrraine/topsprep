@@ -103,4 +103,20 @@ describe('rankRoadmapTopics', () => {
       PRIORITY_TOPIC_COUNT,
     );
   });
+
+  it('ranks a pre-assessment-seeded topic (0 answers) by its estimate, not as not-started', () => {
+    const ranked = rankRoadmapTopics(
+      [topic('weak-seeded', 1), topic('stronger-seeded', 2)],
+      new Map([
+        ['weak-seeded', mastery(0.2, 0)],
+        ['stronger-seeded', mastery(0.4, 0)],
+      ]),
+      3,
+    );
+
+    expect(ranked.map((entry) => [entry.topic.id, entry.status, entry.estimate])).toEqual([
+      ['weak-seeded', 'priority', 0.2],
+      ['stronger-seeded', 'priority', 0.4],
+    ]);
+  });
 });

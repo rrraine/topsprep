@@ -16,12 +16,13 @@ import { numberOrDefault, numberOrNull, stringOrNull } from './parse-utils';
 /**
  * The all-empty/null overview this page renders before the backend has any real data, and the
  * shape backend devs should return from `STUDENT_PROFILE_OVERVIEW_ENDPOINT` once it exists.
- * `program`/`university` stay `null` — no backend field exists for either yet.
+ * `program` stays `null` — no backend field exists for it yet.
  */
 export const EMPTY_STUDENT_PROFILE_OVERVIEW: StudentProfileOverview = {
   identity: { firstName: null, lastName: null, email: null },
   program: null,
   university: null,
+  region: null,
   stats: { studyStreakDays: 0, sessionCount: 0, memberSinceLabel: null },
   examGoal: { targetExamDate: null, goalCompetencyLevel: null },
 };
@@ -46,6 +47,7 @@ function mapProfileOverviewResponse(raw: unknown): StudentProfileOverview {
     },
     program: stringOrNull(body.program),
     university: stringOrNull(body.university),
+    region: stringOrNull(body.region),
     stats: {
       studyStreakDays: numberOrDefault(stats.studyStreakDays, emptyStats.studyStreakDays),
       sessionCount: numberOrDefault(stats.sessionCount, emptyStats.sessionCount),
@@ -86,6 +88,16 @@ export interface UpdateProfileDetails {
   firstName?: string;
   lastName?: string;
   email?: string;
+  /** Blank or `null` clears it. */
+  school?: string | null;
+  /** A `PH_REGIONS` code; `null` clears it. */
+  region?: string | null;
+}
+
+/** What `PATCH /auth/profile` hands back that the student pages use. */
+export interface UpdatedStudentProfile extends StudentProfileIdentity {
+  school: string | null;
+  region: string | null;
 }
 
 /**
@@ -95,7 +107,7 @@ export interface UpdateProfileDetails {
  */
 export async function updateStudentProfile(
   details: UpdateProfileDetails,
-): Promise<StudentProfileIdentity> {
+): Promise<UpdatedStudentProfile> {
   const response = await authorizedFetch(`${API_BASE_URL}/auth/profile`, {
     method: 'PATCH',
     credentials: 'include',
@@ -111,8 +123,16 @@ export async function updateStudentProfile(
     firstName: string | null;
     lastName: string | null;
     email: string;
+    school?: string | null;
+    region?: string | null;
   };
-  return { firstName: user.firstName, lastName: user.lastName, email: user.email };
+  return {
+    firstName: user.firstName,
+    lastName: user.lastName,
+    email: user.email,
+    school: user.school ?? null,
+    region: user.region ?? null,
+  };
 }
 
 export interface ChangePasswordDetails {

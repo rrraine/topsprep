@@ -100,7 +100,6 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
     isNewTopic: false,
     isTeacherReviewed: false,
     reviewer: null,
-    referenceLessonUrl: null,
     context: item.context,
   };
   const content = item.content;

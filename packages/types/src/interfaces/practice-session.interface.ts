@@ -27,10 +27,8 @@ export interface PracticeReviewer {
 
 /**
  * Fields shared by every Study Area/Zen Mode question type — topic/New-topic tagging and the
- * Teacher-Reviewed/reference-lesson feedback metadata. Unlike Mock Exam (design rule #5),
- * Practice/Zen reveals feedback per item. `reviewer` is set only when `isTeacherReviewed` is
- * true. `referenceLessonUrl` links out to the official syllabus source rather than reproducing
- * excerpt text in-app (design rule #4) — omit it if none exists yet.
+ * Teacher-Reviewed feedback metadata. Unlike Mock Exam (design rule #5), Practice/Zen reveals
+ * feedback per item. `reviewer` is set only when `isTeacherReviewed` is true.
  */
 export interface PracticeQuestionMeta {
   id: string;
@@ -39,7 +37,6 @@ export interface PracticeQuestionMeta {
   isNewTopic: boolean;
   isTeacherReviewed: boolean;
   reviewer: PracticeReviewer | null;
-  referenceLessonUrl: string | null;
   /** The "Example"/context block shown above the prompt (SCREEN_SPECS.md §S7: "Optional
    *  'Example' blocks, which can be text, code, candidate chips, a table, or a diagram") —
    *  backed by `StudentPracticeItem.context` (`PracticeItemContext`): a markdown block (prose,

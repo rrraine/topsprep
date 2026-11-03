@@ -29,7 +29,12 @@ export function ExampleCodeBlock({
           <img src={context.imageUrl} alt={context.altText} className="max-w-full rounded-lg" />
         </div>
       ) : (
-        <pre className="overflow-x-auto rounded-2xl border border-pb-border bg-pb-surface p-5 pt-6 font-mono text-[13px] leading-relaxed text-pb-ink">
+        // Long lines wrap instead of scrolling sideways; five lines show before it scrolls down
+        // (5 × the 1.625 line height, plus the top/bottom padding).
+        <pre
+          className="overflow-x-hidden overflow-y-auto rounded-2xl border border-pb-border bg-pb-surface p-5 pt-6 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap text-pb-ink"
+          style={{ maxHeight: 'calc(5 * 1.625em + 2.75rem)' }}
+        >
           {context.markdown}
         </pre>
       )}

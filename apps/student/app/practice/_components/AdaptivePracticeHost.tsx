@@ -2,20 +2,27 @@
 
 import {
   McqPractice,
+  PbButton,
+  PracticeSessionFrame,
   ShortAnswerPractice,
   type AnswerSaveState,
   type QuestionDotStatus,
+  type QuestionReport,
 } from '@topsprep/ui';
-import type { PracticeConfig, PracticeMcqQuestion } from '@topsprep/types';
+import { useQuery } from '@tanstack/react-query';
+import type { LibraryOverview, PracticeConfig, PracticeMcqQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { explainItem } from '../../../lib/explain-item-api';
+import { fetchLibraryOverview } from '../../../lib/library-api';
+import { runScratchCode } from '../../../lib/mock-exam-api';
 import {
   useAdaptivePracticeSession,
   type AdaptivePracticeMode,
   type PracticeSlot,
 } from '../../../lib/hooks/use-adaptive-practice-session';
 import { gradeSummaryOf, toFreeTextAnswer } from '../../../lib/practice-routing-api';
+import { reportQuestion } from '../../../lib/report-question';
 
 export interface AdaptivePracticeHostProps {
   readonly mode: AdaptivePracticeMode;
@@ -47,9 +54,28 @@ const EMPTY_MCQ_QUESTION: PracticeMcqQuestion = {
   explanation: '',
   wrongOptionReasons: {},
   reviewer: null,
-  referenceLessonUrl: null,
   context: null,
 };
+
+/** Each topic's heading for the question panel: its domain code, domain and section as the trail
+ *  ("M1 › Software Development › 1.1 Software Fundamentals"), then the topic's own syllabus
+ *  number and name. */
+function buildTopicHeadings(
+  overview: LibraryOverview,
+): Map<string, { trail: string; title: string }> {
+  const headings = new Map<string, { trail: string; title: string }>();
+  for (const domain of overview.domains) {
+    for (const section of domain.sections) {
+      for (const topic of section.subtopics) {
+        headings.set(topic.id, {
+          trail: `${domain.code} › ${domain.name} › ${section.num} ${section.name}`,
+          title: `${topic.num} ${topic.name}`,
+        });
+      }
+    }
+  }
+  return headings;
+}
 
 function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
   if (!slot) return 'idle';
@@ -59,10 +85,13 @@ function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
 
 /**
  * @description One adaptive Study Area/Zen session on the shared practice templates (MCQ, Short
- * Answer — also used for Description and Case Analysis free text — Diagramming, Programming).
- * Questions are routed by `progress-sync/` a few at a time as the student moves forward, and
- * every answer is graded server-side: selecting an MCQ option, revealing a Short Answer,
- * marking a diagram done, or submitting code. Revealing before answering records a miss.
+ * Answer). Questions are routed by `progress-sync/` a few at a time as the student moves
+ * forward, and every answer is graded server-side: selecting an MCQ option or revealing a Short
+ * Answer. Revealing before answering records a miss.
+ *
+ * Every mode renders inside one `<PracticeSessionFrame>` (header with elapsed time and zoom,
+ * question boxes + tracking progress, tools, Previous/Next, Finish session), kept mounted across
+ * questions; the per-type template inside it renders its question content only (`embedded`).
  */
 export function AdaptivePracticeHost({
   mode,
@@ -77,6 +106,20 @@ export function AdaptivePracticeHost({
   const { slots, ensureLookahead } = session;
   const totalQuestions = slots.length;
   const slot = slots[currentIndex];
+
+  // Every mode names the current question's topic. Syllabus practice shows it above the question
+  // list; Zen, which mixes the whole syllabus, shows the full path at the top of the question
+  // itself instead, since it changes from question to question.
+  const libraryQuery = useQuery({
+    queryKey: ['library-overview'],
+    queryFn: ({ signal }) => fetchLibraryOverview(signal),
+    staleTime: Infinity,
+  });
+  const topicHeadings = useMemo(
+    () => (libraryQuery.data ? buildTopicHeadings(libraryQuery.data) : null),
+    [libraryQuery.data],
+  );
+  const topicHeading = slot ? (topicHeadings?.get(slot.item.topicId) ?? null) : null;
 
   useEffect(() => {
     if (session.status === 'success') ensureLookahead(currentIndex);
@@ -129,26 +172,31 @@ export function AdaptivePracticeHost({
 
   if (session.status === 'success' && totalQuestions === 0) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-cream p-6 text-center">
-        <p className="text-base font-semibold text-[#101828]">No practice items here yet</p>
-        <p className="max-w-sm text-sm text-[#6a7282]">
-          {mode === 'STUDY_AREA'
-            ? "This topic doesn't have published practice items yet. Pick another topic from your Study Plan."
-            : 'The question bank is empty right now. Please check back later.'}
-        </p>
-        <button
-          type="button"
-          onClick={exit}
-          className="mt-2 h-10 rounded-full bg-gold px-5 text-sm font-semibold text-[#101828]"
-        >
-          Back
-        </button>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-pb-surface-2 bg-[radial-gradient(rgba(53,53,53,0.1)_1px,transparent_1px)] bg-size-[16px_16px] p-6 text-center">
+        <div className="flex max-w-[420px] flex-col items-center gap-3 rounded-[24px] border border-pb-border bg-pb-surface px-8 py-9">
+          <h1 className="text-[20px] font-bold tracking-[-0.02em] text-pb-ink">
+            No practice items here yet
+          </h1>
+          <p className="text-[13px] leading-relaxed text-pb-muted">
+            {mode === 'STUDY_AREA'
+              ? "This topic doesn't have published practice items yet. Pick another topic from your Study Plan."
+              : 'The question bank is empty right now. Please check back later.'}
+          </p>
+          <PbButton type="button" variant="primary" size="md" onClick={exit} className="mt-2">
+            Back
+          </PbButton>
+        </div>
       </div>
     );
   }
 
   const status = session.status;
-  const question = slot?.question;
+  // Zen's question heading: "M1 › Software Development › 1.1 Software Fundamentals › 1.1.1 …",
+  // falling back to the bare topic name until the syllabus lookup arrives.
+  const question =
+    mode === 'ZEN' && slot && topicHeading
+      ? { ...slot.question, topic: `${topicHeading.trail} › ${topicHeading.title}` }
+      : slot?.question;
   const sessionTitle = mode === 'ZEN' ? 'Mixed practice' : (slot?.item.topicName ?? '—');
 
   // Drives the top bar's per-question dot strip. Correctness only ever shows when feedback is
@@ -179,6 +227,10 @@ export function AdaptivePracticeHost({
     onNotesChange: (value: string) => {
       if (slot) session.updateSlot(slot.item.id, { notes: value });
     },
+    onReportQuestion: slot
+      ? (report: QuestionReport) =>
+          reportQuestion('Practice', slot.item.id, currentIndex + 1, report)
+      : undefined,
     notesSaveState: 'idle' as AnswerSaveState,
     flagged: slot?.flagged ?? false,
     onToggleFlag: () => {
@@ -196,47 +248,82 @@ export function AdaptivePracticeHost({
     onExitConfirmed: exit,
     remainingSeconds,
     revealFeedback,
+    embedded: true,
   };
 
-  if (slot && question?.type === 'short-answer') {
+  return (
+    <PracticeSessionFrame
+      status={status}
+      error={session.error}
+      onRetry={session.retry}
+      modeLabel={MODE_LABEL[mode]}
+      sessionNumber={session.summary?.sessionNumber ?? 1}
+      instantFeedback={revealFeedback}
+      questions={slots.map((entry) => ({
+        id: entry.item.id,
+        areaCode: entry.item.domainCode,
+        areaName: entry.item.domainName,
+      }))}
+      questionStatuses={questionStatuses}
+      flaggedQuestionIds={sharedProps.flaggedQuestionIds}
+      currentIndex={currentIndex}
+      onJumpTo={jumpTo}
+      onPrevious={sharedProps.onPrevious}
+      onNext={sharedProps.onNext}
+      remainingSeconds={remainingSeconds}
+      totalSeconds={config?.timeLimitMin ? config.timeLimitMin * 60 : null}
+      onFinishConfirmed={exit}
+      onRunScratchCode={runScratchCode}
+      topic={mode === 'ZEN' ? null : topicHeading}
+    >
+      {status === 'success' && slot ? renderQuestion() : null}
+    </PracticeSessionFrame>
+  );
+
+  /** The current question's template, content only — the frame above owns everything else. */
+  function renderQuestion(): React.JSX.Element | null {
+    if (!slot) return null;
+
+    if (slot && question?.type === 'short-answer') {
+      return (
+        <ShortAnswerPractice
+          {...sharedProps}
+          question={question}
+          answerValue={slot.draft}
+          onAnswerChange={(value) => session.updateSlot(slot.item.id, { draft: value })}
+          answerSaveState={saveStateOf(slot)}
+          answerLocked={slot.result !== null || slot.pending}
+          gradeSummary={slot.result ? gradeSummaryOf(slot.result) : null}
+          onRevealRequested={(answer) => {
+            if (slot.result || slot.pending) return;
+            // A blank reveal is a peek — recorded as a miss.
+            void session
+              .grade(slot.item.id, answer.trim() ? toFreeTextAnswer(slot.item, answer) : null)
+              .catch(() => undefined);
+          }}
+        />
+      );
+    }
+
+    const mcq = question?.type === 'mcq' ? question : EMPTY_MCQ_QUESTION;
     return (
-      <ShortAnswerPractice
+      <McqPractice
         {...sharedProps}
-        question={question}
-        answerValue={slot.draft}
-        onAnswerChange={(value) => session.updateSlot(slot.item.id, { draft: value })}
+        question={mcq}
+        selectedOptionId={slot?.draft ? slot.draft : null}
         answerSaveState={saveStateOf(slot)}
-        answerLocked={slot.result !== null || slot.pending}
-        gradeSummary={slot.result ? gradeSummaryOf(slot.result) : null}
-        onRevealRequested={(answer) => {
-          if (slot.result || slot.pending) return;
-          // A blank reveal is a peek — recorded as a miss.
+        onSelectOption={(optionId) => {
+          if (!slot || slot.result || slot.pending) return;
+          session.updateSlot(slot.item.id, { draft: optionId });
           void session
-            .grade(slot.item.id, answer.trim() ? toFreeTextAnswer(slot.item, answer) : null)
-            .catch(() => undefined);
+            .grade(slot.item.id, { type: 'multiple-choice', selectedOptionId: optionId })
+            .catch(() => session.updateSlot(slot.item.id, { draft: '' }));
+        }}
+        onRevealRequested={() => {
+          if (!slot || slot.result || slot.pending) return;
+          void session.grade(slot.item.id, null).catch(() => undefined);
         }}
       />
     );
   }
-
-  const mcq = question?.type === 'mcq' ? question : EMPTY_MCQ_QUESTION;
-  return (
-    <McqPractice
-      {...sharedProps}
-      question={mcq}
-      selectedOptionId={slot?.draft ? slot.draft : null}
-      answerSaveState={saveStateOf(slot)}
-      onSelectOption={(optionId) => {
-        if (!slot || slot.result || slot.pending) return;
-        session.updateSlot(slot.item.id, { draft: optionId });
-        void session
-          .grade(slot.item.id, { type: 'multiple-choice', selectedOptionId: optionId })
-          .catch(() => session.updateSlot(slot.item.id, { draft: '' }));
-      }}
-      onRevealRequested={() => {
-        if (!slot || slot.result || slot.pending) return;
-        void session.grade(slot.item.id, null).catch(() => undefined);
-      }}
-    />
-  );
 }

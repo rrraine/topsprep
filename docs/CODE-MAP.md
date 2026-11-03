@@ -36,12 +36,24 @@ internal-only, called module-to-module — see `.claude/CLAUDE.md`'s module tabl
 - `notifications/preferences` GET/PUT
 - `dashboard/overview`, `profile/overview`, `library`, `profile/exam-goal` PATCH
 - `practice/sessions` POST, `practice/sessions/:id/complete` POST
+- `pre-assessment` GET/POST — 20 questions from `content-bank/pre-assessment/pre-assessment.json`
+  (shuffled per student, answer keys server-only, unreviewed items blocked in production); one
+  `DiagnosticResult` per student; domain scores seed every topic's mastery prior
+- `pre-assessment/review` GET — the stored result plus each question in the order the student saw
+  it, with their answer, the answer key and explanation (built from `DiagnosticResult.responses`);
+  404 until taken
 - `study-plan/overview`, `progress/knowledge-map`, `progress/radar`, `practice/overview`
 - `mock-exam/eligibility`, `mock-exam/attempts` POST, `mock-exam/attempts/:id` GET,
   `.../answers/:itemId` PUT, `.../flags/:itemId` PUT, `.../submit` POST, `.../result` GET,
-  `mock-exam/history` GET
+  `mock-exam/history` GET — `attempts/:id` GET's questions carry `subjectCode`/`subjectName`/
+  `points`/`typeLabel` and its meta `startedAt`/`sessionNumber`/`totalSeconds` (the exam
+  screen's question list, tracking table, timer, Test date and Session no. — all real)
 - `practice/items/:id` GET, `practice/run-code` POST, `practice/explain-item` POST
-- `practice/sessions/:id/next-items`, `.../reveal`, `.../responses`
+- `practice/sessions/:id/next-items`, `.../reveal`, `.../responses` — `next-items` also appends
+  what it serves to `PracticeSession.servedItemIds`
+- `practice/sessions/:id/results` (+ `/:index`) — lists every served question, skipped ones as
+  `status: 'unanswered'`; TARGETED adds `topicDeltas` (chosen topics' mastery change + correct
+  counts)
 - `report-problem` POST
 - `status` (public)
 
@@ -87,8 +99,12 @@ point, is gone too); `QuestionResponse.countsTowardMastery`/`gradingDetail`. See
 `CLOSED_DECISIONS.md` (DATABASE, 2026-10-31) for the full rationale.
 
 `Question` content import (`pnpm import:mcq-items` and sibling `import:*-items` scripts in root
-`package.json`) has not been re-run against this new shape — it still targets the old
-`PracticeItem.contentData` JSON and needs updating before it can write real content again.
+`package.json`) pulls real, team-authored content from `docs/question_bank/
+TOPSPREP_Question_Bank.xlsx` — dry-run by default, `--commit`-gated, idempotent — but has not been
+re-run against this new shape — it still targets the old `PracticeItem.contentData` JSON and needs
+updating before it can write real content again, so practice sessions return zero items until it
+does. The pre-assessment does not depend on this import — it's served from
+`content-bank/pre-assessment/pre-assessment.json` instead (see `pre-assessment` above).
 
 ## Frontend data layer (`apps/student/lib/`)
 
@@ -96,19 +112,20 @@ Every `*-api.ts` file is real (calls the actual backend via `authorizedFetch`) u
 `apps/student/lib/mock-data/` has exactly one file left: `account.mock.ts`, and it's down to
 `buildStudyDataCsv` only — a client-built CSV from real data, not a backend gap.
 
-| Screen                      | Data file(s)                                                                                | Status                                                                                                                                                                                           |
-| --------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Dashboard                   | `dashboard-api.ts`, `use-student-dashboard-overview.ts`                                     | Real; empty state (not fabricated data) on fetch error                                                                                                                                           |
-| Library                     | `library-api.ts`                                                                            | Real                                                                                                                                                                                             |
-| Practice / Mock Exam        | `practice-api.ts`, `practice-routing-api.ts`, `practice-session-api.ts`, `mock-exam-api.ts` | Real                                                                                                                                                                                             |
-| Progress                    | `progress-api.ts`, `mock-exam-api.ts` (history)                                             | Real                                                                                                                                                                                             |
-| Study Plan                  | `study-plan-api.ts`                                                                         | Real — including `todayQueue`/`weeklyFocus`; page only started calling this endpoint 2026-10-30                                                                                                  |
-| Pre-Assessment (Diagnostic) | `diagnostic-api.ts`                                                                         | **Backend removed 2026-10-31** — calls routes that no longer exist; this screen is broken until the frontend is updated to match (out of scope for that rewrite, apps/api + packages/types only) |
-| Session results             | `session-results-api.ts`                                                                    | Real                                                                                                                                                                                             |
-| Notifications               | `notifications-api.ts`                                                                      | Real                                                                                                                                                                                             |
-| Profile / exam goal         | `profile-api.ts`, `onboarding-api.ts`                                                       | Real                                                                                                                                                                                             |
-| Account Settings            | `account-api.ts`                                                                            | Real — notification prefs, report-a-problem, delete-account                                                                                                                                      |
-| Explain-item (AI)           | `explain-item-api.ts`                                                                       | Real, but `explain-item`/`run-code` still trust client-supplied item content (TO-RESOLVE #37 — unresolved)                                                                                       |
+| Screen               | Data file(s)                                                                                | Status                                                                                                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dashboard            | `dashboard-api.ts`, `use-student-dashboard-overview.ts`                                     | Real; empty state (not fabricated data) on fetch error                                                                                                                                       |
+| Library              | `library-api.ts`                                                                            | Real                                                                                                                                                                                         |
+| Practice / Mock Exam | `practice-api.ts`, `practice-routing-api.ts`, `practice-session-api.ts`, `mock-exam-api.ts` | Real                                                                                                                                                                                         |
+| Progress             | `progress-api.ts`, `mock-exam-api.ts` (history)                                             | Real                                                                                                                                                                                         |
+| Study Plan           | `study-plan-api.ts`                                                                         | Real — including `todayQueue`/`weeklyFocus`; page only started calling this endpoint 2026-10-30                                                                                              |
+| Pre-Assessment       | `pre-assessment-api.ts`, `pre-assessment-progress.ts`                                       | Real; served from `pre-assessment.json` (not the MCQ import); review page at `/pre-assessment/review`                                                                                        |
+| Roadmap (`/roadmap`) | `pre-assessment-api.ts`, `study-plan-api.ts`, `roadmap-view.ts`                             | Real — readiness/focus areas from the pre-assessment's domain scores (weighted by official TOPCIT points, level via `topcitLevelForScore`); sequence/next action from the Study Plan ranking |
+| Session results      | `session-results-api.ts`                                                                    | Real                                                                                                                                                                                         |
+| Notifications        | `notifications-api.ts`                                                                      | Real                                                                                                                                                                                         |
+| Profile / exam goal  | `profile-api.ts`, `onboarding-api.ts`                                                       | Real                                                                                                                                                                                         |
+| Account Settings     | `account-api.ts`                                                                            | Real — notification prefs, report-a-problem, delete-account                                                                                                                                  |
+| Explain-item (AI)    | `explain-item-api.ts`                                                                       | Real, but `explain-item`/`run-code` still trust client-supplied item content (TO-RESOLVE #37 — unresolved)                                                                                   |
 
 Admin app (`apps/admin/lib/`): fully real, no `mock-data/` directory. The only gaps are the
 explicitly-disabled Admin Profile controls noted above (TO-RESOLVE #40) — not mocked, just off.

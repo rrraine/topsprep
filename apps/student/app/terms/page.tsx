@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
 import { clearSessionCookie, getSessionIdentity } from '@topsprep/ui/session';
+import { PbButton, PbWordmark, PebbleMarkIcon } from '@topsprep/ui';
 import { logout } from '../../lib/auth-api';
 import { rememberTermsAccepted } from '../../lib/terms-acceptance';
 import { TERMS_NEXT_ALLOWED_PATHS, TERMS_SECTIONS } from '../constants/terms.constant';
@@ -71,25 +72,42 @@ function TermsContent(): React.JSX.Element {
   const canAccept = hasReadToEnd && isChecked;
 
   return (
-    <div className="flex min-h-screen w-full justify-center bg-cream px-4 py-8 sm:px-6">
-      <div className="flex w-full max-w-[560px] flex-col gap-5">
-        <div className="flex flex-col gap-1.5 text-center">
-          <h1 className="font-heading text-xl font-bold text-[#101828]">Terms &amp; Conditions</h1>
-          <p className="text-sm leading-relaxed text-[#99a1af]">
-            Please read these terms before you start using TOPSPREP.
+    <div className="relative flex min-h-screen w-full justify-center bg-pb-surface px-4 py-6 sm:px-6">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-10"
+        style={{
+          backgroundImage: 'radial-gradient(var(--pb-ink) 1.2px, transparent 1.7px)',
+          backgroundSize: '26px 26px',
+          backgroundPosition: '13px 13px',
+        }}
+      />
+
+      <div className="relative flex w-full max-w-[600px] flex-col gap-4">
+        <div className="flex items-center justify-center gap-2.5">
+          <PebbleMarkIcon className="h-[30px] w-[26px] text-pb-ink" />
+          <PbWordmark className="text-[17px] tracking-[-0.02em]" />
+        </div>
+
+        <div className="flex flex-col gap-2 text-center">
+          <h1 className="text-[30px] leading-[1.2] font-bold tracking-[-0.02em] text-pb-ink">
+            Terms &amp; Conditions
+          </h1>
+          <p className="text-[13px] leading-relaxed text-pb-muted">
+            Please read these terms before you start using Pebble.
           </p>
         </div>
 
         <div
           ref={scrollRef}
           onScroll={checkScrolledToEnd}
-          className="flex max-h-[55vh] flex-col gap-5 overflow-y-auto rounded-2xl bg-white p-5 shadow-sm"
+          className="flex max-h-[46vh] flex-col gap-5 overflow-y-auto rounded-[20px] border border-pb-border bg-pb-surface p-6"
         >
           {TERMS_SECTIONS.map((section) => (
             <section key={section.heading} className="flex flex-col gap-2">
-              <h2 className="text-sm font-semibold text-[#101828]">{section.heading}</h2>
+              <h2 className="text-[14px] font-bold text-pb-ink">{section.heading}</h2>
               {section.paragraphs.map((paragraph) => (
-                <p key={paragraph} className="text-sm leading-relaxed text-[#4a5565]">
+                <p key={paragraph} className="text-[13px] leading-relaxed text-pb-muted">
                   {paragraph}
                 </p>
               ))}
@@ -98,14 +116,16 @@ function TermsContent(): React.JSX.Element {
         </div>
 
         {!hasReadToEnd ? (
-          <p className="text-center text-xs text-[#99a1af]">
+          <p className="text-center text-[12px] text-pb-faint">
             Scroll to the end of the terms to continue.
           </p>
         ) : null}
 
         <label
-          className={`flex items-start gap-3 text-sm ${
-            hasReadToEnd ? 'cursor-pointer text-[#101828]' : 'cursor-not-allowed text-[#99a1af]'
+          className={`flex items-start gap-3 rounded-2xl border px-4 py-3 text-[13px] leading-relaxed transition-colors duration-200 ${
+            hasReadToEnd
+              ? 'cursor-pointer border-pb-border bg-pb-surface text-pb-ink hover:border-pb-ink'
+              : 'cursor-not-allowed border-pb-border bg-pb-surface-2 text-pb-faint'
           }`}
         >
           <input
@@ -113,7 +133,7 @@ function TermsContent(): React.JSX.Element {
             checked={isChecked}
             disabled={!hasReadToEnd}
             onChange={(event) => setIsChecked(event.target.checked)}
-            className="mt-0.5 size-4 accent-gold"
+            className="mt-0.5 size-4 shrink-0 accent-pb-ink"
           />
           <span>
             I have read and agree to the Terms &amp; Conditions, including that administrators can
@@ -122,25 +142,19 @@ function TermsContent(): React.JSX.Element {
         </label>
 
         <div className="flex flex-col gap-2">
-          <button
+          <PbButton
             type="button"
+            variant="primary"
+            size="lg"
+            fullWidth
             disabled={!canAccept}
             onClick={handleAccept}
-            className={`h-11 w-full rounded-full text-sm font-semibold transition-colors duration-150 ${
-              canAccept
-                ? 'bg-gold text-[#101828] hover:bg-gold/90'
-                : 'cursor-not-allowed bg-gold/40 text-[#101828]/40'
-            }`}
           >
-            Accept and Continue
-          </button>
-          <button
-            type="button"
-            onClick={handleDecline}
-            className="h-10 w-full text-sm text-[#99a1af] transition-colors hover:text-[#4a5565]"
-          >
+            Accept and continue
+          </PbButton>
+          <PbButton type="button" variant="ghost" size="md" fullWidth onClick={handleDecline}>
             Decline and sign out
-          </button>
+          </PbButton>
         </div>
       </div>
     </div>

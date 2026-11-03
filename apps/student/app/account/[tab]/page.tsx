@@ -3,6 +3,7 @@
 import {
   AccountSettingsTab,
   AccountShell,
+  CUSTOM_EXAM_DATE_ID,
   DEFAULT_EXAM_DATE_OPTIONS,
   DEFAULT_GOAL_LEVEL_OPTIONS,
   PebbleStudentShell,
@@ -13,6 +14,7 @@ import {
   useSessionIdentity,
   useToast,
   type PbAccountTabId,
+  type ProfileTabEditableInfo,
   type StudyGoalTabValue,
 } from '@topsprep/ui';
 import {
@@ -88,10 +90,9 @@ export default function AccountPage(): React.JSX.Element {
 
   // Local overrides so the UI reflects a save immediately — `useStudentProfileOverview` fetches
   // once on mount with no refetch, same reasoning the pre-existing `/profile` page used.
-  const [personalInfoOverride, setPersonalInfoOverride] = useState<{
-    firstName: string;
-    lastName: string;
-  } | null>(null);
+  const [personalInfoOverride, setPersonalInfoOverride] = useState<ProfileTabEditableInfo | null>(
+    null,
+  );
   const [profileError, setProfileError] = useState<string | null>(null);
 
   const [examGoalOverride, setExamGoalOverride] = useState<StudyGoalTabValue | null>(null);
@@ -115,10 +116,14 @@ export default function AccountPage(): React.JSX.Element {
     router.push(`/account/${tab}`);
   }
 
-  const matchedExamDateId = data.examGoal.targetExamDate
+  // A saved date that isn't one of the official options (including an official date that has
+  // since been removed from the list) shows as "Pick another date" with that date filled in.
+  const matchedOfficialDateId = data.examGoal.targetExamDate
     ? (DEFAULT_EXAM_DATE_OPTIONS.find((option) => option.isoDate === data.examGoal.targetExamDate)
         ?.id ?? null)
     : null;
+  const matchedExamDateId =
+    matchedOfficialDateId ?? (data.examGoal.targetExamDate ? CUSTOM_EXAM_DATE_ID : null);
   const matchedGoalLevelId =
     data.examGoal.goalCompetencyLevel !== null
       ? (DEFAULT_GOAL_LEVEL_OPTIONS.find(
@@ -127,6 +132,7 @@ export default function AccountPage(): React.JSX.Element {
       : null;
   const examGoalValue: StudyGoalTabValue = examGoalOverride ?? {
     examDateId: matchedExamDateId,
+    customDate: matchedExamDateId === CUSTOM_EXAM_DATE_ID ? data.examGoal.targetExamDate : null,
     goalLevelId: matchedGoalLevelId,
   };
 
@@ -146,15 +152,24 @@ export default function AccountPage(): React.JSX.Element {
               firstName: personalInfoOverride?.firstName ?? identity.firstName ?? '',
               lastName: personalInfoOverride?.lastName ?? identity.lastName ?? '',
               email: identity.email ?? '',
+              school: personalInfoOverride?.school ?? data.university ?? '',
+              region: personalInfoOverride?.region ?? data.region ?? '',
             }}
             errorMessage={profileError}
-            onSave={async ({ firstName, lastName }) => {
+            onSave={async ({ firstName, lastName, school, region }) => {
               setProfileError(null);
               try {
-                const updated = await updateStudentProfile({ firstName, lastName });
+                const updated = await updateStudentProfile({
+                  firstName,
+                  lastName,
+                  school,
+                  region: region || null,
+                });
                 setPersonalInfoOverride({
                   firstName: updated.firstName ?? '',
                   lastName: updated.lastName ?? '',
+                  school: updated.school ?? '',
+                  region: updated.region ?? '',
                 });
                 setSessionCookie('student', {
                   email: updated.email ?? '',
@@ -204,11 +219,15 @@ export default function AccountPage(): React.JSX.Element {
                 setExamGoalError('Pick a target level first.');
                 return;
               }
+              // A custom date is passed through as-is: StudyGoalTab only lets a new one through once
+              // it's valid, and a level-only save must keep an already-saved (maybe now past) date.
               const targetExamDate =
-                value.examDateId === UNDECIDED_EXAM_DATE_ID
-                  ? null
-                  : (DEFAULT_EXAM_DATE_OPTIONS.find((option) => option.id === value.examDateId)
-                      ?.isoDate ?? null);
+                value.examDateId === CUSTOM_EXAM_DATE_ID
+                  ? value.customDate
+                  : value.examDateId === UNDECIDED_EXAM_DATE_ID
+                    ? null
+                    : (DEFAULT_EXAM_DATE_OPTIONS.find((option) => option.id === value.examDateId)
+                        ?.isoDate ?? null);
               try {
                 await saveExamGoal(targetExamDate, goalOption.level);
                 setExamGoalOverride(value);

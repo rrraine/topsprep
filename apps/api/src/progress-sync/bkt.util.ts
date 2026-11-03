@@ -2,6 +2,9 @@
 // modest prior that a student already knows a skill, and slip/guess rates tuned to this app's
 // 4-option MCQ items.
 export const BKT_PRIOR_L0 = 0.3;
+/** Lower/upper bounds for a pre-assessment prior — BKT can never move off exactly 0 or 1. */
+export const DIAGNOSTIC_PRIOR_MIN = 0.05;
+export const DIAGNOSTIC_PRIOR_MAX = 0.95;
 export const BKT_SLIP = 0.1;
 export const BKT_GUESS = 0.25;
 
@@ -70,12 +73,24 @@ export function computeInitialMasteryEstimate(orderedIsCorrect: boolean[]): numb
 
 /**
  * @description Folds a topic's *entire* mastery-counting history, oldest first, into its current
- * estimate — diagnostic and practice responses alike, each with its own guess rate and learning
- * transition. Recomputing from the full server-side log (rather than nudging the stored number)
- * keeps the estimate reproducible and never dependent on a client value (D5).
+ * estimate — starting from `prior` (the topic's domain pre-assessment score, or `BKT_PRIOR_L0`
+ * for a student who hasn't taken it). Recomputing from the full server-side log keeps the
+ * estimate reproducible and never dependent on a client value (D5).
  */
-export function computeMasteryEstimate(observations: BktObservation[]): number {
-  return observations.reduce(bktUpdate, BKT_PRIOR_L0);
+export function computeMasteryEstimate(
+  observations: BktObservation[],
+  prior: number = BKT_PRIOR_L0,
+): number {
+  return observations.reduce(bktUpdate, prior);
+}
+
+/**
+ * @description A domain's pre-assessment score as the BKT starting point for every topic in it:
+ * points earned ÷ possible, clamped to [`DIAGNOSTIC_PRIOR_MIN`, `DIAGNOSTIC_PRIOR_MAX`].
+ */
+export function diagnosticPrior(earned: number, possible: number): number {
+  if (possible <= 0) return BKT_PRIOR_L0;
+  return Math.min(DIAGNOSTIC_PRIOR_MAX, Math.max(DIAGNOSTIC_PRIOR_MIN, earned / possible));
 }
 
 /**

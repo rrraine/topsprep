@@ -65,6 +65,7 @@ export class StudentNotificationsService {
     const newItemsSince = new Date(Math.max(weekStart.getTime(), user.createdAt.getTime()));
 
     const [
+      hasDiagnostic,
       lastStudiedAt,
       mockExamAvailable,
       mockExamResults,
@@ -74,6 +75,7 @@ export class StudentNotificationsService {
       lastWeek,
       newItems,
     ] = await Promise.all([
+      this.progressSync.hasPreAssessmentResult(userId),
       this.progressSync.getLastCompletedSessionAt(userId),
       this.mockExam.isDueThisWeek(userId),
       this.mockExam.listOwnReportsSince(
@@ -94,16 +96,13 @@ export class StudentNotificationsService {
       target,
       lookback,
     );
-    // Stand-in for the old Diagnostic-completion signal (that mode is gone from the schema) —
-    // "has the student practiced at all yet", from the same `estimates` already fetched above.
-    const hasDiagnostic = estimates.length > 0;
 
     return planStudentNotifications({
       now,
       accountCreatedAt: user.createdAt,
       hasDiagnostic,
       lastStudiedAt,
-      targetExamDate: user.targetExamDate,
+      targetExamDate: user.targetExamDate ?? user.customTargetExamDate,
       mockExamAvailable,
       mockExamResults,
       targetPercent: Math.round(target * 100),

@@ -6,6 +6,10 @@ export interface SafeUser {
   email: string;
   firstName: string;
   lastName: string;
+  /** The school the student entered, as typed (trimmed) — `null` until set. */
+  school: string | null;
+  /** A `PH_REGIONS` code — `null` until set. */
+  region: string | null;
   role: Role;
   targetExamDate: Date | null;
   goalCompetencyLevel: number | null;

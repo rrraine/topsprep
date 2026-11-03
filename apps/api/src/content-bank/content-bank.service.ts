@@ -101,8 +101,12 @@ export interface RawLibraryItem {
 export interface RawLibraryTopic {
   topicId: string;
   topicName: string;
+  /** The Topic's official syllabus code, e.g. `1.1.1__SOFTWARE_REUSE`. */
+  topicCode: string;
   sectionId: string;
   sectionName: string;
+  /** The Section's official syllabus code, e.g. `1.1`. */
+  sectionCode: string;
   areaCode: string;
   areaName: string;
   items: RawLibraryItem[];
@@ -767,8 +771,10 @@ export class ContentBankService {
             entries.push({
               topicId: topic.id,
               topicName: topic.name,
+              topicCode: topic.code,
               sectionId: section.id,
               sectionName: section.name,
+              sectionCode: section.code,
               areaCode: domain.code,
               areaName: domain.name,
               items: topic.questions.map((item) => ({

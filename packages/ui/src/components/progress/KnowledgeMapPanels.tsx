@@ -103,7 +103,9 @@ function TopicRow({
           <p className="mt-0.5 text-[11px] text-pb-faint">
             {topic.observationCount > 0
               ? `${topic.observationCount} answer${topic.observationCount === 1 ? '' : 's'}`
-              : 'Not practiced yet'}
+              : topic.masteryPercent !== null
+                ? 'From your pre-assessment'
+                : 'Not practiced yet'}
           </p>
         </div>
         <span className="shrink-0 text-sm font-bold text-pb-ink tabular-nums">

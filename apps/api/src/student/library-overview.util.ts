@@ -16,6 +16,35 @@ function averagePct(values: Array<number | null>): number | null {
 }
 
 /**
+ * @description A Topic's display number: its `code` up to the `__` slug separator
+ * (`1.1.1__SOFTWARE_REUSE` → `1.1.1`, the number of the Subsection it sits in). A code without
+ * a slug is returned as-is.
+ */
+export function topicDisplayNum(topicCode: string): string {
+  return topicCode.split('__')[0] ?? topicCode;
+}
+
+/**
+ * @description A Section's name without the number the syllabus data repeats in front of it
+ * (`1.1 Software Fundamentals` with code `1.1` → `Software Fundamentals`), so screens that show
+ * `num` and `name` side by side don't print the number twice.
+ */
+export function sectionDisplayName(sectionCode: string, sectionName: string): string {
+  const prefix = `${sectionCode} `;
+  return sectionName.startsWith(prefix) ? sectionName.slice(prefix.length).trim() : sectionName;
+}
+
+/**
+ * @description A Domain's name without the code the syllabus data repeats in front of it
+ * (`M1 Software Development` with code `M1` → `Software Development`), for the same reason as
+ * `sectionDisplayName`.
+ */
+export function domainDisplayName(domainCode: string, domainName: string): string {
+  const prefix = `${domainCode} `;
+  return domainName.startsWith(prefix) ? domainName.slice(prefix.length).trim() : domainName;
+}
+
+/**
  * @description Assembles `GET /student/library`'s response from the raw syllabus-ordered Topic
  * list and this student's mastery/response data. Pure — `ContentBankService`/`ProgressSyncService`
  * do the Prisma reads, this just groups and computes rollups, so it's unit-testable without a DB.
@@ -32,27 +61,25 @@ export function buildLibraryOverview(
 ): LibraryOverview {
   const domainsByCode = new Map<string, LibraryDomain>();
   const sectionsById = new Map<string, LibrarySection>();
-  // 1-based position counters — `Section.code`/`Topic.code` were removed from the schema, so
-  // these positions (within their Domain/Section, in the already syllabus-ordered `topics` list)
-  // are the display `num` now, not a stable syllabus reference.
-  const sectionPositionByDomain = new Map<string, number>();
-  const topicPositionBySection = new Map<string, number>();
 
   for (const topic of topics) {
     let domain = domainsByCode.get(topic.areaCode);
     if (!domain) {
-      domain = { code: topic.areaCode, name: topic.areaName, pct: null, sections: [] };
+      domain = {
+        code: topic.areaCode,
+        name: domainDisplayName(topic.areaCode, topic.areaName),
+        pct: null,
+        sections: [],
+      };
       domainsByCode.set(topic.areaCode, domain);
     }
 
     let section = sectionsById.get(topic.sectionId);
     if (!section) {
-      const sectionPosition = (sectionPositionByDomain.get(topic.areaCode) ?? 0) + 1;
-      sectionPositionByDomain.set(topic.areaCode, sectionPosition);
       section = {
         id: topic.sectionId,
-        num: String(sectionPosition),
-        name: topic.sectionName,
+        num: topic.sectionCode,
+        name: sectionDisplayName(topic.sectionCode, topic.sectionName),
         pct: null,
         subtopics: [],
       };
@@ -60,13 +87,11 @@ export function buildLibraryOverview(
       domain.sections.push(section);
     }
 
-    const topicPosition = (topicPositionBySection.get(topic.sectionId) ?? 0) + 1;
-    topicPositionBySection.set(topic.sectionId, topicPosition);
-
     const pct = masteryPercentByTopic.get(topic.topicId) ?? null;
+    const topicNum = topicDisplayNum(topic.topicCode);
     section.subtopics.push({
       id: topic.topicId,
-      num: String(topicPosition),
+      num: topicNum,
       name: topic.topicName,
       // TODO(design): Topic has no description field yet (see library.interface.ts); the
       // Subtopic card's one-line description (Standards §6.16) is left blank until it does.
@@ -74,7 +99,7 @@ export function buildLibraryOverview(
       pct,
       questions: topic.items.map((item, index) => ({
         id: item.id,
-        num: `${topicPosition}-${String(index + 1).padStart(2, '0')}`,
+        num: `${topicNum}-${String(index + 1).padStart(2, '0')}`,
         type: item.type,
         text: item.question,
         lastResult: resultFor(lastResultByItem.get(item.id)),

@@ -22,3 +22,5 @@ export {
   toAnswerReveal,
   type GradableContent,
 } from './grading/item-content.util.js';
+export { PreAssessmentService } from './pre-assessment/pre-assessment.service.js';
+export type { PreAssessmentGrading } from './pre-assessment/pre-assessment.service.js';

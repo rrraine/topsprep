@@ -1,8 +1,10 @@
-import type {
-  MockExamBenchmarkRow,
-  StudentDashboardModuleCompetency,
-  StudentDashboardWeeklyDay,
-  TopcitModuleCode,
+import {
+  MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE,
+  type MockExamBenchmarkGroup,
+  type MockExamBenchmarkScope,
+  type StudentDashboardModuleCompetency,
+  type StudentDashboardWeeklyDay,
+  type TopcitModuleCode,
 } from '@topsprep/types';
 import { useMemo, useState } from 'react';
 import {
@@ -24,6 +26,7 @@ import { DomainSecurityIcon } from '../icons/DomainSecurityIcon';
 import { DomainSoftwareIcon } from '../icons/DomainSoftwareIcon';
 import { useAfterFirstPaint } from '../progress/mastery-style';
 import { PbHourglass } from '../pebble/PbHourglass';
+import { PbSegmented } from '../pebble/PbSegmented';
 
 export interface UpNextCardProps {
   moduleLabel: string | null;
@@ -51,7 +54,11 @@ export function UpNextCard({
   onViewPlan,
 }: Readonly<UpNextCardProps>): React.JSX.Element {
   return (
-    <section className="relative grid h-[194px] min-w-0 flex-[2_1_420px] grid-cols-1 gap-4 overflow-hidden rounded-[22px] border border-pb-border bg-pb-green-50 p-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)]">
+    // 194px by default, as before. `min-h` rather than a fixed height: when the column gets
+    // narrow, "View plan" wraps under the button and the card grows taller instead of squeezing —
+    // the 24px padding stays the same at every width. The countdown card beside it stretches to
+    // the same height (the dashboard row is `items-stretch`), so their tops and bottoms align.
+    <section className="relative grid min-h-[194px] min-w-0 flex-[2_1_420px] grid-cols-1 gap-4 overflow-hidden rounded-[22px] border border-pb-border bg-pb-green-50 p-6 sm:grid-cols-[minmax(0,1fr)_180px] lg:grid-cols-[minmax(0,1fr)_220px]">
       <div className="flex min-w-0 flex-col justify-center gap-2">
         <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
           <DomainDataIcon className="size-5" />
@@ -63,33 +70,38 @@ export function UpNextCard({
         <p className="line-clamp-2 max-w-[420px] text-[12px] leading-[1.5] text-pb-muted">
           {reasonText ?? description ?? 'Your next recommended activity will appear here.'}
         </p>
-        <div className="flex items-center gap-5 pt-1">
+        {/* The labels never break; when both don't fit on one line, "View plan" moves below.
+         * "View plan" carries the button's own 20px side padding (instead of a 20px gap): side by
+         * side the spacing is unchanged, and wrapped below its text lines up with "Start
+         * session"'s rather than sitting flush against the card's left edge. */}
+        <div className="flex flex-wrap items-center gap-y-1 pt-1">
           <button
             type="button"
             onClick={onStartSession}
-            className="flex h-10 items-center justify-center rounded-full bg-pb-ink px-5 text-[13px] font-semibold text-pb-surface transition-colors duration-200 hover:bg-pb-ink-hover"
+            className="flex h-10 shrink-0 items-center justify-center rounded-full bg-pb-ink px-5 text-[13px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:bg-pb-ink-hover"
           >
             Start session
           </button>
           <button
             type="button"
             onClick={onViewPlan}
-            className="text-[13px] font-semibold text-pb-ink underline underline-offset-2 hover:text-pb-green-700"
+            className="flex h-10 shrink-0 items-center px-5 text-[13px] font-semibold whitespace-nowrap text-pb-ink underline underline-offset-2 hover:text-pb-green-700"
           >
             View plan
           </button>
         </div>
       </div>
 
-      {/* Bleeds past the card's own padding entirely (prototype: `margin:-24px -24px -24px 0`)
-       * — sized off the card's own fixed height/padding (not the column it sits in), so it reads
-       * larger than its column; the card's own `overflow-hidden` clips it back to the rounded
-       * corners. */}
-      <img
-        src={illustrationSrc}
-        alt=""
-        className="-m-6 ml-0 h-[194px] w-[calc(100%+24px)] shrink-0 object-contain justify-self-center"
-      />
+      {/* Bleeds past the card's own padding entirely (prototype: `margin:-24px -24px -24px 0`) so
+       * it reads larger than its column; the card's own `overflow-hidden` clips it back to the
+       * rounded corners. The image is absolutely positioned inside this box, so it never sets the
+       * card's height: the box just stretches to whatever height the text needs (194px by
+       * default). Its column has a fixed width (180px, 220px from `lg`) because the box has no
+       * content width of its own — a content-sized column would collapse to nothing. Hidden on
+       * phones, where the card is a single text column. */}
+      <div className="relative -m-6 ml-0 hidden sm:block">
+        <img src={illustrationSrc} alt="" className="absolute inset-0 size-full object-contain" />
+      </div>
     </section>
   );
 }
@@ -193,32 +205,36 @@ export function TopcitCountdownCard({
   onSetExamDateClick,
 }: Readonly<TopcitCountdownCardProps>): React.JSX.Element {
   return (
-    <section className="flex h-[194px] flex-[0_1_260px] min-w-[220px] items-stretch justify-between gap-2.5 rounded-[22px] border border-pb-border bg-pb-green-50 p-6">
-      <div className="flex flex-col">
-        <p className="text-[12px] font-medium text-pb-green-700">TOPCIT countdown</p>
-        {examDateLabel === null && onSetExamDateClick ? (
-          <button
-            type="button"
-            onClick={onSetExamDateClick}
-            className="mt-1.5 text-left text-[15px] font-bold text-pb-ink underline decoration-pb-border-strong underline-offset-2"
-          >
-            Choose an exam date
-          </button>
-        ) : (
-          <p className="mt-1.5 text-[15px] font-bold text-pb-ink">
-            {examDateLabel ?? 'Choose an exam date'}
+    // The card stretches to Up next's height (their tops and bottoms always align), but its content
+    // keeps the original 194px card's inner height (146px) and stays vertically centered.
+    <section className="flex min-h-[194px] flex-[0_1_260px] min-w-[220px] items-center rounded-[22px] border border-pb-border bg-pb-green-50 p-6">
+      <div className="flex h-[146px] w-full items-stretch justify-between gap-2.5">
+        <div className="flex flex-col">
+          <p className="text-[12px] font-medium text-pb-green-700">TOPCIT countdown</p>
+          {examDateLabel === null && onSetExamDateClick ? (
+            <button
+              type="button"
+              onClick={onSetExamDateClick}
+              className="mt-1.5 text-left text-[15px] font-bold text-pb-ink underline decoration-pb-border-strong underline-offset-2"
+            >
+              Choose an exam date
+            </button>
+          ) : (
+            <p className="mt-1.5 text-[15px] font-bold text-pb-ink">
+              {examDateLabel ?? 'Choose an exam date'}
+            </p>
+          )}
+          <p className="mt-3 text-[48px] leading-[0.95] font-bold tracking-[-0.02em] text-pb-ink">
+            {days}
           </p>
-        )}
-        <p className="mt-3 text-[48px] leading-[0.95] font-bold tracking-[-0.02em] text-pb-ink">
-          {days}
-        </p>
-        <p className="mt-1 text-[12px] font-semibold text-pb-ink">days to go</p>
+          <p className="mt-1 text-[12px] font-semibold text-pb-ink">days to go</p>
+        </div>
+        {/* Spans the card's full height — from the exam date line down to "days to go" — rather
+         * than sitting as a small fixed-size icon next to just the number. `preserveAspectRatio`
+         * (the SVG default) keeps the glass itself undistorted even though `max-w` caps how wide
+         * that height is allowed to render, so the text column keeps room to breathe. */}
+        <PbHourglass days={days} className="h-full max-w-[84px] shrink-0" />
       </div>
-      {/* Spans the card's full height — from the exam date line down to "days to go" — rather
-       * than sitting as a small fixed-size icon next to just the number. `preserveAspectRatio`
-       * (the SVG default) keeps the glass itself undistorted even though `max-w` caps how wide
-       * that height is allowed to render, so the text column keeps room to breathe. */}
-      <PbHourglass days={days} className="h-full max-w-[84px] shrink-0" />
     </section>
   );
 }
@@ -831,36 +847,104 @@ export function StudyRadarPanel({
 
 export interface BenchmarkPanelProps {
   yourScore: number;
-  percentile: number;
-  sampleSize: number;
-  curve: number[];
-  rows: MockExamBenchmarkRow[];
+  /** All users / My region / My school — see `MockExamBenchmarkGroup`. */
+  groups: MockExamBenchmarkGroup[];
+  /** Opens where the student sets their school and region (Account › Profile). */
+  onEditProfile: () => void;
+}
+
+const BENCHMARK_SCOPE_TABS: { id: MockExamBenchmarkScope; label: string }[] = [
+  { id: 'all', label: 'All users' },
+  { id: 'region', label: 'My region' },
+  { id: 'school', label: 'My school' },
+];
+
+/** "of all users" / "in Region VII – Central Visayas" / "at Cebu Institute of Technology". */
+function benchmarkGroupPhrase(group: MockExamBenchmarkGroup): string {
+  if (group.scope === 'all') return 'of all users';
+  return `${group.scope === 'school' ? 'at' : 'in'} ${group.label ?? ''}`;
 }
 
 /**
  * @description "Benchmark" tab content of the Focus area / Study radar / Benchmark card
- * (v4.1 prototype `dvBenchBody`) — overrides design rule #1; see `CLOSED_DECISIONS.md`. Your
- * score against an anonymized distribution of other students' latest Mock Exam attempts
- * (`MockExamService.getBenchmark`, never any other student's identity or individual score, only
- * aggregate counts/averages), plus your own M1–M4 percentages against the benchmark population's
- * averages. `sampleSize === 0` renders an honest "not enough data yet" state instead of a
- * fabricated curve.
+ * (v4.1 prototype `dvBenchBody`) — overrides design rule #1; see `CLOSED_DECISIONS.md`. A switch
+ * between All users, My region and My school, each showing your score against an anonymized
+ * distribution of that group's latest Mock Exam attempts (`MockExamService.getBenchmark`, never
+ * any other student's identity or individual score, only aggregate counts/averages), plus your own
+ * M1–M4 percentages against the group's averages. A group the student hasn't set up, or one too
+ * small to stay anonymous, renders an honest empty state instead of numbers.
  */
 export function BenchmarkPanel({
   yourScore,
-  percentile,
-  sampleSize,
-  curve,
-  rows,
+  groups,
+  onEditProfile,
 }: Readonly<BenchmarkPanelProps>): React.JSX.Element {
-  if (sampleSize === 0) {
+  const [scope, setScope] = useState<MockExamBenchmarkScope>('all');
+  const group = groups.find((candidate) => candidate.scope === scope) ?? null;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PbSegmented
+        aria-label="Compare with"
+        options={BENCHMARK_SCOPE_TABS}
+        activeId={scope}
+        onChange={(id) => setScope(id as MockExamBenchmarkScope)}
+        className="self-start"
+      />
+      {group?.status === 'ready' ? (
+        <BenchmarkGroupBody key={scope} yourScore={yourScore} group={group} />
+      ) : (
+        <BenchmarkGroupEmpty scope={scope} group={group} onEditProfile={onEditProfile} />
+      )}
+    </div>
+  );
+}
+
+function BenchmarkGroupEmpty({
+  scope,
+  group,
+  onEditProfile,
+}: {
+  scope: MockExamBenchmarkScope;
+  group: MockExamBenchmarkGroup | null;
+  onEditProfile: () => void;
+}): React.JSX.Element {
+  const field = scope === 'school' ? 'school' : 'region';
+  if (scope !== 'all' && (!group || group.status === 'not-set')) {
     return (
-      <p className="py-6 text-center text-[12px] text-pb-muted">
-        Not enough other students have submitted a Mock Exam yet to build a benchmark.
-      </p>
+      <div className="flex flex-col items-center gap-2 py-6 text-center">
+        <p className="text-[12px] text-pb-muted">
+          Add your {field} to compare with students{' '}
+          {scope === 'school' ? 'at your school' : 'near you'}.
+        </p>
+        <button
+          type="button"
+          onClick={onEditProfile}
+          className="pb-link text-[12px] font-semibold text-pb-green-700"
+        >
+          Add your {field}
+        </button>
+      </div>
     );
   }
+  return (
+    <p className="py-6 text-center text-[12px] text-pb-muted">
+      {scope === 'all'
+        ? 'Not enough other students have submitted a Mock Exam yet to build a benchmark.'
+        : `Not enough students ${group ? benchmarkGroupPhrase(group).replace(/^of /, '') : ''} have taken a Mock Exam yet. We show this once at least ${MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE} have, so no one's score can be singled out.`}
+    </p>
+  );
+}
 
+/** One ready group: the score line, the distribution curve and the M1–M4 rows. */
+function BenchmarkGroupBody({
+  yourScore,
+  group,
+}: {
+  yourScore: number;
+  group: MockExamBenchmarkGroup;
+}): React.JSX.Element {
+  const { percentile, curve, rows } = group;
   const bucketWidth = 1000 / curve.length;
   const chartData = curve.map((count, index) => ({
     x: Math.round(index * bucketWidth + bucketWidth / 2),
@@ -877,8 +961,8 @@ export function BenchmarkPanel({
         </span>
         <span className="text-[13px] text-pb-muted">
           your estimated score ·{' '}
-          <b className="font-bold text-pb-green-700">Top {Math.max(1, 100 - percentile)}%</b> of all
-          users
+          <b className="font-bold text-pb-green-700">Top {Math.max(1, 100 - percentile)}%</b>{' '}
+          {benchmarkGroupPhrase(group)}
         </span>
       </div>
 

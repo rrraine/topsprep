@@ -16,10 +16,11 @@ export interface PbSidebarNavProps {
 
 /**
  * @description Pebble sidebar nav list (prototype's `isApp` aside, `nav` rows): 46px pill rows,
- * transparent by default, `green-50` fill + bold weight when active (prototype: `bg: ... ===
- * k ? 'var(--pb-green-50)' : 'transparent'`), `surface-3` on hover. An item with `sep` gets a 1px
- * divider above it (Settings, below the other items — Standards app-shell §G). Collapsed mode
- * centers the icon and hides the label.
+ * transparent by default, `nav-active` fill + bold weight when active (mint in light mode, as the
+ * prototype's `green-50`; dark army green in dark mode), `surface-3` on hover. An item with `sep`
+ * gets a 1px divider above it (Settings, below the other items — Standards app-shell §G).
+ * Collapsed mode keeps the icon exactly where it is, fades the label out, and shrinks the row to a
+ * 46px circle around the icon (both driven by `pebble.css` off `<html data-sidebar-collapsed>`).
  * @param props - Nav items, the active id, collapsed state, and a navigate callback.
  */
 export function PbSidebarNav({
@@ -40,14 +41,29 @@ export function PbSidebarNav({
               aria-current={active ? 'page' : undefined}
               title={collapsed ? item.label : undefined}
               onClick={() => onNavigate(item.id)}
-              className={`flex h-[46px] items-center gap-3 rounded-full border border-transparent px-2 text-[13px] text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 ${
-                collapsed ? 'justify-center' : 'justify-start'
-              } ${active ? 'bg-pb-green-50 font-bold' : 'font-medium'}`}
+              aria-label={collapsed ? item.label : undefined}
+              // `data-sidebar-row`: pebble.css shrinks the row to a 46px circle when collapsed.
+              data-sidebar-row
+              className={`flex h-[46px] w-full items-center justify-start gap-3 overflow-hidden rounded-full border border-transparent px-2 text-[13px] transition-[width,background-color,color] duration-200 hover:bg-pb-surface-3 motion-reduce:transition-none ${
+                active
+                  ? 'bg-pb-nav-active font-bold text-pb-nav-active-ink'
+                  : 'font-medium text-pb-ink'
+              }`}
             >
               <span className="flex size-[30px] shrink-0 items-center justify-center rounded-full">
                 <span className="size-5">{item.icon}</span>
               </span>
-              {collapsed ? null : <span className="truncate">{item.label}</span>}
+              {/* Stays rendered so collapsing only fades it (the row never re-flows); pebble.css
+               * hides it from the first frame via `data-sidebar-label`. */}
+              <span
+                data-sidebar-label
+                aria-hidden={collapsed}
+                className={`truncate whitespace-nowrap transition-opacity duration-200 ${
+                  collapsed ? 'opacity-0' : 'opacity-100'
+                }`}
+              >
+                {item.label}
+              </span>
             </button>
           </span>
         );

@@ -10,7 +10,6 @@ import type {
 import { useEffect, useRef, useState } from 'react';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
-import { ExternalLinkIcon } from '../icons/ExternalLinkIcon';
 import { InfoIcon } from '../icons/InfoIcon';
 import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
@@ -20,6 +19,7 @@ import { PracticeZenExitModal } from './PracticeZenExitModal';
 import { PracticeZenHeader, type QuestionDotStatus } from './PracticeZenHeader';
 import { PracticeZenSessionSidebar } from './PracticeZenSessionSidebar';
 import { QuestionHeaderCard } from './QuestionHeaderCard';
+import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 
 const AUTOSAVE_DEBOUNCE_MS = 600;
 
@@ -32,6 +32,8 @@ const SELF_ASSESSMENT_OPTIONS: { value: PracticeSelfAssessment; label: string }[
 type FeedbackTab = 'rationale' | 'notes';
 
 export interface ShortAnswerPracticeProps {
+  /** Shows a "Report this question" link under the answers when given. */
+  readonly onReportQuestion?: OnReportQuestion;
   /** Mirrors TanStack Query's `status` for the question fetch. */
   readonly status: 'pending' | 'error' | 'success';
   readonly error?: Error | null;
@@ -100,6 +102,9 @@ export interface ShortAnswerPracticeProps {
   readonly readOnly?: boolean;
   /** Read-only only: renders a floating "Back to results" button (Standards §6.18). */
   readonly onBackToResults?: () => void;
+  /** Renders only the question content (no header, sidebar, bottom nav or finish dialog) for
+   *  hosting inside `<PracticeSessionFrame>`, which owns those. Defaults to `false`. */
+  readonly embedded?: boolean;
 }
 
 /**
@@ -112,8 +117,7 @@ export interface ShortAnswerPracticeProps {
  *
  * Unlike Mock Exam, feedback (model answer, key points, teacher review, self-assessment) reveals
  * per item here — that's the whole point of Study Area/Zen Mode's review loop (SRS §Study
- * Area/Zen feedback model). `referenceLessonUrl`, when set, links out to the official syllabus
- * source rather than reproducing excerpt text in-app (design rule #4).
+ * Area/Zen feedback model).
  */
 export function ShortAnswerPractice({
   status,
@@ -150,7 +154,9 @@ export function ShortAnswerPractice({
   revealFeedback = true,
   remainingSeconds = null,
   readOnly = false,
+  embedded = false,
   onBackToResults,
+  onReportQuestion,
 }: ShortAnswerPracticeProps): React.JSX.Element {
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -276,6 +282,196 @@ export function ShortAnswerPractice({
       ? 'motion-safe:animate-[question-panel-in-forward_180ms_ease-out]'
       : 'motion-safe:animate-[question-panel-in-backward_180ms_ease-out]';
 
+  const questionContent = (
+    <div key={question.id} className={panelTransitionClass}>
+      <QuestionHeaderCard
+        categoryLabel={question.topic}
+        questionNumber={currentIndex + 1}
+        typeAndPointsLabel={`Short answer${currentMaxPoints > 0 ? ` · ${currentMaxPoints} pts` : ''}`}
+        flagged={flagged}
+        onToggleFlag={onToggleFlag}
+        readOnly={readOnly}
+      />
+
+      {question.isTeacherReviewed ? (
+        <div className="mt-2 flex items-center gap-2">
+          <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-pb-green-700">
+            <CircleCheckIcon className="size-2.5" />
+            Teacher-Reviewed
+          </span>
+        </div>
+      ) : null}
+
+      <p className="mt-4 text-base font-semibold whitespace-pre-line text-pb-ink sm:text-[17px]">
+        {question.prompt}
+      </p>
+
+      {question.context ? <ExampleCodeBlock context={question.context} className="mt-5" /> : null}
+
+      <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <label htmlFor={`answer-${question.id}`} className="text-xs font-semibold text-pb-ink">
+              Your answer:
+            </label>
+            <SaveIndicator state={displayAnswerSaveState} />
+          </div>
+          <textarea
+            id={`answer-${question.id}`}
+            value={answerDraft}
+            onChange={(event) => handleAnswerDraftChange(event.target.value)}
+            readOnly={answerLocked || readOnly}
+            placeholder="Write your answer here..."
+            rows={6}
+            className="w-full resize-none rounded-xl border border-pb-border px-4 py-3 text-sm text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
+          />
+          <div className="flex items-center justify-between text-[11px] text-pb-faint">
+            <span>{wordCount} words</span>
+            <span>{answerDraft.length} chars</span>
+          </div>
+        </div>
+      </div>
+
+      {onReportQuestion ? (
+        <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-3" />
+      ) : null}
+
+      {readOnly ? (
+        <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
+          <div className="p-5">
+            <RationaleTab
+              question={question}
+              gradeSummary={gradeSummary}
+              selfAssessment={null}
+              onSelfAssessmentChange={() => undefined}
+              explainStatus="idle"
+              explanation={null}
+            />
+          </div>
+        </div>
+      ) : revealFeedback ? (
+        <div className="mt-4 flex flex-col">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !revealed;
+              setRevealed(next);
+              if (next && !question.modelAnswer && onRevealRequested) {
+                if (answerDebounce.current) {
+                  clearTimeout(answerDebounce.current);
+                  answerDebounce.current = null;
+                  onAnswerChange(answerDraft);
+                }
+                onRevealRequested(answerDraft);
+              } else if (next) {
+                requestExplanation();
+              }
+            }}
+            className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
+              revealed
+                ? 'border-pb-green-300 bg-pb-green-50'
+                : 'border-dashed border-pb-border hover:border-pb-border-strong'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <InfoIcon
+                className={`size-3.5 ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
+              />
+              <span
+                className={`text-sm font-medium ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
+              >
+                {revealed ? 'Hide Answer & Explanation' : 'Reveal Answer'}
+              </span>
+              {!revealed && question.isNewTopic ? (
+                <span className="rounded-md bg-pb-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-pb-green-700">
+                  Recommended for new topics
+                </span>
+              ) : null}
+            </span>
+            <ChevronDownIcon
+              className={`size-3.5 shrink-0 text-pb-faint transition-transform duration-150 ${revealed ? '-rotate-180 text-pb-green-700' : ''}`}
+            />
+          </button>
+
+          {revealed ? (
+            <div className="mt-2 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
+              <div className="relative flex border-b border-pb-border">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('rationale')}
+                  className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
+                    activeTab === 'rationale'
+                      ? 'text-pb-green-700'
+                      : 'text-pb-faint hover:text-pb-ink'
+                  }`}
+                >
+                  Rationale
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('notes')}
+                  className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
+                    activeTab === 'notes' ? 'text-pb-green-700' : 'text-pb-faint hover:text-pb-ink'
+                  }`}
+                >
+                  Notes
+                </button>
+                <div
+                  className="absolute bottom-0 left-0 h-[1.75px] w-1/2 bg-pb-green-700 transition-transform duration-150 ease-out motion-reduce:transition-none"
+                  style={{
+                    transform: activeTab === 'notes' ? 'translateX(100%)' : 'translateX(0)',
+                  }}
+                />
+              </div>
+
+              <div key={activeTab} className="p-5 motion-safe:animate-[fade-in_150ms_ease-out]">
+                {activeTab === 'rationale' ? (
+                  <RationaleTab
+                    question={question}
+                    gradeSummary={gradeSummary}
+                    selfAssessment={selfAssessment}
+                    onSelfAssessmentChange={onSelfAssessmentChange}
+                    explainStatus={explainStatus}
+                    explanation={explanation}
+                  />
+                ) : (
+                  <NotesTab
+                    questionId={question.id}
+                    value={notesDraft}
+                    onChange={handleNotesDraftChange}
+                    saveState={displayNotesSaveState}
+                  />
+                )}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : !answerLocked ? (
+        // "Check at the end": still submits the answer for grading (so the Results
+        // page has something to score), but shows nothing back — no reveal panel, no
+        // model answer, no self-assessment — matching Mock Exam's zero-feedback rule.
+        <div className="mt-4 flex flex-col">
+          <button
+            type="button"
+            onClick={() => {
+              if (answerDebounce.current) {
+                clearTimeout(answerDebounce.current);
+                answerDebounce.current = null;
+                onAnswerChange(answerDraft);
+              }
+              onRevealRequested?.(answerDraft);
+            }}
+            className="flex items-center gap-2 rounded-xl border border-dashed border-pb-border px-4 py-3 text-left transition-colors duration-150 hover:border-pb-border-strong active:scale-[0.99]"
+          >
+            <InfoIcon className="size-3.5 text-pb-faint" />
+            <span className="text-sm font-medium text-pb-faint">Submit answer</span>
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+  if (embedded) return questionContent;
+
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface">
       <PracticeZenHeader
@@ -295,199 +491,7 @@ export function ShortAnswerPractice({
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           <div className="flex flex-1 justify-center px-4 py-6 sm:px-6 sm:py-8">
             <div className="flex w-full max-w-[700px] flex-col">
-              <div key={question.id} className={panelTransitionClass}>
-                <QuestionHeaderCard
-                  categoryLabel={question.topic}
-                  questionNumber={currentIndex + 1}
-                  typeAndPointsLabel={`Short answer${currentMaxPoints > 0 ? ` · ${currentMaxPoints} pts` : ''}`}
-                  flagged={flagged}
-                  onToggleFlag={onToggleFlag}
-                  readOnly={readOnly}
-                />
-
-                {question.isTeacherReviewed ? (
-                  <div className="mt-2 flex items-center gap-2">
-                    <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-pb-green-700">
-                      <CircleCheckIcon className="size-2.5" />
-                      Teacher-Reviewed
-                    </span>
-                  </div>
-                ) : null}
-
-                <p className="mt-4 text-base font-semibold whitespace-pre-line text-pb-ink sm:text-[17px]">
-                  {question.prompt}
-                </p>
-
-                {question.context ? (
-                  <ExampleCodeBlock context={question.context} className="mt-5" />
-                ) : null}
-
-                <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                      <label
-                        htmlFor={`answer-${question.id}`}
-                        className="text-xs font-medium text-pb-faint"
-                      >
-                        Your answer:
-                      </label>
-                      <SaveIndicator state={displayAnswerSaveState} />
-                    </div>
-                    <textarea
-                      id={`answer-${question.id}`}
-                      value={answerDraft}
-                      onChange={(event) => handleAnswerDraftChange(event.target.value)}
-                      readOnly={answerLocked || readOnly}
-                      placeholder="Write your answer here..."
-                      rows={6}
-                      className="w-full resize-none rounded-xl border border-pb-border px-4 py-3 text-sm text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
-                    />
-                    <div className="flex items-center justify-between text-[11px] text-pb-faint">
-                      <span>{wordCount} words</span>
-                      <span>{answerDraft.length} chars</span>
-                    </div>
-                  </div>
-                </div>
-
-                {readOnly ? (
-                  <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
-                    <div className="p-5">
-                      <RationaleTab
-                        question={question}
-                        gradeSummary={gradeSummary}
-                        selfAssessment={null}
-                        onSelfAssessmentChange={() => undefined}
-                        explainStatus="idle"
-                        explanation={null}
-                      />
-                    </div>
-                  </div>
-                ) : revealFeedback ? (
-                  <div className="mt-4 flex flex-col">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = !revealed;
-                        setRevealed(next);
-                        if (next && !question.modelAnswer && onRevealRequested) {
-                          if (answerDebounce.current) {
-                            clearTimeout(answerDebounce.current);
-                            answerDebounce.current = null;
-                            onAnswerChange(answerDraft);
-                          }
-                          onRevealRequested(answerDraft);
-                        } else if (next) {
-                          requestExplanation();
-                        }
-                      }}
-                      className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
-                        revealed
-                          ? 'border-pb-green-300 bg-pb-green-50'
-                          : 'border-dashed border-pb-border hover:border-pb-border-strong'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <InfoIcon
-                          className={`size-3.5 ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
-                        />
-                        <span
-                          className={`text-sm font-medium ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
-                        >
-                          {revealed ? 'Hide Answer & Explanation' : 'Reveal Answer'}
-                        </span>
-                        {!revealed && question.isNewTopic ? (
-                          <span className="rounded-md bg-pb-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-pb-green-700">
-                            Recommended for new topics
-                          </span>
-                        ) : null}
-                      </span>
-                      <ChevronDownIcon
-                        className={`size-3.5 shrink-0 text-pb-faint transition-transform duration-150 ${revealed ? '-rotate-180 text-pb-green-700' : ''}`}
-                      />
-                    </button>
-
-                    {revealed ? (
-                      <div className="mt-2 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
-                        <div className="relative flex border-b border-pb-border">
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('rationale')}
-                            className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
-                              activeTab === 'rationale'
-                                ? 'text-pb-green-700'
-                                : 'text-pb-faint hover:text-pb-ink'
-                            }`}
-                          >
-                            Rationale
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('notes')}
-                            className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
-                              activeTab === 'notes'
-                                ? 'text-pb-green-700'
-                                : 'text-pb-faint hover:text-pb-ink'
-                            }`}
-                          >
-                            Notes
-                          </button>
-                          <div
-                            className="absolute bottom-0 left-0 h-[1.75px] w-1/2 bg-pb-green-700 transition-transform duration-150 ease-out motion-reduce:transition-none"
-                            style={{
-                              transform:
-                                activeTab === 'notes' ? 'translateX(100%)' : 'translateX(0)',
-                            }}
-                          />
-                        </div>
-
-                        <div
-                          key={activeTab}
-                          className="p-5 motion-safe:animate-[fade-in_150ms_ease-out]"
-                        >
-                          {activeTab === 'rationale' ? (
-                            <RationaleTab
-                              question={question}
-                              gradeSummary={gradeSummary}
-                              selfAssessment={selfAssessment}
-                              onSelfAssessmentChange={onSelfAssessmentChange}
-                              explainStatus={explainStatus}
-                              explanation={explanation}
-                            />
-                          ) : (
-                            <NotesTab
-                              questionId={question.id}
-                              value={notesDraft}
-                              onChange={handleNotesDraftChange}
-                              saveState={displayNotesSaveState}
-                            />
-                          )}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : !answerLocked ? (
-                  // "Check at the end": still submits the answer for grading (so the Results
-                  // page has something to score), but shows nothing back — no reveal panel, no
-                  // model answer, no self-assessment — matching Mock Exam's zero-feedback rule.
-                  <div className="mt-4 flex flex-col">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (answerDebounce.current) {
-                          clearTimeout(answerDebounce.current);
-                          answerDebounce.current = null;
-                          onAnswerChange(answerDraft);
-                        }
-                        onRevealRequested?.(answerDraft);
-                      }}
-                      className="flex items-center gap-2 rounded-xl border border-dashed border-pb-border px-4 py-3 text-left transition-colors duration-150 hover:border-pb-border-strong active:scale-[0.99]"
-                    >
-                      <InfoIcon className="size-3.5 text-pb-faint" />
-                      <span className="text-sm font-medium text-pb-faint">Submit answer</span>
-                    </button>
-                  </div>
-                ) : null}
-              </div>
+              {questionContent}
 
               <QuestionBottomNav
                 currentIndex={currentIndex}
@@ -575,7 +579,7 @@ function RationaleTab({
 
       {question.keyPoints.length > 0 ? (
         <div>
-          <p className="text-[10px] font-bold tracking-wider text-pb-faint uppercase">
+          <p className="text-[10px] font-bold tracking-wider text-pb-muted uppercase">
             Key Points to Hit
           </p>
           <ul className="mt-2 flex flex-col gap-1.5">
@@ -587,18 +591,6 @@ function RationaleTab({
             ))}
           </ul>
         </div>
-      ) : null}
-
-      {question.referenceLessonUrl ? (
-        <a
-          href={question.referenceLessonUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex w-fit items-center gap-1.5 text-xs font-semibold text-pb-green-700 transition-opacity duration-150 hover:opacity-75"
-        >
-          <ExternalLinkIcon className="size-3" />
-          View reference lesson
-        </a>
       ) : null}
 
       {question.isTeacherReviewed && question.reviewer ? (
@@ -618,7 +610,7 @@ function RationaleTab({
       ) : null}
 
       <div>
-        <p className="text-[10px] font-semibold tracking-wider text-pb-faint uppercase">
+        <p className="text-[10px] font-semibold tracking-wider text-pb-muted uppercase">
           Self-assessment
         </p>
         <div className="mt-2 flex gap-1.5">
@@ -660,7 +652,7 @@ function NotesTab({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <label htmlFor={`notes-${questionId}`} className="text-xs text-pb-faint">
+        <label htmlFor={`notes-${questionId}`} className="text-xs font-medium text-pb-muted">
           Your private notes for this question:
         </label>
         <SaveIndicator state={saveState} />

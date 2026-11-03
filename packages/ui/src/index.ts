@@ -24,6 +24,7 @@ export type {
   OnboardingOutcome,
 } from './components/onboarding/OnboardingWizard';
 export {
+  CUSTOM_EXAM_DATE_ID,
   UNDECIDED_EXAM_DATE_ID,
   type ExamDateOption,
 } from './components/onboarding/steps/ExamDateStep';
@@ -37,7 +38,10 @@ export {
 } from './constants/onboarding.constant';
 
 export { StudyRoadmapScreen } from './components/roadmap/StudyRoadmapScreen';
-export type { StudyRoadmapScreenProps } from './components/roadmap/StudyRoadmapScreen';
+export type {
+  RoadmapReadiness,
+  StudyRoadmapScreenProps,
+} from './components/roadmap/StudyRoadmapScreen';
 export type { FocusAreaSummaryItem } from './components/roadmap/FocusAreaSummaryList';
 export type {
   StudySequenceItemData,
@@ -45,10 +49,6 @@ export type {
 } from './components/roadmap/StudySequenceList';
 
 export { DEFAULT_FOCUS_AREA_OPTIONS } from './constants/focus-area.constant';
-export {
-  DEFAULT_FOCUS_AREA_SUMMARY,
-  DEFAULT_STUDY_SEQUENCE,
-} from './constants/study-roadmap.constant';
 
 export { AppSidebar } from './components/nav/AppSidebar';
 export type { AppSidebarProps, AppSidebarRole } from './components/nav/AppSidebar';
@@ -131,6 +131,7 @@ export { ImportCsvModal } from './components/content-bank/ImportCsvModal';
 export type { ImportCsvModalProps } from './components/content-bank/ImportCsvModal';
 export { XCircleIcon } from './components/icons/XCircleIcon';
 export { CheckCircleIcon } from './components/icons/CheckCircleIcon';
+export { CheckCircleFilledIcon } from './components/icons/CheckCircleFilledIcon';
 export { UploadIcon } from './components/icons/UploadIcon';
 export {
   CONTENT_BANK_TOGGLEABLE_COLUMNS,
@@ -176,7 +177,11 @@ export type { NotificationsTabPanelProps } from './components/profile/Notificati
 export { AccountShell } from './components/profile/AccountShell';
 export type { AccountShellProps } from './components/profile/AccountShell';
 export { ProfileTab } from './components/profile/ProfileTab';
-export type { ProfileTabProps, ProfileTabPersonalInfo } from './components/profile/ProfileTab';
+export type {
+  ProfileTabEditableInfo,
+  ProfileTabProps,
+  ProfileTabPersonalInfo,
+} from './components/profile/ProfileTab';
 export { StudyGoalTab } from './components/profile/StudyGoalTab';
 export type { StudyGoalTabProps, StudyGoalTabValue } from './components/profile/StudyGoalTab';
 export { AccountSettingsTab } from './components/profile/AccountSettingsTab';
@@ -297,6 +302,15 @@ export type {
 } from './components/mock-exam/MockExamQuestionPanels';
 export { SaveIndicator } from './components/shared/SaveIndicator';
 export type { AnswerSaveState } from './components/shared/SaveIndicator';
+export {
+  QUESTION_REPORT_REASONS,
+  ReportQuestionLink,
+} from './components/shared/ReportQuestionLink';
+export type {
+  OnReportQuestion,
+  QuestionReport,
+  QuestionReportReason,
+} from './components/shared/ReportQuestionLink';
 export { SidebarDrawer } from './components/shared/SidebarDrawer';
 export { DiagramCanvasSlot } from './components/shared/DiagramCanvasSlot';
 export type { DiagramCanvasSlotProps } from './components/shared/DiagramCanvasSlot';
@@ -317,6 +331,12 @@ export type {
 
 export { ExternalLinkIcon } from './components/icons/ExternalLinkIcon';
 
+export { PracticeSessionFrame } from './components/practice-zen/PracticeSessionFrame';
+export type {
+  PracticeSessionFrameProps,
+  PracticeSessionFrameQuestion,
+  PracticeSessionTopic,
+} from './components/practice-zen/PracticeSessionFrame';
 export { PracticeZenHeader } from './components/practice-zen/PracticeZenHeader';
 export type {
   PracticeZenHeaderProps,
@@ -399,6 +419,8 @@ export { PbDialog } from './components/pebble/PbDialog';
 export type { PbDialogProps } from './components/pebble/PbDialog';
 export { PbMasteryRing, PbMasteryBar, masteryFillVar } from './components/pebble/PbMastery';
 export type { PbMasteryRingProps, PbMasteryBarProps } from './components/pebble/PbMastery';
+export { PbScoreRing } from './components/pebble/PbScoreRing';
+export type { PbScoreRingProps } from './components/pebble/PbScoreRing';
 export { PbBrandMark, PbWordmark } from './components/pebble/PbBrand';
 export type { PbBrandMarkProps, PbWordmarkProps } from './components/pebble/PbBrand';
 export { PbA11yGlobalKeys } from './components/pebble/PbA11yGlobalKeys';
@@ -444,7 +466,7 @@ export type {
   PbScoreTrendPoint,
 } from './components/pebble/PbScoreTrendChart';
 export { PebbleAuthScreen } from './components/pebble/PebbleAuthScreen';
-export type { PebbleAuthScreenProps } from './components/pebble/PebbleAuthScreen';
+export type { AuthTermsSection, PebbleAuthScreenProps } from './components/pebble/PebbleAuthScreen';
 export { PebbleMinimalTopBar } from './components/pebble/PebbleMinimalTopBar';
 export type { PebbleMinimalTopBarProps } from './components/pebble/PebbleMinimalTopBar';
 export { PbTimelineList } from './components/pebble/PbTimelineList';
@@ -469,12 +491,16 @@ export { AccountPrivacyIcon } from './components/icons/AccountPrivacyIcon';
 export { MockExamIcon } from './components/icons/MockExamIcon';
 export { ExamShell } from './components/exam/ExamShell';
 export type { ExamShellProps } from './components/exam/ExamShell';
-export { ExamToolButtons, ExamToolsMenu } from './components/exam/ExamToolsMenu';
+export { ExamToolButtons, ExamToolsMenu, ExamToolsRail } from './components/exam/ExamToolsMenu';
 export type { ExamToolsMenuProps } from './components/exam/ExamToolsMenu';
 export { ExamQuestionDots } from './components/exam/ExamQuestionDots';
 export type { ExamQuestionDotsProps } from './components/exam/ExamQuestionDots';
 export { ExamMcqQuestion } from './components/exam/ExamMcqQuestion';
 export type { ExamMcqQuestionProps, ExamMcqOption } from './components/exam/ExamMcqQuestion';
-export { EXAM_DEFAULT_ZOOM } from './components/exam/ExamZoomControl';
+export { ExamCodeBlock } from './components/exam/ExamCodeBlock';
+export type { ExamCodeBlockProps } from './components/exam/ExamCodeBlock';
+export { MermaidDiagram } from './components/exam/MermaidDiagram';
+export type { MermaidDiagramProps } from './components/exam/MermaidDiagram';
+export { EXAM_DEFAULT_ZOOM, EXAM_CODE_FONT_PX } from './components/exam/ExamZoomControl';
 export { PbGuidedTour } from './components/pebble/PbGuidedTour';
 export type { PbGuidedTourProps, PbGuidedTourStep } from './components/pebble/PbGuidedTour';

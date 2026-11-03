@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { buildLibraryOverview, type RawLibraryTopic } from './library-overview.util.js';
+import {
+  buildLibraryOverview,
+  domainDisplayName,
+  sectionDisplayName,
+  topicDisplayNum,
+  type RawLibraryTopic,
+} from './library-overview.util.js';
 
 function topic(overrides: Partial<RawLibraryTopic> = {}): RawLibraryTopic {
   return {
     topicId: 't1',
     topicName: 'Intro to Software Engineering',
+    topicCode: '1.1.1',
     sectionId: 's1',
     sectionName: 'Software Fundamentals',
+    sectionCode: '1.1',
     areaCode: 'M1',
     areaName: 'Software Development',
     items: [],
@@ -24,6 +32,7 @@ describe('buildLibraryOverview', () => {
           topicId: 't3',
           topicName: 'Other section topic',
           sectionId: 's2',
+          sectionCode: '1.2',
           sectionName: 'Requirements',
         }),
       ],
@@ -39,7 +48,7 @@ describe('buildLibraryOverview', () => {
     expect(overview.domains[0]?.sections[1]?.subtopics).toHaveLength(1);
   });
 
-  it('numbers an item positionally within its topic, "<topic position>-NN"', () => {
+  it('numbers a topic/question by its syllabus code, "<topic code>-NN"', () => {
     const overview = buildLibraryOverview(
       [
         topic({
@@ -54,10 +63,11 @@ describe('buildLibraryOverview', () => {
       new Map(),
     );
 
-    const questions = overview.domains[0]!.sections[0]!.subtopics[0]!.questions;
-    expect(questions[0]?.num).toBe('1-01');
-    expect(questions[1]?.num).toBe('1-02');
-    expect(questions[2]?.num).toBe('1-03');
+    const subtopic = overview.domains[0]!.sections[0]!.subtopics[0]!;
+    expect(subtopic.num).toBe('1.1.1');
+    expect(subtopic.questions[0]?.num).toBe('1.1.1-01');
+    expect(subtopic.questions[1]?.num).toBe('1.1.1-02');
+    expect(subtopic.questions[2]?.num).toBe('1.1.1-03');
   });
 
   it('maps isCorrect to the three lastResult states, defaulting to "none"', () => {
@@ -86,7 +96,7 @@ describe('buildLibraryOverview', () => {
 
   it('rolls up Section/Domain pct as the average of known child pct, null when none practiced', () => {
     const overview = buildLibraryOverview(
-      [topic({ topicId: 't1' }), topic({ topicId: 't2' })],
+      [topic({ topicId: 't1' }), topic({ topicId: 't2', topicCode: '1.1.2' })],
       new Map([
         ['t1', 80],
         ['t2', 40],
@@ -104,5 +114,47 @@ describe('buildLibraryOverview', () => {
     expect(overview.domains[0]?.sections[0]?.subtopics[0]?.pct).toBeNull();
     expect(overview.domains[0]?.sections[0]?.pct).toBeNull();
     expect(overview.domains[0]?.pct).toBeNull();
+  });
+});
+
+describe('library display names', () => {
+  it('shows a topic code as its number, without the slug', () => {
+    expect(topicDisplayNum('1.1.1__BACKGROUND_TO_AND_PURPOSE_OF_SOFTWARE_ENGINEERING')).toBe(
+      '1.1.1',
+    );
+    expect(topicDisplayNum('1.1.2.1')).toBe('1.1.2.1');
+  });
+
+  it('drops the domain code the name repeats', () => {
+    expect(domainDisplayName('M1', 'M1 Software Development')).toBe('Software Development');
+    expect(domainDisplayName('M1', 'Software Development')).toBe('Software Development');
+    expect(domainDisplayName('M1', 'M10 Something Else')).toBe('M10 Something Else');
+  });
+
+  it('drops the section number the name repeats', () => {
+    expect(sectionDisplayName('1.1', '1.1 Software Fundamentals')).toBe('Software Fundamentals');
+    expect(sectionDisplayName('1.1', 'Software Fundamentals')).toBe('Software Fundamentals');
+    expect(sectionDisplayName('1.1', '1.10 Something Else')).toBe('1.10 Something Else');
+  });
+
+  it('applies both when building the overview', () => {
+    const overview = buildLibraryOverview(
+      [
+        topic({
+          topicId: 't1',
+          topicCode: '1.1.1__SOFTWARE_REUSE',
+          sectionCode: '1.1',
+          sectionName: '1.1 Software Fundamentals',
+          areaName: 'M1 Software Development',
+        }),
+      ],
+      new Map(),
+      new Map(),
+    );
+    expect(overview.domains[0]!.name).toBe('Software Development');
+    const section = overview.domains[0]!.sections[0]!;
+    expect(section.num).toBe('1.1');
+    expect(section.name).toBe('Software Fundamentals');
+    expect(section.subtopics[0]!.num).toBe('1.1.1');
   });
 });

@@ -1,6 +1,7 @@
 export * from './interfaces/scaffold-placeholder.interface.js';
 export * from './constants/scaffold-placeholder.constant.js';
 export * from './constants/topcit-goal-level.constant.js';
+export * from './constants/ph-region.constant.js';
 export * from './types/role.type.js';
 export * from './interfaces/safe-user.interface.js';
 export * from './interfaces/auth-session.interface.js';
@@ -37,3 +38,5 @@ export * from './interfaces/practice-session.interface.js';
 export * from './interfaces/ai-gateway.interface.js';
 export * from './interfaces/knowledge-map.interface.js';
 export * from './interfaces/password-reset.interface.js';
+export * from './interfaces/pre-assessment.interface.js';
+export * from './constants/pre-assessment.constant.js';

@@ -12,6 +12,9 @@ export const EXAM_QUESTION_FONT_PX = [14, 16, 18, 20, 22] as const;
 /** Answer option px per zoom level (prototype `optFont`). */
 export const EXAM_OPTION_FONT_PX = [13, 14, 15, 17, 19] as const;
 
+/** Code block px per zoom level (prototype `codeFont`). */
+export const EXAM_CODE_FONT_PX = [12, 13, 14, 16, 18] as const;
+
 export interface ExamZoomControlProps {
   /** 0 to `EXAM_ZOOM_LEVELS - 1`. */
   level: number;

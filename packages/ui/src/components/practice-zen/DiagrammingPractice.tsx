@@ -10,7 +10,6 @@ import type {
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
-import { ExternalLinkIcon } from '../icons/ExternalLinkIcon';
 import { InfoIcon } from '../icons/InfoIcon';
 import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
 import { DiagramCanvasSlot } from '../shared/DiagramCanvasSlot';
@@ -21,6 +20,7 @@ import { PracticeZenExitModal } from './PracticeZenExitModal';
 import { PracticeZenHeader, type QuestionDotStatus } from './PracticeZenHeader';
 import { PracticeZenSessionSidebar } from './PracticeZenSessionSidebar';
 import { QuestionHeaderCard } from './QuestionHeaderCard';
+import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 
 const NOTES_DEBOUNCE_MS = 600;
 /** Wider than the other Practice/Zen templates (700px) — draw.io canvases need real room to work
@@ -36,6 +36,8 @@ const SELF_ASSESSMENT_OPTIONS: { value: PracticeSelfAssessment; label: string }[
 type FeedbackTab = 'rationale' | 'notes';
 
 export interface DiagrammingPracticeProps {
+  /** Shows a "Report this question" link under the answers when given. */
+  readonly onReportQuestion?: OnReportQuestion;
   /** Mirrors TanStack Query's `status` for the question fetch. */
   readonly status: 'pending' | 'error' | 'success';
   readonly error?: Error | null;
@@ -103,6 +105,9 @@ export interface DiagrammingPracticeProps {
   readonly readOnly?: boolean;
   /** Read-only only: renders a floating "Back to results" button (Standards §6.18). */
   readonly onBackToResults?: () => void;
+  /** Renders only the question content (no header, sidebar, bottom nav or finish dialog) for
+   *  hosting inside `<PracticeSessionFrame>`, which owns those. Defaults to `false`. */
+  readonly embedded?: boolean;
 }
 
 /**
@@ -158,7 +163,9 @@ export function DiagrammingPractice({
   revealFeedback = true,
   remainingSeconds = null,
   readOnly = false,
+  embedded = false,
   onBackToResults,
+  onReportQuestion,
 }: DiagrammingPracticeProps): React.JSX.Element {
   const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -264,6 +271,181 @@ export function DiagrammingPractice({
       ? 'motion-safe:animate-[question-panel-in-forward_180ms_ease-out]'
       : 'motion-safe:animate-[question-panel-in-backward_180ms_ease-out]';
 
+  const questionContent = (
+    <div key={question.id} className={panelTransitionClass}>
+      <QuestionHeaderCard
+        categoryLabel={question.topic}
+        questionNumber={currentIndex + 1}
+        typeAndPointsLabel={`Performance${currentMaxPoints > 0 ? ` · ${currentMaxPoints} pts` : ''}`}
+        flagged={flagged}
+        onToggleFlag={onToggleFlag}
+        readOnly={readOnly}
+      />
+
+      {question.isTeacherReviewed ? (
+        <div className="mt-2 flex items-center gap-2">
+          <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-pb-green-700">
+            <CircleCheckIcon className="size-2.5" />
+            Teacher-Reviewed
+          </span>
+        </div>
+      ) : null}
+
+      <p className="mt-4 text-base font-semibold whitespace-pre-line text-pb-ink sm:text-[17px]">
+        {question.prompt}
+      </p>
+
+      {question.context ? <ExampleCodeBlock context={question.context} className="mt-5" /> : null}
+
+      <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-start gap-2 rounded-xl border border-pb-green-200 bg-pb-green-50 p-3">
+            <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-pb-green-700" />
+            <p className="text-xs leading-relaxed text-pb-green-700">
+              Use the toolbar to add shapes. <strong>Double-click</strong> a shape to label it.{' '}
+              <strong>Connect</strong> tool draws arrows between shapes. Click{' '}
+              <strong>Mark as Done</strong>, then <strong>Reveal Answer</strong> to compare with the
+              reference diagram.
+            </p>
+          </div>
+
+          <DiagramCanvasSlot
+            xmlValue={diagramXml}
+            onChange={onDiagramChange}
+            referenceDiagramUrl={question.referenceDiagramUrl ?? undefined}
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (readOnly) return;
+                onToggleMarkedAsDone();
+              }}
+              disabled={readOnly}
+              aria-pressed={markedAsDone}
+              className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
+                markedAsDone
+                  ? 'bg-pb-green-700 text-pb-surface'
+                  : 'border border-pb-green-300 bg-pb-green-100 text-pb-green-700 hover:bg-pb-green-150'
+              }`}
+            >
+              {markedAsDone ? <CircleCheckIcon className="size-3.5" /> : null}
+              {markedAsDone ? 'Marked as Done' : 'Mark as Done'}
+            </button>
+            {revealFeedback ? (
+              <span className="text-[10px] text-pb-faint">
+                Then use Reveal Answer below to compare your diagram.
+              </span>
+            ) : null}
+            <SaveIndicator state={displayMarkAsDoneSaveState} />
+          </div>
+        </div>
+      </div>
+
+      {onReportQuestion ? (
+        <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-3" />
+      ) : null}
+
+      {readOnly ? (
+        <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
+          <div className="p-5">
+            <RationaleTab
+              question={question}
+              selfAssessment={null}
+              onSelfAssessmentChange={() => undefined}
+              explainStatus="idle"
+              explanation={null}
+            />
+          </div>
+        </div>
+      ) : revealFeedback ? (
+        <div className="mt-4 flex flex-col">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !revealed;
+              setRevealed(next);
+              if (next) requestExplanation();
+            }}
+            className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
+              revealed
+                ? 'border-pb-green-300 bg-pb-green-50'
+                : 'border-dashed border-pb-border hover:border-pb-border-strong'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <InfoIcon
+                className={`size-3.5 ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
+              />
+              <span
+                className={`text-sm font-medium ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
+              >
+                {revealed ? 'Hide Answer & Explanation' : 'Reveal Answer'}
+              </span>
+            </span>
+            <ChevronDownIcon
+              className={`size-3.5 shrink-0 text-pb-faint transition-transform duration-150 ${revealed ? '-rotate-180 text-pb-green-700' : ''}`}
+            />
+          </button>
+
+          {revealed ? (
+            <div className="mt-2 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
+              <div className="relative flex border-b border-pb-border">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('rationale')}
+                  className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
+                    activeTab === 'rationale'
+                      ? 'text-pb-green-700'
+                      : 'text-pb-faint hover:text-pb-ink'
+                  }`}
+                >
+                  Rationale
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('notes')}
+                  className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
+                    activeTab === 'notes' ? 'text-pb-green-700' : 'text-pb-faint hover:text-pb-ink'
+                  }`}
+                >
+                  Notes
+                </button>
+                <div
+                  className="absolute bottom-0 left-0 h-[1.75px] w-1/2 bg-pb-green-700 transition-transform duration-150 ease-out motion-reduce:transition-none"
+                  style={{
+                    transform: activeTab === 'notes' ? 'translateX(100%)' : 'translateX(0)',
+                  }}
+                />
+              </div>
+
+              <div key={activeTab} className="p-5 motion-safe:animate-[fade-in_150ms_ease-out]">
+                {activeTab === 'rationale' ? (
+                  <RationaleTab
+                    question={question}
+                    selfAssessment={selfAssessment}
+                    onSelfAssessmentChange={onSelfAssessmentChange}
+                    explainStatus={explainStatus}
+                    explanation={explanation}
+                  />
+                ) : (
+                  <NotesTab
+                    questionId={question.id}
+                    value={notesDraft}
+                    onChange={handleNotesDraftChange}
+                    saveState={displayNotesSaveState}
+                  />
+                )}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+  if (embedded) return questionContent;
+
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface">
       <PracticeZenHeader
@@ -283,181 +465,7 @@ export function DiagrammingPractice({
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           <div className="flex flex-1 justify-center px-4 py-6 sm:px-6 sm:py-8">
             <div className={`flex w-full ${WIDE_CONTENT_MAX_WIDTH} flex-col`}>
-              <div key={question.id} className={panelTransitionClass}>
-                <QuestionHeaderCard
-                  categoryLabel={question.topic}
-                  questionNumber={currentIndex + 1}
-                  typeAndPointsLabel={`Performance${currentMaxPoints > 0 ? ` · ${currentMaxPoints} pts` : ''}`}
-                  flagged={flagged}
-                  onToggleFlag={onToggleFlag}
-                  readOnly={readOnly}
-                />
-
-                {question.isTeacherReviewed ? (
-                  <div className="mt-2 flex items-center gap-2">
-                    <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-pb-green-700">
-                      <CircleCheckIcon className="size-2.5" />
-                      Teacher-Reviewed
-                    </span>
-                  </div>
-                ) : null}
-
-                <p className="mt-4 text-base font-semibold whitespace-pre-line text-pb-ink sm:text-[17px]">
-                  {question.prompt}
-                </p>
-
-                {question.context ? (
-                  <ExampleCodeBlock context={question.context} className="mt-5" />
-                ) : null}
-
-                <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-start gap-2 rounded-xl border border-pb-green-200 bg-pb-green-50 p-3">
-                      <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-pb-green-700" />
-                      <p className="text-xs leading-relaxed text-pb-green-700">
-                        Use the toolbar to add shapes. <strong>Double-click</strong> a shape to
-                        label it. <strong>Connect</strong> tool draws arrows between shapes. Click{' '}
-                        <strong>Mark as Done</strong>, then <strong>Reveal Answer</strong> to
-                        compare with the reference diagram.
-                      </p>
-                    </div>
-
-                    <DiagramCanvasSlot
-                      xmlValue={diagramXml}
-                      onChange={onDiagramChange}
-                      referenceDiagramUrl={question.referenceDiagramUrl ?? undefined}
-                    />
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (readOnly) return;
-                          onToggleMarkedAsDone();
-                        }}
-                        disabled={readOnly}
-                        aria-pressed={markedAsDone}
-                        className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
-                          markedAsDone
-                            ? 'bg-pb-green-700 text-pb-surface'
-                            : 'border border-pb-green-300 bg-pb-green-100 text-pb-green-700 hover:bg-pb-green-150'
-                        }`}
-                      >
-                        {markedAsDone ? <CircleCheckIcon className="size-3.5" /> : null}
-                        {markedAsDone ? 'Marked as Done' : 'Mark as Done'}
-                      </button>
-                      {revealFeedback ? (
-                        <span className="text-[10px] text-pb-faint">
-                          Then use Reveal Answer below to compare your diagram.
-                        </span>
-                      ) : null}
-                      <SaveIndicator state={displayMarkAsDoneSaveState} />
-                    </div>
-                  </div>
-                </div>
-
-                {readOnly ? (
-                  <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
-                    <div className="p-5">
-                      <RationaleTab
-                        question={question}
-                        selfAssessment={null}
-                        onSelfAssessmentChange={() => undefined}
-                        explainStatus="idle"
-                        explanation={null}
-                      />
-                    </div>
-                  </div>
-                ) : revealFeedback ? (
-                  <div className="mt-4 flex flex-col">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = !revealed;
-                        setRevealed(next);
-                        if (next) requestExplanation();
-                      }}
-                      className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
-                        revealed
-                          ? 'border-pb-green-300 bg-pb-green-50'
-                          : 'border-dashed border-pb-border hover:border-pb-border-strong'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <InfoIcon
-                          className={`size-3.5 ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
-                        />
-                        <span
-                          className={`text-sm font-medium ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
-                        >
-                          {revealed ? 'Hide Answer & Explanation' : 'Reveal Answer'}
-                        </span>
-                      </span>
-                      <ChevronDownIcon
-                        className={`size-3.5 shrink-0 text-pb-faint transition-transform duration-150 ${revealed ? '-rotate-180 text-pb-green-700' : ''}`}
-                      />
-                    </button>
-
-                    {revealed ? (
-                      <div className="mt-2 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
-                        <div className="relative flex border-b border-pb-border">
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('rationale')}
-                            className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
-                              activeTab === 'rationale'
-                                ? 'text-pb-green-700'
-                                : 'text-pb-faint hover:text-pb-ink'
-                            }`}
-                          >
-                            Rationale
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('notes')}
-                            className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
-                              activeTab === 'notes'
-                                ? 'text-pb-green-700'
-                                : 'text-pb-faint hover:text-pb-ink'
-                            }`}
-                          >
-                            Notes
-                          </button>
-                          <div
-                            className="absolute bottom-0 left-0 h-[1.75px] w-1/2 bg-pb-green-700 transition-transform duration-150 ease-out motion-reduce:transition-none"
-                            style={{
-                              transform:
-                                activeTab === 'notes' ? 'translateX(100%)' : 'translateX(0)',
-                            }}
-                          />
-                        </div>
-
-                        <div
-                          key={activeTab}
-                          className="p-5 motion-safe:animate-[fade-in_150ms_ease-out]"
-                        >
-                          {activeTab === 'rationale' ? (
-                            <RationaleTab
-                              question={question}
-                              selfAssessment={selfAssessment}
-                              onSelfAssessmentChange={onSelfAssessmentChange}
-                              explainStatus={explainStatus}
-                              explanation={explanation}
-                            />
-                          ) : (
-                            <NotesTab
-                              questionId={question.id}
-                              value={notesDraft}
-                              onChange={handleNotesDraftChange}
-                              saveState={displayNotesSaveState}
-                            />
-                          )}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
+              {questionContent}
 
               <QuestionBottomNav
                 currentIndex={currentIndex}
@@ -531,18 +539,6 @@ function RationaleTab({
 
       <AiExplanationPanel status={explainStatus} explanation={explanation} />
 
-      {question.referenceLessonUrl ? (
-        <a
-          href={question.referenceLessonUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex w-fit items-center gap-1.5 text-xs font-semibold text-pb-green-700 transition-opacity duration-150 hover:opacity-75"
-        >
-          <ExternalLinkIcon className="size-3" />
-          View reference lesson
-        </a>
-      ) : null}
-
       {question.isTeacherReviewed && question.reviewer ? (
         <div className="flex items-center gap-3 rounded-xl border border-pb-green-200 bg-pb-green-50 p-3">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pb-green-100">
@@ -560,7 +556,7 @@ function RationaleTab({
       ) : null}
 
       <div>
-        <p className="text-[10px] font-semibold tracking-wider text-pb-faint uppercase">
+        <p className="text-[10px] font-semibold tracking-wider text-pb-muted uppercase">
           Self-assessment
         </p>
         <div className="mt-2 flex gap-1.5">
@@ -602,7 +598,7 @@ function NotesTab({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <label htmlFor={`notes-${questionId}`} className="text-xs text-pb-faint">
+        <label htmlFor={`notes-${questionId}`} className="text-xs font-medium text-pb-muted">
           Your private notes for this question:
         </label>
         <SaveIndicator state={saveState} />
