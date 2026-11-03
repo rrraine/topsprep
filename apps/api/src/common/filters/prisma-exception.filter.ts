@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { Prisma } from '@topsprep/db';
+import type { ApiErrorResponse } from '@topsprep/types';
 
 interface MappedError {
   status: number;
@@ -61,6 +62,7 @@ export class PrismaExceptionFilter implements ExceptionFilter {
       `Unhandled Prisma error${isKnownRequestError ? ` (${exception.code})` : ''}: ${exception.message.split('\n').pop()?.trim()}`,
     );
 
-    response.status(mapped.status).json({ statusCode: mapped.status, message: mapped.message });
+    const body: ApiErrorResponse = { statusCode: mapped.status, message: mapped.message };
+    response.status(mapped.status).json(body);
   }
 }
