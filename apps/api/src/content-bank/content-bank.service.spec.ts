@@ -232,15 +232,13 @@ describe('ContentBankService context block mapping', () => {
   });
 
   it('getStudentItems maps a TEXTCODE context block to markdown', async () => {
-    const findMany = vi
-      .fn()
-      .mockResolvedValue([
-        studentRow({
-          contextType: 'TEXTCODE',
-          contextTextcode: '```java\nint x;\n```',
-          image: null,
-        }),
-      ]);
+    const findMany = vi.fn().mockResolvedValue([
+      studentRow({
+        contextType: 'TEXTCODE',
+        contextTextcode: '```java\nint x;\n```',
+        image: null,
+      }),
+    ]);
     const service = new ContentBankService({ question: { findMany } } as never);
 
     const [item] = await service.getStudentItems(['item-1']);
