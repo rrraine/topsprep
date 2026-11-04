@@ -1,8 +1,6 @@
 'use client';
 
 import type {
-  ExplanationRequest,
-  ExplanationResult,
   PracticeQuestionNavItem,
   PracticeSelfAssessment,
   PracticeShortAnswerQuestion,
@@ -67,10 +65,6 @@ export interface ShortAnswerPracticeProps {
 
   readonly selfAssessment: PracticeSelfAssessment | null;
   readonly onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
-
-  /** Fetches a short, personalized AI explanation of the model answer (SP1-86, AI Gateway).
-   *  Called once per question, the first time its answer is revealed. */
-  readonly onExplainAnswer: (request: ExplanationRequest) => Promise<ExplanationResult>;
 
   /** Server-graded sessions only: called with the current draft when the student opens "Reveal
    *  Answer" while `question.modelAnswer` is still empty, so the host can grade it (or record a
@@ -143,7 +137,6 @@ export function ShortAnswerPractice({
   onToggleFlag,
   selfAssessment,
   onSelfAssessmentChange,
-  onExplainAnswer,
   onRevealRequested,
   gradeSummary = null,
   answerLocked = false,
@@ -163,8 +156,6 @@ export function ShortAnswerPractice({
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [revealed, setRevealed] = useState(() => readOnly);
   const [activeTab, setActiveTab] = useState<FeedbackTab>('rationale');
-  const [explainStatus, setExplainStatus] = useState<AiExplanationStatus>('idle');
-  const [explanation, setExplanation] = useState<string | null>(null);
 
   const [answerDraft, setAnswerDraft] = useState('');
   const [notesDraft, setNotesDraft] = useState('');
@@ -174,13 +165,19 @@ export function ShortAnswerPractice({
   const answerDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const notesDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousIndex = useRef(currentIndex);
-  /** Question id already explained (or currently being explained) — a ref so re-opening the
-   *  reveal panel doesn't refetch for the same question. */
-  const explainedQuestionId = useRef<string | null>(null);
 
   const totalQuestions = questions.length;
   const answeredSet = new Set(answeredQuestionIds);
   const flaggedSet = new Set(flaggedQuestionIds);
+  // The AI Explanation panel reads `question.explanation` directly (`Question.aiExplanationText`,
+  // filled in by `applyGradedResult` once graded) — no AI Gateway call. `'loading'` just reflects
+  // the grading response (which also fills in `modelAnswer`) still being in flight.
+  const explainStatus: AiExplanationStatus = !revealed
+    ? 'idle'
+    : question.modelAnswer
+      ? 'loaded'
+      : 'loading';
+  const explanation = question.modelAnswer ? question.explanation : null;
 
   // Re-sync drafts and reset per-question UI state (reveal/tab) whenever the question changes,
   // and flush any not-yet-fired autosave for the question being left so a fast Next/Previous
@@ -204,8 +201,6 @@ export function ShortAnswerPractice({
     setDisplayNotesSaveState('idle');
     setRevealed(readOnly);
     setActiveTab('rationale');
-    setExplainStatus('idle');
-    setExplanation(null);
     if (previousIndex.current !== currentIndex) {
       setDirection(currentIndex > previousIndex.current ? 'forward' : 'backward');
       previousIndex.current = currentIndex;
@@ -219,11 +214,6 @@ export function ShortAnswerPractice({
   useEffect(() => {
     setDisplayAnswerSaveState(answerSaveState);
   }, [answerSaveState]);
-
-  // Server grading fills the model answer in after the reveal click — explain it then.
-  useEffect(() => {
-    if (revealed && question.modelAnswer) requestExplanation();
-  }, [question.modelAnswer]);
 
   useEffect(() => {
     setDisplayNotesSaveState(notesSaveState);
@@ -250,30 +240,6 @@ export function ShortAnswerPractice({
       notesDebounce.current = null;
       onNotesChange(value);
     }, AUTOSAVE_DEBOUNCE_MS);
-  }
-
-  /** Fetches the AI Gateway explanation once per question (ref-guarded, not state-guarded, so a
-   *  close/reopen of the reveal panel never double-fetches). */
-  function requestExplanation(): void {
-    if (explainedQuestionId.current === question.id) return;
-    explainedQuestionId.current = question.id;
-
-    setExplainStatus('loading');
-    onExplainAnswer({
-      itemId: question.id,
-      itemType: 'short-answer',
-      question: question.prompt,
-      correctAnswer: question.modelAnswer,
-      studentAnswer: answerDraft,
-    })
-      .then((result) => {
-        setExplanation(result.explanation);
-        setExplainStatus('loaded');
-      })
-      .catch(() => {
-        setExplanation("We couldn't load an explanation right now. Please try again in a moment.");
-        setExplainStatus('loaded');
-      });
   }
 
   const wordCount = answerDraft.trim().length === 0 ? 0 : answerDraft.trim().split(/\s+/).length;
@@ -344,8 +310,8 @@ export function ShortAnswerPractice({
               gradeSummary={gradeSummary}
               selfAssessment={null}
               onSelfAssessmentChange={() => undefined}
-              explainStatus="idle"
-              explanation={null}
+              explainStatus={explainStatus}
+              explanation={explanation}
             />
           </div>
         </div>
@@ -363,8 +329,6 @@ export function ShortAnswerPractice({
                   onAnswerChange(answerDraft);
                 }
                 onRevealRequested(answerDraft);
-              } else if (next) {
-                requestExplanation();
               }
             }}
             className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
@@ -568,13 +532,9 @@ function RationaleTab({
   return (
     <div className="flex flex-col gap-4">
       {gradeSummary ? <p className="text-sm font-semibold text-pb-ink">{gradeSummary}</p> : null}
-      <div className="rounded-xl border border-pb-green-200 bg-pb-green-50 p-4">
-        <p className="text-[10px] font-bold tracking-wider text-pb-green-700 uppercase">
-          Model Answer
-        </p>
-        <p className="mt-2 text-sm leading-relaxed text-pb-ink">{question.modelAnswer}</p>
-      </div>
-
+      {/* The authored/accepted model answer itself is never shown to students — only the AI
+       *  Explanation and Key Points below, which give feedback without the raw answer key.
+       *  `question.modelAnswer` (truthy once graded) still gates "Checking your answer…" above. */}
       <AiExplanationPanel status={explainStatus} explanation={explanation} />
 
       {question.keyPoints.length > 0 ? (

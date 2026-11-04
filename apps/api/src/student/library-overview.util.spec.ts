@@ -17,6 +17,7 @@ function topic(overrides: Partial<RawLibraryTopic> = {}): RawLibraryTopic {
     sectionCode: '1.1',
     areaCode: 'M1',
     areaName: 'Software Development',
+    subsectionDescription: '',
     items: [],
     ...overrides,
   };
@@ -46,6 +47,18 @@ describe('buildLibraryOverview', () => {
     expect(overview.domains[0]?.sections[0]?.subtopics).toHaveLength(2);
     expect(overview.domains[0]?.sections[0]?.subtopics.map((s) => s.id)).toEqual(['t1', 't2']);
     expect(overview.domains[0]?.sections[1]?.subtopics).toHaveLength(1);
+  });
+
+  it("carries the parent Subsection's description through as the Subtopic's desc", () => {
+    const overview = buildLibraryOverview(
+      [topic({ subsectionDescription: '**Software Fundamentals** introduces...' })],
+      new Map(),
+      new Map(),
+    );
+
+    expect(overview.domains[0]?.sections[0]?.subtopics[0]?.desc).toBe(
+      '**Software Fundamentals** introduces...',
+    );
   });
 
   it('numbers a topic/question by its syllabus code, "<topic code>-NN"', () => {

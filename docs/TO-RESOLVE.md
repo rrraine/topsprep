@@ -1228,3 +1228,45 @@ deliberate placeholder, not a bug to fix opportunistically.
 - `apps/api/src/content-bank/grading/grading.service.ts`, `rubric-score.util.ts`
 - `apps/api/src/ai-gateway/ai-gateway.service.ts` — `GRADING_STANDARD_GUIDANCE`
 - `packages/db/schema.prisma` — `DescriptionGradingConfig` (now unused, not dropped)
+
+## 43. [STUDENT] `explain-item` (the live per-answer AI explanation call) has no caller left — orphaned, not dropped
+
+The Student practice templates' AI Explanation panel (`AiExplanationPanel`, shown in
+`McqPractice.tsx`/`ShortAnswerPractice.tsx`) was rewired, per the developer's explicit
+instruction, to read `question.explanation` (`Question.aiExplanationText`, already present on the
+graded response) directly instead of calling the AI Gateway per answer — "It must never call the
+AI Gateway." That removed the only two real call sites of this path:
+`AdaptivePracticeHost.tsx`'s `onExplainAnswer: explainItem` wiring, and the Results page's
+now-removed stub (`onExplainAnswer: async () => ({ succeeded: false, explanation: '' })`).
+
+Left in place, not deleted, since removing a whole endpoint wasn't explicitly asked — but every
+link in this chain now has zero callers:
+
+- `apps/student/lib/explain-item-api.ts` — `explainItem()`, the fetch wrapper.
+- `POST /student/practice/explain-item` (`StudentController.explainItem`,
+  `apps/api/src/student/student.controller.ts`) — already self-documented as a "Demo/
+  stepping-stone for the AI Gateway (SP1-86)" whose item text is client-supplied rather than
+  loaded by `itemId`, not core infrastructure.
+- `StudentService.explainItem` (`apps/api/src/student/student.service.ts`).
+- `AiGatewayService.explainItem` (`apps/api/src/ai-gateway/ai-gateway.service.ts`) — the AI
+  Gateway's other two methods (`gradeWithRubric`, `writeRoadmapReason`) are unaffected and still
+  have real callers.
+
+Revisit if this per-answer personalized-explanation feature is wanted again — or remove the whole
+chain (route, DTO, service methods, frontend wrapper) if it's confirmed dead for good.
+
+## 44. [UI] `ExamToolButtons` (the old combined tool-popover button) has no caller left — orphaned, not dropped
+
+The Mock Exam footer (`MockExamShell.tsx`) now opens its Compiler/Diagram tools as docked panels
+(`MockExamToolButtons`/`ToolDock` in `MockExamToolDock.tsx`), with only the Calculator staying a
+floating popover (`ExamCalculatorPopover` in `ExamToolsMenu.tsx`). That left the older
+`ExamToolButtons` component in `ExamToolsMenu.tsx` — which opened Calculator/Compiler/UML all as
+popovers together — with zero callers in `apps/` or `packages/`.
+
+Left in place, not deleted, since removing it wasn't explicitly asked, and `ExamToolsMenu`/
+`ExamToolsRail` (the other exports from the same file) are still real: used by
+`apps/student/app/pre-assessment/page.tsx`, `ExamShell.tsx` (Diagnostic Assessment), and
+`PracticeSessionFrame.tsx` (Zen Mode) — only the combined-button variant is dead.
+
+Revisit if those other exam screens are ever meant to switch to the docked-panel pattern too — or
+remove `ExamToolButtons` on its own if it's confirmed dead for good.

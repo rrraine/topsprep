@@ -280,7 +280,6 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
     onToggleFlag: noop,
     selfAssessment: null,
     onSelfAssessmentChange: noop,
-    onExplainAnswer: async () => ({ succeeded: false, explanation: '' }),
     onJumpTo: noop,
     onPrevious: noop,
     onNext: noop,

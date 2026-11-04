@@ -32,6 +32,14 @@ export function clampDockHeight(height: number): number {
   return Math.round(Math.min(Math.max(height, DOCK_MIN_HEIGHT), max));
 }
 
+/** The dock's own max height (70vh), for the resize handle's `aria-valuemax`. Falls back to
+ *  `DOCK_MIN_HEIGHT` during SSR, same as `clampDockHeight`. */
+export function maxDockHeight(): number {
+  return typeof window === 'undefined'
+    ? DOCK_MIN_HEIGHT
+    : Math.max(DOCK_MIN_HEIGHT, window.innerHeight * DOCK_MAX_VIEWPORT_FRACTION);
+}
+
 // --- Icons -------------------------------------------------------------------------------------
 
 const GLYPH_PROPS = {
@@ -183,6 +191,7 @@ export function ToolDock({
         aria-label={`Resize ${label} panel`}
         aria-valuenow={height}
         aria-valuemin={DOCK_MIN_HEIGHT}
+        aria-valuemax={maxDockHeight()}
         tabIndex={0}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

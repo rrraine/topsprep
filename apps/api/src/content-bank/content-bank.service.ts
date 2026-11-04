@@ -1,5 +1,16 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { PUBLISHED_QUESTION_FILTER, QuestionType, ReviewStatus, type Prisma } from '@topsprep/db';
+import {
+  BadRequestException,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  ContextType,
+  PUBLISHED_QUESTION_FILTER,
+  QuestionType,
+  ReviewStatus,
+  type Prisma,
+} from '@topsprep/db';
 import {
   CRITICAL_THINKING_SCORE_TIERS,
   DESCRIPTIVE_POINTS,
@@ -109,6 +120,10 @@ export interface RawLibraryTopic {
   sectionCode: string;
   areaCode: string;
   areaName: string;
+  /** The Topic's parent `Subsection.description` (Markdown source) — `Topic` itself has no
+   *  description column, and the Subsection layer is otherwise flattened away here, but its text
+   *  is still the closest real syllabus description a Subtopic card has to show. */
+  subsectionDescription: string;
   items: RawLibraryItem[];
 }
 
@@ -334,6 +349,40 @@ function buildContextBlockCreate(
   return {
     contextType: 'IMAGE',
     image: { create: { imagePath: context.imageUrl, altText: context.altText } },
+  };
+}
+
+/** Shape `toPracticeItemContext` needs from a fetched `Question.contextBlock` relation —
+ *  `include: { contextBlock: { include: { image: true } } }`. */
+interface ContextBlockRow {
+  contextType: ContextType;
+  contextTextcode: string | null;
+  image: { imagePath: string; altText: string } | null;
+}
+
+/**
+ * @description Reverse of `buildContextBlockCreate` — turns a fetched `ContextBlock` (+`image`)
+ * row back into the `PracticeItemContext` the frontend/grading prompt expects. `null` input (no
+ * context block — most questions have none) maps to `null`. Throws as a 500 (never silently
+ * drops) on a row that violates the app-enforced textcode/image split
+ * (`context_blocks_textcode_scoped` only covers the textcode half) — malformed server data is the
+ * server's fault, same posture as `readGradableContent`.
+ */
+function toPracticeItemContext(contextBlock: ContextBlockRow | null): PracticeItemContext | null {
+  if (!contextBlock) return null;
+  if (contextBlock.contextType === ContextType.TEXTCODE) {
+    if (!contextBlock.contextTextcode) {
+      throw new InternalServerErrorException('Context block is malformed');
+    }
+    return { type: 'text', markdown: contextBlock.contextTextcode };
+  }
+  if (!contextBlock.image) {
+    throw new InternalServerErrorException('Context block is malformed');
+  }
+  return {
+    type: 'image',
+    imageUrl: contextBlock.image.imagePath,
+    altText: contextBlock.image.altText,
   };
 }
 
@@ -637,6 +686,7 @@ export class ContentBankService {
         topic: true,
         mcqOption: true,
         modelAnswer: true,
+        contextBlock: { include: { image: true } },
         domain: { select: { code: true, name: true } },
       },
     });
@@ -653,7 +703,7 @@ export class ContentBankService {
           domainCode: item.domain.code,
           domainName: item.domain.name,
           question: item.questionText,
-          context: null,
+          context: toPracticeItemContext(item.contextBlock),
           maxPoints: maxPointsFor(content),
           content: toStudentItemContent(content),
         },
@@ -756,6 +806,7 @@ export class ContentBankService {
               sectionCode: section.code,
               areaCode: domain.code,
               areaName: domain.name,
+              subsectionDescription: subsection.description,
               items: topic.questions.map((item) => ({
                 id: item.id,
                 type: toContentBankItemType(item.type),
@@ -783,7 +834,11 @@ export class ContentBankService {
     if (itemIds.length === 0) return [];
     const items = await this.prisma.question.findMany({
       where: { id: { in: itemIds }, ...PUBLISHED_QUESTION_FILTER },
-      include: { mcqOption: true, modelAnswer: true },
+      include: {
+        mcqOption: true,
+        modelAnswer: true,
+        contextBlock: { include: { image: true } },
+      },
     });
     return items.map((item) => ({
       id: item.id,
@@ -791,7 +846,7 @@ export class ContentBankService {
       type: item.type,
       question: item.questionText,
       aiExplanationText: item.aiExplanationText,
-      context: null,
+      context: toPracticeItemContext(item.contextBlock),
       content: readGradableContent(item),
     }));
   }

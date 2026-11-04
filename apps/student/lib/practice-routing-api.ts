@@ -125,6 +125,7 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
     prompt: `${promptOf(item)}${hint}`,
     modelAnswer: '',
     keyPoints: [],
+    explanation: '',
   };
 }
 
@@ -187,5 +188,6 @@ export function applyGradedResult(
         (row) => `${row.label}: ${row.pointsAwarded} / ${row.maxPoints} (${row.level})`,
       ),
     ],
+    explanation: result.explanation,
   };
 }
