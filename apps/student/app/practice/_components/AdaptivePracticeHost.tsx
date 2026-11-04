@@ -13,7 +13,6 @@ import { useQuery } from '@tanstack/react-query';
 import type { LibraryOverview, PracticeConfig, PracticeMcqQuestion } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { explainItem } from '../../../lib/explain-item-api';
 import { fetchLibraryOverview } from '../../../lib/library-api';
 import { runScratchCode } from '../../../lib/mock-exam-api';
 import {
@@ -240,7 +239,6 @@ export function AdaptivePracticeHost({
     onSelfAssessmentChange: (value: NonNullable<PracticeSlot['selfAssessment']>) => {
       if (slot) session.updateSlot(slot.item.id, { selfAssessment: value });
     },
-    onExplainAnswer: explainItem,
     onJumpTo: jumpTo,
     onPrevious: () => jumpTo(currentIndex - 1),
     // Moving forward past the last loaded question waits for the look-ahead refill.

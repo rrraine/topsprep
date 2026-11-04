@@ -314,6 +314,8 @@ export type {
   AiExplanationPanelProps,
   AiExplanationStatus,
 } from './components/shared/AiExplanationPanel';
+export { MarkdownText } from './components/shared/MarkdownText';
+export type { MarkdownTextProps } from './components/shared/MarkdownText';
 
 export { ExternalLinkIcon } from './components/icons/ExternalLinkIcon';
 

@@ -25,15 +25,18 @@ export interface LibraryQuestion {
 /**
  * The handoff's "Subtopic" (Section row → Subtopic card → Question list, Standards §6.16) maps
  * to this schema's `Topic` — where `Question`s and `MasteryEstimate` actually attach. The
- * schema's own `Subsection` layer in between is flattened away here, same as `SyllabusTopicEntry`
- * already does for the Knowledge Map. `desc` is always `''`: `Topic` has no description field and
- * design rule #4 forbids writing new syllabus-excerpt copy.
+ * schema's own `Subsection` layer in between is flattened away as its own tier here, same as
+ * `SyllabusTopicEntry` already does for the Knowledge Map — but `desc` is that Subsection's own
+ * `description` (Markdown source), since `Topic` itself still has no description column and this
+ * is the closest real syllabus text available. Empty string only if the Subsection has none yet.
  */
 export interface LibrarySubtopic {
   id: string;
   /** The Topic's official syllabus code up to its `__` slug separator (e.g. `1.1.1`). */
   num: string;
   name: string;
+  /** Markdown source (the parent Subsection's `description`) — render through `MarkdownText`,
+   *  never as raw text. */
   desc: string;
   /** 0–100, or `null` if the student has no `MasteryEstimate` row for this Topic yet. */
   pct: number | null;

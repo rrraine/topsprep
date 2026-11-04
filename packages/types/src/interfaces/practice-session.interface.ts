@@ -51,14 +51,20 @@ export interface PracticeShortAnswerQuestion extends PracticeQuestionMeta {
   prompt: string;
   modelAnswer: string;
   keyPoints: string[];
+  /** `Question.aiExplanationText` (Markdown source), filled in by `applyGradedResult` once this
+   *  question is graded — the AI Explanation panel reads it directly, never a live AI call. Empty
+   *  until graded. */
+  explanation: string;
 }
 
 /**
  * An MCQ item as shown in Study Area/Zen Mode. `explanation` and `wrongOptionReasons` back the
- * feedback panel's "Correct: <text>" header, its explanation paragraph, and the "Why the other
+ * feedback panel's "Correct: <text>" header, the AI Explanation panel, and the "Why the other
  * options are wrong" table — an option *is* its own text now (no separate id), so
  * `correctOptionId`/`wrongOptionReasons` are keyed by that exact text; `wrongOptionReasons` should
- * omit `correctOptionId`.
+ * omit `correctOptionId`. `explanation` is `Question.aiExplanationText` (Markdown source), filled
+ * in by `applyGradedResult` once this question is graded — the AI Explanation panel reads it
+ * directly, never a live AI call. Empty until graded.
  */
 export interface PracticeMcqQuestion extends PracticeQuestionMeta {
   type: 'mcq';

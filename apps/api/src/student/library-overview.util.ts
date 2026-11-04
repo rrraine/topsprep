@@ -93,9 +93,10 @@ export function buildLibraryOverview(
       id: topic.topicId,
       num: topicNum,
       name: topic.topicName,
-      // TODO(design): Topic has no description field yet (see library.interface.ts); the
-      // Subtopic card's one-line description (Standards §6.16) is left blank until it does.
-      desc: '',
+      // `Topic` itself still has no description column — this is its parent Subsection's
+      // description (Markdown source), the closest real syllabus text available for the
+      // Subtopic card (Standards §6.16).
+      desc: topic.subsectionDescription,
       pct,
       questions: topic.items.map((item, index) => ({
         id: item.id,

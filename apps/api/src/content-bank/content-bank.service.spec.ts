@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
 import type { CreateContentBankItemInput } from '@topsprep/types';
 import { describe, expect, it, vi } from 'vitest';
 import { ContentBankService } from './content-bank.service.js';
@@ -195,6 +195,115 @@ describe('ContentBankService published-only read filters', () => {
         where: expect.objectContaining({ questionItem: { isNot: null } }),
       }),
     );
+  });
+});
+
+describe('ContentBankService context block mapping', () => {
+  const studentRow = (contextBlock: unknown) => ({
+    id: 'item-1',
+    topicId: 'topic-1',
+    topic: { name: 'Topic' },
+    domain: { code: 'M1', name: 'Software Development' },
+    questionText: 'What does encapsulation mean?',
+    type: 'MULTIPLE_CHOICE',
+    criticalThinkingScore: null,
+    mcqOption: {
+      options: ['Hiding internal state', 'Inheriting behavior'],
+      correctAnswer: ['Hiding internal state'],
+    },
+    modelAnswer: null,
+    contextBlock,
+  });
+
+  it('getStudentItems returns null context for a question with no context block', async () => {
+    const findMany = vi.fn().mockResolvedValue([studentRow(null)]);
+    const service = new ContentBankService({ question: { findMany } } as never);
+
+    const [item] = await service.getStudentItems(['item-1']);
+
+    expect(item?.context).toBeNull();
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          contextBlock: { include: { image: true } },
+        }),
+      }),
+    );
+  });
+
+  it('getStudentItems maps a TEXTCODE context block to markdown', async () => {
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([
+        studentRow({
+          contextType: 'TEXTCODE',
+          contextTextcode: '```java\nint x;\n```',
+          image: null,
+        }),
+      ]);
+    const service = new ContentBankService({ question: { findMany } } as never);
+
+    const [item] = await service.getStudentItems(['item-1']);
+
+    expect(item?.context).toEqual({ type: 'text', markdown: '```java\nint x;\n```' });
+  });
+
+  it('getStudentItems maps an IMAGE context block to imageUrl/altText', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      studentRow({
+        contextType: 'IMAGE',
+        contextTextcode: null,
+        image: { imagePath: 'diagram.png', altText: 'A class diagram.' },
+      }),
+    ]);
+    const service = new ContentBankService({ question: { findMany } } as never);
+
+    const [item] = await service.getStudentItems(['item-1']);
+
+    expect(item?.context).toEqual({
+      type: 'image',
+      imageUrl: 'diagram.png',
+      altText: 'A class diagram.',
+    });
+  });
+
+  it('getStudentItems throws (never serves silently broken data) on an IMAGE block with no image row', async () => {
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([
+        studentRow({ contextType: 'IMAGE', contextTextcode: null, image: null }),
+      ]);
+    const service = new ContentBankService({ question: { findMany } } as never);
+
+    await expect(service.getStudentItems(['item-1'])).rejects.toThrow(InternalServerErrorException);
+  });
+
+  it('getGradableItems also maps the context block (fed into the AI grading prompt)', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: 'item-1',
+        topicId: 'topic-1',
+        type: 'MULTIPLE_CHOICE',
+        questionText: 'What does encapsulation mean?',
+        aiExplanationText: 'It hides internal state.',
+        criticalThinkingScore: null,
+        mcqOption: {
+          options: ['Hiding internal state', 'Inheriting behavior'],
+          correctAnswer: ['Hiding internal state'],
+        },
+        modelAnswer: null,
+        contextBlock: {
+          contextType: 'TEXTCODE',
+          contextTextcode: 'See the snippet above.',
+          image: null,
+        },
+      },
+    ]);
+    const service = new ContentBankService({ question: { findMany } } as never);
+
+    const [item] = await service.getGradableItems(['item-1']);
+
+    expect(item?.context).toEqual({ type: 'text', markdown: 'See the snippet above.' });
   });
 });
 

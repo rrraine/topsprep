@@ -1,8 +1,6 @@
 'use client';
 
 import type {
-  ExplanationRequest,
-  ExplanationResult,
   PracticeMcqQuestion,
   PracticeQuestionNavItem,
   PracticeSelfAssessment,
@@ -81,10 +79,6 @@ export interface McqPracticeProps {
   readonly selfAssessment: PracticeSelfAssessment | null;
   readonly onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
 
-  /** Fetches a short, personalized AI explanation of the correct answer (SP1-86, AI Gateway).
-   *  Called once per question, the first time its answer is revealed. */
-  readonly onExplainAnswer: (request: ExplanationRequest) => Promise<ExplanationResult>;
-
   /** Server-graded sessions only: called when the student opens "Reveal Answer" before picking
    *  an option, so the host can fetch the key (and record the peek). While the key isn't known
    *  yet — `question.correctOptionId === ''` — no correctness colors or rationale are shown;
@@ -156,7 +150,6 @@ export function McqPractice({
   onToggleFlag,
   selfAssessment,
   onSelfAssessmentChange,
-  onExplainAnswer,
   onRevealRequested,
   onJumpTo,
   onPrevious,
@@ -174,8 +167,6 @@ export function McqPractice({
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [revealed, setRevealed] = useState(() => readOnly);
   const [activeTab, setActiveTab] = useState<FeedbackTab>('rationale');
-  const [explainStatus, setExplainStatus] = useState<AiExplanationStatus>('idle');
-  const [explanation, setExplanation] = useState<string | null>(null);
 
   const [notesDraft, setNotesDraft] = useState('');
   const [displayNotesSaveState, setDisplayNotesSaveState] = useState<AnswerSaveState>('idle');
@@ -186,14 +177,21 @@ export function McqPractice({
   /** Question id already explained (or currently being explained) — a ref rather than state so
    *  the per-question reset effect below can read it synchronously right after resetting, without
    *  racing React's batched state updates. */
-  const explainedQuestionId = useRef<string | null>(null);
-
   const totalQuestions = questions.length;
   const answeredSet = new Set(answeredQuestionIds);
   const flaggedSet = new Set(flaggedQuestionIds);
   const hasAnswered = selectedOptionId !== null;
   /** `false` while a server-graded answer key is still in flight (see `onRevealRequested`). */
   const keyKnown = question.correctOptionId !== '';
+  // The AI Explanation panel reads `question.explanation` directly (`Question.aiExplanationText`,
+  // filled in by `applyGradedResult` once graded) — no AI Gateway call. `'loading'` just reflects
+  // the grading response still being in flight, not a separate explanation fetch.
+  const explainStatus: AiExplanationStatus = !(revealed || hasAnswered)
+    ? 'idle'
+    : keyKnown
+      ? 'loaded'
+      : 'loading';
+  const explanation = keyKnown ? question.explanation : null;
 
   // Re-sync the notes draft and reset per-question UI state (reveal/tab) whenever the question
   // changes — a previously-answered question re-opens already revealed, since its correctness is
@@ -210,9 +208,6 @@ export function McqPractice({
     setDisplayAnswerSaveState('idle');
     setRevealed(readOnly || selectedOptionId !== null);
     setActiveTab('rationale');
-    setExplainStatus('idle');
-    setExplanation(null);
-    if (!readOnly && selectedOptionId !== null) requestExplanation(selectedOptionId);
     if (previousIndex.current !== currentIndex) {
       setDirection(currentIndex > previousIndex.current ? 'forward' : 'backward');
       previousIndex.current = currentIndex;
@@ -225,12 +220,6 @@ export function McqPractice({
   useEffect(() => {
     setDisplayNotesSaveState(notesSaveState);
   }, [notesSaveState]);
-
-  // The AI explanation needs the correct answer — when the key arrives after the pick (server
-  // grading), request it then instead of at click time.
-  useEffect(() => {
-    if (keyKnown && selectedOptionId !== null) requestExplanation(selectedOptionId);
-  }, [question.correctOptionId]);
 
   useEffect(() => {
     setDisplayAnswerSaveState(answerSaveState);
@@ -254,37 +243,6 @@ export function McqPractice({
     if (readOnly || hasAnswered) return;
     setRevealed(true);
     onSelectOption(optionId);
-    if (keyKnown) requestExplanation(optionId);
-  }
-
-  /** Fetches the AI Gateway explanation once per question (guarded by a ref, not `explainStatus`
-   *  state, since this can run in the same tick as the per-question effect's own state reset —
-   *  see `explainedQuestionId`'s doc comment). No-ops until the student has actually answered. */
-  function requestExplanation(answeredOptionId: string): void {
-    if (explainedQuestionId.current === question.id) return;
-    explainedQuestionId.current = question.id;
-
-    // An option is its own text now (no stored id) — `correctOptionId`/`answeredOptionId` already
-    // *are* the exact option text, no lookup needed.
-    const correctAnswer = question.correctOptionId;
-    const studentAnswer = answeredOptionId;
-
-    setExplainStatus('loading');
-    onExplainAnswer({
-      itemId: question.id,
-      itemType: 'multiple-choice',
-      question: question.prompt,
-      correctAnswer,
-      studentAnswer: studentAnswer ?? '',
-    })
-      .then((result) => {
-        setExplanation(result.explanation);
-        setExplainStatus('loaded');
-      })
-      .catch(() => {
-        setExplanation("We couldn't load an explanation right now. Please try again in a moment.");
-        setExplainStatus('loaded');
-      });
   }
 
   const showColors = revealFeedback && (revealed || hasAnswered) && keyKnown;
@@ -398,8 +356,8 @@ export function McqPractice({
                 wrongOptions={wrongOptions}
                 selfAssessment={null}
                 onSelfAssessmentChange={() => undefined}
-                explainStatus="idle"
-                explanation={null}
+                explainStatus={explainStatus}
+                explanation={explanation}
               />
             )}
           </div>
@@ -412,9 +370,6 @@ export function McqPractice({
               const next = !revealed;
               setRevealed(next);
               if (next && selectedOptionId === null && !keyKnown) onRevealRequested?.();
-              if (next && selectedOptionId !== null && keyKnown) {
-                requestExplanation(selectedOptionId);
-              }
             }}
             className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
               revealed
