@@ -5,19 +5,19 @@ import { GradingService, type GradableItem } from './grading.service.js';
 import { readGradableContent, type QuestionContentRow } from './item-content.util.js';
 
 const mcqOption = (
-  options: Array<{ id: string; text: string }>,
-  correctAnswer: string,
+  options: string[],
+  correctAnswer: string[],
 ): QuestionContentRow['mcqOption'] => ({ options, correctAnswer });
 
-const modelAnswer = (modelText: unknown): QuestionContentRow['modelAnswer'] => ({ modelText });
+const modelAnswer = (modelText: string): QuestionContentRow['modelAnswer'] => ({
+  modelText: [modelText],
+});
 
 const item = (row: QuestionContentRow): GradableItem => ({
   question: 'Q?',
   context: null,
   content: readGradableContent(row),
 });
-
-const written = { subtype: 'WRITTEN', modelAnswerText: 'A stack is LIFO and a queue is FIFO.' };
 
 describe('GradingService', () => {
   let service: GradingService;
@@ -37,18 +37,12 @@ describe('GradingService', () => {
     const mcq = item({
       type: 'MULTIPLE_CHOICE',
       criticalThinkingScore: null,
-      mcqOption: mcqOption(
-        [
-          { id: 'A', text: 'x' },
-          { id: 'B', text: 'y' },
-        ],
-        'B',
-      ),
+      mcqOption: mcqOption(['x', 'y'], ['y']),
       modelAnswer: null,
     });
 
-    const right = await service.grade(mcq, { type: 'multiple-choice', selectedOptionId: 'B' });
-    const wrong = await service.grade(mcq, { type: 'multiple-choice', selectedOptionId: 'A' });
+    const right = await service.grade(mcq, { type: 'multiple-choice', selectedOptionId: 'y' });
+    const wrong = await service.grade(mcq, { type: 'multiple-choice', selectedOptionId: 'x' });
 
     expect(right).toMatchObject({
       status: 'graded',
@@ -60,89 +54,74 @@ describe('GradingService', () => {
     expect(ai.gradeWithRubric).not.toHaveBeenCalled();
   });
 
-  describe('Written short answer', () => {
-    it('scores through the single-criterion rubric against the stored model answer, capped at 10', async () => {
-      ai.gradeWithRubric.mockResolvedValue({
-        succeeded: true,
-        criteria: [{ id: 'correctness', matchPercent: 100, comment: null }],
-        feedback: 'Good contrast.',
+  describe('Short Answer', () => {
+    it('grades exact-match, position by position, without the AI', async () => {
+      const shortAnswer = item({
+        type: 'SHORT_ANSWER',
+        criticalThinkingScore: null,
+        mcqOption: mcqOption([], ['TCP', 'UDP', 'ICMP']),
+        modelAnswer: null,
       });
 
-      const result = await service.grade(
-        item({
-          type: 'SHORT_ANSWER',
-          criticalThinkingScore: null,
-          mcqOption: null,
-          modelAnswer: modelAnswer(written),
-        }),
-        {
-          type: 'short-answer',
-          answers: ['A stack is LIFO; the other serves first-arrived first.'],
-        },
-      );
+      const result = await service.grade(shortAnswer, {
+        type: 'short-answer',
+        answers: ['TCP', 'UDP', 'ICMP'],
+      });
 
-      expect(ai.gradeWithRubric).toHaveBeenCalledWith(
-        expect.objectContaining({
-          modelAnswer: 'A stack is LIFO and a queue is FIFO.',
-          leniency: 'standard',
-        }),
-      );
       expect(result).toMatchObject({
+        status: 'graded',
         pointsAwarded: 10,
         maxPoints: 10,
         isCorrect: true,
-        methods: ['ai-rubric'],
-        feedback: 'Good contrast.',
+        methods: ['exact-match'],
       });
+      expect(ai.gradeWithRubric).not.toHaveBeenCalled();
     });
 
-    it('leaves it ungraded (never guessed) when the AI fails', async () => {
-      ai.gradeWithRubric.mockResolvedValue({ succeeded: false, criteria: [], feedback: null });
+    it('gives partial credit per matched position', async () => {
+      const shortAnswer = item({
+        type: 'SHORT_ANSWER',
+        criticalThinkingScore: null,
+        mcqOption: mcqOption([], ['TCP', 'UDP', 'ICMP']),
+        modelAnswer: null,
+      });
 
-      const result = await service.grade(
-        item({
-          type: 'SHORT_ANSWER',
-          criticalThinkingScore: null,
-          mcqOption: null,
-          modelAnswer: modelAnswer(written),
-        }),
-        { type: 'short-answer', answers: ['A stack is LIFO.'] },
-      );
+      const result = await service.grade(shortAnswer, {
+        type: 'short-answer',
+        answers: ['TCP', 'wrong', 'ICMP'],
+      });
 
-      expect(result).toMatchObject({ status: 'ungraded', pointsAwarded: null, isCorrect: null });
+      expect(result).toMatchObject({ pointsAwarded: 6.67, isCorrect: false });
     });
   });
 
-  it('scores Description through the static rubric at the item’s leniency', async () => {
+  it('scores Description through the static rubric at one fixed standard', async () => {
     ai.gradeWithRubric.mockResolvedValue({
       succeeded: true,
       criteria: [
-        { id: 'conceptual-accuracy', matchPercent: 95, comment: null },
-        { id: 'completeness', matchPercent: 95, comment: null },
-        { id: 'application-justification', matchPercent: 95, comment: null },
-        { id: 'clarity-organization', matchPercent: 95, comment: null },
+        { id: 'conceptual-accuracy', matchPercent: 100, comment: null },
+        { id: 'completeness', matchPercent: 100, comment: null },
+        { id: 'application-justification', matchPercent: 100, comment: null },
+        { id: 'clarity-organization', matchPercent: 100, comment: null },
       ],
       feedback: 'Well argued.',
     });
 
-    const lenient = await service.grade(
+    const result = await service.grade(
       item({
         type: 'DESCRIPTIVE',
         criticalThinkingScore: null,
         mcqOption: null,
-        modelAnswer: modelAnswer({
-          leniencyLevel: 'lenient',
-          modelAnswerText: 'Model explanation',
-        }),
+        modelAnswer: modelAnswer('Model explanation'),
       }),
       { type: 'description', text: 'An answer' },
     );
 
     expect(ai.gradeWithRubric).toHaveBeenCalledWith(
-      expect.objectContaining({ modelAnswer: 'Model explanation', leniency: 'lenient' }),
+      expect.objectContaining({ modelAnswer: 'Model explanation' }),
     );
-    // 95% is Excellent when lenient → full 30.
-    expect(lenient).toMatchObject({ pointsAwarded: 30, maxPoints: 30, isCorrect: true });
+    expect(ai.gradeWithRubric.mock.calls[0]![0]).not.toHaveProperty('leniency');
+    expect(result).toMatchObject({ pointsAwarded: 30, maxPoints: 30, isCorrect: true });
   });
 
   it('scores Critical Thinking through the Description rubric against its own admin-set score', async () => {
@@ -162,10 +141,7 @@ describe('GradingService', () => {
         type: 'CRITICAL_THINKING',
         criticalThinkingScore: 80,
         mcqOption: null,
-        modelAnswer: modelAnswer({
-          leniencyLevel: 'standard',
-          modelAnswerText: 'Model explanation',
-        }),
+        modelAnswer: modelAnswer('Model explanation'),
       }),
       { type: 'critical-thinking', text: 'An answer' },
     );
@@ -181,7 +157,7 @@ describe('GradingService', () => {
         type: 'DESCRIPTIVE',
         criticalThinkingScore: null,
         mcqOption: null,
-        modelAnswer: modelAnswer({ leniencyLevel: 'standard', modelAnswerText: 'm' }),
+        modelAnswer: modelAnswer('m'),
       }),
       { type: 'description', text: 'Analysis' },
     );

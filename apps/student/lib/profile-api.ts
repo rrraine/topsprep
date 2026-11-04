@@ -106,8 +106,9 @@ export interface UpdatedStudentProfile extends StudentProfileIdentity {
 
 /**
  * @description Onboarding step 3 and Account › Profile's school typeahead
- * (`GET /student/schools/suggest`). Returns `[]` on a blank query or a network/parse failure —
- * the suggest input degrades to plain free-text entry rather than surfacing an error.
+ * (`GET /student/schools/suggest`). Returns a starter list of approved schools on a blank query,
+ * and `[]` on a network/parse failure — the suggest input degrades to plain free-text entry
+ * rather than surfacing an error.
  */
 export async function suggestSchools(query: string): Promise<SchoolSuggestion[]> {
   try {

@@ -2,11 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   DESCRIPTIVE_POINTS,
   DESCRIPTIVE_RUBRIC,
-  MCQ_POINTS,
-  SHORT_ANSWER_POINTS,
-  SHORT_ANSWER_WRITTEN_RUBRIC,
   type ItemGradingResult,
-  type LeniencyLevel,
   type PracticeItemAnswer,
   type PracticeItemContext,
   type RubricCriterionScore,
@@ -19,7 +15,7 @@ import {
   sumRubricPoints,
   type ScorableCriterion,
 } from './rubric-score.util.js';
-import { gradeIdentification } from './short-answer.grader.js';
+import { gradeShortAnswer } from './short-answer.grader.js';
 
 /** What the grader needs from a question — answer keys included, so this never leaves the server
  *  (the student-facing view is `StudentPracticeItem`). */
@@ -45,12 +41,8 @@ interface RubricPass {
   modelAnswer: string | null;
   studentAnswer: string;
   criteria: ScorableCriterion[];
-  leniency: LeniencyLevel;
   context?: string;
 }
-
-// Written has no per-item leniency pick (unlike Description) — fixed here instead.
-const WRITTEN_LENIENCY: LeniencyLevel = 'standard';
 
 function emptyResult(maxPoints: number): ItemGradingResult {
   return {
@@ -72,13 +64,12 @@ function ungraded(base: ItemGradingResult): ItemGradingResult {
 /**
  * @description Server-side grading for every item type, per the TOPCIT Question Types spec:
  * - **MCQ** — exact option match, 5 or 0.
- * - **Short Answer / Identification** — normalize → exact/alias → fuzzy, `10 / required × hits`.
- * - **Short Answer / Written** — AI rubric (static `SHORT_ANSWER_WRITTEN_RUBRIC`, 10 pts, fixed
- *   'standard' leniency) against the stored model answer — same mechanism as Description, a
- *   smaller rubric.
+ * - **Short Answer** — exact match only, one blank at a time (the candidates are already spelled
+ *   out in the question text) — `10 / answers.length × matched`.
  * - **Description** — AI rubric (static `DESCRIPTIVE_RUBRIC`, 30 pts) against the stored model
- *   answer.
- * - **Critical Thinking** — same leniency-band grading as Description, against the item's own
+ *   answer, to one fixed standard — no per-item leniency pick (removed; a redesigned rubric is
+ *   deferred, see `TO-RESOLVE.md`).
+ * - **Critical Thinking** — same AI-rubric grading as Description, against the item's own
  *   admin-adjustable `criticalThinkingScore`.
  *
  * The AI only ever returns per-criterion match percentages or concept ids — points are always
@@ -98,27 +89,15 @@ export class GradingService {
       const isCorrect = answer.selectedOptionId === content.data.answer;
       return {
         ...base,
-        pointsAwarded: isCorrect ? MCQ_POINTS : 0,
+        pointsAwarded: isCorrect ? maxPoints : 0,
         isCorrect,
         methods: ['exact-match'],
       };
     }
 
     if (content.type === 'short-answer' && answer.type === 'short-answer') {
-      if (content.data.subtype === 'IDENTIFICATION') {
-        const grade = gradeIdentification(content.data, answer.answers);
-        return { ...base, ...grade };
-      }
-      return this.withRubric(base, {
-        itemKind: 'Short Answer',
-        question: questionWithContext(item),
-        modelAnswer: content.data.modelAnswerText,
-        studentAnswer: answer.answers[0] ?? '',
-        criteria: fromStaticRubric(SHORT_ANSWER_WRITTEN_RUBRIC, SHORT_ANSWER_POINTS),
-        // Hardcoded, not author-configurable — Written has no per-item leniency pick, unlike
-        // Description's `leniencyLevel`.
-        leniency: WRITTEN_LENIENCY,
-      });
+      const grade = gradeShortAnswer(content.data, answer.answers);
+      return { ...base, ...grade };
     }
 
     if (content.type === 'description' && answer.type === 'description') {
@@ -128,12 +107,11 @@ export class GradingService {
         modelAnswer: content.data.modelAnswerText,
         studentAnswer: answer.text,
         criteria: fromStaticRubric(DESCRIPTIVE_RUBRIC, DESCRIPTIVE_POINTS),
-        leniency: content.data.leniencyLevel,
       });
     }
 
     if (content.type === 'critical-thinking' && answer.type === 'critical-thinking') {
-      // Same leniency-band grading as Description (rubric deferred — see
+      // Same AI-rubric grading as Description (rubric criteria deferred — see
       // `QuestionType.CRITICAL_THINKING` in schema.prisma), against the item's own
       // admin-adjustable `criticalThinkingScore`.
       return this.withRubric(base, {
@@ -142,7 +120,6 @@ export class GradingService {
         modelAnswer: content.data.modelAnswerText,
         studentAnswer: answer.text,
         criteria: fromStaticRubric(DESCRIPTIVE_RUBRIC, content.score),
-        leniency: content.data.leniencyLevel,
       });
     }
 
@@ -174,7 +151,6 @@ export class GradingService {
       question: pass.question,
       modelAnswer: pass.modelAnswer,
       studentAnswer: pass.studentAnswer,
-      leniency: pass.leniency,
       criteria: pass.criteria.map(({ id, label, levels }) => ({ id, label, levels })),
       context: pass.context,
     });
@@ -183,6 +159,6 @@ export class GradingService {
     const matches = new Map(
       ai.criteria.map((row) => [row.id, { matchPercent: row.matchPercent, comment: row.comment }]),
     );
-    return { scores: scoreRubric(pass.criteria, pass.leniency, matches), feedback: ai.feedback };
+    return { scores: scoreRubric(pass.criteria, matches), feedback: ai.feedback };
   }
 }

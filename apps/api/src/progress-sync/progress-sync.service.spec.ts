@@ -575,6 +575,35 @@ describe('ProgressSyncService', () => {
     });
   });
 
+  describe('sweepAbandonedSessions', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('flips stale non-Mock-Exam sessions to ABANDONED, excluding MOCK_EXAM', async () => {
+      vi.useFakeTimers().setSystemTime(new Date('2026-09-08T12:00:00Z'));
+      prisma.practiceSession.updateMany.mockResolvedValue({ count: 3 });
+
+      const count = await service.sweepAbandonedSessions();
+
+      expect(count).toBe(3);
+      expect(prisma.practiceSession.updateMany).toHaveBeenCalledWith({
+        where: {
+          status: 'IN_PROGRESS',
+          startedAt: { lt: new Date('2026-09-08T06:00:00Z') },
+          mode: { not: 'MOCK_EXAM' },
+        },
+        data: { status: 'ABANDONED' },
+      });
+    });
+
+    it('returns 0 when nothing is stale', async () => {
+      prisma.practiceSession.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.sweepAbandonedSessions()).resolves.toBe(0);
+    });
+  });
+
   describe('routeNextItemIds (TARGETED)', () => {
     function targetedSessionWith(count: number) {
       return {

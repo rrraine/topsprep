@@ -65,15 +65,48 @@ to that redirect if refresh itself fails, per that item's original note.
 - `apps/api/package.json` — new `cookie-parser`/`@types/cookie-parser` dependencies
 - `apps/api/src/auth/auth.service.spec.ts`, `apps/api/test/auth.e2e-spec.ts` — new coverage
 
-## 3. [AUTH] Email verification flow is absent
+## 3. [AUTH] Email verification flow is absent (fixed)
 
 `User.emailVerifiedAt` is set automatically for Google sign-ins (Google
 already verified the email) but stays `null` after password registration —
 there's no verification endpoint or email-sending step. `docs/ARCHITECTURE.md`
 §9 requires email verification before an account is fully active.
 
-- `apps/api/src/auth/auth.service.ts` — `register()`
-- `packages/db/schema.prisma` — `User.emailVerifiedAt`
+Fixed with the same Redis-only shape `PasswordResetService` already established for the
+forgot-password flow — no schema change (`User.emailVerifiedAt` already existed and is already
+exposed on `SafeUser`), just a token handoff + two routes. New `EmailVerificationService` mints a
+single-use, `EMAIL_VERIFICATION_TOKEN_TTL_MINUTES` (default 1440 = 24h, longer than the
+password-reset window on purpose — losing a just-created account to a short expiry is a worse
+failure mode than the password-reset token's tighter security bound) token, hashed in Redis the
+same way; `AuthService.createAccount` fires it (via `MailService#sendVerificationEmail`, fire-
+and-forget, same latency rationale as `sendResetEmail`) for every password account it creates —
+both self-registration and an Admin-created account — but **not** for a Google sign-up, which
+already self-verifies at creation. `GET /auth/verify-email?token=...` (public, per-IP throttled
+like `reset-password`) consumes the token and stamps `emailVerifiedAt`; `POST
+/auth/resend-verification` (authenticated, `JwtAuthGuard`) re-sends it, rejecting an
+already-verified account with 400 since there's no anti-enumeration concern on an authenticated
+route.
+
+**Deliberately not done in this pass:** verification is _soft_ — an unverified account can still
+log in and use every route exactly as before. `docs/ARCHITECTURE.md` §9's "fully active" language
+doesn't specify what should be gated, and nothing in the product today distinguishes verified vs.
+unverified users, so hard-gating (blocking login, or disabling specific actions) would be a scope
+decision of its own, not a mechanical extension of this one. Revisit if/when a feature actually
+needs to key off `emailVerifiedAt`. No frontend work either (no banner/CTA to resend) — purely the
+backend mechanism this item was scoped to.
+
+- `apps/api/src/auth/email-verification.service.ts`, `email-verification.service.spec.ts` — new
+- `apps/api/src/auth/auth.service.ts` — `createAccount()`, new `verifyEmail()`,
+  `resendVerificationEmail()`, `sendVerificationEmail()`
+- `apps/api/src/auth/auth.controller.ts` — new `verifyEmail()`, `resendVerification()`
+- `apps/api/src/auth/dto/verify-email.dto.ts` — new
+- `apps/api/src/auth/constants/auth.constant.ts` — `EMAIL_VERIFICATION_TOKEN_KEY_PREFIX`,
+  `EMAIL_VERIFICATION_ACTIVE_KEY_PREFIX`
+- `apps/api/src/mail/mail.service.ts`, `templates/email-verification.template.ts` — new
+  `sendVerificationEmail()`
+- `apps/api/src/config/env.validation.ts`, `app-config.service.ts` — new
+  `EMAIL_VERIFICATION_TOKEN_TTL_MINUTES`/`emailVerificationTokenTtlMinutes`
+- `.env.example`, `infra/.env.prod.example` — new var
 
 ## 4. [SETUP] No CORS configuration (fixed)
 
@@ -355,7 +388,7 @@ actually editable" surface:
 - `apps/student/lib/auth-api.ts`, `apps/student/app/page.tsx` — register sends real names
 - `apps/student/app/profile/page.tsx`, `packages/ui/src/components/profile/StudentProfileCards.tsx`
 
-## 15. [FE] `student/practice/overview` contract should cap `recentSessions` server-side
+## 15. [FE] `student/practice/overview` contract should cap `recentSessions` server-side (fixed)
 
 `RecentSessionsList` now defensively slices to `MAX_VISIBLE_SESSIONS` (5) client-side, so an
 unbounded `recentSessions` payload no longer renders unbounded rows. Still open: whether
@@ -363,7 +396,17 @@ unbounded `recentSessions` payload no longer renders unbounded rows. Still open:
 since `recentSessions` is otherwise unpaginated) rather than relying solely on the client's
 defensive slice.
 
-- `apps/student/lib/practice-api.ts` — `PRACTICE_AREA_OVERVIEW_ENDPOINT` contract
+Already resolved by the time this was rechecked (2026-11-03) — not by a new change, just never
+marked: `StudentService.getPracticeAreaOverview` calls
+`ProgressSyncService.getRecentSessions(userId, RECENT_SESSION_LIMIT)` with `RECENT_SESSION_LIMIT =
+5`, and `getRecentSessions` passes that straight through as Prisma's `take: limit` — the query
+itself is bounded, not just the in-memory array. Matches the frontend's `MAX_VISIBLE_SESSIONS`
+(5), so the client-side slice is now redundant defense-in-depth rather than the only cap. No
+pagination (next-page cursor) exists, but none was asked for — "cap," not "paginate" — and five
+recent sessions has no next page to reach today.
+
+- `apps/api/src/student/student.service.ts` — `getPracticeAreaOverview`, `RECENT_SESSION_LIMIT`
+- `apps/api/src/progress-sync/progress-sync.service.ts` — `getRecentSessions` (`take: limit`)
 - `packages/ui/src/components/practice/PracticeAreaCards.tsx` — `RecentSessionsList`, `MAX_VISIBLE_SESSIONS`
 
 ## 16. [FE] Notification panel can crash on an unrecognized `icon` value — no per-item validation (fixed)
@@ -395,7 +438,7 @@ apps' `notifications-api.ts`, checking `id`/`title`/`description`/`timestampLabe
 - `packages/ui/src/components/notifications/NotificationBell.tsx` — `ICON_META[item.icon]` lookup
   in `NotificationPanel`
 
-## 17. [API] Student dashboard endpoint's response shape reconciled with the FE — real data dropped, needs a real implementation
+## 17. [API] Student dashboard endpoint's response shape reconciled with the FE — real data dropped, needs a real implementation (fixed)
 
 Merging `origin/main` into `origin/backend/endpoint` surfaced two independently-built,
 incompatible versions of `StudentDashboardOverview`: this branch's own last commit
@@ -428,6 +471,10 @@ TOPCIT Countdown ticket (`ec7d760`) each replaced one stubbed slice with a real 
 tables and the adaptive engine: `mission` (all fields null/zero — no real "today's mission" logic
 exists yet), `goal.currentPoints`/`targetPoints`/`pointsToNextLevel` (still `0`), and the whole
 `competencyProfile` block (all four modules `percent: null, status: 'none'`).
+
+**Fully resolved as of this writing** — see #39: `competencyProfile` is now wired to real data
+too, closing the last stubbed slice this item named. `docs/CODE-MAP.md`'s Dashboard row confirms
+the whole endpoint is real.
 
 - `apps/api/src/student/student.service.ts` — `getDashboardOverview`
 - `apps/api/src/student/student.controller.ts` — `getDashboardOverview`
@@ -466,7 +513,7 @@ handler now awaits it, then clears the access token and session cookie and redir
 - `apps/admin/lib/auth-api.ts`, `apps/student/lib/auth-api.ts` — new `logout()`
 - All 10 pages rendering `AppSidebar` in `apps/admin/app/` and `apps/student/app/`
 
-## 20. [API] Content Bank `topic` filter has no real topic list to draw from — needs a topics endpoint
+## 20. [API] Content Bank `topic` filter has no real topic list to draw from — needs a topics endpoint (fixed)
 
 `ListContentBankItemsDto.topic` filters via `topic: { name: query.topic }`
 (`ContentBankService`, backing `GET /admin/content-bank/items`) — an exact match against
@@ -487,11 +534,15 @@ the dropdown against. Fix once topics are seeded: add `GET /admin/content-bank/t
 hardcoded `CONTENT_BANK_FILTER_GROUPS` list — same fix for `CONTENT_BANK_TOPICS` (the Add Question
 modal's topic options, currently derived from the same hardcoded list).
 
-- `apps/api/src/admin/admin.controller.ts` — add `GET /admin/content-bank/topics`
-- `apps/api/src/content-bank/content-bank.service.ts` — existing topic-listing query (currently
-  only called by `AdminService.getDashboardOverview`)
-- `apps/admin/app/constants/content-bank.constant.ts` — `CONTENT_BANK_FILTER_GROUPS` topic
-  options, `CONTENT_BANK_TOPICS`
+Superseded by the real 4-level syllabus taxonomy (`Domain`/`Section`/`Subsection`/`Topic`) the
+2026-10-31 schema rewrite introduced (see `CLOSED_DECISIONS.md` DATABASE), which resolved D3 and
+made the old flat `SyllabusTopic` moot. `GET /admin/content-bank/taxonomy` now exists for real,
+and `apps/admin/lib/content-bank-api.ts` fetches it — the hardcoded `CONTENT_BANK_FILTER_GROUPS`/
+`CONTENT_BANK_TOPICS` lists this item worried about are gone.
+
+- `apps/api/src/admin/admin.controller.ts` — `GET /admin/content-bank/taxonomy`
+- `apps/api/src/content-bank/content-bank.service.ts` — `getSyllabusTaxonomy`
+- `apps/admin/lib/content-bank-api.ts` — fetches the real taxonomy
 - `apps/admin/lib/content-bank-api.ts` — needs a fetch for the new endpoint
 - `packages/db/src/seed.ts` — blocked on this seeding real `SyllabusTopic` rows first
 
@@ -559,7 +610,7 @@ Fixed by adding `headers: { ...authHeader() }` to both `fetch` calls, matching t
 
 - `apps/student/lib/profile-api.ts`, `apps/student/lib/dashboard-api.ts`
 
-## 24. [API] `PracticeSession` cleanup is a lazy per-`startSession` sweep, not a scheduled job
+## 24. [API] `PracticeSession` cleanup is a lazy per-`startSession` sweep, not a scheduled job (fixed)
 
 A review of the Study Streak feature found that most real study sessions never reached
 `status: SUBMITTED` at all: `/study-plan/session` only completed a session from its explicit
@@ -569,24 +620,45 @@ all navigated away without ever calling `completePracticeSession`, leaving those
 navigating; a `pagehide` listener with a `keepalive` fetch covers tab close/refresh/back, since
 `sendBeacon` can't carry the `Authorization` header the backend requires).
 
-That still leaves a backstop question: what happens to a session that's abandoned anyway (crash,
-`keepalive` fetch dropped, a Strict-Mode dev artifact)? Rather than a scheduled job — no
-cron/scheduler infrastructure exists in this codebase, and one felt disproportionate for a
-5-person capstone team's pilot scale — `ProgressSyncService.startSession` now lazily flips any of
-the same user's `IN_PROGRESS` sessions older than 6 hours to `ABANDONED` before creating a new
-one. This is self-healing but not exhaustive: a student who never starts another session leaves
-their last abandoned row `IN_PROGRESS` forever, and `getStudyActivitySummary`'s streak/heatmap
-already ignore anything but `SUBMITTED`, so this has no correctness impact today — it's purely
-data hygiene for future Admin analytics that might query `PracticeSession` more broadly (e.g. the
-"Active this week" KPI in `docs/API-ENDPOINTS.md`'s Deferred table). Revisit with a real scheduled
-sweep (or a query that treats stale `IN_PROGRESS` as `ABANDONED` at read time) if Admin ever needs
-an accurate count of currently-abandoned sessions rather than just excluding them from student-
-facing streak math.
+That still left a backstop question: what happens to a session that's abandoned anyway (crash,
+`keepalive` fetch dropped, a Strict-Mode dev artifact)? The original fix was a lazy per-
+`startSession` sweep (`ProgressSyncService.startSession` flipped the same user's stale
+`IN_PROGRESS` sessions to `ABANDONED` before creating a new one) rather than a scheduled job —
+reasoned at the time as "no cron/scheduler infrastructure exists in this codebase, and one felt
+disproportionate for a 5-person capstone team's pilot scale."
 
-- `apps/api/src/progress-sync/progress-sync.service.ts` — `startSession`'s lazy cleanup,
+**That lazy sweep was then silently lost** during the Oct 31 questions-schema rewrite
+(`c8b684f`, "Rebuild apps/api against the questions schema rewrite") — collateral damage of a
+large rebuild, not a deliberate removal. The `ABANDONED` enum value itself was dropped from
+`SessionStatus` in the same window (migration `20261031060000_rebrand_questions_schema`). Net
+effect: for about three days of history, there was no cleanup at all — abandoned ZEN/TARGETED
+sessions just stayed `IN_PROGRESS` forever, silently, with no test catching the gap (nothing
+asserted the sweep still ran post-rewrite).
+
+**Now fixed for real, with the scheduled job originally deferred:**
+
+- `ABANDONED` restored to `SessionStatus` (migration `20261103130904_restore_session_status_abandoned`).
+- Added `@nestjs/schedule` (in-process cron, no new infra) and registered `ScheduleModule.forRoot()`
+  in `AppModule`.
+- `ProgressSyncService.sweepAbandonedSessions()` bulk-flips every stale `IN_PROGRESS` ZEN/TARGETED
+  session (excluding `MOCK_EXAM`, which `mock-exam/`'s `finalizeExpiredAttempts` auto-submits and
+  grades instead) to `ABANDONED`, run hourly by `PracticeSessionCleanupTask`'s `@Cron`.
+- `startSession` no longer does any sweep itself — cleanup is now fully decoupled from the request
+  path, so it never blocks a student starting a session and runs even for students who never start
+  another one (the old lazy sweep's main gap).
+- `PracticeSessionSummary.status` (`@topsprep/types`) widened to include `'ABANDONED'` — the
+  session-resume route (`GET /student/practice/sessions/:id`) can now legitimately return it; the
+  frontend's `use-adaptive-practice-session.ts` already treats anything but `'IN_PROGRESS'` as
+  not-resumable, so no frontend change was needed beyond the type.
+
+- `apps/api/src/progress-sync/progress-sync.service.ts` — `sweepAbandonedSessions`,
   `STALE_SESSION_HOURS`
+- `apps/api/src/progress-sync/practice-session-cleanup.task.ts` — the `@Cron` task (new)
+- `apps/api/src/progress-sync/progress-sync.module.ts`, `apps/api/src/app.module.ts` — wiring
+- `packages/db/schema.prisma`, `packages/db/migrations/20261103130904_restore_session_status_abandoned/`
+- `packages/types/src/interfaces/item-grading.interface.ts` — `PracticeSessionSummary.status`
 - `apps/student/app/study-plan/session/page.tsx` — `completeCurrentSession`, the `pagehide`
-  listener
+  listener (unchanged, still the frontend half of this fix)
 
 ## 25. [API] No UUID validation on `:id` route params is a codebase-wide pattern, not just the new session-complete route (fixed)
 
@@ -673,16 +745,16 @@ unbuilt internal package (starting with `@topsprep/db`, which already has the ne
 script and just needs a `dev` counterpart), or when adding a third internal package dependency to
 `apps/api` makes the piecemeal fix unsustainable.
 
-**The scoped `@topsprep/types` fix has since shipped:** `packages/types/package.json` now has
-`"dev": "tsc -p tsconfig.build.json --watch"`, and `turbo.json` wires `api#dev` with
-`"with": ["@topsprep/types#dev"]`. Only the general fix's `@topsprep/db` half remains open —
-`packages/db/package.json` still has no `dev` script, so a clean checkout's `pnpm dev` still relies
-on `dist/` existing as a side effect of a prior `typecheck`/`build`/pre-commit run, not on the `dev`
-task itself.
+**Fully resolved** (`987cb89`): `packages/db/package.json` now has
+`"dev": "tsc -p tsconfig.build.json --watch"`, matching `@topsprep/types`, and `turbo.json`'s
+`api#dev` task wires `"with": ["@topsprep/types#dev", "@topsprep/db#dev"]`. A clean checkout's
+`pnpm dev` (via `turbo run dev --filter=api`) now rebuilds both internal packages on their own
+watchers instead of relying on `dist/` existing as a side effect of a prior `typecheck`/`build`/
+pre-commit run.
 
-- `turbo.json` — `api#dev`/`@topsprep/types#dev` done; no equivalent for `@topsprep/db` yet
-- `packages/db/package.json` — has `build` but still no `dev` (watch) script
-- `packages/types/package.json` — fixed, now has a `dev` watch script
+- `turbo.json` — `api#dev`/`@topsprep/types#dev`/`@topsprep/db#dev` all wired
+- `packages/db/package.json` — has `build` and `dev` (watch) script
+- `packages/types/package.json` — has `build` and `dev` (watch) script
 
 ---
 
@@ -969,9 +1041,12 @@ the other 4 findings from that review (rate limiting, key-in-URL logging, a time
 and documenting both routes) but correctly left this one as an explicit documented limitation rather
 than a partial/fake fix — there's no real seeded Content Bank item yet to resolve `itemId` against.
 
-Not implementing now — blocked on Content Bank having real seeded items (item #20 has the same root
-blocker: `packages/db/src/seed.ts` seeds no real content yet). Fix once Content Bank ships real data:
-trim `ExplainItemDto` to `itemId` + `studentAnswer`, and have `StudentService` resolve the real
+Not implementing now — blocked on Content Bank having real seeded items. The blocker got heavier
+on 2026-11-03: the `docs/question_bank/` import scripts and source spreadsheets this was waiting on
+being "updated and re-run" were deleted outright (dead `PERFORMANCE`-type tooling, swept up
+together with its still-live-type siblings — see `docs/CODE-MAP.md`), so unblocking this now needs
+a from-scratch importer, not a re-run of anything that still exists. Fix once Content Bank ships
+real data: trim `ExplainItemDto` to `itemId` + `studentAnswer`, and have `StudentService` resolve the real
 item's `question`/`correctAnswer` server-side from `content-bank/` before calling the AI Gateway,
 same shape as `run-code`'s eventual fix (load hidden test cases by item id instead of trusting the
 client's).
@@ -982,7 +1057,7 @@ client's).
 - `apps/api/src/student/student.controller.ts` — `explainItem`, `runCode` route comments
 - `docs/API-ENDPOINTS.md` — "Demo/stepping-stone routes — client-supplied item content" section
 
-## 38. [API] Diagnostic response grading (`isCorrect`) is client-supplied, not server-graded
+## 38. [API] Diagnostic response grading (`isCorrect`) is client-supplied, not server-graded (moot)
 
 `POST /student/practice/sessions/:id/diagnostic-responses` (the Initial Knowledge Graph
 Calculation — `ProgressSyncService.recordDiagnosticResponses`) takes `isCorrect` straight from
@@ -1016,7 +1091,17 @@ values in the meantime.
 - `packages/db/schema.prisma` — `ItemResponse` (`clientResponseId`/`answeredAt`/`timeSpentMs` not
   yet columns)
 
-## 39. [DASHBOARD] Student dashboard's `competencyProfile` (M1–M4) still isn't wired to real `MasteryEstimate` data
+**Moot as of the 2026-10-31 questions/review-queue/session schema rewrite** (see
+`CLOSED_DECISIONS.md` DATABASE): `SessionMode.DIAGNOSTIC` and the whole
+`practice/sessions/:id/diagnostic-responses` route this item is about were deleted outright, not
+fixed in place — `docs/CODE-MAP.md`'s "Removed 2026-10-31" note confirms. The pre-assessment
+feature that replaced the Diagnostic (`GET/POST /student/pre-assessment`,
+`PreAssessmentService`) grades for real: `correctOptionId` is read server-side from the question
+file and compared against the student's `chosenOptionId`, never trusted from the client. The
+underlying principle this item raised (grade server-side, not from a client-supplied boolean) is
+satisfied by the feature that exists today — there's nothing left to fix here.
+
+## 39. [DASHBOARD] Student dashboard's `competencyProfile` (M1–M4) still isn't wired to real `MasteryEstimate` data (fixed)
 
 This ticket ("Implement Initial Knowledge Graph Calculation") shipped the calculation engine —
 `ItemResponse`/`MasteryEstimate`/`MasterySnapshot` tables, the BKT fold, and
@@ -1041,11 +1126,17 @@ both land: resolve each `MasteryEstimate` row's domain aggregate (D2: "domain-le
 calculated from the topic scores on read") into whatever shape D3 settles on, and replace
 `getDashboardOverview`'s hardcoded `competencyProfile.modules` array with a real query.
 
-- `apps/api/src/student/student.service.ts` — `getDashboardOverview`'s `competencyProfile` literal
+Fixed once D3 resolved (the 4-level `Domain → Section → Subsection → Topic` taxonomy — see
+`CLOSED_DECISIONS.md` DATABASE, 2026-10-31) and the pre-assessment shipped real domain scores:
+`getDashboardOverview`'s `competencyProfile` now comes from `toCompetencyProfile(radar)`, backed
+by `ProgressInsightsService`'s real per-domain `MasteryEstimate` aggregates — no hardcoded
+literal left.
+
+- `apps/api/src/student/student.service.ts` — `getDashboardOverview`'s `competencyProfile` (now
+  `toCompetencyProfile(radar)`)
+- `apps/api/src/roadmap/progress-insights.service.ts` — the real radar/competency-profile source
 - `packages/types/src/interfaces/student-dashboard.interface.ts` — `TopcitModuleCode`,
   `StudentDashboardCompetencyProfile`
-- `packages/db/src/seed.ts` — `CompetencyDomain`/`SyllabusTopic` seeding
-- `docs/DATA-MODEL.md` — D3 (deferred)
 
 ## 40. [ADMIN] Admin Profile's 2FA, Active Sessions revoke, and Notification preferences have no backend — controls disabled
 
@@ -1112,3 +1203,28 @@ refresh returns a working access token → a second refresh with the rotated coo
 - `packages/ui/src/lib/authorized-fetch.ts` — refresh-and-retry, `refreshAccessToken`,
   `signOutLocally`
 - `packages/ui/src/lib/password-change.ts` — refresh-and-retry on 401
+
+## 42. [CONTENT-BANK] Redesigned AI-grading rubric for Descriptive/Critical Thinking — open, deferred
+
+While importing the Pebble question bank and simplifying `MCQOption`/`ModelAnswer` to flat
+`String[]` columns (see `CLOSED_DECISIONS.md` DATABASE, 2026-11-04), `LeniencyLevel` and the
+per-item lenient/standard/strict leniency pick were removed outright — there's no JSON object left
+to hold it, and the developer confirmed "no more Leniency levels, absolutely." AI-rubric grading
+for Descriptive/Critical Thinking still runs (`GradingService.withRubric`/`AiGatewayService
+.gradeWithRubric`), but now against one fixed standard (`RUBRIC_QUALITY_THRESHOLDS`, the old
+"standard" leniency row) rather than an admin-chosen band. `DescriptionGradingConfig` (the
+singleton table that backed the old leniency-band picker) is now unused — nothing reads or writes
+`bands` — but wasn't dropped, since removing a whole model wasn't explicitly requested.
+
+Not a bug — the current fixed-standard grading works end to end (AI call, rubric scoring, points).
+This is tracking that a **redesigned rubric** is planned for later: what replaces the removed
+leniency concept (if anything), whether criteria/weights become admin-configurable again, and
+whether `DescriptionGradingConfig` gets repurposed or dropped. Revisit when that design exists —
+until then, `DESCRIPTIVE_RUBRIC`'s current static criteria and the one fixed threshold set are the
+deliberate placeholder, not a bug to fix opportunistically.
+
+- `packages/types/src/constants/grading-rubric.constant.ts` — `RUBRIC_QUALITY_THRESHOLDS`,
+  `DESCRIPTIVE_RUBRIC`
+- `apps/api/src/content-bank/grading/grading.service.ts`, `rubric-score.util.ts`
+- `apps/api/src/ai-gateway/ai-gateway.service.ts` — `GRADING_STANDARD_GUIDANCE`
+- `packages/db/schema.prisma` — `DescriptionGradingConfig` (now unused, not dropped)

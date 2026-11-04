@@ -17,6 +17,7 @@ import { AppConfigService } from '../config/app-config.service.js';
 import { MailService } from '../mail/index.js';
 import { SchoolService } from '../school/index.js';
 import { AuthService } from './auth.service.js';
+import { EmailVerificationService } from './email-verification.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { TokenRevocationService } from './token-revocation.service.js';
 import type { LoginDto } from './dto/login.dto.js';
@@ -43,6 +44,7 @@ describe('AuthService', () => {
     frontendUrl: string;
     adminFrontendUrl: string;
     passwordResetTokenTtlMinutes: number;
+    emailVerificationTokenTtlMinutes: number;
   };
   let tokenRevocation: {
     revokeToken: ReturnType<typeof vi.fn>;
@@ -56,7 +58,14 @@ describe('AuthService', () => {
     createResetToken: ReturnType<typeof vi.fn>;
     consumeResetToken: ReturnType<typeof vi.fn>;
   };
-  let mail: { sendPasswordResetEmail: ReturnType<typeof vi.fn> };
+  let emailVerification: {
+    createVerificationToken: ReturnType<typeof vi.fn>;
+    consumeVerificationToken: ReturnType<typeof vi.fn>;
+  };
+  let mail: {
+    sendPasswordResetEmail: ReturnType<typeof vi.fn>;
+    sendVerificationEmail: ReturnType<typeof vi.fn>;
+  };
   let schoolService: { resolveForUser: ReturnType<typeof vi.fn> };
 
   const dto: RegisterDto = {
@@ -85,6 +94,7 @@ describe('AuthService', () => {
       frontendUrl: 'https://app.topsprep.io',
       adminFrontendUrl: 'https://admin.topsprep.io',
       passwordResetTokenTtlMinutes: 30,
+      emailVerificationTokenTtlMinutes: 1440,
     };
     tokenRevocation = {
       revokeToken: vi.fn(),
@@ -98,7 +108,11 @@ describe('AuthService', () => {
       createResetToken: vi.fn().mockResolvedValue('raw-reset-token'),
       consumeResetToken: vi.fn(),
     };
-    mail = { sendPasswordResetEmail: vi.fn() };
+    emailVerification = {
+      createVerificationToken: vi.fn().mockResolvedValue('raw-verification-token'),
+      consumeVerificationToken: vi.fn(),
+    };
+    mail = { sendPasswordResetEmail: vi.fn(), sendVerificationEmail: vi.fn() };
     schoolService = {
       resolveForUser: vi
         .fn()
@@ -115,6 +129,7 @@ describe('AuthService', () => {
         { provide: AppConfigService, useValue: appConfig },
         { provide: TokenRevocationService, useValue: tokenRevocation },
         { provide: PasswordResetService, useValue: passwordReset },
+        { provide: EmailVerificationService, useValue: emailVerification },
         { provide: MailService, useValue: mail },
         { provide: SchoolService, useValue: schoolService },
       ],
@@ -924,6 +939,96 @@ describe('AuthService', () => {
 
       await expect(service.resetPassword(resetDto)).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('verifyEmail', () => {
+    it('consumes the token and stamps emailVerifiedAt when the account is still unverified', async () => {
+      emailVerification.consumeVerificationToken.mockResolvedValue('user_1');
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        id: 'user_1',
+        emailVerifiedAt: null,
+      });
+      prisma.user.update.mockResolvedValue({ ...safeUser, id: 'user_1' });
+
+      await service.verifyEmail('raw-verification-token');
+
+      expect(emailVerification.consumeVerificationToken).toHaveBeenCalledWith(
+        'raw-verification-token',
+      );
+      const updateArgs = prisma.user.update.mock.calls[0]?.[0];
+      expect(updateArgs.where).toEqual({ id: 'user_1' });
+      expect(updateArgs.data.emailVerifiedAt).toBeInstanceOf(Date);
+    });
+
+    it('is a no-op write when the account is already verified', async () => {
+      emailVerification.consumeVerificationToken.mockResolvedValue('user_1');
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        id: 'user_1',
+        emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+      });
+
+      await service.verifyEmail('raw-verification-token');
+
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid, expired, or already-used token', async () => {
+      emailVerification.consumeVerificationToken.mockResolvedValue(null);
+
+      await expect(service.verifyEmail('bad-token')).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the token is valid but the account no longer exists', async () => {
+      emailVerification.consumeVerificationToken.mockResolvedValue('user_1');
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.verifyEmail('raw-verification-token')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resendVerificationEmail', () => {
+    it('mints and emails a fresh verification link for an unverified account', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        id: 'user_1',
+        emailVerifiedAt: null,
+      });
+
+      await service.resendVerificationEmail('user_1');
+
+      expect(emailVerification.createVerificationToken).toHaveBeenCalledWith('user_1');
+      expect(mail.sendVerificationEmail).toHaveBeenCalledWith(
+        safeUser.email,
+        'https://app.topsprep.io/verify-email?token=raw-verification-token',
+        1440,
+      );
+    });
+
+    it('rejects an already-verified account', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        id: 'user_1',
+        emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+      });
+
+      await expect(service.resendVerificationEmail('user_1')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(emailVerification.createVerificationToken).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the account no longer exists', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.resendVerificationEmail('user_1')).rejects.toThrow();
+      expect(emailVerification.createVerificationToken).not.toHaveBeenCalled();
     });
   });
 

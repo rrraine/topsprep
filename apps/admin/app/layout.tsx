@@ -14,8 +14,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'TOPSPREP Admin — Sign In',
-  description: 'Admin panel for TOPSPREP content authoring, review queue, and student analytics.',
+  title: 'Pebble — Admin Sign In',
+  description:
+    'Admin panel for Pebble TOPCIT exam-prep reviewer content authoring, review queue, and student analytics.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

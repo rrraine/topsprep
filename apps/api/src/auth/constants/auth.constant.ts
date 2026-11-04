@@ -72,6 +72,13 @@ export const REVOKED_SESSION_KEY_PREFIX = 'revoked:sid:';
 export const PASSWORD_RESET_TOKEN_KEY_PREFIX = 'password-reset:token:';
 export const PASSWORD_RESET_ACTIVE_KEY_PREFIX = 'password-reset:active:';
 
+// Same shape as the forgot-password key pair above, for the email-verification flow
+// (EmailVerificationService) — docs/ARCHITECTURE.md §9 "Require email verification before an
+// account is fully active." Requesting a new verification link (resend) invalidates an earlier
+// unused one the same way a new reset link does.
+export const EMAIL_VERIFICATION_TOKEN_KEY_PREFIX = 'email-verification:token:';
+export const EMAIL_VERIFICATION_ACTIVE_KEY_PREFIX = 'email-verification:active:';
+
 /**
  * @description Converts a `jsonwebtoken`-style duration string (`'1h'`, `'30m'`, `'7d'`, `'45s'`,
  * or a bare number of seconds) to whole seconds. Used to bound how long a revocation entry needs

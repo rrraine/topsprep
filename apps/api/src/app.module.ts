@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppConfigModule, AppConfigService } from './config/index.js';
@@ -17,6 +18,9 @@ import { StudentModule } from './student/index.js';
 @Module({
   imports: [
     AppConfigModule,
+    // Powers @Cron-decorated providers (e.g. PracticeSessionCleanupTask) — in-process scheduling,
+    // no external cron/queue infra needed at this team's pilot scale.
+    ScheduleModule.forRoot(),
     // Global — the single shared Redis connection and the ThrottlerStorage built on it (JWT
     // revocation list, rate-limit counters). Imported before ThrottlerModule so the latter can
     // inject ThrottlerStorageRedisService below.

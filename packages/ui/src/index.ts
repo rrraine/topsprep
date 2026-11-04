@@ -296,10 +296,7 @@ export type {
   MockExamSubmitModalProps,
 } from './components/mock-exam/MockExamModals';
 export { MockExamQuestion } from './components/mock-exam/MockExamQuestionPanels';
-export type {
-  MockExamQuestionProps,
-  MockExamProgrammingRuntimeProps,
-} from './components/mock-exam/MockExamQuestionPanels';
+export type { MockExamQuestionProps } from './components/mock-exam/MockExamQuestionPanels';
 export { SaveIndicator } from './components/shared/SaveIndicator';
 export type { AnswerSaveState } from './components/shared/SaveIndicator';
 export {
@@ -312,17 +309,6 @@ export type {
   QuestionReportReason,
 } from './components/shared/ReportQuestionLink';
 export { SidebarDrawer } from './components/shared/SidebarDrawer';
-export { DiagramCanvasSlot } from './components/shared/DiagramCanvasSlot';
-export type { DiagramCanvasSlotProps } from './components/shared/DiagramCanvasSlot';
-export { CodeExecutionPanelSlot } from './components/shared/CodeExecutionPanelSlot';
-export type {
-  CodeExecutionPanelSlotProps,
-  CodeEditorTheme,
-  CodeExecutionTab,
-  CodeRunStatus,
-  CodeRunOutput,
-  CodeRunOutputCase,
-} from './components/shared/CodeExecutionPanelSlot';
 export { AiExplanationPanel } from './components/shared/AiExplanationPanel';
 export type {
   AiExplanationPanelProps,
@@ -357,10 +343,6 @@ export { ShortAnswerPractice } from './components/practice-zen/ShortAnswerPracti
 export type { ShortAnswerPracticeProps } from './components/practice-zen/ShortAnswerPractice';
 export { McqPractice } from './components/practice-zen/McqPractice';
 export type { McqPracticeProps } from './components/practice-zen/McqPractice';
-export { DiagrammingPractice } from './components/practice-zen/DiagrammingPractice';
-export type { DiagrammingPracticeProps } from './components/practice-zen/DiagrammingPractice';
-export { ProgrammingPractice } from './components/practice-zen/ProgrammingPractice';
-export type { ProgrammingPracticeProps } from './components/practice-zen/ProgrammingPractice';
 export { KnowledgeMapGraph } from './components/progress/KnowledgeMapGraph';
 export type { KnowledgeMapGraphProps } from './components/progress/KnowledgeMapGraph';
 export {

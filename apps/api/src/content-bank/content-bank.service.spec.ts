@@ -17,11 +17,8 @@ function mcqInput(overrides: Partial<CreateContentBankItemInput> = {}): CreateCo
     type: 'multiple-choice',
     status: 'published',
     aiExplanationText: 'It hides internal state.',
-    options: [
-      { id: 'A', text: 'Hiding internal state' },
-      { id: 'B', text: 'Inheriting behavior' },
-    ],
-    correctAnswer: 'A',
+    options: ['Hiding internal state', 'Inheriting behavior'],
+    correctAnswer: 'Hiding internal state',
     ...overrides,
   };
 }
@@ -54,7 +51,7 @@ describe('ContentBankService.createItem', () => {
         mcqOption: {
           create: {
             options: mcqInput().options,
-            correctAnswer: 'A',
+            correctAnswer: ['Hiding internal state'],
           },
         },
         questionItem: { create: {} },
@@ -64,9 +61,9 @@ describe('ContentBankService.createItem', () => {
 
   it('rejects multiple-choice with fewer than 2 options', async () => {
     const { service, questionCreate } = setup();
-    await expect(
-      service.createItem(mcqInput({ options: [{ id: 'A', text: 'x' }] })),
-    ).rejects.toThrow(BadRequestException);
+    await expect(service.createItem(mcqInput({ options: ['x'] }))).rejects.toThrow(
+      BadRequestException,
+    );
     expect(questionCreate).not.toHaveBeenCalled();
   });
 
@@ -79,7 +76,7 @@ describe('ContentBankService.createItem', () => {
         mcqOption: {
           create: {
             options: mcqInput().options,
-            correctAnswer: 'A',
+            correctAnswer: ['Hiding internal state'],
           },
         },
         questionDraft: { create: { status: 'PENDING' } },
@@ -96,14 +93,34 @@ describe('ContentBankService.createItem', () => {
     });
   });
 
-  it('stores a Description item with its leniency/model-answer-text ModelAnswer row', async () => {
+  it('stores a Short Answer item in MCQOption (empty options, the accepted answers as correctAnswer)', async () => {
+    const { service, questionCreate } = setup();
+    await service.createItem(
+      mcqInput({
+        type: 'short-answer',
+        options: undefined,
+        correctAnswer: undefined,
+        shortAnswer: { answers: ['TCP', 'UDP', 'ICMP'] },
+      }),
+    );
+
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        type: 'SHORT_ANSWER',
+        mcqOption: { create: { options: [], correctAnswer: ['TCP', 'UDP', 'ICMP'] } },
+        questionItem: { create: {} },
+      }),
+    });
+  });
+
+  it('stores a Description item with its model-answer-text ModelAnswer row', async () => {
     const { service, questionCreate } = setup();
     await service.createItem(
       mcqInput({
         type: 'description',
         options: undefined,
         correctAnswer: undefined,
-        description: { leniencyLevel: 'standard', modelAnswerText: 'Covers X, Y, Z.' },
+        description: { modelAnswerText: 'Covers X, Y, Z.' },
       }),
     );
 
@@ -112,7 +129,7 @@ describe('ContentBankService.createItem', () => {
         type: 'DESCRIPTIVE',
         modelAnswer: {
           create: {
-            modelText: { leniencyLevel: 'standard', modelAnswerText: 'Covers X, Y, Z.' },
+            modelText: ['Covers X, Y, Z.'],
           },
         },
         questionItem: { create: {} },
@@ -127,7 +144,7 @@ describe('ContentBankService.createItem', () => {
         type: 'critical-thinking',
         options: undefined,
         correctAnswer: undefined,
-        criticalThinking: { leniencyLevel: 'standard', modelAnswerText: 'Covers X, Y, Z.' },
+        criticalThinking: { modelAnswerText: 'Covers X, Y, Z.' },
         criticalThinkingScore: 60,
       }),
     );
@@ -145,7 +162,7 @@ describe('ContentBankService.createItem', () => {
           type: 'critical-thinking',
           options: undefined,
           correctAnswer: undefined,
-          criticalThinking: { leniencyLevel: 'standard', modelAnswerText: 'x' },
+          criticalThinking: { modelAnswerText: 'x' },
           criticalThinkingScore: 50,
         }),
       ),

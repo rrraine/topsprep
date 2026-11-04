@@ -1,38 +1,16 @@
 import type { MockExamQuestion as MockExamQuestionData } from '@topsprep/types';
-import {
-  CodeExecutionPanelSlot,
-  type CodeEditorTheme,
-  type CodeExecutionTab,
-  type CodeRunOutput,
-  type CodeRunStatus,
-} from '../shared/CodeExecutionPanelSlot';
-import { DiagramCanvasSlot } from '../shared/DiagramCanvasSlot';
 import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 import type { AnswerSaveState } from '../shared/SaveIndicator';
 import { EXAM_OPTION_FONT_PX, EXAM_QUESTION_FONT_PX } from '../exam/ExamZoomControl';
 
 export type { AnswerSaveState };
 
-export interface MockExamProgrammingRuntimeProps {
-  readonly language: string;
-  readonly onLanguageChange: (language: string) => void;
-  readonly theme: CodeEditorTheme;
-  readonly onThemeChange: (theme: CodeEditorTheme) => void;
-  readonly activeTab: CodeExecutionTab;
-  readonly onTabChange: (tab: CodeExecutionTab) => void;
-  readonly runStatus: CodeRunStatus;
-  /** Last resolved run's output — already verdict-free (design rule #5). */
-  readonly output: CodeRunOutput | null;
-  readonly onRun: () => void;
-  readonly onSubmit: () => void;
-}
-
 export interface MockExamQuestionProps {
   readonly question: MockExamQuestionData;
   /** 1-based position in the whole paper — the big number tile. */
   readonly number: number;
-  /** Current answer draft — option id, free text, diagram XML, or source code depending on
-   *  `question.type`. Empty string when unanswered. */
+  /** Current answer draft — the exact option text, or free text, depending on `question.type`.
+   *  Empty string when unanswered. */
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly saveState: AnswerSaveState;
@@ -40,8 +18,6 @@ export interface MockExamQuestionProps {
   readonly onToggleFlag: () => void;
   /** Text-size step from the header's zoom control. */
   readonly zoomLevel: number;
-  /** Required when `question.type === 'programming'`; ignored for every other type. */
-  readonly programming?: MockExamProgrammingRuntimeProps;
   /** Shows a "Report this question" link under the answer when given. Reporting gives the
    *  student no feedback on their answer, so it's allowed mid-attempt (design rule #5). */
   readonly onReportQuestion?: OnReportQuestion;
@@ -52,8 +28,6 @@ const OPTION_MARKS = ['①', '②', '③', '④', '⑤', '⑥'];
 const ANSWER_INSTRUCTION: Record<MockExamQuestionData['type'], string> = {
   mcq: 'Select one answer',
   'short-answer': 'Write your answer',
-  diagramming: 'Draw your diagram',
-  programming: 'Write your code',
 };
 
 function answerStatus(saveState: AnswerSaveState, answered: boolean): string {
@@ -85,8 +59,8 @@ function FlagGlyph({ filled }: { filled: boolean }): React.JSX.Element {
  * SCREEN_SPECS.md §S8): a question card — side column with the 56px number tile, item type,
  * "N points" and the Flag/Flagged toggle, beside the prompt — then a "•••" divider and an answer
  * card headed by the instruction and save status. The answer input depends on `question.type`:
- * round-dot options numbered ①②③④ (ink outline on light mint when picked), a text area, the
- * draw.io canvas, or the code editor. Never shows correctness (design rule #5).
+ * round-dot options numbered ①②③④ (ink outline on light mint when picked) or a text area. Never
+ * shows correctness (design rule #5).
  */
 export function MockExamQuestion({
   question,
@@ -97,7 +71,6 @@ export function MockExamQuestion({
   flagged,
   onToggleFlag,
   zoomLevel,
-  programming,
   onReportQuestion,
 }: MockExamQuestionProps): React.JSX.Element {
   const questionFontPx = EXAM_QUESTION_FONT_PX[zoomLevel] ?? EXAM_QUESTION_FONT_PX[1];
@@ -136,16 +109,6 @@ export function MockExamQuestion({
           >
             {question.prompt}
           </p>
-          {question.type === 'programming' && question.constraints.length > 0 ? (
-            <ul className="flex flex-col gap-1" style={{ fontSize: optionFontPx }}>
-              {question.constraints.map((constraint, index) => (
-                <li key={index} className="flex gap-2 text-pb-muted">
-                  <span className="text-pb-faint">—</span>
-                  {constraint}
-                </li>
-              ))}
-            </ul>
-          ) : null}
         </div>
       </section>
 
@@ -169,14 +132,14 @@ export function MockExamQuestion({
         {question.type === 'mcq' ? (
           <div className="flex flex-col gap-2.5" role="radiogroup" aria-label="Answer options">
             {question.options.map((option, index) => {
-              const selected = value === option.id;
+              const selected = value === option;
               return (
                 <button
-                  key={option.id}
+                  key={option}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  onClick={() => onChange(option.id)}
+                  onClick={() => onChange(option)}
                   className={`flex min-h-12 max-w-[640px] items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
                     selected
                       ? 'border-pb-choice-border bg-pb-choice hover:bg-pb-choice-hover'
@@ -191,10 +154,8 @@ export function MockExamQuestion({
                         : 'border-pb-border-strong bg-pb-surface'
                     }`}
                   />
-                  <span className="font-bold text-pb-muted">
-                    {OPTION_MARKS[index] ?? option.id}
-                  </span>
-                  <span>{option.text}</span>
+                  <span className="font-bold text-pb-muted">{OPTION_MARKS[index] ?? option}</span>
+                  <span>{option}</span>
                 </button>
               );
             })}
@@ -213,33 +174,6 @@ export function MockExamQuestion({
             />
             <span className="self-end text-[11px] text-pb-muted">{value.length} characters</span>
           </div>
-        ) : null}
-
-        {question.type === 'diagramming' ? (
-          <DiagramCanvasSlot
-            xmlValue={value || null}
-            onChange={onChange}
-            referenceDiagramUrl={question.referenceDiagramUrl}
-          />
-        ) : null}
-
-        {question.type === 'programming' && programming ? (
-          <CodeExecutionPanelSlot
-            language={programming.language}
-            languages={question.languages}
-            onLanguageChange={programming.onLanguageChange}
-            theme={programming.theme}
-            onThemeChange={programming.onThemeChange}
-            value={value}
-            onChange={onChange}
-            testCases={question.testCases}
-            activeTab={programming.activeTab}
-            onTabChange={programming.onTabChange}
-            runStatus={programming.runStatus}
-            output={programming.output}
-            onRun={programming.onRun}
-            onSubmit={programming.onSubmit}
-          />
         ) : null}
 
         {onReportQuestion ? (

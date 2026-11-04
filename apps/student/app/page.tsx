@@ -41,7 +41,7 @@ const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
  */
 function toAuthErrorMessage(error: unknown, context: 'sign-in' | 'sign-up'): string {
   if (error instanceof TypeError && error.message === 'Failed to fetch') {
-    return 'Unable to connect to TOPSPREP right now. Please check that the server is running and try again.';
+    return 'Unable to connect to Pebble right now. Please check that the server is running and try again.';
   }
 
   if (error instanceof AuthApiError) {
@@ -68,8 +68,7 @@ function toAuthErrorMessage(error: unknown, context: 'sign-in' | 'sign-up'): str
       }
     }
 
-    if (error.status >= 500)
-      return 'TOPSPREP is temporarily unavailable. Please try again shortly.';
+    if (error.status >= 500) return 'Pebble is temporarily unavailable. Please try again shortly.';
   }
   return context === 'sign-in'
     ? 'We could not sign you in. Please check your details and try again.'

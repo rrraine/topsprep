@@ -163,9 +163,9 @@ const MAX_MERGE_FETCH = 1000;
 /**
  * Hand-rolled runtime check for `shortAnswer` — see `CreateContentBankItemDto`'s doc comment for
  * why this isn't a class-validator nested DTO tree. Deliberately structural/shallow (right shape,
- * right primitive types) rather than re-deriving every authoring rule (e.g. alias uniqueness) the
- * Admin UI already enforces — this exists to reject garbage, not to re-validate a trusted admin's
- * already-checked form.
+ * right primitive types) — this exists to reject garbage, not to re-validate a trusted admin's
+ * already-checked form. Identification style only now — one accepted answer per blank already
+ * named in the question text.
  */
 function assertValidShortAnswerContentData(
   value: unknown,
@@ -176,44 +176,26 @@ function assertValidShortAnswerContentData(
   if (!value || typeof value !== 'object') invalid();
   const record = value as Record<string, unknown>;
 
-  if (record.subtype === 'IDENTIFICATION') {
-    if (typeof record.requiredCount !== 'number') invalid();
-    if (!Array.isArray(record.answers) || record.answers.length === 0) invalid();
-    for (const answer of record.answers as unknown[]) {
-      if (!answer || typeof answer !== 'object') invalid();
-      const a = answer as Record<string, unknown>;
-      if (typeof a.id !== 'number' || typeof a.text !== 'string' || !Array.isArray(a.aliases)) {
-        invalid();
-      }
-    }
-    return;
-  }
-
-  if (record.subtype === 'WRITTEN') {
-    if (typeof record.modelAnswerText !== 'string' || !record.modelAnswerText.trim()) invalid();
-    return;
-  }
-
-  invalid();
-}
-
-/** Hand-rolled runtime check for `description`/`criticalThinking` — same reasoning as
- *  `assertValidShortAnswerContentData`. */
-function assertValidLeniencyContentData(
-  value: unknown,
-): asserts value is { leniencyLevel: string; modelAnswerText: string } {
-  const invalid = (): never => {
-    throw new BadRequestException('Invalid content: expected a leniencyLevel/modelAnswerText');
-  };
-  if (!value || typeof value !== 'object') invalid();
-  const record = value as Record<string, unknown>;
   if (
-    record.leniencyLevel !== 'lenient' &&
-    record.leniencyLevel !== 'standard' &&
-    record.leniencyLevel !== 'strict'
+    !Array.isArray(record.answers) ||
+    record.answers.length === 0 ||
+    record.answers.some((answer) => typeof answer !== 'string' || !answer.trim())
   ) {
     invalid();
   }
+}
+
+/** Hand-rolled runtime check for `description`/`criticalThinking` — same reasoning as
+ *  `assertValidShortAnswerContentData`. No leniency pick anymore (removed; a redesigned rubric is
+ *  deferred, see `TO-RESOLVE.md`). */
+function assertValidModelAnswerContentData(
+  value: unknown,
+): asserts value is { modelAnswerText: string } {
+  const invalid = (): never => {
+    throw new BadRequestException('Invalid content: expected a modelAnswerText');
+  };
+  if (!value || typeof value !== 'object') invalid();
+  const record = value as Record<string, unknown>;
   if (typeof record.modelAnswerText !== 'string' || !record.modelAnswerText.trim()) invalid();
 }
 
@@ -295,10 +277,7 @@ function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
         );
       }
       return {
-        mcqOption: {
-          options: input.options as unknown as Prisma.InputJsonValue,
-          correctAnswer: input.correctAnswer,
-        },
+        mcqOption: { options: input.options, correctAnswer: [input.correctAnswer] },
         contextBlock,
         criticalThinkingScore: null,
       };
@@ -309,7 +288,7 @@ function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
       }
       assertValidShortAnswerContentData(input.shortAnswer);
       return {
-        modelAnswer: { modelText: input.shortAnswer as unknown as Prisma.InputJsonValue },
+        mcqOption: { options: [], correctAnswer: input.shortAnswer.answers },
         contextBlock,
         criticalThinkingScore: null,
       };
@@ -318,9 +297,9 @@ function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
       if (!input.description) {
         throw new BadRequestException('Description items need description content');
       }
-      assertValidLeniencyContentData(input.description);
+      assertValidModelAnswerContentData(input.description);
       return {
-        modelAnswer: { modelText: input.description as unknown as Prisma.InputJsonValue },
+        modelAnswer: { modelText: [input.description.modelAnswerText] },
         contextBlock,
         criticalThinkingScore: null,
       };
@@ -329,14 +308,14 @@ function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
       if (!input.criticalThinking) {
         throw new BadRequestException('Critical-thinking items need criticalThinking content');
       }
-      assertValidLeniencyContentData(input.criticalThinking);
+      assertValidModelAnswerContentData(input.criticalThinking);
       if (!isValidCriticalThinkingScore(input.criticalThinkingScore)) {
         throw new BadRequestException(
           `criticalThinkingScore must be one of ${CRITICAL_THINKING_SCORE_TIERS.join(', ')}`,
         );
       }
       return {
-        modelAnswer: { modelText: input.criticalThinking as unknown as Prisma.InputJsonValue },
+        modelAnswer: { modelText: [input.criticalThinking.modelAnswerText] },
         contextBlock,
         criticalThinkingScore: input.criticalThinkingScore,
       };

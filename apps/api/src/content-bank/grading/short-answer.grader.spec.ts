@@ -1,21 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { IdentificationContentData } from '@topsprep/types';
-import { gradeIdentification, shortAnswerPoints } from './short-answer.grader.js';
-import { isFuzzyMatch, normalizeAnswerText } from './text-match.util.js';
+import type { ShortAnswerContentData } from '@topsprep/types';
+import { gradeShortAnswer, shortAnswerPoints } from './short-answer.grader.js';
+import { normalizeAnswerText } from './text-match.util.js';
 
-describe('normalizeAnswerText / isFuzzyMatch', () => {
+describe('normalizeAnswerText', () => {
   it('folds case, accents, and punctuation but keeps C++/C#', () => {
     expect(normalizeAnswerText('  Encapsulation!! ')).toBe('encapsulation');
     expect(normalizeAnswerText('Café-Style')).toBe('cafe style');
     expect(normalizeAnswerText('C++')).toBe('c++');
     expect(normalizeAnswerText('C#')).toBe('c#');
-  });
-
-  it('tolerates a typo on a long term but never on a short one', () => {
-    expect(isFuzzyMatch('encapsulaton', 'encapsulation')).toBe(true);
-    expect(isFuzzyMatch('lifo', 'fifo')).toBe(false);
-    expect(isFuzzyMatch('get', 'set')).toBe(false);
-    expect(isFuzzyMatch('inheritance', 'instance')).toBe(false);
   });
 });
 
@@ -28,74 +21,53 @@ describe('shortAnswerPoints', () => {
   });
 });
 
-describe('gradeIdentification', () => {
-  // Spec example B: "Give three OOP principles" — any 3 of 4 earn full credit.
-  const oop: IdentificationContentData = {
-    subtype: 'IDENTIFICATION',
-    requiredCount: 3,
-    answers: [
-      { id: 1, text: 'encapsulation', aliases: ['information hiding', 'data hiding'] },
-      { id: 2, text: 'polymorphism', aliases: ['type flexibility', 'method overriding'] },
-      { id: 3, text: 'abstraction', aliases: ['simplification', 'interface hiding'] },
-      { id: 4, text: 'inheritance', aliases: ['hierarchical reuse', 'extension'] },
-    ],
-  };
+describe('gradeShortAnswer', () => {
+  // The candidates are already spelled out in the question text (e.g. "term for Ⓐ, Ⓑ, Ⓒ") — one
+  // accepted answer per blank, matched positionally and exactly.
+  const content: ShortAnswerContentData = { answers: ['TCP', 'UDP', 'ICMP'] };
 
-  it('gives full credit for any three of the four, via exact and alias matches', () => {
-    const grade = gradeIdentification(oop, ['Inheritance', 'data hiding', 'Polymorphism']);
+  it('gives full credit when every position matches exactly (case-insensitive)', () => {
+    const grade = gradeShortAnswer(content, ['tcp', 'UDP', 'icmp']);
 
     expect(grade.pointsAwarded).toBe(10);
     expect(grade.isCorrect).toBe(true);
-    expect(grade.matchedAnswers).toEqual(['encapsulation', 'polymorphism', 'inheritance']);
-    expect(grade.methods).toEqual(expect.arrayContaining(['exact-match', 'alias-match']));
+    expect(grade.matchedAnswers).toEqual(['TCP', 'UDP', 'ICMP']);
+    expect(grade.methods).toEqual(['exact-match']);
   });
 
-  it('accepts a typo through fuzzy matching', () => {
-    const grade = gradeIdentification(oop, ['encapsulaton', 'abstraction', 'inheritence']);
+  it('gives partial credit per matched position', () => {
+    const grade = gradeShortAnswer(content, ['TCP', 'wrong', 'ICMP']);
 
-    expect(grade.isCorrect).toBe(true);
-    expect(grade.methods).toContain('fuzzy-match');
-  });
-
-  it('gives partial credit per hit', () => {
-    const grade = gradeIdentification(oop, ['encapsulation', 'recursion', '']);
-
-    expect(grade.pointsAwarded).toBe(3.33);
+    expect(grade.pointsAwarded).toBe(6.67);
     expect(grade.isCorrect).toBe(false);
+    expect(grade.matchedAnswers).toEqual(['TCP', 'ICMP']);
   });
 
-  it('never counts one entry or one model answer twice', () => {
-    const grade = gradeIdentification(oop, ['encapsulation', 'encapsulation', 'data hiding']);
+  it('is position-sensitive — a swapped pair does not match either blank', () => {
+    const grade = gradeShortAnswer(content, ['UDP', 'TCP', 'ICMP']);
 
-    expect(grade.matchedAnswers).toEqual(['encapsulation']);
+    expect(grade.matchedAnswers).toEqual(['ICMP']);
+    expect(grade.pointsAwarded).toBe(shortAnswerPoints(1, 3));
   });
 
-  it('only grades the first requiredCount entries, so listing everything earns nothing extra', () => {
-    const grade = gradeIdentification(oop, [
-      'recursion',
-      'iteration',
-      'compilation',
-      'encapsulation',
-      'polymorphism',
-      'abstraction',
-    ]);
+  it('does not fuzzy-match a near-miss — exact only', () => {
+    const grade = gradeShortAnswer(content, ['TCPP', 'UDP', 'ICMP']);
+
+    expect(grade.matchedAnswers).toEqual(['UDP', 'ICMP']);
+  });
+
+  it('scores 0 and reports no methods when nothing matches', () => {
+    const grade = gradeShortAnswer(content, ['a', 'b', 'c']);
 
     expect(grade.pointsAwarded).toBe(0);
+    expect(grade.isCorrect).toBe(false);
+    expect(grade.methods).toEqual([]);
   });
 
-  it("doesn't let a fuzzy near-miss steal an entry that exactly matches another answer", () => {
-    const content: IdentificationContentData = {
-      subtype: 'IDENTIFICATION',
-      requiredCount: 2,
-      answers: [
-        { id: 1, text: 'abstracted', aliases: [] },
-        { id: 2, text: 'abstraction', aliases: [] },
-      ],
-    };
+  it('handles fewer submitted entries than blanks without crashing', () => {
+    const grade = gradeShortAnswer(content, ['TCP']);
 
-    const grade = gradeIdentification(content, ['abstraction', 'abstracted']);
-
-    expect(grade.matchedAnswers).toEqual(['abstracted', 'abstraction']);
-    expect(grade.methods).toEqual(['exact-match']);
+    expect(grade.matchedAnswers).toEqual(['TCP']);
+    expect(grade.isCorrect).toBe(false);
   });
 });

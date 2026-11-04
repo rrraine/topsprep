@@ -14,28 +14,35 @@ const prisma = new PrismaClient({
 });
 
 // Real TOPCIT Domain/Section/Subsection/Topic names, extracted from
-// docs/question_bank/TOPSPREP_Question_Bank.xlsx (4 Domains, 24 Sections, 62 Subsections, 391
-// Topics — one row with a corrupted Domain cell was dropped during extraction; `Subtopic`, the
-// source JSON's finest grain, is no longer a modeled level and is ignored here).
+// docs/question_bank/Pebble_Question_Bank_Partial.xlsx's Domain/Section/Subsection/Topic tabs (4
+// Domains, 16 Sections, 40 Subsections, 109 Topics — see CLOSED_DECISIONS.md DATABASE, 2026-11-04:
+// the previous 24/62/391 tree, sourced from a now-gone `TOPSPREP_Question_Bank.xlsx`, had its
+// `sections` array internally scrambled relative to the TOPCIT numbering embedded in its own
+// text, so it was discarded rather than fixed-and-merged — this spreadsheet, partial as it is, is
+// now the sole source of truth, and the tree grows as later batches add more).
 //
 // `displayOrder` is still gone from this chain's schema, so there's no stable natural key to
 // upsert against — this always TRUNCATEs the chain first, then inserts fresh, same as the
 // `remove_competency_domain` migration's own reseed step. `code` (`Domain` "M1"-"M4", `Section`
 // "1.1", `Subsection` "1.1.1", `Topic` "1.1.1.1") is derived here from each array's 1-based
 // position among its siblings — the stored column is the single source of truth everywhere
-// else reads it, but reordering `syllabus-taxonomy.json` still reseeds different codes.
+// else reads it. The JSON's own array order already matches the spreadsheet's authored `code`
+// order (verified at generation time), so reordering `syllabus-taxonomy.json` by hand would
+// reseed different codes — regenerate it from the spreadsheet instead of hand-editing it.
 //
-// `description` is a deliberate placeholder (no real section/subsection description text exists
-// yet) — replace once available, via `prisma migrate` + a data migration, not a silent edit here.
+// `description` comes from the spreadsheet where authored (so far: 2 of 16 Sections, 2 of 40
+// Subsections) — `PLACEHOLDER_DESCRIPTION` fills the rest until more batches add real text.
 interface TaxonomyTopic {
   name: string;
 }
 interface TaxonomySubsection {
   name: string;
+  description?: string | null;
   topics: TaxonomyTopic[];
 }
 interface TaxonomySection {
   name: string;
+  description?: string | null;
   subsections: TaxonomySubsection[];
 }
 interface TaxonomyDomain {
@@ -71,7 +78,7 @@ async function main(): Promise<void> {
       const section = await prisma.section.create({
         data: {
           name: sectionData.name,
-          description: PLACEHOLDER_DESCRIPTION,
+          description: sectionData.description ?? PLACEHOLDER_DESCRIPTION,
           code: sectionCode,
           domain: { connect: { id: domain.id } },
         },
@@ -82,7 +89,7 @@ async function main(): Promise<void> {
         const subsection = await prisma.subsection.create({
           data: {
             name: subsectionData.name,
-            description: PLACEHOLDER_DESCRIPTION,
+            description: subsectionData.description ?? PLACEHOLDER_DESCRIPTION,
             code: subsectionCode,
             section: { connect: { id: section.id } },
           },

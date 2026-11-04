@@ -25,6 +25,7 @@ import type { ResetPasswordDto } from './dto/reset-password.dto.js';
 import type { UpdateProfileDto } from './dto/update-profile.dto.js';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
+import { EmailVerificationService } from './email-verification.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { TokenRevocationService, tokenIssuedAtMs } from './token-revocation.service.js';
 
@@ -98,6 +99,7 @@ export class AuthService {
     private readonly appConfig: AppConfigService,
     private readonly tokenRevocation: TokenRevocationService,
     private readonly passwordReset: PasswordResetService,
+    private readonly emailVerification: EmailVerificationService,
     private readonly mail: MailService,
     private readonly schoolService: SchoolService,
   ) {}
@@ -402,6 +404,73 @@ export class AuthService {
   }
 
   /**
+   * @description The token-mint + email-send half of email verification — called fire-and-forget
+   * from `createAccount` and awaited directly from `resendVerificationEmail`. Never throws, same
+   * posture as `sendResetEmail`: `MailService` already never throws, and
+   * `EmailVerificationService`/Prisma failures here are logged rather than propagated.
+   */
+  private async sendVerificationEmail(userId: string, email: string): Promise<void> {
+    try {
+      const token = await this.emailVerification.createVerificationToken(userId);
+      const verifyLink = `${this.appConfig.frontendUrl}/verify-email?token=${token}`;
+      await this.mail.sendVerificationEmail(
+        email,
+        verifyLink,
+        this.appConfig.emailVerificationTokenTtlMinutes,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to prepare/send verification email: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * @description Completes the email-verification flow: consumes the single-use verification
+   * token and, if the account isn't already verified, stamps `emailVerifiedAt`. Idempotent — a
+   * second click on the same link (after it's already been consumed) fails with the same generic
+   * "invalid or expired" error as a genuinely bad token, since the token is gone either way.
+   * @param token - The raw token read from the verify-email link's query string.
+   */
+  async verifyEmail(token: string): Promise<void> {
+    const userId = await this.emailVerification.consumeVerificationToken(token);
+    if (!userId) {
+      throw new BadRequestException('This verification link is invalid or has expired');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new BadRequestException('This verification link is invalid or has expired');
+    }
+
+    if (!user.emailVerifiedAt) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { emailVerifiedAt: new Date() },
+      });
+    }
+  }
+
+  /**
+   * @description Re-sends the verification email for the signed-in user's own account — the
+   * "didn't get the link" recovery path. Authenticated (the caller already has a valid access
+   * token), so unlike `requestPasswordReset` there's no anti-enumeration concern: a already-
+   * verified account gets an explicit 400 rather than a generic response.
+   * @param userId - The authenticated caller's id (`request.user.id`).
+   */
+  async resendVerificationEmail(userId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    if (user.emailVerifiedAt) {
+      throw new BadRequestException('This email is already verified');
+    }
+
+    await this.sendVerificationEmail(user.id, user.email);
+  }
+
+  /**
    * @description Lists Student accounts for the Admin User Management table, paginated and
    * optionally filtered by an email substring. Scoped to `Role.STUDENT` only — this is student
    * account management, not a general user list, and Admin accounts are never shown here.
@@ -513,8 +582,9 @@ export class AuthService {
   ): Promise<SafeUserRecord> {
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS);
 
+    let user: SafeUserRecord;
     try {
-      return await this.prisma.user.create({
+      user = await this.prisma.user.create({
         data: {
           email: input.email,
           passwordHash,
@@ -530,6 +600,16 @@ export class AuthService {
       }
       throw error;
     }
+
+    // Fire-and-forget, same latency rationale as sendResetEmail: neither self-registration nor
+    // an Admin adding a user should wait on a Redis round trip + an outbound Resend call before
+    // responding. docs/ARCHITECTURE.md §9 "Require email verification before an account is fully
+    // active" — a password account starts unverified (emailVerifiedAt stays null) until the link
+    // is clicked; a Google account never reaches this method (it self-verifies on creation, see
+    // loginOrRegisterWithGoogle).
+    void this.sendVerificationEmail(user.id, user.email);
+
+    return user;
   }
 
   /**

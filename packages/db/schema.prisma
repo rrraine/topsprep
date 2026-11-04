@@ -308,22 +308,30 @@ model QuestionItem {
   @@map("question_items")
 }
 
-/// 1:1 with `Question` (shared PK/FK) — only present for `MULTIPLE_CHOICE` questions.
+/// 1:1 with `Question` (shared PK/FK) — present for `MULTIPLE_CHOICE` and `SHORT_ANSWER`
+/// questions. `options` holds the MCQ choices (empty for `SHORT_ANSWER` — `@default([])`, not a
+/// true nullable column; Prisma scalar lists aren't nullable, same "default empty" convention as
+/// `PracticeSession.servedItemIds`). `correctAnswer` is the correct choice for MCQ (one element)
+/// or the accepted answers for Short Answer (one per blank named in the question text, matched
+/// positionally and exactly — no fuzzy/alias matching, since the candidates are already spelled
+/// out in the question).
 model MCQOption {
   id            String   @id @db.Uuid
   question      Question @relation(fields: [id], references: [id], onDelete: Cascade)
-  options       Json
-  correctAnswer String   @map("correct_ans") @db.Char(1)
+  options       String[] @default([])
+  correctAnswer String[] @map("correct_ans")
 
   @@map("mcq_options")
 }
 
-/// 1:1 with `Question` (shared PK/FK) — the AI-graded model answer for `SHORT_ANSWER`/
-/// `DESCRIPTIVE`/`CRITICAL_THINKING` questions.
+/// 1:1 with `Question` (shared PK/FK) — the model answer `DESCRIPTIVE`/`CRITICAL_THINKING`
+/// questions are AI-graded against (`SHORT_ANSWER` moved to `MCQOption` — exact-match only, no AI
+/// grading). No per-item leniency pick anymore (dropped along with `LeniencyLevel` — a future
+/// redesigned rubric is deferred, see `TO-RESOLVE.md`); grading uses one fixed standard.
 model ModelAnswer {
   id        String   @id @db.Uuid
   question  Question @relation(fields: [id], references: [id], onDelete: Cascade)
-  modelText Json     @map("model_text")
+  modelText String[] @map("model_text")
 
   @@map("model_answers")
 }
@@ -384,6 +392,10 @@ enum SessionMode {
 enum SessionStatus {
   IN_PROGRESS
   SUBMITTED
+  /// Set by a scheduled sweep (`progress-sync/practice-session-cleanup.task.ts`) for ZEN/TARGETED
+  /// sessions left `IN_PROGRESS` too long — never set for MOCK_EXAM, which auto-submits/grades
+  /// instead (`mock-exam/`'s `finalizeExpiredAttempts`).
+  ABANDONED
 }
 
 /// No `topicId` (Study Area's attach point, removed with that mode) and no `timeLimitSeconds` —

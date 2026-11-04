@@ -5,6 +5,7 @@ import type {
   PreAssessmentView,
   SubmitPreAssessmentRequest,
 } from '@topsprep/types';
+import { readApiErrorBody } from '@topsprep/ui/api-error';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import {
@@ -26,15 +27,12 @@ export class PreAssessmentApiError extends Error {
 }
 
 async function toApiError(response: Response): Promise<PreAssessmentApiError> {
-  let code: PreAssessmentErrorCode | null = null;
-  let message = `Pre-assessment request failed: ${response.status}`;
-  try {
-    const body = (await response.json()) as { code?: unknown; message?: unknown };
-    if (typeof body.code === 'string') code = body.code as PreAssessmentErrorCode;
-    if (typeof body.message === 'string') message = body.message;
-  } catch {
-    // Non-JSON error body — keep the generic message.
-  }
+  const body = (await readApiErrorBody(response)) as { code?: unknown; message?: unknown } | null;
+  const code = typeof body?.code === 'string' ? (body.code as PreAssessmentErrorCode) : null;
+  const message =
+    typeof body?.message === 'string'
+      ? body.message
+      : `Pre-assessment request failed: ${response.status}`;
   return new PreAssessmentApiError(response.status, code, message);
 }
 

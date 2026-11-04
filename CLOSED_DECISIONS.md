@@ -5,6 +5,37 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
 
 ## BACKEND
 
+- **2026-11-03 — TO-RESOLVE #24: restore `PracticeSession` abandonment cleanup as a real scheduled
+  job.** Investigating the ticket found the lazy per-`startSession` sweep it described had actually
+  been silently deleted during the Oct 31 questions-schema rewrite (`c8b684f`), along with the
+  `ABANDONED` `SessionStatus` enum value it relied on (dropped in migration
+  `20261031060000_rebrand_questions_schema`) — collateral damage, not a deliberate change. So
+  before fixing the ticket's "not a scheduled job" complaint, there was briefly no cleanup at all.
+  Confirmed with the developer: (1) re-add `ABANDONED` to `SessionStatus` via a new migration
+  (`20261103130904_restore_session_status_abandoned`), and (2) use `@nestjs/schedule` (in-process
+  cron, no new infra) over an externally-triggered admin endpoint, since it needs no extra moving
+  parts and fits the modular-monolith decision. `ProgressSyncService.sweepAbandonedSessions()` now
+  runs hourly via `PracticeSessionCleanupTask`, fully decoupled from `startSession`. See
+  `docs/TO-RESOLVE.md` #24 for the full writeup.
+- **2026-11-03 — Open-items sweep: four flagged gaps resolved.** Asked the developer to resolve
+  four items flagged across `docs/TO-RESOLVE.md`/`docs/CODE-MAP.md` as needing a decision:
+  - **TO-RESOLVE #3 (email verification flow absent)** — build it now. **Done**, and with a
+    smaller footprint than first proposed: the developer initially confirmed a schema change
+    (two new `User` columns for the token/expiry), but `PasswordResetService` turned out to
+    already establish a Redis-only pattern for exactly this shape (single-use, short-expiry,
+    self-evicting), so the schema change was dropped in favor of mirroring that — no
+    `schema.prisma` edit, no migration. See `docs/TO-RESOLVE.md` #3 for the full writeup.
+  - **TO-RESOLVE #37 (`explain-item`/`run-code` trust client-supplied item content)** — stays
+    deferred; still genuinely blocked on the Content Bank import script being re-run against the
+    current `Question` shape (near-zero real seeded items today), same blocker named when this was
+    first flagged.
+  - **`review-queue/` module (CLAUDE.md rule 3 enforcement has no module behind it)** — deferred;
+    no AI-drafted items are being created yet (`ai-gateway/` isn't wired to draft creation), so
+    there's nothing for a review queue to gate today. Revisit once AI item-drafting is built.
+  - **TO-RESOLVE #40 (Admin Profile 2FA / Active Sessions revoke / Notification preferences)** —
+    all three stay deferred/disabled exactly as shipped ("Coming soon"). No schema work taken on
+    any of the three.
+
 - **2026-10-29 — Pebble handoff implementation: test interface architecture.** Build one shared
   `QuestionRenderer` (question text, examples, answer types, feedback) plus two layouts — Zen
   (covers Zen, the diagnostic, targeted sessions and the read-only view) and Mock — instead of a
@@ -179,6 +210,33 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   database — a `RENAME CONSTRAINT` that should have been `RENAME INDEX`, and a `DROP CONSTRAINT`
   ordering issue — and reset the local dev DB (with developer consent) to pick up the fix.
 
+- **`execution/`/Judge0 and draw.io retention, confirmed (2026-11-03):** no `QuestionType`
+  backing exists for either (coding/diagram items stay cut), but both modules are kept in the
+  codebase on purpose — `execution/` for a future practice-compiler feature, draw.io for a future
+  diagramming-tool feature. Not dead code; don't remove as part of unrelated cleanup. Also
+  reconfirmed same day: Case Analysis (the third `PERFORMANCE` subtype, alongside Coding/
+  UML-Diagram) stays cut too — no partial revival. Several stale comments/docs still described
+  Performance/Case-Analysis/Coding/UML-Diagram as live (`bkt.util.ts`, `ai-grading.interface.ts`,
+  `practice-session.interface.ts`, `practice-routing-api.ts`, `topsprep-context` skill,
+  `docs/FEATURES.md`) — corrected to Description/Critical Thinking as the two current AI-rubric
+  types.
+- **Doc sync pass, `topsprep-context` skill + `docs/FEATURES.md` (2026-11-03).** Fixed several
+  more items that had drifted from already-decided/already-implemented state, none newly decided
+  today: (1) Mock Exam is unlimited attempts, one in progress at a time — the skill still said
+  "one attempt per calendar week" (that limit was removed 2026-10-31); (2) confirmed Zen Mode,
+  Study Area/`TARGETED`, and Mock Exam all count toward BKT mastery (`loadTopicObservations` has
+  no mode filter) — Mock Exam responses are evidence-only (skip the P(T) learning-transition step,
+  via `LEARNING_MODES` covering only Zen/`TARGETED`), consistent with "no feedback during the
+  attempt"; (3) the app is online-only (confirmed same day as the 2026-11-03 scope change below) —
+  no offline/IndexedDB/service-worker code exists anywhere in `apps/student`, so Session History
+  Log is server-persisted (`PracticeSession`/`QuestionResponse`), not local/PWA-cached as the docs
+  claimed; (4) the Diagnostic Placement Assessment was renamed Pre-Assessment 2026-11-01 (see
+  DATABASE below) — fixed count (20 MCQ from a fixed JSON file, not a random 15–25 sample — the
+  content-bank diagnostic sampler was cut 2026-10-31); (5) `Question.difficulty` was dropped
+  2026-10-31, so "two-tier routing" is domain (Zen only, M1–M4) + item (topic weight, then
+  recency) — no stored difficulty tier, and no Technology-vs-Business/Strategy axis above domain
+  (that axis was already removed per `CLAUDE.md`'s terminology section, but the skill still
+  described it).
 - **`PracticeSession.servedItemIds` (2026-11-01):** a `uuid[]` column (default empty) recording,
   in order, every item the server handed out for a Zen/Targeted session (appended by
   `next-items`). Results use it to list skipped questions; sessions from before the column just
@@ -302,3 +360,77 @@ user.customTargetExamDate` so the countdown/profile/notification logic keeps wor
   same `@Roles('ADMIN')` the future admin route will use like everything else. The Dashboard
   Benchmark tab's "My school" group (2026-11-02 entry above) now groups by `schoolId` equality
   directly instead of re-normalizing text at read time — the FK is already the canonical key.
+
+- **2026-11-04 — `syllabus-taxonomy.json` discarded; `docs/question_bank/Pebble_Question_Bank_Partial.xlsx`
+  is now the sole source of truth for the Domain/Section/Subsection/Topic taxonomy.** Investigating
+  a question-bank import script surfaced that `syllabus-taxonomy.json`'s `sections` array order is
+  internally scrambled for Domains 2-4 relative to the TOPCIT numbering embedded in its own text
+  (e.g. Domain 3's array order is `3.3, 3.4, 3.5, 3.6, 3.7, 3.1, 3.2`), so every `seed.ts` run has
+  been stamping wrong `code` values on most of the tree — a latent bug, never caught because
+  nothing with real data depended on correct codes yet. Confirmed with the developer: rather than
+  fix the ordering and merge the spreadsheet's corrections into the existing 24-section/62-subsection/
+  391-topic tree, the old tree is being fully discarded (it's unrecoverable in-repo beyond git
+  history — the original `TOPSPREP_Question_Bank.xlsx` source is no longer in `docs/question_bank/`)
+  and replaced by only what the partial spreadsheet defines: 4 Domains, 16 Sections, 40 Subsections,
+  109 Topics. The syllabus tree will grow incrementally as future question-bank batches add more
+  sections/topics, rather than pre-existing for syllabus areas with no authored content yet.
+
+- **2026-11-04 — `MCQOption`/`ModelAnswer` simplified to flat `String[]` columns; `LeniencyLevel`
+  removed outright; Diagramming/Programming frontend scaffolding removed.** Also prompted by the
+  question-bank import: `MCQOption.options`/`correctAnswer` and `ModelAnswer.modelText` were `Json`
+  with a much richer shape than the spreadsheet needed (MCQ options as `{id,text}` objects, Short
+  Answer as a WRITTEN/IDENTIFICATION-with-aliases union, Descriptive/Critical Thinking with a
+  per-item `leniencyLevel`). Confirmed with the developer, in order:
+  1. **Schema**: `MCQOption.options: String[] @default([])` (empty for Short Answer, which now
+     shares this table — `correctAnswer: String[]` holds one element for MCQ, one per blank for
+     Short Answer, matched positionally). `ModelAnswer.modelText: String[]`, narrowed to
+     Descriptive/Critical Thinking only. Chosen over keeping `Json`: Postgres enforces the array
+     type at the column level, eliminating the defensive runtime shape-checking `Json` required;
+     `String[]` doesn't foreclose a richer shape later if the deferred rubric redesign (see
+     `TO-RESOLVE.md` #42) needs one — that's a migration either way, so `Json`'s "no migration
+     needed" advantage was never actually usable here.
+  2. **Short Answer is Identification-style only now** (the WRITTEN AI-graded subtype is gone) —
+     exact match only, position by position against `correctAnswer`, no fuzzy/alias matching
+     (`short-answer.grader.ts`'s `gradeShortAnswer`, replacing `gradeIdentification`) — the
+     candidates are already spelled out in the question text (e.g. "term for Ⓐ, Ⓑ, Ⓒ"), so
+     typo-tolerance was never needed for this format.
+  3. **`LeniencyLevel`/`LENIENCY_THRESHOLDS` removed absolutely** — "no more Leniency levels." AI
+     rubric grading for Descriptive/Critical Thinking **stays active** (not removed) — just graded
+     against one fixed standard (`RUBRIC_QUALITY_THRESHOLDS`, the old "standard" row) instead of a
+     per-item admin pick. `DESCRIPTIVE_RUBRIC`/`RubricCriterionScore`/`RUBRIC_QUALITY_CREDIT` all
+     kept as the AI-grading foundation. A redesigned rubric (what replaces leniency, if anything)
+     is an open, deferred decision — logged as `TO-RESOLVE.md` #42, not closed here.
+     `DescriptionGradingConfig` (the singleton table backing the old leniency-band picker) is now
+     unused but wasn't dropped — removing a whole model wasn't explicitly requested.
+  4. **`PracticeDiagrammingQuestion`/`PracticeProgrammingQuestion` (and the Mock Exam equivalents,
+     `MockExamDiagrammingQuestion`/`MockExamProgrammingQuestion`) removed outright** — "the Question
+     Types are now set in stone" at the 4 that exist (MCQ/Short Answer/Descriptive/Critical
+     Thinking); no 5th/6th coding/diagram type is coming. This reverses the presentation-layer half
+     of the 2026-11-03 "execution/Judge0 and draw.io retention" entry above — that entry was about
+     keeping the _backend_ `execution/`/draw.io modules for a future feature, which still stands
+     unchanged (not touched here); it's specifically the frontend's placeholder question-type
+     scaffolding that's no longer wanted, since there's no future type left for it to back. Removed
+     `DiagrammingPractice.tsx`/`ProgrammingPractice.tsx` and the now-fully-orphaned
+     `CodeExecutionPanelSlot`/`DiagramCanvasSlot` shared components (zero remaining consumers once
+     those two were gone), plus every `'diagramming'`/`'programming'` branch in
+     `MockExamShell.tsx`/`MockExamQuestionPanels.tsx`/the Mock Exam attempt page/
+     `PracticeZenSessionSidebar.tsx`. The Execution Service's real `/run-code` backend endpoint
+     (`student.controller.ts`, `run-code.dto.ts`, `MockExamRunResult`) was deliberately left alone —
+     separate, intentionally-retained surface, not frontend question-type scaffolding.
+  5. **An MCQ option is now its own text — no separate `id`.** `correctOptionId`/`selectedOptionId`/
+     `wrongOptionReasons` keep their field names but now hold/key by the option's exact text, not a
+     short letter id (the letters shown in the UI, e.g. "A"/"B", are purely positional display
+     labels now, recomputed from array index, never stored or compared against).
+     All affected backend tests (`content-bank.service.spec.ts`, `grading.service.spec.ts`,
+     `item-content.util.spec.ts`, `short-answer.grader.spec.ts`, `rubric-score.util.spec.ts`,
+     `ai-gateway.service.spec.ts`, `session-result.util.spec.ts`) updated to match; full monorepo
+     typecheck, lint, and test (519 API + 34 Student specs) all pass.
+  - `packages/db/schema.prisma`, migration `20261103195820_mcq_option_model_answer_to_string_array`
+  - `packages/types/src/interfaces/{short-answer,description,item-grading,content-bank-item,
+practice-session,mock-exam}-item.interface.ts`, `constants/grading-rubric.constant.ts`
+  - `apps/api/src/content-bank/{content-bank.service.ts,grading/*}`, `apps/api/src/ai-gateway/*`,
+    `apps/api/src/admin/dto/create-content-bank-item.dto.ts`, `apps/api/src/mock-exam/*`,
+    `apps/api/src/student/{student.service.ts,session-result.util.ts}`,
+    `apps/api/src/progress-sync/progress-sync.service.ts`
+  - `packages/ui/src/components/{practice-zen/*,mock-exam/*,content-bank/*}`, `packages/ui/src/index.ts`
+  - `apps/student/lib/practice-routing-api.ts`, `apps/student/app/practice/mock-exam/[attemptId]/page.tsx`

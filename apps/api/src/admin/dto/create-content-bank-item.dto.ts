@@ -20,53 +20,28 @@ import {
   type CreateContentBankItemInput,
   type CriticalThinkingContentData,
   type DescriptiveContentData,
-  type LeniencyLevel,
-  type PracticeMcqOption,
   type ShortAnswerContentData,
 } from '@topsprep/types';
 
-const LENIENCY_LEVELS = [
-  'lenient',
-  'standard',
-  'strict',
-] as const satisfies readonly LeniencyLevel[];
-const OPTION_ID_MAX_LENGTH = 4;
-
-class McqOptionDto implements PracticeMcqOption {
-  @IsString()
-  @MaxLength(OPTION_ID_MAX_LENGTH)
-  id!: string;
-
-  @IsString()
-  @MaxLength(2_000)
-  text!: string;
-}
+const OPTION_MAX_LENGTH = 2_000;
 
 class DescriptiveContentDataDto implements DescriptiveContentData {
-  @IsIn(LENIENCY_LEVELS)
-  leniencyLevel!: LeniencyLevel;
-
   @IsString()
   @MaxLength(10_000)
   modelAnswerText!: string;
 }
 
 class CriticalThinkingContentDataDto implements CriticalThinkingContentData {
-  @IsIn(LENIENCY_LEVELS)
-  leniencyLevel!: LeniencyLevel;
-
   @IsString()
   @MaxLength(10_000)
   modelAnswerText!: string;
 }
 
 /**
- * Payload for `POST /admin/content-bank/items`. `shortAnswer` (Identification | Written) isn't
- * decorator-validated field-by-field — its two subtypes' shapes (required-count/alias arrays vs.
- * a bare model answer) don't map cleanly onto class-validator's nested-DTO model.
- * `ContentBankService.createItem` runtime-checks it by hand before persisting (see
- * `assertValidShortAnswerContentData`) — same trust boundary either way, since this route already
- * requires the ADMIN role (a trusted-caller surface, not a public one).
+ * Payload for `POST /admin/content-bank/items`. `shortAnswer` isn't decorator-validated
+ * field-by-field — `ContentBankService.createItem` runtime-checks it by hand before persisting
+ * (see `assertValidShortAnswerContentData`) — same trust boundary either way, since this route
+ * already requires the ADMIN role (a trusted-caller surface, not a public one).
  */
 export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @IsString()
@@ -95,13 +70,13 @@ export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(6)
-  @ValidateNested({ each: true })
-  @Type(() => McqOptionDto)
-  options?: McqOptionDto[];
+  @IsString({ each: true })
+  @MaxLength(OPTION_MAX_LENGTH, { each: true })
+  options?: string[];
 
   @IsOptional()
   @IsString()
-  @MaxLength(OPTION_ID_MAX_LENGTH)
+  @MaxLength(OPTION_MAX_LENGTH)
   correctAnswer?: string;
 
   // --- short-answer (see class doc comment) ---

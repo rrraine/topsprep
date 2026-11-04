@@ -1,7 +1,7 @@
 # Code map
 
-**Last verified:** 2026-11-03, against `feat/rebrand` (the `school/` module addition below), by
-reading the actual
+**Last verified:** 2026-11-03, against `feat/rebrand` (the `school/` module addition and the
+email-verification flow below), by reading the actual
 controllers/services/frontend files — not by trusting `TO-RESOLVE.md`/`API-ENDPOINTS.md`, both of
 which were found stale in places as of this date (they describe the state when each entry was
 written, not necessarily now). **Check this file first** when you need to know what's real vs.
@@ -17,7 +17,7 @@ internal-only, called module-to-module — see `.claude/CLAUDE.md`'s module tabl
 
 | Module           | State                                                                                                                                                                                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `auth/`          | Full: register/login/refresh/logout, Google OAuth, profile/password update, **`DELETE /auth/account`** (soft-delete)                                                                                                                             |
+| `auth/`          | Full: register/login/refresh/logout, Google OAuth, profile/password update, **`DELETE /auth/account`** (soft-delete), email verification (`GET /auth/verify-email`, `POST /auth/resend-verification` — soft, doesn't gate login/routes yet)      |
 | `student/`       | Full route surface — see below                                                                                                                                                                                                                   |
 | `admin/`         | Full except 2FA/active-sessions-revoke/notification-prefs (deliberately disabled, "Coming soon" — TO-RESOLVE #40, not mocked)                                                                                                                    |
 | `content-bank/`  | Full for `Question`/`QuestionDraft` (MCQ/short-answer/description/critical-thinking only — `PERFORMANCE` and the Diagnostic sampler were both cut in the 2026-10-31 schema rewrite)                                                              |
@@ -98,17 +98,23 @@ surface draft/rejected content (design rule #3) filters with `PUBLISHED_QUESTION
 (`@topsprep/db`) rather than assuming every row is published.
 
 Also gone in the `20261031060000` rewrite: the `PERFORMANCE` question type (Coding/UML-Diagram/
-Case-Analysis — `execution/`'s Judge0 client and draw.io have no backing item type until/unless
-revisited); `SessionMode.DIAGNOSTIC`/`STUDY_AREA` (`PracticeSession.topicId`, Study Area's attach
-point, is gone too); `QuestionResponse.countsTowardMastery`/`gradingDetail`. See
-`CLOSED_DECISIONS.md` (DATABASE, 2026-10-31) for the full rationale.
+Case-Analysis — `execution/`'s Judge0 client and draw.io have no backing item type for now).
+Both modules stay in the codebase: confirmed 2026-11-03 they're being kept specifically for a
+future practice-compiler feature (`execution/`/Judge0) and a future diagramming-tool feature
+(draw.io), not speculative retention. Also gone: `SessionMode.DIAGNOSTIC`/`STUDY_AREA`
+(`PracticeSession.topicId`, Study Area's attach point, is gone too);
+`QuestionResponse.countsTowardMastery`/`gradingDetail`. See `CLOSED_DECISIONS.md` (DATABASE,
+2026-10-31 and 2026-11-03) for the full rationale.
 
-`Question` content import (`pnpm import:mcq-items` and sibling `import:*-items` scripts in root
-`package.json`) pulls real, team-authored content from `docs/question_bank/
-TOPSPREP_Question_Bank.xlsx` — dry-run by default, `--commit`-gated, idempotent — but has not been
-re-run against this new shape — it still targets the old `PracticeItem.contentData` JSON and needs
-updating before it can write real content again, so practice sessions return zero items until it
-does. The pre-assessment does not depend on this import — it's served from
+**No `Question` content import tooling exists anymore (removed 2026-11-03).** The old
+`docs/question_bank/` tree (per-type `import:*-items` scripts in root `package.json`, the source
+spreadsheets, and the `coding/`/`diagramming/` reference content) was deleted wholesale — the
+`PERFORMANCE`-type (`CODING`/`UML_DIAGRAM`/`CASE_ANALYSIS`) half was genuinely dead (targeted a
+question type cut from the schema in the 2026-10-31 rewrite), but the still-live-type importers
+(`MULTIPLE_CHOICE`/`SHORT_ANSWER`/`DESCRIPTIVE`) and their source spreadsheets went with it too.
+Practice sessions return zero real items, and there is currently no path to import any — rebuilding
+an importer against the current `Question`/`QuestionItem` shape is a from-scratch effort, not a
+re-run of anything that still exists. The pre-assessment doesn't depend on this — it's served from
 `content-bank/pre-assessment/pre-assessment.json` instead (see `pre-assessment` above).
 
 ## Frontend data layer (`apps/student/lib/`)
@@ -137,8 +143,9 @@ explicitly-disabled Admin Profile controls noted above (TO-RESOLVE #40) — not 
 
 ## Known stale docs
 
-`docs/TO-RESOLVE.md` and `docs/API-ENDPOINTS.md` lag behind the code in places (e.g. they
-describe the dashboard's `competencyProfile` and the Study Plan's `priority`/`topics` as stubbed —
-both are real now, wired through `RoadmapService`/`ProgressInsightsService`). Treat both as
-historical narrative, not a live contract; verify against the actual controller/service before
-trusting either.
+`docs/API-ENDPOINTS.md` lags behind the code in places (e.g. it describes the Study Plan's
+`priority`/`topics` as stubbed — real now, wired through `RoadmapService`/`ProgressInsightsService`).
+Treat it as historical narrative, not a live contract; verify against the actual controller/
+service before trusting it. `docs/TO-RESOLVE.md` was swept and its stale entries marked
+`(fixed)`/`(moot)` as of 2026-11-03 (#17, #20, #38, #39) — still worth a skeptical read on
+anything not marked, since new drift accumulates between sweeps.

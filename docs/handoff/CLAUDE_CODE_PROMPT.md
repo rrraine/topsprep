@@ -1,6 +1,6 @@
 # Prompt for Claude Code
 
-Paste this into Claude Code from the root of your existing project, after copying this folder into it (e.g. `./design_handoff_pebble_full`).
+Paste this into Claude Code from the root of your existing project, after copying this folder into it (e.g. `./handoff`).
 
 ---
 

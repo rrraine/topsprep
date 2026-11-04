@@ -4,15 +4,11 @@ import type {
   ContentBankItemType,
   ContentBankStatus,
   CreateContentBankItemInput,
-  IdentificationContentData,
-  LeniencyLevel,
-  PracticeMcqOption,
-  ShortAnswerSubtype,
+  ShortAnswerContentData,
   SyllabusTaxonomyDomain,
   SyllabusTaxonomySection,
   SyllabusTaxonomySubsection,
   SyllabusTaxonomyTopic,
-  WrittenContentData,
 } from '@topsprep/types';
 import { CRITICAL_THINKING_SCORE_TIERS } from '@topsprep/types';
 import { useEffect, useState } from 'react';
@@ -22,15 +18,10 @@ import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
 import { MAX_OPTIONS, MIN_OPTIONS, optionLetterAt } from './mcq-options.constant';
 import {
-  createBlankIdentification,
-  createBlankWritten,
-  IdentificationEditor,
-  isIdentificationValid,
+  createBlankShortAnswer,
+  isShortAnswerContentValid,
+  ShortAnswerAnswersEditor,
 } from './ShortAnswerEditor';
-
-function createBlankOption(index: number): PracticeMcqOption {
-  return { id: optionLetterAt(index), text: '' };
-}
 
 /**
  * @description Domain → Section → Subsection → Topic lookup helpers for the cascading selector
@@ -128,28 +119,8 @@ const STATUS_OPTIONS: { value: ContentBankStatus; label: string }[] = [
   { value: 'published', label: 'Published' },
 ];
 
-const SHORT_ANSWER_TYPE_OPTIONS: { value: ShortAnswerSubtype; label: string }[] = [
-  { value: 'IDENTIFICATION', label: 'Identification' },
-  { value: 'WRITTEN', label: 'Short Written Response' },
-];
-
-const LENIENCY_OPTIONS: { value: LeniencyLevel; label: string }[] = [
-  { value: 'lenient', label: 'Lenient' },
-  { value: 'standard', label: 'Standard' },
-  { value: 'strict', label: 'Strict' },
-];
-
 const CRITICAL_THINKING_SCORE_OPTIONS: { value: string; label: string }[] =
   CRITICAL_THINKING_SCORE_TIERS.map((score) => ({ value: String(score), label: String(score) }));
-
-// Panel widens for Short Answer's Identification form (a growing list of model answers, each
-// with its own alias list) — every other type's form fits the compact width.
-const WIDE_TYPES: Record<ContentBankItemType, boolean> = {
-  'multiple-choice': false,
-  'short-answer': true,
-  description: false,
-  'critical-thinking': false,
-};
 
 interface FormState {
   question: string;
@@ -159,18 +130,15 @@ interface FormState {
   topicId: string;
   type: ContentBankItemType;
   status: ContentBankStatus;
-  options: PracticeMcqOption[];
-  correctOptionId: string;
+  options: string[];
+  /** Index into `options` of the currently-marked correct choice; `-1` when none picked yet. */
+  correctOptionIndex: number;
   /** Shown to the student after answering — every item type has one. */
   aiExplanationText: string;
   /** Optional markdown shown above the question, e.g. a code snippet. */
   context: string;
-  shortAnswerSubtype: ShortAnswerSubtype;
-  identification: IdentificationContentData;
-  written: WrittenContentData;
-  descriptionLeniencyLevel: LeniencyLevel;
+  shortAnswer: ShortAnswerContentData;
   descriptionModelAnswerText: string;
-  criticalThinkingLeniencyLevel: LeniencyLevel;
   criticalThinkingModelAnswerText: string;
   criticalThinkingScore: number;
 }
@@ -179,10 +147,10 @@ function buildDefaultFormState(
   taxonomy: SyllabusTaxonomyDomain[],
   initialValues?: CreateContentBankItemInput,
 ): FormState {
-  const shortAnswer = initialValues?.shortAnswer;
   const location =
     locateTopic(taxonomy, initialValues?.topicId, initialValues?.topic) ??
     firstTaxonomyLocation(taxonomy);
+  const options = initialValues?.options ?? ['', ''];
   return {
     question: initialValues?.question ?? '',
     domainId: location.domainId,
@@ -191,20 +159,17 @@ function buildDefaultFormState(
     topicId: location.topicId,
     type: initialValues?.type ?? 'multiple-choice',
     status: initialValues?.status ?? 'draft',
-    options: initialValues?.options ?? [createBlankOption(0), createBlankOption(1)],
-    correctOptionId: initialValues?.correctAnswer ?? '',
+    options,
+    correctOptionIndex: initialValues?.correctAnswer
+      ? options.indexOf(initialValues.correctAnswer)
+      : -1,
     aiExplanationText: initialValues?.aiExplanationText ?? '',
     context:
       initialValues?.context && initialValues.context.type === 'text'
         ? initialValues.context.markdown
         : '',
-    shortAnswerSubtype: shortAnswer?.subtype ?? 'IDENTIFICATION',
-    identification:
-      shortAnswer?.subtype === 'IDENTIFICATION' ? shortAnswer : createBlankIdentification(),
-    written: shortAnswer?.subtype === 'WRITTEN' ? shortAnswer : createBlankWritten(),
-    descriptionLeniencyLevel: initialValues?.description?.leniencyLevel ?? 'standard',
+    shortAnswer: initialValues?.shortAnswer ?? createBlankShortAnswer(),
     descriptionModelAnswerText: initialValues?.description?.modelAnswerText ?? '',
-    criticalThinkingLeniencyLevel: initialValues?.criticalThinking?.leniencyLevel ?? 'standard',
     criticalThinkingModelAnswerText: initialValues?.criticalThinking?.modelAnswerText ?? '',
     criticalThinkingScore: initialValues?.criticalThinkingScore ?? CRITICAL_THINKING_SCORE_TIERS[0],
   };
@@ -231,41 +196,35 @@ function toCreateInput(
   };
 
   if (form.type === 'multiple-choice') {
+    // Resolve correctness by value *before* filtering blanks, so a blank row earlier in the list
+    // can't shift the correct option's position relative to the submitted array.
+    const correctText = form.options[form.correctOptionIndex]?.trim() ?? '';
     return {
       ...base,
-      options: form.options
-        .filter((option) => option.text.trim().length > 0)
-        .map((option) => ({ ...option, text: option.text.trim() })),
-      correctAnswer: form.correctOptionId,
+      options: form.options.map((option) => option.trim()).filter((option) => option.length > 0),
+      correctAnswer: correctText,
     };
   }
 
   if (form.type === 'short-answer') {
     return {
       ...base,
-      shortAnswer:
-        form.shortAnswerSubtype === 'IDENTIFICATION'
-          ? form.identification
-          : { ...form.written, modelAnswerText: form.written.modelAnswerText.trim() },
+      shortAnswer: {
+        answers: form.shortAnswer.answers.map((answer) => answer.trim()).filter(Boolean),
+      },
     };
   }
 
   if (form.type === 'description') {
     return {
       ...base,
-      description: {
-        leniencyLevel: form.descriptionLeniencyLevel,
-        modelAnswerText: form.descriptionModelAnswerText.trim(),
-      },
+      description: { modelAnswerText: form.descriptionModelAnswerText.trim() },
     };
   }
 
   return {
     ...base,
-    criticalThinking: {
-      leniencyLevel: form.criticalThinkingLeniencyLevel,
-      modelAnswerText: form.criticalThinkingModelAnswerText.trim(),
-    },
+    criticalThinking: { modelAnswerText: form.criticalThinkingModelAnswerText.trim() },
     criticalThinkingScore: form.criticalThinkingScore,
   };
 }
@@ -281,24 +240,19 @@ function isExplanationValid(form: FormState): boolean {
   return form.aiExplanationText.trim().length > 0;
 }
 
-/** An MCQ form is valid once it has at least `MIN_OPTIONS` non-empty options and the selected
- *  correct answer is one of them — matches the binary, no-partial-credit grading pipeline, which
- *  needs exactly one unambiguous correct option id to compare against. */
+/** An MCQ form is valid once it has at least `MIN_OPTIONS` non-empty options and the picked
+ *  correct option is one of them (and still non-empty) — matches the binary, no-partial-credit
+ *  grading pipeline, which needs exactly one unambiguous correct answer text to compare against. */
 function isMcqSectionValid(form: FormState): boolean {
   if (form.type !== 'multiple-choice') return true;
-  const filledOptions = form.options.filter((option) => option.text.trim().length > 0);
-  return (
-    filledOptions.length >= MIN_OPTIONS &&
-    filledOptions.some((option) => option.id === form.correctOptionId)
-  );
+  const filledOptions = form.options.filter((option) => option.trim().length > 0);
+  const correctText = form.options[form.correctOptionIndex]?.trim();
+  return filledOptions.length >= MIN_OPTIONS && !!correctText;
 }
 
 function isShortAnswerSectionValid(form: FormState): boolean {
   if (form.type !== 'short-answer') return true;
-  if (form.shortAnswerSubtype === 'WRITTEN') {
-    return form.written.modelAnswerText.trim().length > 0;
-  }
-  return isIdentificationValid(form.identification);
+  return isShortAnswerContentValid(form.shortAnswer);
 }
 
 function isDescriptionSectionValid(form: FormState): boolean {
@@ -340,23 +294,24 @@ function FieldTextarea({
 
 /**
  * @description Up-to-6-option editor for a multiple-choice item's options. Each row is a radio
- * (marks the correct option) plus its text; ids are positional letters, so adding or removing a
- * row is the only thing allowed to change them (never a manual re-letter).
+ * (marks the correct option) plus its text; an option *is* its own text (no stored id) — the
+ * letter shown per row is a purely positional display label, recomputed from the row's current
+ * index.
  */
 function McqOptionsEditor({
   options,
-  correctOptionId,
+  correctOptionIndex,
   onOptionTextChange,
   onCorrectOptionChange,
   onAddOption,
   onRemoveOption,
 }: {
-  options: PracticeMcqOption[];
-  correctOptionId: string;
-  onOptionTextChange: (id: string, text: string) => void;
-  onCorrectOptionChange: (id: string) => void;
+  options: string[];
+  correctOptionIndex: number;
+  onOptionTextChange: (index: number, text: string) => void;
+  onCorrectOptionChange: (index: number) => void;
   onAddOption: () => void;
-  onRemoveOption: (id: string) => void;
+  onRemoveOption: (index: number) => void;
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-2">
@@ -365,37 +320,40 @@ function McqOptionsEditor({
         <span className="text-[10px] text-[#99a1af]">Select the radio for the correct answer</span>
       </div>
       <div className="flex flex-col gap-2">
-        {options.map((option) => (
-          <div key={option.id} className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="correct-option"
-              aria-label={`Mark option ${option.id} as correct`}
-              checked={option.id === correctOptionId}
-              onChange={() => onCorrectOptionChange(option.id)}
-              className="size-4 shrink-0 accent-[#f5b731]"
-            />
-            <span className="w-5 shrink-0 text-center text-xs font-semibold text-[#99a1af]">
-              {option.id}
-            </span>
-            <input
-              type="text"
-              value={option.text}
-              onChange={(event) => onOptionTextChange(option.id, event.target.value)}
-              placeholder={`Option ${option.id}`}
-              className="h-[35px] flex-1 rounded-lg border border-[#e5e7eb] px-3 text-sm text-[#111827] placeholder:text-[#111827]/40 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => onRemoveOption(option.id)}
-              disabled={options.length <= MIN_OPTIONS}
-              aria-label={`Remove option ${option.id}`}
-              className="flex size-6 shrink-0 items-center justify-center rounded text-[#99a1af] hover:bg-[#f3f4f6] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <XIcon className="size-3.5" />
-            </button>
-          </div>
-        ))}
+        {options.map((option, index) => {
+          const letter = optionLetterAt(index);
+          return (
+            <div key={index} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="correct-option"
+                aria-label={`Mark option ${letter} as correct`}
+                checked={index === correctOptionIndex}
+                onChange={() => onCorrectOptionChange(index)}
+                className="size-4 shrink-0 accent-[#f5b731]"
+              />
+              <span className="w-5 shrink-0 text-center text-xs font-semibold text-[#99a1af]">
+                {letter}
+              </span>
+              <input
+                type="text"
+                value={option}
+                onChange={(event) => onOptionTextChange(index, event.target.value)}
+                placeholder={`Option ${letter}`}
+                className="h-[35px] flex-1 rounded-lg border border-[#e5e7eb] px-3 text-sm text-[#111827] placeholder:text-[#111827]/40 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => onRemoveOption(index)}
+                disabled={options.length <= MIN_OPTIONS}
+                aria-label={`Remove option ${letter}`}
+                className="flex size-6 shrink-0 items-center justify-center rounded text-[#99a1af] hover:bg-[#f3f4f6] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            </div>
+          );
+        })}
       </div>
       <button
         type="button"
@@ -423,16 +381,15 @@ export interface AddQuestionModalProps {
 
 /**
  * @description The Content Bank item editor modal. One Type dropdown drives which body renders:
- * Multiple Choice gets Options + Correct Answer (binary auto-scoring); Short Answer gets its own
- * Identification/Written sub-type picker — Identification gets a dedicated model-answer/alias
- * form (deterministic matching), Written gets a Model Answer field (AI-graded against it, fixed
- * standard leniency, worth 10 points); Description gets a Model Answer + Leniency Level picker
- * (AI-graded, worth a fixed 30 points); Critical Thinking is the same as Description plus an
- * admin-adjustable Score ({40,60,80,100}). Every type also gets an optional Context field (shown
- * above the question) and a required AI Explanation (shown to the student after answering).
- * Every AI grading pipeline described above is authoring-only for now — none of them are wired up
- * yet. Submission itself (success/failure) is the caller's responsibility — this component only
- * collects and validates the form.
+ * Multiple Choice gets Options + Correct Answer (binary auto-scoring); Short Answer gets a plain
+ * list of accepted answers, one per blank already named in the question text (deterministic
+ * positional exact-match, no AI); Description gets a Model Answer field (AI-graded against it, to
+ * one fixed standard — no per-item leniency pick); Critical Thinking is the same as Description
+ * plus an admin-adjustable Score ({40,60,80,100}). Every type also gets an optional Context field
+ * (shown above the question) and a required AI Explanation (shown to the student after
+ * answering). The AI grading pipeline for Description/Critical Thinking is authoring-only for now
+ * — a redesigned rubric is deferred (see `TO-RESOLVE.md`). Submission itself (success/failure) is
+ * the caller's responsibility — this component only collects and validates the form.
  * @param props - Open state, close/submit handlers, the topic list, and optional pre-fill values.
  */
 export function AddQuestionModal({
@@ -492,41 +449,35 @@ export function AddQuestionModal({
     setForm((prev) => ({ ...prev, topicId }));
   }
 
-  function updateOptionText(id: string, text: string): void {
+  function updateOptionText(index: number, text: string): void {
     setForm((prev) => ({
       ...prev,
-      options: prev.options.map((option) => (option.id === id ? { ...option, text } : option)),
+      options: prev.options.map((option, i) => (i === index ? text : option)),
     }));
   }
 
   function addOption(): void {
     setForm((prev) =>
-      prev.options.length >= MAX_OPTIONS
-        ? prev
-        : { ...prev, options: [...prev.options, createBlankOption(prev.options.length)] },
+      prev.options.length >= MAX_OPTIONS ? prev : { ...prev, options: [...prev.options, ''] },
     );
   }
 
-  // Ids are positional letters (A, B, C, …), so removing one shifts every later option's id —
-  // `correctOptionId` has to follow the surviving option's *identity* through that reindex, not
-  // just keep its old letter (which may now point at a different option, or none at all).
-  function removeOption(id: string): void {
+  // Removing a row shifts every later row's index — `correctOptionIndex` has to follow the
+  // surviving option's *identity* through that reindex, not just keep its old position (which may
+  // now point at a different option, or none at all).
+  function removeOption(index: number): void {
     setForm((prev) => {
       if (prev.options.length <= MIN_OPTIONS) return prev;
-      const correctIndex = prev.options.findIndex((option) => option.id === prev.correctOptionId);
-      const removedIndex = prev.options.findIndex((option) => option.id === id);
-      const reindexed = prev.options
-        .filter((option) => option.id !== id)
-        .map((option, index) => ({ ...option, id: optionLetterAt(index) }));
+      const options = prev.options.filter((_, i) => i !== index);
 
-      let correctOptionId = prev.correctOptionId;
-      if (removedIndex === correctIndex) {
-        correctOptionId = '';
-      } else if (correctIndex > removedIndex) {
-        correctOptionId = optionLetterAt(correctIndex - 1);
+      let correctOptionIndex = prev.correctOptionIndex;
+      if (index === prev.correctOptionIndex) {
+        correctOptionIndex = -1;
+      } else if (index < prev.correctOptionIndex) {
+        correctOptionIndex = prev.correctOptionIndex - 1;
       }
 
-      return { ...prev, options: reindexed, correctOptionId };
+      return { ...prev, options, correctOptionIndex };
     });
   }
 
@@ -544,9 +495,7 @@ export function AddQuestionModal({
     <Modal
       open={open}
       onClose={onClose}
-      panelClassName={`flex max-h-[85vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${
-        WIDE_TYPES[form.type] ? 'max-w-[1024px]' : 'max-w-[672px]'
-      }`}
+      panelClassName="flex max-h-[85vh] w-full max-w-[672px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
     >
       <div className="flex shrink-0 items-center justify-between border-b border-[#f3f4f6] px-6 py-4">
         <p className="font-heading text-sm font-semibold text-[#101828]">Add Question</p>
@@ -635,9 +584,9 @@ export function AddQuestionModal({
           <>
             <McqOptionsEditor
               options={form.options}
-              correctOptionId={form.correctOptionId}
+              correctOptionIndex={form.correctOptionIndex}
               onOptionTextChange={updateOptionText}
-              onCorrectOptionChange={(id) => updateForm('correctOptionId', id)}
+              onCorrectOptionChange={(index) => updateForm('correctOptionIndex', index)}
               onAddOption={addOption}
               onRemoveOption={removeOption}
             />
@@ -656,26 +605,10 @@ export function AddQuestionModal({
           </>
         ) : form.type === 'short-answer' ? (
           <>
-            <FieldSelect
-              label="Short Answer Type"
-              value={form.shortAnswerSubtype}
-              options={SHORT_ANSWER_TYPE_OPTIONS}
-              onChange={(value) => updateForm('shortAnswerSubtype', value)}
+            <ShortAnswerAnswersEditor
+              value={form.shortAnswer}
+              onChange={(shortAnswer) => updateForm('shortAnswer', shortAnswer)}
             />
-            {form.shortAnswerSubtype === 'IDENTIFICATION' ? (
-              <IdentificationEditor
-                value={form.identification}
-                onChange={(identification) => updateForm('identification', identification)}
-              />
-            ) : (
-              <FieldTextarea
-                label="Model Answer (used for AI grading)"
-                value={form.written.modelAnswerText}
-                onChange={(value) =>
-                  updateForm('written', { ...form.written, modelAnswerText: value })
-                }
-              />
-            )}
             <FieldTextarea
               label="AI Explanation (shown to the student after answering)"
               value={form.aiExplanationText}
@@ -684,9 +617,8 @@ export function AddQuestionModal({
             <div className="border-t border-[#f3f4f6] pt-5">
               <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
               <p className="pt-0.5 text-xs text-[#99a1af]">
-                {form.shortAnswerSubtype === 'IDENTIFICATION'
-                  ? 'Deterministic, no AI — (10 / requiredCount) × matched model answers.'
-                  : 'Scored entirely by AI against the Model Answer above, same rubric style as Description — worth a fixed 10 points, standard leniency (not admin-editable).'}
+                Deterministic, no AI — exact match, position by position, against the accepted
+                answers above; worth a fixed 10 points.
               </p>
             </div>
           </>
@@ -702,18 +634,11 @@ export function AddQuestionModal({
               value={form.aiExplanationText}
               onChange={(value) => updateForm('aiExplanationText', value)}
             />
-            <FieldSelect
-              label="Leniency Level"
-              value={form.descriptionLeniencyLevel}
-              options={LENIENCY_OPTIONS}
-              onChange={(value) => updateForm('descriptionLeniencyLevel', value)}
-            />
             <div className="border-t border-[#f3f4f6] pt-5">
               <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
               <p className="pt-0.5 text-xs text-[#99a1af]">
-                Weight-based on the chosen leniency level, scored entirely by AI against the Model
-                Answer above — worth a fixed 30 points. The grading pipeline itself isn&apos;t wired
-                up yet; this only saves the question for when it is.
+                Scored by AI against the Model Answer above, to one fixed standard (no per-item
+                leniency pick) — worth a fixed 30 points. A redesigned rubric is deferred.
               </p>
             </div>
           </>
@@ -729,27 +654,17 @@ export function AddQuestionModal({
               value={form.aiExplanationText}
               onChange={(value) => updateForm('aiExplanationText', value)}
             />
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FieldSelect
-                label="Leniency Level"
-                value={form.criticalThinkingLeniencyLevel}
-                options={LENIENCY_OPTIONS}
-                onChange={(value) => updateForm('criticalThinkingLeniencyLevel', value)}
-              />
-              <FieldSelect
-                label="Score"
-                value={String(form.criticalThinkingScore)}
-                options={CRITICAL_THINKING_SCORE_OPTIONS}
-                onChange={(value) => updateForm('criticalThinkingScore', Number(value))}
-              />
-            </div>
+            <FieldSelect
+              label="Score"
+              value={String(form.criticalThinkingScore)}
+              options={CRITICAL_THINKING_SCORE_OPTIONS}
+              onChange={(value) => updateForm('criticalThinkingScore', Number(value))}
+            />
             <div className="border-t border-[#f3f4f6] pt-5">
               <p className="font-heading text-sm font-semibold text-[#101828]">Scoring</p>
               <p className="pt-0.5 text-xs text-[#99a1af]">
-                Weight-based on the chosen leniency level, scored entirely by AI against the Model
-                Answer above — worth the Score picked here, same rubric style as Description. The
-                grading pipeline itself isn&apos;t wired up yet; this only saves the question for
-                when it is.
+                Scored by AI against the Model Answer above, to one fixed standard (no per-item
+                leniency pick) — worth the Score picked here. A redesigned rubric is deferred.
               </p>
             </div>
           </>

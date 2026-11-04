@@ -304,10 +304,9 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
   }
 
   if (question.type !== 'mcq') {
-    // Unreachable in practice — `toPracticeQuestion` only ever returns 'mcq' or 'short-answer'
-    // (handled above) now that the dead 'performance'-derived 'diagramming'/'programming'
-    // branches are gone; those template types remain in `PracticeQuestion`'s union for other
-    // callers, not this one. Satisfies the type narrowing for `McqPractice` below.
+    // Unreachable — `PracticeQuestion` only has 'mcq'/'short-answer' variants now (the Question
+    // Types are fixed at 4; Diagramming/Programming were removed, not just unreachable). Satisfies
+    // the type narrowing for `McqPractice` below.
     return (
       <div className="flex min-h-screen w-full flex-col bg-pb-surface">
         <PebbleMinimalTopBar label="Review" />

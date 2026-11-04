@@ -5,12 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useMockExamAttempt } from '../../../../lib/hooks/use-mock-exam';
 import type { MockExamMeta } from '@topsprep/types';
-import {
-  MockExamClosedError,
-  runCode,
-  runScratchCode,
-  submitCode,
-} from '../../../../lib/mock-exam-api';
+import { MockExamClosedError, runScratchCode } from '../../../../lib/mock-exam-api';
 import { reportQuestion } from '../../../../lib/report-question';
 
 const EXIT_DESTINATION = '/practice';
@@ -94,11 +89,6 @@ export default function MockExamAttemptPage(): React.JSX.Element {
     }
   });
 
-  const testCasesOf = (questionId: string): Parameters<typeof runCode>[0] => {
-    const question = attempt?.questions.find((candidate) => candidate.id === questionId);
-    return question?.type === 'programming' ? question.testCases : [];
-  };
-
   return (
     <>
       {submitError ? (
@@ -132,12 +122,6 @@ export default function MockExamAttemptPage(): React.JSX.Element {
         onExitConfirmed={() => router.push(EXIT_DESTINATION)}
         onSubmitExam={() => void handleSubmitExam()}
         submitting={submitting}
-        runCode={(questionId, language, source) =>
-          runCode(testCasesOf(questionId), language, source)
-        }
-        submitCode={(questionId, language, source) =>
-          submitCode(attemptId, questionId, language, source)
-        }
         runScratchCode={runScratchCode}
         onReportQuestion={(questionId, questionNumber, report) =>
           reportQuestion('Mock Exam', questionId, questionNumber, report)

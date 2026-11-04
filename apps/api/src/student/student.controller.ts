@@ -160,8 +160,8 @@ export class StudentController {
   }
 
   // Onboarding step 3 and Account › Profile's school field typeahead. `q` is optional — a blank
-  // query returns no suggestions rather than erroring, so the frontend can fire this on every
-  // keystroke without guarding the empty case itself.
+  // query returns a starter list of approved schools (alphabetical) rather than erroring, so the
+  // frontend can fire this on every keystroke, and on focus, without guarding the empty case itself.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
   @Get('schools/suggest')

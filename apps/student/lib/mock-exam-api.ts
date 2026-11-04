@@ -9,6 +9,7 @@ import type {
   StartMockExamResult,
   SubmitMockExamResult,
 } from '@topsprep/types';
+import { readApiErrorMessage } from '@topsprep/ui/api-error';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import {
@@ -49,16 +50,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: { 'Content-Type': 'application/json', ...authHeader(), ...(init.headers ?? {}) },
   });
   if (response.status === 409) {
-    const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
-    throw new MockExamClosedError(
-      typeof body?.message === 'string' ? body.message : 'This Mock Exam is closed',
-    );
+    throw new MockExamClosedError(await readApiErrorMessage(response, 'This Mock Exam is closed'));
   }
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
-    throw new Error(
-      typeof body?.message === 'string' ? body.message : `Request failed: ${response.status}`,
-    );
+    throw new Error(await readApiErrorMessage(response, (res) => `Request failed: ${res.status}`));
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }

@@ -11,6 +11,7 @@
     "./session": "./src/lib/session.ts",
     "./auth-token": "./src/lib/auth-token.ts",
     "./authorized-fetch": "./src/lib/authorized-fetch.ts",
+    "./api-error": "./src/lib/api-error.ts",
     "./password-change": "./src/lib/password-change.ts",
     "./password-reset": "./src/lib/password-reset.ts"
   },

@@ -1,8 +1,43 @@
+'use client';
+
 import type { PracticeItemContext } from '@topsprep/types';
+import { useState } from 'react';
 
 export interface ExampleCodeBlockProps {
   context: PracticeItemContext;
   className?: string;
+}
+
+/** Renders the context image, falling back to its `altText` as visible body text (not just the
+ *  native `alt` attribute) when the image fails to load — e.g. a placeholder `imagePath` from a
+ *  bulk import that hasn't been uploaded to real storage yet. */
+function ExampleImage({
+  imageUrl,
+  altText,
+}: {
+  imageUrl: string;
+  altText: string;
+}): React.JSX.Element {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div className="rounded-lg border border-dashed border-pb-border bg-pb-surface-2 p-4">
+        <p className="text-sm text-pb-faint" role="img" aria-label={altText}>
+          {altText || 'Image unavailable.'}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={imageUrl}
+      alt={altText}
+      className="max-w-full rounded-lg"
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 /**
@@ -12,8 +47,9 @@ export interface ExampleCodeBlockProps {
  * (`PracticeItemContext`, renamed from the old `exampleCode: string` prop) — its `'text'` variant
  * covers prose/tables/fenced code (rendered preformatted, same as the old code-only block; Ⓐ Ⓑ Ⓒ
  * Ⓓ circled-letter markers are literal Unicode already in the markdown, no special parsing here)
- * and its `'image'` variant renders the context image. Only these two are modeled so far; the
- * spec's candidate-chips/table variants aren't built yet.
+ * and its `'image'` variant renders the context image (via `ExampleImage`, falling back to the
+ * visible `altText` if the image doesn't load). Only these two are modeled so far; the spec's
+ * candidate-chips/table variants aren't built yet.
  */
 export function ExampleCodeBlock({
   context,
@@ -26,7 +62,7 @@ export function ExampleCodeBlock({
       </span>
       {context.type === 'image' ? (
         <div className="overflow-x-auto rounded-2xl border border-pb-border bg-pb-surface p-5 pt-6">
-          <img src={context.imageUrl} alt={context.altText} className="max-w-full rounded-lg" />
+          <ExampleImage imageUrl={context.imageUrl} altText={context.altText} />
         </div>
       ) : (
         // Long lines wrap instead of scrolling sideways; five lines show before it scrolls down
