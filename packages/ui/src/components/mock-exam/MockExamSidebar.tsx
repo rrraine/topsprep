@@ -1,157 +1,204 @@
 'use client';
 
-import { SidebarDrawer } from '../shared/SidebarDrawer';
+import type { MockExamQuestion } from '@topsprep/types';
+import { useState } from 'react';
+import { MOCK_EXAM_SUBJECT_SHORT_NAME } from '../../constants/mock-exam.constant';
 
-export type MockExamQuestionNavState = 'current' | 'flagged' | 'answered' | 'unanswered';
-
-function questionNavState(
-  index: number,
-  currentIndex: number,
-  answeredIndexes: ReadonlySet<number>,
-  flaggedIndexes: ReadonlySet<number>,
-): MockExamQuestionNavState {
-  if (index === currentIndex) return 'current';
-  if (flaggedIndexes.has(index)) return 'flagged';
-  if (answeredIndexes.has(index)) return 'answered';
-  return 'unanswered';
+/** One official subject's slice of the paper, in paper order. */
+export interface MockExamSubjectGroup {
+  code: string;
+  name: string;
+  /** Paper indexes (0-based) of this subject's questions. */
+  indexes: number[];
 }
 
-const NAV_BUTTON_CLASSES: Record<MockExamQuestionNavState, string> = {
-  current: 'bg-gold text-white shadow-sm',
-  flagged: 'bg-[#fffbeb] text-[#8a6a1f] border border-[#fee685] hover:bg-[#fef3c7]',
-  answered: 'bg-[#fff1c9] text-[#8a6a1f] border border-gold/30 hover:bg-[#ffe9a8]',
-  unanswered: 'bg-[#f3f4f6] text-[#99a1af] hover:bg-[#e5e7eb]',
-};
+/** Groups the paper's questions by subject, keeping the order subjects first appear in. */
+export function groupQuestionsBySubject(
+  questions: readonly MockExamQuestion[],
+): MockExamSubjectGroup[] {
+  const groups: MockExamSubjectGroup[] = [];
+  questions.forEach((question, index) => {
+    const group = groups.find((candidate) => candidate.code === question.subjectCode);
+    if (group) group.indexes.push(index);
+    else groups.push({ code: question.subjectCode, name: question.subjectName, indexes: [index] });
+  });
+  return groups;
+}
 
 export interface MockExamSidebarProps {
-  readonly examTitle: string;
-  readonly examSubtitle: string;
-  readonly totalQuestions: number;
-  readonly answeredCount: number;
+  readonly questions: readonly MockExamQuestion[];
+  readonly groups: readonly MockExamSubjectGroup[];
   readonly currentIndex: number;
   readonly answeredIndexes: ReadonlySet<number>;
   readonly flaggedIndexes: ReadonlySet<number>;
   readonly onJumpTo: (index: number) => void;
-  readonly onSubmit: () => void;
-  readonly onExit: () => void;
-  /** Controls the below-desktop slide-over drawer. Ignored at desktop widths, where the sidebar
-   *  always renders as a fixed rail. */
-  readonly drawerOpen: boolean;
-  readonly onDrawerClose: () => void;
 }
 
-/**
- * @description The Mock Exam sidebar (Figma 520:3594 and equivalents on all four type frames) —
- * "Mock Exam" label, exam title/subtitle/answered-count, a numbered question-nav grid with a
- * Current/Answered/Flagged legend, and pinned Submit Exam / Exit actions. Reusable across every
- * question type, since the shell swaps only its center panel.
- *
- * Renders as a fixed ~200px rail at desktop widths (`lg:`), and collapses into a right-anchored
- * slide-over drawer below that — both share the same inner content so the question-nav and Submit
- * Exam action stay reachable at every viewport size, per the responsive spec.
- */
-export function MockExamSidebar(props: MockExamSidebarProps): React.JSX.Element {
-  const { drawerOpen, onDrawerClose } = props;
-
+function ExpandSign({ open }: { open: boolean }): React.JSX.Element {
   return (
-    <>
-      <aside className="hidden h-full w-[200px] shrink-0 flex-col border-l border-[#f3f4f6] bg-white lg:flex">
-        <SidebarContent {...props} />
-      </aside>
-
-      <SidebarDrawer open={drawerOpen} onClose={onDrawerClose} label="Question navigator">
-        <SidebarContent {...props} />
-      </SidebarDrawer>
-    </>
+    <span className="flex size-4 shrink-0 items-center justify-center rounded-[5px] border border-pb-border-strong text-[11px] leading-none font-bold">
+      {open ? '−' : '+'}
+    </span>
   );
 }
 
-function SidebarContent({
-  examTitle,
-  examSubtitle,
-  totalQuestions,
-  answeredCount,
+const TRACKING_GRID = 'grid grid-cols-[minmax(0,1fr)_46px_46px_40px]';
+
+/**
+ * @description The Mock Exam's left panel (prototype `exShowSide` aside; SCREEN_SPECS.md §S8):
+ * a "Question list" of collapsible M1–M4 groups (each row: answered checkbox, "No.N", item type,
+ * red flag dot, points) with an expand/collapse-all toggle, and a "Tracking progress" table
+ * (Module · Left · Review · Total, plus an "All" row) pinned to the bottom. The current question's
+ * group starts open; the rest start collapsed.
+ */
+export function MockExamSidebar({
+  questions,
+  groups,
   currentIndex,
   answeredIndexes,
   flaggedIndexes,
   onJumpTo,
-  onSubmit,
-  onExit,
-}: Omit<MockExamSidebarProps, 'drawerOpen' | 'onDrawerClose'>): React.JSX.Element {
+}: MockExamSidebarProps): React.JSX.Element {
+  const activeCode = questions[currentIndex]?.subjectCode;
+  const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({});
+  const isOpen = (code: string): boolean => openOverrides[code] ?? code === activeCode;
+  const allOpen = groups.every((group) => isOpen(group.code));
+  const allLabel = allOpen ? 'Collapse all' : 'Expand all';
+
+  const totalLeft = questions.length - answeredIndexes.size;
+
   return (
-    <div className="flex h-full w-full flex-col">
-      <div className="flex h-[52px] shrink-0 items-end border-b border-[#f3f4f6] px-4 pb-3">
-        <p className="text-[10px] font-bold tracking-wider text-[#d1d5dc] uppercase">Mock Exam</p>
-      </div>
+    <aside className="hidden min-h-0 flex-col border-r border-pb-border bg-pb-surface lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:flex">
+      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto px-3.5 pt-[18px] pb-3">
+        <div className="flex items-center justify-between gap-2 pb-1.5 pl-1.5">
+          <span className="text-[12px] font-bold text-pb-ink">Question list</span>
+          <button
+            type="button"
+            onClick={() =>
+              setOpenOverrides(Object.fromEntries(groups.map((group) => [group.code, !allOpen])))
+            }
+            aria-label={allLabel}
+            title={allLabel}
+            className="flex size-7 items-center justify-center rounded-lg text-pb-ink transition-colors duration-200 hover:bg-pb-surface-2"
+          >
+            <ExpandSign open={allOpen} />
+          </button>
+        </div>
 
-      <div className="flex shrink-0 flex-col border-b border-[#f3f4f6] px-4 py-3">
-        <p className="text-xs font-semibold text-navy">{examTitle}</p>
-        <p className="pt-0.5 text-[11px] text-[#99a1af]">{examSubtitle}</p>
-        <p className="pt-2 text-[10px] text-[#99a1af]">
-          <span className="font-semibold text-navy">{answeredCount}</span> / {totalQuestions}{' '}
-          answered
-        </p>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
-        <p className="text-[10px] font-bold tracking-wider text-[#99a1af] uppercase">Questions</p>
-
-        <div className="grid grid-cols-5 gap-1.5 pt-3">
-          {Array.from({ length: totalQuestions }, (_, index) => {
-            const state = questionNavState(index, currentIndex, answeredIndexes, flaggedIndexes);
-            return (
+        {groups.map((group) => {
+          const open = isOpen(group.code);
+          const active = group.code === activeCode;
+          return (
+            <div key={group.code} className="flex flex-col gap-0.5">
               <button
-                key={index}
                 type="button"
-                onClick={() => onJumpTo(index)}
-                aria-current={state === 'current' ? 'step' : undefined}
-                aria-label={`Question ${index + 1}${state === 'flagged' ? ' (flagged)' : state === 'answered' ? ' (answered)' : ''}`}
-                className={`flex aspect-square items-center justify-center rounded-md text-[11px] font-bold transition-all duration-150 active:scale-90 ${NAV_BUTTON_CLASSES[state]}`}
+                aria-expanded={open}
+                onClick={() => setOpenOverrides((current) => ({ ...current, [group.code]: !open }))}
+                className={`flex w-full items-center gap-2 rounded-[10px] px-1.5 py-[7px] text-left text-[12px] text-pb-ink transition-colors duration-200 hover:bg-pb-surface-2 ${
+                  active ? 'font-bold' : 'font-medium'
+                }`}
               >
-                {index + 1}
+                <ExpandSign open={open} />
+                <span className="font-bold text-pb-muted">{group.code}</span>
+                <span className="min-w-0 truncate">{group.name}</span>
               </button>
+              {open ? (
+                <div className="flex flex-col gap-0.5 pl-[22px]">
+                  {group.indexes.map((index) => {
+                    const question = questions[index];
+                    if (!question) return null;
+                    const current = index === currentIndex;
+                    const done = answeredIndexes.has(index);
+                    const flagged = flaggedIndexes.has(index);
+                    return (
+                      <button
+                        key={question.id}
+                        type="button"
+                        onClick={() => onJumpTo(index)}
+                        aria-current={current ? 'step' : undefined}
+                        aria-label={`Question ${index + 1}, ${question.typeLabel}, ${question.points} points${
+                          done ? ', answered' : ', not answered'
+                        }${flagged ? ', flagged' : ''}`}
+                        className={`flex w-full items-center gap-2 rounded-[10px] border px-2 py-1.5 text-left text-[12px] text-pb-ink transition-colors duration-200 ${
+                          current
+                            ? 'border-pb-track-row-border bg-pb-track-row font-bold hover:brightness-95'
+                            : 'border-transparent font-medium hover:bg-pb-surface-2'
+                        }`}
+                      >
+                        <span
+                          className={`flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border text-[10px] font-bold text-pb-surface ${
+                            done
+                              ? 'border-pb-track-done bg-pb-track-done'
+                              : 'border-pb-border-strong bg-pb-surface'
+                          }`}
+                        >
+                          {done ? '✓' : ''}
+                        </span>
+                        <span className="shrink-0 whitespace-nowrap">No.{index + 1}</span>
+                        <span className="min-w-0 flex-1 truncate font-medium text-pb-muted">
+                          {question.typeLabel}
+                        </span>
+                        <span className="flex w-2 shrink-0 justify-center">
+                          {flagged ? (
+                            <span className="size-1.5 rounded-full bg-pb-red-600" />
+                          ) : null}
+                        </span>
+                        <span className="shrink-0 text-[11px] font-bold whitespace-nowrap text-pb-green-700">
+                          {question.points}P
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-col gap-2 border-t border-pb-border px-3.5 pt-3.5 pb-4">
+        <div className="px-1.5 text-[12px] font-bold text-pb-ink">Tracking progress</div>
+        <div className="overflow-hidden rounded-[14px] border border-pb-border text-[11px] text-pb-ink">
+          <div
+            className={`${TRACKING_GRID} border-b border-pb-border bg-pb-surface-2 font-semibold text-pb-muted`}
+          >
+            <span className="px-2.5 py-1.5">Module</span>
+            <span className="py-[7px] text-center">Left</span>
+            <span className="py-[7px] text-center">Review</span>
+            <span className="py-[7px] text-center">Total</span>
+          </div>
+          {groups.map((group) => {
+            const left = group.indexes.filter((index) => !answeredIndexes.has(index)).length;
+            const review = group.indexes.filter((index) => flaggedIndexes.has(index)).length;
+            return (
+              <div
+                key={group.code}
+                className={`${TRACKING_GRID} border-b border-pb-divider tabular-nums`}
+              >
+                <span className="truncate px-2.5 py-1.5">
+                  <b className="font-bold">{group.code}</b>{' '}
+                  {MOCK_EXAM_SUBJECT_SHORT_NAME[group.code] ?? group.name}
+                </span>
+                <span className="py-1.5 text-center font-semibold">{left}</span>
+                <span
+                  className={`py-1.5 text-center font-semibold ${
+                    review > 0 ? 'text-pb-red-600' : 'text-pb-disabled'
+                  }`}
+                >
+                  {review}
+                </span>
+                <span className="py-1.5 text-center text-pb-muted">{group.indexes.length}</span>
+              </div>
             );
           })}
-        </div>
-
-        <div className="flex flex-col gap-1.5 pt-4">
-          <LegendRow swatchClassName="bg-gold" label="Current" />
-          <LegendRow swatchClassName="border border-gold/30 bg-[#fff1c9]" label="Answered" />
-          <LegendRow swatchClassName="border border-[#fee685] bg-[#fffbeb]" label="Flagged" />
+          <div className={`${TRACKING_GRID} bg-pb-track-row font-bold tabular-nums`}>
+            <span className="px-2.5 py-1.5">All</span>
+            <span className="py-[7px] text-center">{totalLeft}</span>
+            <span className="py-[7px] text-center">{flaggedIndexes.size}</span>
+            <span className="py-[7px] text-center">{questions.length}</span>
+          </div>
         </div>
       </div>
-
-      <div className="flex shrink-0 flex-col gap-2 border-t border-[#f3f4f6] p-4">
-        <button
-          type="button"
-          onClick={onSubmit}
-          className="h-9 rounded-lg bg-navy text-xs font-bold text-white transition-colors duration-150 hover:bg-navy-dark active:scale-[0.98]"
-        >
-          Submit Exam
-        </button>
-        <button
-          type="button"
-          onClick={onExit}
-          className="h-9 rounded-lg border border-[#e5e7eb] text-xs font-semibold text-[#4a5565] transition-colors duration-150 hover:bg-[#f9fafb] active:scale-[0.98]"
-        >
-          Exit
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function LegendRow({
-  swatchClassName,
-  label,
-}: {
-  swatchClassName: string;
-  label: string;
-}): React.JSX.Element {
-  return (
-    <span className="flex items-center gap-2 text-[10px] text-[#99a1af]">
-      <span className={`size-3 rounded ${swatchClassName}`} />
-      {label}
-    </span>
+    </aside>
   );
 }

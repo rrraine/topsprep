@@ -17,14 +17,11 @@ const topic = (
   syllabusOrder: number,
 ): SyllabusTopicEntry => ({
   id,
-  code: `${sectionCode}.${id}`,
   name: `Topic ${id}`,
   syllabusOrder,
   areaCode,
   areaName: `${areaCode} Area`,
-  domainCode: areaCode === 'M4' ? 'BUSINESS_STRATEGY' : 'TECHNOLOGY',
   sectionId: `s-${sectionCode}`,
-  sectionCode,
   sectionName: `Section ${sectionCode}`,
   subsectionName: `Subsection of ${sectionCode}`,
   itemCount: 5,
@@ -96,10 +93,10 @@ describe('buildKnowledgeMap', () => {
       domain: 'Technology',
     });
     expect(
-      m1.sections.map((section) => [section.code, section.masteryPercent, section.status]),
+      m1.sections.map((section) => [section.name, section.masteryPercent, section.status]),
     ).toEqual([
-      ['1.1', 60, 'priority'],
-      ['1.2', null, 'not-started'],
+      ['Section 1.1', 60, 'priority'],
+      ['Section 1.2', null, 'not-started'],
     ]);
     expect(map.areas[1]).toMatchObject({ masteryPercent: null, status: 'not-started' });
     expect(map).toMatchObject({

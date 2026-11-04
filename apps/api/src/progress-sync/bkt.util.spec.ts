@@ -11,6 +11,7 @@ import {
   isRubricPass,
   computeInitialMasteryEstimate,
   computeMasteryEstimate,
+  diagnosticPrior,
   type BktObservation,
 } from './bkt.util.js';
 
@@ -144,5 +145,27 @@ describe('isRubricPass', () => {
 
   it('never passes when the item has no points', () => {
     expect(isRubricPass(0, 0)).toBe(false);
+  });
+});
+
+describe('diagnosticPrior', () => {
+  it('is the score fraction', () => {
+    expect(diagnosticPrior(15, 25)).toBeCloseTo(0.6, 10);
+  });
+
+  it('clamps to [0.05, 0.95] so BKT can still move', () => {
+    expect(diagnosticPrior(0, 25)).toBe(0.05);
+    expect(diagnosticPrior(25, 25)).toBe(0.95);
+  });
+
+  it('falls back to the default prior when nothing was possible', () => {
+    expect(diagnosticPrior(0, 0)).toBe(BKT_PRIOR_L0);
+  });
+});
+
+describe('computeMasteryEstimate with a prior', () => {
+  it('starts from the given prior instead of the default', () => {
+    expect(computeMasteryEstimate([], 0.6)).toBe(0.6);
+    expect(computeMasteryEstimate([])).toBe(BKT_PRIOR_L0);
   });
 });

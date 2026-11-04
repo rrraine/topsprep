@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsIn,
+  IsInt,
   IsObject,
   IsOptional,
   IsString,
@@ -11,59 +12,36 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
-  CONTENT_BANK_DIFFICULTIES,
   CONTENT_BANK_ITEM_TYPES,
   CONTENT_BANK_STATUSES,
-  type ContentBankDifficulty,
+  CRITICAL_THINKING_SCORE_TIERS,
   type ContentBankItemType,
   type ContentBankStatus,
   type CreateContentBankItemInput,
-  type DescriptionContentData,
-  type LeniencyLevel,
-  type PerformanceContentData,
-  type PracticeMcqOption,
+  type CriticalThinkingContentData,
+  type DescriptiveContentData,
   type ShortAnswerContentData,
 } from '@topsprep/types';
 
-const LENIENCY_LEVELS = [
-  'lenient',
-  'standard',
-  'strict',
-] as const satisfies readonly LeniencyLevel[];
-const OPTION_ID_MAX_LENGTH = 4;
+const OPTION_MAX_LENGTH = 2_000;
 
-class McqOptionDto implements PracticeMcqOption {
+class DescriptiveContentDataDto implements DescriptiveContentData {
   @IsString()
-  @MaxLength(OPTION_ID_MAX_LENGTH)
-  id!: string;
-
-  @IsString()
-  @MaxLength(2_000)
-  text!: string;
+  @MaxLength(10_000)
+  modelAnswerText!: string;
 }
 
-// `@IsOptional()` treats both `undefined` and `null` as "skip further validators" — covers a
-// client omitting `scenario` entirely as well as explicitly sending `null` for "no scenario".
-class DescriptionContentDataDto implements DescriptionContentData {
-  @IsOptional()
+class CriticalThinkingContentDataDto implements CriticalThinkingContentData {
   @IsString()
-  @MaxLength(4_000)
-  scenario!: string | null;
-
-  @IsIn(LENIENCY_LEVELS)
-  leniencyLevel!: LeniencyLevel;
+  @MaxLength(10_000)
+  modelAnswerText!: string;
 }
 
 /**
- * Payload for `POST /admin/content-bank/items`. `shortAnswer` (Identification | Written) and
- * `performance` (Coding | UML/Diagram | Case Analysis) aren't decorator-validated field-by-field
- * — Short Answer's two subtypes' shapes (pair/anyPair term matches, alias maps, reasons,
- * misconceptions), Coding's 25-test-case array, and the rubric-graded subtypes' open-ended
- * criteria don't map cleanly onto class-validator's nested-DTO model.
- * `ContentBankService.createItem` runtime-checks both by hand before persisting (see
- * `assertValidShortAnswerContentData`/`assertValidPerformanceContentData`) — same trust boundary
- * either way, since this route already requires the ADMIN role (a trusted-caller surface, not a
- * public one).
+ * Payload for `POST /admin/content-bank/items`. `shortAnswer` isn't decorator-validated
+ * field-by-field — `ContentBankService.createItem` runtime-checks it by hand before persisting
+ * (see `assertValidShortAnswerContentData`) — same trust boundary either way, since this route
+ * already requires the ADMIN role (a trusted-caller surface, not a public one).
  */
 export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @IsString()
@@ -78,34 +56,27 @@ export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @IsUUID()
   topicId?: string;
 
-  @IsOptional()
-  @IsUUID()
-  subtopicId?: string;
-
   @IsIn(CONTENT_BANK_ITEM_TYPES)
   type!: ContentBankItemType;
-
-  @IsIn(CONTENT_BANK_DIFFICULTIES)
-  difficulty!: ContentBankDifficulty;
 
   @IsIn(CONTENT_BANK_STATUSES)
   status!: ContentBankStatus;
 
   @IsString()
   @MaxLength(10_000)
-  explanation!: string;
+  aiExplanationText!: string;
 
   // --- multiple-choice ---
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(6)
-  @ValidateNested({ each: true })
-  @Type(() => McqOptionDto)
-  options?: McqOptionDto[];
+  @IsString({ each: true })
+  @MaxLength(OPTION_MAX_LENGTH, { each: true })
+  options?: string[];
 
   @IsOptional()
   @IsString()
-  @MaxLength(OPTION_ID_MAX_LENGTH)
+  @MaxLength(OPTION_MAX_LENGTH)
   correctAnswer?: string;
 
   // --- short-answer (see class doc comment) ---
@@ -116,11 +87,17 @@ export class CreateContentBankItemDto implements CreateContentBankItemInput {
   // --- description ---
   @IsOptional()
   @ValidateNested()
-  @Type(() => DescriptionContentDataDto)
-  description?: DescriptionContentDataDto;
+  @Type(() => DescriptiveContentDataDto)
+  description?: DescriptiveContentDataDto;
 
-  // --- performance (Coding | UML/Diagram | Case Analysis — see class doc comment) ---
+  // --- critical-thinking ---
   @IsOptional()
-  @IsObject()
-  performance?: PerformanceContentData;
+  @ValidateNested()
+  @Type(() => CriticalThinkingContentDataDto)
+  criticalThinking?: CriticalThinkingContentDataDto;
+
+  @IsOptional()
+  @IsInt()
+  @IsIn(CRITICAL_THINKING_SCORE_TIERS)
+  criticalThinkingScore?: number;
 }

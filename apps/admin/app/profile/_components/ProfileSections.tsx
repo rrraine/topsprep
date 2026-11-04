@@ -20,6 +20,7 @@ import { SettingsSection } from './SettingsSection';
 
 const ROLE_LABEL: Record<AdminProfileAccount['role'], string> = {
   ADMIN: 'Administrator',
+  ADMIN_REVIEWER: 'Admin reviewer',
   STUDENT: 'Student',
 };
 

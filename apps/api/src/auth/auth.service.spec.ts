@@ -15,7 +15,9 @@ import { PrismaService } from '../prisma/index.js';
 // (a documented @nestjs/config behavior), which this test's mocked provider doesn't need.
 import { AppConfigService } from '../config/app-config.service.js';
 import { MailService } from '../mail/index.js';
+import { SchoolService } from '../school/index.js';
 import { AuthService } from './auth.service.js';
+import { EmailVerificationService } from './email-verification.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { TokenRevocationService } from './token-revocation.service.js';
 import type { LoginDto } from './dto/login.dto.js';
@@ -31,6 +33,9 @@ describe('AuthService', () => {
       findUnique: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
+    examDate: {
+      findUnique: ReturnType<typeof vi.fn>;
+    };
   };
   let jwt: { sign: ReturnType<typeof vi.fn>; verifyAsync: ReturnType<typeof vi.fn> };
   let appConfig: {
@@ -39,6 +44,7 @@ describe('AuthService', () => {
     frontendUrl: string;
     adminFrontendUrl: string;
     passwordResetTokenTtlMinutes: number;
+    emailVerificationTokenTtlMinutes: number;
   };
   let tokenRevocation: {
     revokeToken: ReturnType<typeof vi.fn>;
@@ -52,7 +58,15 @@ describe('AuthService', () => {
     createResetToken: ReturnType<typeof vi.fn>;
     consumeResetToken: ReturnType<typeof vi.fn>;
   };
-  let mail: { sendPasswordResetEmail: ReturnType<typeof vi.fn> };
+  let emailVerification: {
+    createVerificationToken: ReturnType<typeof vi.fn>;
+    consumeVerificationToken: ReturnType<typeof vi.fn>;
+  };
+  let mail: {
+    sendPasswordResetEmail: ReturnType<typeof vi.fn>;
+    sendVerificationEmail: ReturnType<typeof vi.fn>;
+  };
+  let schoolService: { resolveForUser: ReturnType<typeof vi.fn> };
 
   const dto: RegisterDto = {
     email: 'student@example.com',
@@ -69,7 +83,10 @@ describe('AuthService', () => {
   };
 
   beforeEach(async () => {
-    prisma = { user: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() } };
+    prisma = {
+      user: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+      examDate: { findUnique: vi.fn() },
+    };
     jwt = { sign: vi.fn().mockReturnValue('signed.jwt.token'), verifyAsync: vi.fn() };
     appConfig = {
       jwtRefreshSecret: 'a'.repeat(32),
@@ -77,6 +94,7 @@ describe('AuthService', () => {
       frontendUrl: 'https://app.topsprep.io',
       adminFrontendUrl: 'https://admin.topsprep.io',
       passwordResetTokenTtlMinutes: 30,
+      emailVerificationTokenTtlMinutes: 1440,
     };
     tokenRevocation = {
       revokeToken: vi.fn(),
@@ -90,7 +108,18 @@ describe('AuthService', () => {
       createResetToken: vi.fn().mockResolvedValue('raw-reset-token'),
       consumeResetToken: vi.fn(),
     };
-    mail = { sendPasswordResetEmail: vi.fn() };
+    emailVerification = {
+      createVerificationToken: vi.fn().mockResolvedValue('raw-verification-token'),
+      consumeVerificationToken: vi.fn(),
+    };
+    mail = { sendPasswordResetEmail: vi.fn(), sendVerificationEmail: vi.fn() };
+    schoolService = {
+      resolveForUser: vi
+        .fn()
+        .mockImplementation((input) =>
+          Promise.resolve('schoolId' in input ? input.schoolId : 'resolved-school-id'),
+        ),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -100,7 +129,9 @@ describe('AuthService', () => {
         { provide: AppConfigService, useValue: appConfig },
         { provide: TokenRevocationService, useValue: tokenRevocation },
         { provide: PasswordResetService, useValue: passwordReset },
+        { provide: EmailVerificationService, useValue: emailVerification },
         { provide: MailService, useValue: mail },
+        { provide: SchoolService, useValue: schoolService },
       ],
     }).compile();
 
@@ -117,22 +148,27 @@ describe('AuthService', () => {
       const createArgs = prisma.user.create.mock.calls[0]?.[0];
       expect(createArgs.data.email).toBe(dto.email);
       expect(createArgs.data.role).toBe(Role.STUDENT);
-      expect(createArgs.data.password).not.toBe(dto.password);
+      expect(createArgs.data.passwordHash).not.toBe(dto.password);
       expect(createArgs.select).toEqual({
         id: true,
         email: true,
         firstName: true,
         lastName: true,
+        schoolId: true,
+        region: true,
         role: true,
         emailVerifiedAt: true,
         targetExamDate: true,
-        goalLevel: true,
+        customTargetExamDate: true,
+        goalCompetencyLevel: true,
+        studyDays: true,
+        sessionLengthMinutes: true,
         createdAt: true,
         updatedAt: true,
       });
 
       expect(result.user).toEqual(safeUser);
-      expect(result.user).not.toHaveProperty('password');
+      expect(result.user).not.toHaveProperty('passwordHash');
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(result.refreshToken).toBe('signed.jwt.token');
       expect(jwt.sign).toHaveBeenCalledTimes(2);
@@ -192,7 +228,7 @@ describe('AuthService', () => {
     it('verifies credentials and returns a signed session', async () => {
       prisma.user.findUnique.mockResolvedValue({
         ...safeUser,
-        password: passwordHash,
+        passwordHash,
         emailVerifiedAt: null,
       });
 
@@ -200,7 +236,7 @@ describe('AuthService', () => {
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email: loginDto.email } });
       expect(result.user).toEqual({ ...safeUser, emailVerifiedAt: null });
-      expect(result.user).not.toHaveProperty('password');
+      expect(result.user).not.toHaveProperty('passwordHash');
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(result.refreshToken).toBe('signed.jwt.token');
     });
@@ -214,7 +250,7 @@ describe('AuthService', () => {
     it('rejects an incorrect password with UnauthorizedException', async () => {
       prisma.user.findUnique.mockResolvedValue({
         ...safeUser,
-        password: passwordHash,
+        passwordHash,
         emailVerifiedAt: null,
       });
 
@@ -226,8 +262,19 @@ describe('AuthService', () => {
     it('rejects a Google-only account that has no password set', async () => {
       prisma.user.findUnique.mockResolvedValue({
         ...safeUser,
-        password: null,
+        passwordHash: null,
         emailVerifiedAt: null,
+      });
+
+      await expect(service.login(loginDto)).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    it('rejects a soft-deleted account even with the correct password', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        passwordHash,
+        emailVerifiedAt: null,
+        softDeletedAt: new Date('2026-10-01T00:00:00Z'),
       });
 
       await expect(service.login(loginDto)).rejects.toBeInstanceOf(UnauthorizedException);
@@ -253,7 +300,7 @@ describe('AuthService', () => {
       prisma.user.findUnique.mockResolvedValueOnce({
         ...safeUser,
         googleId: googleProfile.googleId,
-        password: null,
+        passwordHash: null,
         emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
       });
 
@@ -263,7 +310,7 @@ describe('AuthService', () => {
         where: { googleId: googleProfile.googleId },
       });
       expect(prisma.user.create).not.toHaveBeenCalled();
-      expect(result.user).not.toHaveProperty('password');
+      expect(result.user).not.toHaveProperty('passwordHash');
       expect(result.accessToken).toBe('signed.jwt.token');
     });
 
@@ -293,7 +340,7 @@ describe('AuthService', () => {
     it('rejects with ConflictException when the email already belongs to a local account', async () => {
       prisma.user.findUnique
         .mockResolvedValueOnce(null) // no match by googleId
-        .mockResolvedValueOnce({ ...safeUser, password: 'some-hash', googleId: null }); // match by email
+        .mockResolvedValueOnce({ ...safeUser, passwordHash: 'some-hash', googleId: null }); // match by email
 
       await expect(service.loginOrRegisterWithGoogle(googleProfile)).rejects.toBeInstanceOf(
         ConflictException,
@@ -468,9 +515,67 @@ describe('AuthService', () => {
 
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'user_1' },
-        data: { firstName: 'Juan', lastName: undefined, email: undefined },
+        data: {
+          firstName: 'Juan',
+          lastName: undefined,
+          email: undefined,
+          schoolId: undefined,
+          region: undefined,
+        },
         select: expect.objectContaining({ id: true, email: true }),
       });
+      expect(schoolService.resolveForUser).not.toHaveBeenCalled();
+    });
+
+    it('resolves a schoolId pick through SchoolService, verifying it exists', async () => {
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateProfile('user_1', { schoolId: 'school_1' });
+
+      expect(schoolService.resolveForUser).toHaveBeenCalledWith({ schoolId: 'school_1' });
+      expect(prisma.user.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ schoolId: 'school_1' }) }),
+      );
+    });
+
+    it('resolves a manual schoolName through SchoolService', async () => {
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateProfile('user_1', { schoolName: '  Cebu Institute of Technology ' });
+
+      expect(schoolService.resolveForUser).toHaveBeenCalledWith({
+        schoolName: '  Cebu Institute of Technology ',
+      });
+      expect(prisma.user.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ schoolId: 'resolved-school-id' }),
+        }),
+      );
+    });
+
+    it('clears schoolId for a null/blank schoolId or schoolName, without calling SchoolService', async () => {
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateProfile('user_1', { schoolId: null, region: null });
+      expect(prisma.user.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ schoolId: null, region: null }),
+        }),
+      );
+
+      await service.updateProfile('user_1', { schoolName: '   ' });
+      expect(prisma.user.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ schoolId: null }) }),
+      );
+
+      expect(schoolService.resolveForUser).not.toHaveBeenCalled();
+    });
+
+    it('rejects when both schoolId and schoolName are set', async () => {
+      await expect(
+        service.updateProfile('user_1', { schoolId: 'school_1', schoolName: 'New School' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
     it('throws ConflictException on a duplicate email (Prisma P2002)', async () => {
@@ -494,6 +599,91 @@ describe('AuthService', () => {
     });
   });
 
+  describe('updateStudentExamGoal', () => {
+    it('writes an official date to targetExamDate and clears customTargetExamDate', async () => {
+      const officialDate = new Date('2026-12-15T00:00:00.000Z');
+      prisma.examDate.findUnique.mockResolvedValue({
+        date: officialDate,
+        name: 'Dec 2026',
+        isOpen: true,
+        isOver: false,
+      });
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateStudentExamGoal('user_1', { targetExamDate: officialDate });
+
+      expect(prisma.examDate.findUnique).toHaveBeenCalledWith({ where: { date: officialDate } });
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: { targetExamDate: officialDate, customTargetExamDate: null },
+        select: expect.objectContaining({ id: true }),
+      });
+    });
+
+    it('falls back to customTargetExamDate for a date with no matching ExamDate row, avoiding the FK violation', async () => {
+      const pickedDate = new Date('2026-12-20T00:00:00.000Z');
+      prisma.examDate.findUnique.mockResolvedValue(null);
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateStudentExamGoal('user_1', { targetExamDate: pickedDate });
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: { targetExamDate: null, customTargetExamDate: pickedDate },
+        select: expect.objectContaining({ id: true }),
+      });
+    });
+
+    it('clears both date columns when targetExamDate is explicitly nulled ("haven\'t decided yet")', async () => {
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateStudentExamGoal('user_1', { targetExamDate: null });
+
+      expect(prisma.examDate.findUnique).not.toHaveBeenCalled();
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: { targetExamDate: null, customTargetExamDate: null },
+        select: expect.objectContaining({ id: true }),
+      });
+    });
+
+    it('leaves both date columns untouched when targetExamDate is omitted', async () => {
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateStudentExamGoal('user_1', { goalCompetencyLevel: 4 });
+
+      expect(prisma.examDate.findUnique).not.toHaveBeenCalled();
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: { goalCompetencyLevel: 4 },
+        select: expect.objectContaining({ id: true }),
+      });
+    });
+  });
+
+  describe('updateStudentStudyPlan', () => {
+    it('routes a non-official exam date to customTargetExamDate the same way updateStudentExamGoal does', async () => {
+      const pickedDate = new Date('2026-12-25T00:00:00.000Z');
+      prisma.examDate.findUnique.mockResolvedValue(null);
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      await service.updateStudentStudyPlan('user_1', {
+        studyDays: [true, true, true, true, true, false, false],
+        targetExamDate: pickedDate,
+      });
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: {
+          studyDays: [true, true, true, true, true, false, false],
+          targetExamDate: null,
+          customTargetExamDate: pickedDate,
+        },
+        select: expect.objectContaining({ id: true }),
+      });
+    });
+  });
+
   describe('changePassword', () => {
     const changePasswordDto = { currentPassword: 'OldPassw0rd!', newPassword: 'NewPassw0rd!' };
     let currentPasswordHash: string;
@@ -504,19 +694,19 @@ describe('AuthService', () => {
     });
 
     it('verifies the current password, rehashes, and rotates every session', async () => {
-      prisma.user.findUnique.mockResolvedValue({ password: currentPasswordHash });
+      prisma.user.findUnique.mockResolvedValue({ passwordHash: currentPasswordHash });
       prisma.user.update.mockResolvedValue(safeUser);
 
       const result = await service.changePassword('user_1', changePasswordDto);
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: 'user_1' },
-        select: { password: true },
+        select: { passwordHash: true },
       });
       const updateArgs = prisma.user.update.mock.calls[0]?.[0];
       expect(updateArgs.where).toEqual({ id: 'user_1' });
-      expect(updateArgs.data.password).not.toBe(changePasswordDto.newPassword);
-      expect(updateArgs.data.password).not.toBe(currentPasswordHash);
+      expect(updateArgs.data.passwordHash).not.toBe(changePasswordDto.newPassword);
+      expect(updateArgs.data.passwordHash).not.toBe(currentPasswordHash);
 
       // Every prior session (including, notionally, the one that authorized this very request)
       // is revoked, and a brand-new pair is issued in the same call.
@@ -529,7 +719,7 @@ describe('AuthService', () => {
     // it, signing the user out on their very next request after changing their password.
     it('stamps the new session strictly after the cutoff it just wrote', async () => {
       const cutoffMs = Date.now() + 60_000; // even a cutoff "ahead" of the clock is post-dated
-      prisma.user.findUnique.mockResolvedValue({ password: currentPasswordHash });
+      prisma.user.findUnique.mockResolvedValue({ passwordHash: currentPasswordHash });
       prisma.user.update.mockResolvedValue(safeUser);
       tokenRevocation.revokeAllSessionsForUser.mockResolvedValue(cutoffMs);
 
@@ -542,7 +732,7 @@ describe('AuthService', () => {
     });
 
     it('rejects an incorrect current password without touching the stored hash', async () => {
-      prisma.user.findUnique.mockResolvedValue({ password: currentPasswordHash });
+      prisma.user.findUnique.mockResolvedValue({ passwordHash: currentPasswordHash });
 
       await expect(
         service.changePassword('user_1', { ...changePasswordDto, currentPassword: 'WrongOne1!' }),
@@ -552,7 +742,7 @@ describe('AuthService', () => {
     });
 
     it('rejects a Google-only account that has no password to change', async () => {
-      prisma.user.findUnique.mockResolvedValue({ password: null });
+      prisma.user.findUnique.mockResolvedValue({ passwordHash: null });
 
       await expect(service.changePassword('user_1', changePasswordDto)).rejects.toBeInstanceOf(
         BadRequestException,
@@ -570,9 +760,74 @@ describe('AuthService', () => {
     });
   });
 
+  describe('deleteAccount', () => {
+    const deleteDto = { currentPassword: 'CorrectPassw0rd!' };
+    let currentPasswordHash: string;
+
+    beforeAll(async () => {
+      currentPasswordHash = await bcrypt.hash(deleteDto.currentPassword, 4);
+    });
+
+    it('verifies the current password, scrubs identity fields, and revokes every session', async () => {
+      prisma.user.findUnique.mockResolvedValue({ passwordHash: currentPasswordHash });
+      prisma.user.update.mockResolvedValue({});
+
+      await service.deleteAccount('user_1', deleteDto);
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user_1' },
+        data: {
+          email: 'deleted-user_1@deleted.topsprep.invalid',
+          firstName: '[deleted]',
+          lastName: '[deleted]',
+          passwordHash: null,
+          googleId: null,
+          softDeletedAt: expect.any(Date),
+        },
+      });
+      expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');
+    });
+
+    it('rejects an incorrect current password without scrubbing anything', async () => {
+      prisma.user.findUnique.mockResolvedValue({ passwordHash: currentPasswordHash });
+
+      await expect(
+        service.deleteAccount('user_1', { currentPassword: 'WrongOne1!' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(tokenRevocation.revokeAllSessionsForUser).not.toHaveBeenCalled();
+    });
+
+    it('requires currentPassword for a password account', async () => {
+      prisma.user.findUnique.mockResolvedValue({ passwordHash: currentPasswordHash });
+
+      await expect(service.deleteAccount('user_1', {})).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('skips the password check for a Google-only account', async () => {
+      prisma.user.findUnique.mockResolvedValue({ passwordHash: null });
+      prisma.user.update.mockResolvedValue({});
+
+      await service.deleteAccount('user_1', {});
+
+      expect(prisma.user.update).toHaveBeenCalled();
+      expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');
+    });
+
+    it('rejects when the account no longer exists', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.deleteAccount('user_1', deleteDto)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('requestPasswordReset', () => {
     it('resolves before the token mint / email send complete, then mints and emails the link', async () => {
-      prisma.user.findUnique.mockResolvedValue({ ...safeUser, password: 'some-hash' });
+      prisma.user.findUnique.mockResolvedValue({ ...safeUser, passwordHash: 'some-hash' });
 
       await service.requestPasswordReset(safeUser.email);
 
@@ -592,7 +847,7 @@ describe('AuthService', () => {
       prisma.user.findUnique.mockResolvedValue({
         ...safeUser,
         role: Role.ADMIN,
-        password: 'some-hash',
+        passwordHash: 'some-hash',
       });
 
       await service.requestPasswordReset(safeUser.email);
@@ -615,7 +870,7 @@ describe('AuthService', () => {
     });
 
     it('is a silent no-op for a Google-only account with no password', async () => {
-      prisma.user.findUnique.mockResolvedValue({ ...safeUser, password: null });
+      prisma.user.findUnique.mockResolvedValue({ ...safeUser, passwordHash: null });
 
       await expect(service.requestPasswordReset(safeUser.email)).resolves.toBeUndefined();
       expect(passwordReset.createResetToken).not.toHaveBeenCalled();
@@ -623,7 +878,7 @@ describe('AuthService', () => {
     });
 
     it('logs rather than throws when the background token mint fails', async () => {
-      prisma.user.findUnique.mockResolvedValue({ ...safeUser, password: 'some-hash' });
+      prisma.user.findUnique.mockResolvedValue({ ...safeUser, passwordHash: 'some-hash' });
       passwordReset.createResetToken.mockRejectedValueOnce(new Error('redis down'));
 
       await expect(service.requestPasswordReset(safeUser.email)).resolves.toBeUndefined();
@@ -639,7 +894,11 @@ describe('AuthService', () => {
 
     it('consumes the token, rehashes the password, and revokes every session', async () => {
       passwordReset.consumeResetToken.mockResolvedValue('user_1');
-      prisma.user.findUnique.mockResolvedValue({ ...safeUser, id: 'user_1', password: 'old-hash' });
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        id: 'user_1',
+        passwordHash: 'old-hash',
+      });
       prisma.user.update.mockResolvedValue({ ...safeUser, id: 'user_1' });
 
       await service.resetPassword(resetDto);
@@ -647,13 +906,17 @@ describe('AuthService', () => {
       expect(passwordReset.consumeResetToken).toHaveBeenCalledWith(resetDto.token);
       const updateArgs = prisma.user.update.mock.calls[0]?.[0];
       expect(updateArgs.where).toEqual({ id: 'user_1' });
-      expect(updateArgs.data.password).not.toBe(resetDto.newPassword);
+      expect(updateArgs.data.passwordHash).not.toBe(resetDto.newPassword);
       expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');
     });
 
     it('does not issue a new session — the flow is reset then a fresh login', async () => {
       passwordReset.consumeResetToken.mockResolvedValue('user_1');
-      prisma.user.findUnique.mockResolvedValue({ ...safeUser, id: 'user_1', password: 'old-hash' });
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        id: 'user_1',
+        passwordHash: 'old-hash',
+      });
       prisma.user.update.mockResolvedValue({ ...safeUser, id: 'user_1' });
 
       const result = await service.resetPassword(resetDto);
@@ -676,6 +939,96 @@ describe('AuthService', () => {
 
       await expect(service.resetPassword(resetDto)).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('verifyEmail', () => {
+    it('consumes the token and stamps emailVerifiedAt when the account is still unverified', async () => {
+      emailVerification.consumeVerificationToken.mockResolvedValue('user_1');
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        id: 'user_1',
+        emailVerifiedAt: null,
+      });
+      prisma.user.update.mockResolvedValue({ ...safeUser, id: 'user_1' });
+
+      await service.verifyEmail('raw-verification-token');
+
+      expect(emailVerification.consumeVerificationToken).toHaveBeenCalledWith(
+        'raw-verification-token',
+      );
+      const updateArgs = prisma.user.update.mock.calls[0]?.[0];
+      expect(updateArgs.where).toEqual({ id: 'user_1' });
+      expect(updateArgs.data.emailVerifiedAt).toBeInstanceOf(Date);
+    });
+
+    it('is a no-op write when the account is already verified', async () => {
+      emailVerification.consumeVerificationToken.mockResolvedValue('user_1');
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        id: 'user_1',
+        emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+      });
+
+      await service.verifyEmail('raw-verification-token');
+
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid, expired, or already-used token', async () => {
+      emailVerification.consumeVerificationToken.mockResolvedValue(null);
+
+      await expect(service.verifyEmail('bad-token')).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the token is valid but the account no longer exists', async () => {
+      emailVerification.consumeVerificationToken.mockResolvedValue('user_1');
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.verifyEmail('raw-verification-token')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resendVerificationEmail', () => {
+    it('mints and emails a fresh verification link for an unverified account', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        id: 'user_1',
+        emailVerifiedAt: null,
+      });
+
+      await service.resendVerificationEmail('user_1');
+
+      expect(emailVerification.createVerificationToken).toHaveBeenCalledWith('user_1');
+      expect(mail.sendVerificationEmail).toHaveBeenCalledWith(
+        safeUser.email,
+        'https://app.topsprep.io/verify-email?token=raw-verification-token',
+        1440,
+      );
+    });
+
+    it('rejects an already-verified account', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        id: 'user_1',
+        emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+      });
+
+      await expect(service.resendVerificationEmail('user_1')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(emailVerification.createVerificationToken).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the account no longer exists', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.resendVerificationEmail('user_1')).rejects.toThrow();
+      expect(emailVerification.createVerificationToken).not.toHaveBeenCalled();
     });
   });
 

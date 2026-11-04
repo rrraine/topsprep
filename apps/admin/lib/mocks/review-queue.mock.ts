@@ -24,7 +24,8 @@ import type {
   ReviewQueueView,
 } from '@topsprep/types';
 import {
-  DESCRIPTION_POINTS,
+  CRITICAL_THINKING_SCORE_TIERS,
+  DESCRIPTIVE_POINTS,
   MCQ_POINTS,
   QUESTION_BANK_ACTIVITY_KINDS,
   SHORT_ANSWER_POINTS,
@@ -48,8 +49,6 @@ interface StoredItem {
   id: string;
   question: string;
   explanation: string;
-  difficulty: ReviewQueueItem['difficulty'];
-  origin: ReviewQueueItem['origin'];
   topic: ReviewQueueItem['topic'];
   moduleCode: string;
   status: ReviewQueueStatus;
@@ -101,11 +100,10 @@ const topic = (code: string, name: string): ReviewQueueItem['topic'] => ({
 });
 
 function mcq(options: string[], answerIndex: number): ContentBankItemContent {
-  const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
   return {
     type: 'multiple-choice',
-    options: options.map((text, index) => ({ id: letters[index] ?? String(index), text })),
-    answer: letters[answerIndex] ?? 'A',
+    options,
+    answer: options[answerIndex] ?? options[0]!,
   };
 }
 
@@ -116,8 +114,6 @@ const items: StoredItem[] = [
       'In a relation R(A, B, C), the dependencies A → B and B → C hold. Which dependency follows from them by transitivity?',
     explanation:
       'Transitivity says that if A determines B and B determines C, then A determines C. Nothing lets C or B determine A.',
-    difficulty: 'easy',
-    origin: 'ai-drafted',
     topic: topic('2.2.3', 'Functional Dependency'),
     moduleCode: 'M2',
     status: 'under-review',
@@ -133,8 +129,6 @@ const items: StoredItem[] = [
     question: 'Which data structure gives constant average-time lookup of a value by its key?',
     explanation:
       'A hash table maps a key straight to a bucket, so a lookup takes O(1) time on average. The others need O(n) or O(log n).',
-    difficulty: 'easy',
-    origin: 'human-authored',
     topic: topic('1.2.1', 'Data Structure'),
     moduleCode: 'M1',
     status: 'under-review',
@@ -151,8 +145,6 @@ const items: StoredItem[] = [
       'A start-up expects its traffic to jump tenfold during each product launch. Explain how cloud elasticity helps it, and name one cost risk it should watch.',
     explanation:
       'Elasticity adds servers automatically as demand rises and removes them afterwards, so the start-up pays for extra capacity only during launches. A cost risk: autoscaling without upper limits can run up a large bill if traffic (or a bug) keeps it scaled out.',
-    difficulty: 'medium',
-    origin: 'human-authored',
     topic: topic('3.3.2', 'Cloud Computing Fundamentals'),
     moduleCode: 'M3',
     status: 'under-review',
@@ -163,7 +155,10 @@ const items: StoredItem[] = [
     rejection: null,
     content: {
       type: 'description',
-      description: { scenario: null, leniencyLevel: 'standard' },
+      description: {
+        modelAnswerText:
+          'Elasticity adds servers automatically as demand rises and removes them afterwards, so the start-up pays for extra capacity only during launches. A cost risk: autoscaling without upper limits can run up a large bill if traffic (or a bug) keeps it scaled out.',
+      },
     },
   },
   {
@@ -171,8 +166,6 @@ const items: StoredItem[] = [
     question: 'An activity on a project schedule has zero total float. What does that tell you?',
     explanation:
       'Zero total float means the activity is on the critical path: any delay to it delays the whole project by the same amount.',
-    difficulty: 'medium',
-    origin: 'human-authored',
     topic: topic('4.5.2', 'Critical Path Method'),
     moduleCode: 'M4',
     status: 'under-review',
@@ -197,8 +190,6 @@ const items: StoredItem[] = [
       'What is the worst-case time complexity of quicksort when the pivot is always the smallest element?',
     explanation:
       'Each partition then removes only one element, so quicksort makes n levels of recursion with O(n) work each: O(n²).',
-    difficulty: 'medium',
-    origin: 'ai-drafted',
     topic: topic('1.2.2', 'Algorithm'),
     moduleCode: 'M1',
     status: 'under-review',
@@ -214,8 +205,6 @@ const items: StoredItem[] = [
     question:
       'Give the term for the attribute, or set of attributes, that uniquely identifies each row in a table.',
     explanation: 'A primary key uniquely identifies every row and can never be empty.',
-    difficulty: 'easy',
-    origin: 'human-authored',
     topic: topic('2.2.2', 'Data Modeling'),
     moduleCode: 'M2',
     status: 'rejected',
@@ -231,19 +220,13 @@ const items: StoredItem[] = [
     },
     content: {
       type: 'short-answer',
-      shortAnswer: {
-        subtype: 'IDENTIFICATION',
-        requiredCount: 1,
-        answers: [{ id: 1, text: 'Primary key', aliases: ['PK'] }],
-      },
+      shortAnswer: { answers: ['Primary key'] },
     },
   },
   {
     id: 'rq-7',
     question: 'Which network device forwards frames using MAC addresses?',
     explanation: '',
-    difficulty: 'easy',
-    origin: 'human-authored',
     topic: topic('3.4.1', 'Network Devices'),
     moduleCode: 'M3',
     status: 'rejected',
@@ -264,8 +247,6 @@ const items: StoredItem[] = [
     question: 'Identify two risks in this project and propose a response for each.',
     explanation:
       'Good answers name concrete risks (late data migration, staff not trained in time) and match each to a response type: avoid, transfer, mitigate or accept.',
-    difficulty: 'hard',
-    origin: 'human-authored',
     topic: topic('4.5.4', 'Risk Management Concepts'),
     moduleCode: 'M4',
     status: 'draft',
@@ -275,40 +256,12 @@ const items: StoredItem[] = [
     updatedAt: ago(8 * HOUR),
     rejection: null,
     content: {
-      type: 'performance',
-      performance: {
-        subtype: 'CASE_ANALYSIS',
-        scenario:
-          'A school is moving its enrolment system to a new vendor two weeks before enrolment opens.',
-        modelAnswer:
+      type: 'critical-thinking',
+      criticalThinking: {
+        modelAnswerText:
           'Risk 1: data from the old system is not migrated in time. Response: mitigate by running a trial migration this week. Risk 2: registrar staff are not ready for the new screens. Response: mitigate with short training sessions and a fallback paper form.',
-        rubric: {
-          gradingLevel: 'standard',
-          maxPoints: 10,
-          criteria: [
-            {
-              id: 'c1',
-              label: 'Identifies two relevant risks',
-              points: 5,
-              excellent: 'Two specific risks tied to the scenario.',
-              satisfactory: 'Two risks, one generic.',
-              unsatisfactory: 'One relevant risk.',
-              poor: 'Risks unrelated to the scenario.',
-              incorrect: 'No risks identified.',
-            },
-            {
-              id: 'c2',
-              label: 'Proposes a fitting response for each',
-              points: 5,
-              excellent: 'Each response fits its risk and is actionable.',
-              satisfactory: 'Responses fit but are vague.',
-              unsatisfactory: 'Only one response fits.',
-              poor: 'Responses do not address the risks.',
-              incorrect: 'No responses given.',
-            },
-          ],
-        },
       },
+      criticalThinkingScore: 60,
     },
   },
   {
@@ -316,8 +269,6 @@ const items: StoredItem[] = [
     question: 'Which practice most directly supports software reuse?',
     explanation:
       'Small components with well-defined interfaces can be used again in other systems without changes. The other options make code harder to reuse.',
-    difficulty: 'medium',
-    origin: 'ai-drafted',
     topic: topic('1.1.2', 'Software Reuse'),
     moduleCode: 'M1',
     status: 'under-review',
@@ -505,11 +456,9 @@ function pointsFor(content: ContentBankItemContent): number {
     case 'short-answer':
       return SHORT_ANSWER_POINTS;
     case 'description':
-      return DESCRIPTION_POINTS;
-    case 'performance':
-      return content.performance.subtype === 'CASE_ANALYSIS'
-        ? content.performance.rubric.maxPoints
-        : content.performance.totalScore;
+      return DESCRIPTIVE_POINTS;
+    case 'critical-thinking':
+      return content.criticalThinkingScore;
   }
 }
 
@@ -519,10 +468,6 @@ function toItem(item: StoredItem): ReviewQueueItem {
     question: item.question,
     explanation: item.explanation,
     type: item.content.type,
-    performanceSubtype:
-      item.content.type === 'performance' ? item.content.performance.subtype : undefined,
-    difficulty: item.difficulty,
-    origin: item.origin,
     points: pointsFor(item.content),
     topic: item.topic,
     moduleCode: item.moduleCode,
@@ -639,16 +584,19 @@ function toContent(input: CreateContentBankItemInput): ContentBankItemContent {
     case 'short-answer':
       return {
         type: 'short-answer',
-        shortAnswer: input.shortAnswer ?? { subtype: 'WRITTEN' },
+        shortAnswer: input.shortAnswer ?? { answers: [] },
       };
     case 'description':
       return {
         type: 'description',
-        description: input.description ?? { scenario: null, leniencyLevel: 'standard' },
+        description: input.description ?? { modelAnswerText: '' },
       };
-    case 'performance':
-      if (!input.performance) throw new Error('Performance questions need their details.');
-      return { type: 'performance', performance: input.performance };
+    case 'critical-thinking':
+      return {
+        type: 'critical-thinking',
+        criticalThinking: input.criticalThinking ?? { modelAnswerText: '' },
+        criticalThinkingScore: input.criticalThinkingScore ?? CRITICAL_THINKING_SCORE_TIERS[0],
+      };
   }
 }
 
@@ -657,9 +605,7 @@ export async function mockUpdate(id: string, input: CreateContentBankItemInput):
   const item = find(id);
   ensure(permissionsFor(item).edit);
   item.question = input.question;
-  item.explanation = input.explanation;
-  item.difficulty = input.difficulty;
-  item.origin = input.origin ?? item.origin;
+  item.explanation = input.aiExplanationText;
   if (input.topic && input.topic !== item.topic.name) {
     item.topic = { id: input.topicId ?? item.topic.id, code: item.topic.code, name: input.topic };
   }

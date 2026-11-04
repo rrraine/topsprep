@@ -24,7 +24,7 @@ import type {
   ContentBankItemDetail,
   ContentBankStatus,
   CreateContentBankItemInput,
-  SyllabusTaxonomyArea,
+  SyllabusTaxonomyDomain,
 } from '@topsprep/types';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -75,7 +75,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
 
   const [isAddQuestionOpen, setIsAddQuestionOpen] = useState(false);
   const [isImportCsvOpen, setIsImportCsvOpen] = useState(false);
-  const [taxonomy, setTaxonomy] = useState<SyllabusTaxonomyArea[]>([]);
+  const [taxonomy, setTaxonomy] = useState<SyllabusTaxonomyDomain[]>([]);
 
   // Fetched once, not re-fetched per modal open — the taxonomy is reference data, not something
   // that changes while an admin is mid-session authoring questions.
@@ -224,11 +224,9 @@ export default function AdminContentBankPage(): React.JSX.Element {
     const matchesTopic =
       !selectedFilters.topic?.length || selectedFilters.topic.includes(item.topic);
     const matchesType = !selectedFilters.type?.length || selectedFilters.type.includes(item.type);
-    const matchesDifficulty =
-      !selectedFilters.difficulty?.length || selectedFilters.difficulty.includes(item.difficulty);
     const matchesStatus =
       !selectedFilters.status?.length || selectedFilters.status.includes(item.status);
-    return matchesSearch && matchesTopic && matchesType && matchesDifficulty && matchesStatus;
+    return matchesSearch && matchesTopic && matchesType && matchesStatus;
   });
 
   const isFiltering = normalizedQuery !== '' || hasActiveFilters;

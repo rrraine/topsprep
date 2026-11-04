@@ -1,28 +1,23 @@
-export type LeniencyLevel = 'lenient' | 'standard' | 'strict';
-
-/** One row of a leniency band — a score-percentage range mapped to a 1–5 grading level. */
-export interface DescriptionGradingBand {
-  level: number;
-  min: number;
-  max: number;
+/**
+ * Descriptive item content — lives in `ModelAnswer.modelText` (keyed by the question's id).
+ * `question`/`aiExplanationText` are shared `Question`/`QuestionDraft` columns; `modelAnswerText`
+ * here is the dedicated answer key the AI grading pipeline compares a student's answer against.
+ * No per-item leniency pick anymore — `LeniencyLevel`/`DescriptiveGradingBands` were removed;
+ * grading uses one fixed standard. A future redesigned rubric is deferred (open item, see
+ * `TO-RESOLVE.md`). The optional context block lives in `ContextBlock`/`ContextBlockImage` —
+ * shared across every item type, not just this one — see `PracticeItemContext`.
+ */
+export interface DescriptiveContentData {
+  modelAnswerText: string;
 }
 
 /**
- * The full static rubric — one band list per leniency level. Matches
- * `DescriptionGradingConfig.bands` (a singleton row, system-wide policy, not admin-editable per
- * question); an admin authoring a Description item only picks which key applies
- * (`DescriptionContentData.leniencyLevel`).
+ * Critical Thinking item content — same shape and grading path as `DescriptiveContentData` (AI
+ * rubric scoring against `modelAnswerText`, one fixed standard, no per-item leniency). Worth an
+ * admin-adjustable `Question.criticalThinkingScore` instead of Descriptive's fixed 30 points,
+ * matching `Pebble_Question_Bank.xlsx`'s `{40, 60, 80, 100}` tiers (`CRITICAL_THINKING_SCORE_TIERS`
+ * in @topsprep/types) — a dedicated column, not JSON content.
  */
-export type DescriptionGradingBands = Record<LeniencyLevel, DescriptionGradingBand[]>;
-
-/**
- * Description item content — lives in `PracticeItem.contentData`/`ItemDraft.contentData`.
- * `question`/`explanation` are the shared columns (every item type has both); `explanation`
- * additionally doubles as the model answer the (not-yet-built) AI grading pipeline compares a
- * student's answer against.
- */
-export interface DescriptionContentData {
-  /** Optional context paragraph shown above the question. */
-  scenario: string | null;
-  leniencyLevel: LeniencyLevel;
+export interface CriticalThinkingContentData {
+  modelAnswerText: string;
 }

@@ -11,7 +11,7 @@ export function SaveIndicator({ state }: { state: AnswerSaveState }): React.JSX.
   return (
     <p
       className={`text-[11px] font-medium transition-opacity duration-150 ${
-        state === 'error' ? 'text-[#c0392b]' : 'text-[#99a1af]'
+        state === 'error' ? 'text-pb-red-700' : 'text-pb-faint'
       }`}
       role="status"
     >

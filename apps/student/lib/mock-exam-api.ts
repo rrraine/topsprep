@@ -2,26 +2,42 @@ import type {
   CodeTestCase,
   MockExamAttempt,
   MockExamEligibility,
+  MockExamHistoryOverview,
   MockExamResult,
   MockExamRunCase,
   MockExamRunResult,
   StartMockExamResult,
   SubmitMockExamResult,
 } from '@topsprep/types';
+import { readApiErrorMessage } from '@topsprep/ui/api-error';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import {
   MOCK_EXAM_ATTEMPTS_ENDPOINT,
   MOCK_EXAM_ELIGIBILITY_ENDPOINT,
+  MOCK_EXAM_HISTORY_ENDPOINT,
   RUN_CODE_ENDPOINT,
 } from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
 
 export type {
+  MockExamBiggestGainTopic,
   MockExamCompetencyResult,
+  MockExamHistoryEntry,
+  MockExamHistoryOverview,
   MockExamResult,
+  MockExamScoreCard,
   SubmitMockExamResult,
 } from '@topsprep/types';
+
+/** All-empty history — shown while loading never happens here (the page handles pending/error
+ *  states itself), but kept as the one safe fallback if a future caller needs it. */
+export const EMPTY_MOCK_EXAM_HISTORY: MockExamHistoryOverview = {
+  history: [],
+  latest: null,
+  biggestGainTopic: null,
+  bySectionChange: {},
+};
 
 /** Thrown when an attempt is no longer open (submitted, or auto-submitted at the deadline) — the
  *  exam page sends the student to the result instead. */
@@ -34,23 +50,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: { 'Content-Type': 'application/json', ...authHeader(), ...(init.headers ?? {}) },
   });
   if (response.status === 409) {
-    const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
-    throw new MockExamClosedError(
-      typeof body?.message === 'string' ? body.message : 'This Mock Exam is closed',
-    );
+    throw new MockExamClosedError(await readApiErrorMessage(response, 'This Mock Exam is closed'));
   }
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
-    throw new Error(
-      typeof body?.message === 'string' ? body.message : `Request failed: ${response.status}`,
-    );
+    throw new Error(await readApiErrorMessage(response, (res) => `Request failed: ${res.status}`));
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
 const attemptPath = (attemptId: string): string => `${MOCK_EXAM_ATTEMPTS_ENDPOINT}/${attemptId}`;
 
-/** @description Whether a Mock Exam can start now (one per Monday–Sunday week, Asia/Manila), plus
+/** @description Whether a Mock Exam can start now (or there's an open attempt to resume), plus
  *  the official structure the confirmation dialog shows. */
 export function fetchMockExamEligibility(): Promise<MockExamEligibility> {
   return request(MOCK_EXAM_ELIGIBILITY_ENDPOINT);
@@ -99,6 +109,13 @@ export function submitMockExam(attemptId: string): Promise<SubmitMockExamResult>
   return request(`${attemptPath(attemptId)}/submit`, { method: 'POST' });
 }
 
+/** @description The student's own Mock Exam history (Progress page): every submitted attempt
+ *  newest first, the latest attempt's score-card headline, the biggest-gain topic, and each
+ *  Knowledge Map section's mastery change since the previous attempt. */
+export function fetchMockExamHistory(signal?: AbortSignal): Promise<MockExamHistoryOverview> {
+  return request(MOCK_EXAM_HISTORY_ENDPOINT, { signal });
+}
+
 /** @description The submitted attempt's report, or `null` if it has none yet. */
 export async function fetchMockExamResult(attemptId: string): Promise<MockExamResult | null> {
   try {
@@ -124,6 +141,19 @@ export async function runCode(
     body: JSON.stringify({ language, sourceCode, testCases, context: 'mock-exam' }),
   });
   return normalizeRunResult(raw);
+}
+
+/**
+ * Runs scratch code for an exam's Compiler tool (no question, no test cases) and resolves to the
+ * text to show as its output: stdout/stderr, the compile error, or a still-running note.
+ */
+export async function runScratchCode(language: string, sourceCode: string): Promise<string> {
+  const result = await runCode([{ stdin: '', expectedOutput: '' }], language, sourceCode);
+  if (result.queued) return 'Still running — try again in a moment.';
+  if (result.compileOutput) return result.compileOutput;
+  const firstCase = result.cases[0];
+  const output = [firstCase?.stdout, firstCase?.stderr].filter(Boolean).join('\n');
+  return output || '(no output)';
 }
 
 /** Narrows the run-code response to a `MockExamRunResult`, defaulting anything missing so the

@@ -406,3 +406,47 @@
     animation: toast-fade-out 200ms ease-in forwards;
   }
 }
+
+/* Pebble loader (docs/handoff/loader/PebbleLoader.css): four stones pulsing in sequence. Size is
+ * set by --pb-loader-unit, speed by --pb-loader-step; each stone carries its own --w/--h/--k/--c/--r
+ * inline (see PbLoader.tsx). Plain CSS rather than utilities because the animation timing is
+ * derived from custom properties. */
+.pebble-loader {
+  --pb-loader-unit: 0.022px;
+  --pb-loader-step: 0.22s;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(600 * var(--pb-loader-unit));
+}
+
+.pebble-loader__stone {
+  flex: none;
+  width: calc(var(--w) * var(--k) * var(--pb-loader-unit));
+  height: calc(var(--h) * var(--k) * var(--pb-loader-unit));
+  fill: var(--c);
+  rotate: var(--r);
+  overflow: visible;
+  transform-origin: center;
+  animation: pebble-loader-pulse calc(var(--pb-loader-step) * 7) cubic-bezier(0.4, 0, 0.2, 1)
+    infinite;
+  animation-delay: calc(var(--i) * var(--pb-loader-step));
+}
+
+@keyframes pebble-loader-pulse {
+  0% {
+    transform: scale(1);
+  }
+  14% {
+    transform: scale(1.3);
+  }
+  28%,
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pebble-loader__stone {
+    animation-duration: 3s;
+  }
+}

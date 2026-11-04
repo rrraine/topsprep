@@ -3,29 +3,18 @@ import { deleteBlockedReason, statusMovesFor } from './content-bank-rules.util.j
 
 describe('statusMovesFor', () => {
   it('lets a draft go to review, but not straight to published', () => {
-    const moves = statusMovesFor({ status: 'draft', submittedById: 'a1', viewerId: 'a1' });
+    const moves = statusMovesFor('draft');
     expect(moves.allowed).toEqual(['under-review']);
   });
 
-  it('lets another admin approve (publish) or send back an item under review', () => {
-    const moves = statusMovesFor({ status: 'under-review', submittedById: 'a1', viewerId: 'a2' });
+  it('lets an item under review be approved (published) or sent back', () => {
+    const moves = statusMovesFor('under-review');
     expect(moves.allowed).toEqual(['draft', 'published']);
     expect(moves.note).toBeNull();
   });
 
-  it('never lets the submitter approve their own item', () => {
-    const moves = statusMovesFor({ status: 'under-review', submittedById: 'a1', viewerId: 'a1' });
-    expect(moves.allowed).toEqual(['draft']);
-    expect(moves.note).toMatch(/another admin/);
-  });
-
-  it('lets anyone approve when the submitter account is gone', () => {
-    const moves = statusMovesFor({ status: 'under-review', submittedById: null, viewerId: 'a2' });
-    expect(moves.allowed).toContain('published');
-  });
-
   it('never moves a published item back', () => {
-    const moves = statusMovesFor({ status: 'published', submittedById: null, viewerId: 'a1' });
+    const moves = statusMovesFor('published');
     expect(moves.allowed).toEqual([]);
     expect(moves.note).toMatch(/students may already have answered/);
   });

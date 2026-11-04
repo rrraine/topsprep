@@ -1,4 +1,4 @@
-export type PracticeSessionMode = 'Zen Mode' | 'Study Area' | 'Mock Exam';
+export type PracticeSessionMode = 'Zen Mode' | 'Mock Exam' | 'Practice';
 
 /** One row in the "Recent Sessions" list. */
 export interface PracticeRecentSession {
@@ -12,7 +12,8 @@ export interface PracticeRecentSession {
   /** Graded answers correct, or the projected score's share of 1000 for a Mock Exam; `null`
    *  when nothing in the session was graded. */
   accuracyPercent: number | null;
-  /** Where the row leads — a Mock Exam's result page; `null` for practice sessions. */
+  /** Where the row leads — a Mock Exam's result page, or the generic Results page
+   *  (`/sessions/:id/results`) for every other mode. */
   href: string | null;
 }
 

@@ -1,0 +1,151 @@
+# Code map
+
+**Last verified:** 2026-11-03, against `feat/rebrand` (the `school/` module addition and the
+email-verification flow below), by reading the actual
+controllers/services/frontend files — not by trusting `TO-RESOLVE.md`/`API-ENDPOINTS.md`, both of
+which were found stale in places as of this date (they describe the state when each entry was
+written, not necessarily now). **Check this file first** when you need to know what's real vs.
+mocked or who owns what; fall back to reading the code directly (this file, not those two, if they
+disagree) rather than re-running a full exploration pass. Update this file's "Last verified" date
+and the relevant section whenever you wire something real or add/move a route — that's the whole
+point of it existing.
+
+## Backend modules (`apps/api/src/`)
+
+Only `auth/`, `student/`, and `admin/` have controllers (public routes). Everything else is
+internal-only, called module-to-module — see `.claude/CLAUDE.md`'s module table for ownership.
+
+| Module           | State                                                                                                                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auth/`          | Full: register/login/refresh/logout, Google OAuth, profile/password update, **`DELETE /auth/account`** (soft-delete), email verification (`GET /auth/verify-email`, `POST /auth/resend-verification` — soft, doesn't gate login/routes yet)      |
+| `student/`       | Full route surface — see below                                                                                                                                                                                                                   |
+| `admin/`         | Full except 2FA/active-sessions-revoke/notification-prefs (deliberately disabled, "Coming soon" — TO-RESOLVE #40, not mocked)                                                                                                                    |
+| `content-bank/`  | Full for `Question`/`QuestionDraft` (MCQ/short-answer/description/critical-thinking only — `PERFORMANCE` and the Diagnostic sampler were both cut in the 2026-10-31 schema rewrite)                                                              |
+| `progress-sync/` | Full, incl. `getTopicsCompletedToday` (re-derived from any-mode `QuestionResponse`s today, not a Study-Area-scoped session — that mode is gone)                                                                                                  |
+| `roadmap/`       | Full — `RoadmapService.buildStudyPlan` now also returns `todayQueue`/`weeklyFocus`/`weekdayLessonCount`; `ProgressInsightsService` (Knowledge Map, Radar)                                                                                        |
+| `mock-exam/`     | Full, incl. `getHistory` (score history/score-card/biggest-gain/by-section-change)                                                                                                                                                               |
+| `execution/`     | Full (Judge0 proxy only)                                                                                                                                                                                                                         |
+| `ai-gateway/`    | Full                                                                                                                                                                                                                                             |
+| `notifications/` | Full, incl. student notification preferences (`getPreferences`/`updatePreferences`)                                                                                                                                                              |
+| `support/`       | **New** — store-only, no controller. `submitProblemReport`. No triage/Admin review UI.                                                                                                                                                           |
+| `mail/`          | Full                                                                                                                                                                                                                                             |
+| `review-queue/`  | **Does not exist as a module.** AI-drafted-item approval workflow is unimplemented.                                                                                                                                                              |
+| `school/`        | **New** — no controller; owns `schools` table (replaces free-text `User.school`). `suggest`/`resolveForUser` wired into `student/`/`auth/`. `listPendingSchools`/`approveSchool`/`rejectSchool` provisioned but unwired — no admin route/UI yet. |
+
+### `student/` routes (base `/student`, `JwtAuthGuard`+`RolesGuard('STUDENT')` unless noted)
+
+- `notifications/overview`, `notifications/read-all`, `notifications/:id/read`
+- `notifications/preferences` GET/PUT
+- `dashboard/overview`, `profile/overview`, `library`, `profile/exam-goal` PATCH
+- `schools/suggest` GET — `?q=` typeahead for onboarding step 3 / Account › Profile's school field
+  (`school/`'s `SchoolService.suggest`); `PATCH /auth/profile` takes the pick as `schoolId`, or a
+  manual `schoolName` resolved server-side (exact-canonical reuse, else a new `PENDING` row)
+- `practice/sessions` POST, `practice/sessions/:id/complete` POST
+- `pre-assessment` GET/POST — 20 questions from `content-bank/pre-assessment/pre-assessment.json`
+  (shuffled per student, answer keys server-only, unreviewed items blocked in production); one
+  `DiagnosticResult` per student; domain scores seed every topic's mastery prior
+- `pre-assessment/review` GET — the stored result plus each question in the order the student saw
+  it, with their answer, the answer key and explanation (built from `DiagnosticResult.responses`);
+  404 until taken
+- `study-plan/overview`, `progress/knowledge-map`, `progress/radar`, `practice/overview`
+- `mock-exam/eligibility`, `mock-exam/attempts` POST, `mock-exam/attempts/:id` GET,
+  `.../answers/:itemId` PUT, `.../flags/:itemId` PUT, `.../submit` POST, `.../result` GET,
+  `mock-exam/history` GET — `attempts/:id` GET's questions carry `subjectCode`/`subjectName`/
+  `points`/`typeLabel` and its meta `startedAt`/`sessionNumber`/`totalSeconds` (the exam
+  screen's question list, tracking table, timer, Test date and Session no. — all real)
+- `practice/items/:id` GET, `practice/run-code` POST, `practice/explain-item` POST
+- `practice/sessions/:id/next-items`, `.../reveal`, `.../responses` — `next-items` also appends
+  what it serves to `PracticeSession.servedItemIds`
+- `practice/sessions/:id/results` (+ `/:index`) — lists every served question, skipped ones as
+  `status: 'unanswered'`; TARGETED adds `topicDeltas` (chosen topics' mastery change + correct
+  counts)
+- `report-problem` POST
+- `status` (public)
+
+**Removed 2026-10-31** (the questions/review-queue/session schema rewrite dropped
+`SessionMode.DIAGNOSTIC` entirely): `practice/diagnostic-items` GET and
+`practice/sessions/:id/diagnostic-responses` POST, plus `StudentService.getDiagnosticItems`/
+`submitDiagnosticResponses` and `ContentBankService.listDiagnosticItems`/
+`ProgressSyncService.recordDiagnosticResponses`. The Pre-Assessment (Diagnostic) feature has no
+backend support anymore — not mocked, deleted.
+
+## Database (`packages/db/schema.prisma`)
+
+Current as of migration `20261102201738_question_item_class_table_inheritance` — building on the
+`20261031060000_rebrand_questions_schema` rename/restructure (`PracticeItem` → `Question`,
+`ItemDraft` → `QuestionDraft`, `ItemResponse` → `QuestionResponse`, `ItemType` → `QuestionType`).
+Notable models beyond the obvious (`User`, `Question`, `PracticeSession`, `QuestionResponse`,
+`MasteryEstimate`/`MasterySnapshot`): `Domain → Section → Subsection → Topic` (the TOPCIT syllabus
+taxonomy, now 4 levels — `Subtopic` was removed; each level has a real `code` column again,
+seed-assigned in insertion order — `Domain` "M1"-"M4", `Section` "1.1", `Subsection` "1.1.1",
+`Topic` "1.1.1.1"), `MCQOption`/`ModelAnswer`/`ContextBlock`/`ContextBlockImage` (a `Question`'s
+type-specific content, normalized out of the old single `contentData` JSON blob), `ExamDate`/
+`CompetencyLevel` (back `User.targetExamDate`/`goalCompetencyLevel`), `MockExamItem`/
+`MockExamReport`, `Notification`, `StudentNotificationPreference` (student-only),
+`ReportedProblem`. `User.softDeletedAt` marks a soft-deleted account (email/name/passwordHash/
+googleId scrubbed; session/response history kept — both are `onDelete: Restrict` from `User` by
+design); `null` means active, reset to `null` on reinstatement.
+
+`Question`/`QuestionItem`/`QuestionDraft` are a class-table-inheritance split: `Question` holds
+all content (syllabus placement, type, text, AI explanation, critical-thinking score, and the
+`mcqOption`/`modelAnswer`/`contextBlock` children) for both published and in-review rows alike;
+`QuestionItem` (shared PK, `id` only) marks a `Question` as the real admin-approved/published bank
+item, and `QuestionDraft` (shared PK, `id` + `status`) marks one still in the review workflow —
+`status` is its only column now, no submitter/reviewer/notes/timestamp audit trail. This fixes a
+former known gap where a draft lost its type-specific content until promoted (content now always
+lives on `Question`, regardless of lifecycle state). Every read of `Question` that must never
+surface draft/rejected content (design rule #3) filters with `PUBLISHED_QUESTION_FILTER`
+(`@topsprep/db`) rather than assuming every row is published.
+
+Also gone in the `20261031060000` rewrite: the `PERFORMANCE` question type (Coding/UML-Diagram/
+Case-Analysis — `execution/`'s Judge0 client and draw.io have no backing item type for now).
+Both modules stay in the codebase: confirmed 2026-11-03 they're being kept specifically for a
+future practice-compiler feature (`execution/`/Judge0) and a future diagramming-tool feature
+(draw.io), not speculative retention. Also gone: `SessionMode.DIAGNOSTIC`/`STUDY_AREA`
+(`PracticeSession.topicId`, Study Area's attach point, is gone too);
+`QuestionResponse.countsTowardMastery`/`gradingDetail`. See `CLOSED_DECISIONS.md` (DATABASE,
+2026-10-31 and 2026-11-03) for the full rationale.
+
+**No `Question` content import tooling exists anymore (removed 2026-11-03).** The old
+`docs/question_bank/` tree (per-type `import:*-items` scripts in root `package.json`, the source
+spreadsheets, and the `coding/`/`diagramming/` reference content) was deleted wholesale — the
+`PERFORMANCE`-type (`CODING`/`UML_DIAGRAM`/`CASE_ANALYSIS`) half was genuinely dead (targeted a
+question type cut from the schema in the 2026-10-31 rewrite), but the still-live-type importers
+(`MULTIPLE_CHOICE`/`SHORT_ANSWER`/`DESCRIPTIVE`) and their source spreadsheets went with it too.
+Practice sessions return zero real items, and there is currently no path to import any — rebuilding
+an importer against the current `Question`/`QuestionItem` shape is a from-scratch effort, not a
+re-run of anything that still exists. The pre-assessment doesn't depend on this — it's served from
+`content-bank/pre-assessment/pre-assessment.json` instead (see `pre-assessment` above).
+
+## Frontend data layer (`apps/student/lib/`)
+
+Every `*-api.ts` file is real (calls the actual backend via `authorizedFetch`) unless noted.
+`apps/student/lib/mock-data/` has exactly one file left: `account.mock.ts`, and it's down to
+`buildStudyDataCsv` only — a client-built CSV from real data, not a backend gap.
+
+| Screen               | Data file(s)                                                                                | Status                                                                                                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dashboard            | `dashboard-api.ts`, `use-student-dashboard-overview.ts`                                     | Real; empty state (not fabricated data) on fetch error                                                                                                                                       |
+| Library              | `library-api.ts`                                                                            | Real                                                                                                                                                                                         |
+| Practice / Mock Exam | `practice-api.ts`, `practice-routing-api.ts`, `practice-session-api.ts`, `mock-exam-api.ts` | Real                                                                                                                                                                                         |
+| Progress             | `progress-api.ts`, `mock-exam-api.ts` (history)                                             | Real                                                                                                                                                                                         |
+| Study Plan           | `study-plan-api.ts`                                                                         | Real — including `todayQueue`/`weeklyFocus`; page only started calling this endpoint 2026-10-30                                                                                              |
+| Pre-Assessment       | `pre-assessment-api.ts`, `pre-assessment-progress.ts`                                       | Real; served from `pre-assessment.json` (not the MCQ import); review page at `/pre-assessment/review`                                                                                        |
+| Roadmap (`/roadmap`) | `pre-assessment-api.ts`, `study-plan-api.ts`, `roadmap-view.ts`                             | Real — readiness/focus areas from the pre-assessment's domain scores (weighted by official TOPCIT points, level via `topcitLevelForScore`); sequence/next action from the Study Plan ranking |
+| Session results      | `session-results-api.ts`                                                                    | Real                                                                                                                                                                                         |
+| Notifications        | `notifications-api.ts`                                                                      | Real                                                                                                                                                                                         |
+| Profile / exam goal  | `profile-api.ts`, `onboarding-api.ts`                                                       | Real                                                                                                                                                                                         |
+| Account Settings     | `account-api.ts`                                                                            | Real — notification prefs, report-a-problem, delete-account                                                                                                                                  |
+| Explain-item (AI)    | `explain-item-api.ts`                                                                       | Real, but `explain-item`/`run-code` still trust client-supplied item content (TO-RESOLVE #37 — unresolved)                                                                                   |
+
+Admin app (`apps/admin/lib/`): fully real, no `mock-data/` directory. The only gaps are the
+explicitly-disabled Admin Profile controls noted above (TO-RESOLVE #40) — not mocked, just off.
+
+## Known stale docs
+
+`docs/API-ENDPOINTS.md` lags behind the code in places (e.g. it describes the Study Plan's
+`priority`/`topics` as stubbed — real now, wired through `RoadmapService`/`ProgressInsightsService`).
+Treat it as historical narrative, not a live contract; verify against the actual controller/
+service before trusting it. `docs/TO-RESOLVE.md` was swept and its stale entries marked
+`(fixed)`/`(moot)` as of 2026-11-03 (#17, #20, #38, #39) — still worth a skeptical read on
+anything not marked, since new drift accumulates between sweeps.

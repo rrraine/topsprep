@@ -1,36 +1,88 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  AppSidebar,
-  DEFAULT_STUDENT_NAV_GROUPS,
-  StreakHeatmapCard,
-  TodaysMissionCard,
+  BenchmarkPanel,
+  FocusAreaPanel,
+  GoalPanel,
+  LookupArrowIcon,
+  MonthPanel,
+  PbFileTabs,
+  PbGuidedTour,
+  PbSkeleton,
+  PebbleStudentShell,
+  StudyRadarPanel,
   TopcitCountdownCard,
-  TopcitProfileCard,
-  WeeklyProgressCard,
-  WelcomeGoalCard,
-  useSessionIdentity,
+  UpNextCard,
+  WeekPanel,
+  type FocusAreaItem,
 } from '@topsprep/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
-import { logout } from '../../lib/auth-api';
+import { consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
+import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
-import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
-import { clearAccessToken, consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
+import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
+import { fetchKnowledgeMap } from '../../lib/progress-api';
+import { writePendingTargetedConfig } from '../../lib/targeted-practice-config';
 
 const ACTIVE_ITEM_ID = 'home';
 
+type LeftTab = 'focus-area' | 'radar' | 'benchmark';
+type RightTab = 'week' | 'month' | 'goal';
+
+const LEFT_TABS: Array<{ id: LeftTab; label: string }> = [
+  { id: 'focus-area', label: 'Focus area' },
+  { id: 'radar', label: 'Study radar' },
+  { id: 'benchmark', label: 'Benchmark' },
+];
+
+const LEFT_TAB_COPY: Record<LeftTab, { title: string; subtitle: string }> = {
+  'focus-area': {
+    title: 'Focus area',
+    subtitle: 'Sections you should focus on to improve your performance.',
+  },
+  radar: { title: 'Radar chart', subtitle: 'Your profile across the four TOPCIT domains.' },
+  benchmark: { title: 'Benchmark', subtitle: 'Your estimated score against other test-takers.' },
+};
+
+const RIGHT_TABS: Array<{ id: RightTab; label: string }> = [
+  { id: 'week', label: 'Week' },
+  { id: 'month', label: 'Month' },
+  { id: 'goal', label: 'Goal' },
+];
+
+/** How many of the weakest subtopics the Focus area tab lists (prototype shows about this many
+ *  domain rows; subtopics are finer-grained, so the list is capped rather than showing every
+ *  topic in the syllabus). */
+const FOCUS_AREA_LIMIT = 5;
+/** Default pool size for a Focus area row's one-tap practice (same default as Practice setup's
+ *  own "Number of questions" group). */
+const FOCUS_AREA_PRACTICE_COUNT = 10;
+
+/** Shared "card with file tabs on top" panel radius (Standards §6.9: top-left radius 0) — same
+ *  convention as the Progress page's `FILE_TAB_PANEL_CLASS`. */
+const FILE_TAB_PANEL_CLASS =
+  'rounded-tr-[22px] rounded-br-[22px] rounded-bl-[22px] rounded-tl-none border border-pb-border bg-pb-surface p-5';
+
+/** "Good morning"/"Good afternoon"/"Good evening" — local time, matching the design's greeting
+ * (`screenshots/08-dashboard.jpg`). */
+function timeOfDayGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
 /**
- * Student Home dashboard: the welcome/goal hero, Today's Mission, Weekly Progress, TOPCIT
- * Countdown, Study Streak, and the TOPCIT competency profile (radar + per-module bars), wrapped
- * in the shared AppSidebar. Data comes from `useStudentDashboardOverview`, which calls the
- * `student/dashboard/overview` endpoint — not yet built on the backend (see `apps/api/src/student/`)
- * — so every widget renders its own empty/zero state (see `EMPTY_STUDENT_DASHBOARD_OVERVIEW`)
- * until that endpoint ships real numbers. No peer/leaderboard/aggregate data appears anywhere on
- * this page, per the project's non-negotiable student-privacy constraint (SRS §3.4 Security).
+ * Student Home dashboard: a time-of-day greeting, the TOPCIT Countdown and Up next cards side by
+ * side, the Focus area / Study radar / Benchmark card, and the Week / Month / Goal card, wrapped
+ * in the shared `PebbleStudentShell`. Data comes from `useStudentDashboardOverview`, which calls
+ * the real `student/dashboard/overview` endpoint, with a skeleton shown during the initial load
+ * and the honest all-empty overview on a fetch error — never fabricated sample data. The
+ * Benchmark tab is this page's one deliberate exception to the project's no-peer-comparison rule
+ * — see `CLOSED_DECISIONS.md`.
  */
 export default function StudentDashboardPage(): React.JSX.Element {
   // Must run before any guarded fetch below (e.g. `useStudentDashboardOverview`'s effect) picks
@@ -41,115 +93,217 @@ export default function StudentDashboardPage(): React.JSX.Element {
   // URL cleanup can't happen during render (see `stripHandoffHash`) — do it after commit.
   useEffect(stripHandoffHash, []);
   const router = useRouter();
-  const sessionIdentity = useSessionIdentity();
-  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
-  const { data, error } = useStudentDashboardOverview();
+  const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
+  const { data, isLoading, error } = useStudentDashboardOverview();
   const countdown = useExamCountdown(data.countdown);
-  const {
-    data: notifications,
-    markAllRead,
-    openItem: openNotification,
-    error: notificationsError,
-  } = useNotificationsOverview();
-  const handleNavigate = (id: string): void => {
-    const route = STUDENT_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
+  const [tourOpen, setTourOpen] = useState(false);
+  const [leftTab, setLeftTab] = useState<LeftTab>('focus-area');
+  const [rightTab, setRightTab] = useState<RightTab>('week');
+  const knowledgeMapQuery = useQuery({
+    queryKey: ['dashboard-knowledge-map'],
+    queryFn: ({ signal }) => fetchKnowledgeMap(signal),
+    enabled: leftTab === 'focus-area',
+  });
 
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
+  if (isLoading) {
+    return (
+      <PebbleStudentShell {...shellProps}>
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <PbSkeleton width={240} height={36} radius={8} />
+          <div className="flex flex-wrap gap-5">
+            <PbSkeleton height={160} radius={22} className="flex-[0_1_260px]" />
+            <PbSkeleton height={160} radius={22} className="flex-[2_1_420px]" />
+          </div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_380px]">
+            <PbSkeleton height={340} radius={22} />
+            <PbSkeleton height={340} radius={22} />
+          </div>
+        </div>
+      </PebbleStudentShell>
+    );
+  }
+
+  const firstName = shellProps.identity.name.split(' ')[0];
+
+  // Flattens the Knowledge Map's Area → Section → Topic tree into subtopic-level rows, sorted
+  // weakest-first (nulls — never-practiced topics — sort first, same as "no data yet" is the
+  // thing most worth a look). The Focus area tab shows subtopics, not the four M1–M4 domains —
+  // `StudyRadarPanel` already covers that level.
+  const focusAreaItems: FocusAreaItem[] = (knowledgeMapQuery.data?.areas ?? [])
+    .flatMap((area) =>
+      area.sections.flatMap((section) =>
+        section.topics.map((topic) => ({
+          topicId: topic.id,
+          areaCode: area.code,
+          name: topic.name,
+          percent: topic.masteryPercent,
+          changeFromPrevious: topic.changeFromPrevious,
+        })),
+      ),
+    )
+    .sort((a, b) => (a.percent ?? -1) - (b.percent ?? -1))
+    .slice(0, FOCUS_AREA_LIMIT);
+
+  function handlePracticeTopic(item: FocusAreaItem): void {
+    writePendingTargetedConfig({
+      domain: item.areaCode,
+      subtopicIds: [item.topicId],
+      types: [],
+      count: FOCUS_AREA_PRACTICE_COUNT,
+      timeLimitMin: 0,
+      check: 'each',
+    });
+    router.push('/practice/targeted');
+  }
+
+  const leftTabCopy = LEFT_TAB_COPY[leftTab];
 
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="student"
-        navGroups={DEFAULT_STUDENT_NAV_GROUPS}
-        activeItemId={ACTIVE_ITEM_ID}
-        onNavigate={handleNavigate}
-        onProfileClick={() => router.push('/profile')}
-        onLogoutClick={handleLogoutClick}
-        user={{ ...sidebarIdentity, subtitle: '' }}
-      />
+    <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <div>
+          <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">
+            {timeOfDayGreeting()}, {firstName}
+          </h1>
+          <p className="text-[13px] text-pb-muted">
+            Here&apos;s where you stand and what to focus on studying today.
+          </p>
+        </div>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-4 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
         {error ? (
-          <p className="text-xs text-[#ef4444]">
-            Couldn&apos;t reach the dashboard service — showing empty data below.
+          <p className="text-[12px] text-pb-red-600">
+            Couldn&apos;t reach the dashboard service — showing an empty state below.
           </p>
         ) : null}
 
-        <div className="flex flex-col gap-4 lg:flex-row">
-          <WelcomeGoalCard
-            studentName={null}
-            daysUntilExam={data.daysUntilExam}
-            notificationItems={notifications.items}
-            onMarkAllRead={markAllRead}
-            onNotificationClick={openNotification}
-            notificationsHaveError={Boolean(notificationsError)}
-            goalLevelLabel={data.goal.levelLabel}
-            goalCurrentPoints={data.goal.currentPoints}
-            goalTargetPoints={data.goal.targetPoints}
-            goalPointsToNextLevel={data.goal.pointsToNextLevel}
-          />
-          <TodaysMissionCard
-            moduleLabel={data.mission.moduleLabel}
-            isPriority={data.mission.isPriority}
-            description={data.mission.description}
-            reasonText={data.mission.reasonText}
-            activityCount={data.mission.activityCount}
-            estimatedMinutes={data.mission.estimatedMinutes}
-            onStartMission={() =>
-              router.push(
-                data.mission.topicId
-                  ? `/study-plan/session?topicId=${encodeURIComponent(data.mission.topicId)}`
-                  : '/practice/zen',
-              )
-            }
-          />
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[380px_1fr]">
-          <div className="flex flex-col gap-4">
-            <WeeklyProgressCard
-              daysStudied={data.weeklyProgress.daysStudied}
-              totalDaysInWeek={data.weeklyProgress.totalDaysInWeek}
-              questionsPracticed={data.weeklyProgress.questionsPracticed}
-              accuracyPercent={data.weeklyProgress.accuracyPercent}
-              days={data.weeklyProgress.days}
-            />
+        <div className="flex flex-wrap items-stretch gap-5">
+          {/* `flex` so the countdown card stretches to the row's height when Up next grows. */}
+          <div id="d-score" className="flex">
             <TopcitCountdownCard
               days={countdown.days}
-              hours={countdown.hours}
-              minutes={countdown.minutes}
               examDateLabel={countdown.examDateLabel}
-              goalLevelLabel={countdown.goalLevelLabel}
               onSetExamDateClick={() => router.push('/onboarding')}
-            />
-            <StreakHeatmapCard
-              currentStreakDays={data.streak.currentStreakDays}
-              activeDaysThisWeek={data.streak.activeDaysThisWeek}
-              heatmap={data.streak.heatmap}
-              hasData={data.streak.hasData}
             />
           </div>
 
-          <TopcitProfileCard
-            modules={data.competencyProfile.modules}
-            targetPercent={data.competencyProfile.targetPercent}
-            focusModuleLabel={data.competencyProfile.focusModuleLabel}
-            strongestModuleLabel={data.competencyProfile.strongestModuleLabel}
-            onOpenModule={(code) => router.push(`/progress?focus=${code}`)}
-            onViewProgress={() => router.push('/progress?tab=radar')}
-          />
+          <div id="d-next" className="flex flex-[2_1_420px]">
+            <UpNextCard
+              moduleLabel={data.mission.moduleLabel}
+              description={data.mission.description}
+              reasonText={data.mission.reasonText}
+              // The light illustration in both themes: the card itself stays a light sage in dark
+              // mode, so the dark variant looked out of place on it.
+              illustrationSrc="/pebble/welcome.svg"
+              onStartSession={() =>
+                router.push(
+                  data.mission.topicId
+                    ? `/study-plan/session?topicId=${encodeURIComponent(data.mission.topicId)}`
+                    : '/practice/zen',
+                )
+              }
+              onViewPlan={() => router.push('/study-plan')}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_380px]">
+          <div id="d-weak">
+            <PbFileTabs
+              aria-label="Focus area, study radar or benchmark"
+              items={LEFT_TABS}
+              activeId={leftTab}
+              onChange={(id) => setLeftTab(id as LeftTab)}
+            />
+            <div className={FILE_TAB_PANEL_CLASS}>
+              <div className="mb-5 flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+                    {leftTabCopy.title}
+                  </h2>
+                  <p className="mt-1 text-[12px] text-pb-muted">{leftTabCopy.subtitle}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => router.push('/progress')}
+                  title="View progress"
+                  aria-label="View progress"
+                  className="relative flex size-9 shrink-0 items-center justify-center rounded-lg text-pb-ink transition-[color,transform] duration-200 hover:-translate-y-0.5 hover:translate-x-0.5 hover:text-pb-green-700"
+                >
+                  <LookupArrowIcon className="size-[22px]" />
+                </button>
+              </div>
+
+              {leftTab === 'focus-area' ? (
+                <FocusAreaPanel
+                  items={focusAreaItems}
+                  targetPercent={data.competencyProfile.targetPercent}
+                  onPractice={handlePracticeTopic}
+                />
+              ) : leftTab === 'radar' ? (
+                <StudyRadarPanel
+                  modules={data.competencyProfile.modules}
+                  targetPercent={data.competencyProfile.targetPercent}
+                  onOpenModule={(code) => router.push(`/progress?focus=${code}`)}
+                />
+              ) : data.benchmark ? (
+                <BenchmarkPanel
+                  yourScore={data.benchmark.yourScore}
+                  groups={data.benchmark.groups}
+                  onEditProfile={() => router.push('/account/profile')}
+                />
+              ) : (
+                <p className="py-6 text-center text-[12px] text-pb-muted">
+                  Take a Mock Exam to see how you compare.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div id="d-week">
+            <PbFileTabs
+              aria-label="Week, month or goal"
+              items={RIGHT_TABS}
+              activeId={rightTab}
+              onChange={(id) => setRightTab(id as RightTab)}
+            />
+            <div className={FILE_TAB_PANEL_CLASS}>
+              {rightTab === 'week' ? (
+                <WeekPanel
+                  daysStudied={data.weeklyProgress.daysStudied}
+                  totalDaysInWeek={data.weeklyProgress.totalDaysInWeek}
+                  questionsPracticed={data.weeklyProgress.questionsPracticed}
+                  accuracyPercent={data.weeklyProgress.accuracyPercent}
+                  days={data.weeklyProgress.days}
+                  todayLessonsDone={data.weeklyProgress.todayLessonsDone}
+                  todayLessonsPlanned={data.weeklyProgress.todayLessonsPlanned}
+                />
+              ) : rightTab === 'month' ? (
+                <MonthPanel
+                  currentStreakDays={data.streak.currentStreakDays}
+                  activeDaysThisWeek={data.streak.activeDaysThisWeek}
+                  heatmap={data.streak.heatmap}
+                  hasData={data.streak.hasData}
+                />
+              ) : (
+                <GoalPanel
+                  levelLabel={data.goal.levelLabel}
+                  currentPoints={data.goal.currentPoints}
+                  targetPoints={data.goal.targetPoints}
+                  scoreChangePoints={data.goal.scoreChangePoints}
+                  scoreChangeSinceLabel={data.goal.scoreChangeSinceLabel}
+                  weeklyCommitment={data.goal.weeklyCommitment}
+                />
+              )}
+            </div>
+          </div>
         </div>
       </div>
-    </div>
+
+      <PbGuidedTour
+        steps={GUIDED_TOURS.dashboard}
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+      />
+    </PebbleStudentShell>
   );
 }

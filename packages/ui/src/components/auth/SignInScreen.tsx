@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { PebbleAuthScreen, type AuthTermsSection } from '../pebble/PebbleAuthScreen';
+import type { AuthBrand } from './auth-brand';
 import { AuthCard } from './AuthCard';
 import { AuthPageLayout } from './AuthPageLayout';
 import type { AuthTab } from './AuthTabs';
@@ -11,6 +13,15 @@ import { SignUpForm, type SignUpDetails } from './SignUpForm';
 export type { SignInFeatureItem, SignInCredentials, SignUpDetails };
 
 export interface SignInScreenProps {
+  /** Visual variant — defaults to `'topsprep'` (Admin's look). The Student app passes
+   * `'pebble'`, which renders `PebbleAuthScreen` instead of this file's own layout (see that
+   * component's doc comment for why: the Pebble screen isn't a re-themed version of Admin's
+   * two-tab card, it's a structurally different screen per SCREEN_SPECS.md §S1). Every prop below
+   * except `dark`/the error/submitting/callback props is `'topsprep'`-only as a result. */
+  brand?: AuthBrand;
+  /** `'pebble'` only — picks the brand panel's `-dark` illustration. The host page owns the
+   * theme toggle itself. */
+  dark?: boolean;
   logoLabel?: string;
   heading?: string;
   subheading?: string;
@@ -40,6 +51,8 @@ export interface SignInScreenProps {
   onGoogleSignIn?: () => void;
   onForgotPasswordClick?: () => void;
   onSignUp?: (details: SignUpDetails) => void;
+  /** `'pebble'` only — the Terms & Conditions text, opened in a dialog from the sign-up form. */
+  termsSections?: readonly AuthTermsSection[];
 }
 
 /**
@@ -49,6 +62,8 @@ export interface SignInScreenProps {
  * @param props - Optional copy overrides, feature flags, and auth callbacks.
  */
 export function SignInScreen({
+  brand = 'topsprep',
+  dark = false,
   logoLabel,
   heading,
   subheading,
@@ -70,20 +85,45 @@ export function SignInScreen({
   onGoogleSignIn,
   onForgotPasswordClick,
   onSignUp,
+  termsSections,
 }: SignInScreenProps): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<AuthTab>('sign-in');
   const effectiveTab = allowSignUp ? activeTab : 'sign-in';
 
+  if (brand === 'pebble') {
+    return (
+      <PebbleAuthScreen
+        dark={dark}
+        signInError={signInError}
+        signUpError={signUpError}
+        signInSubmitting={signInSubmitting}
+        signUpSubmitting={signUpSubmitting}
+        onSignIn={onSignIn}
+        onGoogleSignIn={onGoogleSignIn}
+        onForgotPasswordClick={onForgotPasswordClick}
+        onSignUp={onSignUp}
+        termsSections={termsSections}
+      />
+    );
+  }
+
   return (
     <AuthPageLayout
+      brand={brand}
       logoLabel={logoLabel}
       heading={heading}
       subheading={subheading}
       features={features}
     >
-      <AuthCard activeTab={effectiveTab} allowSignUp={allowSignUp} onTabChange={setActiveTab}>
+      <AuthCard
+        brand={brand}
+        activeTab={effectiveTab}
+        allowSignUp={allowSignUp}
+        onTabChange={setActiveTab}
+      >
         {effectiveTab === 'sign-in' ? (
           <SignInForm
+            brand={brand}
             welcomeHeading={welcomeHeading}
             welcomeSubheading={welcomeSubheading}
             emailPlaceholder={emailPlaceholder}
@@ -98,6 +138,7 @@ export function SignInScreen({
           />
         ) : (
           <SignUpForm
+            brand={brand}
             welcomeHeading={createAccountHeading}
             welcomeSubheading={createAccountSubheading}
             firstNamePlaceholder={firstNamePlaceholder}

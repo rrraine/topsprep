@@ -161,7 +161,9 @@ export DIRECT_URL=postgresql://topsprep:topsprep@localhost:5432/topsprep_dev
 export DATABASE_URL=$DIRECT_URL
 pnpm --filter @topsprep/db exec prisma migrate reset   # drops the DB, re-applies every migration
 pnpm --filter @topsprep/db seed                        # syllabus taxonomy + Description grading bands
-pnpm import:mcq-items -- --commit                      # practice items from docs/question_bank/
+# No real-content import step: docs/question_bank/'s scripts + source spreadsheets were removed
+# (2026-11-03, dead PERFORMANCE-type tooling plus its still-live-type siblings) — the Content
+# Bank has zero real items until that tooling is rebuilt from scratch against the current schema.
 pnpm --filter @topsprep/db generate && pnpm --filter @topsprep/db build
 ```
 

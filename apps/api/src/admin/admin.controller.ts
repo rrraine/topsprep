@@ -19,7 +19,7 @@ import type {
   ContentBankListResponse,
   ImportContentBankItemsResponse,
   NotificationsOverview,
-  SyllabusTaxonomyArea,
+  SyllabusTaxonomyDomain,
   UserManagementListResponse,
   UpdateContentBankItemStatusResponse,
   UserProfileDetail,
@@ -126,14 +126,12 @@ export class AdminController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @Get('content-bank/items/:id')
-  getContentBankItem(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<ContentBankItemDetail> {
-    return this.adminContentBank.getItem(id, user.id);
+  getContentBankItem(@Param('id', ParseUUIDPipe) id: string): Promise<ContentBankItemDetail> {
+    return this.adminContentBank.getItem(id);
   }
 
-  /** Publishing returns a new id: the approved draft becomes a separate live item. */
+  /** Publishing is gated by role (the Admin reviewer approves) — the id never changes when a
+   *  draft is published; it just gains a `QuestionItem` marker on the same `Question` row. */
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @Patch('content-bank/items/:id/status')
@@ -159,7 +157,7 @@ export class AdminController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @Get('content-bank/taxonomy')
-  getSyllabusTaxonomy(): Promise<SyllabusTaxonomyArea[]> {
+  getSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {
     return this.adminService.getSyllabusTaxonomy();
   }
 

@@ -1,0 +1,25 @@
+import type { IconProps } from './icon-props';
+
+/**
+ * Streak flame (Standards §6.15) — sits left of the streak number, shown only when the streak is
+ * active. The one icon in this set painted in a fixed orange/yellow, not `currentColor`: the
+ * standard says "Fire icon (orange/yellow flame)" explicitly, same treatment as the domain chart
+ * colors (a fixed accent, not a themed ink glyph).
+ */
+export function FireIcon({ className }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.176 7.547 7.547 0 0 1-1.705-1.715.75.75 0 0 0-1.152-.082A9 9 0 1 0 15.68 4.534a7.46 7.46 0 0 1-2.717-2.248ZM15.75 14.25a3.75 3.75 0 1 1-7.313-1.172c.628.465 1.35.81 2.133 1a5.99 5.99 0 0 1 1.925-3.546 3.75 3.75 0 0 1 3.255 3.718Z"
+        fill="#F59E0B"
+      />
+    </svg>
+  );
+}

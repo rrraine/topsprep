@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link rel="icon" type="image/svg+xml" href="./assets/pebble-icon.svg">
+<style>
+:root{--pb-surface:#F9F9F7;--pb-surface-2:#F3F3F1;--pb-surface-3:#EEEEEC;--pb-border:#EAEAEA;--pb-border-strong:#DCDCDC;--pb-divider:#F0F0F0;--pb-ink:#353535;--pb-ink-hover:#474747;--pb-muted:#696969;--pb-faint:#A3A3A3;--pb-disabled:#BDBDBD;--pb-green-700:#137A3C;--pb-green-800:#0F6531;--pb-green-500:#6CC487;--pb-green-300:#A8D5B0;--pb-green-200:#CDE8D2;--pb-green-150:#D3EEDB;--pb-green-100:#DDF7E7;--pb-green-50:#EEF8F0;--pb-red-600:#D3253F;--pb-red-700:#B03A4D;--pb-red-300:#E0848F;--pb-red-50:#FDF0F2;--pb-shade:53,53,53;color-scheme:light}
+:root[data-theme="dark"] img[src$="pebble-icon.svg"]{content:url(./assets/pebble-icon-light.svg)}
+:root[data-theme="dark"]{--pb-surface:#1B1B1A;--pb-surface-2:#232322;--pb-surface-3:#2B2B2A;--pb-border:#333332;--pb-border-strong:#444443;--pb-divider:#2A2A29;--pb-ink:#ECECEA;--pb-ink-hover:#D4D4D2;--pb-muted:#A6A6A4;--pb-faint:#8A8A88;--pb-disabled:#5C5C5B;--pb-green-700:#6CC487;--pb-green-800:#8AD3A0;--pb-green-500:#4DAE6C;--pb-green-300:#3F7A52;--pb-green-200:#2F5A3D;--pb-green-150:#2A4D35;--pb-green-100:#264430;--pb-green-50:#1F3327;--pb-red-600:#F0707F;--pb-red-700:#F59AA5;--pb-red-300:#A8505C;--pb-red-50:#3A2226;--pb-shade:6,6,6;color-scheme:dark}
+@font-face{font-family:'Sour Gummy';font-weight:900;font-style:normal;font-display:swap;src:url('./assets/fonts/SourGummy-Black.ttf') format('truetype')}
+html{overflow-y:scroll;scrollbar-gutter:stable}
+html,body{margin:0;padding:0;background:var(--pb-surface);font-family:'Inter',system-ui,sans-serif;color:var(--pb-ink);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+button{font-family:inherit}
+</style>
+</helmet>
+
+<div style="min-height:100vh;display:flex;background:var(--pb-surface)">
+  <aside onClick="{{ asideClick }}" title="{{ sideTitle }}" style="cursor:pointer;width:{{ asideW }};flex-shrink:0;border-right:1px solid var(--pb-divider);padding:28px {{ asidePadX }};transition:width .2s ease;display:flex;flex-direction:column;gap:28px;position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--pb-surface)">
+    <div style="display:flex;flex-direction:{{ logoDir }};align-items:center;gap:{{ logoGap }};padding:0 {{ logoPad }}">
+      <img src="./assets/pebble-icon.svg" alt="Pebble" style="width:26px;height:30px;display:block;flex-shrink:0">
+      <sc-if value="{{ sideOpen }}" hint-placeholder-val="{{ true }}"><span style="font-family:'Sour Gummy','Inter',system-ui,sans-serif;font-weight:900;font-size:18px;letter-spacing:-0.02em;flex:1">pebble</span></sc-if>
+    </div>
+    <span aria-hidden="true" style="display:block;height:1px;background:var(--pb-border);margin:-12px 0;flex-shrink:0"></span>
+    <nav style="display:flex;flex-direction:column;gap:6px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="6">
+        <sc-if value="{{ n.sep }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="display:block;height:1px;background:var(--pb-border);margin:8px 0"></span></sc-if>
+        <button onClick="{{ n.go }}" aria-label="{{ n.label }}" title="{{ n.label }}" aria-current="{{ n.current }}" style="position:relative;display:flex;align-items:center;justify-content:{{ n.justify }};gap:12px;height:46px;padding:0 8px;border:1.5px solid transparent;border-radius:999px;background:{{ n.bg }};color:var(--pb-ink);font-size:13px;font-weight:{{ n.weight }};cursor:pointer;text-align:left" style-hover="background:var(--pb-surface-3)">
+          <span style="width:30px;height:30px;border-radius:999px;background:transparent;display:flex;align-items:center;justify-content:center;flex-shrink:0"><span style="display:block;flex-shrink:0;width:20px;height:20px;background:center / contain no-repeat url(&quot;{{ n.icon }}&quot;)"></span></span><sc-if value="{{ n.showLabel }}" hint-placeholder-val="{{ true }}">{{ n.label }}</sc-if>
+        </button>
+      </sc-for>
+    </nav>
+    <div style="flex:1"></div>
+    <button onClick="{{ toggleSide }}" aria-label="{{ sideTitle }}" title="{{ sideTitle }}" style="align-self:{{ toggleAlign }};position:relative;width:30px;height:30px;border-radius:999px;border:1px solid var(--pb-border-strong);background:var(--pb-surface);color:var(--pb-ink);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;flex-shrink:0" style-before="content:'';position:absolute;top:50%;left:50%;width:max(100%, 44px);height:max(100%, 44px);transform:translate(-50%,-50%)" style-hover="border-color:var(--pb-ink)">
+      <svg viewBox="0 0 24 24" style="width:14px;height:14px;transform:rotate({{ chevRot }});transition:transform .2s ease"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    </button>
+  </aside>
+
+  <main style="flex:1;min-width:0;position:relative;overflow:hidden">
+    <div aria-hidden="true" style="position:absolute;inset:0;background-image:radial-gradient(var(--pb-ink) 1.2px,transparent 1.7px);background-size:26px 26px;background-position:13px 13px;opacity:0.1;pointer-events:none"></div>
+  </main>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+// Icon artwork reused verbatim from Pebble v4.dc.html's ICON_PATHS/buildIcons (Standards §1:
+// "Reuse before you invent" — these six glyphs are the app's existing nav icon set, just the
+// subset this component needs).
+const ICON_PATHS = {
+  home: '<path d="M8 23L24 9l16 14"/><path d="M13 19v20h22V19" fill="#CDE8D2"/><path d="M21 39v-9h6v9"/>',
+  plan: '<rect x="9" y="12" width="30" height="27" rx="4"/><path d="M9 20h30M17 8v8M31 8v8"/><path d="M17 29l4 4 9-8" stroke="#25D366"/>',
+  lib: '<path d="M24 14c-4-3-9-4-14-3v25c5-1 10 0 14 3 4-3 9-4 14-3V11c-5-1-10 0-14 3z"/><path d="M24 14v25"/><path d="M15 19h4M15 25h4" stroke="#25D366"/>',
+  practice: '<path d="M12 36l2.5-9.5L32 9l7 7-17.5 17.5z" fill="#CDE8D2"/><path d="M28 13l7 7M12 36l9.5-2.5"/>',
+  progress: '<path d="M9 39h31"/><rect x="12" y="26" width="6" height="11" rx="1.5"/><rect x="21" y="18" width="6" height="19" rx="1.5" fill="#CDE8D2"/><rect x="30" y="10" width="6" height="27" rx="1.5"/>',
+  gear: '<circle cx="24" cy="24" r="6" fill="#CDE8D2"/><path d="M24 7v6M24 35v6M7 24h6M35 24h6M12 12l4 4M32 32l4 4M36 12l-4 4M16 32l-4 4"/>',
+};
+const buildIcons = (dark) => {
+  const ink = dark ? '#ECECEA' : '#353535', acc = dark ? '#2F5A3D' : '#CDE8D2';
+  return Object.fromEntries(Object.entries(ICON_PATHS).map(([k, p0]) => {
+    const p = p0.split('#CDE8D2').join(acc).split('fill="#353535"').join('fill="' + ink + '"');
+    return [k, 'data:image/svg+xml,' + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><filter id="r"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.8"/></filter><g filter="url(#r)" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${p}</g></svg>`)];
+  }));
+};
+
+// Nav order fixed by the spec: Dashboard, Study plan, Library, Review, Progress, then a
+// separator, then Settings.
+const NAV_DEFS = [
+  ['dashboard', 'Dashboard', 'home'],
+  ['plan', 'Study plan', 'plan'],
+  ['library', 'Library', 'lib'],
+  ['practice', 'Review', 'practice'],
+  ['progress', 'Progress', 'progress'],
+  ['settings', 'Settings', 'gear'],
+];
+
+class Component extends DCLogic {
+  // Default state is expanded, with Dashboard active.
+  state = { sideCollapsed: false, active: 'dashboard', dark: false };
+
+  renderVals() {
+    const st = this.state;
+    const icons = buildIcons(st.dark);
+
+    return {
+      asideW: st.sideCollapsed ? '84px' : '236px',
+      asidePadX: st.sideCollapsed ? '16px' : '18px',
+      logoDir: st.sideCollapsed ? 'column' : 'row',
+      logoGap: st.sideCollapsed ? '16px' : '10px',
+      logoPad: st.sideCollapsed ? '0' : '6px 0 10px',
+      sideOpen: !st.sideCollapsed,
+      toggleAlign: st.sideCollapsed ? 'center' : 'flex-end',
+      chevRot: st.sideCollapsed ? '180deg' : '0deg',
+      sideTitle: st.sideCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
+      toggleSide: () => this.setState((s) => ({ sideCollapsed: !s.sideCollapsed })),
+      // Clicks on buttons, links and inputs must not toggle the sidebar — only empty space.
+      asideClick: (e) => {
+        if (e.target.closest('button,a,input,select,textarea,[role="menu"]')) return;
+        this.setState((s) => ({ sideCollapsed: !s.sideCollapsed }));
+      },
+      nav: NAV_DEFS.map(([key, label, iconKey]) => {
+        // NOTE for integration into the full app: when this component is wired into real
+        // screens, "active" should be derived the same way the main prototype does — Review
+        // stays active on the session screen, Library stays active on the browse/practice-set
+        // screens, and Settings is active while the account settings modal is open (see
+        // `Pebble v4.dc.html`'s `nav:` renderVals for that exact mapping). In this isolated
+        // component there are no other screens to map from, so `active` is just the last nav
+        // item clicked.
+        const isActive = st.active === key;
+        return {
+          label,
+          icon: icons[iconKey],
+          sep: key === 'settings',
+          current: isActive ? 'page' : undefined,
+          bg: isActive ? 'var(--pb-green-50)' : 'transparent',
+          weight: isActive ? 700 : 500,
+          showLabel: !st.sideCollapsed,
+          justify: st.sideCollapsed ? 'center' : 'flex-start',
+          go: () => this.setState({ active: key }),
+        };
+      }),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,10 +1,4 @@
-import type {
-  ContentBankDifficulty,
-  ContentBankItemContent,
-  ContentBankItemOrigin,
-  ContentBankItemType,
-} from './content-bank-item.interface.js';
-import type { PerformanceSubtype } from './performance-item.interface.js';
+import type { ContentBankItemContent, ContentBankItemType } from './content-bank-item.interface.js';
 
 /**
  * Where a not-yet-published question is. `rejected` is new: a reviewer sent it back to its author
@@ -40,9 +34,6 @@ export interface ReviewQueueItem {
   question: string;
   explanation: string;
   type: ContentBankItemType;
-  performanceSubtype?: PerformanceSubtype;
-  difficulty: ContentBankDifficulty;
-  origin: ContentBankItemOrigin;
   points: number;
   topic: { id: string; code: string; name: string };
   moduleCode: string;

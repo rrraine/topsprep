@@ -19,8 +19,6 @@ import {
 import { useEffect, useState } from 'react';
 import { fetchContentBankItem, updateContentBankItemStatus } from '../../../lib/content-bank-api';
 import {
-  PERFORMANCE_SUBTYPE_LABEL,
-  QUESTION_DIFFICULTY_LABEL,
   QUESTION_STATUS_ACTION,
   QUESTION_STATUS_META,
   QUESTION_TYPE_LABEL,
@@ -48,10 +46,7 @@ export interface QuestionDetailModalProps {
   /** The admin asked to delete this question; the page shows the confirmation. Omit it (Admin
    *  reviewer) to hide Delete entirely: reviewers reject questions instead of deleting them. */
   onRequestDelete?: (item: ContentBankItemDetail) => void;
-  /**
-   * A status change was saved. `id` is the question's id from now on: approving an Under review
-   * question publishes it as a new live item with its own id.
-   */
+  /** A status change was saved; `id` is unchanged by publishing. */
   onStatusChanged: (id: string, status: ContentBankStatus) => void;
 }
 
@@ -127,11 +122,7 @@ export function QuestionDetailModal({
   };
 
   const isLoading = shownId !== null && current === null;
-  const typeLabel = item
-    ? item.performanceSubtype
-      ? `${QUESTION_TYPE_LABEL[item.type]} · ${PERFORMANCE_SUBTYPE_LABEL[item.performanceSubtype]}`
-      : QUESTION_TYPE_LABEL[item.type]
-    : '';
+  const typeLabel = item ? QUESTION_TYPE_LABEL[item.type] : '';
 
   return (
     <Modal
@@ -161,14 +152,8 @@ export function QuestionDetailModal({
                 </span>
                 <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>{typeLabel}</span>
                 <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>
-                  {QUESTION_DIFFICULTY_LABEL[item.difficulty]}
-                </span>
-                <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>
                   {item.points} {item.points === 1 ? 'point' : 'points'}
                 </span>
-                {item.origin === 'ai-drafted' ? (
-                  <span className={`${PB_CHIP} ${PB_CHIP_TONE.weak}`}>AI-drafted</span>
-                ) : null}
               </div>
             ) : null}
           </div>
@@ -227,10 +212,6 @@ export function QuestionDetailModal({
                   <dd className="font-semibold text-pb-ink">
                     {item.moduleCode} · {item.topic.name}
                   </dd>
-                </div>
-                <div>
-                  <dt className="text-pb-muted">Added by</dt>
-                  <dd className="font-semibold text-pb-ink">{item.createdBy ?? 'Unknown'}</dd>
                 </div>
                 <div>
                   <dt className="text-pb-muted">Added</dt>

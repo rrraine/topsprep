@@ -11,13 +11,17 @@ import {
   RESET_PASSWORD_SUCCESS_MESSAGE,
 } from '../../lib/password-reset';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
+import { PebbleResetPasswordScreen } from '../pebble/PebbleResetPasswordScreen';
 import { PasswordField } from '../PasswordField';
+import { AUTH_BRAND_TOKENS, type AuthBrand } from './auth-brand';
 import { AuthPageLayout, AuthPlainCard, type AuthBrandProps } from './AuthPageLayout';
 
 /** Which body the reset screen shows: the form, the "please log in" note, or a dead-link note. */
 export type ResetPasswordScreenStatus = 'form' | 'success' | 'invalid-link';
 
 export interface ResetPasswordScreenProps extends AuthBrandProps {
+  /** `'pebble'` only — picks the brand panel's dark illustration. */
+  dark?: boolean;
   status: ResetPasswordScreenStatus;
   /** User-facing failure message for the form (weak password, rate limit, network), or `null`. */
   errorMessage?: string | null;
@@ -28,12 +32,6 @@ export interface ResetPasswordScreenProps extends AuthBrandProps {
   onRequestNewLink: () => void;
 }
 
-const LABEL_CLASS = 'text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase';
-const INPUT_CLASS =
-  'h-[42px] w-full rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy';
-const TOGGLE_CLASS =
-  'absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#99a1af] hover:text-[#4a5565]';
-
 /**
  * @description Screen behind the emailed `/reset-password?token=...` link: new + confirm
  * password fields with live rule hints (the same `PASSWORD_REQUIREMENTS` as sign-up), then a
@@ -43,6 +41,7 @@ const TOGGLE_CLASS =
  * @param props - Brand copy overrides, screen status, request state, and callbacks.
  */
 export function ResetPasswordScreen({
+  dark = false,
   status,
   errorMessage,
   isSubmitting = false,
@@ -51,11 +50,30 @@ export function ResetPasswordScreen({
   onRequestNewLink,
   ...brand
 }: ResetPasswordScreenProps): React.JSX.Element {
+  const resolvedBrand = brand.brand ?? 'topsprep';
+  const tokens = AUTH_BRAND_TOKENS[resolvedBrand];
+
+  // The student app's Pebble design — same layout as its log in / register screen.
+  if (resolvedBrand === 'pebble') {
+    return (
+      <PebbleResetPasswordScreen
+        dark={dark}
+        status={status}
+        errorMessage={errorMessage}
+        isSubmitting={isSubmitting}
+        onSubmit={onSubmit}
+        onSignIn={onSignIn}
+        onRequestNewLink={onRequestNewLink}
+      />
+    );
+  }
+
   return (
     <AuthPageLayout {...brand}>
-      <AuthPlainCard>
+      <AuthPlainCard brand={resolvedBrand}>
         {status === 'form' ? (
           <ResetPasswordForm
+            brand={resolvedBrand}
             errorMessage={errorMessage}
             isSubmitting={isSubmitting}
             onSubmit={onSubmit}
@@ -64,21 +82,17 @@ export function ResetPasswordScreen({
 
         {status === 'success' ? (
           <>
-            <h2 className="font-heading text-xl font-bold text-[#101828]">Password updated</h2>
+            <h2 className={tokens.heading}>Password updated</h2>
             <p
               role="status"
-              className="mt-4 flex items-start gap-2 rounded-lg bg-[#f0fdf4] p-3 text-sm text-[#166534]"
+              className={`mt-4 flex items-start gap-2 rounded-lg p-3 text-sm ${tokens.successNote}`}
             >
               <CheckCircleIcon className="mt-0.5 size-4 shrink-0" />
               <span>
                 {RESET_PASSWORD_SUCCESS_MESSAGE} You&apos;ve been signed out on every device.
               </span>
             </p>
-            <button
-              type="button"
-              onClick={onSignIn}
-              className="mt-6 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90"
-            >
+            <button type="button" onClick={onSignIn} className={`mt-6 ${tokens.primaryButton}`}>
               Sign in
             </button>
           </>
@@ -86,22 +100,22 @@ export function ResetPasswordScreen({
 
         {status === 'invalid-link' ? (
           <>
-            <h2 className="font-heading text-xl font-bold text-[#101828]">Link not valid</h2>
-            <p role="alert" className="pt-2 text-sm text-[#4a5565]">
+            <h2 className={tokens.heading}>Link not valid</h2>
+            <p role="alert" className={`pt-2 text-sm ${tokens.bodyText}`}>
               {RESET_PASSWORD_FAILURE_MESSAGES['invalid-link']} Reset links work once and expire
               after a short time.
             </p>
             <button
               type="button"
               onClick={onRequestNewLink}
-              className="mt-6 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90"
+              className={`mt-6 ${tokens.primaryButton}`}
             >
               Request a new link
             </button>
             <button
               type="button"
               onClick={onSignIn}
-              className="pt-4 text-center text-xs font-medium text-navy hover:underline"
+              className={`pt-4 text-center text-xs ${tokens.link}`}
             >
               Back to sign in
             </button>
@@ -113,6 +127,7 @@ export function ResetPasswordScreen({
 }
 
 interface ResetPasswordFormProps {
+  brand: AuthBrand;
   errorMessage?: string | null;
   isSubmitting: boolean;
   onSubmit: (newPassword: string) => void;
@@ -123,10 +138,12 @@ interface ResetPasswordFormProps {
  * locally before calling `onSubmit`, so the common mistakes never cost a rate-limited request.
  */
 function ResetPasswordForm({
+  brand,
   errorMessage,
   isSubmitting,
   onSubmit,
 }: ResetPasswordFormProps): React.JSX.Element {
+  const tokens = AUTH_BRAND_TOKENS[brand];
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -155,10 +172,8 @@ function ResetPasswordForm({
   return (
     <>
       <div className="flex flex-col">
-        <h2 className="font-heading text-xl font-bold text-[#101828]">Set a new password</h2>
-        <p className="pt-1 text-sm text-[#99a1af]">
-          Choose a new password for your TOPSPREP account.
-        </p>
+        <h2 className={tokens.heading}>Set a new password</h2>
+        <p className={tokens.subheading}>Choose a new password for your TOPSPREP account.</p>
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col pt-6">
@@ -170,9 +185,9 @@ function ResetPasswordForm({
             value={newPassword}
             onChange={setNewPassword}
             placeholder="••••••••"
-            labelClassName={LABEL_CLASS}
-            inputClassName={INPUT_CLASS}
-            toggleClassName={TOGGLE_CLASS}
+            labelClassName={tokens.label}
+            inputClassName={`w-full ${tokens.input}`}
+            toggleClassName={tokens.toggle}
           />
           <ul
             className="grid grid-cols-1 gap-1 pt-2 sm:grid-cols-2"
@@ -183,7 +198,7 @@ function ResetPasswordForm({
               return (
                 <li
                   key={requirement.id}
-                  className={`flex items-center gap-1.5 text-[11px] ${isMet ? 'text-[#16a34a]' : 'text-[#99a1af]'}`}
+                  className={`flex items-center gap-1.5 text-[11px] ${isMet ? tokens.requirementMetText : tokens.mutedText}`}
                 >
                   <CheckCircleIcon className="size-3.5 shrink-0" />
                   {requirement.label}
@@ -201,26 +216,22 @@ function ResetPasswordForm({
             value={confirmPassword}
             onChange={setConfirmPassword}
             placeholder="••••••••"
-            labelClassName={LABEL_CLASS}
-            inputClassName={INPUT_CLASS}
-            toggleClassName={TOGGLE_CLASS}
+            labelClassName={tokens.label}
+            inputClassName={`w-full ${tokens.input}`}
+            toggleClassName={tokens.toggle}
           />
           {confirmPassword.length > 0 && confirmPassword !== newPassword ? (
-            <p className="pt-1.5 text-[11px] text-[#ef4444]">Passwords do not match.</p>
+            <p className={`pt-1.5 text-[11px] ${tokens.errorText}`}>Passwords do not match.</p>
           ) : null}
         </div>
 
         {shownError ? (
-          <p role="alert" className="pb-2 text-xs text-[#ef4444]">
+          <p role="alert" className={`pb-2 text-xs ${tokens.errorText}`}>
             {shownError}
           </p>
         ) : null}
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="mt-2 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <button type="submit" disabled={isSubmitting} className={`mt-2 ${tokens.primaryButton}`}>
           {isSubmitting ? 'Updating…' : 'Update password'}
         </button>
       </form>

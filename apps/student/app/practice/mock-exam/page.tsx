@@ -1,32 +1,20 @@
 'use client';
 
 import type { MockExamEligibility } from '@topsprep/types';
-import { AppSidebar, DEFAULT_STUDENT_NAV_GROUPS, Modal, useSessionIdentity } from '@topsprep/ui';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
+import { Modal, PbButton, PebbleStudentShell } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { logout } from '../../../lib/auth-api';
 import { fetchMockExamEligibility, startMockExam } from '../../../lib/mock-exam-api';
-import { STUDENT_NAV_ROUTES } from '../../constants/dashboard.constant';
-
-const NEXT_AVAILABLE_FORMATTER = new Intl.DateTimeFormat('en-US', {
-  weekday: 'long',
-  month: 'long',
-  day: 'numeric',
-  timeZone: 'Asia/Manila',
-});
+import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
 
 /**
  * Mock Exam overview — the official structure, the rules, and the confirmation gate. Starting
- * asks the student to confirm first (full-length, timed, once a week); the server also refuses a
- * start without that confirmation and enforces the weekly limit itself. An open attempt resumes
- * without asking again.
+ * asks the student to confirm first (full-length, timed); the server also refuses a start without
+ * that confirmation. Attempts are unlimited; an open attempt resumes without asking again.
  */
 export default function MockExamOverviewPage(): React.JSX.Element {
   const router = useRouter();
-  const sessionIdentity = useSessionIdentity();
-  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
+  const shellProps = useStudentShellProps('practice');
   const [eligibility, setEligibility] = useState<MockExamEligibility | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -53,55 +41,30 @@ export default function MockExamOverviewPage(): React.JSX.Element {
     }
   }
 
-  const handleNavigate = (id: string): void => {
-    const route = STUDENT_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
-
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
-
   const structure = eligibility?.structure;
   const availability = eligibility?.availability;
 
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="student"
-        navGroups={DEFAULT_STUDENT_NAV_GROUPS}
-        activeItemId="practice"
-        onNavigate={handleNavigate}
-        onProfileClick={() => router.push('/profile')}
-        onLogoutClick={handleLogoutClick}
-        user={{ ...sidebarIdentity, subtitle: '' }}
-      />
-
-      <main className="flex min-w-0 flex-1 flex-col gap-5 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
+    <PebbleStudentShell {...shellProps}>
+      <main className="flex min-w-0 flex-1 flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <h1 className="font-heading text-2xl font-bold text-[#101828]">Mock Exam</h1>
-          <p className="text-sm text-[#6a7282]">
+          <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">Mock Exam</h1>
+          <p className="mt-2.5 text-[13px] text-pb-muted">
             A full-length practice exam on the official TOPCIT structure.
           </p>
         </div>
 
-        {loadError ? <p className="text-sm text-[#b42318]">{loadError}</p> : null}
+        {loadError ? <p className="text-[13px] text-pb-red-600">{loadError}</p> : null}
 
         {structure ? (
-          <section className="rounded-2xl border border-[#e8e4df] bg-white p-5">
+          <section className="rounded-[22px] border border-pb-border bg-pb-surface p-5">
             <div className="flex flex-wrap gap-6">
               <Stat value={String(structure.totalItems)} label="questions" />
               <Stat value={`${structure.durationMinutes} min`} label="time limit" />
               <Stat value={String(structure.totalPoints)} label="points" />
             </div>
-            <table className="mt-5 w-full text-left text-sm">
-              <thead className="text-[10px] tracking-[0.16em] text-[#99a1af] uppercase">
+            <table className="mt-5 w-full text-left text-[13px]">
+              <thead className="text-[10px] tracking-[0.16em] text-pb-muted uppercase">
                 <tr>
                   <th className="py-2 font-bold">Subject</th>
                   <th className="py-2 text-right font-bold">Questions</th>
@@ -110,12 +73,12 @@ export default function MockExamOverviewPage(): React.JSX.Element {
               </thead>
               <tbody>
                 {structure.subjects.map((subject) => (
-                  <tr key={subject.code} className="border-t border-[#f3f4f6]">
-                    <td className="py-2 text-[#101828]">
+                  <tr key={subject.code} className="border-t border-pb-divider">
+                    <td className="py-2 text-pb-ink">
                       <span className="font-semibold">{subject.code}</span> · {subject.name}
                     </td>
-                    <td className="py-2 text-right text-[#364153]">{subject.itemCount}</td>
-                    <td className="py-2 text-right text-[#364153]">{subject.points}</td>
+                    <td className="py-2 text-right text-pb-muted">{subject.itemCount}</td>
+                    <td className="py-2 text-right text-pb-muted">{subject.points}</td>
                   </tr>
                 ))}
               </tbody>
@@ -123,10 +86,9 @@ export default function MockExamOverviewPage(): React.JSX.Element {
           </section>
         ) : null}
 
-        <section className="rounded-2xl border border-[#e8e4df] bg-white p-5">
-          <h2 className="text-sm font-bold text-[#101828]">Before you start</h2>
-          <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-sm text-[#4a5565]">
-            <li>You can take one Mock Exam per week (Monday to Sunday).</li>
+        <section className="rounded-[22px] border border-pb-border bg-pb-surface p-5">
+          <h2 className="text-[15px] font-bold text-pb-ink">Before you start</h2>
+          <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-[13px] text-pb-ink">
             <li>The timer starts right away and keeps running even if you leave the page.</li>
             <li>No answers or feedback are shown until you submit — just like the real exam.</li>
             <li>When time runs out, your saved answers are submitted automatically.</li>
@@ -138,96 +100,83 @@ export default function MockExamOverviewPage(): React.JSX.Element {
 
           <div className="mt-5 flex flex-wrap items-center gap-3">
             {availability === 'in-progress' && eligibility?.inProgressAttemptId ? (
-              <button
-                type="button"
+              <PbButton
+                size="lg"
                 onClick={() =>
                   router.push(`/practice/mock-exam/${eligibility.inProgressAttemptId}`)
                 }
-                className="h-11 rounded-full bg-gold px-6 text-sm font-semibold text-[#101828] hover:bg-gold/90"
               >
                 Resume Mock Exam
-              </button>
+              </PbButton>
             ) : (
-              <button
-                type="button"
+              <PbButton
+                size="lg"
                 disabled={availability !== 'available'}
                 onClick={() => setConfirmOpen(true)}
-                className="h-11 rounded-full bg-gold px-6 text-sm font-semibold text-[#101828] hover:bg-gold/90 disabled:cursor-not-allowed disabled:bg-[#f3f4f6] disabled:text-[#99a1af]"
               >
                 Start Mock Exam
-              </button>
+              </PbButton>
             )}
+            {/* Underlined text link, same as the results screens' secondary way out. */}
+            <button
+              type="button"
+              onClick={() => router.push('/practice')}
+              className="px-2 text-[13px] font-semibold text-pb-ink underline decoration-[0.5px] underline-offset-[3px] hover:text-pb-green-700"
+            >
+              I&apos;m not ready yet
+            </button>
             {eligibility?.lastResultAttemptId ? (
-              <button
-                type="button"
+              <PbButton
+                variant="secondary"
+                size="lg"
                 onClick={() =>
                   router.push(`/practice/mock-exam/${eligibility.lastResultAttemptId}/result`)
                 }
-                className="h-11 rounded-full border border-[#e5e7eb] px-5 text-sm font-semibold text-[#364153] hover:bg-[#f9fafb]"
               >
                 View last result
-              </button>
+              </PbButton>
             ) : null}
           </div>
 
-          {availability === 'weekly-limit' && eligibility?.nextAvailableAt ? (
-            <p className="mt-3 text-sm text-[#6a7282]">
-              You&apos;ve taken this week&apos;s Mock Exam. The next one opens{' '}
-              {NEXT_AVAILABLE_FORMATTER.format(new Date(eligibility.nextAvailableAt))}.
-            </p>
-          ) : null}
           {availability === 'insufficient-items' ? (
-            <p className="mt-3 text-sm text-[#6a7282]">
+            <p className="mt-3 text-[13px] text-pb-muted">
               The question bank doesn&apos;t have enough items for a full Mock Exam yet.
             </p>
           ) : null}
-          {startError ? <p className="mt-3 text-sm text-[#b42318]">{startError}</p> : null}
+          {startError ? <p className="mt-3 text-[13px] text-pb-red-600">{startError}</p> : null}
         </section>
       </main>
 
       <Modal open={confirmOpen} onClose={() => (starting ? undefined : setConfirmOpen(false))}>
-        <div className="flex max-w-md flex-col gap-4 p-6">
-          <h2 className="font-heading text-lg font-bold text-[#101828]">
+        <div className="flex max-w-md flex-col gap-4 rounded-[24px] border border-pb-border bg-pb-surface p-7">
+          <h2 className="text-[18px] font-bold tracking-[-0.02em] text-pb-ink">
             Are you sure you want to start the Mock Exam?
           </h2>
-          <p className="text-sm text-[#4a5565]">
+          <p className="text-[13px] text-pb-muted">
             This replicates the real TOPCIT exam: {structure?.totalItems ?? 75} questions in{' '}
             {structure?.durationMinutes ?? 150} minutes, scored out of{' '}
             {structure?.totalPoints ?? 1000} points. The timer starts as soon as you begin and
             can&apos;t be paused.
           </p>
-          <p className="text-sm font-semibold text-[#101828]">
-            Starting now uses this week&apos;s only Mock Exam attempt.
-          </p>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              disabled={starting}
-              onClick={() => setConfirmOpen(false)}
-              className="h-10 rounded-full border border-[#e5e7eb] px-4 text-sm font-semibold text-[#364153]"
-            >
+          <div className="flex justify-end gap-2.5">
+            <PbButton variant="secondary" disabled={starting} onClick={() => setConfirmOpen(false)}>
               Not yet
-            </button>
-            <button
-              type="button"
-              disabled={starting}
-              onClick={() => void handleConfirmStart()}
-              className="h-10 rounded-full bg-gold px-4 text-sm font-semibold text-[#101828] disabled:opacity-60"
-            >
+            </PbButton>
+            <PbButton variant="green" busy={starting} onClick={() => void handleConfirmStart()}>
               {starting ? 'Starting…' : 'Yes, start the exam'}
-            </button>
+            </PbButton>
           </div>
         </div>
       </Modal>
-    </div>
+    </PebbleStudentShell>
   );
 }
 
 function Stat({ value, label }: { value: string; label: string }): React.JSX.Element {
   return (
     <div>
-      <p className="font-heading text-2xl font-bold text-[#101828]">{value}</p>
-      <p className="text-xs text-[#6a7282]">{label}</p>
+      <p className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">{value}</p>
+      <p className="text-[12px] text-pb-muted">{label}</p>
     </div>
   );
 }

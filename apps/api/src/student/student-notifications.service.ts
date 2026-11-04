@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SessionMode } from '@topsprep/db';
-import type { NotificationsOverview } from '@topsprep/types';
+import type { NotificationsOverview, StudentNotificationPreferences } from '@topsprep/types';
 import { AuthService } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
 import { MockExamService } from '../mock-exam/index.js';
@@ -46,12 +45,23 @@ export class StudentNotificationsService {
     return this.notifications.markAllRead(userId);
   }
 
+  getPreferences(userId: string): Promise<StudentNotificationPreferences> {
+    return this.notifications.getPreferences(userId);
+  }
+
+  updatePreferences(
+    userId: string,
+    preferences: StudentNotificationPreferences,
+  ): Promise<StudentNotificationPreferences> {
+    return this.notifications.updatePreferences(userId, preferences);
+  }
+
   private async buildPlan(userId: string, now: Date): Promise<NotificationPlan> {
     const user = await this.authService.findSafeUserById(userId);
     const weekStart = startOfStudyWeek(now);
     const lastWeekStart = new Date(weekStart.getTime() - 7 * MS_PER_DAY);
     const lookback = new Date(now.getTime() - NOTIFICATION_LOOKBACK_DAYS * MS_PER_DAY);
-    const target = targetMasteryFor(user.goalLevel);
+    const target = targetMasteryFor(user.goalCompetencyLevel);
     const newItemsSince = new Date(Math.max(weekStart.getTime(), user.createdAt.getTime()));
 
     const [
@@ -65,9 +75,9 @@ export class StudentNotificationsService {
       lastWeek,
       newItems,
     ] = await Promise.all([
-      this.progressSync.hasCompletedSessionSince(userId, SessionMode.DIAGNOSTIC, new Date(0)),
+      this.progressSync.hasPreAssessmentResult(userId),
       this.progressSync.getLastCompletedSessionAt(userId),
-      this.mockExam.isOpenThisWeek(userId),
+      this.mockExam.isDueThisWeek(userId),
       this.mockExam.listOwnReportsSince(
         userId,
         new Date(now.getTime() - MOCK_EXAM_RESULT_LOOKBACK_DAYS * MS_PER_DAY),
@@ -92,7 +102,7 @@ export class StudentNotificationsService {
       accountCreatedAt: user.createdAt,
       hasDiagnostic,
       lastStudiedAt,
-      targetExamDate: user.targetExamDate,
+      targetExamDate: user.targetExamDate ?? user.customTargetExamDate,
       mockExamAvailable,
       mockExamResults,
       targetPercent: Math.round(target * 100),

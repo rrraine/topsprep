@@ -9,22 +9,12 @@ import type { StudyPlanTopicStatus } from './study-plan.interface.js';
  */
 export interface TopicMasteryEstimate {
   topicId: string;
-  topicCode: string;
   topicName: string;
-  /** `CompetencyDomain.code`, e.g. `"TECHNOLOGY"` — the two-tier routing's domain axis. */
+  /** `M${Domain.id}`, e.g. `"M1"` — the two-tier routing's domain axis. `Domain.code` was removed
+   *  from the schema; see `LibraryDomain.code`'s doc comment for the derivation. */
   domainCode: string;
   estimate: number;
   observationCount: number;
-}
-
-/**
- * Response to submitting a completed Diagnostic Placement Assessment: the Initial Knowledge Graph
- * Calculation's output — one `TopicMasteryEstimate` per syllabus topic the assessment covered.
- * This is the baseline that seeds the Knowledge Map, Study Roadmap, and adaptive engine starting
- * state (SRS UC-2.1).
- */
-export interface DiagnosticBaselineResult {
-  topics: TopicMasteryEstimate[];
 }
 
 /**
@@ -38,7 +28,6 @@ export type MasteryStatus = StudyPlanTopicStatus;
 /** A topic on the Knowledge Map — the leaf level, shown in a section's detail panel. */
 export interface KnowledgeMapTopic {
   id: string;
-  code: string;
   name: string;
   subsectionName: string;
   /** `null` until the student has a graded answer on this topic. */
@@ -47,13 +36,14 @@ export interface KnowledgeMapTopic {
   status: MasteryStatus;
   /** Published items — a topic with none can't be practiced yet. */
   itemCount: number;
+  /** Percentage points vs. a week ago — `null` without both a current estimate and a snapshot
+   *  from that far back. Dashboard Focus area's "+3"-style delta. */
+  changeFromPrevious: number | null;
 }
 
 /** A syllabus section — the map's outer ring. */
 export interface KnowledgeMapSection {
   id: string;
-  /** e.g. `3.4`. */
-  code: string;
   name: string;
   /** Mean over practiced topics; `null` before any. */
   masteryPercent: number | null;

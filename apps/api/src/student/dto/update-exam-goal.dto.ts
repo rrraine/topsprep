@@ -14,5 +14,5 @@ export class UpdateExamGoalDto {
   @IsInt()
   @Min(1)
   @Max(5)
-  goalLevel?: number;
+  goalCompetencyLevel?: number;
 }

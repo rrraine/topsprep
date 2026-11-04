@@ -1,5 +1,8 @@
 import type { PracticeRecentSession } from '@topsprep/types';
-import { SquareCheckIcon } from '../icons/SquareCheckIcon';
+import { useState } from 'react';
+import { PlayIcon } from '../icons/PlayIcon';
+import { PbSegmented } from '../pebble/PbSegmented';
+import { PbTimelineList, type PbTimelineEntry } from '../pebble/PbTimelineList';
 
 // ---------------------------------------------------------------------------
 // Mode selection cards
@@ -8,70 +11,87 @@ import { SquareCheckIcon } from '../icons/SquareCheckIcon';
 export interface PracticeModeCardProps {
   readonly icon: React.ReactNode;
   readonly title: string;
-  readonly tagLabel: string;
-  readonly tagColorClasses: string;
+  /** e.g. "No clock · no pressure" (Zen) or "Real TOPCIT simulation" (Mock Exam). */
+  readonly eyebrow: string;
   readonly description: string;
-  readonly helperText: string;
-  readonly ctaLabel: string;
+  /** Short pill labels, e.g. `['Untimed', 'Instant feedback']` or
+   * `['75 questions', '150 min', 'Scored']`. */
+  readonly chips: string[];
+  /** Zen Mode is the green card; Mock Exam is a plain surface card (SCREEN_SPECS.md §S6). */
+  readonly tone?: 'green' | 'surface';
   readonly onStart?: () => void;
-  /** Shows a small "Recommended" ribbon in the top-left corner when `true`. */
-  readonly recommended?: boolean;
 }
 
+const TONE_CLASSES: Record<'green' | 'surface', string> = {
+  green: 'border-pb-green-200 bg-pb-green-50 hover:border-pb-ink hover:bg-pb-green-100',
+  surface: 'border-pb-border bg-pb-surface hover:border-pb-ink hover:bg-pb-surface-2',
+};
+
+const CHIP_TONE_CLASSES: Record<'green' | 'surface', string> = {
+  green: 'bg-pb-surface text-pb-ink',
+  surface: 'bg-pb-surface-3 text-pb-ink',
+};
+
 /**
- * @description Generic mode-selection card used for both Zen Mode and Mock Exam: icon, title +
- * tag, description copy, a helper line, and a Start button. This is static marketing/descriptive
- * content (not per-student data), so unlike most other cards in this app it renders fully as
- * designed with no empty state. The Start button is always enabled but its `onStart` handler is
- * expected to route to a coming-soon page — there is no in-session quiz/exam UI yet.
- * @param props - Card copy, styling, and the Start handler.
+ * @description Clickable mode-selection card used for both Zen Mode and Mock Exam
+ * (SCREEN_SPECS.md §S6): icon, eyebrow, title, description, a row of feature chips, and a
+ * decorative round play button — the whole card is the click target (clickable-card rule), not
+ * the button. Static marketing/descriptive content (not per-student data), so unlike most other
+ * cards in this app it renders fully as designed with no empty state.
+ * @param props - Card copy, tone, and the Start handler.
  */
 export function PracticeModeCard({
   icon,
   title,
-  tagLabel,
-  tagColorClasses,
+  eyebrow,
   description,
-  helperText,
-  ctaLabel,
+  chips,
+  tone = 'surface',
   onStart,
-  recommended = false,
 }: PracticeModeCardProps): React.JSX.Element {
   return (
     <div
-      className={`relative flex min-w-0 flex-1 flex-col gap-4 rounded-2xl border bg-white p-6 ${
-        recommended ? 'border-gold' : 'border-[#f3f4f6]'
-      }`}
+      role="button"
+      tabIndex={0}
+      onClick={onStart}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onStart?.();
+        }
+      }}
+      className={`relative flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-[22px] border p-6 transition-[background,border-color] duration-200 sm:h-[318px] ${TONE_CLASSES[tone]}`}
     >
-      {recommended ? (
-        <span className="absolute -top-3 left-5 rounded-full bg-gold px-3 py-1 text-[10px] font-bold tracking-wide text-[#101828] uppercase">
-          Recommended
-        </span>
-      ) : null}
-
-      <span className="flex size-12 items-center justify-center rounded-xl bg-gold/15 text-[#8a5a24]">
+      <span className="flex size-12 items-center justify-center rounded-full bg-pb-surface text-pb-green-700">
         {icon}
       </span>
 
-      <div className="flex items-center gap-2">
-        <p className="font-heading text-lg font-bold text-[#101828]">{title}</p>
-        <span
-          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${tagColorClasses}`}
-        >
-          {tagLabel}
-        </span>
+      <div>
+        <p className="text-[12px] text-pb-muted">{eyebrow}</p>
+        <p className="mt-0.5 text-[20px] font-bold text-pb-ink">{title}</p>
       </div>
 
-      <p className="text-sm leading-relaxed text-[#364153]">{description}</p>
-      <p className="text-xs leading-relaxed text-[#99a1af]">{helperText}</p>
+      <p className="text-[13px] leading-relaxed text-pb-muted">{description}</p>
 
-      <button
-        type="button"
-        onClick={onStart}
-        className="mt-auto flex h-11 w-full items-center justify-center rounded-full border border-gold text-sm font-semibold text-[#101828] transition-colors hover:bg-gold/10"
+      <div className="flex flex-wrap gap-1.5">
+        {chips.map((chip) => (
+          <span
+            key={chip}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${CHIP_TONE_CLASSES[tone]}`}
+          >
+            {chip}
+          </span>
+        ))}
+      </div>
+
+      {/* Pinned to the card's bottom-right corner (not the flex flow) so it lands in the same
+       * spot on both cards regardless of how much content sits above it. */}
+      <span
+        aria-hidden="true"
+        className="absolute right-6 bottom-6 flex size-14 shrink-0 items-center justify-center rounded-full bg-pb-ink text-pb-surface"
       >
-        {ctaLabel}
-      </button>
+        <PlayIcon className="size-4" />
+      </span>
     </div>
   );
 }
@@ -82,87 +102,80 @@ export function PracticeModeCard({
 
 export interface RecentSessionsListProps {
   readonly sessions: PracticeRecentSession[];
-  /** Opens a session that has somewhere to go (`href` — a Mock Exam's result). */
+  /** Opens a session that has somewhere to go (every completed session does, since Results/Mock
+   *  result pages both exist now). */
   readonly onOpenSession?: (session: PracticeRecentSession) => void;
 }
 
-/** Caps how many rows this preview renders, regardless of how many the backend sends — this is a
- * "Recent Sessions preview" with no "View all"/full-history page to route overflow to. */
+/** `student/practice/overview` already returns at most this many sessions, newest first
+ * (`RECENT_SESSION_LIMIT` in apps/api/src/student) — there's currently no "more than this"
+ * history to page through, so the sort toggle (Standards §6.11) reverses this one page rather
+ * than driving real pagination yet. */
 const MAX_VISIBLE_SESSIONS = 5;
 
+function sessionMeta(session: PracticeRecentSession): string {
+  return `${session.mode} · ${session.questionCount} question${session.questionCount === 1 ? '' : 's'}`;
+}
+
+function sessionResult(session: PracticeRecentSession): string {
+  return session.accuracyPercent === null ? '—' : `${session.accuracyPercent}%`;
+}
+
 /**
- * @description "Recent Sessions" list: one row per past session with an icon, session label,
- * mode/date/question-count meta, and an accuracy percentage (`—` when nothing was graded). Rows
- * with an `href` (Mock Exams) open their result. Renders its empty state — no fabricated history —
- * until the student completes a Study Area, Zen Mode, or Mock Exam session.
- * Shows at most `MAX_VISIBLE_SESSIONS` rows, most-recent first as given by the backend.
+ * @description "Recent sessions" (SCREEN_SPECS.md §S6): a heading with a count, a newest/oldest
+ * sort toggle, and the shared timeline list (`PbTimelineList`, Standards §6.11) — one row per
+ * past session, opening its Results/Mock result page.
  * @param props - The student's recent sessions (empty by default).
  */
 export function RecentSessionsList({
   sessions,
   onOpenSession,
 }: RecentSessionsListProps): React.JSX.Element {
-  if (sessions.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-[#e5e7eb] bg-white px-6 py-10 text-center">
-        <p className="text-sm font-semibold text-[#101828]">
-          No sessions yet — start practicing to see your history here
-        </p>
-      </div>
-    );
-  }
-
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
   const visibleSessions = sessions.slice(0, MAX_VISIBLE_SESSIONS);
+  const orderedSessions = sortOrder === 'newest' ? visibleSessions : [...visibleSessions].reverse();
 
   return (
-    <div className="flex flex-col gap-2.5">
-      {visibleSessions.map((session, index) => {
-        const opensResult = Boolean(session.href && onOpenSession);
-        const content = (
-          <>
-            <span
-              className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
-                session.mode === 'Mock Exam'
-                  ? 'bg-[#f5ead9] text-[#8a5a24]'
-                  : session.mode === 'Study Area'
-                    ? 'bg-[#e3f0fb] text-[#1f5f9e]'
-                    : 'bg-[#e3f5e6] text-[#1f7a3d]'
-              }`}
-            >
-              <SquareCheckIcon className="size-[18px]" />
-            </span>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[13px] font-bold text-pb-ink">
+          Recent sessions {sessions.length > 0 ? `(${sessions.length})` : ''}
+        </p>
+        {sessions.length > 1 ? (
+          <PbSegmented
+            aria-label="Sort recent sessions"
+            activeId={sortOrder}
+            onChange={(id) => setSortOrder(id as 'newest' | 'oldest')}
+            options={[
+              { id: 'newest', label: 'Newest first' },
+              { id: 'oldest', label: 'Oldest first' },
+            ]}
+          />
+        ) : null}
+      </div>
 
-            <div className="flex min-w-0 flex-1 flex-col">
-              <p className="truncate text-sm font-semibold text-[#101828]">{session.label}</p>
-              <p className="truncate text-xs text-[#99a1af]">
-                {session.mode} · {session.dateLabel} · {session.questionCount} question
-                {session.questionCount === 1 ? '' : 's'}
-              </p>
-            </div>
-
-            <p className="shrink-0 text-sm font-bold text-[#101828] tabular-nums">
-              {session.accuracyPercent === null ? '—' : `${session.accuracyPercent}%`}
-            </p>
-          </>
-        );
-        const rowClass =
-          'flex w-full items-center gap-3 rounded-xl border border-[#f3f4f6] bg-white px-4 py-3.5 text-left motion-safe:animate-[progress-fade-up_280ms_ease-out_both]';
-        return opensResult ? (
-          <button
-            key={session.id}
-            type="button"
-            onClick={() => onOpenSession?.(session)}
-            className={`${rowClass} transition-colors hover:border-[#e5e7eb] hover:bg-[#fcfbf9]`}
-            style={{ animationDelay: `${index * 50}ms` }}
-          >
-            {content}
-          </button>
-        ) : (
-          <div key={session.id} className={rowClass} style={{ animationDelay: `${index * 50}ms` }}>
-            {content}
-          </div>
-        );
-      })}
+      {sessions.length === 0 ? (
+        <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-pb-border-strong bg-pb-surface px-6 py-10 text-center">
+          <p className="text-[13px] font-semibold text-pb-ink">
+            No sessions yet — start practicing to see your history here
+          </p>
+        </div>
+      ) : (
+        <PbTimelineList
+          aria-label="Recent sessions"
+          entries={orderedSessions.map((session, index): PbTimelineEntry => ({
+            id: session.id,
+            dateLabel: session.dateLabel,
+            title: session.label,
+            meta: sessionMeta(session),
+            result: sessionResult(session),
+            // `visibleSessions` is always newest-first (the backend's own order) — mark that
+            // same entry regardless of how `orderedSessions` displays it.
+            isNewest: orderedSessions[index] === visibleSessions[0],
+            onClick: session.href && onOpenSession ? () => onOpenSession(session) : undefined,
+          }))}
+        />
+      )}
     </div>
   );
 }

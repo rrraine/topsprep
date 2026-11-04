@@ -33,11 +33,10 @@ validates this file in CI.
 - The dashboard's eight number cards are now three: Students, Question bank and Awaiting review.
   Every dashboard section shows a clear message and a Try again button if its data can't load.
 - **View any question in the Content Bank** without leaving the page: the question, its correct
-  answer, explanation, topic and who added it, in a pop-up.
+  answer, explanation and topic, in a pop-up.
 - **Delete questions**, always after a "Delete this question?" check. Questions students have
   already answered can't be deleted, and the pop-up says why.
-- **Move a question between Draft and Under review, or approve it.** Publishing needs a second
-  admin: the one who submitted a question can't approve it themselves.
+- **Move a question between Draft and Under review, or approve it.**
 - **Admins are notified when another admin adds, imports, moves or deletes a question.** Clicking
   any notification opens its full message in a pop-up instead of leaving the page.
 

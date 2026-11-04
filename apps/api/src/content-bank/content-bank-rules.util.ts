@@ -7,14 +7,6 @@ export const CONTENT_BANK_STATUS_LABEL: Record<ContentBankStatus, string> = {
   'under-review': 'Under review',
 };
 
-export interface StatusMoveInput {
-  status: ContentBankStatus;
-  /** Who submitted the draft; `null` if that admin's account is gone. */
-  submittedById: string | null;
-  /** The admin looking at (or changing) the item. */
-  viewerId: string;
-}
-
 export interface StatusMoves {
   allowed: ContentBankStatus[];
   /** Why an expected move isn't offered, shown in the View modal. `null` when nothing to explain. */
@@ -24,13 +16,14 @@ export interface StatusMoves {
 /**
  * @description Which status moves an admin may make on an item:
  * - Draft → Under review (send for review).
- * - Under review → Draft (send back), or → Published, which is an approval: it must be a
- *   different admin than the submitter (the database's reviewer ≠ submitter check), and it is the
- *   only way any draft, AI-drafted ones included, goes live (design rule #3).
+ * - Under review → Draft (send back), or → Published, which is an approval — the only way any
+ *   draft, AI-drafted ones included, goes live (design rule #3). Approval is gated by role (the
+ *   `ADMIN_REVIEWER` role approves, not a same-person check against who submitted it) — that role
+ *   split isn't wired to any route yet, so every `ADMIN` can approve for now.
  * - Published items can't move back: students may already have answered them.
- * @param input - Current status, who submitted it, and who is asking.
+ * @param status - The item's current status.
  */
-export function statusMovesFor({ status, submittedById, viewerId }: StatusMoveInput): StatusMoves {
+export function statusMovesFor(status: ContentBankStatus): StatusMoves {
   switch (status) {
     case 'published':
       return {
@@ -40,15 +33,9 @@ export function statusMovesFor({ status, submittedById, viewerId }: StatusMoveIn
     case 'draft':
       return {
         allowed: ['under-review'],
-        note: 'To publish, send it for review first. Another admin then approves it.',
+        note: 'To publish, send it for review first.',
       };
     case 'under-review':
-      if (submittedById !== null && submittedById === viewerId) {
-        return {
-          allowed: ['draft'],
-          note: 'You submitted this question, so another admin has to approve it before it can be published.',
-        };
-      }
       return { allowed: ['draft', 'published'], note: null };
   }
 }

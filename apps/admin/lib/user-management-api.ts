@@ -4,6 +4,7 @@ import type {
   UserManagementRow,
   UserManagementStats,
 } from '@topsprep/types';
+import { readApiErrorBody } from '@topsprep/ui/api-error';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { USER_MANAGEMENT_LIST_ENDPOINT } from '../app/constants/user-management.constant';
@@ -69,7 +70,7 @@ async function toCreateUserErrorMessage(response: Response): Promise<string> {
   if (response.status === 409) return 'An account with this email already exists.';
   if (response.status === 403) return "You don't have permission to create accounts.";
   if (response.status === 400) {
-    const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
+    const body = await readApiErrorBody(response);
     const message = (
       Array.isArray(body?.message) ? body.message.join(' ') : String(body?.message ?? '')
     ).toLowerCase();

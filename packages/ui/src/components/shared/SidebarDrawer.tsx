@@ -67,13 +67,14 @@ export function SidebarDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className={`absolute inset-y-0 right-0 flex w-[85vw] max-w-[320px] flex-col bg-white shadow-2xl ${panelAnimation}`}
+        className={`absolute inset-y-0 right-0 flex w-[85vw] max-w-[320px] flex-col bg-pb-surface ${panelAnimation}`}
+        style={{ boxShadow: 'var(--pb-shadow-modal)' }}
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute top-3 right-3 z-10 rounded-full bg-[#f3f4f6] p-1.5 text-[#4a5565] transition-colors duration-150 hover:bg-[#e5e7eb] active:scale-90"
+          className="absolute top-3 right-3 z-10 rounded-full bg-pb-surface-3 p-1.5 text-pb-muted transition-colors duration-150 hover:bg-pb-border active:scale-90"
         >
           <XIcon className="size-3.5" />
         </button>

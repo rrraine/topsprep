@@ -1,8 +1,6 @@
 import {
-  LENIENCY_THRESHOLDS,
   RUBRIC_QUALITY_CREDIT,
-  type ContentBankRubric,
-  type LeniencyLevel,
+  RUBRIC_QUALITY_THRESHOLDS,
   type RubricCriterionScore,
   type RubricQualityLevel,
   type StaticRubricCriterion,
@@ -18,16 +16,15 @@ export interface ScorableCriterion {
 }
 
 /**
- * @description Maps the AI's 0–100 match percentage to a quality level through the item's
- * leniency (`LENIENCY_THRESHOLDS`) — the same percentage can be Excellent when lenient and only
- * Satisfactory when strict.
+ * @description Maps the AI's 0–100 match percentage to a quality level through one fixed
+ * standard (`RUBRIC_QUALITY_THRESHOLDS`) — no per-item leniency pick (removed; a redesigned
+ * rubric is deferred, see `TO-RESOLVE.md`).
  */
-export function toQualityLevel(matchPercent: number, leniency: LeniencyLevel): RubricQualityLevel {
-  const thresholds = LENIENCY_THRESHOLDS[leniency];
-  if (matchPercent >= thresholds.excellent) return 'excellent';
-  if (matchPercent >= thresholds.satisfactory) return 'satisfactory';
-  if (matchPercent >= thresholds.unsatisfactory) return 'unsatisfactory';
-  if (matchPercent >= thresholds.poor) return 'poor';
+export function toQualityLevel(matchPercent: number): RubricQualityLevel {
+  if (matchPercent >= RUBRIC_QUALITY_THRESHOLDS.excellent) return 'excellent';
+  if (matchPercent >= RUBRIC_QUALITY_THRESHOLDS.satisfactory) return 'satisfactory';
+  if (matchPercent >= RUBRIC_QUALITY_THRESHOLDS.unsatisfactory) return 'unsatisfactory';
+  if (matchPercent >= RUBRIC_QUALITY_THRESHOLDS.poor) return 'poor';
   return 'incorrect';
 }
 
@@ -46,40 +43,17 @@ export function fromStaticRubric(
 }
 
 /**
- * @description An admin-authored Performance rubric (UML/Diagram, Case Analysis). Rows keep their
- * authored proportions but are rescaled so they sum to `rubric.maxPoints` exactly — an admin's
- * criteria won't always add up to the item's total by hand.
- */
-export function fromItemRubric(rubric: ContentBankRubric): ScorableCriterion[] {
-  const authoredTotal = rubric.criteria.reduce((sum, row) => sum + Math.max(0, row.points), 0);
-  const scale = authoredTotal > 0 ? rubric.maxPoints / authoredTotal : 0;
-  return rubric.criteria.map((row) => ({
-    id: row.id,
-    label: row.label,
-    points: Math.max(0, row.points) * scale,
-    levels: {
-      excellent: row.excellent,
-      satisfactory: row.satisfactory,
-      unsatisfactory: row.unsatisfactory,
-      poor: row.poor,
-      incorrect: row.incorrect,
-    },
-  }));
-}
-
-/**
  * @description Scores each criterion from the AI's match percentages:
- * percentage → leniency → quality level → `RUBRIC_QUALITY_CREDIT` × the row's points. Deterministic
- * — the AI only supplies percentages, never points.
+ * percentage → quality level → `RUBRIC_QUALITY_CREDIT` × the row's points. Deterministic — the AI
+ * only supplies percentages, never points.
  */
 export function scoreRubric(
   criteria: ScorableCriterion[],
-  leniency: LeniencyLevel,
   matches: Map<string, { matchPercent: number; comment: string | null }>,
 ): RubricCriterionScore[] {
   return criteria.map((criterion) => {
     const match = matches.get(criterion.id) ?? { matchPercent: 0, comment: null };
-    const level = toQualityLevel(match.matchPercent, leniency);
+    const level = toQualityLevel(match.matchPercent);
     return {
       criterionId: criterion.id,
       label: criterion.label,

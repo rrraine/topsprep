@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   pickNextItem,
   pickNextItems,
-  targetDifficultyFor,
   type RoutingCandidate,
   type RoutingItemType,
   type RoutingState,
@@ -19,7 +18,6 @@ const item = (
   topicId,
   domainCode: 'TECHNOLOGY',
   type: 'MCQ',
-  difficulty: 3,
   ...overrides,
 });
 
@@ -43,15 +41,6 @@ const state = (overrides: Partial<RoutingState> = {}): RoutingState => ({
   ...overrides,
 });
 
-describe('targetDifficultyFor', () => {
-  it('maps the estimate onto the 1–5 difficulty scale', () => {
-    expect(targetDifficultyFor(0)).toBe(1);
-    expect(targetDifficultyFor(0.3)).toBe(2);
-    expect(targetDifficultyFor(0.5)).toBe(3);
-    expect(targetDifficultyFor(1)).toBe(5);
-  });
-});
-
 describe('pickNextItem', () => {
   it('returns null once every item has been served', () => {
     expect(pickNextItem([item('a', 't')], state({ excludedItemIds: new Set(['a']) }), 'zen')).toBe(
@@ -59,23 +48,20 @@ describe('pickNextItem', () => {
     );
   });
 
-  it('rotates the four types equally, skipping types the bank does not have yet', () => {
+  it('rotates the three types equally, skipping types the bank does not have yet', () => {
     const candidates = [
       ...['m1', 'm2', 'm3'].map((id) => item(id, 't', { type: 'MCQ' })),
       ...['s1', 's2', 's3'].map((id) => item(id, 't', { type: 'SHORT_ANSWER' })),
-      ...['p1', 'p2', 'p3'].map((id) => item(id, 't', { type: 'PERFORMANCE' })),
       // no DESCRIPTION items imported yet
     ];
 
-    const types = pickNextItems(candidates, state(), 'zen', 6).map((picked) => picked.type);
+    const types = pickNextItems(candidates, state(), 'zen', 4).map((picked) => picked.type);
 
     expect(types).toEqual([
       'MCQ',
       'SHORT_ANSWER',
-      'PERFORMANCE',
       'MCQ',
       'SHORT_ANSWER',
-      'PERFORMANCE',
     ] satisfies RoutingItemType[]);
   });
 
@@ -91,26 +77,6 @@ describe('pickNextItem', () => {
       'zen',
     );
     expect(next?.type).toBe('SHORT_ANSWER');
-  });
-
-  it('matches item difficulty to the topic estimate', () => {
-    const candidates = [1, 2, 3, 4, 5].map((difficulty) =>
-      item(`d${difficulty}`, 't', { difficulty }),
-    );
-
-    const weak = pickNextItem(
-      candidates,
-      state({ estimateByTopicId: new Map([['t', 0.1]]) }),
-      'topic',
-    );
-    const strong = pickNextItem(
-      candidates,
-      state({ estimateByTopicId: new Map([['t', 0.95]]) }),
-      'topic',
-    );
-
-    expect(weak?.difficulty).toBe(1);
-    expect(strong?.difficulty).toBe(5);
   });
 
   it('prefers an item the student has not seen this week', () => {

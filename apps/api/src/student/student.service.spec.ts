@@ -4,12 +4,14 @@ import { vi } from 'vitest';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
 import { AppConfigService } from '../config/index.js';
-import { ContentBankService, GradingService } from '../content-bank/index.js';
+import { ContentBankService, GradingService, PreAssessmentService } from '../content-bank/index.js';
 import { ExecutionService } from '../execution/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
 import { MockExamService } from '../mock-exam/index.js';
 import { ProgressInsightsService, RoadmapService } from '../roadmap/index.js';
+import { SchoolService } from '../school/index.js';
+import { SupportService } from '../support/index.js';
 import { StudentService } from './student.service.js';
 
 describe('StudentService', () => {
@@ -23,26 +25,35 @@ describe('StudentService', () => {
     getStudyActivitySummary: ReturnType<typeof vi.fn>;
     startSession: ReturnType<typeof vi.fn>;
     completeSession: ReturnType<typeof vi.fn>;
-    recordDiagnosticResponses: ReturnType<typeof vi.fn>;
+    recordPreAssessmentResult: ReturnType<typeof vi.fn>;
+    getPreAssessmentResult: ReturnType<typeof vi.fn>;
     assertPracticeSessionOpen: ReturnType<typeof vi.fn>;
     recordPracticeResponse: ReturnType<typeof vi.fn>;
     routeNextItemIds: ReturnType<typeof vi.fn>;
+    recordServedItems: ReturnType<typeof vi.fn>;
     getAnswerStatsSince: ReturnType<typeof vi.fn>;
     getRecentSessions: ReturnType<typeof vi.fn>;
     hasCompletedSessionSince: ReturnType<typeof vi.fn>;
   };
-  let mockExamService: { getLatestProjectedScore: ReturnType<typeof vi.fn> };
+  let mockExamService: {
+    getLatestProjectedScore: ReturnType<typeof vi.fn>;
+    getScoreChangeSincePrevious: ReturnType<typeof vi.fn>;
+    getBenchmark: ReturnType<typeof vi.fn>;
+  };
   let progressInsightsService: {
     getKnowledgeMap: ReturnType<typeof vi.fn>;
     getStudyProfileRadar: ReturnType<typeof vi.fn>;
   };
   let contentBankService: {
     getGradableItem: ReturnType<typeof vi.fn>;
+    getGradableItems: ReturnType<typeof vi.fn>;
     getStudentItem: ReturnType<typeof vi.fn>;
     getStudentItems: ReturnType<typeof vi.fn>;
-    getAuthoredExplanation: ReturnType<typeof vi.fn>;
-    getCachedExplanation: ReturnType<typeof vi.fn>;
-    cacheExplanation: ReturnType<typeof vi.fn>;
+    getExplanation: ReturnType<typeof vi.fn>;
+  };
+  let preAssessmentService: {
+    getStudentView: ReturnType<typeof vi.fn>;
+    grade: ReturnType<typeof vi.fn>;
   };
   let gradingService: { grade: ReturnType<typeof vi.fn> };
   let roadmapService: { buildStudyPlan: ReturnType<typeof vi.fn> };
@@ -51,6 +62,8 @@ describe('StudentService', () => {
   let aiGatewayService: {
     explainItem: ReturnType<typeof vi.fn>;
   };
+  let supportService: { submitProblemReport: ReturnType<typeof vi.fn> };
+  let schoolService: { suggest: ReturnType<typeof vi.fn>; getSchoolById: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     authService = {
@@ -61,7 +74,7 @@ describe('StudentService', () => {
         lastName: null,
         role: 'STUDENT',
         targetExamDate: null,
-        goalLevel: null,
+        goalCompetencyLevel: null,
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
       }),
@@ -72,15 +85,23 @@ describe('StudentService', () => {
       getStudyActivitySummary: vi.fn(),
       startSession: vi.fn(),
       completeSession: vi.fn(),
-      recordDiagnosticResponses: vi.fn(),
+      recordPreAssessmentResult: vi.fn(),
+      getPreAssessmentResult: vi.fn().mockResolvedValue(null),
       assertPracticeSessionOpen: vi.fn(),
       recordPracticeResponse: vi.fn(),
       routeNextItemIds: vi.fn(),
+      recordServedItems: vi.fn().mockResolvedValue(undefined),
       getAnswerStatsSince: vi.fn().mockResolvedValue({ answered: 0, graded: 0, correct: 0 }),
       getRecentSessions: vi.fn().mockResolvedValue([]),
       hasCompletedSessionSince: vi.fn().mockResolvedValue(false),
     };
-    mockExamService = { getLatestProjectedScore: vi.fn().mockResolvedValue(null) };
+    mockExamService = {
+      getLatestProjectedScore: vi.fn().mockResolvedValue(null),
+      getScoreChangeSincePrevious: vi
+        .fn()
+        .mockResolvedValue({ changePoints: null, sinceLabel: null }),
+      getBenchmark: vi.fn().mockResolvedValue(null),
+    };
     progressInsightsService = {
       getKnowledgeMap: vi.fn(),
       getStudyProfileRadar: vi.fn().mockResolvedValue({
@@ -100,13 +121,13 @@ describe('StudentService', () => {
     };
     contentBankService = {
       getGradableItem: vi.fn(),
+      getGradableItems: vi.fn().mockResolvedValue([]),
       getStudentItem: vi.fn(),
       getStudentItems: vi.fn(),
-      getAuthoredExplanation: vi.fn().mockResolvedValue(null),
-      getCachedExplanation: vi.fn().mockResolvedValue(null),
-      cacheExplanation: vi.fn(),
+      getExplanation: vi.fn().mockResolvedValue(null),
     };
     gradingService = { grade: vi.fn() };
+    preAssessmentService = { getStudentView: vi.fn(), grade: vi.fn() };
     roadmapService = {
       buildStudyPlan: vi.fn().mockResolvedValue({
         priority: {
@@ -122,6 +143,9 @@ describe('StudentService', () => {
         topics: [],
         totalQuestions: 0,
         totalPoints: 0,
+        todayQueue: [],
+        weekdayLessonCount: 0,
+        weeklyFocus: [],
       }),
     };
     rateLimiter = {
@@ -130,6 +154,11 @@ describe('StudentService', () => {
     executionService = { run: vi.fn() };
     aiGatewayService = {
       explainItem: vi.fn(),
+    };
+    supportService = { submitProblemReport: vi.fn() };
+    schoolService = {
+      suggest: vi.fn().mockResolvedValue([]),
+      getSchoolById: vi.fn().mockResolvedValue(null),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -141,11 +170,14 @@ describe('StudentService', () => {
         { provide: AiGatewayService, useValue: aiGatewayService },
         { provide: ContentBankService, useValue: contentBankService },
         { provide: GradingService, useValue: gradingService },
+        { provide: PreAssessmentService, useValue: preAssessmentService },
         { provide: RoadmapService, useValue: roadmapService },
         { provide: RedisRateLimiterService, useValue: rateLimiter },
         { provide: AppConfigService, useValue: { isTest: false, aiModel: 'gemini-2.5-flash' } },
         { provide: MockExamService, useValue: mockExamService },
         { provide: ProgressInsightsService, useValue: progressInsightsService },
+        { provide: SupportService, useValue: supportService },
+        { provide: SchoolService, useValue: schoolService },
       ],
     }).compile();
 
@@ -156,9 +188,10 @@ describe('StudentService', () => {
     const mcqItem = {
       id: 'item_1',
       topicId: 'topic_a',
-      type: 'MCQ',
+      type: 'MULTIPLE_CHOICE',
       question: 'Which data structure is FIFO?',
-      explanation: 'A queue removes the oldest element first.',
+      aiExplanationText: 'A queue removes the oldest element first.',
+      context: null,
       content: {
         type: 'multiple-choice',
         data: {
@@ -178,7 +211,6 @@ describe('StudentService', () => {
       methods: ['exact-match'],
       rubric: [],
       matchedAnswers: [],
-      testCases: null,
       feedback: null,
     };
 
@@ -204,19 +236,17 @@ describe('StudentService', () => {
       expect(progressSyncService.assertPracticeSessionOpen).toHaveBeenCalledWith(
         'user_1',
         'session_1',
-        'topic_a',
       );
       expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
         expect.objectContaining({
           topicId: 'topic_a',
-          countsTowardMastery: true,
           isCorrect: true,
           pointsAwarded: 5,
           responsePayload: { type: 'multiple-choice', selectedOptionId: 'B' },
         }),
       );
       expect(result.reveal.correctOptionId).toBe('B');
-      expect(result.explanation).toBe(mcqItem.explanation);
+      expect(result.explanation).toBe(mcqItem.aiExplanationText);
       expect(result.mastery).toMatchObject({ topicId: 'topic_a', estimate: 0.64 });
       // MCQ never reaches the AI, so it never spends the per-account AI budget.
       expect(rateLimiter.checkAndIncrement).not.toHaveBeenCalled();
@@ -249,8 +279,11 @@ describe('StudentService', () => {
     it('charges the AI budget for an AI-gradable type and stops when it is exhausted', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
-        type: 'DESCRIPTION',
-        content: { type: 'description', data: { scenario: null, leniencyLevel: 'standard' } },
+        type: 'DESCRIPTIVE',
+        content: {
+          type: 'description',
+          data: { leniencyLevel: 'standard', modelAnswerText: 'Model answer.' },
+        },
       });
       rateLimiter.checkAndIncrement.mockResolvedValue({ isBlocked: true, timeToBlockExpire: 120 });
 
@@ -263,11 +296,14 @@ describe('StudentService', () => {
       expect(gradingService.grade).not.toHaveBeenCalled();
     });
 
-    it('counts Description responses toward mastery', async () => {
+    it('records a Description response and reveals its stored model answer text', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
-        type: 'DESCRIPTION',
-        content: { type: 'description', data: { scenario: null, leniencyLevel: 'standard' } },
+        type: 'DESCRIPTIVE',
+        content: {
+          type: 'description',
+          data: { leniencyLevel: 'standard', modelAnswerText: 'Covers X, Y and Z.' },
+        },
       });
       progressSyncService.recordPracticeResponse.mockResolvedValue(null);
 
@@ -277,10 +313,11 @@ describe('StudentService', () => {
       });
 
       expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
-        expect.objectContaining({ countsTowardMastery: true }),
+        expect.objectContaining({ topicId: 'topic_a' }),
       );
       expect(result.mastery).toBeNull();
-      expect(result.reveal.modelAnswer).toBe(mcqItem.explanation);
+      expect(result.reveal.modelAnswer).toBe('Covers X, Y and Z.');
+      expect(result.explanation).toBe(mcqItem.aiExplanationText);
     });
   });
 
@@ -289,9 +326,10 @@ describe('StudentService', () => {
       contentBankService.getGradableItem.mockResolvedValue({
         id: 'item_1',
         topicId: 'topic_a',
-        type: 'MCQ',
+        type: 'MULTIPLE_CHOICE',
         question: 'Q',
-        explanation: 'Because.',
+        aiExplanationText: 'Because.',
+        context: null,
         content: {
           type: 'multiple-choice',
           data: { options: [{ id: 'A', text: 'x' }], answer: 'A' },
@@ -304,10 +342,9 @@ describe('StudentService', () => {
       expect(progressSyncService.assertPracticeSessionOpen).toHaveBeenCalledWith(
         'user_1',
         'session_1',
-        'topic_a',
       );
       expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
-        expect.objectContaining({ isCorrect: false, pointsAwarded: 0, countsTowardMastery: true }),
+        expect.objectContaining({ isCorrect: false, pointsAwarded: 0 }),
       );
       expect(result.grading).toMatchObject({ methods: ['revealed'], pointsAwarded: 0 });
       expect(result.reveal.correctOptionId).toBe('A');
@@ -316,7 +353,7 @@ describe('StudentService', () => {
 
   describe('getNextPracticeItems', () => {
     it("routes against the student's goal and serves the items without answer keys", async () => {
-      authService.findSafeUserById.mockResolvedValue({ id: 'user_1', goalLevel: 5 });
+      authService.findSafeUserById.mockResolvedValue({ id: 'user_1', goalCompetencyLevel: 5 });
       progressSyncService.routeNextItemIds.mockResolvedValue({
         itemIds: ['i1', 'i2'],
         exhausted: false,
@@ -333,6 +370,10 @@ describe('StudentService', () => {
         targetMastery: 0.9,
       });
       expect(contentBankService.getStudentItems).toHaveBeenCalledWith(['i1', 'i2']);
+      expect(progressSyncService.recordServedItems).toHaveBeenCalledWith('user_1', 'session_1', [
+        'i1',
+        'i2',
+      ]);
       expect(result).toEqual({ items: [{ id: 'i1' }, { id: 'i2' }], exhausted: false });
     });
   });
@@ -353,17 +394,17 @@ describe('StudentService', () => {
           id: 'mock_1',
           mode: 'MOCK_EXAM',
           completedAt: new Date('2026-10-09T03:00:00Z'),
-          topicName: null,
+          targetedTopicNames: [],
           projectedScore: 455,
           answered: 60,
           graded: 60,
           correct: 30,
         },
         {
-          id: 'study_1',
-          mode: 'STUDY_AREA',
+          id: 'targeted_1',
+          mode: 'TARGETED',
           completedAt: new Date('2026-10-08T03:00:00Z'),
-          topicName: 'Normalization',
+          targetedTopicNames: [],
           projectedScore: null,
           answered: 8,
           graded: 8,
@@ -373,7 +414,7 @@ describe('StudentService', () => {
           id: 'zen_1',
           mode: 'ZEN',
           completedAt: new Date('2026-10-07T03:00:00Z'),
-          topicName: null,
+          targetedTopicNames: [],
           projectedScore: null,
           answered: 2,
           graded: 0,
@@ -395,13 +436,13 @@ describe('StudentService', () => {
           href: '/practice/mock-exam/mock_1/result',
         },
         {
-          id: 'study_1',
-          label: 'Normalization',
-          mode: 'Study Area',
+          id: 'targeted_1',
+          label: 'Targeted practice',
+          mode: 'Practice',
           dateLabel: 'Oct 8, 2026',
           questionCount: 8,
           accuracyPercent: 75,
-          href: null,
+          href: '/sessions/targeted_1/results',
         },
         {
           id: 'zen_1',
@@ -410,7 +451,7 @@ describe('StudentService', () => {
           dateLabel: 'Oct 7, 2026',
           questionCount: 2,
           accuracyPercent: null,
-          href: null,
+          href: '/sessions/zen_1/results',
         },
       ]);
     });
@@ -421,7 +462,7 @@ describe('StudentService', () => {
       authService.findSafeUserById.mockResolvedValue({
         id: 'user_1',
         targetExamDate: null,
-        goalLevel: 4,
+        goalCompetencyLevel: 4,
         createdAt: new Date('2026-09-01T00:00:00Z'),
       });
       roadmapService.buildStudyPlan.mockResolvedValue({ topics: [] });
@@ -429,7 +470,7 @@ describe('StudentService', () => {
       await service.getStudyPlanOverview('user_1');
 
       expect(roadmapService.buildStudyPlan).toHaveBeenCalledWith('user_1', {
-        goalLevel: 4,
+        goalCompetencyLevel: 4,
         daysUntilExam: null,
       });
     });
@@ -534,17 +575,23 @@ describe('StudentService', () => {
   });
 
   describe('getProfileOverview', () => {
-    it('sources identity from the real user record and leaves program/university null', async () => {
+    it('sources identity, school and region from the real user record', async () => {
       authService.findSafeUserById.mockResolvedValue({
         id: 'user_1',
         email: 'student@example.com',
         firstName: 'Juan',
         lastName: 'Dela Cruz',
+        schoolId: 'school_1',
+        region: 'VII',
         role: 'STUDENT',
         targetExamDate: null,
-        goalLevel: null,
+        goalCompetencyLevel: null,
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      schoolService.getSchoolById.mockResolvedValue({
+        id: 'school_1',
+        name: 'Cebu Institute of Technology',
       });
       progressSyncService.getStudyActivitySummary.mockResolvedValue({
         currentStreakDays: 3,
@@ -561,9 +608,11 @@ describe('StudentService', () => {
         lastName: 'Dela Cruz',
         email: 'student@example.com',
       });
-      // program/university genuinely have no backend field at all, unlike firstName/lastName.
+      // program genuinely has no backend field at all; university is resolved from `User.schoolId`.
       expect(overview.program).toBeNull();
-      expect(overview.university).toBeNull();
+      expect(schoolService.getSchoolById).toHaveBeenCalledWith('school_1');
+      expect(overview.university).toBe('Cebu Institute of Technology');
+      expect(overview.region).toBe('VII');
       expect(overview.stats).toEqual({
         studyStreakDays: 3,
         sessionCount: 5,
@@ -597,7 +646,7 @@ describe('StudentService', () => {
         lastName: null,
         role: 'STUDENT',
         targetExamDate: new Date('2026-11-15T00:00:00Z'),
-        goalLevel: 4,
+        goalCompetencyLevel: 4,
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
       });
@@ -611,7 +660,7 @@ describe('StudentService', () => {
 
       const overview = await service.getProfileOverview('user_1');
 
-      expect(overview.examGoal).toEqual({ targetExamDate: '2026-11-15', goalLevel: 4 });
+      expect(overview.examGoal).toEqual({ targetExamDate: '2026-11-15', goalCompetencyLevel: 4 });
     });
 
     it('reports a null exam goal before the student picks one', async () => {
@@ -625,7 +674,7 @@ describe('StudentService', () => {
 
       const overview = await service.getProfileOverview('user_1');
 
-      expect(overview.examGoal).toEqual({ targetExamDate: null, goalLevel: null });
+      expect(overview.examGoal).toEqual({ targetExamDate: null, goalCompetencyLevel: null });
     });
 
     it('formats a label that stays in its UTC month even right at a local-time month boundary', async () => {
@@ -701,7 +750,70 @@ describe('StudentService', () => {
           { label: 'S', active: false },
           { label: 'S', active: false },
         ],
+        todayLessonsDone: 0,
+        todayLessonsPlanned: 0,
       });
+    });
+
+    it('counts today\'s Study Plan queue for the Week tab\'s "N / M lessons done today"', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+      roadmapService.buildStudyPlan.mockResolvedValue({
+        priority: {
+          topicId: null,
+          topicName: null,
+          moduleLabel: null,
+          competencyPercent: null,
+          reasonText: null,
+          recommendedTopicCount: 0,
+          estimatedMinutes: 0,
+        },
+        moduleSummaries: [],
+        topics: [],
+        totalQuestions: 0,
+        totalPoints: 0,
+        todayQueue: [
+          {
+            id: 'a',
+            domainCode: 'M1',
+            category: 'Software',
+            title: 'A',
+            whyText: '',
+            completed: true,
+            topicId: 't1',
+          },
+          {
+            id: 'b',
+            domainCode: 'M2',
+            category: 'Data',
+            title: 'B',
+            whyText: '',
+            completed: false,
+            topicId: 't2',
+          },
+          {
+            id: 'c',
+            domainCode: 'M3',
+            category: 'Security',
+            title: 'C',
+            whyText: '',
+            completed: true,
+            topicId: 't3',
+          },
+        ],
+        weekdayLessonCount: 3,
+        weeklyFocus: [],
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(overview.weeklyProgress.todayLessonsDone).toBe(2);
+      expect(overview.weeklyProgress.todayLessonsPlanned).toBe(3);
     });
 
     it('derives daysUntilExam, countdown, and goal.levelLabel from the same user record', async () => {
@@ -711,7 +823,7 @@ describe('StudentService', () => {
         email: 'student@example.com',
         role: 'STUDENT',
         targetExamDate: new Date('2026-10-10T00:00:00Z'),
-        goalLevel: 3,
+        goalCompetencyLevel: 3,
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
       });
@@ -726,7 +838,7 @@ describe('StudentService', () => {
       const overview = await service.getDashboardOverview('user_1');
 
       expect(overview.daysUntilExam).toBe(overview.countdown.days);
-      expect(overview.countdown.examDateLabel).toBe('October 10, 2026');
+      expect(overview.countdown.examDateLabel).toBe('Sat, Oct 10');
       expect(overview.countdown.goalLevelLabel).toBe('Level 3 — Competent');
       expect(overview.goal.levelLabel).toBe('Level 3 — Competent');
 
@@ -737,7 +849,7 @@ describe('StudentService', () => {
       authService.findSafeUserById.mockResolvedValue({
         id: 'user_1',
         targetExamDate: null,
-        goalLevel: 4,
+        goalCompetencyLevel: 4,
         createdAt: new Date('2026-09-01T00:00:00Z'),
       });
       progressSyncService.getStudyActivitySummary.mockResolvedValue({
@@ -767,6 +879,9 @@ describe('StudentService', () => {
         topics: [],
         totalQuestions: 0,
         totalPoints: 0,
+        todayQueue: [],
+        weekdayLessonCount: 0,
+        weeklyFocus: [],
       });
 
       progressInsightsService.getStudyProfileRadar.mockResolvedValue({
@@ -791,6 +906,9 @@ describe('StudentService', () => {
         currentPoints: 455,
         targetPoints: 600,
         pointsToNextLevel: 145,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+        weeklyCommitment: null,
       });
       expect(overview.mission).toMatchObject({
         topicId: 'topic_x',
@@ -838,11 +956,14 @@ describe('StudentService', () => {
     it('passes a parsed date and goal level through to AuthService', async () => {
       vi.useFakeTimers().setSystemTime(new Date('2026-09-10T12:00:00Z'));
 
-      await service.updateExamGoal('user_1', { targetExamDate: '2026-10-10', goalLevel: 4 });
+      await service.updateExamGoal('user_1', {
+        targetExamDate: '2026-10-10',
+        goalCompetencyLevel: 4,
+      });
 
       expect(authService.updateStudentExamGoal).toHaveBeenCalledWith('user_1', {
         targetExamDate: new Date('2026-10-10T00:00:00.000Z'),
-        goalLevel: 4,
+        goalCompetencyLevel: 4,
       });
 
       vi.useRealTimers();
@@ -857,9 +978,11 @@ describe('StudentService', () => {
     });
 
     it('leaves a field untouched when omitted from the dto', async () => {
-      await service.updateExamGoal('user_1', { goalLevel: 2 });
+      await service.updateExamGoal('user_1', { goalCompetencyLevel: 2 });
 
-      expect(authService.updateStudentExamGoal).toHaveBeenCalledWith('user_1', { goalLevel: 2 });
+      expect(authService.updateStudentExamGoal).toHaveBeenCalledWith('user_1', {
+        goalCompetencyLevel: 2,
+      });
     });
 
     it('rejects a date already in the past', async () => {
@@ -883,39 +1006,80 @@ describe('StudentService', () => {
     });
   });
 
-  describe('submitDiagnosticResponses', () => {
-    it('maps ProgressSyncService results into the public DiagnosticBaselineResult shape', async () => {
-      progressSyncService.recordDiagnosticResponses.mockResolvedValue([
-        {
-          topicId: 'topic_a',
-          topicCode: 'TA',
-          topicName: 'Topic A',
-          domainCode: 'TECHNOLOGY',
-          estimate: 0.62,
-          observationCount: 3,
-        },
-      ]);
-      const responses = [{ itemId: 'item_1', isCorrect: true }];
-
-      const result = await service.submitDiagnosticResponses('user_1', 'session_1', responses);
-
-      expect(progressSyncService.recordDiagnosticResponses).toHaveBeenCalledWith(
-        'user_1',
-        'session_1',
-        responses,
-      );
-      expect(result).toEqual({
-        topics: [
-          {
-            topicId: 'topic_a',
-            topicCode: 'TA',
-            topicName: 'Topic A',
-            domainCode: 'TECHNOLOGY',
-            estimate: 0.62,
-            observationCount: 3,
-          },
-        ],
+  describe('getPreAssessment', () => {
+    it('returns the saved result when the student already took it', async () => {
+      const submittedAt = new Date('2026-11-01T05:00:00Z');
+      progressSyncService.getPreAssessmentResult.mockResolvedValue({
+        version: 1,
+        form: 'A',
+        domains: [{ code: 'M1', earned: 15, possible: 25 }],
+        totalEarned: 15,
+        totalPossible: 100,
+        submittedAt,
       });
+
+      expect(await service.getPreAssessment('user_1')).toEqual({
+        status: 'completed',
+        result: {
+          version: 1,
+          form: 'A',
+          domains: [{ code: 'M1', earned: 15, possible: 25 }],
+          totalEarned: 15,
+          totalPossible: 100,
+          submittedAt: '2026-11-01T05:00:00.000Z',
+        },
+      });
+      expect(preAssessmentService.getStudentView).not.toHaveBeenCalled();
+    });
+
+    it("otherwise returns this student's questions", async () => {
+      preAssessmentService.getStudentView.mockReturnValue({
+        version: 1,
+        form: 'A',
+        unreviewed: true,
+        questions: [],
+      });
+
+      expect(await service.getPreAssessment('user_1')).toEqual({
+        status: 'not-started',
+        version: 1,
+        form: 'A',
+        unreviewed: true,
+        questions: [],
+      });
+      expect(preAssessmentService.getStudentView).toHaveBeenCalledWith('user_1');
+    });
+  });
+
+  describe('submitPreAssessment', () => {
+    it('grades, stores and returns the result', async () => {
+      const graded = {
+        version: 1,
+        form: 'A',
+        responses: [],
+        domains: [{ code: 'M1', earned: 0, possible: 25 }],
+        totalEarned: 0,
+        totalPossible: 100,
+      };
+      preAssessmentService.grade.mockReturnValue(graded);
+      progressSyncService.recordPreAssessmentResult.mockResolvedValue({
+        version: 1,
+        form: 'A',
+        domains: graded.domains,
+        totalEarned: 0,
+        totalPossible: 100,
+        submittedAt: new Date('2026-11-01T05:00:00Z'),
+      });
+      const request = { version: 1, responses: [{ questionId: 'q', choice: 'idk', timeMs: 10 }] };
+
+      const result = await service.submitPreAssessment('user_1', request);
+
+      expect(preAssessmentService.grade).toHaveBeenCalledWith(1, request.responses);
+      expect(progressSyncService.recordPreAssessmentResult).toHaveBeenCalledWith({
+        userId: 'user_1',
+        ...graded,
+      });
+      expect(result.submittedAt).toBe('2026-11-01T05:00:00.000Z');
     });
   });
 
@@ -928,8 +1092,8 @@ describe('StudentService', () => {
       studentAnswer: '403',
     };
 
-    it('returns the authored explanation without touching the AI cache or Gateway', async () => {
-      contentBankService.getAuthoredExplanation.mockResolvedValue(
+    it("returns the item's stored aiExplanationText without calling the AI Gateway", async () => {
+      contentBankService.getExplanation.mockResolvedValue(
         'A 404 response means the server could not find the requested resource.',
       );
 
@@ -937,50 +1101,25 @@ describe('StudentService', () => {
         succeeded: true,
         explanation: 'A 404 response means the server could not find the requested resource.',
       });
-      expect(contentBankService.getAuthoredExplanation).toHaveBeenCalledWith('item_1');
-      expect(contentBankService.getCachedExplanation).not.toHaveBeenCalled();
+      expect(contentBankService.getExplanation).toHaveBeenCalledWith('item_1');
       expect(aiGatewayService.explainItem).not.toHaveBeenCalled();
-      expect(contentBankService.cacheExplanation).not.toHaveBeenCalled();
     });
 
-    it('calls the AI Gateway and caches the result when there is no authored explanation and no cache hit', async () => {
-      contentBankService.getCachedExplanation.mockResolvedValue(null);
+    it('falls through to the AI Gateway when the item has no stored explanation (not a real item)', async () => {
+      contentBankService.getExplanation.mockResolvedValue(null);
       const result = { succeeded: true, explanation: '404 means the resource was not found.' };
       aiGatewayService.explainItem.mockResolvedValue(result);
 
       await expect(service.explainItem(request)).resolves.toEqual(result);
-      expect(contentBankService.getCachedExplanation).toHaveBeenCalledWith(
-        'item_1',
-        'gemini-2.5-flash',
-      );
       expect(aiGatewayService.explainItem).toHaveBeenCalledWith(request);
-      expect(contentBankService.cacheExplanation).toHaveBeenCalledWith(
-        'item_1',
-        result.explanation,
-        'gemini-2.5-flash',
-      );
     });
 
-    it('returns the cached explanation without calling the AI Gateway on a cache hit', async () => {
-      contentBankService.getCachedExplanation.mockResolvedValue(
-        '404 means the resource was not found.',
-      );
-
-      await expect(service.explainItem(request)).resolves.toEqual({
-        succeeded: true,
-        explanation: '404 means the resource was not found.',
-      });
-      expect(aiGatewayService.explainItem).not.toHaveBeenCalled();
-      expect(contentBankService.cacheExplanation).not.toHaveBeenCalled();
-    });
-
-    it('does not cache a failed AI Gateway result', async () => {
-      contentBankService.getCachedExplanation.mockResolvedValue(null);
+    it('surfaces a failed AI Gateway result as-is', async () => {
+      contentBankService.getExplanation.mockResolvedValue(null);
       const result = { succeeded: false, explanation: "We couldn't generate an explanation..." };
       aiGatewayService.explainItem.mockResolvedValue(result);
 
       await expect(service.explainItem(request)).resolves.toEqual(result);
-      expect(contentBankService.cacheExplanation).not.toHaveBeenCalled();
     });
   });
 });

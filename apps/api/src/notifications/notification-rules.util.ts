@@ -150,8 +150,8 @@ export function planStudentNotifications(signals: StudentNotificationSignals): N
     drafts.push({
       kind: NotificationKind.MOCK_EXAM_OPEN,
       dedupeKey: `mock-exam-open:${weekKey}`,
-      title: "This week's Mock Exam is open",
-      body: '75 items in 150 minutes, scored on the TOPCIT structure. You can take one each week (Mon–Sun).',
+      title: 'Ready for a Mock Exam this week?',
+      body: '75 items in 150 minutes, scored on the TOPCIT structure. Take one whenever you want a fresh estimated score.',
       href: '/practice/mock-exam',
       occurredAt: laterOf(weekStart, signals.accountCreatedAt),
     });
