@@ -1203,3 +1203,28 @@ refresh returns a working access token → a second refresh with the rotated coo
 - `packages/ui/src/lib/authorized-fetch.ts` — refresh-and-retry, `refreshAccessToken`,
   `signOutLocally`
 - `packages/ui/src/lib/password-change.ts` — refresh-and-retry on 401
+
+## 42. [CONTENT-BANK] Redesigned AI-grading rubric for Descriptive/Critical Thinking — open, deferred
+
+While importing the Pebble question bank and simplifying `MCQOption`/`ModelAnswer` to flat
+`String[]` columns (see `CLOSED_DECISIONS.md` DATABASE, 2026-11-04), `LeniencyLevel` and the
+per-item lenient/standard/strict leniency pick were removed outright — there's no JSON object left
+to hold it, and the developer confirmed "no more Leniency levels, absolutely." AI-rubric grading
+for Descriptive/Critical Thinking still runs (`GradingService.withRubric`/`AiGatewayService
+.gradeWithRubric`), but now against one fixed standard (`RUBRIC_QUALITY_THRESHOLDS`, the old
+"standard" leniency row) rather than an admin-chosen band. `DescriptionGradingConfig` (the
+singleton table that backed the old leniency-band picker) is now unused — nothing reads or writes
+`bands` — but wasn't dropped, since removing a whole model wasn't explicitly requested.
+
+Not a bug — the current fixed-standard grading works end to end (AI call, rubric scoring, points).
+This is tracking that a **redesigned rubric** is planned for later: what replaces the removed
+leniency concept (if anything), whether criteria/weights become admin-configurable again, and
+whether `DescriptionGradingConfig` gets repurposed or dropped. Revisit when that design exists —
+until then, `DESCRIPTIVE_RUBRIC`'s current static criteria and the one fixed threshold set are the
+deliberate placeholder, not a bug to fix opportunistically.
+
+- `packages/types/src/constants/grading-rubric.constant.ts` — `RUBRIC_QUALITY_THRESHOLDS`,
+  `DESCRIPTIVE_RUBRIC`
+- `apps/api/src/content-bank/grading/grading.service.ts`, `rubric-score.util.ts`
+- `apps/api/src/ai-gateway/ai-gateway.service.ts` — `GRADING_STANDARD_GUIDANCE`
+- `packages/db/schema.prisma` — `DescriptionGradingConfig` (now unused, not dropped)

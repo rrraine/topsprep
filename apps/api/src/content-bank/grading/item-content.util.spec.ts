@@ -21,10 +21,7 @@ const row = (overrides: Partial<QuestionContentRow>): QuestionContentRow => ({
 describe('readGradableContent', () => {
   it('narrows a row by its QuestionType', () => {
     const content = readGradableContent(
-      row({
-        type: 'DESCRIPTIVE',
-        modelAnswer: { modelText: { leniencyLevel: 'standard', modelAnswerText: 'm' } },
-      }),
+      row({ type: 'DESCRIPTIVE', modelAnswer: { modelText: ['m'] } }),
     );
     expect(content.type).toBe('description');
   });
@@ -47,60 +44,29 @@ describe('toStudentItemContent', () => {
     const content = readGradableContent(
       row({
         type: 'MULTIPLE_CHOICE',
-        mcqOption: {
-          options: [
-            { id: 'A', text: 'Stack' },
-            { id: 'B', text: 'Queue' },
-          ],
-          correctAnswer: 'B',
-        },
+        mcqOption: { options: ['Stack', 'Queue'], correctAnswer: ['Queue'] },
       }),
     );
     expect(toStudentItemContent(content)).toEqual({
       type: 'multiple-choice',
-      options: [
-        { id: 'A', text: 'Stack' },
-        { id: 'B', text: 'Queue' },
-      ],
+      options: ['Stack', 'Queue'],
     });
   });
 
-  it('strips Identification answers and aliases', () => {
+  it('strips the Short Answer accepted answers, keeping only the count', () => {
     const content = readGradableContent(
       row({
         type: 'SHORT_ANSWER',
-        modelAnswer: {
-          modelText: {
-            subtype: 'IDENTIFICATION',
-            requiredCount: 1,
-            answers: [{ id: 1, text: 'encapsulation', aliases: ['data hiding'] }],
-          },
-        },
+        mcqOption: { options: [], correctAnswer: ['TCP', 'UDP', 'ICMP'] },
       }),
     );
-    expect(leaks(content, ['encapsulation', 'data hiding'])).toEqual([]);
-  });
-
-  it('strips the Written model answer text', () => {
-    const content = readGradableContent(
-      row({
-        type: 'SHORT_ANSWER',
-        modelAnswer: {
-          modelText: { subtype: 'WRITTEN', modelAnswerText: 'SECRET REFERENCE' },
-        },
-      }),
-    );
-    expect(leaks(content, ['SECRET REFERENCE'])).toEqual([]);
+    expect(leaks(content, ['TCP', 'UDP', 'ICMP'])).toEqual([]);
+    expect(toStudentItemContent(content)).toEqual({ type: 'short-answer', requiredCount: 3 });
   });
 
   it('strips the Description model answer, keeping only the word cap', () => {
     const content = readGradableContent(
-      row({
-        type: 'DESCRIPTIVE',
-        modelAnswer: {
-          modelText: { leniencyLevel: 'standard', modelAnswerText: 'SECRET MODEL ANSWER' },
-        },
-      }),
+      row({ type: 'DESCRIPTIVE', modelAnswer: { modelText: ['SECRET MODEL ANSWER'] } }),
     );
     expect(leaks(content, ['SECRET MODEL ANSWER'])).toEqual([]);
   });
@@ -110,9 +76,7 @@ describe('toStudentItemContent', () => {
       row({
         type: 'CRITICAL_THINKING',
         criticalThinkingScore: 80,
-        modelAnswer: {
-          modelText: { leniencyLevel: 'standard', modelAnswerText: 'SECRET MODEL ANSWER' },
-        },
+        modelAnswer: { modelText: ['SECRET MODEL ANSWER'] },
       }),
     );
     expect(leaks(content, ['SECRET MODEL ANSWER'])).toEqual([]);
@@ -128,7 +92,7 @@ describe('maxPointsFor', () => {
     expect(
       maxPointsFor(
         readGradableContent(
-          row({ type: 'MULTIPLE_CHOICE', mcqOption: { options: [], correctAnswer: 'A' } }),
+          row({ type: 'MULTIPLE_CHOICE', mcqOption: { options: ['x'], correctAnswer: ['x'] } }),
         ),
       ),
     ).toBe(5);
@@ -139,7 +103,7 @@ describe('maxPointsFor', () => {
       row({
         type: 'CRITICAL_THINKING',
         criticalThinkingScore: 60,
-        modelAnswer: { modelText: { leniencyLevel: 'standard', modelAnswerText: 'm' } },
+        modelAnswer: { modelText: ['m'] },
       }),
     );
     expect(maxPointsFor(content)).toBe(60);
@@ -151,7 +115,7 @@ describe('maxPointsFor', () => {
         row({
           type: 'CRITICAL_THINKING',
           criticalThinkingScore: null,
-          modelAnswer: { modelText: { leniencyLevel: 'standard', modelAnswerText: 'm' } },
+          modelAnswer: { modelText: ['m'] },
         }),
       ),
     ).toThrow(InternalServerErrorException);
@@ -159,30 +123,19 @@ describe('maxPointsFor', () => {
 });
 
 describe('toAnswerReveal', () => {
-  it('reveals Identification answers with their aliases after answering', () => {
+  it('reveals the accepted Short Answer answers after answering', () => {
     const content = readGradableContent(
       row({
         type: 'SHORT_ANSWER',
-        modelAnswer: {
-          modelText: {
-            subtype: 'IDENTIFICATION',
-            requiredCount: 1,
-            answers: [{ id: 1, text: 'encapsulation', aliases: ['data hiding'] }],
-          },
-        },
+        mcqOption: { options: [], correctAnswer: ['encapsulation'] },
       }),
     );
-    expect(toAnswerReveal(content).acceptedAnswers).toEqual(['encapsulation (data hiding)']);
+    expect(toAnswerReveal(content).acceptedAnswers).toEqual(['encapsulation']);
   });
 
   it('reveals the stored model answer for Description', () => {
     const content = readGradableContent(
-      row({
-        type: 'DESCRIPTIVE',
-        modelAnswer: {
-          modelText: { leniencyLevel: 'standard', modelAnswerText: 'Book has many Loans' },
-        },
-      }),
+      row({ type: 'DESCRIPTIVE', modelAnswer: { modelText: ['Book has many Loans'] } }),
     );
     expect(toAnswerReveal(content).modelAnswer).toBe('Book has many Loans');
   });
@@ -190,31 +143,29 @@ describe('toAnswerReveal', () => {
 
 describe('parsePracticeItemAnswer', () => {
   const mcq = readGradableContent(
-    row({
-      type: 'MULTIPLE_CHOICE',
-      mcqOption: { options: [{ id: 'A', text: 'x' }], correctAnswer: 'A' },
-    }),
+    row({ type: 'MULTIPLE_CHOICE', mcqOption: { options: ['x'], correctAnswer: ['x'] } }),
   );
-  const written = readGradableContent(
-    row({
-      type: 'SHORT_ANSWER',
-      modelAnswer: { modelText: { subtype: 'WRITTEN', modelAnswerText: 'm' } },
-    }),
+  const shortAnswer = readGradableContent(
+    row({ type: 'SHORT_ANSWER', mcqOption: { options: [], correctAnswer: ['one'] } }),
   );
 
   it('accepts a well-formed answer for the item', () => {
     expect(
-      parsePracticeItemAnswer(mcq, { type: 'multiple-choice', selectedOptionId: 'A' }),
+      parsePracticeItemAnswer(mcq, { type: 'multiple-choice', selectedOptionId: 'x' }),
     ).toEqual({
       type: 'multiple-choice',
-      selectedOptionId: 'A',
+      selectedOptionId: 'x',
     });
   });
 
   it.each([
     ['a different item type', mcq, { type: 'description', text: 'essay' }],
     ['a missing option id', mcq, { type: 'multiple-choice' }],
-    ['two entries for a Written item', written, { type: 'short-answer', answers: ['a', 'b'] }],
+    [
+      'more entries than blanks for a 1-blank item',
+      shortAnswer,
+      { type: 'short-answer', answers: ['a', 'b'] },
+    ],
   ])('rejects %s', (_label, content, raw) => {
     expect(() => parsePracticeItemAnswer(content, raw)).toThrow(BadRequestException);
   });

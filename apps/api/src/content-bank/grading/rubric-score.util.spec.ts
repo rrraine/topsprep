@@ -8,23 +8,16 @@ import {
 } from './rubric-score.util.js';
 
 describe('toQualityLevel', () => {
-  it('maps the same AI percentage differently per leniency', () => {
-    expect(toQualityLevel(92, 'lenient')).toBe('excellent');
-    expect(toQualityLevel(92, 'standard')).toBe('satisfactory');
-    expect(toQualityLevel(92, 'strict')).toBe('satisfactory');
-
-    expect(toQualityLevel(80, 'lenient')).toBe('satisfactory');
-    expect(toQualityLevel(80, 'standard')).toBe('unsatisfactory');
-    expect(toQualityLevel(80, 'strict')).toBe('unsatisfactory');
-
-    expect(toQualityLevel(45, 'lenient')).toBe('poor');
-    expect(toQualityLevel(45, 'standard')).toBe('poor');
-    expect(toQualityLevel(45, 'strict')).toBe('incorrect');
+  it('maps an AI percentage to a quality level against the one fixed standard', () => {
+    expect(toQualityLevel(92)).toBe('satisfactory');
+    expect(toQualityLevel(80)).toBe('unsatisfactory');
+    expect(toQualityLevel(45)).toBe('poor');
+    expect(toQualityLevel(30)).toBe('incorrect');
   });
 
-  it('only gives excellent at 100 outside lenient grading', () => {
-    expect(toQualityLevel(100, 'strict')).toBe('excellent');
-    expect(toQualityLevel(99, 'standard')).toBe('satisfactory');
+  it('only gives excellent at 100', () => {
+    expect(toQualityLevel(100)).toBe('excellent');
+    expect(toQualityLevel(99)).toBe('satisfactory');
   });
 });
 
@@ -41,7 +34,6 @@ describe('scoreRubric', () => {
     const criteria = fromStaticRubric(DESCRIPTIVE_RUBRIC, 30);
     const scores = scoreRubric(
       criteria,
-      'standard',
       new Map([
         ['conceptual-accuracy', { matchPercent: 100, comment: 'Precise.' }],
         ['completeness', { matchPercent: 86, comment: null }],

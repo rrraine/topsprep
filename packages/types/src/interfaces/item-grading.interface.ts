@@ -1,33 +1,31 @@
 import type { TopicMasteryEstimate } from './knowledge-map.interface.js';
 import type { PracticeItemContext } from './practice-item-context.interface.js';
-import type { PracticeMcqOption } from './practice-session.interface.js';
 
 /**
- * Multiple-choice content — `MCQOption.options`/`correctAnswer` (one row per `Question`, keyed by
- * its id). `answer` is the id of the correct entry in `options` (the question bank uses `A`–`D`).
- * Single-select, graded all-or-nothing.
+ * Multiple-choice content — `MCQOption.options`/`correctAnswer` (one row per `Question`). An
+ * option is its own text now (no separate id) — `answer` is the exact text of the correct entry
+ * in `options`. Single-select, graded all-or-nothing.
  */
 export interface McqContentData {
-  options: PracticeMcqOption[];
+  options: string[];
   answer: string;
 }
 
 /**
  * The type-specific part of an item as served to a student in Zen/Targeted practice — every
  * answer key is stripped server-side (MCQ `answer`, Identification `answers`, rubric model
- * answers). Discriminate on `type`, then `subtype`. The context block any of these may carry
- * (e.g. the code snippet an MCQ question refers to) is `StudentPracticeItem.context`, shared
- * across every type (see `PracticeItemContext`).
+ * answers). Discriminate on `type`. The context block any of these may carry (e.g. the code
+ * snippet an MCQ question refers to) is `StudentPracticeItem.context`, shared across every type
+ * (see `PracticeItemContext`).
  */
 export type StudentItemContent =
-  | { type: 'multiple-choice'; options: PracticeMcqOption[] }
+  | { type: 'multiple-choice'; options: string[] }
   | {
       type: 'short-answer';
-      subtype: 'IDENTIFICATION';
-      /** How many answers earn full credit — drives the number of answer inputs shown. */
+      /** How many answers the student must give (one per blank named in the question text) —
+       *  drives the number of answer inputs shown. Identification style only now. */
       requiredCount: number;
     }
-  | { type: 'short-answer'; subtype: 'WRITTEN'; maxWords: number }
   | { type: 'description'; maxWords: number }
   | {
       type: 'critical-thinking';

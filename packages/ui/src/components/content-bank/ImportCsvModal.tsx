@@ -4,8 +4,6 @@ import type {
   ContentBankItemType,
   ContentBankStatus,
   CreateContentBankItemInput,
-  LeniencyLevel,
-  PracticeMcqOption,
 } from '@topsprep/types';
 import { CRITICAL_THINKING_SCORE_TIERS } from '@topsprep/types';
 import { useRef, useState } from 'react';
@@ -17,7 +15,7 @@ import { WarningIcon } from '../icons/WarningIcon';
 import { XCircleIcon } from '../icons/XCircleIcon';
 import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
-import { MAX_OPTIONS, optionLetterAt } from './mcq-options.constant';
+import { MAX_OPTIONS } from './mcq-options.constant';
 import { useToast } from '../toast/ToastProvider';
 
 const VALID_TYPES: ContentBankItemType[] = [
@@ -28,8 +26,6 @@ const VALID_TYPES: ContentBankItemType[] = [
 ];
 const VALID_STATUSES: ContentBankStatus[] = ['draft', 'under-review', 'published'];
 const DEFAULT_STATUS: ContentBankStatus = 'under-review';
-const VALID_LENIENCY_LEVELS: LeniencyLevel[] = ['lenient', 'standard', 'strict'];
-const DEFAULT_LENIENCY_LEVEL: LeniencyLevel = 'standard';
 const DEFAULT_CRITICAL_THINKING_SCORE = CRITICAL_THINKING_SCORE_TIERS[0];
 
 const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
@@ -42,10 +38,10 @@ const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
 const OPTION_SEPARATOR = '|';
 
 const TEMPLATE_CSV = [
-  'question,topic,type,status,options,correctAnswer,modelAnswer,aiExplanationText,context,leniencyLevel,criticalThinkingScore',
-  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,,',
-  '"Explain how you would design a rate limiter for a public API.","Software Engineering",description,under-review,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A rate limiter caps how many requests a client can make in a window.","A public API is receiving abusive traffic from a small number of clients.",standard,',
-  '"Weigh the trade-offs of normalizing vs. denormalizing a reporting database.","Data Management",critical-thinking,under-review,,,"Normalizing reduces redundancy but costs join performance; denormalizing speeds reads but risks inconsistency — the right call depends on read/write ratio.","There is no single correct answer — explain your reasoning.",,standard,60',
+  'question,topic,type,status,options,correctAnswer,modelAnswer,aiExplanationText,context,criticalThinkingScore',
+  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,',
+  '"Explain how you would design a rate limiter for a public API.","Software Engineering",description,under-review,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A rate limiter caps how many requests a client can make in a window.","A public API is receiving abusive traffic from a small number of clients.",',
+  '"Weigh the trade-offs of normalizing vs. denormalizing a reporting database.","Data Management",critical-thinking,under-review,,,"Normalizing reduces redundancy but costs join performance; denormalizing speeds reads but risks inconsistency — the right call depends on read/write ratio.","There is no single correct answer — explain your reasoning.",,60',
 ].join('\n');
 
 /** @description Maps a raw `status` cell to a `ContentBankStatus`, tolerating spaces/underscores in place of the hyphen (`"Under Review"`, `under_review`); falls back to `DEFAULT_STATUS` when blank or unrecognized. */
@@ -104,35 +100,27 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
 
   let typeSpecific: Partial<CreateContentBankItemInput> = {};
   if (type === 'multiple-choice') {
-    const optionTexts = (raw.options ?? '')
+    const options = (raw.options ?? '')
       .split(OPTION_SEPARATOR)
       .map((option) => option.trim())
       .filter((option) => option.length > 0)
       .slice(0, MAX_OPTIONS);
-    const options: PracticeMcqOption[] = optionTexts.map((text, index) => ({
-      id: optionLetterAt(index),
-      text,
-    }));
     const correctAnswerText = (raw.correctanswer ?? '').trim();
-    const correctOption = options.find((option) => option.text === correctAnswerText);
     if (options.length < 2)
       errors.push(`Needs at least 2 options (separate with "${OPTION_SEPARATOR}")`);
     if (!correctAnswerText) errors.push('Missing correct answer');
-    else if (!correctOption) errors.push('Correct answer must match one of the options exactly');
-    typeSpecific = { options, correctAnswer: correctOption?.id ?? '' };
+    else if (!options.includes(correctAnswerText))
+      errors.push('Correct answer must match one of the options exactly');
+    typeSpecific = { options, correctAnswer: correctAnswerText };
   } else if (type === 'short-answer') {
-    // Identification's nested structure (model answers + aliases) doesn't fit a flat CSV row, and
-    // Written needs its own modelAnswer text — neither subtype is importable via CSV yet.
+    // A flat CSV row doesn't fit Short Answer's own-ordered accepted-answers list well enough
+    // yet (no separator convention agreed) — not importable via CSV yet.
     errors.push('Short Answer isn’t importable via CSV yet — use Add Question instead');
   } else if (type === 'description' || type === 'critical-thinking') {
     const modelAnswerText = (raw.modelanswer ?? '').trim();
     if (!modelAnswerText) errors.push('Missing modelAnswer');
-    const leniencyRaw = (raw.leniencylevel ?? '').trim().toLowerCase();
-    const leniencyLevel = VALID_LENIENCY_LEVELS.includes(leniencyRaw as LeniencyLevel)
-      ? (leniencyRaw as LeniencyLevel)
-      : DEFAULT_LENIENCY_LEVEL;
     if (type === 'description') {
-      typeSpecific = { description: { leniencyLevel, modelAnswerText } };
+      typeSpecific = { description: { modelAnswerText } };
     } else {
       const scoreRaw = Number((raw.criticalthinkingscore ?? '').trim());
       const score = (CRITICAL_THINKING_SCORE_TIERS as readonly number[]).includes(scoreRaw)
@@ -144,7 +132,7 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
         );
       }
       typeSpecific = {
-        criticalThinking: { leniencyLevel, modelAnswerText },
+        criticalThinking: { modelAnswerText },
         criticalThinkingScore: score ?? DEFAULT_CRITICAL_THINKING_SCORE,
       };
     }
@@ -365,9 +353,7 @@ export function ImportCsvModal({
                 <li>
                   <span className="font-semibold">description</span> and{' '}
                   <span className="font-semibold">critical-thinking</span> need{' '}
-                  <span className="font-semibold">modelAnswer</span> and optionally{' '}
-                  <span className="font-semibold">leniencyLevel</span> (lenient / standard / strict
-                  — defaults to standard); critical-thinking also needs{' '}
+                  <span className="font-semibold">modelAnswer</span>; critical-thinking also needs{' '}
                   <span className="font-semibold">criticalThinkingScore</span> (one of{' '}
                   {CRITICAL_THINKING_SCORE_TIERS.join(', ')})
                 </li>

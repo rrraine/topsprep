@@ -3,7 +3,6 @@ import type {
   DescriptiveContentData,
 } from './description-item.interface.js';
 import type { PracticeItemContext } from './practice-item-context.interface.js';
-import type { PracticeMcqOption } from './practice-session.interface.js';
 import type { ShortAnswerContentData } from './short-answer-item.interface.js';
 
 // Single source of truth for the valid `type`/`status` values — every backend DTO that validates
@@ -71,20 +70,20 @@ export interface CreateContentBankItemInput {
   status: ContentBankStatus;
   /** The AI-generated explanation shown to a student after answering — `Question.aiExplanationText`. */
   aiExplanationText: string;
-  /** multiple-choice only — up to 6 entries, matches `PracticeMcqOption`'s `{ id, text }` shape. */
-  options?: PracticeMcqOption[];
-  /** multiple-choice only — the id of the correct entry in `options`. Binary scoring: a submitted
-   * answer earns the item's full points only on an exact match, otherwise zero (no partial
-   * credit). Always worth a fixed 5 points — there is no per-item override. */
+  /** multiple-choice only — up to 6 plain-text choices. */
+  options?: string[];
+  /** multiple-choice only — the exact text of the correct entry in `options`. Binary scoring: a
+   * submitted answer earns the item's full points only on an exact match, otherwise zero (no
+   * partial credit). Always worth a fixed 5 points — there is no per-item override. */
   correctAnswer?: string;
-  /** short-answer only — Identification or Written, worth a fixed 10 points either way (scored by
-   * requiredCount/alias/concept matching rather than this flat amount — see
+  /** short-answer only — Identification style, worth a fixed 10 points (deterministic positional
+   * exact-match scoring against `answers`, no AI, no fuzzy/alias matching — see
    * `ShortAnswerContentData`). */
   shortAnswer?: ShortAnswerContentData;
-  /** description only — worth a fixed 30 points, weight-scored by AI against the stored model
-   * answer at the chosen leniency level. See `DescriptiveContentData`. */
+  /** description only — worth a fixed 30 points, AI-graded against the stored model answer to one
+   * fixed standard (no per-item leniency pick — see `DescriptiveContentData`). */
   description?: DescriptiveContentData;
-  /** critical-thinking only — same leniency-band grading as description. See
+  /** critical-thinking only — same AI-grading path as description. See
    * `CriticalThinkingContentData`. */
   criticalThinking?: CriticalThinkingContentData;
   /** critical-thinking only — admin-adjustable, one of {40,60,80,100} —

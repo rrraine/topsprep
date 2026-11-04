@@ -1,4 +1,3 @@
-import type { LeniencyLevel } from '../interfaces/description-item.interface.js';
 import type { RubricQualityLevel } from '../interfaces/item-grading.interface.js';
 
 /** Fixed point values per item type (TOPCIT Question Types spec). Critical Thinking is
@@ -7,8 +6,7 @@ export const MCQ_POINTS = 5;
 export const SHORT_ANSWER_POINTS = 10;
 export const DESCRIPTIVE_POINTS = 30;
 
-/** Answer-length caps shown to the student and passed to AI grading as part of the rubric. */
-export const WRITTEN_SHORT_ANSWER_MAX_WORDS = 50;
+/** Answer-length cap shown to the student and passed to AI grading as part of the rubric. */
 export const DESCRIPTIVE_MAX_WORDS = 450;
 
 /** Credit earned at each quality level, as a fraction of a criterion's points. */
@@ -21,18 +19,16 @@ export const RUBRIC_QUALITY_CREDIT: Record<RubricQualityLevel, number> = {
 };
 
 /**
- * Minimum AI match percentage (0–100) needed to reach each quality level, per leniency. Below the
- * `poor` threshold is `incorrect`. From the spec's "Leniency of Grading" table — `strict`'s
- * excellent ("100%, with no imprecision") shares standard's numeric cutoff; the no-imprecision part
- * is enforced through the AI prompt instead.
+ * Minimum AI match percentage (0–100) needed to reach each quality level — one fixed standard, no
+ * per-item leniency pick (`LeniencyLevel` was removed; a redesigned rubric is deferred, see
+ * `TO-RESOLVE.md`). Below the `poor` threshold is `incorrect`. Values are the spec's old
+ * "standard" leniency row.
  */
-export const LENIENCY_THRESHOLDS: Record<
-  LeniencyLevel,
-  Record<Exclude<RubricQualityLevel, 'incorrect'>, number>
-> = {
-  lenient: { excellent: 90, satisfactory: 75, unsatisfactory: 50, poor: 25 },
-  standard: { excellent: 100, satisfactory: 85, unsatisfactory: 65, poor: 40 },
-  strict: { excellent: 100, satisfactory: 90, unsatisfactory: 75, poor: 50 },
+export const RUBRIC_QUALITY_THRESHOLDS: Record<Exclude<RubricQualityLevel, 'incorrect'>, number> = {
+  excellent: 100,
+  satisfactory: 85,
+  unsatisfactory: 65,
+  poor: 40,
 };
 
 /** One row of a static, system-wide rubric. `weightPercent` across a rubric sums to 100. */
@@ -95,27 +91,6 @@ export const DESCRIPTIVE_RUBRIC: readonly StaticRubricCriterion[] = [
       unsatisfactory: 'Hard to follow in places, or padded with irrelevant content.',
       poor: 'Disorganized, and the main point is hard to locate.',
       incorrect: 'No assessable structure.',
-    },
-  },
-];
-
-/** Short Answer / Written (10 pts). Graded like Descriptive but against a single criterion — these
- *  answers are 1-2 sentences, not a 450-word essay, so Descriptive's completeness/justification/
- *  clarity split doesn't apply. Leniency is hardcoded 'standard' in the grading service, not
- *  admin-editable per item. */
-export const SHORT_ANSWER_WRITTEN_RUBRIC: readonly StaticRubricCriterion[] = [
-  {
-    id: 'correctness',
-    label: 'Correctness',
-    weightPercent: 100,
-    levels: {
-      excellent:
-        'Covers every key point of the model answer accurately, with no missing or incorrect content.',
-      satisfactory: 'Covers the key points with one minor omission or imprecision.',
-      unsatisfactory:
-        'Captures part of the correct idea but misses an important point or has a notable error.',
-      poor: 'Only loosely related to the correct answer; most of the key content is missing or wrong.',
-      incorrect: 'Factually wrong, irrelevant, or blank.',
     },
   },
 ];

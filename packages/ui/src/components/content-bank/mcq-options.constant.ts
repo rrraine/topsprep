@@ -1,6 +1,6 @@
-/** Matches the schema's `PracticeMcqOption.id` convention (same letters used by the student-facing
- *  MCQ UI's `correctOptionId`/`wrongOptionReasons`) — ids are always positional, never freely
- *  chosen. Shared by the Add Question form and the CSV importer so both assign ids the same way. */
+/** Display-only option letters — an option is its own text now (no stored id), so these are
+ *  purely positional labels (A, B, C, …), never persisted or compared against. Shared by the Add
+ *  Question form and the CSV importer so both label options the same way. */
 export const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = OPTION_LETTERS.length;

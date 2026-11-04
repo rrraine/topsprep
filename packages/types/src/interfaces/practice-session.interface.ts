@@ -1,13 +1,12 @@
-import type { CodeTestCase } from './code-execution.interface.js';
 import type { PracticeItemContext } from './practice-item-context.interface.js';
 
 // Note: Descriptive and Critical Thinking both render through the 'short-answer' template below
 // (a free-text box) at this layer (see `toPracticeQuestion`/`toFreeTextAnswer` in
 // apps/student/lib/practice-routing-api.ts). They stay distinct types one layer up, in
-// `StudentItemContent`/`ContentBankItemType`. 'diagramming'/'programming' have no backing item
-// type currently (Performance/Case-Analysis/UML/Coding are cut) — kept here, unreachable, for the
-// future practice-compiler/diagramming-tool feature (execution/draw.io retention).
-export type PracticeQuestionType = 'mcq' | 'short-answer' | 'diagramming' | 'programming';
+// `StudentItemContent`/`ContentBankItemType`. The four `QuestionType`s are now fixed — no
+// Diagramming/Programming item type is coming, so those variants (and `CodeTestCase`'s import
+// here) were removed rather than kept as unreachable scaffolding.
+export type PracticeQuestionType = 'mcq' | 'short-answer';
 
 /** Student's own self-rating for a question — distinct from the knowledge-tracing mastery
  *  estimate; this is a self-report tag, never compared across students (design rule #1). */
@@ -54,66 +53,24 @@ export interface PracticeShortAnswerQuestion extends PracticeQuestionMeta {
   keyPoints: string[];
 }
 
-export interface PracticeMcqOption {
-  id: string;
-  text: string;
-}
-
 /**
  * An MCQ item as shown in Study Area/Zen Mode. `explanation` and `wrongOptionReasons` back the
- * feedback panel's "Correct: <letter> — <text>" header, its explanation paragraph, and the "Why
- * the other options are wrong" table — `wrongOptionReasons` is keyed by option id and should omit
- * `correctOptionId`.
+ * feedback panel's "Correct: <text>" header, its explanation paragraph, and the "Why the other
+ * options are wrong" table — an option *is* its own text now (no separate id), so
+ * `correctOptionId`/`wrongOptionReasons` are keyed by that exact text; `wrongOptionReasons` should
+ * omit `correctOptionId`.
  */
 export interface PracticeMcqQuestion extends PracticeQuestionMeta {
   type: 'mcq';
   prompt: string;
-  options: PracticeMcqOption[];
+  options: string[];
   correctOptionId: string;
   explanation: string;
   wrongOptionReasons: Record<string, string>;
 }
 
 /**
- * A Diagramming item as shown in Study Area/Zen Mode. Self-assessed against
- * `referenceDiagramUrl`, never auto-graded (design rule) — `rationale` backs the Rationale tab's
- * explanation of what a well-structured diagram should include, not a pass/fail verdict.
- */
-export interface PracticeDiagrammingQuestion extends PracticeQuestionMeta {
-  type: 'diagramming';
-  prompt: string;
-  rationale: string;
-  /** Seeds `<DiagramCanvasSlot />`'s eventual "compare to reference" view. */
-  referenceDiagramUrl: string | null;
-}
-
-/**
- * A Programming item as shown in Study Area/Zen Mode. `rationale` backs the Rationale tab's
- * explanation (e.g. comparing approaches/complexity), same role as Diagramming's `rationale` —
- * neither of the three Programming Figma frames mock up a "Correct: ..." structure the way MCQ's
- * does, since there's no single correct option here. Unlike Mock Exam (design rule #5),
- * `<CodeExecutionPanelSlot />` may eventually reveal real per-test-case results here once Judge0
- * wiring lands — none of the three frames mock that state either, so it stays a documented stub
- * for now rather than an invented result list.
- */
-export interface PracticeProgrammingQuestion extends PracticeQuestionMeta {
-  type: 'programming';
-  prompt: string;
-  constraints: string[];
-  /** Backend's supported-language keys this item accepts (e.g. `['python', 'java']`). */
-  languages: string[];
-  /** Starter source keyed by language — falls back to an empty editor if a language has none. */
-  starterCodeByLanguage: Record<string, string>;
-  testCases: CodeTestCase[];
-  rationale: string;
-}
-
-/**
  * Any Study Area/Zen Mode question, regardless of type — a real Zen session mixes these (see the
  * "Item types" sidebar legend). Discriminate on `type` to narrow.
  */
-export type PracticeQuestion =
-  | PracticeMcqQuestion
-  | PracticeShortAnswerQuestion
-  | PracticeDiagrammingQuestion
-  | PracticeProgrammingQuestion;
+export type PracticeQuestion = PracticeMcqQuestion | PracticeShortAnswerQuestion;

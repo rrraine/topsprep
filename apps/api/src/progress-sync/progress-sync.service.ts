@@ -183,8 +183,8 @@ export interface SessionResponseDetail {
   criticalThinkingScore: number | null;
   question: string;
   aiExplanationText: string;
-  mcqOption: { options: Prisma.JsonValue; correctAnswer: string } | null;
-  modelAnswer: { modelText: Prisma.JsonValue } | null;
+  mcqOption: { options: string[]; correctAnswer: string[] } | null;
+  modelAnswer: { modelText: string[] } | null;
   /** Domain code, e.g. `M1`. */
   domainCode: string;
   /** Domain name, e.g. `Software Development`. */

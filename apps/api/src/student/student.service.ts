@@ -93,11 +93,10 @@ const MISSION_MINUTES = 20;
 const AI_GRADING_WINDOW_MS = 300_000;
 const AI_GRADING_LIMIT = 30;
 
-/** MCQ and Identification grade deterministically; every other type can reach the AI. */
+/** MCQ and Short Answer (always exact-match now) grade deterministically; Description/Critical
+ *  Thinking reach the AI. */
 function mayCallAi(content: GradableContent): boolean {
-  if (content.type === 'multiple-choice') return false;
-  if (content.type === 'short-answer') return content.data.subtype === 'WRITTEN';
-  return true;
+  return content.type === 'description' || content.type === 'critical-thinking';
 }
 
 interface StudentModuleStatus {

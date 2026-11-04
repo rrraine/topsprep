@@ -16,17 +16,14 @@ function mcqResponse(overrides: Partial<SessionResponseDetail> = {}): SessionRes
     isCorrect: true,
     pointsAwarded: 5,
     maxPoints: 5,
-    responsePayload: { type: 'multiple-choice', selectedOptionId: 'a' },
+    responsePayload: { type: 'multiple-choice', selectedOptionId: 'Hiding internal state' },
     type: QuestionType.MULTIPLE_CHOICE,
     criticalThinkingScore: null,
     question: 'What does encapsulation mean?',
     aiExplanationText: 'It hides internal state. Clients only see the public interface.',
     mcqOption: {
-      options: [
-        { id: 'a', text: 'Hiding internal state' },
-        { id: 'b', text: 'Inheriting behavior' },
-      ],
-      correctAnswer: 'a',
+      options: ['Hiding internal state', 'Inheriting behavior'],
+      correctAnswer: ['Hiding internal state'],
     },
     modelAnswer: null,
     domainCode: 'M1',
@@ -55,7 +52,7 @@ describe('buildSessionResultItems', () => {
       mcqResponse({
         isCorrect: false,
         pointsAwarded: 0,
-        responsePayload: { type: 'multiple-choice', selectedOptionId: 'b' },
+        responsePayload: { type: 'multiple-choice', selectedOptionId: 'Inheriting behavior' },
       }),
     ]);
 
@@ -99,28 +96,19 @@ describe('buildSessionResultItems', () => {
     expect(item?.maxPoints).toBeGreaterThan(0);
   });
 
-  it('reads an Identification short-answer response against its model answers', () => {
+  it('reads a Short Answer (Identification) response against its accepted answers', () => {
     const [item] = buildSessionResultItems([
       mcqResponse({
         type: QuestionType.SHORT_ANSWER,
         isCorrect: true,
         responsePayload: { type: 'short-answer', answers: ['Stack', 'Queue'] },
-        mcqOption: null,
-        modelAnswer: {
-          modelText: {
-            subtype: 'IDENTIFICATION',
-            requiredCount: 2,
-            answers: [
-              { id: 1, text: 'Stack', aliases: [] },
-              { id: 2, text: 'Queue', aliases: ['FIFO'] },
-            ],
-          },
-        },
+        mcqOption: { options: [], correctAnswer: ['Stack', 'Queue'] },
+        modelAnswer: null,
       }),
     ]);
 
     expect(item?.yourAnswer).toBe('Stack, Queue');
-    expect(item?.correctAnswer).toBe('Stack, Queue (FIFO)');
+    expect(item?.correctAnswer).toBe('Stack, Queue');
   });
 
   it('reads a Description response and uses the stored model answer text', () => {
@@ -132,10 +120,7 @@ describe('buildSessionResultItems', () => {
         aiExplanationText: 'A strong answer covers X, Y and Z. Partial credit for X alone.',
         mcqOption: null,
         modelAnswer: {
-          modelText: {
-            leniencyLevel: 'standard',
-            modelAnswerText: 'A strong answer covers X, Y and Z. Partial credit for X alone.',
-          },
+          modelText: ['A strong answer covers X, Y and Z. Partial credit for X alone.'],
         },
       }),
     ]);

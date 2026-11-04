@@ -1,7 +1,6 @@
 import {
-  LENIENCY_THRESHOLDS,
   RUBRIC_QUALITY_CREDIT,
-  type LeniencyLevel,
+  RUBRIC_QUALITY_THRESHOLDS,
   type RubricCriterionScore,
   type RubricQualityLevel,
   type StaticRubricCriterion,
@@ -17,16 +16,15 @@ export interface ScorableCriterion {
 }
 
 /**
- * @description Maps the AI's 0–100 match percentage to a quality level through the item's
- * leniency (`LENIENCY_THRESHOLDS`) — the same percentage can be Excellent when lenient and only
- * Satisfactory when strict.
+ * @description Maps the AI's 0–100 match percentage to a quality level through one fixed
+ * standard (`RUBRIC_QUALITY_THRESHOLDS`) — no per-item leniency pick (removed; a redesigned
+ * rubric is deferred, see `TO-RESOLVE.md`).
  */
-export function toQualityLevel(matchPercent: number, leniency: LeniencyLevel): RubricQualityLevel {
-  const thresholds = LENIENCY_THRESHOLDS[leniency];
-  if (matchPercent >= thresholds.excellent) return 'excellent';
-  if (matchPercent >= thresholds.satisfactory) return 'satisfactory';
-  if (matchPercent >= thresholds.unsatisfactory) return 'unsatisfactory';
-  if (matchPercent >= thresholds.poor) return 'poor';
+export function toQualityLevel(matchPercent: number): RubricQualityLevel {
+  if (matchPercent >= RUBRIC_QUALITY_THRESHOLDS.excellent) return 'excellent';
+  if (matchPercent >= RUBRIC_QUALITY_THRESHOLDS.satisfactory) return 'satisfactory';
+  if (matchPercent >= RUBRIC_QUALITY_THRESHOLDS.unsatisfactory) return 'unsatisfactory';
+  if (matchPercent >= RUBRIC_QUALITY_THRESHOLDS.poor) return 'poor';
   return 'incorrect';
 }
 
@@ -46,17 +44,16 @@ export function fromStaticRubric(
 
 /**
  * @description Scores each criterion from the AI's match percentages:
- * percentage → leniency → quality level → `RUBRIC_QUALITY_CREDIT` × the row's points. Deterministic
- * — the AI only supplies percentages, never points.
+ * percentage → quality level → `RUBRIC_QUALITY_CREDIT` × the row's points. Deterministic — the AI
+ * only supplies percentages, never points.
  */
 export function scoreRubric(
   criteria: ScorableCriterion[],
-  leniency: LeniencyLevel,
   matches: Map<string, { matchPercent: number; comment: string | null }>,
 ): RubricCriterionScore[] {
   return criteria.map((criterion) => {
     const match = matches.get(criterion.id) ?? { matchPercent: 0, comment: null };
-    const level = toQualityLevel(match.matchPercent, leniency);
+    const level = toQualityLevel(match.matchPercent);
     return {
       criterionId: criterion.id,
       label: criterion.label,

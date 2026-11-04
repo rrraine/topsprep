@@ -1,12 +1,8 @@
-import type { CodeTestCase } from './code-execution.interface.js';
 import type { TopcitModuleCode } from './student-dashboard.interface.js';
 
-export type MockExamQuestionType = 'mcq' | 'short-answer' | 'diagramming' | 'programming';
-
-export interface MockExamMcqOption {
-  id: string;
-  text: string;
-}
+// The four `QuestionType`s are fixed — no Diagramming/Programming item type is coming, so those
+// variants were removed rather than kept as unreachable scaffolding.
+export type MockExamQuestionType = 'mcq' | 'short-answer';
 
 /** Fields every Mock Exam question carries, whatever its type. */
 export interface MockExamQuestionCommon {
@@ -16,15 +12,15 @@ export interface MockExamQuestionCommon {
   subjectName: string;
   /** What the item is worth when graded — its real content-bank points. */
   points: number;
-  /** The item's real type, e.g. "Multiple choice", "Descriptive", "Performance" — finer than
-   *  `type`, which only says which answer input to render. */
+  /** The item's real type, e.g. "Multiple choice", "Descriptive" — finer than `type`, which only
+   *  says which answer input to render. */
   typeLabel: string;
 }
 
 export interface MockExamMcqQuestion extends MockExamQuestionCommon {
   type: 'mcq';
   prompt: string;
-  options: MockExamMcqOption[];
+  options: string[];
 }
 
 export interface MockExamShortAnswerQuestion extends MockExamQuestionCommon {
@@ -32,29 +28,7 @@ export interface MockExamShortAnswerQuestion extends MockExamQuestionCommon {
   prompt: string;
 }
 
-/** `referenceDiagramUrl` seeds `<DiagramCanvasSlot />` once the draw.io embed is wired up. */
-export interface MockExamDiagrammingQuestion extends MockExamQuestionCommon {
-  type: 'diagramming';
-  prompt: string;
-  referenceDiagramUrl?: string;
-}
-
-export interface MockExamProgrammingQuestion extends MockExamQuestionCommon {
-  type: 'programming';
-  prompt: string;
-  constraints: string[];
-  /** Backend's supported-language keys this item accepts (e.g. `['python', 'java']`). */
-  languages: string[];
-  /** Starter source keyed by language — falls back to an empty editor if a language has none. */
-  starterCodeByLanguage: Record<string, string>;
-  testCases: CodeTestCase[];
-}
-
-export type MockExamQuestion =
-  | MockExamMcqQuestion
-  | MockExamShortAnswerQuestion
-  | MockExamDiagrammingQuestion
-  | MockExamProgrammingQuestion;
+export type MockExamQuestion = MockExamMcqQuestion | MockExamShortAnswerQuestion;
 
 export interface MockExamMeta {
   title: string;

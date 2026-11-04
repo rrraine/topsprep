@@ -1,4 +1,4 @@
-import type { LeniencyLevel, RubricQualityLevel } from '@topsprep/types';
+import type { RubricQualityLevel } from '@topsprep/types';
 
 /** One rubric row handed to the AI — the per-level wording is what it grades against. */
 export interface AiRubricCriterion {
@@ -8,22 +8,21 @@ export interface AiRubricCriterion {
 }
 
 /**
- * Rubric grading request (Short Answer, Description, Critical Thinking). `studentAnswer` is
- * untrusted — the prompt fences it off as data. Built only from this app's own authored item
- * (design rule #2).
+ * Rubric grading request (Description, Critical Thinking). `studentAnswer` is untrusted — the
+ * prompt fences it off as data. Built only from this app's own authored item (design rule #2). No
+ * per-item leniency pick — graded to one fixed standard (a redesigned rubric is deferred, see
+ * `TO-RESOLVE.md`).
  */
 export interface RubricGradingRequest {
-  /** Shown to the model as context, e.g. "Short Answer", "Description", "Critical Thinking". */
+  /** Shown to the model as context, e.g. "Description", "Critical Thinking". */
   itemKind: string;
   /** The item's own context block (if any) is folded into this by the caller — see
    *  `GradingService`'s `questionWithContext` — rather than carried as a separate field here, to
    *  avoid colliding with this interface's own grader-only `context` below. */
   question: string;
-  /** The reference the answer is compared against — `explanation` (Short Answer, Description,
-   *  Critical Thinking). */
+  /** The reference the answer is compared against — the stored model answer text. */
   modelAnswer: string | null;
   studentAnswer: string;
-  leniency: LeniencyLevel;
   criteria: AiRubricCriterion[];
   /** Extra grader-only evidence. */
   context?: string;

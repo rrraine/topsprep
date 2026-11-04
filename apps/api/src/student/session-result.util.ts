@@ -40,9 +40,10 @@ function readableAnswer(payload: unknown, content: GradableContent): string {
 
   switch (content.type) {
     case 'multiple-choice': {
-      const optionId = record.selectedOptionId;
-      const option = content.data.options.find((candidate) => candidate.id === optionId);
-      return option?.text ?? 'No answer';
+      // An option is its own text now — the stored `selectedOptionId` already *is* the readable
+      // answer, no lookup needed.
+      const selected = record.selectedOptionId;
+      return typeof selected === 'string' && selected ? selected : 'No answer';
     }
     case 'short-answer': {
       const answers = Array.isArray(record.answers)
@@ -62,13 +63,8 @@ function readableAnswer(payload: unknown, content: GradableContent): string {
 
 function readableCorrectAnswer(content: GradableContent): string {
   const reveal = toAnswerReveal(content);
-  if (reveal.correctOptionId !== null) {
-    const option =
-      content.type === 'multiple-choice'
-        ? content.data.options.find((candidate) => candidate.id === reveal.correctOptionId)
-        : undefined;
-    return option?.text ?? reveal.correctOptionId;
-  }
+  // An option is its own text now — `correctOptionId` already *is* the readable answer.
+  if (reveal.correctOptionId !== null) return reveal.correctOptionId;
   if (reveal.acceptedAnswers.length > 0) return reveal.acceptedAnswers.join(', ');
   return reveal.modelAnswer ?? '';
 }

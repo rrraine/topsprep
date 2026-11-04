@@ -25,6 +25,13 @@ import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuest
 
 const NOTES_DEBOUNCE_MS = 600;
 
+/** Display-only labels — an option is its own text now (no stored id), so these are purely
+ *  positional markers, never persisted or compared against. */
+const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+function optionLetterAt(index: number): string {
+  return OPTION_LETTERS[index] ?? String(index + 1);
+}
+
 const SELF_ASSESSMENT_OPTIONS: { value: PracticeSelfAssessment; label: string }[] = [
   { value: 'learning', label: 'Learning' },
   { value: 'reviewing', label: 'Reviewing' },
@@ -257,10 +264,10 @@ export function McqPractice({
     if (explainedQuestionId.current === question.id) return;
     explainedQuestionId.current = question.id;
 
-    const correctAnswer = question.options.find(
-      (option) => option.id === question.correctOptionId,
-    )?.text;
-    const studentAnswer = question.options.find((option) => option.id === answeredOptionId)?.text;
+    // An option is its own text now (no stored id) — `correctOptionId`/`answeredOptionId` already
+    // *are* the exact option text, no lookup needed.
+    const correctAnswer = question.correctOptionId;
+    const studentAnswer = answeredOptionId;
 
     setExplainStatus('loading');
     onExplainAnswer({
@@ -281,8 +288,8 @@ export function McqPractice({
   }
 
   const showColors = revealFeedback && (revealed || hasAnswered) && keyKnown;
-  const correctOption = question.options.find((option) => option.id === question.correctOptionId);
-  const wrongOptions = question.options.filter((option) => option.id !== question.correctOptionId);
+  const correctOption = question.correctOptionId;
+  const wrongOptions = question.options.filter((option) => option !== question.correctOptionId);
   const panelTransitionClass =
     direction === 'forward'
       ? 'motion-safe:animate-[question-panel-in-forward_180ms_ease-out]'
@@ -318,21 +325,19 @@ export function McqPractice({
 
       <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">
         <div className="flex flex-col gap-2.5">
-          {question.options.map((option) => {
-            const isCorrect = showColors && option.id === question.correctOptionId;
+          {question.options.map((option, index) => {
+            const isCorrect = showColors && option === question.correctOptionId;
             const isIncorrectSelected =
-              showColors &&
-              option.id === selectedOptionId &&
-              option.id !== question.correctOptionId;
+              showColors && option === selectedOptionId && option !== question.correctOptionId;
 
             return (
               <button
-                key={option.id}
+                key={option}
                 type="button"
                 // Locked once answered by `handleSelectOption` rather than `disabled`, which
                 // would dim the options through the global disabled style.
-                onClick={() => handleSelectOption(option.id)}
-                aria-pressed={option.id === selectedOptionId}
+                onClick={() => handleSelectOption(option)}
+                aria-pressed={option === selectedOptionId}
                 className={`flex items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors duration-150 ${
                   readOnly || hasAnswered ? 'cursor-default' : 'active:scale-[0.99]'
                 } ${
@@ -346,7 +351,7 @@ export function McqPractice({
                 }`}
               >
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-pb-border-strong text-xs font-bold text-pb-faint">
-                  {option.id}
+                  {optionLetterAt(index)}
                 </span>
                 <span
                   className={`min-w-0 flex-1 text-sm ${
@@ -357,7 +362,7 @@ export function McqPractice({
                         : 'text-pb-ink'
                   }`}
                 >
-                  {option.text}
+                  {option}
                 </span>
                 {/* Right/wrong as a plain mark at the end of the row — no filled circle. */}
                 {isCorrect ? (
@@ -389,7 +394,7 @@ export function McqPractice({
             ) : (
               <RationaleTab
                 question={question}
-                correctOptionText={correctOption?.text ?? ''}
+                correctOptionText={correctOption}
                 wrongOptions={wrongOptions}
                 selfAssessment={null}
                 onSelfAssessmentChange={() => undefined}
@@ -469,7 +474,7 @@ export function McqPractice({
                 ) : activeTab === 'rationale' ? (
                   <RationaleTab
                     question={question}
-                    correctOptionText={correctOption?.text ?? ''}
+                    correctOptionText={correctOption}
                     wrongOptions={wrongOptions}
                     selfAssessment={selfAssessment}
                     onSelfAssessmentChange={onSelfAssessmentChange}
@@ -578,7 +583,7 @@ function RationaleTab({
 }: {
   question: PracticeMcqQuestion;
   correctOptionText: string;
-  wrongOptions: { id: string; text: string }[];
+  wrongOptions: string[];
   selfAssessment: PracticeSelfAssessment | null;
   onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
   explainStatus: AiExplanationStatus;
@@ -607,17 +612,16 @@ function RationaleTab({
           <div className="flex flex-col">
             {wrongOptions.map((option, index) => (
               <div
-                key={option.id}
+                key={option}
                 className={`flex gap-2.5 px-3 py-2.5 ${
                   index !== wrongOptions.length - 1 ? 'border-b border-pb-surface-2' : ''
                 }`}
               >
                 <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-pb-red-50 text-[10px] font-bold text-pb-red-600">
-                  {option.id}
+                  {optionLetterAt(question.options.indexOf(option))}
                 </span>
                 <p className="text-xs text-pb-muted">
-                  {option.text} —{' '}
-                  {question.wrongOptionReasons[option.id] ?? 'Not the correct answer.'}
+                  {option} — {question.wrongOptionReasons[option] ?? 'Not the correct answer.'}
                 </p>
               </div>
             ))}

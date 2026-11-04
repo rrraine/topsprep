@@ -1,42 +1,23 @@
-export type LeniencyLevel = 'lenient' | 'standard' | 'strict';
-
-/** One row of a leniency band — a score-percentage range mapped to a 1–5 grading level. */
-export interface DescriptiveGradingBand {
-  level: number;
-  min: number;
-  max: number;
-}
-
-/**
- * The full static rubric — one band list per leniency level. Matches
- * `DescriptionGradingConfig.bands` (a singleton row, system-wide policy, not admin-editable per
- * question); an admin authoring a Descriptive item only picks which key applies
- * (`DescriptiveContentData.leniencyLevel`).
- */
-export type DescriptiveGradingBands = Record<LeniencyLevel, DescriptiveGradingBand[]>;
-
 /**
  * Descriptive item content — lives in `ModelAnswer.modelText` (keyed by the question's id).
  * `question`/`aiExplanationText` are shared `Question`/`QuestionDraft` columns; `modelAnswerText`
- * here is the dedicated answer key the AI grading pipeline compares a student's answer against —
- * previously the shared `explanation` column doubled as both, but the schema now splits the two.
- * The optional context block lives in `ContextBlock`/`ContextBlockImage` — shared across every
- * item type, not just this one — see `PracticeItemContext`.
+ * here is the dedicated answer key the AI grading pipeline compares a student's answer against.
+ * No per-item leniency pick anymore — `LeniencyLevel`/`DescriptiveGradingBands` were removed;
+ * grading uses one fixed standard. A future redesigned rubric is deferred (open item, see
+ * `TO-RESOLVE.md`). The optional context block lives in `ContextBlock`/`ContextBlockImage` —
+ * shared across every item type, not just this one — see `PracticeItemContext`.
  */
 export interface DescriptiveContentData {
-  leniencyLevel: LeniencyLevel;
   modelAnswerText: string;
 }
 
 /**
- * Critical Thinking item content — same shape and grading path as `DescriptiveContentData`
- * (leniency-band AI scoring against `modelAnswerText`). Worth an admin-adjustable
- * `Question.criticalThinkingScore` instead of Descriptive's fixed 30 points, matching
- * `Pebble_Question_Bank.xlsx`'s `{40, 60, 80, 100}` tiers (`CRITICAL_THINKING_SCORE_TIERS` in
- * @topsprep/types) — a dedicated column now, not JSON content. No per-item rubric yet —
- * deferred; revisit if leniency bands prove too coarse for this type once real content exists.
+ * Critical Thinking item content — same shape and grading path as `DescriptiveContentData` (AI
+ * rubric scoring against `modelAnswerText`, one fixed standard, no per-item leniency). Worth an
+ * admin-adjustable `Question.criticalThinkingScore` instead of Descriptive's fixed 30 points,
+ * matching `Pebble_Question_Bank.xlsx`'s `{40, 60, 80, 100}` tiers (`CRITICAL_THINKING_SCORE_TIERS`
+ * in @topsprep/types) — a dedicated column, not JSON content.
  */
 export interface CriticalThinkingContentData {
-  leniencyLevel: LeniencyLevel;
   modelAnswerText: string;
 }

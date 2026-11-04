@@ -112,14 +112,12 @@ function domainIdFromCode(code: string): number {
 
 /** Context block above the question (markdown only — Mock Exam's plain-text templates have
  *  nowhere to show an image context yet, so that variant is dropped here, not rendered), plus
- *  the Identification answer-count hint. */
+ *  the Short Answer answer-count hint (Identification style only now). */
 function promptOf(item: StudentPracticeItem): string {
   const content = item.content;
   const context = item.context?.type === 'text' ? item.context.markdown : null;
   const hint =
-    content.type === 'short-answer' &&
-    content.subtype === 'IDENTIFICATION' &&
-    content.requiredCount > 1
+    content.type === 'short-answer' && content.requiredCount > 1
       ? `\n\n(Give ${content.requiredCount} answers, one per line.)`
       : '';
   return `${context ? `${context}\n\n` : ''}${item.question}${hint}`;
@@ -165,17 +163,13 @@ function toRawAnswer(item: GradableItemRecord, stored: StoredAnswer): Record<str
   switch (content.type) {
     case 'multiple-choice':
       return { type: 'multiple-choice', selectedOptionId: stored.value };
-    case 'short-answer':
-      return {
-        type: 'short-answer',
-        answers:
-          content.data.subtype === 'IDENTIFICATION'
-            ? stored.value
-                .split(/[\n,;]+/)
-                .map((entry) => entry.trim())
-                .filter(Boolean)
-            : [stored.value],
-      };
+    case 'short-answer': {
+      const answers = stored.value
+        .split(/[\n,;]+/)
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+      return { type: 'short-answer', answers: answers.length > 0 ? answers : [stored.value] };
+    }
     case 'description':
       return { type: 'description', text: stored.value };
     case 'critical-thinking':
