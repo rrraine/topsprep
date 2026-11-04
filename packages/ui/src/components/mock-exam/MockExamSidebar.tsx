@@ -68,7 +68,7 @@ export function MockExamSidebar({
   const totalLeft = questions.length - answeredIndexes.size;
 
   return (
-    <aside className="hidden min-h-0 flex-col border-r border-pb-border bg-pb-surface lg:flex">
+    <aside className="hidden min-h-0 flex-col border-r border-pb-border bg-pb-surface lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:flex">
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto px-3.5 pt-[18px] pb-3">
         <div className="flex items-center justify-between gap-2 pb-1.5 pl-1.5">
           <span className="text-[12px] font-bold text-pb-ink">Question list</span>

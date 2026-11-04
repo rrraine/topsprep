@@ -23,7 +23,7 @@ export function MockExamModuleTabs({
   return (
     <nav
       aria-label="Domains"
-      className="hidden flex-col gap-1.5 border-l border-pb-border bg-pb-surface-2 px-2 py-3.5 lg:flex"
+      className="hidden flex-col gap-1.5 border-l border-pb-border bg-pb-surface-2 px-2 py-3.5 lg:col-start-3 lg:row-start-1 lg:flex"
     >
       {groups.map((group) => {
         const active = group.code === activeCode;

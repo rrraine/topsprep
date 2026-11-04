@@ -288,6 +288,27 @@ const ToolPanelAnchorContext = createContext<{ left: number; bottom: number }>({
 });
 const FOOTER_BAR_ANCHOR = { left: 20, bottom: 74 };
 
+/**
+ * @description The Calculator as the Mock Exam footer opens it: the same draggable floating
+ * window the other exam screens use, anchored just above the footer (clear of the question list
+ * on desktop widths). The Mock Exam's Compiler and Diagram tools are docked panels instead — only
+ * the Calculator stays a popover.
+ * @param props - Close handler.
+ */
+export function ExamCalculatorPopover({ onClose }: { onClose: () => void }): React.JSX.Element {
+  const [layout, setLayout] = useState<PanelLayout | undefined>(undefined);
+  // Past the 268px question list on desktop widths; the list is hidden below `lg` (1024px).
+  const anchor = {
+    left: typeof window !== 'undefined' && window.innerWidth >= 1024 ? 288 : 20,
+    bottom: 84,
+  };
+  return (
+    <ToolPanelAnchorContext.Provider value={anchor}>
+      <CalculatorPanel onClose={onClose} layout={layout} onLayoutChange={setLayout} />
+    </ToolPanelAnchorContext.Provider>
+  );
+}
+
 function ToolPanels({
   tool,
   onClose,
