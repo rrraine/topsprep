@@ -135,12 +135,15 @@ function thisWeekRangeLabel(now: Date): string {
 /**
  * @description "Week" tab content of the Your week / Month / Goal card (SCREEN_SPECS S4, v4.1
  * prototype `hvWeekBody`): this week's date range, "N / M lessons done today" (with a green check
- * once the queue is clear), and a 7-day bar strip that fills for days the student studied at all
- * — the real per-day signal is a yes/no (`StudentDashboardWeeklyDay.active`), so bars render full
- * or empty rather than a fabricated partial height. Content only — no card shell, since the
- * caller renders it inside the shared file-tab panel (Standards §6.9).
+ * once the queue is clear), a questions-practiced/accuracy line for the week so far, and a 7-day
+ * bar strip that fills for days the student studied at all — the real per-day signal is a yes/no
+ * (`StudentDashboardWeeklyDay.active`), so bars render full or empty rather than a fabricated
+ * partial height. Content only — no card shell, since the caller renders it inside the shared
+ * file-tab panel (Standards §6.9).
  */
 export function WeekPanel({
+  questionsPracticed,
+  accuracyPercent,
   days,
   todayLessonsDone,
   todayLessonsPlanned,
@@ -166,6 +169,10 @@ export function WeekPanel({
           </span>
         ) : null}
       </div>
+      <p className="mt-1 text-[12px] text-pb-muted">
+        {questionsPracticed} question{questionsPracticed === 1 ? '' : 's'} practiced this week
+        {accuracyPercent !== null ? ` · ${accuracyPercent}% accuracy` : ''}
+      </p>
       <div className="mt-5 grid grid-cols-7 items-end gap-1.5">
         {days.map((day, index) => (
           <div key={`${day.label}-${index}`} className="flex flex-col items-center gap-1.5">

@@ -7,8 +7,18 @@ import type {
 } from '@topsprep/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { QuestionReport } from '../shared/ReportQuestionLink';
-import { ExamToolButtons } from '../exam/ExamToolsMenu';
+import { ExamCalculatorPopover } from '../exam/ExamToolsMenu';
 import { EXAM_DEFAULT_ZOOM } from '../exam/ExamZoomControl';
+import { MockExamCompilerTool } from './MockExamCompilerTool';
+import { MockExamDiagramTool } from './MockExamDiagramTool';
+import {
+  MockExamToolButtons,
+  ToolDock,
+  rememberDockHeight,
+  rememberedDockHeight,
+  type DockedTool,
+  type MockExamTool,
+} from './MockExamToolDock';
 import { MockExamHeader } from './MockExamHeader';
 import { MockExamExitModal, MockExamSubmitModal } from './MockExamModals';
 import { MockExamModuleTabs } from './MockExamModuleTabs';
@@ -58,7 +68,8 @@ export interface MockExamShellProps {
  * @description The Mock Exam test interface (prototype `isExam`, mock mode; SCREEN_SPECS.md §S8):
  * header (timer, zoom, test date, session no.), the left question list + tracking table, the
  * dotted problem-solving area, the right-edge M1–M4 tabs, and a footer with the Calculator/
- * Compiler/UML tools, Previous/Next and Finish session. Owns the current index, text size, the
+ * Compiler/Diagram tools (the latter two docked under the question area), Previous/Next and
+ * Finish session. Owns the current index, text size, the
  * exit/submit dialogs and the debounced autosave draft for the question on screen. Finish submits
  * straight away when everything is answered and asks first otherwise. Answer persistence, flag persistence, and
  * submission are all delegated to the caller via props — this component never calls an API
@@ -87,6 +98,25 @@ export function MockExamShell({
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [draft, setDraft] = useState('');
+  // One tool open at a time; opening one closes the other, and the same button closes it.
+  const [tool, setTool] = useState<MockExamTool | null>(null);
+  // Docked tools stay mounted (hidden) once opened, so closing the panel never throws away the
+  // student's code or drawing.
+  const [openedDocks, setOpenedDocks] = useState<ReadonlySet<DockedTool>>(new Set());
+  const [dockHeights, setDockHeights] = useState<Record<DockedTool, number>>(() => ({
+    compiler: rememberedDockHeight('compiler'),
+    diagram: rememberedDockHeight('diagram'),
+  }));
+
+  function toggleTool(next: MockExamTool): void {
+    setTool((current) => (current === next ? null : next));
+    if (next !== 'calculator') setOpenedDocks((current) => new Set(current).add(next));
+  }
+
+  function changeDockHeight(dock: DockedTool, height: number): void {
+    rememberDockHeight(dock, height);
+    setDockHeights((current) => ({ ...current, [dock]: height }));
+  }
 
   const debounceHandle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const totalQuestions = questions.length;
@@ -173,7 +203,7 @@ export function MockExamShell({
   }
 
   const navButtonClass =
-    'h-9 rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-3.5 text-[12px] sm:px-[18px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-pb-surface';
+    'h-9 shrink-0 rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-3.5 text-[12px] whitespace-nowrap sm:px-[18px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-pb-surface';
 
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface text-[13px] text-pb-ink">
@@ -187,7 +217,11 @@ export function MockExamShell({
         onExit={() => setExitModalOpen(true)}
       />
 
-      <div className="relative grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[268px_minmax(0,1fr)_60px]">
+      {/* Columns aside | main | tabs, rows 1fr auto. The question list spans both rows, so it runs
+       * the full height of the exam body; the footer sits in row 2 from column 2 to the end,
+       * beside the list and under the main column plus the module tabs. Below `lg` there is no
+       * list or tabs, so the footer simply spans the one column. */}
+      <div className="relative grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[268px_minmax(0,1fr)_60px]">
         <MockExamSidebar
           questions={questions}
           groups={groups}
@@ -197,90 +231,119 @@ export function MockExamShell({
           onJumpTo={jumpTo}
         />
 
-        <main className="flex min-h-0 flex-col gap-3 overflow-auto bg-pb-surface-2 bg-[radial-gradient(rgba(53,53,53,0.1)_1px,transparent_1px)] bg-size-[16px_16px] px-[22px] pt-[18px] pb-[22px]">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[12px] font-bold">Problem solving area</span>
-            <span className="text-[12px] text-pb-muted">
-              {currentQuestion.subjectCode} · {currentQuestion.subjectName}
-            </span>
-          </div>
-          <MockExamQuestion
-            key={currentQuestion.id}
-            question={currentQuestion}
-            number={currentIndex + 1}
-            onReportQuestion={
-              onReportQuestion
-                ? (report) => onReportQuestion(currentQuestion.id, currentIndex + 1, report)
-                : undefined
-            }
-            value={draft}
-            onChange={handleDraftChange}
-            saveState={displaySaveState}
-            flagged={flaggedQuestionIds.includes(currentQuestion.id)}
-            onToggleFlag={() => onToggleFlag(currentQuestion.id)}
-            zoomLevel={zoomLevel}
-          />
-        </main>
+        {/* Main column: the question area, with the docked Compiler/Diagram panel (if open) under
+         * it. The panel lives here, not in the footer, so it never covers the list or the tabs. */}
+        <div className="flex min-h-0 min-w-0 flex-col lg:col-start-2 lg:row-start-1">
+          <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto bg-pb-surface-2 bg-[radial-gradient(rgba(53,53,53,0.1)_1px,transparent_1px)] bg-size-[16px_16px] px-[22px] pt-[18px] pb-[22px]">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[12px] font-bold">Problem solving area</span>
+              <span className="text-[12px] text-pb-muted">
+                {currentQuestion.subjectCode} · {currentQuestion.subjectName}
+              </span>
+            </div>
+            <MockExamQuestion
+              key={currentQuestion.id}
+              question={currentQuestion}
+              number={currentIndex + 1}
+              onReportQuestion={
+                onReportQuestion
+                  ? (report) => onReportQuestion(currentQuestion.id, currentIndex + 1, report)
+                  : undefined
+              }
+              value={draft}
+              onChange={handleDraftChange}
+              saveState={displaySaveState}
+              flagged={flaggedQuestionIds.includes(currentQuestion.id)}
+              onToggleFlag={() => onToggleFlag(currentQuestion.id)}
+              zoomLevel={zoomLevel}
+            />
+          </main>
+
+          {openedDocks.has('compiler') ? (
+            <div className={tool === 'compiler' ? 'flex shrink-0 flex-col' : 'hidden'}>
+              <ToolDock
+                label="Compiler"
+                height={dockHeights.compiler}
+                onHeightChange={(height) => changeDockHeight('compiler', height)}
+              >
+                <MockExamCompilerTool onRunCode={runScratchCode} onClose={() => setTool(null)} />
+              </ToolDock>
+            </div>
+          ) : null}
+          {openedDocks.has('diagram') ? (
+            <div className={tool === 'diagram' ? 'flex shrink-0 flex-col' : 'hidden'}>
+              <ToolDock
+                label="Diagram"
+                height={dockHeights.diagram}
+                onHeightChange={(height) => changeDockHeight('diagram', height)}
+              >
+                <MockExamDiagramTool onClose={() => setTool(null)} />
+              </ToolDock>
+            </div>
+          ) : null}
+        </div>
 
         <MockExamModuleTabs
           groups={groups}
           activeCode={currentQuestion.subjectCode}
           onSelect={(group) => jumpTo(group.indexes[0] ?? 0)}
         />
+
+        {/* 16px padding, 8px gap, nowrap buttons — "Finish session" never clips. Phones: compact
+         * "‹" / "›" / "Finish" labels and no divider, so the row fits a 375px screen. */}
+        <footer className="relative col-span-full flex items-center gap-2 border-t border-pb-border bg-pb-surface p-4 lg:col-span-1 lg:col-start-2 lg:col-end-[-1] lg:row-start-2">
+          <div className="hidden md:block">
+            <MockExamToolButtons tool={tool} onToggle={toggleTool} />
+          </div>
+          <div className="flex-1" />
+          <button
+            type="button"
+            onClick={() => jumpTo(currentIndex - 1)}
+            disabled={currentIndex === 0}
+            className={navButtonClass}
+            aria-label="Previous question"
+          >
+            <span aria-hidden="true" className="sm:hidden">
+              ‹
+            </span>
+            <span aria-hidden="true" className="hidden sm:inline">
+              ‹ Previous
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpTo(currentIndex + 1)}
+            disabled={currentIndex === totalQuestions - 1}
+            className={navButtonClass}
+            aria-label="Next question"
+          >
+            <span aria-hidden="true" className="sm:hidden">
+              ›
+            </span>
+            <span aria-hidden="true" className="hidden sm:inline">
+              Next ›
+            </span>
+          </button>
+          <span className="mx-1 hidden h-[22px] w-px bg-pb-border sm:block" />
+          <button
+            type="button"
+            onClick={requestFinish}
+            disabled={submitting}
+            className="h-9 shrink-0 rounded-full border-[1.5px] border-pb-action bg-pb-action px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-action-hover hover:bg-pb-action-hover disabled:cursor-not-allowed disabled:opacity-60 max-sm:px-4"
+          >
+            {submitting ? (
+              'Submitting…'
+            ) : (
+              <>
+                <span className="sm:hidden">Finish</span>
+                <span className="hidden sm:inline">Finish session</span>
+              </>
+            )}
+          </button>
+        </footer>
       </div>
 
-      {/* Phones: compact "‹" / "›" / "Finish" labels, no divider and tighter padding, so the
-       * row fits a 375px screen instead of the buttons overlapping. */}
-      <footer className="relative flex h-16 shrink-0 items-center gap-2 border-t border-pb-border bg-pb-surface px-3 sm:gap-2.5 sm:px-5">
-        <div className="hidden md:block">
-          <ExamToolButtons onRunCode={runScratchCode} />
-        </div>
-        <div className="flex-1" />
-        <button
-          type="button"
-          onClick={() => jumpTo(currentIndex - 1)}
-          disabled={currentIndex === 0}
-          className={navButtonClass}
-          aria-label="Previous question"
-        >
-          <span aria-hidden="true" className="sm:hidden">
-            ‹
-          </span>
-          <span aria-hidden="true" className="hidden sm:inline">
-            ‹ Previous
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => jumpTo(currentIndex + 1)}
-          disabled={currentIndex === totalQuestions - 1}
-          className={navButtonClass}
-          aria-label="Next question"
-        >
-          <span aria-hidden="true" className="sm:hidden">
-            ›
-          </span>
-          <span aria-hidden="true" className="hidden sm:inline">
-            Next ›
-          </span>
-        </button>
-        <span className="mx-1 hidden h-[22px] w-px bg-pb-border sm:block" />
-        <button
-          type="button"
-          onClick={requestFinish}
-          disabled={submitting}
-          className="h-9 rounded-full border-[1.5px] border-pb-action bg-pb-action px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-action-hover hover:bg-pb-action-hover disabled:cursor-not-allowed disabled:opacity-60 max-sm:px-4"
-        >
-          {submitting ? (
-            'Submitting…'
-          ) : (
-            <>
-              <span className="sm:hidden">Finish</span>
-              <span className="hidden sm:inline">Finish session</span>
-            </>
-          )}
-        </button>
-      </footer>
+      {tool === 'calculator' ? <ExamCalculatorPopover onClose={() => setTool(null)} /> : null}
 
       <MockExamExitModal
         open={exitModalOpen}

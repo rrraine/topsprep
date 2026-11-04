@@ -1254,3 +1254,19 @@ link in this chain now has zero callers:
 
 Revisit if this per-answer personalized-explanation feature is wanted again — or remove the whole
 chain (route, DTO, service methods, frontend wrapper) if it's confirmed dead for good.
+
+## 44. [UI] `ExamToolButtons` (the old combined tool-popover button) has no caller left — orphaned, not dropped
+
+The Mock Exam footer (`MockExamShell.tsx`) now opens its Compiler/Diagram tools as docked panels
+(`MockExamToolButtons`/`ToolDock` in `MockExamToolDock.tsx`), with only the Calculator staying a
+floating popover (`ExamCalculatorPopover` in `ExamToolsMenu.tsx`). That left the older
+`ExamToolButtons` component in `ExamToolsMenu.tsx` — which opened Calculator/Compiler/UML all as
+popovers together — with zero callers in `apps/` or `packages/`.
+
+Left in place, not deleted, since removing it wasn't explicitly asked, and `ExamToolsMenu`/
+`ExamToolsRail` (the other exports from the same file) are still real: used by
+`apps/student/app/pre-assessment/page.tsx`, `ExamShell.tsx` (Diagnostic Assessment), and
+`PracticeSessionFrame.tsx` (Zen Mode) — only the combined-button variant is dead.
+
+Revisit if those other exam screens are ever meant to switch to the docked-panel pattern too — or
+remove `ExamToolButtons` on its own if it's confirmed dead for good.

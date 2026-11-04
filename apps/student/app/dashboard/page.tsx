@@ -172,7 +172,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
 
         {error ? (
           <p className="text-[12px] text-pb-red-600">
-            Couldn&apos;t reach the dashboard service — showing sample data below.
+            Couldn&apos;t reach the dashboard service — showing an empty state below.
           </p>
         ) : null}
 
