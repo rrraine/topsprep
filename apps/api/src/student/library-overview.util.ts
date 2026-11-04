@@ -80,6 +80,7 @@ export function buildLibraryOverview(
         id: topic.sectionId,
         num: topic.sectionCode,
         name: sectionDisplayName(topic.sectionCode, topic.sectionName),
+        desc: topic.sectionDescription,
         pct: null,
         subtopics: [],
       };

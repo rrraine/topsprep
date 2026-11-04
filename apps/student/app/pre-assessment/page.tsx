@@ -7,7 +7,7 @@ import {
   ExamMcqQuestion,
   ExamQuestionDots,
   ExamShell,
-  ExamToolsMenu,
+  useExamTools,
   PbButton,
   PbDialog,
   PbPageLoader,
@@ -55,6 +55,7 @@ function tabStorage(): Storage | null {
  */
 export default function PreAssessmentPage(): React.JSX.Element {
   const router = useRouter();
+  const tools = useExamTools(runScratchCode);
   const identity = useSessionIdentity();
   const viewQuery = useQuery({
     queryKey: ['pre-assessment'],
@@ -254,7 +255,13 @@ export default function PreAssessmentPage(): React.JSX.Element {
       title={EXAM_TITLE}
       zoomLevel={zoom}
       onZoomChange={setZoom}
-      footerStart={<ExamToolsMenu onRunCode={runScratchCode} />}
+      footerStart={tools.buttons}
+      dock={
+        <>
+          {tools.docks}
+          {tools.popover}
+        </>
+      }
       footerCenter={
         questions.length > 0 ? (
           <ExamQuestionDots

@@ -4,6 +4,7 @@ import type { LibraryQuestion, LibrarySubtopic } from '@topsprep/types';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDownIcon, MarkdownText, PbBadge, PbIconButton, PlayIcon } from '@topsprep/ui';
 import { LIBRARY_QUESTION_TYPE_LABEL } from '../../constants/library.constant';
+import { ExpandableDescription } from './ExpandableDescription';
 import { LibraryHighlightedText } from './LibraryHighlightedText';
 
 /** Questions shown before the list scrolls. */
@@ -120,10 +121,7 @@ export function SubtopicCard({
 
       {questionsOpen && subtopic.desc ? (
         <div className="border-t border-pb-divider px-4 py-3">
-          <MarkdownText
-            text={subtopic.desc}
-            className="text-[12px] leading-relaxed text-pb-muted"
-          />
+          <ExpandableDescription text={subtopic.desc} />
         </div>
       ) : null}
 

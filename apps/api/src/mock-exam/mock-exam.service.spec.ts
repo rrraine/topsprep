@@ -245,6 +245,7 @@ describe('MockExamService', () => {
           subjectName: 'Data Management',
           points: 5,
           typeLabel: 'Multiple choice',
+          context: null,
           type: 'mcq',
           prompt: 'Q?',
           options: [{ id: 'A', text: 'a' }],

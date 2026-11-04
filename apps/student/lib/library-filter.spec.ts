@@ -44,6 +44,7 @@ function section(overrides: Partial<LibrarySection> = {}): LibrarySection {
     id: 'sec1',
     num: '1.1',
     name: 'Software Fundamentals',
+    desc: '',
     pct: null,
     subtopics: [subtopic()],
     ...overrides,

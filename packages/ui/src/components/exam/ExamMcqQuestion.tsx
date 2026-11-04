@@ -3,6 +3,7 @@
 import { EXAM_OPTION_FONT_PX, EXAM_QUESTION_FONT_PX } from './ExamZoomControl';
 import { ExamCodeBlock } from './ExamCodeBlock';
 import { MermaidDiagram } from './MermaidDiagram';
+import { MarkdownText } from '../shared/MarkdownText';
 import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 
 export interface ExamMcqOption {
@@ -136,22 +137,32 @@ export function ExamMcqQuestion({
         <div className="h-px bg-pb-border" />
       </div>
 
-      <p
-        className="mt-1.5 leading-[1.55] font-semibold text-pretty"
-        style={{ fontSize: questionFont }}
-      >
-        {prompt}
-      </p>
-
-      {code ? (
-        <ExamCodeBlock language={code.language} text={code.text} zoomLevel={zoomLevel} />
-      ) : null}
-      {diagram ? (
-        <MermaidDiagram
-          key={diagram.source}
-          source={diagram.source}
-          label={`Diagram for question ${questionNumber}`}
+      <div className="mt-1.5" style={{ fontSize: questionFont }}>
+        <MarkdownText
+          text={prompt}
+          className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
         />
+      </div>
+
+      {code || diagram ? (
+        // The same "Context" box every other question page uses.
+        <div className="relative mt-2">
+          <span className="absolute -top-3 left-4 z-10 rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold text-pb-green-700">
+            Context
+          </span>
+          <div className="flex flex-col gap-3 rounded-2xl border border-pb-border bg-pb-surface p-5 pt-6">
+            {code ? (
+              <ExamCodeBlock language={code.language} text={code.text} zoomLevel={zoomLevel} />
+            ) : null}
+            {diagram ? (
+              <MermaidDiagram
+                key={diagram.source}
+                source={diagram.source}
+                label={`Diagram for question ${questionNumber}`}
+              />
+            ) : null}
+          </div>
+        </div>
       ) : null}
 
       <div

@@ -73,6 +73,7 @@ function mapSection(value: unknown): LibrarySection | null {
     id: raw.id,
     num: stringOrEmpty(raw.num),
     name: stringOrEmpty(raw.name),
+    desc: stringOrEmpty(raw.desc),
     pct: numberOrNull(raw.pct),
     subtopics: Array.isArray(raw.subtopics)
       ? raw.subtopics

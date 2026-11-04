@@ -110,19 +110,6 @@ function domainIdFromCode(code: string): number {
   return Number(code.slice(1));
 }
 
-/** Context block above the question (markdown only — Mock Exam's plain-text templates have
- *  nowhere to show an image context yet, so that variant is dropped here, not rendered), plus
- *  the Short Answer answer-count hint (Identification style only now). */
-function promptOf(item: StudentPracticeItem): string {
-  const content = item.content;
-  const context = item.context?.type === 'text' ? item.context.markdown : null;
-  const hint =
-    content.type === 'short-answer' && content.requiredCount > 1
-      ? `\n\n(Give ${content.requiredCount} answers, one per line.)`
-      : '';
-  return `${context ? `${context}\n\n` : ''}${item.question}${hint}`;
-}
-
 /** Maps a routed item onto the Mock Exam templates — answer keys never included. Description
  *  and Critical Thinking use the free-text (short-answer) panel. */
 const ITEM_TYPE_LABEL: Record<StudentPracticeItem['content']['type'], string> = {
@@ -150,11 +137,22 @@ function toMockExamQuestion(item: StudentPracticeItem, subjectCode: string): Moc
     subjectName: subject.name,
     points: item.maxPoints,
     typeLabel: ITEM_TYPE_LABEL[content.type],
+    context: item.context ?? null,
   };
   if (content.type === 'multiple-choice') {
     return { ...common, type: 'mcq', prompt: item.question, options: content.options };
   }
-  return { ...common, type: 'short-answer', prompt: promptOf(item) };
+  return {
+    ...common,
+    type: 'short-answer',
+    prompt: item.question,
+    ...(content.type === 'short-answer' && content.requiredCount > 1
+      ? { requiredCount: content.requiredCount }
+      : {}),
+    ...(content.type === 'description' && content.subQuestionCount
+      ? { subQuestionCount: content.subQuestionCount }
+      : {}),
+  };
 }
 
 /** The raw `answer` body `parsePracticeItemAnswer` expects, built from a saved free-form value. */

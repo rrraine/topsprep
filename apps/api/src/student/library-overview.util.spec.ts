@@ -15,6 +15,7 @@ function topic(overrides: Partial<RawLibraryTopic> = {}): RawLibraryTopic {
     sectionId: 's1',
     sectionName: 'Software Fundamentals',
     sectionCode: '1.1',
+    sectionDescription: '',
     areaCode: 'M1',
     areaName: 'Software Development',
     subsectionDescription: '',

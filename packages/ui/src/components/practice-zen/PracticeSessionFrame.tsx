@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { MOCK_EXAM_SUBJECT_SHORT_NAME } from '../../constants/mock-exam.constant';
-import { ExamToolsRail } from '../exam/ExamToolsMenu';
 import { EXAM_DEFAULT_ZOOM, ExamZoomControl } from '../exam/ExamZoomControl';
+import { useExamTools } from '../exam/useExamTools';
 import { formatCountdown } from '../mock-exam/MockExamHeader';
 import { PbBrandMark } from '../pebble/PbBrand';
 import { PracticeZenExitModal } from './PracticeZenExitModal';
@@ -100,6 +100,7 @@ export function PracticeSessionFrame({
   const [zoomLevel, setZoomLevel] = useState(EXAM_DEFAULT_ZOOM);
   const [listOpen, setListOpen] = useState(true);
   const [finishOpen, setFinishOpen] = useState(false);
+  const tools = useExamTools(onRunScratchCode);
 
   useEffect(() => {
     const interval = setInterval(() => setElapsedSeconds((seconds) => seconds + 1), 1000);
@@ -246,44 +247,50 @@ export function PracticeSessionFrame({
           </aside>
         ) : null}
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-pb-surface-2 bg-[radial-gradient(rgba(53,53,53,0.1)_1px,transparent_1px)] bg-size-[16px_16px] px-[22px] pt-[18px] pb-[22px]">
-          {status === 'success' ? (
-            <section
-              className={`mx-auto w-full rounded-[20px] border border-pb-border bg-pb-surface px-6 pt-[22px] pb-6 ${
-                wide ? 'max-w-[1160px]' : 'max-w-[1000px]'
-              }`}
-              style={{ zoom: ZOOM_SCALE[zoomLevel] ?? 1 }}
-            >
-              {children}
-            </section>
-          ) : status === 'error' ? (
-            <div className="m-auto flex max-w-[360px] flex-col items-center gap-3 text-center">
-              <p className="text-sm font-semibold">Couldn&apos;t load this session</p>
-              <p className="text-xs text-pb-muted">
-                {error?.message ?? 'Something went wrong while loading your questions.'}
-              </p>
-              <button
-                type="button"
-                onClick={onRetry}
-                className="h-9 rounded-full bg-pb-action px-5 text-[12px] font-semibold text-pb-surface transition-colors duration-200 hover:bg-pb-action-hover"
+        {/* Main column: the question area, with the docked Compiler/Diagram panel (if open) under it. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-pb-surface-2 bg-[radial-gradient(rgba(53,53,53,0.1)_1px,transparent_1px)] bg-size-[16px_16px] px-[22px] pt-[18px] pb-[22px]">
+            {status === 'success' ? (
+              <section
+                className={`mx-auto w-full rounded-[20px] border border-pb-border bg-pb-surface px-6 pt-[22px] pb-6 ${
+                  wide ? 'max-w-[1160px]' : 'max-w-[1000px]'
+                }`}
+                style={{ zoom: ZOOM_SCALE[zoomLevel] ?? 1 }}
               >
-                Retry
-              </button>
-            </div>
-          ) : (
-            <div
-              className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 rounded-[20px] border border-pb-border bg-pb-surface p-6"
-              aria-busy="true"
-            >
-              <div className="h-5 w-1/3 animate-pulse rounded bg-pb-surface-3" />
-              <div className="h-5 w-3/4 animate-pulse rounded bg-pb-surface-3" />
-              {[0, 1, 2, 3].map((index) => (
-                <div key={index} className="h-12 animate-pulse rounded-[14px] bg-pb-surface-2" />
-              ))}
-            </div>
-          )}
-        </main>
+                {children}
+              </section>
+            ) : status === 'error' ? (
+              <div className="m-auto flex max-w-[360px] flex-col items-center gap-3 text-center">
+                <p className="text-sm font-semibold">Couldn&apos;t load this session</p>
+                <p className="text-xs text-pb-muted">
+                  {error?.message ?? 'Something went wrong while loading your questions.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="h-9 rounded-full bg-pb-action px-5 text-[12px] font-semibold text-pb-surface transition-colors duration-200 hover:bg-pb-action-hover"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : (
+              <div
+                className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 rounded-[20px] border border-pb-border bg-pb-surface p-6"
+                aria-busy="true"
+              >
+                <div className="h-5 w-1/3 animate-pulse rounded bg-pb-surface-3" />
+                <div className="h-5 w-3/4 animate-pulse rounded bg-pb-surface-3" />
+                {[0, 1, 2, 3].map((index) => (
+                  <div key={index} className="h-12 animate-pulse rounded-[14px] bg-pb-surface-2" />
+                ))}
+              </div>
+            )}
+          </main>
+          {tools.docks}
+        </div>
       </div>
+
+      {tools.popover}
 
       {/* Phones: compact "‹" / "›" / "Finish" labels, no divider and tighter padding, so the
        * row fits a 375px screen instead of the buttons overlapping. */}
@@ -313,9 +320,7 @@ export function PracticeSessionFrame({
           </svg>
           <span className="hidden sm:inline">Questions</span>
         </button>
-        <div className="hidden md:block">
-          <ExamToolsRail onRunCode={onRunScratchCode} />
-        </div>
+        <div className="hidden md:block">{tools.buttons}</div>
         <div className="flex-1" />
         <button
           type="button"

@@ -10,6 +10,8 @@ import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { InfoIcon } from '../icons/InfoIcon';
 import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
+import { ShortAnswerBlanks, SubQuestionAnswer, SubQuestionNote } from '../shared/AnswerInputs';
+import { MarkdownText } from '../shared/MarkdownText';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
 import { QuestionBottomNav } from '../shared/QuestionBottomNav';
 import { ExampleCodeBlock } from './ExampleCodeBlock';
@@ -242,6 +244,10 @@ export function ShortAnswerPractice({
     }, AUTOSAVE_DEBOUNCE_MS);
   }
 
+  // Several answers → one labelled blank each (A, B, C…); sub-questions → one tab per part.
+  // Either way the answer is saved as one string, like the single box.
+  const blankCount = Math.max(1, question.requiredCount ?? 1);
+  const subCount = question.subQuestionCount ?? 0;
   const wordCount = answerDraft.trim().length === 0 ? 0 : answerDraft.trim().split(/\s+/).length;
   const panelTransitionClass =
     direction === 'forward'
@@ -268,33 +274,61 @@ export function ShortAnswerPractice({
         </div>
       ) : null}
 
-      <p className="mt-4 text-base font-semibold whitespace-pre-line text-pb-ink sm:text-[17px]">
-        {question.prompt}
-      </p>
+      <MarkdownText
+        text={question.prompt}
+        className="mt-4 text-base text-pb-ink sm:text-[17px] [&_p]:whitespace-pre-line"
+      />
+
+      <SubQuestionNote count={subCount} />
 
       {question.context ? <ExampleCodeBlock context={question.context} className="mt-5" /> : null}
 
       <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">
         <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <label htmlFor={`answer-${question.id}`} className="text-xs font-semibold text-pb-ink">
-              Your answer:
-            </label>
+          <div className={`flex items-center ${subCount > 1 ? 'justify-end' : 'justify-between'}`}>
+            {subCount > 1 ? null : (
+              <label
+                htmlFor={`answer-${question.id}`}
+                className="text-xs font-semibold text-pb-ink"
+              >
+                {blankCount > 1 ? `Your answers (${blankCount}):` : 'Your answer:'}
+              </label>
+            )}
             <SaveIndicator state={displayAnswerSaveState} />
           </div>
-          <textarea
-            id={`answer-${question.id}`}
-            value={answerDraft}
-            onChange={(event) => handleAnswerDraftChange(event.target.value)}
-            readOnly={answerLocked || readOnly}
-            placeholder="Write your answer here..."
-            rows={6}
-            className="w-full resize-none rounded-xl border border-pb-border px-4 py-3 text-sm text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
-          />
-          <div className="flex items-center justify-between text-[11px] text-pb-faint">
-            <span>{wordCount} words</span>
-            <span>{answerDraft.length} chars</span>
-          </div>
+          {subCount > 1 ? (
+            <SubQuestionAnswer
+              count={subCount}
+              totalPoints={currentMaxPoints}
+              value={answerDraft}
+              onChange={handleAnswerDraftChange}
+              readOnly={answerLocked || readOnly}
+              idPrefix={`answer-${question.id}`}
+            />
+          ) : blankCount > 1 ? (
+            <ShortAnswerBlanks
+              count={blankCount}
+              value={answerDraft}
+              onChange={handleAnswerDraftChange}
+              readOnly={answerLocked || readOnly}
+            />
+          ) : (
+            <>
+              <textarea
+                id={`answer-${question.id}`}
+                value={answerDraft}
+                onChange={(event) => handleAnswerDraftChange(event.target.value)}
+                readOnly={answerLocked || readOnly}
+                placeholder="Write your answer here..."
+                rows={6}
+                className="w-full resize-none rounded-xl border border-pb-border px-4 py-3 text-sm text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
+              />
+              <div className="flex items-center justify-between text-[11px] text-pb-faint">
+                <span>{wordCount} words</span>
+                <span>{answerDraft.length} chars</span>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -582,10 +616,10 @@ function RationaleTab({
                 type="button"
                 onClick={() => onSelfAssessmentChange(option.value)}
                 aria-pressed={selected}
-                className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
+                className={`flex-1 cursor-pointer rounded-lg border-[1.5px] py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
                   selected
-                    ? 'bg-pb-green-700 text-pb-surface'
-                    : 'bg-pb-surface-3 text-pb-faint hover:bg-pb-border'
+                    ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
+                    : 'border-pb-border-strong bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2'
                 }`}
               >
                 {option.label}

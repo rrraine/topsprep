@@ -49,6 +49,9 @@ export interface LibrarySection {
   /** The Section's official syllabus code (e.g. `1.1`). */
   num: string;
   name: string;
+  /** `Section.description`, Markdown source — render through `MarkdownText`. Empty when the
+   *  syllabus has no text for it. */
+  desc: string;
   /** Rollup of its Subtopics' `pct`, `null` if none has a mastery estimate yet. */
   pct: number | null;
   subtopics: LibrarySubtopic[];

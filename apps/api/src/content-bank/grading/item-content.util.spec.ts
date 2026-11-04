@@ -4,6 +4,7 @@ import {
   maxPointsFor,
   parsePracticeItemAnswer,
   readGradableContent,
+  resolveMcqAnswerText,
   toAnswerReveal,
   toStudentItemContent,
   type GradableContent,
@@ -168,5 +169,43 @@ describe('parsePracticeItemAnswer', () => {
     ],
   ])('rejects %s', (_label, content, raw) => {
     expect(() => parsePracticeItemAnswer(content, raw)).toThrow(BadRequestException);
+  });
+});
+
+describe('resolveMcqAnswerText', () => {
+  const options = ['Command', 'Facade', 'Observer'];
+  it('maps a letter key to the option at that position', () => {
+    expect(resolveMcqAnswerText(options, 'B')).toBe('Facade');
+    expect(resolveMcqAnswerText(options, 'c')).toBe('Observer');
+  });
+  it('keeps a key that is already option text', () => {
+    expect(resolveMcqAnswerText(options, 'Facade')).toBe('Facade');
+  });
+  it('leaves an out-of-range letter unchanged', () => {
+    expect(resolveMcqAnswerText(options, 'F')).toBe('F');
+  });
+});
+
+describe('sub-questions', () => {
+  const row = (modelText: string[]): QuestionContentRow => ({
+    type: 'DESCRIPTIVE',
+    criticalThinkingScore: null,
+    mcqOption: null,
+    modelAnswer: { modelText },
+  });
+  it('treats several model answers as sub-questions, labelled for grading', () => {
+    const content = readGradableContent(row(['first', 'second']));
+    expect(content).toEqual({
+      type: 'description',
+      data: { modelAnswerText: 'Question 1: first\n\nQuestion 2: second', subQuestionCount: 2 },
+    });
+    expect(toStudentItemContent(content)).toMatchObject({
+      type: 'description',
+      subQuestionCount: 2,
+    });
+  });
+  it('leaves a single model answer as one part', () => {
+    const content = readGradableContent(row(['only']));
+    expect(toStudentItemContent(content)).not.toHaveProperty('subQuestionCount');
   });
 });

@@ -9,6 +9,10 @@
  */
 export interface DescriptiveContentData {
   modelAnswerText: string;
+  /** How many sub-questions the item has — the number of entries in `ModelAnswer.modelText`.
+   *  Only set when there is more than one; `modelAnswerText` then holds every part's model answer,
+   *  labelled "Question 1: …", so the answer (written the same way) is graded part by part. */
+  subQuestionCount?: number;
 }
 
 /**

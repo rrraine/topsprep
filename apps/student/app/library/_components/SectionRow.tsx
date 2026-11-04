@@ -7,6 +7,7 @@ import {
   matchingQuestionsInSection,
   matchingQuestionsInSubtopic,
 } from '../../../lib/library-filter';
+import { ExpandableDescription } from './ExpandableDescription';
 import { LibraryHighlightedText } from './LibraryHighlightedText';
 import { SubtopicCard } from './SubtopicCard';
 
@@ -96,6 +97,10 @@ export function SectionRow({
           {filtering ? `Practice ${matchCount}` : 'Practice'}
         </PbButton>
       </div>
+
+      {open && section.desc ? (
+        <ExpandableDescription text={section.desc} className="mt-3 ml-12 max-w-[760px]" />
+      ) : null}
 
       {open ? (
         <div className="mt-3 flex flex-col gap-2">

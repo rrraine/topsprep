@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -118,6 +119,8 @@ export interface RawLibraryTopic {
   sectionName: string;
   /** The Section's official syllabus code, e.g. `1.1`. */
   sectionCode: string;
+  /** `Section.description` (Markdown source) — shown when the Section row is expanded. */
+  sectionDescription: string;
   areaCode: string;
   areaName: string;
   /** The Topic's parent `Subsection.description` (Markdown source) — `Topic` itself has no
@@ -388,6 +391,8 @@ function toPracticeItemContext(contextBlock: ContextBlockRow | null): PracticeIt
 
 @Injectable()
 export class ContentBankService {
+  private readonly logger = new Logger(ContentBankService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   getModuleStatus(): ModuleStatus {
@@ -694,7 +699,17 @@ export class ContentBankService {
     return itemIds.flatMap((itemId) => {
       const item = byId.get(itemId);
       if (!item) return [];
-      const content = readGradableContent(item);
+      // One corrupt bank row (e.g. a Critical Thinking item with no model answer) must not take
+      // the whole session or exam down with it — leave it out and say so in the log.
+      let content: ReturnType<typeof readGradableContent>;
+      try {
+        content = readGradableContent(item);
+      } catch (error) {
+        this.logger.warn(
+          `Skipping question ${item.id}: ${error instanceof Error ? error.message : 'malformed content'}`,
+        );
+        return [];
+      }
       return [
         {
           id: item.id,
@@ -804,6 +819,7 @@ export class ContentBankService {
               sectionId: section.id,
               sectionName: section.name,
               sectionCode: section.code,
+              sectionDescription: section.description,
               areaCode: domain.code,
               areaName: domain.name,
               subsectionDescription: subsection.description,

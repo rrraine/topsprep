@@ -26,7 +26,13 @@ export type StudentItemContent =
        *  drives the number of answer inputs shown. Identification style only now. */
       requiredCount: number;
     }
-  | { type: 'description'; maxWords: number }
+  | {
+      type: 'description';
+      maxWords: number;
+      /** Present when the item has sub-questions (2 or more) — the screen shows one answer box per
+       *  part. Absent for a single-part item. */
+      subQuestionCount?: number;
+    }
   | {
       type: 'critical-thinking';
       maxWords: number;

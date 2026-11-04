@@ -49,6 +49,12 @@ export interface PracticeQuestionMeta {
 export interface PracticeShortAnswerQuestion extends PracticeQuestionMeta {
   type: 'short-answer';
   prompt: string;
+  /** How many separate answers the question asks for (e.g. "name three…" = 3). Each gets its own
+   *  labelled blank; absent or 1 means a single free-text box. */
+  requiredCount?: number;
+  /** How many sub-questions a Descriptive question has (2 or more). The answer area shows
+   *  "Question 1 | Question 2 …" tabs; absent for a single-part question. */
+  subQuestionCount?: number;
   modelAnswer: string;
   keyPoints: string[];
   /** `Question.aiExplanationText` (Markdown source), filled in by `applyGradedResult` once this

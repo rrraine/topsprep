@@ -3,6 +3,7 @@ import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 import { FlagIcon } from '../icons/FlagIcon';
 import { InfoIcon } from '../icons/InfoIcon';
+import { MarkdownText } from '../shared/MarkdownText';
 
 /** One placeholder multiple-choice question for the Study Session screen. No real item bank is
  *  connected yet — see `PLACEHOLDER_STUDY_SESSION_QUESTIONS` in
@@ -93,7 +94,10 @@ export function StudySessionQuestionCard({
 }: StudySessionQuestionCardProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-5 rounded-2xl border border-[#f3f4f6] bg-white p-6">
-      <p className="text-base font-semibold text-[#101828]">{question.prompt}</p>
+      <MarkdownText
+        text={question.prompt}
+        className="text-base text-[#101828] [&_p]:whitespace-pre-line"
+      />
 
       <div className="flex flex-col gap-3">
         {question.options.map((option) => {

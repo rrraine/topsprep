@@ -12,6 +12,7 @@ import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { InfoIcon } from '../icons/InfoIcon';
 import { XIcon } from '../icons/XIcon';
 import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
+import { MarkdownText } from '../shared/MarkdownText';
 import { QuestionBottomNav } from '../shared/QuestionBottomNav';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
 import { ExampleCodeBlock } from './ExampleCodeBlock';
@@ -275,9 +276,10 @@ export function McqPractice({
         <SaveIndicator state={displayAnswerSaveState} />
       </div>
 
-      <p className="mt-4 text-base font-semibold whitespace-pre-line text-pb-ink sm:text-[17px]">
-        {question.prompt}
-      </p>
+      <MarkdownText
+        text={question.prompt}
+        className="mt-4 text-base text-pb-ink sm:text-[17px] [&_p]:whitespace-pre-line"
+      />
 
       {question.context ? <ExampleCodeBlock context={question.context} className="mt-5" /> : null}
 
@@ -546,18 +548,21 @@ function RationaleTab({
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-pb-green-700 text-pb-surface">
-          <CheckIcon className="size-2.5" />
+      <p className="flex items-start gap-2 text-sm text-pb-ink">
+        <CheckIcon className="mt-0.5 size-4 shrink-0 text-pb-green-700" />
+        <span>
+          <span className="font-semibold">Correct answer:</span>{' '}
+          {optionLetterAt(question.options.indexOf(correctOptionText))}. {correctOptionText}
         </span>
-        <p className="text-xs font-bold tracking-[0.3px] text-pb-ink uppercase">
-          Correct: {question.correctOptionId} — {correctOptionText}
-        </p>
-      </div>
+      </p>
 
-      <AiExplanationPanel status={explainStatus} explanation={explanation} />
+      <AiExplanationPanel
+        status={explainStatus}
+        explanation={explanation}
+        highlightTerms={[correctOptionText]}
+      />
 
-      {wrongOptions.length > 0 ? (
+      {wrongOptions.some((option) => question.wrongOptionReasons[option]) ? (
         <div className="overflow-hidden rounded-xl border border-pb-border">
           <div className="border-b border-pb-border bg-pb-surface-2 px-3 py-2">
             <p className="text-[10px] font-bold tracking-wider text-pb-muted uppercase">
@@ -575,9 +580,12 @@ function RationaleTab({
                 <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-pb-red-50 text-[10px] font-bold text-pb-red-600">
                   {optionLetterAt(question.options.indexOf(option))}
                 </span>
-                <p className="text-xs text-pb-muted">
-                  {option} — {question.wrongOptionReasons[option] ?? 'Not the correct answer.'}
-                </p>
+                <div className="min-w-0 text-xs text-pb-muted">
+                  <p className="font-semibold text-pb-ink">{option}</p>
+                  {question.wrongOptionReasons[option] ? (
+                    <p className="mt-0.5 leading-relaxed">{question.wrongOptionReasons[option]}</p>
+                  ) : null}
+                </div>
               </div>
             ))}
           </div>
@@ -613,10 +621,10 @@ function RationaleTab({
                 type="button"
                 onClick={() => onSelfAssessmentChange(option.value)}
                 aria-pressed={selected}
-                className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
+                className={`flex-1 cursor-pointer rounded-lg border-[1.5px] py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
                   selected
-                    ? 'bg-pb-green-700 text-pb-surface'
-                    : 'bg-pb-surface-3 text-pb-faint hover:bg-pb-border'
+                    ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
+                    : 'border-pb-border-strong bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2'
                 }`}
               >
                 {option.label}

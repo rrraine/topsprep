@@ -1,4 +1,7 @@
 import type { MockExamQuestion as MockExamQuestionData } from '@topsprep/types';
+import { ExampleCodeBlock } from '../practice-zen/ExampleCodeBlock';
+import { ShortAnswerBlanks, SubQuestionAnswer, SubQuestionNote } from '../shared/AnswerInputs';
+import { MarkdownText } from '../shared/MarkdownText';
 import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 import type { AnswerSaveState } from '../shared/SaveIndicator';
 import { EXAM_OPTION_FONT_PX, EXAM_QUESTION_FONT_PX } from '../exam/ExamZoomControl';
@@ -76,6 +79,17 @@ export function MockExamQuestion({
   const questionFontPx = EXAM_QUESTION_FONT_PX[zoomLevel] ?? EXAM_QUESTION_FONT_PX[1];
   const optionFontPx = EXAM_OPTION_FONT_PX[zoomLevel] ?? EXAM_OPTION_FONT_PX[1];
   const answered = value.trim().length > 0;
+  const subCount = question.type === 'short-answer' ? (question.subQuestionCount ?? 0) : 0;
+  const blankCount =
+    question.type === 'short-answer' ? Math.max(1, question.requiredCount ?? 1) : 1;
+  const instruction =
+    question.type === 'mcq'
+      ? ANSWER_INSTRUCTION.mcq
+      : subCount > 1
+        ? ''
+        : blankCount > 1
+          ? `Write ${blankCount} answers`
+          : ANSWER_INSTRUCTION['short-answer'];
 
   return (
     <>
@@ -103,12 +117,16 @@ export function MockExamQuestion({
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <p
-            className="mt-1.5 font-semibold leading-[1.55] text-pretty whitespace-pre-line text-pb-ink"
-            style={{ fontSize: questionFontPx }}
-          >
-            {question.prompt}
-          </p>
+          <div className="mt-1.5" style={{ fontSize: questionFontPx }}>
+            <MarkdownText
+              text={question.prompt}
+              className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
+            />
+          </div>
+          <SubQuestionNote count={subCount} />
+          {question.context ? (
+            <ExampleCodeBlock context={question.context} className="mt-3" />
+          ) : null}
         </div>
       </section>
 
@@ -120,7 +138,7 @@ export function MockExamQuestion({
 
       <section className="flex flex-col gap-2.5 rounded-[20px] border border-pb-border bg-pb-surface px-6 py-5">
         <div className="mb-1 flex items-center justify-between gap-3">
-          <span className="text-[13px] text-pb-ink">{ANSWER_INSTRUCTION[question.type]}</span>
+          <span className="text-[13px] text-pb-ink">{instruction}</span>
           <span
             className={`text-[12px] ${saveState === 'error' ? 'text-pb-red-600' : 'text-pb-muted'}`}
             aria-live="polite"
@@ -140,7 +158,7 @@ export function MockExamQuestion({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => onChange(option)}
-                  className={`flex min-h-12 max-w-[640px] items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
+                  className={`flex min-h-12 items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
                     selected
                       ? 'border-pb-choice-border bg-pb-choice hover:bg-pb-choice-hover'
                       : 'border-pb-border bg-pb-surface hover:bg-pb-surface-2'
@@ -162,7 +180,27 @@ export function MockExamQuestion({
           </div>
         ) : null}
 
-        {question.type === 'short-answer' ? (
+        {question.type === 'short-answer' && subCount > 1 ? (
+          <SubQuestionAnswer
+            count={subCount}
+            totalPoints={question.points}
+            value={value}
+            onChange={onChange}
+            fontSizePx={optionFontPx}
+            idPrefix={`mock-${question.id}`}
+          />
+        ) : null}
+
+        {question.type === 'short-answer' && subCount <= 1 && blankCount > 1 ? (
+          <ShortAnswerBlanks
+            count={blankCount}
+            value={value}
+            onChange={onChange}
+            fontSizePx={optionFontPx}
+          />
+        ) : null}
+
+        {question.type === 'short-answer' && subCount <= 1 && blankCount <= 1 ? (
           <div className="flex flex-col gap-1.5">
             <textarea
               aria-label="Your answer"

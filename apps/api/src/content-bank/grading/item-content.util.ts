@@ -43,6 +43,23 @@ export interface QuestionContentRow {
 }
 
 /**
+ * @description An option is its own text everywhere downstream (grading compares the picked option
+ * text; the UI highlights by text), but the bulk-imported bank stores the MCQ key as the option's
+ * letter (`"B"`). Resolves a single-letter key (`A`–`Z`, case-insensitive) to the option at that
+ * position; a key that already is an option's text — or doesn't map to any option — is returned
+ * unchanged.
+ */
+export function resolveMcqAnswerText(options: string[], key: string): string {
+  if (options.includes(key)) return key;
+  const trimmed = key.trim();
+  if (/^[A-Za-z]$/.test(trimmed)) {
+    const byLetter = options[trimmed.toUpperCase().charCodeAt(0) - 'A'.charCodeAt(0)];
+    if (byLetter !== undefined) return byLetter;
+  }
+  return key;
+}
+
+/**
  * @description Narrows a question's `MCQOption`/`ModelAnswer` row into a typed `GradableContent`
  * by its `QuestionType`. Trusts the detailed shape (`ContentBankService.createItem` validated it
  * on write) but checks the fields a grader dereferences, so a malformed legacy row fails loudly
@@ -64,7 +81,10 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
       }
       return {
         type: 'multiple-choice',
-        data: { options: mcq.options, answer: mcq.correctAnswer[0]! },
+        data: {
+          options: mcq.options,
+          answer: resolveMcqAnswerText(mcq.options, mcq.correctAnswer[0]!),
+        },
       };
     }
     case QuestionType.SHORT_ANSWER: {
@@ -75,6 +95,19 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
     case QuestionType.DESCRIPTIVE: {
       const modelText = row.modelAnswer?.modelText;
       if (!modelText || modelText.length === 0) return malformed();
+      if (modelText.length > 1) {
+        // One model answer per sub-question — grade the whole answer against all of them, labelled
+        // the same way the student's answer is ("Question 1: …").
+        return {
+          type: 'description',
+          data: {
+            modelAnswerText: modelText
+              .map((text, index) => `Question ${index + 1}: ${text}`)
+              .join('\n\n'),
+            subQuestionCount: modelText.length,
+          },
+        };
+      }
       return { type: 'description', data: { modelAnswerText: modelText[0]! } };
     }
     case QuestionType.CRITICAL_THINKING: {
@@ -117,7 +150,13 @@ export function toStudentItemContent(content: GradableContent): StudentItemConte
     case 'short-answer':
       return { type: 'short-answer', requiredCount: content.data.answers.length };
     case 'description':
-      return { type: 'description', maxWords: DESCRIPTIVE_MAX_WORDS };
+      return {
+        type: 'description',
+        maxWords: DESCRIPTIVE_MAX_WORDS,
+        ...(content.data.subQuestionCount
+          ? { subQuestionCount: content.data.subQuestionCount }
+          : {}),
+      };
     case 'critical-thinking':
       return {
         type: 'critical-thinking',

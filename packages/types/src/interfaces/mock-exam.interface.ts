@@ -1,3 +1,4 @@
+import type { PracticeItemContext } from './practice-item-context.interface.js';
 import type { TopcitModuleCode } from './student-dashboard.interface.js';
 
 // The four `QuestionType`s are fixed — no Diagramming/Programming item type is coming, so those
@@ -15,6 +16,9 @@ export interface MockExamQuestionCommon {
   /** The item's real type, e.g. "Multiple choice", "Descriptive" — finer than `type`, which only
    *  says which answer input to render. */
   typeLabel: string;
+  /** The scenario/code/table/image the question refers to, shown in its own box beside the
+   *  prompt (never merged into `prompt`). Absent or `null` when the item has none. */
+  context?: PracticeItemContext | null;
 }
 
 export interface MockExamMcqQuestion extends MockExamQuestionCommon {
@@ -26,6 +30,11 @@ export interface MockExamMcqQuestion extends MockExamQuestionCommon {
 export interface MockExamShortAnswerQuestion extends MockExamQuestionCommon {
   type: 'short-answer';
   prompt: string;
+  /** How many separate answers the question asks for — each gets a labelled blank (A, B, C…).
+   *  Absent or 1 means a single answer box. */
+  requiredCount?: number;
+  /** How many sub-questions a Descriptive question has (2 or more). */
+  subQuestionCount?: number;
 }
 
 export type MockExamQuestion = MockExamMcqQuestion | MockExamShortAnswerQuestion;

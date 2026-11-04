@@ -7,18 +7,8 @@ import type {
 } from '@topsprep/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { QuestionReport } from '../shared/ReportQuestionLink';
-import { ExamCalculatorPopover } from '../exam/ExamToolsMenu';
 import { EXAM_DEFAULT_ZOOM } from '../exam/ExamZoomControl';
-import { MockExamCompilerTool } from './MockExamCompilerTool';
-import { MockExamDiagramTool } from './MockExamDiagramTool';
-import {
-  MockExamToolButtons,
-  ToolDock,
-  rememberDockHeight,
-  rememberedDockHeight,
-  type DockedTool,
-  type MockExamTool,
-} from './MockExamToolDock';
+import { useExamTools } from '../exam/useExamTools';
 import { MockExamHeader } from './MockExamHeader';
 import { MockExamExitModal, MockExamSubmitModal } from './MockExamModals';
 import { MockExamModuleTabs } from './MockExamModuleTabs';
@@ -98,25 +88,7 @@ export function MockExamShell({
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [draft, setDraft] = useState('');
-  // One tool open at a time; opening one closes the other, and the same button closes it.
-  const [tool, setTool] = useState<MockExamTool | null>(null);
-  // Docked tools stay mounted (hidden) once opened, so closing the panel never throws away the
-  // student's code or drawing.
-  const [openedDocks, setOpenedDocks] = useState<ReadonlySet<DockedTool>>(new Set());
-  const [dockHeights, setDockHeights] = useState<Record<DockedTool, number>>(() => ({
-    compiler: rememberedDockHeight('compiler'),
-    diagram: rememberedDockHeight('diagram'),
-  }));
-
-  function toggleTool(next: MockExamTool): void {
-    setTool((current) => (current === next ? null : next));
-    if (next !== 'calculator') setOpenedDocks((current) => new Set(current).add(next));
-  }
-
-  function changeDockHeight(dock: DockedTool, height: number): void {
-    rememberDockHeight(dock, height);
-    setDockHeights((current) => ({ ...current, [dock]: height }));
-  }
+  const tools = useExamTools(runScratchCode);
 
   const debounceHandle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const totalQuestions = questions.length;
@@ -259,28 +231,7 @@ export function MockExamShell({
             />
           </main>
 
-          {openedDocks.has('compiler') ? (
-            <div className={tool === 'compiler' ? 'flex shrink-0 flex-col' : 'hidden'}>
-              <ToolDock
-                label="Compiler"
-                height={dockHeights.compiler}
-                onHeightChange={(height) => changeDockHeight('compiler', height)}
-              >
-                <MockExamCompilerTool onRunCode={runScratchCode} onClose={() => setTool(null)} />
-              </ToolDock>
-            </div>
-          ) : null}
-          {openedDocks.has('diagram') ? (
-            <div className={tool === 'diagram' ? 'flex shrink-0 flex-col' : 'hidden'}>
-              <ToolDock
-                label="Diagram"
-                height={dockHeights.diagram}
-                onHeightChange={(height) => changeDockHeight('diagram', height)}
-              >
-                <MockExamDiagramTool onClose={() => setTool(null)} />
-              </ToolDock>
-            </div>
-          ) : null}
+          {tools.docks}
         </div>
 
         <MockExamModuleTabs
@@ -292,9 +243,7 @@ export function MockExamShell({
         {/* 16px padding, 8px gap, nowrap buttons — "Finish session" never clips. Phones: compact
          * "‹" / "›" / "Finish" labels and no divider, so the row fits a 375px screen. */}
         <footer className="relative col-span-full flex items-center gap-2 border-t border-pb-border bg-pb-surface p-4 lg:col-span-1 lg:col-start-2 lg:col-end-[-1] lg:row-start-2">
-          <div className="hidden md:block">
-            <MockExamToolButtons tool={tool} onToggle={toggleTool} />
-          </div>
+          <div className="hidden md:block">{tools.buttons}</div>
           <div className="flex-1" />
           <button
             type="button"
@@ -343,7 +292,7 @@ export function MockExamShell({
         </footer>
       </div>
 
-      {tool === 'calculator' ? <ExamCalculatorPopover onClose={() => setTool(null)} /> : null}
+      {tools.popover}
 
       <MockExamExitModal
         open={exitModalOpen}

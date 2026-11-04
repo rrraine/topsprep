@@ -8,12 +8,14 @@ export interface ExamShellProps {
   title: string;
   zoomLevel: number;
   onZoomChange: (level: number) => void;
-  /** Footer, bottom-left — e.g. `ExamToolsMenu`. */
+  /** Footer, bottom-left — e.g. the tool buttons from `useExamTools`. */
   footerStart?: React.ReactNode;
   /** Footer, centered — e.g. `ExamQuestionDots`. */
   footerCenter?: React.ReactNode;
   /** Footer, bottom-right — e.g. the Finish button. */
   footerEnd?: React.ReactNode;
+  /** Docked tool panels, shown between the question area and the footer (`useExamTools().docks`). */
+  dock?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -31,6 +33,7 @@ export function ExamShell({
   footerStart,
   footerCenter,
   footerEnd,
+  dock,
   children,
 }: ExamShellProps): React.JSX.Element {
   return (
@@ -46,6 +49,8 @@ export function ExamShell({
       </header>
 
       <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
+
+      {dock}
 
       <footer className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-t border-pb-border bg-pb-surface px-5">
         <div className="flex items-center">{footerStart}</div>

@@ -80,12 +80,6 @@ export function runSampleTests(
   return postJson(RUN_CODE_ENDPOINT, { language, sourceCode, testCases });
 }
 
-/** Scenario (if any) above the question — how every template expects a single prompt string. */
-function promptOf(item: StudentPracticeItem): string {
-  const context = item.context?.type === 'text' ? item.context.markdown : null;
-  return context ? `${context}\n\n${item.question}` : item.question;
-}
-
 /**
  * @description Maps a routed item onto the practice templates' question shape, with every answer
  * field left empty — the templates treat an empty key (`correctOptionId`/`modelAnswer`) as "not
@@ -115,14 +109,16 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
       wrongOptionReasons: {},
     };
   }
-  const hint =
-    content.type === 'short-answer' && content.requiredCount > 1
-      ? `\n\n(Give ${content.requiredCount} answers, one per line.)`
-      : '';
   return {
     ...meta,
     type: 'short-answer',
-    prompt: `${promptOf(item)}${hint}`,
+    prompt: item.question,
+    // Several answers → the template shows one labelled blank (A, B, C…) per answer, so the old
+    // "(Give N answers, one per line.)" hint is no longer needed.
+    requiredCount: content.type === 'short-answer' ? content.requiredCount : 1,
+    ...(content.type === 'description' && content.subQuestionCount
+      ? { subQuestionCount: content.subQuestionCount }
+      : {}),
     modelAnswer: '',
     keyPoints: [],
     explanation: '',
@@ -137,8 +133,10 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
 export function toFreeTextAnswer(item: StudentPracticeItem, value: string): PracticeItemAnswer {
   const content = item.content;
   if (content.type === 'short-answer') {
+    // Several-answer questions keep one answer per line (an answer may itself contain a comma);
+    // single-answer ones also accept comma/semicolon-separated entries.
     const answers = value
-      .split(/[\n,;]+/)
+      .split(content.requiredCount > 1 ? /\n+/ : /[\n,;]+/)
       .map((entry) => entry.trim())
       .filter(Boolean);
     return { type: 'short-answer', answers: answers.length > 0 ? answers : [value] };

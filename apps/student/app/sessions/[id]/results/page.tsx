@@ -88,14 +88,9 @@ export default function SessionResultsPage(): React.JSX.Element {
   // Every question the session gave can be reviewed — answered or not — so Review answers shows
   // whenever there's anything to review, and opens the full run from the first question.
   const canReview = items.length > 0;
-  const primaryLabel = canReview ? 'Review answers' : 'Back to dashboard';
 
-  function handlePrimaryAction(): void {
-    if (canReview) {
-      router.push(`/sessions/${sessionId}/results/q/${items[0]?.index ?? 1}?filter=all&page=1`);
-      return;
-    }
-    router.push('/dashboard');
+  function handleReview(): void {
+    router.push(`/sessions/${sessionId}/results/q/${items[0]?.index ?? 1}?filter=all&page=1`);
   }
 
   return (
@@ -136,21 +131,18 @@ export default function SessionResultsPage(): React.JSX.Element {
               ) : null}
             </div>
             <div className="mt-1.5 flex items-center gap-4">
-              <PbButton
-                size="md"
-                onClick={handlePrimaryAction}
-                iconLeft={canReview ? <PlayIcon className="size-3.5" /> : undefined}
-              >
-                {primaryLabel}
+              <PbButton size="md" onClick={() => router.push('/dashboard')}>
+                Back to dashboard
               </PbButton>
-              {primaryLabel !== 'Back to dashboard' ? (
-                <button
-                  type="button"
-                  onClick={() => router.push('/dashboard')}
-                  className="text-[13px] font-semibold text-pb-ink underline decoration-[0.5px] underline-offset-[3px] hover:text-pb-green-700"
+              {canReview ? (
+                <PbButton
+                  size="md"
+                  variant="secondary"
+                  onClick={handleReview}
+                  iconLeft={<PlayIcon className="size-3.5" />}
                 >
-                  Back to dashboard
-                </button>
+                  Review answers
+                </PbButton>
               ) : null}
             </div>
           </div>

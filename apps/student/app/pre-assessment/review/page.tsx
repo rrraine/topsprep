@@ -8,6 +8,7 @@ import {
 import {
   CheckIcon,
   ExamCodeBlock,
+  MarkdownText,
   MermaidDiagram,
   PbButton,
   PbPageLoader,
@@ -263,9 +264,10 @@ function ReviewQuestionCard({
         </span>
       </header>
 
-      <p className="text-[15px] leading-[1.55] font-semibold whitespace-pre-line text-pb-ink">
-        {question.stem}
-      </p>
+      <MarkdownText
+        text={question.stem}
+        className="text-[15px] leading-[1.55] text-pb-ink [&_p]:whitespace-pre-line"
+      />
       {question.code ? (
         <ExamCodeBlock language={question.code.language} text={question.code.text} zoomLevel={1} />
       ) : null}

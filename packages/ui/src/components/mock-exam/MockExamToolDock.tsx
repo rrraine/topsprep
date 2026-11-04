@@ -97,8 +97,8 @@ export interface MockExamToolButtonsProps {
 }
 
 /**
- * @description The Mock Exam footer's three tool buttons — Calculator, Compiler, Diagram — as round
- * icon buttons (the open one outlined ink on light mint). Controlled: the shell owns which tool is
+ * @description The exam footer's three tool buttons — Calculator, Compiler, Diagram — as pills with
+ * the icon and its label side by side (the open one outlined ink on light mint). Controlled: the shell owns which tool is
  * open, because the docked panels render in the main column, not in the footer.
  * @param props - The open tool and the toggle handler.
  */
@@ -113,14 +113,13 @@ export function MockExamToolButtons({
           key={id}
           type="button"
           aria-pressed={tool === id}
-          aria-label={label}
-          title={label}
           onClick={() => onToggle(id)}
-          className={`flex size-10 shrink-0 items-center justify-center rounded-full border text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
+          className={`flex h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-[12px] font-semibold whitespace-nowrap text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
             tool === id ? 'border-pb-ink bg-pb-green-50' : 'border-pb-border bg-pb-surface'
           }`}
         >
-          <Glyph className="size-[18px]" />
+          <Glyph className="size-[18px] shrink-0" />
+          {label}
         </button>
       ))}
     </div>

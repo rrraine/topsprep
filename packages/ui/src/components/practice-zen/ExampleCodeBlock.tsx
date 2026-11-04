@@ -32,7 +32,7 @@ function splitCandidates(markdown: string): { text: string; candidates: string[]
  *  text in the markdown becomes individually styled pills instead. */
 function CandidatePill({ children }: { children: string }): React.JSX.Element {
   return (
-    <span className="rounded-full border border-pb-border bg-pb-surface-2 px-2.5 py-1 text-xs font-medium text-pb-ink">
+    <span className="rounded-md border border-pb-border bg-pb-surface-2 px-2.5 py-1 text-xs font-medium text-pb-ink">
       {children}
     </span>
   );
@@ -113,12 +113,12 @@ export function ExampleCodeBlock({
         </div>
       ) : (
         <div className="rounded-2xl border border-pb-border bg-pb-surface p-5 pt-6">
-          {/* Long lines wrap instead of scrolling sideways; roughly five lines of plain text
-           *  show before it scrolls down (5 × the 1.625 line height, plus the top/bottom
+          {/* Long lines wrap instead of scrolling sideways; roughly ten lines of plain text
+           *  show before it scrolls down (10 × the 1.625 line height, plus the top/bottom
            *  padding) — a block/table/fenced-code element inside may naturally run taller. */}
           <div
             className="overflow-x-hidden overflow-y-auto"
-            style={{ maxHeight: 'calc(5 * 1.625em + 2.75rem)' }}
+            style={{ maxHeight: 'calc(10 * 1.625em + 5.5rem)' }}
           >
             <MarkdownText text={text} className="text-[13px] leading-relaxed text-pb-ink" />
           </div>
