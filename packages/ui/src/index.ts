@@ -65,7 +65,7 @@ export { WarningIcon } from './components/icons/WarningIcon';
 export { Toast } from './components/toast/Toast';
 export type { ToastData, ToastProps, ToastVariant } from './components/toast/Toast';
 export { ToastProvider, useToast } from './components/toast/ToastProvider';
-export type { ToastApi, ToastOptions } from './components/toast/ToastProvider';
+export type { ToastApi, ToastOptions, ToastProviderProps } from './components/toast/ToastProvider';
 export type { ToastAction } from './components/toast/Toast';
 
 export { DashboardCard } from './components/dashboard/DashboardCard';
@@ -362,6 +362,15 @@ export { StudyProfileRadarCard } from './components/progress/StudyProfileRadarCa
 export type { StudyProfileRadarCardProps } from './components/progress/StudyProfileRadarCard';
 export { NodesIcon } from './components/icons/NodesIcon';
 export { useSessionIdentity } from './hooks/useSessionIdentity';
+export * from './constants/pebble.constant';
+export { XIcon } from './components/icons/XIcon';
+export { LogoutIcon } from './components/icons/LogoutIcon';
+export { MenuIcon } from './components/icons/MenuIcon';
+export { TrashIcon } from './components/icons/TrashIcon';
+export { InfoIcon } from './components/icons/InfoIcon';
+export { ArrowRightIcon } from './components/icons/ArrowRightIcon';
+export { GoogleIcon } from './components/icons/GoogleIcon';
+export { useClickOutside } from './hooks/useClickOutside';
 
 // --- Pebble design system (student app rebrand) ---------------------------------------------
 export { CalendarIcon } from './components/icons/CalendarIcon';

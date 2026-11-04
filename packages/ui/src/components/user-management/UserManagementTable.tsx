@@ -61,27 +61,30 @@ export function UserManagementTable({
 
   return (
     <div
-      className={`flex min-w-0 flex-col overflow-hidden rounded-xl border-[0.6px] border-[#e5e7eb] bg-white ${className}`}
+      className={`flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-pb-border bg-pb-surface ${className}`}
     >
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
         <table className="w-full min-w-[760px] table-auto border-collapse text-left">
-          <thead className="sticky top-0 z-10 bg-[#f9fafb]">
-            <tr className="border-b border-[#e5e7eb] text-[11px] font-semibold tracking-[0.275px] text-[#6a7282] uppercase">
+          <thead className="sticky top-0 z-10 bg-pb-surface-3">
+            <tr className="text-xs font-semibold text-pb-ink">
               {visibleColumns.map((column) => (
-                <th key={column.id} className="px-4 py-3 font-semibold whitespace-nowrap">
+                <th
+                  key={column.id}
+                  className="px-4 py-3.5 font-semibold whitespace-nowrap first:pl-5"
+                >
                   {column.label}
                 </th>
               ))}
-              <th className="px-4 py-3 font-semibold">Actions</th>
+              <th className="px-4 py-3.5 font-semibold">Actions</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               Array.from({ length: SKELETON_ROW_COUNT }).map((_, index) => (
-                <tr key={index} className="border-b border-[#f9fafb]">
+                <tr key={index} className="border-b border-pb-divider">
                   {Array.from({ length: columnCount }).map((__, cellIndex) => (
                     <td key={cellIndex} className="px-4 py-4">
-                      <div className="h-4 w-full max-w-[140px] animate-pulse rounded bg-[#f3f4f6]" />
+                      <div className="h-4 w-full max-w-[140px] animate-pulse rounded bg-pb-surface-3" />
                     </td>
                   ))}
                 </tr>
@@ -100,43 +103,43 @@ export function UserManagementTable({
                   <tr
                     key={user.id}
                     onClick={() => onViewUser?.(user)}
-                    className="cursor-pointer border-b border-[#f9fafb] hover:bg-[#f9fafb]"
+                    className="cursor-pointer border-b border-pb-divider transition-colors duration-200 hover:bg-pb-surface-2"
                   >
                     {visibleColumnIds.includes('name') ? (
                       <td className="px-4 py-3 align-middle whitespace-nowrap">
                         <div className="flex items-center gap-2.5">
-                          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#fef9eb] text-[10px] font-bold text-[#c9940a]">
+                          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-pb-green-50 text-[10px] font-bold text-pb-green-700">
                             {getInitials(user.name)}
                           </span>
-                          <span className="text-sm font-medium text-[#1e2939]">{user.name}</span>
+                          <span className="text-sm font-medium text-pb-ink">{user.name}</span>
                         </div>
                       </td>
                     ) : null}
                     {visibleColumnIds.includes('email') ? (
-                      <td className="px-4 py-3 align-middle text-xs whitespace-nowrap text-[#6a7282]">
+                      <td className="px-4 py-3 align-middle text-xs whitespace-nowrap text-pb-muted">
                         {user.email}
                       </td>
                     ) : null}
                     {visibleColumnIds.includes('program') ? (
-                      <td className="px-4 py-3 align-middle text-xs whitespace-nowrap text-[#4a5565]">
+                      <td className="px-4 py-3 align-middle text-xs whitespace-nowrap text-pb-muted">
                         {user.program}
                       </td>
                     ) : null}
                     {visibleColumnIds.includes('year') ? (
-                      <td className="px-4 py-3 align-middle text-xs whitespace-nowrap text-[#6a7282]">
-                        {user.year || <span className="text-[#d1d5dc] italic">—</span>}
+                      <td className="px-4 py-3 align-middle text-xs whitespace-nowrap text-pb-muted">
+                        {user.year || <span className="text-pb-faint italic">—</span>}
                       </td>
                     ) : null}
                     {visibleColumnIds.includes('level') ? (
                       <td className="px-4 py-3 align-middle whitespace-nowrap">
                         {levelMeta ? (
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${levelMeta.classes}`}
+                            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${levelMeta.classes}`}
                           >
                             {levelMeta.label}
                           </span>
                         ) : (
-                          <span className="text-[#d1d5dc] italic">—</span>
+                          <span className="text-pb-faint italic">—</span>
                         )}
                       </td>
                     ) : null}
@@ -145,10 +148,10 @@ export function UserManagementTable({
                         <div className="flex items-center gap-1.5">
                           <span
                             className={`size-1.5 shrink-0 rounded-full ${
-                              user.isRecentlyActive ? 'bg-[#f5b731]' : 'bg-[#d1d5db]'
+                              user.isRecentlyActive ? 'bg-pb-green-500' : 'bg-pb-border-strong'
                             }`}
                           />
-                          <span className="text-xs text-[#6a7282]">{user.lastActiveLabel}</span>
+                          <span className="text-xs text-pb-muted">{user.lastActiveLabel}</span>
                         </div>
                       </td>
                     ) : null}
@@ -161,7 +164,7 @@ export function UserManagementTable({
                             onEditUser?.(user);
                           }}
                           aria-label={`Edit ${user.name}`}
-                          className="flex size-7 items-center justify-center rounded-md text-[#6a7282] hover:bg-[#f3f4f6]"
+                          className="pb-hit flex size-8 items-center justify-center rounded-full transition-colors duration-200 text-pb-muted hover:bg-pb-surface-3"
                         >
                           <PencilIcon className="size-3.5" />
                         </button>
@@ -172,7 +175,7 @@ export function UserManagementTable({
                             onViewUser?.(user);
                           }}
                           aria-label={`View ${user.name}'s account`}
-                          className="flex size-7 items-center justify-center rounded-md text-[#6a7282] hover:bg-[#f3f4f6]"
+                          className="pb-hit flex size-8 items-center justify-center rounded-full transition-colors duration-200 text-pb-muted hover:bg-pb-surface-3"
                         >
                           <EyeIcon className="size-3.5" />
                         </button>
@@ -186,16 +189,16 @@ export function UserManagementTable({
         </table>
       </div>
 
-      <div className="flex shrink-0 items-center justify-between border-t border-[#f3f4f6] bg-[#f9fafb] px-5 py-3">
-        <p className="text-xs text-[#99a1af]">
-          Showing <span className="font-semibold text-[#4a5565]">{users.length}</span> of{' '}
-          <span className="font-semibold text-[#4a5565]">{total}</span> users
+      <div className="flex shrink-0 items-center justify-between border-t border-pb-divider bg-pb-surface px-5 py-3">
+        <p className="text-xs text-pb-muted">
+          Showing <span className="font-semibold text-pb-ink">{users.length}</span> of{' '}
+          <span className="font-semibold text-pb-ink">{total}</span> users
         </p>
         {canShowMore ? (
           <button
             type="button"
             onClick={onShowMore}
-            className="flex items-center gap-1 text-xs font-semibold text-[#c9940a] hover:underline"
+            className="pb-hit flex items-center gap-1 text-xs font-semibold text-pb-ink transition-colors hover:text-pb-green-700"
           >
             Show More
             <ChevronDownIcon className="size-3" />

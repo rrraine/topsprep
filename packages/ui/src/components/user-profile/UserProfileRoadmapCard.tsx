@@ -19,13 +19,16 @@ export function UserProfileRoadmapCard({
   const overallPercent = totalItems > 0 ? Math.round((totalCompleted / totalItems) * 100) : 0;
 
   return (
-    <div className="rounded-xl border border-[#f3f4f6] bg-white p-5">
+    <div className="rounded-[22px] border border-pb-border bg-pb-surface px-5 py-5 sm:px-[26px] sm:py-6">
       <div className="flex items-center justify-between">
-        <p className="font-heading text-sm font-semibold text-[#101828]">Roadmap Progress</p>
-        <p className="font-heading text-xl font-bold text-[#f5b731]">{overallPercent}%</p>
+        <h2 className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">Roadmap progress</h2>
+        <p className="text-xl font-bold text-pb-green-700">{overallPercent}%</p>
       </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#f3f4f6]">
-        <div className="h-full rounded-full bg-[#f5b731]" style={{ width: `${overallPercent}%` }} />
+      <div className="mt-3 h-2 overflow-hidden rounded-full border border-pb-border bg-pb-surface-3">
+        <div
+          className="h-full rounded-full bg-pb-green-500"
+          style={{ width: `${overallPercent}%` }}
+        />
       </div>
 
       <div className="flex flex-col gap-3 pt-4">
@@ -35,14 +38,14 @@ export function UserProfileRoadmapCard({
           return (
             <div key={domain.domain}>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#4a5565]">{domain.domain}</span>
-                <span className="text-[11px] text-[#99a1af]">
+                <span className="text-xs text-pb-muted">{domain.domain}</span>
+                <span className="text-[11px] text-pb-muted">
                   {domain.completed}/{domain.total}
                 </span>
               </div>
-              <div className="mt-1 h-1 overflow-hidden rounded-full bg-[#f3f4f6]">
+              <div className="mt-1 h-1 overflow-hidden rounded-full bg-pb-surface-3">
                 <div
-                  className="h-full rounded-full bg-[#f5b731]"
+                  className="h-full rounded-full bg-pb-green-500"
                   style={{ width: `${percent}%` }}
                 />
               </div>

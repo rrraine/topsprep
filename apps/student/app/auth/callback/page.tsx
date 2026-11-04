@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PbPageLoader } from '@topsprep/ui';
 import { setAccessToken } from '@topsprep/ui/auth-token';
-import { setSessionCookie } from '@topsprep/ui/session';
+import { isStaffRole, setSessionCookie, toSessionRole } from '@topsprep/ui/session';
 import { exchangeGoogleCode } from '../../../lib/auth-api';
 import { onboardingEntryPath } from '../../../lib/terms-acceptance';
 
@@ -48,14 +48,14 @@ function GoogleAuthCallbackContent(): React.JSX.Element {
     exchangeGoogleCode(code)
       .then(({ user, accessToken }) => {
         setAccessToken(accessToken);
-        const role = user.role === 'ADMIN' ? 'admin' : 'student';
+        const role = toSessionRole(user.role);
         setSessionCookie(role, {
           email: user.email,
           firstName: user.firstName,
           lastName: user.lastName,
         });
 
-        if (role === 'admin') {
+        if (isStaffRole(role)) {
           window.location.href = ADMIN_APP_URL;
           return;
         }

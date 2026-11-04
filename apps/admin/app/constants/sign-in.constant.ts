@@ -1,20 +1,35 @@
-import type { SignInFeatureItem } from '@topsprep/ui';
+import type { PebbleIconName } from '../_components/brand/PebbleIcon';
 
-export const ADMIN_SIGN_IN_FEATURES: SignInFeatureItem[] = [
-  { title: 'Content & Item Authoring', description: 'Draft and manage the practice item bank' },
-  { title: 'Review Queue', description: 'Approve AI-drafted items before they go live' },
-  { title: 'Program Analytics', description: 'Track aggregate student progress trends' },
+export interface AdminAuthFeature {
+  title: string;
+  description: string;
+  icon: PebbleIconName;
+}
+
+/** The three floating cards on the auth screens' illustration panel. */
+export const ADMIN_AUTH_FEATURES: AdminAuthFeature[] = [
+  {
+    title: 'Content Authoring',
+    description: 'Draft and manage the practice item bank',
+    icon: 'lib',
+  },
+  {
+    title: 'Review Queue',
+    description: 'Approve AI-drafted items before they go live',
+    icon: 'plan',
+  },
+  {
+    title: 'Program Analytics',
+    description: 'Track aggregate student progress trends',
+    icon: 'progress',
+  },
 ];
 
-export const ADMIN_SIGN_IN_LOGO_LABEL = 'TOPSPREP Admin';
-export const ADMIN_SIGN_IN_HEADING = 'Admin Panel for TOPSPREP';
-export const ADMIN_SIGN_IN_SUBHEADING =
-  'Manage the content bank, review AI-drafted items, and oversee student progress analytics for TOPCIT exam prep.';
-
-/** Brand-panel copy shared by the Admin app's sign-in, forgot-password, and reset-password pages. */
-export const ADMIN_AUTH_BRAND = {
-  logoLabel: ADMIN_SIGN_IN_LOGO_LABEL,
-  heading: ADMIN_SIGN_IN_HEADING,
-  subheading: ADMIN_SIGN_IN_SUBHEADING,
-  features: ADMIN_SIGN_IN_FEATURES,
+/** Copy for the illustration panel shared by sign-in, forgot-password, and reset-password. */
+export const ADMIN_AUTH_PANEL = {
+  chip: 'Pebble Admin',
+  headingLead: 'Admin panel for',
+  headingHighlight: 'Pebble',
+  subheading:
+    'Manage the content bank, review AI-drafted items, and oversee student progress analytics for TOPCIT exam prep.',
 };

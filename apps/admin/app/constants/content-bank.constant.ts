@@ -1,5 +1,9 @@
 import type { FilterGroup } from '@topsprep/ui';
-import type { SyllabusTaxonomyDomain } from '@topsprep/types';
+import type {
+  ContentBankItemType,
+  ContentBankStatus,
+  SyllabusTaxonomyDomain,
+} from '@topsprep/types';
 
 /**
  * Path of the Content Bank list endpoint, relative to `API_BASE_URL`. `content-bank/` stays
@@ -67,3 +71,34 @@ export function buildTopicFilterGroup(taxonomy: SyllabusTaxonomyDomain[]): Filte
     }));
   return { id: 'topic', label: 'Topic', options };
 }
+
+/** Statuses an Admin reviewer can add or import a question as. Publishing needs a second
+ *  person's approval in the Review queue, so it isn't one of them. */
+export const REVIEWER_AUTHORING_STATUSES: ContentBankStatus[] = ['draft', 'under-review'];
+
+/** Status names as admins see them, and the chip tone each uses (published reads as "done"). */
+export const QUESTION_STATUS_META: Record<
+  ContentBankStatus,
+  { label: string; tone: 'strong' | 'neutral' | 'ink' }
+> = {
+  published: { label: 'Published', tone: 'strong' },
+  'under-review': { label: 'Under review', tone: 'ink' },
+  draft: { label: 'Draft', tone: 'neutral' },
+};
+
+/**
+ * The button that moves a question to each status, from the View question modal. Publishing from
+ * Under review is an approval by a second admin, so it says so.
+ */
+export const QUESTION_STATUS_ACTION: Record<ContentBankStatus, string> = {
+  'under-review': 'Send for review',
+  draft: 'Move back to draft',
+  published: 'Approve & publish',
+};
+
+export const QUESTION_TYPE_LABEL: Record<ContentBankItemType, string> = {
+  'multiple-choice': 'Multiple choice',
+  'short-answer': 'Short answer',
+  description: 'Description',
+  'critical-thinking': 'Critical thinking',
+};

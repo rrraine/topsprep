@@ -1,0 +1,83 @@
+name: Release
+
+# Tags main and publishes GitHub Releases from CHANGELOG.md. Process: docs/RELEASING.md.
+#
+# - After CI passes on a push to main: if root package.json's version has no tag yet, tag
+#   `v<version>` on that commit (the same commit Deploy ships to prod).
+# - Every run, any version in CHANGELOG.md that is tagged but has no GitHub Release gets one, with
+#   that version's changelog section as the release notes. Re-running is safe — nothing is
+#   overwritten.
+# - Run it by hand from the Actions tab ("Run workflow") to backfill Releases for tags pushed
+#   manually (e.g. the retroactive v0.1.0–v0.6.0).
+#
+# This workflow never edits files. The version bump happens in the release PR via `pnpm release`.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name == 'main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0 # full history + all tags
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate CHANGELOG.md
+        run: node scripts/changelog.mjs check
+
+      - name: Tag the new version
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists — nothing to tag."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" -m "$(node scripts/changelog.mjs title "$tag")"
+            git push origin "$tag"
+            echo "Tagged $tag at $(git rev-parse --short HEAD)."
+          fi
+
+      - name: Publish missing GitHub Releases
+        run: |
+          latest="$(node scripts/changelog.mjs versions | head -n1)"
+          for version in $(node scripts/changelog.mjs versions); do
+            tag="v$version"
+            if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              echo "::warning::$tag is in CHANGELOG.md but has no tag — skipped. Push the tag, then re-run."
+              continue
+            fi
+            if gh release view "$tag" >/dev/null 2>&1; then
+              continue
+            fi
+            node scripts/changelog.mjs notes "$version" > notes.md
+            flags=(--verify-tag --notes-file notes.md --title "$(node scripts/changelog.mjs title "$version")")
+            if [ "$version" = "$latest" ]; then flags+=(--latest); else flags+=(--latest=false); fi
+            if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$tag" "${flags[@]}"
+            echo "Published GitHub Release $tag."
+          done

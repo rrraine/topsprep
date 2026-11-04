@@ -1,78 +1,81 @@
 'use client';
 
-import { useEffect } from 'react';
 import {
-  AppSidebar,
   DashboardBarChart,
   DashboardCard,
   DashboardContentDistribution,
   DashboardEmptyState,
   DashboardLineChart,
-  DashboardMiniStatCard,
   DashboardRecentActivity,
   DashboardSkeleton,
-  DashboardStatCard,
-  DEFAULT_ADMIN_NAV_GROUPS,
-  useSessionIdentity,
+  PB_BUTTON_BASE,
+  PB_BUTTON_SIZE,
+  PB_BUTTON_VARIANT,
 } from '@topsprep/ui';
-import { clearAccessToken, consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
+import { consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import { useRouter } from 'next/navigation';
-import {
-  ADMIN_DASHBOARD_KPI_DEFINITIONS,
-  ADMIN_DASHBOARD_QUICK_STAT_DEFINITIONS,
-} from '../constants/dashboard.constant';
-import type { AdminDashboardOverview } from '@topsprep/types';
-import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
-import { logout } from '../../lib/auth-api';
-import { mergeAdminDashboardKpis, mergeAdminDashboardQuickStats } from '../../lib/dashboard-api';
+import type { DashboardActivityItem } from '@topsprep/types';
+import { useEffect, type ReactNode } from 'react';
 import { useAdminDashboardOverview } from '../../lib/hooks/use-admin-dashboard-overview';
-import { AdminNotificationBell } from '../_components/AdminNotificationBell';
+import { AdminShell } from '../_components/AdminShell';
+import { useAdminRole } from '../_components/AdminRoleProvider';
+import { DashboardSectionError } from './_components/DashboardSectionError';
+import { DashboardSummaryCards } from './_components/DashboardSummaryCards';
+import { StudentMasteryCard } from './_components/StudentMasteryCard';
 
-const ACTIVE_ITEM_ID = 'dashboard';
-
-interface DashboardSectionStateProps {
-  readonly data: AdminDashboardOverview | null;
-  readonly isLoading: boolean;
-}
-
-function UserGrowthContent({ data, isLoading }: DashboardSectionStateProps): React.JSX.Element {
-  if (isLoading) return <DashboardSkeleton />;
-  if (data?.userGrowth.length) return <DashboardLineChart points={data.userGrowth} />;
-  return <DashboardEmptyState message="No user growth data available yet." />;
-}
-
-function WeeklySessionsContent({ data, isLoading }: DashboardSectionStateProps): React.JSX.Element {
-  if (isLoading) return <DashboardSkeleton />;
-  if (data?.weeklySessions.length) return <DashboardBarChart points={data.weeklySessions} />;
-  return <DashboardEmptyState message="No session data available yet." />;
-}
-
-function ContentDistributionContent({
-  data,
-  isLoading,
-}: DashboardSectionStateProps): React.JSX.Element {
-  if (isLoading) return <DashboardSkeleton minHeight={270} />;
-  if (data?.contentDistribution.length) {
-    return <DashboardContentDistribution topics={data.contentDistribution} />;
-  }
-  return (
-    <DashboardEmptyState message="No content distribution data available yet." minHeight={270} />
-  );
-}
-
-function RecentActivityContent({ data, isLoading }: DashboardSectionStateProps): React.JSX.Element {
-  if (isLoading) return <DashboardSkeleton minHeight={270} />;
-  if (data?.recentActivity.length) return <DashboardRecentActivity items={data.recentActivity} />;
-  return <DashboardEmptyState message="No recent activity yet." minHeight={270} />;
+interface SectionStateProps {
+  isLoading: boolean;
+  hasError: boolean;
+  onRetry: () => void;
+  /** Whether the section has data to show once loaded. */
+  hasData: boolean;
+  /** What the section shows, e.g. "user growth", for the error message. */
+  what: string;
+  emptyMessage: string;
+  minHeight?: number;
+  children: ReactNode;
 }
 
 /**
- * Admin dashboard: usage KPIs, the User Growth / Weekly Sessions charts, Content Distribution,
- * Recent Activity, and a bottom quick-stats row, wrapped in the shared AppSidebar. Data comes from
- * `useAdminDashboardOverview`, which calls the `admin/dashboard/overview` endpoint — not yet built
- * on the backend (see `apps/api/src/admin/`), so every section below renders its own empty state
- * until that endpoint ships real numbers.
+ * @description The four states every chart/list section goes through: skeleton while loading,
+ * "Couldn't load" with Try again on a failed request, an empty state when it loaded with nothing
+ * to show, and otherwise the section's content.
+ */
+function SectionState({
+  isLoading,
+  hasError,
+  onRetry,
+  hasData,
+  what,
+  emptyMessage,
+  minHeight = 176,
+  children,
+}: SectionStateProps): React.JSX.Element {
+  if (isLoading) return <DashboardSkeleton minHeight={minHeight} />;
+  if (hasError)
+    return <DashboardSectionError what={what} onRetry={onRetry} minHeight={minHeight} />;
+  if (!hasData) return <DashboardEmptyState message={emptyMessage} minHeight={minHeight} />;
+  return <>{children}</>;
+}
+
+/** Recent Activity kinds an Admin reviewer sees: question-bank events, not student sign-ups. */
+const REVIEWER_ACTIVITY_ICONS: DashboardActivityItem['icon'][] = ['content', 'review'];
+
+/**
+ * Admin dashboard, top to bottom:
+ * 1. Three summary cards: Students, Question bank, Awaiting review.
+ * 2. User Growth and Weekly Sessions charts (with the average sessions per student).
+ * 3. Student strengths & weaknesses, a full-width row with an All modules / M1–M4 filter.
+ * 4. Content Distribution and Recent Activity, stretched to the same height.
+ *
+ * Everything comes from one `GET /admin/dashboard/overview` call (`useAdminDashboardOverview`).
+ * Each section has its own loading, error (with Try again) and empty state, so one missing
+ * figure never blanks the whole page. Rows stack into one column on phones.
+ *
+ * The Admin reviewer gets a trimmed version: the Students card without its "View students" link,
+ * no User Growth or Weekly Sessions, and Recent Activity limited to question-bank events. The
+ * backend should also leave those parts out of a reviewer's response; until it does, they're
+ * filtered here.
  */
 export default function AdminDashboardPage(): React.JSX.Element {
   // Must run before any guarded fetch below (e.g. `useAdminDashboardOverview`'s effect) picks up
@@ -82,113 +85,148 @@ export default function AdminDashboardPage(): React.JSX.Element {
   // URL cleanup can't happen during render (see `stripHandoffHash`) — do it after commit.
   useEffect(stripHandoffHash, []);
   const router = useRouter();
-  const sessionIdentity = useSessionIdentity();
-  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Administrator');
-  const { data, isLoading, error } = useAdminDashboardOverview();
-  const kpiCards = mergeAdminDashboardKpis(ADMIN_DASHBOARD_KPI_DEFINITIONS, data?.kpis ?? []);
-  const quickStats = mergeAdminDashboardQuickStats(
-    ADMIN_DASHBOARD_QUICK_STAT_DEFINITIONS,
-    data?.quickStats ?? [],
-  );
+  const isAdmin = useAdminRole() === 'admin';
+  const { data, isLoading, error, retry } = useAdminDashboardOverview();
+  const recentActivity = isAdmin
+    ? (data?.recentActivity ?? [])
+    : (data?.recentActivity ?? []).filter((item) => REVIEWER_ACTIVITY_ICONS.includes(item.icon));
+  const hasError = error !== null;
+  const avgSessions = data?.summary?.avgSessionsPerStudent;
 
-  const handleNavigate = (id: string): void => {
-    const route = ADMIN_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
-
-  const handleProfileClick = (): void => {
-    router.push('/profile');
-  };
-
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
+  const sectionProps = { isLoading, hasError, onRetry: retry };
 
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="admin"
-        navGroups={DEFAULT_ADMIN_NAV_GROUPS}
-        activeItemId={ACTIVE_ITEM_ID}
-        onNavigate={handleNavigate}
-        onProfileClick={handleProfileClick}
-        onLogoutClick={handleLogoutClick}
-        user={{ ...sidebarIdentity, subtitle: 'Administrator' }}
-      />
-
-      <div className="flex min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">
-        <div className="flex items-center justify-between gap-3 px-4 pt-5 sm:px-6">
-          <p className="text-sm font-semibold text-[#f5b731]">Dashboard</p>
-          <AdminNotificationBell />
-        </div>
-
-        <div className="flex flex-col gap-5 p-4 sm:p-6">
-          {error ? (
-            <p className="text-xs text-[#ef4444]">
-              Couldn&apos;t reach the dashboard service — showing empty data below.
+    <AdminShell
+      activeNavId="dashboard"
+      title="Dashboard"
+      description={
+        isAdmin
+          ? 'How Pebble is doing: students, study sessions, and where students need help.'
+          : 'The question bank at a glance, and the topics where students need help.'
+      }
+    >
+      <div className="flex flex-col gap-5">
+        {hasError ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pb-red-300 bg-pb-surface px-4 py-3"
+          >
+            <p className="text-[13px] text-pb-ink">
+              <span className="font-bold text-pb-red-600">
+                Couldn&apos;t reach the dashboard service.
+              </span>{' '}
+              The figures below couldn&apos;t be loaded.
             </p>
-          ) : null}
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {isLoading
-              ? Array.from({ length: 4 }).map((_, index) => (
-                  <DashboardSkeleton key={index} minHeight={97} />
-                ))
-              : kpiCards.map((card) => (
-                  <DashboardStatCard key={card.id} card={card} isEmpty={card.isEmpty} />
-                ))}
+            <button
+              type="button"
+              onClick={retry}
+              className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.xs} ${PB_BUTTON_VARIANT.secondary}`}
+            >
+              Try again
+            </button>
           </div>
+        ) : null}
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-            <div className="lg:col-span-3">
+        <DashboardSummaryCards
+          summary={data?.summary ?? null}
+          isLoading={isLoading}
+          showStudentsLink={isAdmin}
+        />
+
+        {isAdmin ? (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
+            <div className="min-w-0 lg:col-span-3">
               <DashboardCard
                 title="User Growth"
-                subtitle="Registered users over the last 6 months"
-                actionLabel="View all →"
+                subtitle="Registered students over the last 6 months"
+                actionLabel="View students →"
+                onAction={() => router.push('/user-management')}
               >
-                <UserGrowthContent data={data} isLoading={isLoading} />
+                <SectionState
+                  {...sectionProps}
+                  hasData={(data?.userGrowth.length ?? 0) > 0}
+                  what="user growth"
+                  emptyMessage="No registrations in the last 6 months yet."
+                >
+                  <DashboardLineChart points={data?.userGrowth ?? []} />
+                </SectionState>
               </DashboardCard>
             </div>
-            <div className="lg:col-span-2">
-              <DashboardCard title="Weekly Sessions" subtitle="Study sessions this week">
-                <WeeklySessionsContent data={data} isLoading={isLoading} />
-              </DashboardCard>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-            <div className="lg:col-span-2">
+            <div className="min-w-0 lg:col-span-2">
               <DashboardCard
-                title="Content Distribution"
-                subtitle="Questions per topic area"
-                actionLabel="Manage →"
-                onAction={() => router.push('/content-bank')}
+                title="Weekly Sessions"
+                subtitle={
+                  typeof avgSessions === 'number'
+                    ? `Study sessions this week · ${avgSessions.toFixed(1)} per student on average`
+                    : 'Study sessions this week'
+                }
               >
-                <ContentDistributionContent data={data} isLoading={isLoading} />
-              </DashboardCard>
-            </div>
-            <div className="lg:col-span-3">
-              <DashboardCard title="Recent Activity">
-                <RecentActivityContent data={data} isLoading={isLoading} />
+                <SectionState
+                  {...sectionProps}
+                  hasData={(data?.weeklySessions.length ?? 0) > 0}
+                  what="weekly sessions"
+                  emptyMessage="No study sessions this week yet."
+                >
+                  <DashboardBarChart points={data?.weeklySessions ?? []} />
+                </SectionState>
               </DashboardCard>
             </div>
           </div>
+        ) : null}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {isLoading
-              ? Array.from({ length: 4 }).map((_, index) => (
-                  <DashboardSkeleton key={index} minHeight={107} />
-                ))
-              : quickStats.map((stat) => <DashboardMiniStatCard key={stat.id} stat={stat} />)}
+        <StudentMasteryCard
+          mastery={data?.studentMastery ?? null}
+          isLoading={isLoading}
+          hasError={hasError}
+          onRetry={retry}
+        />
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
+          <div className="min-w-0 lg:col-span-2">
+            <DashboardCard
+              title="Content Distribution"
+              className="h-full"
+              subtitle="Questions per topic area"
+              actionLabel="Manage →"
+              onAction={() => router.push('/content-bank')}
+            >
+              <SectionState
+                {...sectionProps}
+                hasData={(data?.contentDistribution.length ?? 0) > 0}
+                what="content distribution"
+                emptyMessage="No questions in the Content Bank yet."
+                minHeight={270}
+              >
+                <DashboardContentDistribution topics={data?.contentDistribution ?? []} />
+              </SectionState>
+            </DashboardCard>
+          </div>
+          <div className="min-w-0 lg:col-span-3">
+            <DashboardCard
+              title="Recent Activity"
+              subtitle={isAdmin ? undefined : 'Question bank changes'}
+              className="h-full"
+            >
+              <SectionState
+                {...sectionProps}
+                hasData={recentActivity.length > 0}
+                what="recent activity"
+                emptyMessage="No recent activity yet."
+                minHeight={270}
+              >
+                {/* Same cap as Content Distribution, so the two cards in this row stay even. */}
+                <div
+                  tabIndex={0}
+                  aria-label="Recent activity"
+                  className="max-h-[270px] overflow-y-auto overscroll-contain rounded-xl pr-2 [scrollbar-gutter:stable] sm:max-h-[320px] lg:max-h-[360px]"
+                >
+                  <DashboardRecentActivity items={recentActivity} />
+                </div>
+              </SectionState>
+            </DashboardCard>
           </div>
         </div>
       </div>
-    </div>
+    </AdminShell>
   );
 }

@@ -7,6 +7,7 @@ import {
 import {
   PUBLISHED_QUESTION_FILTER,
   QuestionType,
+  Role,
   SessionMode,
   SessionStatus,
   Prisma,
@@ -29,6 +30,7 @@ import {
   isRubricPass,
   type BktObservation,
 } from './bkt.util.js';
+import { buildCohortMastery, type CohortMastery } from './cohort-mastery.util.js';
 import {
   pickNextItems,
   toRoutingItemType,
@@ -765,6 +767,46 @@ export class ProgressSyncService {
       studentsWithMastery: masteryStudents.length,
       mockExamsSubmittedThisWeek: mockExamsThisWeek,
     };
+  }
+
+  /**
+   * @description Where students are weak and strong across the whole cohort, for the Admin
+   * dashboard: each module's and topic's Weak / Building / Strong split, from answer-backed
+   * estimates of Student accounts only. Aggregate-only like `getPlatformActivity`: no per-student
+   * data leaves Progress Sync, and a split stays hidden until enough students are behind it (see
+   * `buildCohortMastery`).
+   */
+  async getCohortMastery(): Promise<CohortMastery> {
+    const [rows, topics, domains] = await Promise.all([
+      this.prisma.masteryEstimate.findMany({
+        where: { observationCount: { gt: 0 }, user: { role: Role.STUDENT } },
+        select: { userId: true, topicId: true, estimate: true },
+      }),
+      this.prisma.topic.findMany({
+        orderBy: { id: 'asc' },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          subsection: { select: { section: { select: { domain: { select: { code: true } } } } } },
+        },
+      }),
+      this.prisma.domain.findMany({
+        orderBy: { id: 'asc' },
+        select: { code: true, name: true },
+      }),
+    ]);
+
+    return buildCohortMastery(
+      rows,
+      topics.map((topic) => ({
+        id: topic.id,
+        code: topic.code,
+        name: topic.name,
+        moduleCode: topic.subsection.section.domain.code,
+      })),
+      domains,
+    );
   }
 
   /** Every mastery snapshot this student has, oldest first — the Study Profile Radar's history. */

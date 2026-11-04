@@ -8,28 +8,21 @@ import type {
   UpdateAdminProfileRequest,
 } from '@topsprep/types';
 import {
-  AccountTabPanel,
-  AppSidebar,
+  ChevronLeftIcon,
   DashboardSkeleton,
-  DEFAULT_ADMIN_NAV_GROUPS,
-  NotificationsTabPanel,
-  ProfileHeaderCard,
-  ProfileTabs,
-  SecurityTabPanel,
+  PB_ICON_BUTTON,
   useToast,
-  type ProfileTabId,
   type SecurityPasswordFormState,
-  useSessionIdentity,
 } from '@topsprep/ui';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity, setSessionCookie } from '@topsprep/ui/session';
+import { setSessionCookie } from '@topsprep/ui/session';
 import { PasswordChangeError } from '@topsprep/ui/password-change';
 import { useMutation } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import { AdminNotificationBell } from '../_components/AdminNotificationBell';
-import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
-import { logout } from '../../lib/auth-api';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { AdminShell } from '../_components/AdminShell';
+import { useAdminRole } from '../_components/AdminRoleProvider';
+import { PebbleIcon } from '../_components/brand/PebbleIcon';
+import { SETTINGS_TABS, settingsHref, type SettingsTabId } from '../constants/nav-routes.constant';
 import { useAdminProfile } from '../../lib/hooks/use-admin-profile';
 import {
   changeAdminPassword,
@@ -38,8 +31,13 @@ import {
   updateAdminProfile,
   updateAdminTwoFactor,
 } from '../../lib/profile-api';
-
-const ACTIVE_ITEM_ID = 'profile';
+import { AccountDetailsSection, PersonalInfoSection } from './_components/ProfileSections';
+import {
+  ChangePasswordSection,
+  SessionsSection,
+  TwoFactorSection,
+} from './_components/PrivacySections';
+import { AppearanceSection, NotificationPreferencesSection } from './_components/SettingsSections';
 
 const EMPTY_PASSWORD_FORM: SecurityPasswordFormState = {
   currentPassword: '',
@@ -68,26 +66,47 @@ function toAccountPatch(draft: UpdateAdminProfileRequest): Partial<AdminProfileA
 }
 
 /**
- * Admin Profile: Account / Security / Notifications tabs under one shared header, wrapped in the
- * shared AppSidebar. Data comes from `useAdminProfile` (`GET /admin/profile`); name, email, and
- * member-since are real, while department, 2FA, sessions, and notification preferences
- * have no backing data yet, so those render their fallback copy. The header's single Edit Profile
- * control lives outside the tab panels, so it (and its Cancel/Save Changes state) stays visible
- * and functional no matter which tab is active; only the Account tab's First Name/Last Name/
- * Email fields actually turn into inputs while editing. The Security and Notifications tabs manage their own save flows
- * (password change, 2FA, session revoke, preference toggles) independently of that edit state.
+ * @description Reads the open tab from `?tab=` so the profile menu's links and the in-page tab nav
+ * share one source of truth. Anything unknown falls back to Profile.
+ * @param value - The raw `tab` search param.
+ */
+function toTabId(value: string | null): SettingsTabId {
+  return SETTINGS_TABS.some((tab) => tab.id === value) ? (value as SettingsTabId) : 'profile';
+}
+
+/**
+ * Admin account screen in the Pebble "Account" layout: a back button + tab title, a tab nav card
+ * (Profile / Privacy / Settings), and stacked settings sections.
  *
- * `profile` mirrors the fetched overview locally so those tab actions can update it optimistically
- * without a round trip; it's (re)seeded from `data` via the render-time "adjusting state" pattern
- * (comparing against `loadedData`) rather than an effect, since a plain `useEffect` copy would
- * cause an extra render pass for no benefit here.
+ * - **Profile**: Personal info (Edit → Cancel/Save, optimistic) and read-only Account details.
+ * - **Privacy**: Change password, two-factor authentication, active sessions.
+ * - **Settings**: Notification preferences and the Dark mode switch.
+ *
+ * Data comes from `useAdminProfile` (`GET /admin/profile`). Name, email, and member-since are
+ * real; department, 2FA, sessions, and notification preferences have no backing data yet, so those
+ * render disabled with "Coming soon" copy. `profile` mirrors the fetched overview locally so tab
+ * actions can update it optimistically; it's (re)seeded from `data` via the render-time "adjusting
+ * state" pattern (comparing against `loadedData`) rather than an effect.
+ *
+ * Wrapped in `Suspense` because `useSearchParams` needs a boundary for static rendering.
  */
 export default function AdminProfilePage(): React.JSX.Element {
+  return (
+    <Suspense fallback={null}>
+      <AdminProfileContent />
+    </Suspense>
+  );
+}
+
+function AdminProfileContent(): React.JSX.Element {
   const router = useRouter();
   const toast = useToast();
+  const role = useAdminRole();
   const { data, isLoading, error } = useAdminProfile();
 
-  const [activeTab, setActiveTab] = useState<ProfileTabId>('account');
+  const searchParams = useSearchParams();
+  const activeTab = toTabId(searchParams.get('tab'));
+  const activeTabMeta = SETTINGS_TABS.find((tab) => tab.id === activeTab) ?? SETTINGS_TABS[0];
 
   const [loadedData, setLoadedData] = useState<AdminProfileOverview | null>(null);
   const [profile, setProfile] = useState<AdminProfileOverview | null>(null);
@@ -114,25 +133,6 @@ export default function AdminProfilePage(): React.JSX.Element {
   const [passwordNotice, setPasswordNotice] = useState<Notice | null>(null);
 
   const [notificationNotice, setNotificationNotice] = useState<Notice | null>(null);
-
-  const handleNavigate = (id: string): void => {
-    const route = ADMIN_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
-
-  const handleProfileMenuClick = (): void => {
-    router.push('/profile');
-  };
-
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
 
   const handleEditClick = (): void => {
     if (!profile) return;
@@ -165,7 +165,7 @@ export default function AdminProfilePage(): React.JSX.Element {
     },
     onSuccess: (_data, draft) => {
       // Keep the session cookie in step so every other page's sidebar shows the new name.
-      setSessionCookie('admin', {
+      setSessionCookie(role, {
         email: draft.email.trim(),
         firstName: draft.firstName.trim() || null,
         lastName: draft.lastName.trim() || null,
@@ -314,102 +314,133 @@ export default function AdminProfilePage(): React.JSX.Element {
 
   const showSkeleton = isLoading || !profile;
 
-  // Prefer the fetched overview's real identity once `admin/profile` is implemented; until then
-  // `profile.account.fullName`/`avatarInitials` are empty strings, so this falls back to the
-  // session identity captured at login (same precedence as the Student Profile page).
-  const sessionIdentity = useSessionIdentity();
-  const sessionSidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Administrator');
-  const sidebarIdentity = {
-    name: profile?.account.fullName || sessionSidebarIdentity.name,
-    initials: profile?.account.avatarInitials || sessionSidebarIdentity.initials,
-  };
-
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="admin"
-        navGroups={DEFAULT_ADMIN_NAV_GROUPS}
-        activeItemId={ACTIVE_ITEM_ID}
-        onNavigate={handleNavigate}
-        onProfileClick={handleProfileMenuClick}
-        onLogoutClick={handleLogoutClick}
-        user={{ ...sidebarIdentity, subtitle: 'Administrator' }}
-      />
+    <AdminShell
+      activeNavId="settings"
+      title={activeTabMeta.label}
+      description={activeTabMeta.description}
+      // Freshly saved name wins over the session cookie captured at login.
+      identity={{
+        name: profile?.account.fullName,
+        initials: profile?.account.avatarInitials,
+        email: profile?.account.email,
+      }}
+      titleLeading={
+        <button
+          type="button"
+          onClick={() => router.push('/dashboard')}
+          aria-label="Back to dashboard"
+          title="Back to dashboard"
+          className={`${PB_ICON_BUTTON} size-9 border-pb-border-strong`}
+        >
+          <ChevronLeftIcon className="size-4" />
+        </button>
+      }
+    >
+      <div className="flex flex-col items-start gap-6 md:flex-row">
+        <nav
+          aria-label="Account"
+          className="flex w-full shrink-0 gap-1.5 overflow-x-auto rounded-[22px] border border-pb-border bg-pb-surface p-2 md:sticky md:top-6 md:w-[220px] md:flex-col md:p-3.5"
+        >
+          <p className="hidden px-2.5 pt-1 pb-2 text-xs font-medium text-pb-muted md:block">
+            Account
+          </p>
+          {SETTINGS_TABS.map((tab) => {
+            const active = tab.id === activeTab;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => router.replace(settingsHref(tab.id), { scroll: false })}
+                aria-current={active ? 'page' : undefined}
+                className={`flex h-11 shrink-0 cursor-pointer items-center gap-2.5 rounded-full border px-2 pr-4 text-[13px] transition-colors duration-200 md:pr-2 ${
+                  active
+                    ? 'border-pb-ink font-bold'
+                    : 'border-transparent font-medium hover:bg-pb-surface-3'
+                }`}
+              >
+                <span
+                  className={`flex size-7 items-center justify-center rounded-full ${active ? 'bg-pb-green-200' : 'bg-pb-surface-3'}`}
+                >
+                  <PebbleIcon name={tab.icon} className="size-[18px]" />
+                </span>
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
 
-      <div className="flex min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">
-        <div className="flex items-center justify-between gap-3 px-4 pt-5 sm:px-6">
-          <p className="text-sm font-semibold text-[#f5b731]">Profile</p>
-          <AdminNotificationBell />
-        </div>
-
-        <div className="flex max-w-3xl flex-col gap-5 p-4 sm:p-6">
+        <div className="flex w-full min-w-0 flex-1 flex-col gap-4">
           {error ? (
-            <p className="text-xs text-[#ef4444]">
+            <p role="alert" className="text-xs text-pb-red-600">
               Couldn&apos;t reach the profile service — showing empty data below.
             </p>
           ) : null}
 
           {showSkeleton ? (
             <>
-              <DashboardSkeleton minHeight={128} />
-              <DashboardSkeleton minHeight={360} />
+              <DashboardSkeleton minHeight={220} />
+              <DashboardSkeleton minHeight={160} />
             </>
-          ) : (
+          ) : null}
+
+          {!showSkeleton && activeTab === 'profile' ? (
             <>
-              <ProfileHeaderCard
+              <PersonalInfoSection
                 account={profile.account}
                 isEditing={isEditing}
-                onEditClick={handleEditClick}
-                onCancelClick={handleCancelClick}
-                onSaveClick={handleSaveClick}
                 isSaving={editProfileMutation.isPending}
+                draft={accountDraft}
+                onDraftChange={(patch) => setAccountDraft((prev) => ({ ...prev, ...patch }))}
+                onEdit={handleEditClick}
+                onCancel={handleCancelClick}
+                onSave={handleSaveClick}
               />
-
-              <div className="rounded-xl border border-[#f3f4f6] bg-white">
-                <ProfileTabs activeTab={activeTab} onTabChange={setActiveTab} />
-
-                {activeTab === 'account' ? (
-                  <AccountTabPanel
-                    account={profile.account}
-                    accountDetails={profile.accountDetails}
-                    isEditing={isEditing}
-                    draft={accountDraft}
-                    onDraftChange={(patch) => setAccountDraft((prev) => ({ ...prev, ...patch }))}
-                  />
-                ) : null}
-
-                {activeTab === 'security' ? (
-                  <SecurityTabPanel
-                    security={profile.security}
-                    passwordForm={passwordForm}
-                    onPasswordFieldChange={handlePasswordFieldChange}
-                    onSubmitPasswordChange={handleSubmitPasswordChange}
-                    passwordNotice={passwordNotice}
-                    isSubmittingPassword={changePasswordMutation.isPending}
-                    onToggleTwoFactor={handleToggleTwoFactor}
-                    onRevokeSession={handleRevokeSession}
-                    // No backend for 2FA or session listing/revoke yet (docs/TO-RESOLVE.md).
-                    twoFactorAvailable={false}
-                    sessionRevokeAvailable={false}
-                  />
-                ) : null}
-
-                {activeTab === 'notifications' ? (
-                  <NotificationsTabPanel
-                    preferences={profile.notificationPreferences}
-                    onTogglePreference={handleTogglePreference}
-                    onSave={handleSaveNotifications}
-                    isSaving={saveNotificationsMutation.isPending}
-                    saveNotice={notificationNotice}
-                    // No backend for notification preferences yet (docs/TO-RESOLVE.md).
-                    available={false}
-                  />
-                ) : null}
-              </div>
+              <AccountDetailsSection details={profile.accountDetails} />
             </>
-          )}
+          ) : null}
+
+          {!showSkeleton && activeTab === 'privacy' ? (
+            <>
+              <ChangePasswordSection
+                form={passwordForm}
+                onFieldChange={handlePasswordFieldChange}
+                onSubmit={handleSubmitPasswordChange}
+                isSubmitting={changePasswordMutation.isPending}
+                notice={passwordNotice}
+              />
+              {/* No backend for 2FA or session listing/revoke yet (docs/TO-RESOLVE.md). */}
+              <TwoFactorSection
+                enabled={profile.security.twoFactorEnabled}
+                available={false}
+                onToggle={handleToggleTwoFactor}
+              />
+              <SessionsSection
+                sessions={profile.security.activeSessions}
+                revokeAvailable={false}
+                onRevoke={handleRevokeSession}
+              />
+            </>
+          ) : null}
+
+          {activeTab === 'settings' ? (
+            <>
+              {showSkeleton ? null : (
+                // No backend for notification preferences yet (docs/TO-RESOLVE.md).
+                <NotificationPreferencesSection
+                  preferences={profile.notificationPreferences}
+                  onToggle={handleTogglePreference}
+                  onSave={handleSaveNotifications}
+                  isSaving={saveNotificationsMutation.isPending}
+                  notice={notificationNotice}
+                  available={false}
+                />
+              )}
+              <AppearanceSection />
+            </>
+          ) : null}
         </div>
       </div>
-    </div>
+    </AdminShell>
   );
 }

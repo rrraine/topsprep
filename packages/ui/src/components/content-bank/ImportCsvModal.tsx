@@ -28,10 +28,16 @@ const VALID_STATUSES: ContentBankStatus[] = ['draft', 'under-review', 'published
 const DEFAULT_STATUS: ContentBankStatus = 'under-review';
 const DEFAULT_CRITICAL_THINKING_SCORE = CRITICAL_THINKING_SCORE_TIERS[0];
 
+const STATUS_LABEL: Record<ContentBankStatus, string> = {
+  draft: 'Draft',
+  'under-review': 'Under review',
+  published: 'Published',
+};
+
 const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
-  published: 'bg-[#eff6ff] text-[#1e40af]',
-  'under-review': 'bg-[#fffbeb] text-[#92400e]',
-  draft: 'bg-[#f3f4f6] text-[#6a7282]',
+  published: 'bg-pb-green-100 text-pb-green-700',
+  'under-review': 'bg-pb-surface-3 text-pb-ink',
+  draft: 'bg-pb-surface-3 text-pb-muted',
 };
 
 /** In-cell separator for the `options` column — commas are already the CSV delimiter. */
@@ -63,6 +69,9 @@ interface ParsedRow {
   topic: string;
   typeLabel: string;
   status: ContentBankStatus;
+  /** Set when the file's status isn't one this author may use and the row was moved, e.g.
+   *  "Published isn't available to you, so it imports as Under review." */
+  statusNote: string | null;
 }
 
 /**
@@ -75,13 +84,27 @@ interface ParsedRow {
  * @param rowNumber - 1-based row number as shown to the admin (row 1 is the first data row, after
  * the header).
  * @param raw - The record's normalized-header fields, from `parseCsvRecords`.
+ * @param allowedStatuses - Statuses this author may use. A row asking for another one (Published,
+ * for an Admin reviewer) imports as Under review, or the first allowed status, with a note.
  */
-function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedRow {
+function buildRowResult(
+  rowNumber: number,
+  raw: Record<string, string>,
+  allowedStatuses: ContentBankStatus[],
+): ParsedRow {
   const errors: string[] = [];
   const question = raw.question ?? '';
   const topic = raw.topic ?? '';
   const typeRaw = (raw.type ?? '').toLowerCase();
-  const status = normalizeStatus(raw.status ?? '');
+  const requestedStatus = normalizeStatus(raw.status ?? '');
+  const fallbackStatus: ContentBankStatus = allowedStatuses.includes('under-review')
+    ? 'under-review'
+    : (allowedStatuses[0] ?? DEFAULT_STATUS);
+  const status = allowedStatuses.includes(requestedStatus) ? requestedStatus : fallbackStatus;
+  const statusNote =
+    status === requestedStatus
+      ? null
+      : `${STATUS_LABEL[requestedStatus]} isn't available to you, so it imports as ${STATUS_LABEL[status]}.`;
   const aiExplanationText = raw.aiexplanationtext ?? '';
   const context = raw.context?.trim() || null;
 
@@ -159,6 +182,7 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
     topic,
     typeLabel: raw.type ?? '—',
     status,
+    statusNote,
   };
 }
 
@@ -179,7 +203,12 @@ export interface ImportCsvModalProps {
   /** Called with every row that parsed successfully — the caller owns submitting each one and
    * reporting the outcome (toast, refetch, etc). */
   onImport: (inputs: CreateContentBankItemInput[]) => Promise<void>;
+  /** Statuses this author may import as. Defaults to all three; the Admin reviewer gets Draft and
+   *  Under review, so a `published` row imports as Under review instead. */
+  allowedStatuses?: ContentBankStatus[];
 }
+
+const ALL_STATUSES: ContentBankStatus[] = ['draft', 'under-review', 'published'];
 
 /**
  * @description The Content Bank CSV import modal: a drag-and-drop/browse dropzone, a downloadable
@@ -196,7 +225,9 @@ export function ImportCsvModal({
   open,
   onClose,
   onImport,
+  allowedStatuses = ALL_STATUSES,
 }: ImportCsvModalProps): React.JSX.Element {
+  const canPublish = allowedStatuses.includes('published');
   const toast = useToast();
   const [fileName, setFileName] = useState<string | null>(null);
   const [rows, setRows] = useState<ParsedRow[]>([]);
@@ -235,7 +266,7 @@ export function ImportCsvModal({
         toast.warning(message);
         return;
       }
-      setRows(records.map((record, index) => buildRowResult(index + 1, record)));
+      setRows(records.map((record, index) => buildRowResult(index + 1, record, allowedStatuses)));
     } catch {
       setRows([]);
       const message = "Couldn't read that file — make sure it's a plain CSV export.";
@@ -258,6 +289,8 @@ export function ImportCsvModal({
       await onImport(validRows.map((row) => row.input!));
       reset();
       onClose();
+    } catch {
+      // The caller reports the failure; keep the file and preview so the admin can retry.
     } finally {
       setIsSubmitting(false);
     }
@@ -267,23 +300,25 @@ export function ImportCsvModal({
     <Modal
       open={open}
       onClose={handleClose}
-      panelClassName="flex max-h-[85vh] w-full max-w-[720px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+      panelClassName="flex max-h-[85vh] w-full max-w-[720px] flex-col overflow-hidden rounded-[24px] border border-pb-border bg-pb-surface shadow-pb-modal"
+      backdropClassName="bg-[rgba(var(--pb-shade),0.32)]"
     >
-      <div className="flex shrink-0 items-center justify-between border-b border-[#f3f4f6] px-6 py-4">
+      <div className="flex shrink-0 items-center justify-between border-b border-pb-divider px-6 py-5">
         <div>
-          <p className="font-heading text-sm font-semibold text-[#101828]">
-            Import Questions from CSV
-          </p>
-          <p className="pt-0.5 text-xs text-[#99a1af]">
+          <h2 className="text-[17px] font-bold text-pb-ink">Import questions from CSV</h2>
+          <p className="pt-0.5 text-xs text-pb-muted">
             For Mock Exam, Practice, or Zen Mode questions. Rows without a status default to Under
-            Review.
+            review.
+            {canPublish
+              ? ''
+              : ' Published rows import as Under review, for a second person to approve.'}
           </p>
         </div>
         <button
           type="button"
           onClick={handleClose}
           aria-label="Close"
-          className="flex size-6 shrink-0 items-center justify-center rounded text-[#99a1af] hover:bg-[#f3f4f6]"
+          className="pb-hit flex size-8 shrink-0 items-center justify-center rounded-full text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3"
         >
           <XIcon className="size-4" />
         </button>
@@ -300,16 +335,16 @@ export function ImportCsvModal({
               onDragLeave={() => setIsDragging(false)}
               onDrop={handleDrop}
               className={`flex flex-col items-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
-                isDragging ? 'border-[#f5b731] bg-[#fef9eb]' : 'border-[#e5e7eb]'
+                isDragging ? 'border-pb-green-700 bg-pb-green-50' : 'border-pb-border-strong'
               }`}
             >
-              <UploadIcon className="size-6 text-[#99a1af]" />
-              <p className="text-sm text-[#4a5565]">
+              <UploadIcon className="size-6 text-pb-muted" />
+              <p className="text-sm text-pb-muted">
                 Drag a CSV file here, or{' '}
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="font-semibold text-[#c9940a] hover:underline"
+                  className="font-semibold text-pb-green-700 hover:underline"
                 >
                   browse files
                 </button>
@@ -327,10 +362,10 @@ export function ImportCsvModal({
               />
             </div>
 
-            {parseError ? <p className="text-xs text-[#ef4444]">{parseError}</p> : null}
+            {parseError ? <p className="text-xs text-pb-red-600">{parseError}</p> : null}
 
-            <div className="rounded-lg bg-[#f9fafb] p-4 text-xs text-[#6a7282]">
-              <p className="flex items-center gap-1.5 font-semibold text-[#4a5565]">
+            <div className="rounded-2xl border border-pb-border bg-pb-surface p-4 text-xs text-pb-muted">
+              <p className="flex items-center gap-1.5 font-semibold text-pb-muted">
                 <DocumentIcon className="size-3.5" />
                 No required format yet — this mirrors the Add Question form's fields:
               </p>
@@ -362,14 +397,16 @@ export function ImportCsvModal({
                   above the question
                 </li>
                 <li>
-                  <span className="font-semibold">status</span> is optional (draft / under-review /
-                  published) — blank or unrecognized values default to Under Review
+                  <span className="font-semibold">status</span> is optional (
+                  {allowedStatuses.join(' / ')}) — blank or unrecognized values default to Under
+                  review
+                  {canPublish ? null : ', and published rows import as Under review'}
                 </li>
               </ul>
               <button
                 type="button"
                 onClick={downloadTemplate}
-                className="mt-3 font-semibold text-[#c9940a] hover:underline"
+                className="mt-3 font-semibold text-pb-green-700 hover:underline"
               >
                 Download a starter template →
               </button>
@@ -378,24 +415,24 @@ export function ImportCsvModal({
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs text-[#4a5565]">
-                <DocumentIcon className="size-3.5 text-[#99a1af]" />
+              <div className="flex items-center gap-2 text-xs text-pb-muted">
+                <DocumentIcon className="size-3.5 text-pb-muted" />
                 <span className="font-medium">{fileName}</span>
                 <button
                   type="button"
                   onClick={reset}
-                  className="font-semibold text-[#c9940a] hover:underline"
+                  className="font-semibold text-pb-green-700 hover:underline"
                 >
                   Choose a different file
                 </button>
               </div>
               <div className="flex items-center gap-3 text-xs">
-                <span className="flex items-center gap-1 font-semibold text-[#16a34a]">
+                <span className="flex items-center gap-1 font-semibold text-pb-green-700">
                   <CheckCircleIcon className="size-3.5" />
                   {validRows.length} ready
                 </span>
                 {invalidRows.length > 0 ? (
-                  <span className="flex items-center gap-1 font-semibold text-[#ef4444]">
+                  <span className="flex items-center gap-1 font-semibold text-pb-red-600">
                     <WarningIcon className="size-3.5" />
                     {invalidRows.length} need attention
                   </span>
@@ -403,10 +440,10 @@ export function ImportCsvModal({
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-[#e5e7eb]">
+            <div className="overflow-hidden rounded-xl border border-pb-border-strong">
               <table className="w-full border-collapse text-left text-xs">
-                <thead className="bg-[#f9fafb]">
-                  <tr className="text-[11px] font-semibold text-[#6a7282] uppercase">
+                <thead className="bg-pb-surface-2">
+                  <tr className="text-[11px] font-semibold text-pb-muted uppercase">
                     <th className="w-10 px-3 py-2">Row</th>
                     <th className="px-3 py-2">Question</th>
                     <th className="px-3 py-2">Type</th>
@@ -416,9 +453,9 @@ export function ImportCsvModal({
                 </thead>
                 <tbody>
                   {rows.map((row) => (
-                    <tr key={row.rowNumber} className="border-t border-[#f3f4f6] align-top">
-                      <td className="px-3 py-2 text-[#99a1af]">{row.rowNumber}</td>
-                      <td className="max-w-[220px] px-3 py-2 text-[#1e2939]">
+                    <tr key={row.rowNumber} className="border-t border-pb-border align-top">
+                      <td className="px-3 py-2 text-pb-muted">{row.rowNumber}</td>
+                      <td className="max-w-[220px] px-3 py-2 text-pb-ink">
                         <p className="line-clamp-2">{row.question || '—'}</p>
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-[#6a7282]">
@@ -426,19 +463,24 @@ export function ImportCsvModal({
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_BADGE_CLASSES[row.status]}`}
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${STATUS_BADGE_CLASSES[row.status]}`}
                         >
-                          {row.status}
+                          {STATUS_LABEL[row.status]}
                         </span>
+                        {row.statusNote ? (
+                          <p className="mt-1 max-w-[160px] text-[11px] text-pb-muted">
+                            {row.statusNote}
+                          </p>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2">
                         {row.input ? (
-                          <span className="flex items-center gap-1 font-medium text-[#16a34a]">
+                          <span className="flex items-center gap-1 font-medium text-pb-green-700">
                             <CheckCircleIcon className="size-3.5 shrink-0" />
                             Ready
                           </span>
                         ) : (
-                          <span className="flex items-start gap-1 text-[#ef4444]">
+                          <span className="flex items-start gap-1 text-pb-red-600">
                             <XCircleIcon className="mt-0.5 size-3.5 shrink-0" />
                             <span>{row.errors.join('; ')}</span>
                           </span>
@@ -453,12 +495,12 @@ export function ImportCsvModal({
         )}
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#f3f4f6] px-6 py-4">
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-pb-divider px-6 py-4">
         <button
           type="button"
           onClick={handleClose}
           disabled={isSubmitting}
-          className="rounded-lg border border-[#e5e7eb] px-4 py-2 text-sm text-[#4a5565] hover:bg-[#f9fafb] disabled:cursor-not-allowed disabled:opacity-50"
+          className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-[18px] py-2.5 text-sm font-semibold text-pb-ink transition-[background-color] duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Cancel
         </button>
@@ -466,7 +508,7 @@ export function ImportCsvModal({
           type="button"
           onClick={handleSubmit}
           disabled={validRows.length === 0 || isSubmitting}
-          className="rounded-lg bg-[#f5b731] px-4 py-2 text-sm font-medium text-[#101828] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+          className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-ink px-[18px] py-2.5 text-sm font-semibold text-pb-surface transition-[background-color] duration-200 hover:bg-pb-ink-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSubmitting
             ? 'Importing…'

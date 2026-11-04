@@ -1,16 +1,24 @@
+import { AUTH_COOKIE_NAME, parseSessionRole } from '@topsprep/ui/session';
 import type { Metadata } from 'next';
-import { DM_Sans, Inter } from 'next/font/google';
+import { Inter } from 'next/font/google';
+import { cookies } from 'next/headers';
+import localFont from 'next/font/local';
 import './globals.css';
 import { Providers } from './providers';
-
-const dmSans = DM_Sans({
-  variable: '--font-dm-sans',
-  subsets: ['latin'],
-});
+import { THEME_INIT_SCRIPT } from './constants/theme.constant';
 
 const inter = Inter({
   variable: '--font-inter',
   subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+});
+
+/** Wordmark only. SIL Open Font License, see `fonts/SourGummy-OFL.txt`. */
+const sourGummy = localFont({
+  src: './fonts/SourGummy-Black.ttf',
+  variable: '--font-sour-gummy',
+  weight: '900',
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
@@ -19,11 +27,27 @@ export const metadata: Metadata = {
     'Admin panel for Pebble TOPCIT exam-prep reviewer content authoring, review queue, and student analytics.',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}): Promise<React.JSX.Element> {
+  // Read here so the very first render already knows the role (see `useAdminRole`).
+  const initialRole = parseSessionRole((await cookies()).get(AUTH_COOKIE_NAME)?.value);
+
   return (
-    <html lang="en" className={`${dmSans.variable} ${inter.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col font-sans">
-        <Providers>{children}</Providers>
+    <html
+      lang="en"
+      data-theme="light"
+      suppressHydrationWarning
+      className={`${inter.variable} ${sourGummy.variable} h-full antialiased`}
+    >
+      <head>
+        {/* Applies a saved dark theme before first paint. See `lib/theme.ts`. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="flex min-h-full flex-col bg-pb-surface font-sans text-pb-ink">
+        <Providers initialRole={initialRole}>{children}</Providers>
       </body>
     </html>
   );

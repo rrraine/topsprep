@@ -9,6 +9,8 @@ export interface ModalProps {
   /** Classes for the panel — sizing, background, rounding. Layout/animation are handled here. */
   panelClassName?: string;
   closeOnBackdropClick?: boolean;
+  /** Classes for the dimmed backdrop's color and blur. Defaults to the original black/40 blur. */
+  backdropClassName?: string;
 }
 
 const CLOSE_ANIMATION_MS = 180;
@@ -27,6 +29,7 @@ export function Modal({
   children,
   panelClassName = '',
   closeOnBackdropClick = true,
+  backdropClassName = 'bg-black/40 backdrop-blur-sm',
 }: ModalProps): React.JSX.Element | null {
   const [mounted, setMounted] = useState(open);
   const [closing, setClosing] = useState(false);
@@ -71,7 +74,7 @@ export function Modal({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm ${backdropAnimation}`}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${backdropClassName} ${backdropAnimation}`}
       onClick={
         closeOnBackdropClick
           ? (event) => {

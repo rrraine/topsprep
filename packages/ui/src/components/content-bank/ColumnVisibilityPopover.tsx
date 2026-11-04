@@ -45,19 +45,19 @@ export function ColumnVisibilityPopover({
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-label="Toggle column visibility"
-        className="flex size-[30px] items-center justify-center rounded-lg border border-[#e5e7eb] text-[#4a5565] hover:bg-[#f9fafb]"
+        className="pb-hit flex size-9 items-center justify-center rounded-full border border-pb-border bg-pb-surface text-pb-ink transition-[border-color] duration-200 hover:border-pb-ink"
       >
         <ColumnsIcon className="size-4" />
       </button>
 
       {open ? (
-        <div className="absolute top-[calc(100%+8px)] right-0 z-20 flex w-72 flex-col rounded-xl bg-white shadow-xl">
-          <div className="flex items-center justify-between border-b border-[#f3f4f6] px-5 py-4">
-            <p className="font-heading text-base font-semibold text-[#101828]">Column Visibility</p>
+        <div className="absolute top-[calc(100%+10px)] right-0 z-[21] flex w-[min(288px,calc(100vw-2rem))] flex-col rounded-[20px] border border-pb-border bg-pb-surface shadow-pb-pop">
+          <div className="flex items-center justify-between border-b border-pb-divider px-5 py-4">
+            <p className="text-[13px] font-bold text-pb-ink">Column visibility</p>
             <button
               type="button"
               onClick={onReset}
-              className="rounded-lg bg-[#f5b731] px-3 py-1.5 text-xs font-semibold text-[#101828] hover:brightness-95"
+              className="pb-hit rounded-full bg-pb-ink px-3.5 py-1.5 text-xs font-semibold text-pb-surface transition-[background-color] duration-200 hover:bg-pb-ink-hover"
             >
               Reset
             </button>
@@ -68,7 +68,10 @@ export function ColumnVisibilityPopover({
               const checked = visibleColumnIds.includes(column.id);
               const disabled = checked && visibleColumnIds.length <= minVisible;
               return (
-                <div key={column.id} className="rounded-lg px-3 py-2.5 hover:bg-[#f9fafb]">
+                <div
+                  key={column.id}
+                  className="rounded-xl px-3 py-2.5 transition-colors duration-200 hover:bg-pb-surface-3"
+                >
                   <Checkbox
                     checked={checked}
                     onChange={() => onToggleColumn(column.id)}
@@ -80,11 +83,10 @@ export function ColumnVisibilityPopover({
             })}
           </div>
 
-          <div className="border-t border-[#f3f4f6] px-5 py-3">
-            <p className="text-xs text-[#99a1af]">
-              Showing{' '}
-              <span className="font-semibold text-[#4a5565]">{visibleColumnIds.length}</span> of{' '}
-              <span className="font-semibold text-[#4a5565]">{columns.length}</span> columns
+          <div className="border-t border-pb-divider px-5 py-3">
+            <p className="text-xs text-pb-muted">
+              Showing <span className="font-semibold text-pb-ink">{visibleColumnIds.length}</span>{' '}
+              of <span className="font-semibold text-pb-ink">{columns.length}</span> columns
             </p>
           </div>
         </div>

@@ -1,8 +1,12 @@
 import type {
   ContentBankItem,
+  ContentBankItemDetail,
   ContentBankListResponse,
+  ContentBankStatus,
   CreateContentBankItemInput,
+  ImportContentBankItemsResponse,
   SyllabusTaxonomyDomain,
+  UpdateContentBankItemStatusResponse,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
@@ -54,8 +58,7 @@ export async function fetchContentBankItems(
 /**
  * @description Submits a newly-authored item to the Content Bank list endpoint. Throws on any
  * non-OK response — the Add Question modal's caller decides what that means for the UI (currently:
- * show the failure confirmation and let the admin retry), since `content-bank/` has no controller
- * yet (see `CONTENT_BANK_ITEMS_ENDPOINT`'s doc comment) and every submit will fail until it ships.
+ * show the failure confirmation and let the admin retry).
  */
 export async function createContentBankItem(
   payload: CreateContentBankItemInput,
@@ -95,4 +98,103 @@ export async function fetchSyllabusTaxonomy(
   } catch {
     return [];
   }
+}
+
+/**
+ * A failed Content Bank request, carrying the server's own message when it sent one (e.g. "Students
+ * have already answered this question, so it can't be deleted.") so the UI can show the real reason.
+ */
+export class ContentBankRequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ContentBankRequestError';
+  }
+}
+
+/** @description Throws a `ContentBankRequestError` for a non-OK response, preferring the body's
+ *  `message` (a NestJS exception) over a generic `fallback`. */
+async function throwUnlessOk(response: Response, fallback: string): Promise<void> {
+  if (response.ok) return;
+  let message = fallback;
+  try {
+    const body = (await response.json()) as { message?: unknown };
+    if (typeof body.message === 'string' && body.message.trim()) message = body.message;
+  } catch {
+    // Not JSON: keep the fallback.
+  }
+  throw new ContentBankRequestError(response.status, message);
+}
+
+const itemUrl = (id: string): string =>
+  `${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}/${encodeURIComponent(id)}`;
+
+/**
+ * @description Fetches one question in full (every answer key, plus the status moves and delete
+ * this admin is allowed) for the View question modal.
+ * @param id - The item's id from the table.
+ * @param signal - Optional `AbortSignal`, e.g. when the modal closes mid-request.
+ */
+export async function fetchContentBankItem(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ContentBankItemDetail> {
+  const response = await authorizedFetch(itemUrl(id), {
+    credentials: 'include',
+    headers: { ...authHeader() },
+    signal,
+  });
+  await throwUnlessOk(response, "Couldn't load this question.");
+  return (await response.json()) as ContentBankItemDetail;
+}
+
+/**
+ * @description Moves a question to another status. Publishing an Under review question is an
+ * approval and returns a new id (the live item), so callers should use the returned `id` from then on.
+ */
+export async function updateContentBankItemStatus(
+  id: string,
+  status: ContentBankStatus,
+): Promise<UpdateContentBankItemStatusResponse> {
+  const response = await authorizedFetch(`${itemUrl(id)}/status`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify({ status }),
+  });
+  await throwUnlessOk(response, "Couldn't change this question's status.");
+  return (await response.json()) as UpdateContentBankItemStatusResponse;
+}
+
+/**
+ * @description Permanently deletes a question. Throws a `ContentBankRequestError` with the
+ * server's reason when it can't be deleted (409: already answered or on a Mock Exam paper).
+ */
+export async function deleteContentBankItem(id: string): Promise<void> {
+  const response = await authorizedFetch(itemUrl(id), {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { ...authHeader() },
+  });
+  await throwUnlessOk(response, "Couldn't delete this question.");
+}
+
+/**
+ * @description Imports already-validated CSV rows in one request, so the other admins get one
+ * notification for the whole file. Rows are saved one by one server-side; `failed` lists the
+ * 1-based rows that didn't make it and why.
+ */
+export async function importContentBankItems(
+  items: CreateContentBankItemInput[],
+): Promise<ImportContentBankItemsResponse> {
+  const response = await authorizedFetch(`${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}/import`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify({ items }),
+  });
+  await throwUnlessOk(response, "Couldn't import these questions.");
+  return (await response.json()) as ImportContentBankItemsResponse;
 }

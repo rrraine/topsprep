@@ -178,40 +178,12 @@ describe('topicsReachingGoal', () => {
 describe('planAdminNotifications', () => {
   const admin = (overrides: Partial<AdminNotificationSignals> = {}): AdminNotificationSignals => ({
     now: NOW,
-    itemsAdded: [],
     registrations: [],
     mockExamReports: [],
     pendingReview: { count: 0, latestSubmittedAt: null },
     ungradedResponses: [],
     mockExamPoolReady: true,
     ...overrides,
-  });
-
-  it('digests items added per Manila day, by subject', () => {
-    const plan = planAdminNotifications(
-      admin({
-        itemsAdded: [
-          { createdAt: new Date('2026-10-14T01:00:00Z'), areaCode: 'M3' },
-          { createdAt: new Date('2026-10-14T02:00:00Z'), areaCode: 'M1' },
-          { createdAt: new Date('2026-10-14T03:00:00Z'), areaCode: 'M1' },
-          // 2026-10-13 23:30 Manila — the previous day
-          { createdAt: new Date('2026-10-13T15:30:00Z'), areaCode: 'M2' },
-        ],
-      }),
-    );
-    expect(plan.drafts).toEqual([
-      expect.objectContaining({
-        dedupeKey: 'items-added:2026-10-14',
-        title: '3 new practice items added',
-        body: 'M1 · 2, M3 · 1 — now live in practice and the Mock Exam pool.',
-        occurredAt: new Date('2026-10-14T03:00:00Z'),
-        refreshable: true,
-      }),
-      expect.objectContaining({
-        dedupeKey: 'items-added:2026-10-13',
-        title: '1 new practice item added',
-      }),
-    ]);
   });
 
   it('ignores events older than the lookback window', () => {

@@ -5,6 +5,56 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
 
 ## BACKEND
 
+- **2026-11-04 — `merge/rebrand-to-dev` ← `feat/rebrand` conflict resolution: origin/createdBy
+  tracking dropped; admin content-bank CRUD ported to the new schema.** Merging `feat/rebrand`
+  (124 commits past the `ddedb5f` merge-base — the Question/Option/Answer schema rebrand, Pebble
+  UI, pre-assessment/school modules) into this branch's independent 43-commit admin-reviewer-UI
+  line (review queue, content-bank CRUD, notifications, cohort mastery) surfaced that incoming's
+  schema-rebrand migration (`20261031060000_rebrand_questions_schema`) had already dropped
+  `practice_items.author_id` and the `ItemOrigin` enum — columns this branch's "Made with AI"
+  checkbox, CSV `origin` column, and the View modal's "Added by" field all depended on, with no
+  equivalent on the new `Question` table. Asked the developer to choose: **(1)** drop
+  origin/author tracking entirely rather than add a migration to restore it — removed
+  `ContentBankItemOrigin`, `CreateContentBankItemInput.origin`, `ContentBankItemDetail.origin`/
+  `createdBy`, the "Made with AI" checkbox (`AddQuestionModal`), the CSV `origin` column/AI-drafted
+  badge (`ImportCsvModal`), and every `ReviewQueueItem.origin`/AI-drafted chip in the Review Queue
+  UI; **(2)** still port `getItemDetail`/`updateItemStatus`/`deleteItem` (plus `createItem`) onto
+  the new `Question`/`QuestionItem`/`QuestionDraft` class-table-inheritance tables rather than
+  leave them stubbed, since `admin.controller.ts`'s 5 content-bank endpoints and the frontend
+  (`ContentBankTable`, `ImportCsvModal`, delete-confirm modal) already call them. Net effect:
+  `ContentBankService.createItem` drops its `authorId` param (no column to write it to) but still
+  returns `CreatedContentBankItem` for `AdminContentBankService`'s other-admins notification,
+  which only ever needed the acting admin's _name_ for the notification text, not a stored
+  authorship link. Publishing a draft no longer changes the item's `id` (the old
+  `practiceItem`/`itemDraft` table split required a new row; the new schema just attaches a
+  `QuestionItem` marker to the same `Question` row). Dropping submitter tracking also retired the
+  old "a different admin must approve than who submitted it" same-person check in
+  `statusMovesFor` — confirmed with the developer that this was never the intended long-term
+  mechanism anyway: approval is meant to be gated by role (`ADMIN_REVIEWER` approves), not by
+  submitter identity. That role split isn't wired to any content-bank route yet (every route still
+  guards `@Roles('ADMIN')` only, per the 2026-11-03 School-table entry below), so for now any
+  `ADMIN` can approve any `under-review` item, including their own — accepted as correct present
+  behavior, not a gap to flag. `statusMovesFor` was simplified to drop the now-pointless
+  `submittedById`/`viewerId` params entirely (along with `getItemDetail`'s `viewerId` and
+  `ContentBankService.updateItemStatus`'s `actorId`, neither used for anything else); re-add a
+  role parameter there once `ADMIN_REVIEWER` is actually wired to a route.
+  - Getting a clean `pnpm typecheck`/`lint`/`test` across the monorepo after this also required
+    fixing pre-existing staleness the merge's conflict markers didn't flag because neither branch's
+    diff touched the broken lines directly: `content-bank.constant.ts`'s `QUESTION_TYPE_LABEL`/
+    `PERFORMANCE_SUBTYPE_LABEL`/`QUESTION_DIFFICULTY_LABEL` still referenced the already-cut
+    `performance`/`difficulty` concepts; `QuestionContentView.tsx` (View modal's answer-key
+    renderer) and `review-queue.mock.ts` (Review Queue's sample-data generator) still built
+    `performance`/old MCQ-option-id/old Short-Answer-subtype shaped content; `review-queue/
+page.tsx`'s edit-prefill and `ProfileSections.tsx`'s `Role` label map were missing
+    `critical-thinking`/`ADMIN_REVIEWER` cases respectively; `progress-sync.service.ts`'s
+    `getCohortMastery` still queried the dropped `Area`/`displayOrder` concepts instead of
+    `Domain`/`id`-ordering; and the generated Prisma Client was stale (`NotificationKind
+.QUESTION_BANK_ACTIVITY` existed in `schema.prisma` but not yet in `.generated/prisma` —
+    fixed by `pnpm --filter @topsprep/db generate`). Added `criticalThinkingScore` to
+    `ContentBankItemContent`'s critical-thinking variant (it didn't carry the score before,
+    breaking the edit-round-trip) since both the Review Queue's edit flow and its mock generator
+    needed it.
+
 - **2026-11-03 — TO-RESOLVE #24: restore `PracticeSession` abandonment cleanup as a real scheduled
   job.** Investigating the ticket found the lazy per-`startSession` sweep it described had actually
   been silently deleted during the Oct 31 questions-schema rewrite (`c8b684f`), along with the

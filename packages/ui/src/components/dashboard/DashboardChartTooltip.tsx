@@ -22,9 +22,9 @@ export function DashboardChartTooltip({
   if (!active || !payload || payload.length === 0) return null;
 
   return (
-    <div className="rounded-lg border border-[#f3f4f6] bg-white px-3 py-2 shadow-lg">
-      <p className="text-[11px] text-[#99a1af]">{label}</p>
-      <p className="font-heading text-sm font-bold text-[#101828]">
+    <div className="rounded-xl border border-pb-border bg-pb-surface px-3 py-2 shadow-pb-pop">
+      <p className="text-[11px] text-pb-muted">{label}</p>
+      <p className="text-sm font-bold text-pb-ink">
         {payload[0]?.value.toLocaleString()}
         {valueSuffix}
       </p>

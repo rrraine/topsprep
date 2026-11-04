@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -19,6 +21,8 @@ import {
   SHORT_ANSWER_POINTS,
   type StudentPracticeItem,
   type ContentBankItem,
+  type ContentBankItemContent,
+  type ContentBankItemDetail,
   type ContentBankItemType,
   type ContentBankStatus,
   type CreateContentBankItemInput,
@@ -28,11 +32,17 @@ import {
   type SyllabusTaxonomyDomain,
 } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
+import {
+  CONTENT_BANK_STATUS_LABEL,
+  deleteBlockedReason,
+  statusMovesFor,
+} from './content-bank-rules.util.js';
 import type { GradableItem } from './grading/grading.service.js';
 import {
   maxPointsFor,
   readGradableContent,
   toStudentItemContent,
+  type QuestionContentRow,
 } from './grading/item-content.util.js';
 
 interface ModuleStatus {
@@ -341,6 +351,50 @@ function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
   }
 }
 
+/** What a Content Bank change was about, for the other admins' notification. */
+export interface ContentBankEventSubject {
+  question: string;
+  topicName: string;
+  status: ContentBankStatus;
+}
+
+export interface CreatedContentBankItem extends ContentBankEventSubject {
+  id: string;
+}
+
+export interface ContentBankStatusChange extends ContentBankEventSubject {
+  id: string;
+  from: ContentBankStatus;
+}
+
+/** The stored body with its answer key, in the Admin detail shape — same variants as
+ *  `GradableContent`, just re-tagged to the `@topsprep/types` shape the View modal expects. */
+function toItemContent(row: QuestionContentRow): ContentBankItemContent {
+  const content = readGradableContent(row);
+  switch (content.type) {
+    case 'multiple-choice':
+      return {
+        type: 'multiple-choice',
+        options: content.data.options,
+        answer: content.data.answer,
+      };
+    case 'short-answer':
+      return { type: 'short-answer', shortAnswer: content.data };
+    case 'description':
+      return { type: 'description', description: content.data };
+    case 'critical-thinking':
+      return {
+        type: 'critical-thinking',
+        criticalThinking: content.data,
+        criticalThinkingScore: content.score,
+      };
+  }
+}
+
+function draftStatus(status: ReviewStatus): ContentBankStatus {
+  return status === ReviewStatus.REJECTED ? 'draft' : 'under-review';
+}
+
 function buildContextBlockCreate(
   context: PracticeItemContext | null,
 ): Prisma.ContextBlockCreateWithoutQuestionInput | undefined {
@@ -409,7 +463,7 @@ export class ContentBankService {
    * PENDING ↔ under-review).
    * @param input - The authored item, shaped like the Admin `AddQuestionModal` form.
    */
-  async createItem(input: CreateContentBankItemInput): Promise<void> {
+  async createItem(input: CreateContentBankItemInput): Promise<CreatedContentBankItem> {
     // `topicId` (from the Add Question modal's Domain → Section → Subsection → Topic selector)
     // is unambiguous and preferred; `topic` (a name, CSV import's only option) is a fallback — a
     // couple of real Topic names repeat across different Subsections, so name-matching alone
@@ -430,7 +484,7 @@ export class ContentBankService {
     const { mcqOption, modelAnswer, contextBlock, criticalThinkingScore } =
       buildChildCreates(input);
 
-    await this.prisma.question.create({
+    const created = await this.prisma.question.create({
       data: {
         domainId,
         topicId: topic.id,
@@ -453,6 +507,192 @@ export class ContentBankService {
             }),
       },
     });
+    return {
+      id: created.id,
+      question: created.questionText,
+      topicName: topic.name,
+      status: input.status,
+    };
+  }
+
+  /**
+   * @description One item in full for the Admin "View question" modal, with every answer key,
+   * plus what the viewer may do with it now (status moves and delete, each with its reason when
+   * not allowed). A `Question` row is "published" iff it has a `questionItem` marker, else
+   * "draft"/"under-review" per its `questionDraft` marker — never both at once (app-enforced, see
+   * `Question`'s doc comment).
+   * @param id - The item's id, as listed in the Content Bank table.
+   */
+  async getItemDetail(id: string): Promise<ContentBankItemDetail> {
+    const item = await this.prisma.question.findUnique({
+      where: { id },
+      include: {
+        topic: true,
+        domain: { select: { code: true } },
+        mcqOption: true,
+        modelAnswer: true,
+        questionItem: { select: { id: true } },
+        questionDraft: { select: { status: true } },
+        _count: { select: { responses: true, mockExamItems: true } },
+      },
+    });
+    if (!item || (!item.questionItem && !item.questionDraft)) {
+      throw new NotFoundException('Question not found');
+    }
+
+    const status: ContentBankStatus = item.questionItem
+      ? 'published'
+      : draftStatus(item.questionDraft!.status);
+    const moves = statusMovesFor(status);
+    return {
+      id: item.id,
+      question: item.questionText,
+      explanation: item.aiExplanationText,
+      type: toContentBankItemType(item.type),
+      status,
+      points: maxPointsFor(readGradableContent(item)),
+      topic: { code: item.topic.code, name: item.topic.name },
+      moduleCode: item.domain.code,
+      createdAt: item.createdAt.toISOString(),
+      lastUpdated: item.updatedAt.toISOString(),
+      content: toItemContent(item),
+      allowedStatuses: moves.allowed,
+      statusNote: moves.note,
+      deleteBlockedReason: item.questionItem
+        ? deleteBlockedReason('published', {
+            responses: item._count.responses,
+            mockExamUses: item._count.mockExamItems,
+          })
+        : null,
+    };
+  }
+
+  /**
+   * @description Moves an item to another status, following `statusMovesFor`. Draft ↔ Under
+   * review only flips the `QuestionDraft` marker's status. Under review → Published is an
+   * approval: in one transaction the `QuestionDraft` marker is deleted and a `QuestionItem`
+   * marker is attached to the same `Question` row instead — the id never changes (unlike the old
+   * `practiceItem`/`itemDraft` split), so AI drafts only ever go live through this one promotion
+   * path (design rule #3).
+   * @param id - The item's id.
+   * @param next - The status to move it to.
+   */
+  async updateItemStatus(id: string, next: ContentBankStatus): Promise<ContentBankStatusChange> {
+    const question = await this.prisma.question.findUnique({
+      where: { id },
+      include: {
+        topic: { select: { name: true } },
+        questionItem: { select: { id: true } },
+        questionDraft: { select: { status: true } },
+      },
+    });
+    if (!question || (!question.questionItem && !question.questionDraft)) {
+      throw new NotFoundException('Question not found');
+    }
+    if (question.questionItem) {
+      throw new ConflictException(
+        "Published questions can't be moved back, because students may already have answered them.",
+      );
+    }
+
+    const from = draftStatus(question.questionDraft!.status);
+    if (from === next) {
+      return {
+        id,
+        from,
+        status: next,
+        question: question.questionText,
+        topicName: question.topic.name,
+      };
+    }
+    const moves = statusMovesFor(from);
+    if (!moves.allowed.includes(next)) {
+      const reason =
+        next === 'published' && from === 'under-review'
+          ? moves.note
+          : `A question can't move from ${CONTENT_BANK_STATUS_LABEL[from]} to ${CONTENT_BANK_STATUS_LABEL[next]}.`;
+      throw next === 'published' && from === 'under-review'
+        ? new ForbiddenException(reason)
+        : new BadRequestException(reason);
+    }
+
+    if (next !== 'published') {
+      await this.prisma.questionDraft.update({
+        where: { id },
+        data: { status: next === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED },
+      });
+      return {
+        id,
+        from,
+        status: next,
+        question: question.questionText,
+        topicName: question.topic.name,
+      };
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.questionDraft.delete({ where: { id } }),
+      this.prisma.questionItem.create({ data: { id } }),
+    ]);
+    return {
+      id,
+      from,
+      status: 'published',
+      question: question.questionText,
+      topicName: question.topic.name,
+    };
+  }
+
+  /**
+   * @description Permanently deletes an item. Drafts can always go; a live item only while no
+   * student answer or Mock Exam paper references it (`deleteBlockedReason`, also enforced by the
+   * database). Returns what was deleted for the other admins' notification.
+   * @param id - The item's id.
+   */
+  async deleteItem(id: string): Promise<ContentBankEventSubject> {
+    const question = await this.prisma.question.findUnique({
+      where: { id },
+      include: {
+        topic: { select: { name: true } },
+        questionItem: { select: { id: true } },
+        questionDraft: { select: { status: true } },
+        _count: { select: { responses: true, mockExamItems: true } },
+      },
+    });
+    if (!question || (!question.questionItem && !question.questionDraft)) {
+      throw new NotFoundException('Question not found');
+    }
+
+    if (question.questionItem) {
+      const blocked = deleteBlockedReason('published', {
+        responses: question._count.responses,
+        mockExamUses: question._count.mockExamItems,
+      });
+      if (blocked) throw new ConflictException(blocked);
+      try {
+        await this.prisma.question.delete({ where: { id } });
+      } catch (error) {
+        // An answer or Mock Exam paper arrived between the check and the delete (FK Restrict).
+        if ((error as { code?: string }).code === 'P2003') {
+          throw new ConflictException(
+            "Students have already answered this question, so it can't be deleted.",
+          );
+        }
+        throw error;
+      }
+      return {
+        question: question.questionText,
+        topicName: question.topic.name,
+        status: 'published',
+      };
+    }
+
+    await this.prisma.question.delete({ where: { id } });
+    return {
+      question: question.questionText,
+      topicName: question.topic.name,
+      status: draftStatus(question.questionDraft!.status),
+    };
   }
 
   /** Every syllabus topic with its published-item count — safe for both the Admin Content

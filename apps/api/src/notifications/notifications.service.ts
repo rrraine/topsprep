@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { NotificationKind } from '@topsprep/db';
 import {
   DEFAULT_STUDENT_NOTIFICATION_PREFERENCES,
   type NotificationsOverview,
@@ -27,6 +29,9 @@ const REFRESH_INTERVAL_SECONDS = 60;
  * That way nothing has to remember to "send" a notification — a bulk item import, a Mock Exam
  * auto-submitted at its deadline, or a student who simply stopped studying is picked up the same
  * way.
+ *
+ * The one exception is `push`, for events that leave nothing behind to derive from (a deleted
+ * Content Bank question).
  */
 @Injectable()
 export class NotificationsService {
@@ -111,6 +116,34 @@ export class NotificationsService {
       update: { ...preferences },
     });
     return toPreferences(row);
+  }
+
+  /**
+   * @description Sends one notification to each of `userIds` right away, for an event that can't
+   * be derived later (see the class docs). Each send gets its own `dedupeKey`, so two changes to
+   * the same question are two notifications. `href` is null: the bell shows the message itself.
+   * @param userIds - Recipients; an empty list is a no-op.
+   * @param notice - The kind, title and body every recipient gets.
+   */
+  async push(
+    userIds: string[],
+    notice: { kind: NotificationKind; title: string; body: string },
+    now: Date = new Date(),
+  ): Promise<void> {
+    if (userIds.length === 0) return;
+    const dedupeKey = `push:${randomUUID()}`;
+    await this.prisma.notification.createMany({
+      data: userIds.map((userId) => ({
+        userId,
+        kind: notice.kind,
+        title: notice.title,
+        body: notice.body,
+        href: null,
+        dedupeKey,
+        occurredAt: now,
+      })),
+      skipDuplicates: true,
+    });
   }
 
   /**

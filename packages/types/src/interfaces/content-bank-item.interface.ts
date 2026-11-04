@@ -90,3 +90,68 @@ export interface CreateContentBankItemInput {
    * `Question.criticalThinkingScore`, a dedicated column rather than JSON content. */
   criticalThinkingScore?: number;
 }
+
+/** An item's type-specific body as stored, with every answer key (Admin only, never students). */
+export type ContentBankItemContent =
+  | { type: 'multiple-choice'; options: string[]; answer: string }
+  | { type: 'short-answer'; shortAnswer: ShortAnswerContentData }
+  | { type: 'description'; description: DescriptiveContentData }
+  | {
+      type: 'critical-thinking';
+      criticalThinking: CriticalThinkingContentData;
+      criticalThinkingScore: number;
+    };
+
+/**
+ * One Content Bank item in full, for the Admin "View question" modal: the question, its answer key
+ * and explanation, where it sits in the syllabus, who added it, and what this admin may do with it
+ * right now (status moves, delete) together with the reason when something isn't allowed.
+ */
+export interface ContentBankItemDetail {
+  id: string;
+  question: string;
+  explanation: string;
+  type: ContentBankItemType;
+  status: ContentBankStatus;
+  /** Points the item is worth (fixed per type). */
+  points: number;
+  topic: { code: string; name: string };
+  /** Syllabus Domain code, e.g. `M2`. */
+  moduleCode: string;
+  /** ISO 8601. */
+  createdAt: string;
+  /** ISO 8601. */
+  lastUpdated: string;
+  content: ContentBankItemContent;
+  /** Statuses the viewing admin may move this item to now, empty when none. */
+  allowedStatuses: ContentBankStatus[];
+  /** Why a move the admin might expect isn't offered (e.g. their own submission), else `null`. */
+  statusNote: string | null;
+  /** `null` when the item can be deleted, otherwise why it can't. */
+  deleteBlockedReason: string | null;
+}
+
+/** Body of `PATCH /admin/content-bank/items/:id/status`. */
+export interface UpdateContentBankItemStatusRequest {
+  status: ContentBankStatus;
+}
+
+/**
+ * Result of a status change. `id` is stable across the move — publishing a draft attaches a
+ * `QuestionItem` marker to the same `Question` row rather than creating a new one.
+ */
+export interface UpdateContentBankItemStatusResponse {
+  id: string;
+  status: ContentBankStatus;
+}
+
+/** Body of `POST /admin/content-bank/items/import` — one CSV import, created as one batch. */
+export interface ImportContentBankItemsRequest {
+  items: CreateContentBankItemInput[];
+}
+
+/** Outcome of a CSV import: how many rows were added and which ones failed (1-based row numbers). */
+export interface ImportContentBankItemsResponse {
+  created: number;
+  failed: { row: number; message: string }[];
+}

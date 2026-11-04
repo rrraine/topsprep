@@ -2,11 +2,9 @@
 
 import {
   AddQuestionModal,
-  AppSidebar,
   ColumnVisibilityPopover,
   CONTENT_BANK_TOGGLEABLE_COLUMNS,
   ContentBankTable,
-  DEFAULT_ADMIN_NAV_GROUPS,
   DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
   FilterPopover,
   ImportCsvModal,
@@ -16,58 +14,58 @@ import {
   SearchIcon,
   UploadIcon,
   useToast,
-  useSessionIdentity,
+  PB_BUTTON_BASE,
+  PB_BUTTON_SIZE,
+  PB_BUTTON_VARIANT,
+  PB_INPUT_SM,
 } from '@topsprep/ui';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import type {
   ContentBankItem,
+  ContentBankItemDetail,
   ContentBankStatus,
   CreateContentBankItemInput,
   SyllabusTaxonomyDomain,
 } from '@topsprep/types';
-import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
   buildTopicFilterGroup,
   CONTENT_BANK_FILTER_GROUPS,
 } from '../constants/content-bank.constant';
-import { AdminNotificationBell } from '../_components/AdminNotificationBell';
-import { ADMIN_NAV_ROUTES } from '../constants/nav-routes.constant';
-import { logout } from '../../lib/auth-api';
-import { createContentBankItem, fetchSyllabusTaxonomy } from '../../lib/content-bank-api';
+import { AdminShell } from '../_components/AdminShell';
+import {
+  createContentBankItem,
+  fetchSyllabusTaxonomy,
+  importContentBankItems,
+} from '../../lib/content-bank-api';
 import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
-
-const ACTIVE_ITEM_ID = 'content-bank';
-
-/** @description Builds the table-row shape for an item the admin just submitted — used to show a
- * Content Bank create attempt in the table immediately, since there's no server response to read
- * an id/lastUpdated back from yet. */
-function buildOptimisticItem(input: CreateContentBankItemInput): ContentBankItem {
-  return {
-    id: crypto.randomUUID(),
-    question: input.question,
-    topic: input.topic,
-    type: input.type,
-    status: input.status,
-    lastUpdated: new Date().toISOString(),
-  };
-}
+import { useAdminRole } from '../_components/AdminRoleProvider';
+import {
+  QUESTION_STATUS_META,
+  REVIEWER_AUTHORING_STATUSES,
+} from '../constants/content-bank.constant';
+import {
+  DeleteQuestionConfirmModal,
+  type DeleteQuestionTarget,
+} from './_components/DeleteQuestionConfirmModal';
+import { QuestionDetailModal } from './_components/QuestionDetailModal';
 
 /**
  * Admin Content Bank: search + filter + column-visibility toolbar over a sticky-header,
- * internally-scrolling item table, wrapped in the shared AppSidebar. Data comes from
- * `useContentBankItems`, which calls the `admin/content-bank/items` endpoint — not yet built on
- * the backend (`content-bank/` is a provider-only scaffold, see `apps/api/src/content-bank/`), so
- * the table renders its empty state until that endpoint ships real items. Filtering/search happen
- * client-side against whatever `items` the endpoint returns.
+ * internally-scrolling item table, wrapped in the Pebble `AdminShell`. Data comes from
+ * `useContentBankItems` (`GET /admin/content-bank/items`); filtering and search run client-side.
+ *
+ * Each row opens in the View question modal (no page change), where the admin can move its status
+ * or delete it. Every delete goes through `DeleteQuestionConfirmModal` first. Adds, imports, status
+ * changes and deletes each notify the other admins (server-side), and the table refetches after
+ * each one.
  */
 export default function AdminContentBankPage(): React.JSX.Element {
-  const router = useRouter();
-  const sessionIdentity = useSessionIdentity();
-  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Administrator');
   const toast = useToast();
-  const { data, isLoading, error, refetch, addLocalItems } = useContentBankItems();
+  // Admin reviewers add and import questions but can't delete them or publish directly: they
+  // reject a question instead, and publishing needs a second person's approval.
+  const isAdmin = useAdminRole() === 'admin';
+  const authoringStatuses = isAdmin ? undefined : REVIEWER_AUTHORING_STATUSES;
+  const { data, isLoading, error, refetch } = useContentBankItems();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>({});
@@ -98,6 +96,56 @@ export default function AdminContentBankPage(): React.JSX.Element {
     status: ContentBankStatus;
   } | null>(null);
   const [pendingRetryValues, setPendingRetryValues] = useState<CreateContentBankItemInput>();
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteQuestionTarget | null>(null);
+  // Set when Delete was pressed inside the View modal, so "Keep question" goes back to it.
+  const [returnToViewId, setReturnToViewId] = useState<string | null>(null);
+
+  const handleDeleteFromTable = (item: ContentBankItem): void => {
+    setReturnToViewId(null);
+    setDeleteTarget({
+      id: item.id,
+      question: item.question,
+      topic: item.topic,
+      status: item.status,
+    });
+  };
+
+  // One modal at a time: the View modal closes while the confirmation is up (both listen for
+  // Escape), and reopens if the admin keeps the question.
+  const handleDeleteFromView = (item: ContentBankItemDetail): void => {
+    setReturnToViewId(item.id);
+    setViewingId(null);
+    setDeleteTarget({
+      id: item.id,
+      question: item.question,
+      topic: item.topic.name,
+      status: item.status,
+    });
+  };
+
+  const handleCancelDelete = (): void => {
+    setDeleteTarget(null);
+    if (returnToViewId) setViewingId(returnToViewId);
+    setReturnToViewId(null);
+  };
+
+  const handleDeleted = (): void => {
+    setDeleteTarget(null);
+    setReturnToViewId(null);
+    toast.success('Question deleted.');
+    refetch();
+  };
+
+  const handleStatusChanged = (id: string, status: ContentBankStatus): void => {
+    setViewingId(id);
+    toast.success(
+      status === 'published'
+        ? 'Question approved and published.'
+        : `Question moved to ${QUESTION_STATUS_META[status].label}.`,
+    );
+    refetch();
+  };
 
   const handleOpenAddQuestion = (): void => {
     setPendingRetryValues(undefined);
@@ -118,20 +166,24 @@ export default function AdminContentBankPage(): React.JSX.Element {
     }
   };
 
-  // `ImportCsvModal` already validated/normalized every row it hands over (status included — read
-  // straight from the file, defaulting to 'under-review' when absent), so every `input` here is
-  // good data, not a guess. It's still submitted through the same create endpoint the Add Question
-  // modal uses — one at a time via `Promise.allSettled` so one bad row can't sink the rest — for
-  // when that endpoint ships and starts actually persisting rows. But it doesn't exist yet
-  // (`createContentBankItem`'s doc comment), so every call rejects today; gating the table update
-  // on that would mean an import always visibly does nothing. `addLocalItems` adds the already-
-  // validated rows to the table regardless of the network outcome, so the Content Bank view
-  // reflects the import immediately — the same rows will simply also exist server-side once the
-  // endpoint is real, at which point a page refresh's `refetch()` picks them up for real instead.
+  // `ImportCsvModal` already validated every row it hands over, so the rows go up in one request:
+  // the server saves them one by one (a bad row doesn't sink the rest) and sends the other admins
+  // one notification for the whole file. A failed request throws, which keeps the modal open.
   const handleImportCsv = async (inputs: CreateContentBankItemInput[]): Promise<void> => {
-    await Promise.allSettled(inputs.map((input) => createContentBankItem(input)));
-    addLocalItems(inputs.map(buildOptimisticItem));
-    toast.success(`${inputs.length} question${inputs.length === 1 ? '' : 's'} imported.`);
+    try {
+      const { created, failed } = await importContentBankItems(inputs);
+      const imported = `${created} question${created === 1 ? '' : 's'} imported`;
+      if (failed.length === 0) {
+        toast.success(`${imported}.`);
+      } else {
+        const rows = failed.map((row) => row.row).join(', ');
+        toast.error(`${imported}. Couldn't import row${failed.length === 1 ? '' : 's'} ${rows}.`);
+      }
+      refetch();
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : "Couldn't import these questions.");
+      throw caught;
+    }
   };
 
   const handleAddAnotherQuestion = (): void => {
@@ -143,25 +195,6 @@ export default function AdminContentBankPage(): React.JSX.Element {
   const handleRetryQuestion = (): void => {
     setConfirmation(null);
     setIsAddQuestionOpen(true);
-  };
-
-  const handleNavigate = (id: string): void => {
-    const route = ADMIN_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
-
-  const handleProfileClick = (): void => {
-    router.push('/profile');
-  };
-
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
   };
 
   const handleToggleFilterOption = (groupId: string, value: string): void => {
@@ -200,90 +233,81 @@ export default function AdminContentBankPage(): React.JSX.Element {
   const displayTotal = isFiltering ? filteredItems.length : (data?.total ?? 0);
 
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="admin"
-        navGroups={DEFAULT_ADMIN_NAV_GROUPS}
-        activeItemId={ACTIVE_ITEM_ID}
-        onNavigate={handleNavigate}
-        onProfileClick={handleProfileClick}
-        onLogoutClick={handleLogoutClick}
-        user={{ ...sidebarIdentity, subtitle: 'Administrator' }}
-      />
+    <AdminShell
+      activeNavId="content-bank"
+      title="Content Bank"
+      description="Every practice item, its status, and where it sits in the TOPCIT syllabus."
+      fillHeight
+    >
+      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
+        {error ? (
+          <p role="alert" className="shrink-0 text-xs text-pb-red-600">
+            Couldn&apos;t reach the Content Bank service — showing empty data below.
+          </p>
+        ) : null}
 
-      <div className="flex h-screen min-w-0 flex-1 flex-col bg-cream pt-14 lg:pt-0">
-        <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-5 sm:px-6">
-          <p className="text-sm font-semibold text-[#f5b731]">Content Bank</p>
-          <AdminNotificationBell />
-        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <FilterPopover
+            groups={filterGroups}
+            selected={selectedFilters}
+            onToggleOption={handleToggleFilterOption}
+            onClearAll={() => setSelectedFilters({})}
+          />
 
-        <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 sm:p-6">
-          {error ? (
-            <p className="shrink-0 text-xs text-[#ef4444]">
-              Couldn&apos;t reach the Content Bank service — showing empty data below.
-            </p>
-          ) : null}
+          <div className="hidden h-0 sm:block sm:flex-1" />
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <FilterPopover
-              groups={filterGroups}
-              selected={selectedFilters}
-              onToggleOption={handleToggleFilterOption}
-              onClearAll={() => setSelectedFilters({})}
-            />
-
-            <div className="hidden h-0 sm:block sm:flex-1" />
-
-            <div className="relative min-w-[220px] w-full sm:w-[288px]">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#99a1af]" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search questions or topics…"
-                className="h-[30px] w-full rounded-lg border border-[#e5e7eb] bg-white pr-3 pl-8 text-xs text-[#111827] placeholder:text-[#111827]/50 focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleOpenAddQuestion}
-              className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg bg-[#f5b731] px-3 text-xs font-medium text-[#101828] hover:brightness-95"
-            >
-              <PlusIcon className="size-3" />
-              Add Question
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsImportCsvOpen(true)}
-              className="flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg border border-[#e5e7eb] px-3 text-xs font-semibold text-[#4a5565] hover:bg-[#f9fafb]"
-            >
-              <UploadIcon className="size-3.5" />
-              Import CSV
-            </button>
-
-            <ColumnVisibilityPopover
-              columns={CONTENT_BANK_TOGGLEABLE_COLUMNS}
-              visibleColumnIds={visibleColumnIds}
-              onToggleColumn={handleToggleColumn}
-              onReset={() => setVisibleColumnIds(DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS)}
-              minVisible={MIN_VISIBLE_CONTENT_BANK_COLUMNS}
+          <div className="relative w-full sm:w-[288px]">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2 text-pb-muted" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search questions or topics…"
+              aria-label="Search"
+              className={`${PB_INPUT_SM} pl-9`}
             />
           </div>
 
-          <ContentBankTable
-            items={filteredItems}
-            total={displayTotal}
+          <button
+            type="button"
+            onClick={handleOpenAddQuestion}
+            className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.primary}`}
+          >
+            <PlusIcon className="size-3" />
+            Add Question
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsImportCsvOpen(true)}
+            className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.secondary}`}
+          >
+            <UploadIcon className="size-3.5" />
+            Import CSV
+          </button>
+
+          <ColumnVisibilityPopover
+            columns={CONTENT_BANK_TOGGLEABLE_COLUMNS}
             visibleColumnIds={visibleColumnIds}
-            isLoading={isLoading}
-            emptyMessage={
-              isFiltering
-                ? 'No questions match these filters.'
-                : 'No questions in the Content Bank yet.'
-            }
-            className="min-h-0 flex-1"
+            onToggleColumn={handleToggleColumn}
+            onReset={() => setVisibleColumnIds(DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS)}
+            minVisible={MIN_VISIBLE_CONTENT_BANK_COLUMNS}
           />
         </div>
+
+        <ContentBankTable
+          items={filteredItems}
+          total={displayTotal}
+          visibleColumnIds={visibleColumnIds}
+          isLoading={isLoading}
+          emptyMessage={
+            isFiltering
+              ? 'No questions match these filters.'
+              : 'No questions in the Content Bank yet.'
+          }
+          className="min-h-0 flex-1"
+          onViewItem={(item) => setViewingId(item.id)}
+          onDeleteItem={isAdmin ? handleDeleteFromTable : undefined}
+        />
       </div>
 
       <AddQuestionModal
@@ -292,12 +316,27 @@ export default function AdminContentBankPage(): React.JSX.Element {
         onSubmit={handleSubmitQuestion}
         taxonomy={taxonomy}
         initialValues={pendingRetryValues}
+        statusOptions={authoringStatuses}
       />
 
       <ImportCsvModal
         open={isImportCsvOpen}
         onClose={() => setIsImportCsvOpen(false)}
         onImport={handleImportCsv}
+        allowedStatuses={authoringStatuses}
+      />
+
+      <QuestionDetailModal
+        itemId={viewingId}
+        onClose={() => setViewingId(null)}
+        onRequestDelete={isAdmin ? handleDeleteFromView : undefined}
+        onStatusChanged={handleStatusChanged}
+      />
+
+      <DeleteQuestionConfirmModal
+        target={deleteTarget}
+        onCancel={handleCancelDelete}
+        onDeleted={handleDeleted}
       />
 
       <QuestionConfirmationModal
@@ -308,6 +347,6 @@ export default function AdminContentBankPage(): React.JSX.Element {
         onAddAnother={handleAddAnotherQuestion}
         onRetry={handleRetryQuestion}
       />
-    </div>
+    </AdminShell>
   );
 }

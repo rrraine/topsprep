@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { Toast, type ToastAction, type ToastBrand, type ToastData } from './Toast';
+import { Toast, type ToastAction, type ToastBrand, type ToastData, type ToastProps } from './Toast';
 
 /**
  * Every toast — regardless of variant — auto-dismisses after this long, unless the user dismisses
@@ -53,14 +53,20 @@ interface TimerState {
  * fade-out instead of vanishing instantly, then actually removes it after `FADE_OUT_MS` — the same
  * path for both dismissal routes, so they animate identically.
  */
-export function ToastProvider({
-  children,
-  brand = 'topsprep',
-}: {
+export interface ToastProviderProps {
   children: React.ReactNode;
+  /** Renders each toast card. Defaults to the shared `Toast`; an app can pass its own themed card
+   *  that takes the same props (timer, pause/resume, dismiss) without changing the provider. */
+  toastComponent?: React.ComponentType<ToastProps>;
   /** `'pebble'` in the student app; Admin keeps the default. */
   brand?: ToastBrand;
-}): React.JSX.Element {
+}
+
+export function ToastProvider({
+  children,
+  toastComponent: ToastCard = Toast,
+  brand = 'topsprep',
+}: ToastProviderProps): React.JSX.Element {
   const [toasts, setToasts] = useState<ToastData[]>([]);
   const timerStates = useRef(new Map<string, TimerState>());
   // Ids already fading out — guards a manual close racing the auto-dismiss timer (or a
@@ -150,7 +156,7 @@ export function ToastProvider({
       <div className="pointer-events-none fixed right-4 bottom-4 z-50 flex flex-col gap-3">
         {toasts.map((toast) => (
           <div key={toast.id} className="pointer-events-auto">
-            <Toast
+            <ToastCard
               {...toast}
               durationMs={AUTO_DISMISS_MS}
               brand={brand}

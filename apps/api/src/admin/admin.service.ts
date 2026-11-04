@@ -13,7 +13,6 @@ import { AuthService } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
 import { ProgressSyncService, startOfStudyWeek } from '../progress-sync/index.js';
 import { toContentDistribution } from './content-distribution.util.js';
-import type { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import type { CreateUserDto } from './dto/create-user.dto.js';
 import type { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import type { ListUsersDto } from './dto/list-users.dto.js';
@@ -49,60 +48,51 @@ export class AdminService {
 
   /**
    * @description Assembles the Admin dashboard overview. Practice figures come from Progress
-   * Sync's aggregate-only `getPlatformActivity` — counts across all students, never one student's
-   * data. "This week" is the Monday–Sunday study week (Asia/Manila), the same week the Mock
-   * Exam limit and the students' own weekly widgets use. "Users w/ Active Roadmap" counts students
-   * with answer-backed mastery estimates, since the roadmap is computed from them on read.
+   * Sync's aggregate-only `getPlatformActivity` and `getCohortMastery`: counts and splits across
+   * all students, never one student's data. "This week" is the Monday–Sunday study week
+   * (Asia/Manila), the same week the Mock Exam limit and the students' own weekly widgets use.
+   * "With roadmap" counts students with answer-backed mastery estimates, since the roadmap is
+   * computed from them on read. Every published item is eligible for Mock Exam papers, so the
+   * Mock Exam pool equals the published count.
    */
   async getDashboardOverview(): Promise<AdminDashboardOverview> {
     const weekStart = startOfStudyWeek(new Date());
-    const [userStats, contentStats, topics, monthlyRegistrations, recentActivity, activity] =
-      await Promise.all([
-        this.authService.getStudentStats(),
-        this.contentBankService.getContentStats(),
-        this.contentBankService.listTopicsWithItemCounts(),
-        this.authService.getMonthlyRegistrationCounts(6),
-        this.buildRecentActivity(),
-        this.progressSyncService.getPlatformActivity(weekStart),
-      ]);
-    const avgSessions =
+    const [
+      userStats,
+      contentStats,
+      topics,
+      monthlyRegistrations,
+      recentActivity,
+      activity,
+      cohortMastery,
+    ] = await Promise.all([
+      this.authService.getStudentStats(),
+      this.contentBankService.getContentStats(),
+      this.contentBankService.listTopicsWithItemCounts(),
+      this.authService.getMonthlyRegistrationCounts(6),
+      this.buildRecentActivity(),
+      this.progressSyncService.getPlatformActivity(weekStart),
+      this.progressSyncService.getCohortMastery(),
+    ]);
+    const avgSessionsPerStudent =
       userStats.totalUsers > 0 ? activity.completedSessions / userStats.totalUsers : 0;
+    const itemCountByTopic = new Map(topics.map((topic) => [topic.id, topic.itemCount]));
 
     return {
-      kpis: [
-        {
-          id: 'total-users',
-          label: 'Total Users',
-          value: userStats.totalUsers,
-          deltaLabel: 'Registered students',
-          icon: 'users',
-          tone: 'gold',
+      summary: {
+        students: {
+          total: userStats.totalUsers,
+          activeThisWeek: activity.activeStudentsThisWeek,
+          withRoadmap: activity.studentsWithMastery,
         },
-        {
-          id: 'active-this-week',
-          label: 'Active This Week',
-          value: activity.activeStudentsThisWeek,
-          deltaLabel: 'Students who practiced since Monday',
-          icon: 'active-users',
-          tone: 'indigo',
+        questionBank: {
+          published: contentStats.totalPublished,
+          mockExamPool: contentStats.totalPublished,
+          mockExamsThisWeek: activity.mockExamsSubmittedThisWeek,
         },
-        {
-          id: 'total-questions',
-          label: 'Total Questions',
-          value: contentStats.totalPublished,
-          deltaLabel: 'Published items',
-          icon: 'questions',
-          tone: 'amber',
-        },
-        {
-          id: 'awaiting-review',
-          label: 'Awaiting Review',
-          value: contentStats.totalPendingReview,
-          deltaLabel: 'Pending drafts',
-          icon: 'review',
-          tone: 'red',
-        },
-      ],
+        review: { pending: contentStats.totalPendingReview },
+        avgSessionsPerStudent: Math.round(avgSessionsPerStudent * 10) / 10,
+      },
       userGrowth: monthlyRegistrations.map((entry) => ({
         // `timeZone: 'UTC'` matches `monthStart`'s UTC-computed boundary (see
         // `getMonthlyRegistrationCounts`) — without it, `toLocaleString` labels in the server's
@@ -116,46 +106,18 @@ export class AdminService {
       })),
       contentDistribution: toContentDistribution(topics),
       recentActivity,
-      quickStats: [
-        {
-          id: 'mock-exam-questions',
-          label: 'Mock Exam Questions',
-          value: String(contentStats.totalPublished),
-          sublabel: `In the Mock Exam pool · ${activity.mockExamsSubmittedThisWeek} ${
-            activity.mockExamsSubmittedThisWeek === 1 ? 'exam' : 'exams'
-          } taken this week`,
-          actionLabel: 'View →',
-        },
-        {
-          id: 'avg-study-sessions-per-user',
-          label: 'Avg Study Sessions / User',
-          value: avgSessions.toFixed(1),
-          sublabel: 'Completed sessions per student',
-        },
-        {
-          id: 'active-roadmap-users',
-          label: 'Users w/ Active Roadmap',
-          value: String(activity.studentsWithMastery),
-          sublabel: 'Students with mastery data',
-          actionLabel: 'View →',
-        },
-        {
-          id: 'content-published',
-          label: 'Content Published',
-          value: String(contentStats.totalPublished),
-          sublabel: 'Live practice items',
-          actionLabel: 'View →',
-        },
-      ],
+      studentMastery: {
+        ...cohortMastery,
+        topics: cohortMastery.topics.map((topic) => ({
+          ...topic,
+          itemCount: itemCountByTopic.get(topic.id) ?? 0,
+        })),
+      },
     };
   }
 
   async getContentBankItems(query: ListContentBankItemsDto): Promise<ContentBankListResponse> {
     return this.contentBankService.listItems(query);
-  }
-
-  async createContentBankItem(input: CreateContentBankItemDto): Promise<void> {
-    await this.contentBankService.createItem(input);
   }
 
   async getSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {

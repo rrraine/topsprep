@@ -21,18 +21,18 @@ export function UserProfileScoreTrajectoryCard({
     <DashboardCard title="Score Trajectory" subtitle="Mock exam results over time">
       <DashboardLineChart points={scoreTrajectory} />
 
-      <div className="flex flex-col divide-y divide-[#f9fafb] pt-2">
+      <div className="flex flex-col divide-y divide-pb-divider pt-2">
         {scoreHistory.map((entry) => (
           <div key={entry.label} className="flex items-center justify-between py-1.5">
-            <span className="text-xs text-[#4a5565]">{entry.label}</span>
+            <span className="text-xs text-pb-muted">{entry.label}</span>
             <span className="flex items-center gap-2.5">
               {entry.delta !== null ? (
-                <span className="text-xs font-medium text-[#16a34a]">
+                <span className="text-xs font-medium text-pb-green-700">
                   {entry.delta >= 0 ? '+' : ''}
                   {entry.delta}
                 </span>
               ) : null}
-              <span className="text-sm font-semibold text-[#101828]">{entry.score}</span>
+              <span className="text-sm font-semibold text-pb-ink">{entry.score}</span>
             </span>
           </div>
         ))}
