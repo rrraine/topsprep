@@ -40,6 +40,11 @@ validates this file in CI.
 - **Admins are notified when another admin adds, imports, moves or deletes a question.** Clicking
   any notification opens its full message in a pop-up instead of leaving the page.
 
+### Student
+
+- **Fixed: starting practice from a Study Plan lesson, the dashboard's Today's Mission card, or
+  Progress's Biggest gain/Knowledge Map rows failed to open a session** (PR #58).
+
 ---
 
 ## [0.7.0] — 2026-10-16 → 2026-10-18 — Accounts, profiles & password recovery
