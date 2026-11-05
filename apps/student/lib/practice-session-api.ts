@@ -4,7 +4,7 @@ import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { PRACTICE_SESSIONS_ENDPOINT } from '../app/constants/study-plan.constant';
 import { API_BASE_URL } from './env';
 
-export type PracticeSessionMode = 'STUDY_AREA' | 'ZEN' | 'MOCK_EXAM' | 'TARGETED';
+export type PracticeSessionMode = 'ZEN' | 'MOCK_EXAM' | 'TARGETED';
 
 export interface StartedPracticeSession {
   id: string;
@@ -20,14 +20,13 @@ export interface StartedPracticeSession {
  */
 export async function startPracticeSession(
   mode: PracticeSessionMode,
-  topicId?: string,
   config?: PracticeConfig,
 ): Promise<StartedPracticeSession> {
   const response = await authorizedFetch(`${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...authHeader() },
-    body: JSON.stringify({ mode, ...(topicId ? { topicId } : {}), ...(config ? { config } : {}) }),
+    body: JSON.stringify({ mode, ...(config ? { config } : {}) }),
   });
 
   if (!response.ok) {

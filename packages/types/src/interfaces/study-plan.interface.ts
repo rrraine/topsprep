@@ -2,12 +2,16 @@ import type { TopcitModuleCode } from './student-dashboard.interface.js';
 
 /** "Your Priority" card at the top of the Study Plan page. */
 export interface StudyPlanPriority {
-  /** The recommended topic's id — starts its Study Area session. `null` alongside `topicName`. */
+  /** The recommended topic's id — starts a one-topic TARGETED practice session.
+   *  `null` alongside `topicName`. */
   topicId: string | null;
   /** e.g. "Networking Fundamentals". `null` until there's a personalized recommendation. */
   topicName: string | null;
   /** e.g. "M3 · Systems Architecture & Information Security". `null` alongside `topicName`. */
   moduleLabel: string | null;
+  /** The recommended topic's domain code, e.g. "M3" — pairs with `topicId` to build that
+   *  practice session's `PracticeConfig`. `null` alongside `topicId`. */
+  domainCode: TopcitModuleCode | null;
   /** `null` renders "—" instead of a mock competency percentage. */
   competencyPercent: number | null;
   /** e.g. "Recommended because this is currently one of your weakest areas." */

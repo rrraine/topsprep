@@ -23,6 +23,10 @@ import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { EMPTY_STUDY_PLAN_OVERVIEW, fetchStudyPlanOverview } from '../../lib/study-plan-api';
+import {
+  singleTopicPracticeConfig,
+  writePendingTargetedConfig,
+} from '../../lib/targeted-practice-config';
 import { MyPlanCard } from './_components/MyPlanCard';
 
 /** Week-strip days shown at once on phones, where seven don't fit. */
@@ -220,11 +224,12 @@ export default function StudyPlanPage(): React.JSX.Element {
   const mobilePairStart = Math.min(selectedIndex, weekDays.length - MOBILE_VISIBLE_DAYS);
 
   function goToLesson(lesson: StudyPlanLesson): void {
-    router.push(
-      lesson.topicId
-        ? `/study-plan/session?topicId=${encodeURIComponent(lesson.topicId)}`
-        : '/practice/zen',
-    );
+    if (lesson.topicId) {
+      writePendingTargetedConfig(singleTopicPracticeConfig(lesson.domainCode, lesson.topicId));
+      router.push('/practice/targeted');
+    } else {
+      router.push('/practice/zen');
+    }
   }
 
   function shiftWeek(deltaDays: number): void {

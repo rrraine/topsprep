@@ -25,9 +25,8 @@ import { reportQuestion } from '../../../lib/report-question';
 
 export interface AdaptivePracticeHostProps {
   readonly mode: AdaptivePracticeMode;
-  /** Study Area only. */
-  readonly topicId: string | null;
-  /** Targeted only — the Library Practice setup's `PracticeConfig`. */
+  /** Targeted only — the Library Practice setup's `PracticeConfig` (also used for the Study
+   *  Plan/dashboard/Progress's single-topic practice picks). */
   readonly config?: PracticeConfig;
   /** Where exiting the session returns to. */
   readonly exitDestination: string;
@@ -35,7 +34,6 @@ export interface AdaptivePracticeHostProps {
 
 const MODE_LABEL: Record<AdaptivePracticeMode, string> = {
   ZEN: 'Zen Mode',
-  STUDY_AREA: 'Study Area',
   TARGETED: 'Practice',
 };
 
@@ -83,7 +81,7 @@ function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
 }
 
 /**
- * @description One adaptive Study Area/Zen session on the shared practice templates (MCQ, Short
+ * @description One adaptive Zen/Targeted session on the shared practice templates (MCQ, Short
  * Answer). Questions are routed by `progress-sync/` a few at a time as the student moves
  * forward, and every answer is graded server-side: selecting an MCQ option or revealing a Short
  * Answer. Revealing before answering records a miss.
@@ -94,12 +92,11 @@ function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
  */
 export function AdaptivePracticeHost({
   mode,
-  topicId,
   config,
   exitDestination,
 }: AdaptivePracticeHostProps): React.JSX.Element {
   const router = useRouter();
-  const session = useAdaptivePracticeSession(mode, topicId, config);
+  const session = useAdaptivePracticeSession(mode, config);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const { slots, ensureLookahead } = session;
@@ -139,7 +136,7 @@ export function AdaptivePracticeHost({
 
   // Practice setup's "Time limit" group (TARGETED only) — same countdown pattern as the Mock
   // Exam attempt page, owned here rather than in the session hook since `config` never changes
-  // once this host mounts. `timeLimitMin === 0` (the default, and every ZEN/STUDY_AREA session)
+  // once this host mounts. `timeLimitMin === 0` (the default, and every ZEN session)
   // means no timer at all: `remainingSeconds` stays `null` and `<PracticeZenHeader>` renders no
   // countdown chip.
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(() =>
@@ -177,7 +174,7 @@ export function AdaptivePracticeHost({
             No practice items here yet
           </h1>
           <p className="text-[13px] leading-relaxed text-pb-muted">
-            {mode === 'STUDY_AREA'
+            {mode === 'TARGETED'
               ? "This topic doesn't have published practice items yet. Pick another topic from your Study Plan."
               : 'The question bank is empty right now. Please check back later.'}
           </p>

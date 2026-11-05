@@ -27,8 +27,12 @@ export interface StudentDashboardGoal {
 
 /** "Today's Mission" card. */
 export interface StudentDashboardMission {
-  /** The mission's topic — starts its Study Area session. `null` when there's no pick yet. */
+  /** The mission's topic — starts a one-topic TARGETED practice session. `null` when there's no
+   *  pick yet. */
   topicId: string | null;
+  /** The mission topic's domain code, e.g. "M3" — pairs with `topicId` to build that session's
+   *  `PracticeConfig`. `null` alongside `topicId`. */
+  domainCode: TopcitModuleCode | null;
   /** e.g. "M3 · Networking Fundamentals". `null` until the AI recommender has a pick. */
   moduleLabel: string | null;
   isPriority: boolean;

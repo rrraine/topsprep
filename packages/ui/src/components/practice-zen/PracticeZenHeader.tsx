@@ -32,8 +32,8 @@ export interface PracticeZenHeaderProps {
   readonly onOpenSessionNav?: () => void;
   readonly answeredCount: number;
   /** A TARGETED session's time limit (Practice setup's "Time limit" group), counting down the
-   *  same way Mock Exam's own timer does (`formatCountdown`). Omitted/`null` for ZEN/STUDY_AREA
-   *  and untimed TARGETED sessions, which render no timer chip at all — unchanged from before. */
+   *  same way Mock Exam's own timer does (`formatCountdown`). Omitted/`null` for ZEN and untimed
+   *  TARGETED sessions, which render no timer chip at all — unchanged from before. */
   readonly remainingSeconds?: number | null;
   /** Standards §6.18's read-only question view — when set (e.g. "Read-only · Q3 of 12"), this
    *  shows as a chip next to the mode label and hides Exit (the caller provides a floating "Back

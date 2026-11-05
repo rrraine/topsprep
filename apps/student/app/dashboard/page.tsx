@@ -25,7 +25,10 @@ import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboa
 import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { fetchKnowledgeMap } from '../../lib/progress-api';
-import { writePendingTargetedConfig } from '../../lib/targeted-practice-config';
+import {
+  singleTopicPracticeConfig,
+  writePendingTargetedConfig,
+} from '../../lib/targeted-practice-config';
 
 const ACTIVE_ITEM_ID = 'home';
 
@@ -57,9 +60,6 @@ const RIGHT_TABS: Array<{ id: RightTab; label: string }> = [
  *  domain rows; subtopics are finer-grained, so the list is capped rather than showing every
  *  topic in the syllabus). */
 const FOCUS_AREA_LIMIT = 5;
-/** Default pool size for a Focus area row's one-tap practice (same default as Practice setup's
- *  own "Number of questions" group). */
-const FOCUS_AREA_PRACTICE_COUNT = 10;
 
 /** Shared "card with file tabs on top" panel radius (Standards §6.9: top-left radius 0) — same
  *  convention as the Progress page's `FILE_TAB_PANEL_CLASS`. */
@@ -145,14 +145,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
     .slice(0, FOCUS_AREA_LIMIT);
 
   function handlePracticeTopic(item: FocusAreaItem): void {
-    writePendingTargetedConfig({
-      domain: item.areaCode,
-      subtopicIds: [item.topicId],
-      types: [],
-      count: FOCUS_AREA_PRACTICE_COUNT,
-      timeLimitMin: 0,
-      check: 'each',
-    });
+    writePendingTargetedConfig(singleTopicPracticeConfig(item.areaCode, item.topicId));
     router.push('/practice/targeted');
   }
 
@@ -194,13 +187,16 @@ export default function StudentDashboardPage(): React.JSX.Element {
               // The light illustration in both themes: the card itself stays a light sage in dark
               // mode, so the dark variant looked out of place on it.
               illustrationSrc="/pebble/welcome.svg"
-              onStartSession={() =>
-                router.push(
-                  data.mission.topicId
-                    ? `/study-plan/session?topicId=${encodeURIComponent(data.mission.topicId)}`
-                    : '/practice/zen',
-                )
-              }
+              onStartSession={() => {
+                if (data.mission.topicId && data.mission.domainCode) {
+                  writePendingTargetedConfig(
+                    singleTopicPracticeConfig(data.mission.domainCode, data.mission.topicId),
+                  );
+                  router.push('/practice/targeted');
+                } else {
+                  router.push('/practice/zen');
+                }
+              }}
               onViewPlan={() => router.push('/study-plan')}
             />
           </div>

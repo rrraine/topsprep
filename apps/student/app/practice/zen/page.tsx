@@ -10,5 +10,5 @@ import { AdaptivePracticeHost } from '../_components/AdaptivePracticeHost';
  * placeholder data.
  */
 export default function ZenModePage(): React.JSX.Element {
-  return <AdaptivePracticeHost mode="ZEN" topicId={null} exitDestination="/practice" />;
+  return <AdaptivePracticeHost mode="ZEN" exitDestination="/practice" />;
 }

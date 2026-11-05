@@ -17,6 +17,8 @@ import { STUDENT_DASHBOARD_OVERVIEW_ENDPOINT } from '../app/constants/dashboard.
 import { API_BASE_URL } from './env';
 import { booleanOrDefault, numberOrDefault, numberOrNull, stringOrNull } from './parse-utils';
 
+const VALID_MODULE_CODES = new Set(['M1', 'M2', 'M3', 'M4']);
+
 const EMPTY_GOAL: StudentDashboardGoal = {
   levelLabel: null,
   currentPoints: 0,
@@ -29,6 +31,7 @@ const EMPTY_GOAL: StudentDashboardGoal = {
 
 const EMPTY_MISSION: StudentDashboardMission = {
   topicId: null,
+  domainCode: null,
   moduleLabel: null,
   isPriority: false,
   description: null,
@@ -179,6 +182,9 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
     },
     mission: {
       topicId: stringOrNull(mission.topicId),
+      domainCode: VALID_MODULE_CODES.has(mission.domainCode as string)
+        ? (mission.domainCode as StudentDashboardMission['domainCode'])
+        : null,
       moduleLabel: stringOrNull(mission.moduleLabel),
       isPriority: booleanOrDefault(mission.isPriority, EMPTY_MISSION.isPriority),
       description: stringOrNull(mission.description),
