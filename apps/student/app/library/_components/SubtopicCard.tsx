@@ -2,7 +2,7 @@
 
 import type { LibraryQuestion, LibrarySubtopic } from '@topsprep/types';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDownIcon, MarkdownText, PbBadge, PbIconButton, PlayIcon } from '@topsprep/ui';
+import { ChevronDownIcon, PbBadge, PbIconButton, PlayIcon } from '@topsprep/ui';
 import { LIBRARY_QUESTION_TYPE_LABEL } from '../../constants/library.constant';
 import { ExpandableDescription } from './ExpandableDescription';
 import { LibraryHighlightedText } from './LibraryHighlightedText';
