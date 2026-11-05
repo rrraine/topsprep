@@ -1,286 +1,223 @@
-import type {
-  MockExamDiagrammingQuestion,
-  MockExamMcqQuestion,
-  MockExamProgrammingQuestion,
-  MockExamQuestion as MockExamQuestionData,
-  MockExamShortAnswerQuestion,
-} from '@topsprep/types';
-import {
-  CodeExecutionPanelSlot,
-  type CodeEditorTheme,
-  type CodeExecutionTab,
-  type CodeRunOutput,
-  type CodeRunStatus,
-} from '../shared/CodeExecutionPanelSlot';
-import { DiagramCanvasSlot } from '../shared/DiagramCanvasSlot';
-import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
+import type { MockExamQuestion as MockExamQuestionData } from '@topsprep/types';
+import { ExampleCodeBlock } from '../practice-zen/ExampleCodeBlock';
+import { ShortAnswerBlanks, SubQuestionAnswer, SubQuestionNote } from '../shared/AnswerInputs';
+import { MarkdownText } from '../shared/MarkdownText';
+import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
+import type { AnswerSaveState } from '../shared/SaveIndicator';
+import { EXAM_OPTION_FONT_PX, EXAM_QUESTION_FONT_PX } from '../exam/ExamZoomControl';
 
 export type { AnswerSaveState };
 
-export interface MockExamProgrammingRuntimeProps {
-  readonly language: string;
-  readonly onLanguageChange: (language: string) => void;
-  readonly theme: CodeEditorTheme;
-  readonly onThemeChange: (theme: CodeEditorTheme) => void;
-  readonly activeTab: CodeExecutionTab;
-  readonly onTabChange: (tab: CodeExecutionTab) => void;
-  readonly runStatus: CodeRunStatus;
-  /** Last resolved run's output — already verdict-free (design rule #5). */
-  readonly output: CodeRunOutput | null;
-  readonly onRun: () => void;
-  readonly onSubmit: () => void;
-}
-
 export interface MockExamQuestionProps {
   readonly question: MockExamQuestionData;
-  /** Current answer draft — option id, free text, diagram XML, or source code depending on
-   *  `question.type`. Empty string when unanswered. */
+  /** 1-based position in the whole paper — the big number tile. */
+  readonly number: number;
+  /** Current answer draft — the exact option text, or free text, depending on `question.type`.
+   *  Empty string when unanswered. */
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly saveState: AnswerSaveState;
-  /** Required when `question.type === 'programming'`; ignored for every other type. */
-  readonly programming?: MockExamProgrammingRuntimeProps;
+  readonly flagged: boolean;
+  readonly onToggleFlag: () => void;
+  /** Text-size step from the header's zoom control. */
+  readonly zoomLevel: number;
+  /** Shows a "Report this question" link under the answer when given. Reporting gives the
+   *  student no feedback on their answer, so it's allowed mid-attempt (design rule #5). */
+  readonly onReportQuestion?: OnReportQuestion;
+}
+
+const OPTION_MARKS = ['①', '②', '③', '④', '⑤', '⑥'];
+
+const ANSWER_INSTRUCTION: Record<MockExamQuestionData['type'], string> = {
+  mcq: 'Select one answer',
+  'short-answer': 'Write your answer',
+};
+
+function answerStatus(saveState: AnswerSaveState, answered: boolean): string {
+  if (saveState === 'saving') return 'Saving…';
+  if (saveState === 'error') return "Couldn't save";
+  return answered ? 'Answer saved' : '';
+}
+
+function FlagGlyph({ filled }: { filled: boolean }): React.JSX.Element {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-[18px]"
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 21V4" />
+      <path d="M5 4h11l-2 4 2 4H5" />
+    </svg>
+  );
 }
 
 /**
- * @description Dispatches to one of the four presentational per-type renderers below, matching
- * whichever `question.type` the shell is currently showing. The shell (`<MockExamShell />`) swaps
- * only this piece between questions — everything else (header, sidebar, bottom nav) stays mounted.
+ * @description The Mock Exam's problem-solving content (prototype `quizActive`, mock mode;
+ * SCREEN_SPECS.md §S8): a question card — side column with the 56px number tile, item type,
+ * "N points" and the Flag/Flagged toggle, beside the prompt — then a "•••" divider and an answer
+ * card headed by the instruction and save status. The answer input depends on `question.type`:
+ * round-dot options numbered ①②③④ (ink outline on light mint when picked) or a text area. Never
+ * shows correctness (design rule #5).
  */
 export function MockExamQuestion({
   question,
+  number,
   value,
   onChange,
   saveState,
-  programming,
+  flagged,
+  onToggleFlag,
+  zoomLevel,
+  onReportQuestion,
 }: MockExamQuestionProps): React.JSX.Element {
-  switch (question.type) {
-    case 'mcq':
-      return <MockExamMcqPanel question={question} value={value} onChange={onChange} />;
-    case 'short-answer':
-      return (
-        <MockExamShortAnswerPanel
-          question={question}
-          value={value}
-          onChange={onChange}
-          saveState={saveState}
-        />
-      );
-    case 'diagramming':
-      return (
-        <MockExamDiagrammingPanel
-          question={question}
-          value={value}
-          onChange={onChange}
-          saveState={saveState}
-        />
-      );
-    case 'programming':
-      if (!programming) {
-        throw new Error('MockExamQuestion: `programming` prop is required for programming items');
-      }
-      return (
-        <MockExamProgrammingPanel
-          question={question}
-          value={value}
-          onChange={onChange}
-          runtime={programming}
-        />
-      );
-  }
-}
+  const questionFontPx = EXAM_QUESTION_FONT_PX[zoomLevel] ?? EXAM_QUESTION_FONT_PX[1];
+  const optionFontPx = EXAM_OPTION_FONT_PX[zoomLevel] ?? EXAM_OPTION_FONT_PX[1];
+  const answered = value.trim().length > 0;
+  const subCount = question.type === 'short-answer' ? (question.subQuestionCount ?? 0) : 0;
+  const blankCount =
+    question.type === 'short-answer' ? Math.max(1, question.requiredCount ?? 1) : 1;
+  const instruction =
+    question.type === 'mcq'
+      ? ANSWER_INSTRUCTION.mcq
+      : subCount > 1
+        ? ''
+        : blankCount > 1
+          ? `Write ${blankCount} answers`
+          : ANSWER_INSTRUCTION['short-answer'];
 
-function QuestionCard({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="flex w-full flex-col gap-5 rounded-2xl border border-[#f3f4f6] bg-white p-6 shadow-[0_1px_1.5px_rgba(0,0,0,0.1),0_1px_1px_rgba(0,0,0,0.1)] sm:p-7">
-      {children}
-    </div>
-  );
-}
+    <>
+      <section className="grid grid-cols-[76px_minmax(0,1fr)] items-start gap-6 rounded-[20px] border border-pb-border bg-pb-surface px-6 pt-[22px] pb-6">
+        <div className="flex flex-col items-center gap-2.5">
+          <div className="flex size-14 items-center justify-center rounded-2xl border border-pb-border text-[22px] font-bold text-pb-ink">
+            {number}
+          </div>
+          <div className="text-center text-[11px] leading-[1.4] text-pb-muted">
+            {question.typeLabel}
+            <br />
+            <b className="font-bold text-pb-green-700">{question.points} points</b>
+          </div>
+          <button
+            type="button"
+            onClick={onToggleFlag}
+            aria-pressed={flagged}
+            className="flex flex-col items-center gap-1.5 p-1 text-center text-[11px] leading-[1.3] font-semibold text-pb-red-600"
+          >
+            <span className="flex size-6 items-center justify-center">
+              <FlagGlyph filled={flagged} />
+            </span>
+            {flagged ? 'Flagged' : 'Flag'}
+          </button>
+        </div>
 
-function QuestionPrompt({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <p className="whitespace-pre-line font-heading text-base font-semibold text-navy sm:text-[17px]">
-      {children}
-    </p>
-  );
-}
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="mt-1.5" style={{ fontSize: questionFontPx }}>
+            <MarkdownText
+              text={question.prompt}
+              className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
+            />
+          </div>
+          <SubQuestionNote count={subCount} />
+          {question.context ? (
+            <ExampleCodeBlock context={question.context} className="mt-3" />
+          ) : null}
+        </div>
+      </section>
 
-// ---------------------------------------------------------------------------
-// MCQ
-// ---------------------------------------------------------------------------
-
-function MockExamMcqPanel({
-  question,
-  value,
-  onChange,
-}: {
-  question: MockExamMcqQuestion;
-  value: string;
-  onChange: (value: string) => void;
-}): React.JSX.Element {
-  return (
-    <QuestionCard>
-      <QuestionPrompt>{question.prompt}</QuestionPrompt>
-      <div className="flex flex-col gap-3">
-        {question.options.map((option) => {
-          const selected = value === option.id;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => onChange(option.id)}
-              aria-pressed={selected}
-              className={`flex items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors duration-150 active:scale-[0.99] ${
-                selected
-                  ? 'border-gold bg-gold/10'
-                  : 'border-[#e5e7eb] hover:border-[#d1d5dc] hover:bg-[#f9fafb]'
-              }`}
-            >
-              <span
-                className={`flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold transition-colors duration-150 ${
-                  selected ? 'border-gold bg-gold text-white' : 'border-[#d1d5dc] text-[#99a1af]'
-                }`}
-              >
-                {option.id}
-              </span>
-              <span className="text-sm text-[#364153]">{option.text}</span>
-            </button>
-          );
-        })}
+      <div className="flex items-center gap-2.5 text-pb-disabled" aria-hidden="true">
+        <div className="h-px flex-1 bg-pb-border" />
+        <span className="text-[14px] leading-none tracking-[2px]">•••</span>
+        <div className="h-px flex-1 bg-pb-border" />
       </div>
-    </QuestionCard>
-  );
-}
 
-// ---------------------------------------------------------------------------
-// Short Answer
-// ---------------------------------------------------------------------------
-
-function MockExamShortAnswerPanel({
-  question,
-  value,
-  onChange,
-  saveState,
-}: {
-  question: MockExamShortAnswerQuestion;
-  value: string;
-  onChange: (value: string) => void;
-  saveState: AnswerSaveState;
-}): React.JSX.Element {
-  const wordCount = value.trim().length === 0 ? 0 : value.trim().split(/\s+/).length;
-
-  return (
-    <QuestionCard>
-      <QuestionPrompt>{question.prompt}</QuestionPrompt>
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <label htmlFor={`answer-${question.id}`} className="text-xs font-medium text-[#99a1af]">
-            Your answer:
-          </label>
-          <SaveIndicator state={saveState} />
+      <section className="flex flex-col gap-2.5 rounded-[20px] border border-pb-border bg-pb-surface px-6 py-5">
+        <div className="mb-1 flex items-center justify-between gap-3">
+          <span className="text-[13px] text-pb-ink">{instruction}</span>
+          <span
+            className={`text-[12px] ${saveState === 'error' ? 'text-pb-red-600' : 'text-pb-muted'}`}
+            aria-live="polite"
+          >
+            {answerStatus(saveState, answered)}
+          </span>
         </div>
-        <textarea
-          id={`answer-${question.id}`}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder="Write your answer here..."
-          rows={10}
-          className="w-full resize-none rounded-xl border border-[#e5e7eb] px-4 py-3 text-sm text-[#364153] outline-none transition-colors duration-150 placeholder:text-[#d1d5dc] focus:border-gold"
-        />
-        <div className="flex items-center justify-between text-[11px] text-[#99a1af]">
-          <span>{wordCount} words</span>
-          <span>{value.length} chars</span>
-        </div>
-      </div>
-    </QuestionCard>
-  );
-}
 
-// ---------------------------------------------------------------------------
-// Diagramming
-// ---------------------------------------------------------------------------
+        {question.type === 'mcq' ? (
+          <div className="flex flex-col gap-2.5" role="radiogroup" aria-label="Answer options">
+            {question.options.map((option, index) => {
+              const selected = value === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => onChange(option)}
+                  className={`flex min-h-12 items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
+                    selected
+                      ? 'border-pb-choice-border bg-pb-choice hover:bg-pb-choice-hover'
+                      : 'border-pb-border bg-pb-surface hover:bg-pb-surface-2'
+                  }`}
+                  style={{ fontSize: optionFontPx }}
+                >
+                  <span
+                    className={`size-[18px] shrink-0 rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--pb-surface)] ${
+                      selected
+                        ? 'border-pb-choice-border bg-pb-choice-border'
+                        : 'border-pb-border-strong bg-pb-surface'
+                    }`}
+                  />
+                  <span className="font-bold text-pb-muted">{OPTION_MARKS[index] ?? option}</span>
+                  <span>{option}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
 
-function MockExamDiagrammingPanel({
-  question,
-  value,
-  onChange,
-  saveState,
-}: {
-  question: MockExamDiagrammingQuestion;
-  value: string;
-  onChange: (value: string) => void;
-  saveState: AnswerSaveState;
-}): React.JSX.Element {
-  return (
-    <QuestionCard>
-      <QuestionPrompt>{question.prompt}</QuestionPrompt>
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[#99a1af]">Your diagram:</span>
-          <SaveIndicator state={saveState} />
-        </div>
-        <DiagramCanvasSlot
-          xmlValue={value || null}
-          onChange={onChange}
-          referenceDiagramUrl={question.referenceDiagramUrl}
-        />
-      </div>
-    </QuestionCard>
-  );
-}
+        {question.type === 'short-answer' && subCount > 1 ? (
+          <SubQuestionAnswer
+            count={subCount}
+            totalPoints={question.points}
+            value={value}
+            onChange={onChange}
+            fontSizePx={optionFontPx}
+            idPrefix={`mock-${question.id}`}
+          />
+        ) : null}
 
-// ---------------------------------------------------------------------------
-// Programming
-// ---------------------------------------------------------------------------
+        {question.type === 'short-answer' && subCount <= 1 && blankCount > 1 ? (
+          <ShortAnswerBlanks
+            count={blankCount}
+            value={value}
+            onChange={onChange}
+            fontSizePx={optionFontPx}
+          />
+        ) : null}
 
-function MockExamProgrammingPanel({
-  question,
-  value,
-  onChange,
-  runtime,
-}: {
-  question: MockExamProgrammingQuestion;
-  value: string;
-  onChange: (value: string) => void;
-  runtime: MockExamProgrammingRuntimeProps;
-}): React.JSX.Element {
-  return (
-    <div className="flex w-full flex-col gap-4 rounded-2xl border border-[#f3f4f6] bg-white p-5 shadow-[0_1px_1.5px_rgba(0,0,0,0.1),0_1px_1px_rgba(0,0,0,0.1)] sm:p-6">
-      <QuestionPrompt>{question.prompt}</QuestionPrompt>
+        {question.type === 'short-answer' && subCount <= 1 && blankCount <= 1 ? (
+          <div className="flex flex-col gap-1.5">
+            <textarea
+              aria-label="Your answer"
+              value={value}
+              onChange={(event) => onChange(event.target.value)}
+              placeholder="Write your answer…"
+              className="min-h-[220px] resize-y rounded-[14px] border border-pb-border bg-pb-surface px-4 py-3.5 leading-[1.6] text-pb-ink outline-none placeholder:text-pb-faint focus:border-pb-ink"
+              style={{ fontSize: optionFontPx }}
+            />
+            <span className="self-end text-[11px] text-pb-muted">{value.length} characters</span>
+          </div>
+        ) : null}
 
-      {question.constraints.length > 0 ? (
-        <div className="rounded-xl border border-[#e5e7eb] bg-[#f9fafb] p-3">
-          <p className="text-[10px] font-bold tracking-wider text-[#99a1af] uppercase">
-            Constraints
-          </p>
-          <ul className="mt-1.5 flex flex-col gap-1">
-            {question.constraints.map((constraint, index) => (
-              <li key={index} className="flex gap-2 text-xs text-[#4a5565]">
-                <span className="text-[#d1d5dc]">—</span>
-                {constraint}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      <CodeExecutionPanelSlot
-        language={runtime.language}
-        languages={question.languages}
-        onLanguageChange={runtime.onLanguageChange}
-        theme={runtime.theme}
-        onThemeChange={runtime.onThemeChange}
-        value={value}
-        onChange={onChange}
-        testCases={question.testCases}
-        activeTab={runtime.activeTab}
-        onTabChange={runtime.onTabChange}
-        runStatus={runtime.runStatus}
-        output={runtime.output}
-        onRun={runtime.onRun}
-        onSubmit={runtime.onSubmit}
-      />
-    </div>
+        {onReportQuestion ? (
+          <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-1" />
+        ) : null}
+      </section>
+    </>
   );
 }

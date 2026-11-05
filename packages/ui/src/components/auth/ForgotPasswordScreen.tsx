@@ -6,9 +6,13 @@ import {
   FORGOT_PASSWORD_SENT_MESSAGE,
 } from '../../lib/password-reset';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
+import { PebbleForgotPasswordScreen } from '../pebble/PebbleForgotPasswordScreen';
+import { AUTH_BRAND_TOKENS } from './auth-brand';
 import { AuthPageLayout, AuthPlainCard, type AuthBrandProps } from './AuthPageLayout';
 
 export interface ForgotPasswordScreenProps extends AuthBrandProps {
+  /** `'pebble'` only — picks the brand panel's dark illustration. */
+  dark?: boolean;
   emailPlaceholder?: string;
   /** True once the host app's request succeeded — swaps the form for the neutral "sent" note. */
   isSent: boolean;
@@ -29,6 +33,7 @@ export interface ForgotPasswordScreenProps extends AuthBrandProps {
  * @param props - Brand copy overrides, request state, and callbacks.
  */
 export function ForgotPasswordScreen({
+  dark = false,
   emailPlaceholder = 'you@university.edu.ph',
   isSent,
   errorMessage,
@@ -39,6 +44,22 @@ export function ForgotPasswordScreen({
   ...brand
 }: ForgotPasswordScreenProps): React.JSX.Element {
   const [email, setEmail] = useState('');
+  const tokens = AUTH_BRAND_TOKENS[brand.brand ?? 'topsprep'];
+
+  // The student app's Pebble design — same layout as its log in / register screen.
+  if (brand.brand === 'pebble') {
+    return (
+      <PebbleForgotPasswordScreen
+        dark={dark}
+        isSent={isSent}
+        errorMessage={errorMessage}
+        isSubmitting={isSubmitting}
+        onSubmit={onSubmit}
+        onSendAnother={onSendAnother}
+        onBackToSignIn={onBackToSignIn}
+      />
+    );
+  }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -48,10 +69,10 @@ export function ForgotPasswordScreen({
 
   return (
     <AuthPageLayout {...brand}>
-      <AuthPlainCard>
+      <AuthPlainCard brand={brand.brand}>
         <div className="flex flex-col">
-          <h2 className="font-heading text-xl font-bold text-[#101828]">Forgot your password?</h2>
-          <p className="pt-1 text-sm text-[#99a1af]">
+          <h2 className={tokens.heading}>Forgot your password?</h2>
+          <p className={tokens.subheading}>
             Enter your email and we&apos;ll send you a link to reset it.
           </p>
         </div>
@@ -60,7 +81,7 @@ export function ForgotPasswordScreen({
           <div className="flex flex-col pt-6">
             <p
               role="status"
-              className="flex items-start gap-2 rounded-lg bg-[#f0fdf4] p-3 text-sm text-[#166534]"
+              className={`flex items-start gap-2 rounded-lg p-3 text-sm ${tokens.successNote}`}
             >
               <CheckCircleIcon className="mt-0.5 size-4 shrink-0" />
               <span>
@@ -70,17 +91,14 @@ export function ForgotPasswordScreen({
             <button
               type="button"
               onClick={onSendAnother}
-              className="pt-4 text-left text-xs font-medium text-navy hover:underline"
+              className={`pt-4 text-left text-xs ${tokens.link}`}
             >
               Didn&apos;t get it? Send another link
             </button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col pt-6">
-            <label
-              htmlFor="forgotPasswordEmail"
-              className="pb-1.5 text-xs font-semibold tracking-[0.3px] text-[#4a5565] uppercase"
-            >
+            <label htmlFor="forgotPasswordEmail" className={`pb-1.5 ${tokens.label}`}>
               Email address
             </label>
             <input
@@ -91,12 +109,12 @@ export function ForgotPasswordScreen({
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder={emailPlaceholder}
-              className="h-[42px] rounded-lg border border-[#e5e7eb] px-3.5 py-2.5 text-sm text-[#101828] placeholder-[#d1d5dc] outline-none focus:border-navy"
+              className={tokens.input}
             />
-            <p className="pt-2 text-xs text-[#99a1af]">{FORGOT_PASSWORD_GOOGLE_HINT}</p>
+            <p className={`pt-2 text-xs ${tokens.mutedText}`}>{FORGOT_PASSWORD_GOOGLE_HINT}</p>
 
             {errorMessage ? (
-              <p role="alert" className="pt-3 text-xs text-[#ef4444]">
+              <p role="alert" className={`pt-3 text-xs ${tokens.errorText}`}>
                 {errorMessage}
               </p>
             ) : null}
@@ -104,20 +122,16 @@ export function ForgotPasswordScreen({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="mt-4 h-10 rounded-lg bg-gold text-sm font-semibold text-white hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-60"
+              className={`mt-4 ${tokens.primaryButton}`}
             >
               {isSubmitting ? 'Sending…' : 'Send reset link'}
             </button>
           </form>
         )}
 
-        <p className="pt-6 text-center text-xs text-[#99a1af]">
+        <p className={`pt-6 text-center text-xs ${tokens.mutedText}`}>
           {'Remembered it? '}
-          <button
-            type="button"
-            onClick={onBackToSignIn}
-            className="font-medium text-navy hover:underline"
-          >
+          <button type="button" onClick={onBackToSignIn} className={tokens.link}>
             Back to sign in
           </button>
         </p>

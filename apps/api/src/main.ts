@@ -4,7 +4,7 @@ import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { AppConfigService } from './config/app-config.service.js';
-import { PrismaExceptionFilter } from './common/filters/index.js';
+import { GlobalExceptionFilter, PrismaExceptionFilter } from './common/filters/index.js';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -28,6 +28,11 @@ async function bootstrap(): Promise<void> {
   app.use(cookieParser());
 
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  // Order matters: Nest tries global filters in *reverse* registration order, so registering
+  // GlobalExceptionFilter (catches everything) first and PrismaExceptionFilter (catches only
+  // Prisma errors) second means Prisma errors are still tried against the more specific filter
+  // first, falling through to the generic one only for anything else unhandled.
+  app.useGlobalFilters(new GlobalExceptionFilter());
   // Codebase-wide backstop against leaking raw Prisma errors (docs/TO-RESOLVE.md #31) — doesn't
   // replace a local try/catch mapping to a more specific exception, it's the fallback for
   // whatever isn't caught closer to the call site.

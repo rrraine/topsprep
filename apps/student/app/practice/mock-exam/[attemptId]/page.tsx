@@ -4,9 +4,21 @@ import { MockExamShell, type AnswerSaveState } from '@topsprep/ui';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useMockExamAttempt } from '../../../../lib/hooks/use-mock-exam';
-import { MockExamClosedError, runCode, submitCode } from '../../../../lib/mock-exam-api';
+import type { MockExamMeta } from '@topsprep/types';
+import { MockExamClosedError, runScratchCode } from '../../../../lib/mock-exam-api';
+import { reportQuestion } from '../../../../lib/report-question';
 
 const EXIT_DESTINATION = '/practice';
+
+/** Placeholder meta while the attempt loads — the shell shows its skeleton until then. */
+const EMPTY_META: MockExamMeta = {
+  title: '—',
+  subtitle: '—',
+  durationSeconds: 0,
+  startedAt: '',
+  sessionNumber: 0,
+  totalSeconds: 0,
+};
 
 const SAVE_STATUS_MAP: Record<'idle' | 'pending' | 'error' | 'success', AnswerSaveState> = {
   idle: 'idle',
@@ -77,16 +89,11 @@ export default function MockExamAttemptPage(): React.JSX.Element {
     }
   });
 
-  const testCasesOf = (questionId: string): Parameters<typeof runCode>[0] => {
-    const question = attempt?.questions.find((candidate) => candidate.id === questionId);
-    return question?.type === 'programming' ? question.testCases : [];
-  };
-
   return (
     <>
       {submitError ? (
         <p
-          className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-md bg-[#b42318] px-4 py-3 text-sm font-semibold text-white"
+          className="fixed top-20 left-1/2 z-50 -translate-x-1/2 rounded-full border border-pb-red-300 bg-pb-red-50 px-5 py-2.5 text-[13px] font-semibold text-pb-red-700 shadow-[var(--pb-shadow-pop)]"
           role="alert"
         >
           Your exam could not be submitted. Please try again.
@@ -94,7 +101,7 @@ export default function MockExamAttemptPage(): React.JSX.Element {
       ) : null}
       {submitting ? (
         <p
-          className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-md bg-navy px-4 py-3 text-sm font-semibold text-white"
+          className="fixed top-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-pb-ink px-5 py-2.5 text-[13px] font-semibold text-pb-surface shadow-[var(--pb-shadow-pop)]"
           role="status"
         >
           Grading your exam — this can take a minute…
@@ -104,7 +111,7 @@ export default function MockExamAttemptPage(): React.JSX.Element {
         status={query.status}
         error={query.error}
         onRetry={() => void query.refetch()}
-        meta={attempt?.meta ?? { title: '—', subtitle: '—', durationSeconds: 0 }}
+        meta={attempt?.meta ?? EMPTY_META}
         questions={attempt?.questions ?? []}
         answers={attempt?.answers ?? {}}
         flaggedQuestionIds={attempt?.flaggedQuestionIds ?? []}
@@ -115,11 +122,9 @@ export default function MockExamAttemptPage(): React.JSX.Element {
         onExitConfirmed={() => router.push(EXIT_DESTINATION)}
         onSubmitExam={() => void handleSubmitExam()}
         submitting={submitting}
-        runCode={(questionId, language, source) =>
-          runCode(testCasesOf(questionId), language, source)
-        }
-        submitCode={(questionId, language, source) =>
-          submitCode(attemptId, questionId, language, source)
+        runScratchCode={runScratchCode}
+        onReportQuestion={(questionId, questionNumber, report) =>
+          reportQuestion('Mock Exam', questionId, questionNumber, report)
         }
       />
     </>

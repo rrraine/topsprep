@@ -17,7 +17,6 @@ import {
   XIcon,
 } from '@topsprep/ui';
 import { useState } from 'react';
-import { QUESTION_DIFFICULTY_LABEL } from '../../constants/content-bank.constant';
 import { REVIEW_STATUS_META } from '../../constants/review-queue.constant';
 import {
   QuestionContentView,
@@ -93,13 +92,7 @@ export function ReviewItemModal({
                 >
                   {REVIEW_STATUS_META[shown.status].label}
                 </span>
-                {shown.origin === 'ai-drafted' ? (
-                  <span className={`${PB_CHIP} ${PB_CHIP_TONE.weak}`}>AI-drafted</span>
-                ) : null}
                 <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>{typeLabel(shown)}</span>
-                <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>
-                  {QUESTION_DIFFICULTY_LABEL[shown.difficulty]}
-                </span>
                 <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>
                   {shown.points} {shown.points === 1 ? 'point' : 'points'}
                 </span>

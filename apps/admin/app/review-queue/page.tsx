@@ -3,7 +3,7 @@
 import type {
   CreateContentBankItemInput,
   ReviewQueueItem,
-  SyllabusTaxonomyArea,
+  SyllabusTaxonomyDomain,
 } from '@topsprep/types';
 import { AddQuestionModal, InfoIcon, useToast } from '@topsprep/ui';
 import { useEffect, useState } from 'react';
@@ -26,18 +26,19 @@ function toEditInput(item: ReviewQueueItem): CreateContentBankItemInput {
     topic: item.topic.name,
     topicId: item.topic.id,
     type: item.type,
-    difficulty: item.difficulty,
     // Hidden in edit mode: an edit never changes where the question is in review.
     status: item.status === 'under-review' ? 'under-review' : 'draft',
-    explanation: item.explanation,
-    origin: item.origin,
+    aiExplanationText: item.explanation,
     ...(content.type === 'multiple-choice'
       ? { options: content.options, correctAnswer: content.answer }
       : content.type === 'short-answer'
         ? { shortAnswer: content.shortAnswer }
         : content.type === 'description'
           ? { description: content.description }
-          : { performance: content.performance }),
+          : {
+              criticalThinking: content.criticalThinking,
+              criticalThinkingScore: content.criticalThinkingScore,
+            }),
   };
 }
 
@@ -70,7 +71,7 @@ export default function ReviewQueuePage(): React.JSX.Element {
   const [editing, setEditing] = useState<ReviewQueueItem | null>(null);
   const [pendingAction, setPendingAction] = useState<ReviewItemPendingAction>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [taxonomy, setTaxonomy] = useState<SyllabusTaxonomyArea[]>([]);
+  const [taxonomy, setTaxonomy] = useState<SyllabusTaxonomyDomain[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();

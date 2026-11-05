@@ -11,22 +11,24 @@ import {
 
 type Comparison = 'baseline' | 'lastWeek';
 
-const CURRENT_COLOR = '#f5b731';
-const COMPARE_COLOR = '#26334d';
-const TARGET_COLOR = '#3fae5e';
+// Recharts/SVG props need literal color strings, not Tailwind classes — these read the same
+// --pb-* tokens everything else uses, so the radar still flips with dark mode.
+const CURRENT_COLOR = 'var(--pb-green-700)';
+const COMPARE_COLOR = 'var(--pb-muted)';
+const TARGET_COLOR = 'var(--pb-green-300)';
 
 const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 
 function DeltaChip({ delta }: { delta: number | null }): React.JSX.Element {
   if (delta === null) {
-    return <span className="text-xs text-[#99a1af]">—</span>;
+    return <span className="text-xs text-pb-faint">—</span>;
   }
   const tone =
     delta > 0
-      ? 'bg-[#e3f5e6] text-[#1f7a3d]'
+      ? 'bg-pb-green-50 text-pb-green-700'
       : delta < 0
-        ? 'bg-[#fde8e6] text-[#c0392b]'
-        : 'bg-[#f3f4f6] text-[#6a7282]';
+        ? 'bg-pb-red-50 text-pb-red-700'
+        : 'bg-pb-surface-3 text-pb-muted';
   return (
     <span
       className={`inline-flex min-w-12 justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums transition-colors duration-300 ${tone}`}
@@ -58,11 +60,9 @@ export function StudyProfileRadarCard({
 
   if (!radar.hasData) {
     return (
-      <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[#e5e7eb] bg-white px-6 py-14 text-center motion-safe:animate-[progress-fade-up_300ms_ease-out_both]">
-        <p className="text-sm font-semibold text-[#101828]">
-          Your profile appears after you practice
-        </p>
-        <p className="max-w-sm text-xs leading-relaxed text-[#99a1af]">
+      <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-pb-border-strong bg-pb-surface px-6 py-14 text-center motion-safe:animate-[progress-fade-up_300ms_ease-out_both]">
+        <p className="text-sm font-semibold text-pb-ink">Your profile appears after you practice</p>
+        <p className="max-w-sm text-xs leading-relaxed text-pb-faint">
           Answer a few questions — the diagnostic, a Study Area, or Zen Mode — and your subject
           profile shows up here, compared against where you started.
         </p>
@@ -70,7 +70,7 @@ export function StudyProfileRadarCard({
           <button
             type="button"
             onClick={onStartPractice}
-            className="mt-3 h-10 rounded-full bg-gold px-5 text-sm font-semibold text-[#101828] hover:bg-gold/90"
+            className="mt-3 h-10 rounded-full bg-pb-green-700 px-5 text-sm font-semibold text-pb-surface hover:bg-pb-green-800"
           >
             Start practicing
           </button>
@@ -105,13 +105,13 @@ export function StudyProfileRadarCard({
   const hasComparison = rows.some((row) => row.compare !== null);
 
   return (
-    <div className="rounded-2xl border border-[#e8e4df] bg-white p-4 sm:p-6 motion-safe:animate-[progress-fade-up_300ms_ease-out_both]">
+    <div className="rounded-2xl border border-pb-border bg-pb-surface p-4 sm:p-6 motion-safe:animate-[progress-fade-up_300ms_ease-out_both]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-bold tracking-[0.16em] text-[#99a1af] uppercase">
+          <p className="text-[10px] font-bold tracking-[0.16em] text-pb-faint uppercase">
             Study Profile Radar
           </p>
-          <h2 className="mt-1 font-heading text-lg font-bold text-[#101828]">
+          <h2 className="mt-1 text-lg font-bold text-pb-ink">
             You now vs. {comparison === 'baseline' ? 'when you started' : 'last week'}
           </h2>
         </div>
@@ -119,11 +119,11 @@ export function StudyProfileRadarCard({
         <div
           role="radiogroup"
           aria-label="Compare with"
-          className="relative grid grid-cols-2 rounded-full border border-[#e5e7eb] bg-[#f8f8f7] p-1 text-xs font-semibold"
+          className="relative grid grid-cols-2 rounded-full border border-pb-border bg-pb-surface-2 p-1 text-xs font-semibold"
         >
           <span
             aria-hidden="true"
-            className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-navy shadow-sm motion-safe:transition-transform motion-safe:duration-300"
+            className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-pb-ink motion-safe:transition-transform motion-safe:duration-300"
             style={{
               transform: comparison === 'lastWeek' ? 'translateX(100%)' : 'translateX(0)',
               transitionTimingFunction: 'cubic-bezier(0.22,1,0.36,1)',
@@ -137,7 +137,7 @@ export function StudyProfileRadarCard({
               aria-checked={comparison === option}
               onClick={() => setComparison(option)}
               className={`relative z-10 rounded-full px-3 py-1.5 transition-colors duration-300 ${
-                comparison === option ? 'text-white' : 'text-[#6a7282] hover:text-[#101828]'
+                comparison === option ? 'text-pb-surface' : 'text-pb-muted hover:text-pb-ink'
               }`}
             >
               {option === 'baseline' ? 'Baseline' : 'Last week'}
@@ -156,10 +156,10 @@ export function StudyProfileRadarCard({
         >
           <ResponsiveContainer width="100%" height="100%">
             <RadarChart data={chartData} outerRadius="72%">
-              <PolarGrid stroke="#ebe7e1" />
+              <PolarGrid stroke="var(--pb-border)" />
               <PolarAngleAxis
                 dataKey="subject"
-                tick={{ fill: '#364153', fontSize: 12, fontWeight: 700 }}
+                tick={{ fill: 'var(--pb-ink)', fontSize: 12, fontWeight: 700 }}
                 axisLine={false}
               />
               <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} tickCount={5} />
@@ -200,7 +200,7 @@ export function StudyProfileRadarCard({
         </div>
 
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[#6a7282]">
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-pb-muted">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-4 rounded-sm" style={{ backgroundColor: CURRENT_COLOR }} />
               Now
@@ -222,7 +222,7 @@ export function StudyProfileRadarCard({
           </div>
 
           <table className="w-full text-sm">
-            <thead className="text-[10px] tracking-[0.12em] text-[#99a1af] uppercase">
+            <thead className="text-[10px] tracking-[0.12em] text-pb-faint uppercase">
               <tr>
                 <th className="py-2 text-left font-bold">Subject</th>
                 <th className="py-2 pl-3 text-right font-bold">Now</th>
@@ -234,15 +234,15 @@ export function StudyProfileRadarCard({
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.code} className="border-t border-[#f3f4f6]">
+                <tr key={row.code} className="border-t border-pb-border">
                   <td className="py-2.5 pr-2">
-                    <span className="font-bold text-[#101828]">{row.code}</span>{' '}
-                    <span className="text-[#6a7282]">{row.label}</span>
+                    <span className="font-bold text-pb-ink">{row.code}</span>{' '}
+                    <span className="text-pb-muted">{row.label}</span>
                   </td>
-                  <td className="py-2.5 pl-3 text-right font-semibold text-[#101828] tabular-nums">
+                  <td className="py-2.5 pl-3 text-right font-semibold text-pb-ink tabular-nums">
                     {row.current === null ? '—' : `${row.current}%`}
                   </td>
-                  <td className="hidden py-2.5 pl-3 text-right text-[#6a7282] tabular-nums sm:table-cell">
+                  <td className="hidden py-2.5 pl-3 text-right text-pb-muted tabular-nums sm:table-cell">
                     {row.compare === null ? '—' : `${row.compare}%`}
                   </td>
                   <td className="py-2.5 pl-3 text-right">
@@ -253,7 +253,7 @@ export function StudyProfileRadarCard({
             </tbody>
           </table>
           {!hasComparison ? (
-            <p className="text-xs text-[#99a1af]">
+            <p className="text-xs text-pb-faint">
               {comparison === 'baseline'
                 ? 'No earlier profile to compare with yet.'
                 : 'No progress recorded before last week yet — check back after a few sessions.'}

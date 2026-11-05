@@ -7,9 +7,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./theme.css": "./src/styles/theme.css",
+    "./pebble.css": "./src/styles/pebble.css",
     "./session": "./src/lib/session.ts",
     "./auth-token": "./src/lib/auth-token.ts",
     "./authorized-fetch": "./src/lib/authorized-fetch.ts",
+    "./api-error": "./src/lib/api-error.ts",
     "./password-change": "./src/lib/password-change.ts",
     "./password-reset": "./src/lib/password-reset.ts"
   },
@@ -31,7 +33,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@monaco-editor/react": "4.7.0",
     "@topsprep/types": "workspace:*",
-    "recharts": "^3.10.1"
+    "mermaid": "11.4.1",
+    "react-markdown": "^9.0.1",
+    "recharts": "^3.10.1",
+    "remark-gfm": "^4.0.0"
   }
 }

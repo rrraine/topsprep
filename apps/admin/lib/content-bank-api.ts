@@ -5,7 +5,7 @@ import type {
   ContentBankStatus,
   CreateContentBankItemInput,
   ImportContentBankItemsResponse,
-  SyllabusTaxonomyArea,
+  SyllabusTaxonomyDomain,
   UpdateContentBankItemStatusResponse,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
@@ -78,12 +78,14 @@ export async function createContentBankItem(
 }
 
 /**
- * @description Fetches the full Area → Section → Subsection → Topic → Subtopic tree backing the
- * Add Question modal's cascading selector. Returns an empty array on any failure (network,
- * non-OK response, or a malformed body) — the modal falls back to a disabled/empty selector
- * rather than crashing the whole Content Bank page over one failed fetch.
+ * @description Fetches the full Domain → Section → Subsection → Topic tree backing the Add
+ * Question modal's cascading selector. Returns an empty array on any failure (network, non-OK
+ * response, or a malformed body) — the modal falls back to a disabled/empty selector rather than
+ * crashing the whole Content Bank page over one failed fetch.
  */
-export async function fetchSyllabusTaxonomy(signal?: AbortSignal): Promise<SyllabusTaxonomyArea[]> {
+export async function fetchSyllabusTaxonomy(
+  signal?: AbortSignal,
+): Promise<SyllabusTaxonomyDomain[]> {
   try {
     const response = await authorizedFetch(`${API_BASE_URL}${CONTENT_BANK_TAXONOMY_ENDPOINT}`, {
       credentials: 'include',
@@ -92,7 +94,7 @@ export async function fetchSyllabusTaxonomy(signal?: AbortSignal): Promise<Sylla
     });
     if (!response.ok) return [];
     const raw: unknown = await response.json();
-    return Array.isArray(raw) ? (raw as SyllabusTaxonomyArea[]) : [];
+    return Array.isArray(raw) ? (raw as SyllabusTaxonomyDomain[]) : [];
   } catch {
     return [];
   }

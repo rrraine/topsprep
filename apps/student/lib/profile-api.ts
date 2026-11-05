@@ -1,5 +1,6 @@
 import type {
   AuthSession,
+  SchoolSuggestion,
   StudentProfileExamGoal,
   StudentProfileIdentity,
   StudentProfileOverview,
@@ -16,14 +17,15 @@ import { numberOrDefault, numberOrNull, stringOrNull } from './parse-utils';
 /**
  * The all-empty/null overview this page renders before the backend has any real data, and the
  * shape backend devs should return from `STUDENT_PROFILE_OVERVIEW_ENDPOINT` once it exists.
- * `program`/`university` stay `null` — no backend field exists for either yet.
+ * `program` stays `null` — no backend field exists for it yet.
  */
 export const EMPTY_STUDENT_PROFILE_OVERVIEW: StudentProfileOverview = {
   identity: { firstName: null, lastName: null, email: null },
   program: null,
   university: null,
+  region: null,
   stats: { studyStreakDays: 0, sessionCount: 0, memberSinceLabel: null },
-  examGoal: { targetExamDate: null, goalLevel: null },
+  examGoal: { targetExamDate: null, goalCompetencyLevel: null },
 };
 
 /**
@@ -46,6 +48,7 @@ function mapProfileOverviewResponse(raw: unknown): StudentProfileOverview {
     },
     program: stringOrNull(body.program),
     university: stringOrNull(body.university),
+    region: stringOrNull(body.region),
     stats: {
       studyStreakDays: numberOrDefault(stats.studyStreakDays, emptyStats.studyStreakDays),
       sessionCount: numberOrDefault(stats.sessionCount, emptyStats.sessionCount),
@@ -53,7 +56,7 @@ function mapProfileOverviewResponse(raw: unknown): StudentProfileOverview {
     },
     examGoal: {
       targetExamDate: stringOrNull(examGoal.targetExamDate),
-      goalLevel: numberOrNull(examGoal.goalLevel),
+      goalCompetencyLevel: numberOrNull(examGoal.goalCompetencyLevel),
     },
   };
 }
@@ -86,6 +89,46 @@ export interface UpdateProfileDetails {
   firstName?: string;
   lastName?: string;
   email?: string;
+  /** A pick from `suggestSchools`. Mutually exclusive with `schoolName`; `null` clears it. */
+  schoolId?: string | null;
+  /** Manual/fallback entry when nothing suggested matched. Mutually exclusive with `schoolId`;
+   *  blank or `null` clears it. */
+  schoolName?: string | null;
+  /** A `PH_REGIONS` code; `null` clears it. */
+  region?: string | null;
+}
+
+/** What `PATCH /auth/profile` hands back that the student pages use. */
+export interface UpdatedStudentProfile extends StudentProfileIdentity {
+  schoolId: string | null;
+  region: string | null;
+}
+
+/**
+ * @description Onboarding step 3 and Account › Profile's school typeahead
+ * (`GET /student/schools/suggest`). Returns a starter list of approved schools on a blank query,
+ * and `[]` on a network/parse failure — the suggest input degrades to plain free-text entry
+ * rather than surfacing an error.
+ */
+export async function suggestSchools(query: string): Promise<SchoolSuggestion[]> {
+  try {
+    const response = await authorizedFetch(
+      `${API_BASE_URL}/student/schools/suggest?q=${encodeURIComponent(query)}`,
+      { credentials: 'include', headers: { ...authHeader() } },
+    );
+    if (!response.ok) return [];
+    const raw: unknown = await response.json();
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(
+      (entry): entry is SchoolSuggestion =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        typeof (entry as SchoolSuggestion).id === 'string' &&
+        typeof (entry as SchoolSuggestion).name === 'string',
+    );
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -95,7 +138,7 @@ export interface UpdateProfileDetails {
  */
 export async function updateStudentProfile(
   details: UpdateProfileDetails,
-): Promise<StudentProfileIdentity> {
+): Promise<UpdatedStudentProfile> {
   const response = await authorizedFetch(`${API_BASE_URL}/auth/profile`, {
     method: 'PATCH',
     credentials: 'include',
@@ -111,8 +154,16 @@ export async function updateStudentProfile(
     firstName: string | null;
     lastName: string | null;
     email: string;
+    schoolId?: string | null;
+    region?: string | null;
   };
-  return { firstName: user.firstName, lastName: user.lastName, email: user.email };
+  return {
+    firstName: user.firstName,
+    lastName: user.lastName,
+    email: user.email,
+    schoolId: user.schoolId ?? null,
+    region: user.region ?? null,
+  };
 }
 
 export interface ChangePasswordDetails {

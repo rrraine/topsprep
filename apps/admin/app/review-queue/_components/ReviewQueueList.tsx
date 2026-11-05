@@ -11,11 +11,7 @@ import {
   PB_CHIP,
   PB_CHIP_TONE,
 } from '@topsprep/ui';
-import {
-  PERFORMANCE_SUBTYPE_LABEL,
-  QUESTION_DIFFICULTY_LABEL,
-  QUESTION_TYPE_LABEL,
-} from '../../constants/content-bank.constant';
+import { QUESTION_TYPE_LABEL } from '../../constants/content-bank.constant';
 import { REVIEW_STATUS_META } from '../../constants/review-queue.constant';
 import { formatRelative } from './format.util';
 
@@ -27,11 +23,8 @@ export function personLabel(person: ReviewPerson | null): string {
   return person.isYou ? 'You' : person.name;
 }
 
-/** @description "Multiple choice" or "Performance · Case analysis". */
-export function typeLabel(item: Pick<ReviewQueueItem, 'type' | 'performanceSubtype'>): string {
-  return item.performanceSubtype
-    ? `${QUESTION_TYPE_LABEL[item.type]} · ${PERFORMANCE_SUBTYPE_LABEL[item.performanceSubtype]}`
-    : QUESTION_TYPE_LABEL[item.type];
+export function typeLabel(item: Pick<ReviewQueueItem, 'type'>): string {
+  return QUESTION_TYPE_LABEL[item.type];
 }
 
 export interface ReviewQueueListProps {
@@ -110,13 +103,7 @@ export function ReviewQueueList({
               <span className="flex min-w-0 flex-1 flex-col gap-2">
                 <span className="flex flex-wrap gap-1.5">
                   <span className={`${PB_CHIP} ${PB_CHIP_TONE[status.tone]}`}>{status.label}</span>
-                  {item.origin === 'ai-drafted' ? (
-                    <span className={`${PB_CHIP} ${PB_CHIP_TONE.weak}`}>AI-drafted</span>
-                  ) : null}
                   <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>{typeLabel(item)}</span>
-                  <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>
-                    {QUESTION_DIFFICULTY_LABEL[item.difficulty]}
-                  </span>
                 </span>
                 <span className="line-clamp-2 text-sm font-semibold text-pb-ink">
                   {item.question}

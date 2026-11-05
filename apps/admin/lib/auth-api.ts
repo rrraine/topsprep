@@ -4,38 +4,18 @@ import type {
   PasswordResetResponse,
   ResetPasswordRequest,
 } from '@topsprep/types';
+import { ApiError as AuthApiError, readApiErrorMessage } from '@topsprep/ui/api-error';
 import { logoutSession } from '@topsprep/ui/authorized-fetch';
 import { API_BASE_URL } from './env';
+
+// Re-exported under this app's historical name — `apps/admin/app/**` imports `AuthApiError` from
+// here and does `instanceof AuthApiError` checks; the class itself now lives in
+// `@topsprep/ui/api-error` (shared with the Student app) to kill a second copy of the same class.
+export { AuthApiError };
 
 export interface LoginCredentials {
   email: string;
   password: string;
-}
-
-/**
- * @description Thrown by `login` on a non-OK response, carrying the HTTP status so the caller
- * (`apps/admin/app/page.tsx`) can map it to a user-facing message (401 → invalid credentials)
- * without parsing the error string.
- */
-export class AuthApiError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'AuthApiError';
-  }
-}
-
-async function readApiErrorMessage(response: Response, operation: string): Promise<string> {
-  try {
-    const body = (await response.json()) as { message?: string | string[] };
-    if (Array.isArray(body.message)) return body.message.join(' ');
-    if (body.message) return body.message;
-  } catch {
-    // Keep the status-based fallback when the server does not return JSON.
-  }
-  return `${operation} failed: ${response.status}`;
 }
 
 /**
@@ -88,7 +68,7 @@ export async function requestPasswordReset(
   if (!response.ok) {
     throw new AuthApiError(
       response.status,
-      await readApiErrorMessage(response, 'Password reset request'),
+      await readApiErrorMessage(response, (res) => `Password reset request failed: ${res.status}`),
     );
   }
 
@@ -110,7 +90,10 @@ export async function resetPassword(payload: ResetPasswordRequest): Promise<Pass
   });
 
   if (!response.ok) {
-    throw new AuthApiError(response.status, await readApiErrorMessage(response, 'Password reset'));
+    throw new AuthApiError(
+      response.status,
+      await readApiErrorMessage(response, (res) => `Password reset failed: ${res.status}`),
+    );
   }
 
   return (await response.json()) as PasswordResetResponse;

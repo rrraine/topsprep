@@ -22,19 +22,21 @@ export interface StudentProfileStats {
  */
 export interface StudentProfileExamGoal {
   targetExamDate: string | null;
-  goalLevel: number | null;
+  goalCompetencyLevel: number | null;
 }
 
 /**
- * Full payload for the Student profile overview endpoint. `program`/`university` (e.g.
- * "BSCS 3-A" / "University of Santo Tomas") have no backend field yet. Student ID, Course, and
- * Year & Section are intentionally NOT part of this contract: those fields have no backend source
- * at all and are purely local, user-editable form state on the page itself.
+ * Full payload for the Student profile overview endpoint. `program` (e.g. "BSCS 3-A") has no
+ * backend field yet. `university` is the student's school (`User.school`) and `region` a
+ * `PH_REGIONS` code (`User.region`) — both `null` until set; they group the Benchmark tab's
+ * "My school"/"My region". Student ID, Course, and Year & Section are intentionally NOT part of
+ * this contract: those fields have no backend source at all.
  */
 export interface StudentProfileOverview {
   identity: StudentProfileIdentity;
   program: string | null;
   university: string | null;
+  region: string | null;
   stats: StudentProfileStats;
   examGoal: StudentProfileExamGoal;
 }

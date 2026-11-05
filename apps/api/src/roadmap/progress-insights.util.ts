@@ -12,6 +12,10 @@ import type { SyllabusTopicEntry } from '../content-bank/index.js';
 
 export interface TopicStanding {
   status: MasteryStatus;
+  /** Percentage points vs. the estimate from `LAST_WEEK_DAYS` ago — `null` without both a current
+   *  estimate and a snapshot from that far back (a brand-new topic, or one not yet re-estimated
+   *  since last week). Dashboard Focus area's "+3"-style delta. */
+  changeFromPrevious: number | null;
   /** 0–1, `null` before any graded answer. */
   estimate: number | null;
   observationCount: number;
@@ -75,7 +79,6 @@ export function buildKnowledgeMap(
       const standing = standingByTopicId.get(topic.id);
       const section = sections.get(topic.sectionId) ?? {
         id: topic.sectionId,
-        code: topic.sectionCode,
         name: topic.sectionName,
         masteryPercent: null,
         practicedTopicCount: 0,
@@ -85,7 +88,6 @@ export function buildKnowledgeMap(
       };
       section.topics.push({
         id: topic.id,
-        code: topic.code,
         name: topic.name,
         subsectionName: topic.subsectionName,
         masteryPercent:
@@ -95,6 +97,7 @@ export function buildKnowledgeMap(
         observationCount: standing?.observationCount ?? 0,
         status: standing?.status ?? 'not-started',
         itemCount: topic.itemCount,
+        changeFromPrevious: standing?.changeFromPrevious ?? null,
       });
       sections.set(topic.sectionId, section);
     }
@@ -177,6 +180,29 @@ export function subjectPercents(
       .map((topic) => estimates.get(topic.id)!);
     const average = mean(values);
     result.set(subject.code, average === null ? null : toPercent(average));
+  }
+  return result;
+}
+
+/** Mean estimate percent per section over the topics that have an estimate, `null` for a section
+ *  with no practiced topics. Keyed by `sectionId` (`KnowledgeMapSection.id`). */
+export function sectionPercents(
+  topics: SyllabusTopicEntry[],
+  estimates: Map<string, number>,
+): Map<string, number | null> {
+  const topicsBySectionId = new Map<string, SyllabusTopicEntry[]>();
+  for (const topic of topics) {
+    const list = topicsBySectionId.get(topic.sectionId) ?? [];
+    list.push(topic);
+    topicsBySectionId.set(topic.sectionId, list);
+  }
+  const result = new Map<string, number | null>();
+  for (const [sectionId, sectionTopics] of topicsBySectionId) {
+    const values = sectionTopics
+      .filter((topic) => estimates.has(topic.id))
+      .map((topic) => estimates.get(topic.id)!);
+    const average = mean(values);
+    result.set(sectionId, average === null ? null : toPercent(average));
   }
   return result;
 }

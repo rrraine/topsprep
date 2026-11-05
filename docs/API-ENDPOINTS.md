@@ -376,7 +376,7 @@ refuses `MOCK_EXAM` — Mock Exams start only through the routes below.
 | `POST /student/mock-exam/attempts/:id/submit`         | → `SubmitMockExamResult` (grades everything)      |
 | `GET /student/mock-exam/attempts/:id/result`          | → `MockExamResult`                                |
 
-One attempt per calendar week (Mon–Sun, Asia/Manila), counted from the start; an open attempt is
+Unlimited attempts (weekly limit removed 2026-10-31, see CLOSED_DECISIONS.md); an open attempt is
 resumed, not duplicated (per-student advisory lock). Papers fill the official per-subject counts
 (M1 21, M2 19, M3 18, M4 17) aiming at the official type mix (MCQ 19% / SA 12% / Description 21% /
 Performance 48% of points, as question counts via typical item points), spread across topics,
@@ -452,7 +452,7 @@ items from its own topic. Correctness is **never** client-supplied here.
 | MCQ                         | exact option match                                                          | 5      | yes     |
 | Short Answer/Identification | normalize → exact/alias → fuzzy; `10 / requiredCount × hits`                | 10     | yes     |
 | Short Answer/Written        | concept checker; AI concept check only if that can't confirm full credit    | 10     | yes     |
-| Description                 | AI rubric (static `DESCRIPTION_RUBRIC`) vs. `explanation`, at item leniency | 30     | no      |
+| Description                 | AI rubric (static `DESCRIPTIVE_RUBRIC`) vs. `explanation`, at item leniency | 30     | no      |
 | Performance/Case Analysis   | AI rubric (item's own rubric) vs. `modelAnswer`                             | 40–100 | no      |
 | Performance/UML Diagram     | draw.io XML → Mermaid text → AI rubric vs. `modelAnswer`                    | 40–100 | no      |
 | Performance/Coding          | Judge0 test cases (40%) + AI `PROGRAMMING_RUBRIC` (60%)                     | 40–100 | no      |

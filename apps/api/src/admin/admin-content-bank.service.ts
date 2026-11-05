@@ -33,7 +33,7 @@ export class AdminContentBankService {
   ) {}
 
   async createItem(input: CreateContentBankItemDto, actorId: string): Promise<void> {
-    const created = await this.contentBank.createItem(input, actorId);
+    const created = await this.contentBank.createItem(input);
     await this.notifyOtherAdmins(actorId, { kind: 'created', subject: created });
   }
 
@@ -49,7 +49,7 @@ export class AdminContentBankService {
     const failed: ImportContentBankItemsResponse['failed'] = [];
     for (const [index, item] of items.entries()) {
       try {
-        created.push(await this.contentBank.createItem(item, actorId));
+        created.push(await this.contentBank.createItem(item));
       } catch (error) {
         failed.push({ row: index + 1, message: (error as Error).message });
       }
@@ -60,8 +60,8 @@ export class AdminContentBankService {
     return { created: created.length, failed };
   }
 
-  getItem(id: string, viewerId: string): Promise<ContentBankItemDetail> {
-    return this.contentBank.getItemDetail(id, viewerId);
+  getItem(id: string): Promise<ContentBankItemDetail> {
+    return this.contentBank.getItemDetail(id);
   }
 
   async updateItemStatus(
@@ -69,7 +69,7 @@ export class AdminContentBankService {
     status: ContentBankStatus,
     actorId: string,
   ): Promise<UpdateContentBankItemStatusResponse> {
-    const change = await this.contentBank.updateItemStatus(id, status, actorId);
+    const change = await this.contentBank.updateItemStatus(id, status);
     if (change.from !== change.status) {
       await this.notifyOtherAdmins(actorId, {
         kind: 'status-changed',

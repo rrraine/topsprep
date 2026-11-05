@@ -13,13 +13,13 @@ import { API_BASE_URL } from './env';
  */
 export async function saveExamGoal(
   targetExamDate: string | null,
-  goalLevel: number,
+  goalCompetencyLevel: number,
 ): Promise<void> {
   const response = await authorizedFetch(`${API_BASE_URL}${STUDENT_EXAM_GOAL_ENDPOINT}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...authHeader() },
-    body: JSON.stringify({ targetExamDate, goalLevel }),
+    body: JSON.stringify({ targetExamDate, goalCompetencyLevel }),
   });
 
   if (!response.ok) {

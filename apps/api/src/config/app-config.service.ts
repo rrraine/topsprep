@@ -131,4 +131,8 @@ export class AppConfigService {
   get passwordResetTokenTtlMinutes(): number {
     return this.config.get('PASSWORD_RESET_TOKEN_TTL_MINUTES', { infer: true });
   }
+
+  get emailVerificationTokenTtlMinutes(): number {
+    return this.config.get('EMAIL_VERIFICATION_TOKEN_TTL_MINUTES', { infer: true });
+  }
 }

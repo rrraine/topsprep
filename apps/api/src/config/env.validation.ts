@@ -162,6 +162,16 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(1)
   PASSWORD_RESET_TOKEN_TTL_MINUTES = 30;
+
+  // How long an email-verification link stays valid (EmailVerificationService). Longer than the
+  // password-reset window on purpose — docs/ARCHITECTURE.md §9 requires verification before an
+  // account is "fully active," but a student shouldn't lose a just-created account to a short
+  // expiry if they don't check their inbox right away; resending supersedes the earlier link
+  // either way.
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  EMAIL_VERIFICATION_TOKEN_TTL_MINUTES = 1440;
 }
 
 /**

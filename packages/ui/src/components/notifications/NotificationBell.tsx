@@ -27,6 +27,23 @@ const ICON_META: Record<
   alert: { Icon: ExclamationTriangleIcon, classes: 'bg-[#fde8e6] text-[#c0392b]' },
 };
 
+// Pebble is "calm and quiet" (Standards §1) — green is the only accent and red is reserved for
+// errors/weak signals, so most kinds share a neutral `surface-3` tile instead of each getting its
+// own hue like the pre-rebrand ICON_META above.
+const PEBBLE_ICON_META: Record<
+  NotificationIconKind,
+  { Icon: React.ComponentType<{ className?: string }>; classes: string }
+> = {
+  streak: { Icon: FlameIcon, classes: 'bg-pb-surface-3 text-pb-ink' },
+  countdown: { Icon: CalendarIcon, classes: 'bg-pb-surface-3 text-pb-ink' },
+  result: { Icon: CircleCheckIcon, classes: 'bg-pb-green-100 text-pb-green-700' },
+  tip: { Icon: LightbulbIcon, classes: 'bg-pb-surface-3 text-pb-ink' },
+  reminder: { Icon: InfoIcon, classes: 'bg-pb-surface-3 text-pb-muted' },
+  content: { Icon: DatabaseIcon, classes: 'bg-pb-surface-3 text-pb-ink' },
+  account: { Icon: UserPlusIcon, classes: 'bg-pb-surface-3 text-pb-ink' },
+  alert: { Icon: ExclamationTriangleIcon, classes: 'bg-pb-red-50 text-pb-red-700' },
+};
+
 export interface NotificationPanelProps {
   items: NotificationItem[];
   onMarkAllRead?: () => void;
@@ -36,6 +53,9 @@ export interface NotificationPanelProps {
    *  ordinary empty state, since "no notifications" and "couldn't load notifications" are
    *  different situations the panel would otherwise render identically. */
   hasError?: boolean;
+  /** `'pebble'` renders the panel in Pebble tokens (Standards §6.6 popovers) for the student app.
+   *  Omitted/`'legacy'` keeps the pre-rebrand look used by Admin — unchanged. */
+  variant?: 'legacy' | 'pebble';
 }
 
 /**
@@ -51,17 +71,43 @@ export function NotificationPanel({
   onMarkAllRead,
   onItemClick,
   hasError = false,
+  variant = 'legacy',
 }: NotificationPanelProps): React.JSX.Element {
   const unreadCount = items.filter((item) => !item.isRead).length;
   const readCount = items.length - unreadCount;
+  const pebble = variant === 'pebble';
+  const iconMeta = pebble ? PEBBLE_ICON_META : ICON_META;
 
   return (
-    <div className="flex w-[min(400px,calc(100vw-2rem))] flex-col rounded-2xl bg-white shadow-xl">
-      <div className="flex items-center justify-between gap-3 border-b border-[#f3f4f6] px-5 py-4">
+    <div
+      className={
+        pebble
+          ? 'flex w-[min(400px,calc(100vw-2rem))] flex-col rounded-[20px] border border-pb-border bg-pb-surface'
+          : 'flex w-[min(400px,calc(100vw-2rem))] flex-col rounded-2xl bg-white shadow-xl'
+      }
+      style={pebble ? { boxShadow: 'var(--pb-shadow-pop)' } : undefined}
+    >
+      <div
+        className={`flex items-center justify-between gap-3 border-b px-5 py-4 ${pebble ? 'border-pb-divider' : 'border-[#f3f4f6]'}`}
+      >
         <div className="flex items-center gap-2">
-          <p className="font-heading text-base font-semibold text-[#101828]">Notifications</p>
+          <p
+            className={
+              pebble
+                ? 'text-[15px] font-bold text-pb-ink'
+                : 'font-heading text-base font-semibold text-[#101828]'
+            }
+          >
+            Notifications
+          </p>
           {unreadCount > 0 ? (
-            <span className="rounded-full bg-[#ef4444] px-2 py-0.5 text-[10px] font-bold text-white">
+            <span
+              className={
+                pebble
+                  ? 'rounded-full bg-pb-red-600 px-2 py-0.5 text-[10px] font-bold text-pb-surface'
+                  : 'rounded-full bg-[#ef4444] px-2 py-0.5 text-[10px] font-bold text-white'
+              }
+            >
               {unreadCount} new
             </span>
           ) : null}
@@ -70,7 +116,11 @@ export function NotificationPanel({
           type="button"
           onClick={onMarkAllRead}
           disabled={unreadCount === 0}
-          className="text-xs font-semibold text-[#b45309] hover:underline disabled:cursor-default disabled:text-[#c4c8cf] disabled:no-underline"
+          className={
+            pebble
+              ? 'text-[12px] font-semibold text-pb-green-700 hover:underline disabled:cursor-default disabled:text-pb-faint disabled:no-underline'
+              : 'text-xs font-semibold text-[#b45309] hover:underline disabled:cursor-default disabled:text-[#c4c8cf] disabled:no-underline'
+          }
         >
           Mark all read
         </button>
@@ -79,27 +129,47 @@ export function NotificationPanel({
       <div className="flex max-h-96 flex-col overflow-y-auto">
         {hasError ? (
           <div className="flex flex-col items-center gap-1 px-6 py-10 text-center">
-            <p className="text-sm font-semibold text-[#101828]">Couldn&apos;t load notifications</p>
-            <p className="text-xs text-[#99a1af]">Please try again later.</p>
+            <p
+              className={
+                pebble
+                  ? 'text-[13px] font-bold text-pb-ink'
+                  : 'text-sm font-semibold text-[#101828]'
+              }
+            >
+              Couldn&apos;t load notifications
+            </p>
+            <p className={pebble ? 'text-[12px] text-pb-muted' : 'text-xs text-[#99a1af]'}>
+              Please try again later.
+            </p>
           </div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center gap-1 px-6 py-10 text-center">
-            <p className="text-sm font-semibold text-[#101828]">No notifications yet</p>
-            <p className="text-xs text-[#99a1af]">
+            <p
+              className={
+                pebble
+                  ? 'text-[13px] font-bold text-pb-ink'
+                  : 'text-sm font-semibold text-[#101828]'
+              }
+            >
+              No notifications yet
+            </p>
+            <p className={pebble ? 'text-[12px] text-pb-muted' : 'text-xs text-[#99a1af]'}>
               We&apos;ll let you know when there&apos;s something new.
             </p>
           </div>
         ) : (
           items.map((item) => {
-            const { Icon, classes } = ICON_META[item.icon] ?? ICON_META.reminder;
+            const { Icon, classes } = iconMeta[item.icon] ?? iconMeta.reminder;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onItemClick?.(item)}
-                className={`flex w-full gap-3 border-b border-[#f3f4f6] px-5 py-3.5 text-left transition-colors last:border-b-0 hover:bg-[#faf8f5] focus-visible:bg-[#faf8f5] focus-visible:outline-none ${
-                  item.isRead ? '' : 'bg-[#fffbf2]'
-                }`}
+                className={
+                  pebble
+                    ? `flex w-full gap-3 border-b border-pb-divider px-5 py-3.5 text-left transition-colors last:border-b-0 hover:bg-pb-surface-2 focus-visible:bg-pb-surface-2 focus-visible:outline-none ${item.isRead ? '' : 'bg-pb-choice'}`
+                    : `flex w-full gap-3 border-b border-[#f3f4f6] px-5 py-3.5 text-left transition-colors last:border-b-0 hover:bg-[#faf8f5] focus-visible:bg-[#faf8f5] focus-visible:outline-none ${item.isRead ? '' : 'bg-[#fffbf2]'}`
+                }
               >
                 <span
                   className={`flex size-8 shrink-0 items-center justify-center rounded-full ${classes}`}
@@ -110,19 +180,44 @@ export function NotificationPanel({
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-start justify-between gap-2">
                     <span
-                      className={`text-sm text-[#101828] ${item.isRead ? 'font-medium' : 'font-semibold'}`}
+                      className={
+                        pebble
+                          ? `text-[13px] text-pb-ink ${item.isRead ? 'font-medium' : 'font-bold'}`
+                          : `text-sm text-[#101828] ${item.isRead ? 'font-medium' : 'font-semibold'}`
+                      }
                     >
                       {item.title}
                     </span>
-                    <span className="shrink-0 text-[11px] text-[#99a1af]">
+                    <span
+                      className={
+                        pebble
+                          ? 'shrink-0 text-[11px] text-pb-muted'
+                          : 'shrink-0 text-[11px] text-[#99a1af]'
+                      }
+                    >
                       {item.timestampLabel}
                     </span>
                   </span>
-                  <span className="text-xs leading-relaxed text-[#6a7282]">{item.description}</span>
+                  <span
+                    className={
+                      pebble
+                        ? 'text-[12px] leading-relaxed text-pb-muted'
+                        : 'text-xs leading-relaxed text-[#6a7282]'
+                    }
+                  >
+                    {item.description}
+                  </span>
                 </span>
 
                 {!item.isRead ? (
-                  <span className="mt-1 size-2 shrink-0 rounded-full bg-gold" aria-label="Unread" />
+                  <span
+                    className={
+                      pebble
+                        ? 'mt-1 size-2 shrink-0 rounded-full bg-pb-green-500'
+                        : 'mt-1 size-2 shrink-0 rounded-full bg-gold'
+                    }
+                    aria-label="Unread"
+                  />
                 ) : null}
               </button>
             );
@@ -130,8 +225,12 @@ export function NotificationPanel({
         )}
       </div>
 
-      <div className="border-t border-[#f3f4f6] px-5 py-3">
-        <p className="text-center text-xs text-[#99a1af]">
+      <div className={`border-t px-5 py-3 ${pebble ? 'border-pb-divider' : 'border-[#f3f4f6]'}`}>
+        <p
+          className={
+            pebble ? 'text-center text-[12px] text-pb-muted' : 'text-center text-xs text-[#99a1af]'
+          }
+        >
           {readCount} of {items.length} notifications read
         </p>
       </div>
@@ -168,15 +267,18 @@ export interface NotificationBellProps {
   /**
    * `'default'` (white circle, gray icon, border) fits light page headers — Study Plan,
    * Practice Area, and the Admin dashboard. `'inverted'` (borderless, translucent, lighter icon)
-   * fits dark surfaces like the Student dashboard's navy welcome card. Either way the same
-   * `NotificationPanel` opens underneath.
+   * fits dark surfaces like the Student dashboard's navy welcome card. `'pebble'` is the
+   * Pebble-token trigger + dropdown (Standards §6.6) used by the rebranded student app shell.
+   * Either way the same dropdown mechanics apply underneath.
    */
-  variant?: 'default' | 'inverted';
+  variant?: 'default' | 'inverted' | 'pebble';
 }
 
 const TRIGGER_VARIANT_CLASSES: Record<NonNullable<NotificationBellProps['variant']>, string> = {
-  default: 'border border-[#e5e7eb] bg-white text-[#6a7282] hover:bg-[#f9fafb]',
-  inverted: 'bg-white/10 text-white hover:bg-white/20',
+  default: 'size-10 border border-[#e5e7eb] bg-white text-[#6a7282] hover:bg-[#f9fafb]',
+  inverted: 'size-10 bg-white/10 text-white hover:bg-white/20',
+  // Standards §4.2: the app shell's header buttons are 48px.
+  pebble: 'size-12 border border-pb-border bg-pb-surface text-pb-ink hover:border-pb-ink',
 };
 
 /**
@@ -220,13 +322,25 @@ export function NotificationBell({
               : 'Notifications'
         }
         aria-expanded={open}
-        className={`relative flex size-10 shrink-0 items-center justify-center rounded-full ${TRIGGER_VARIANT_CLASSES[variant]}`}
+        className={`relative flex shrink-0 items-center justify-center rounded-full ${TRIGGER_VARIANT_CLASSES[variant]}`}
       >
         <BellIcon className="size-[18px]" />
         {hasError ? (
-          <span className="absolute -top-1 -right-1 size-4 rounded-full border-2 border-white bg-[#99a1af]" />
+          <span
+            className={
+              variant === 'pebble'
+                ? 'absolute -top-1 -right-1 size-4 rounded-full border-2 border-pb-surface bg-pb-faint'
+                : 'absolute -top-1 -right-1 size-4 rounded-full border-2 border-white bg-[#99a1af]'
+            }
+          />
         ) : unreadCount > 0 ? (
-          <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-[#ef4444] text-[10px] font-bold text-white">
+          <span
+            className={
+              variant === 'pebble'
+                ? 'absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-pb-red-600 text-[10px] font-bold text-pb-surface'
+                : 'absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-[#ef4444] text-[10px] font-bold text-white'
+            }
+          >
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         ) : null}
@@ -248,6 +362,7 @@ export function NotificationBell({
               onItemClick?.(item);
             }}
             hasError={hasError}
+            variant={variant === 'pebble' ? 'pebble' : 'legacy'}
           />
         </div>
       ) : null}

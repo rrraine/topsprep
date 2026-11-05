@@ -28,7 +28,8 @@ than guessing.
 
 A responsive, PWA-installable web app with **two client surfaces** — a Student-facing app and an
 Admin panel — sharing one backend and one database, delivering AI-adaptive TOPCIT review across
-MCQ/short-answer, coding, and diagramming item types.
+MCQ, short answer, descriptive, and critical thinking item types. (Coding and diagramming items —
+Judge0/draw.io — are scoped out for now; see Non-negotiable design principles/Item types below.)
 
 ## Non-negotiable design principles
 
@@ -60,18 +61,18 @@ MCQ/short-answer, coding, and diagramming item types.
 
 ## Tech stack (per `docs/ARCHITECTURE.md` — treat as source of truth until the team changes it)
 
-| Layer                 | Choice                                                                                                                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Student PWA           | Next.js, IndexedDB (offline storage), TanStack Query, Zustand, Recharts (Study Profile Radar), React Flow (Knowledge Map), Monaco Editor (coding items), draw.io (diagramming items) |
-| Admin Panel           | Next.js, TanStack Query, Zustand                                                                                                                                                     |
-| Backend               | Node.js + NestJS, **modular monolith** — not microservices                                                                                                                           |
-| Database              | PostgreSQL via **Prisma** ORM (decided — not TypeORM), pinned to `7.10.0` exact; `@prisma/adapter-pg` driver adapter, mandatory as of Prisma 7                                       |
-| Cache / sessions      | Redis (JWT revocation, rate limiting, ephemeral session state)                                                                                                                       |
-| Code execution        | Self-hosted Judge0 (Docker), reached only through the Execution Service module                                                                                                       |
-| Diagramming           | draw.io / diagrams.net, embedded in iframe/embed mode                                                                                                                                |
-| AI content generation | External AI API (e.g., Claude API), reached only through the AI Gateway module                                                                                                       |
-| Auth                  | Passport.js (local email/password + optional Google OAuth 2.0) + bcrypt; backend is the sole JWT issuer                                                                              |
-| Transport             | HTTPS + JSON everywhere; backend stays **stateless** (session state lives in JWT + Redis, not server memory)                                                                         |
+| Layer                 | Choice                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Student PWA           | Next.js, TanStack Query, Zustand, Recharts (Study Profile Radar), React Flow (Knowledge Map); installable but **online-only** (no offline sync/reconciliation — see Key non-functional constraints); Monaco Editor and draw.io are in the codebase but currently unused by any live item type — held for a future practice-compiler/diagramming-tool feature |
+| Admin Panel           | Next.js, TanStack Query, Zustand                                                                                                                                                                                                                                                                                                                             |
+| Backend               | Node.js + NestJS, **modular monolith** — not microservices                                                                                                                                                                                                                                                                                                   |
+| Database              | PostgreSQL via **Prisma** ORM (decided — not TypeORM), pinned to `7.10.0` exact; `@prisma/adapter-pg` driver adapter, mandatory as of Prisma 7                                                                                                                                                                                                               |
+| Cache / sessions      | Redis (JWT revocation, rate limiting, ephemeral session state)                                                                                                                                                                                                                                                                                               |
+| Code execution        | Self-hosted Judge0 (Docker), reached only through the Execution Service module                                                                                                                                                                                                                                                                               |
+| Diagramming           | draw.io / diagrams.net, embedded in iframe/embed mode                                                                                                                                                                                                                                                                                                        |
+| AI content generation | External AI API (e.g., Claude API), reached only through the AI Gateway module                                                                                                                                                                                                                                                                               |
+| Auth                  | Passport.js (local email/password + optional Google OAuth 2.0) + bcrypt; backend is the sole JWT issuer                                                                                                                                                                                                                                                      |
+| Transport             | HTTPS + JSON everywhere; backend stays **stateless** (session state lives in JWT + Redis, not server memory)                                                                                                                                                                                                                                                 |
 
 Why modular monolith, not microservices: 5-person team, capstone timeline — this is an explicit,
 deliberate scope decision, not a placeholder. Don't propose splitting services without flagging
@@ -100,9 +101,10 @@ so the same module selects the next item immediately after. Use the name **Progr
 code, tickets, and docs; "Adaptive Engine" is the concept/research contribution, not a module
 name.
 
-**Mock Exam is its own internal module (`mock-exam/`).** One attempt per calendar week
-(Monday–Sunday, Asia/Manila), counted from the moment it starts and confirmed by the student
-first. Every paper follows the official TOPCIT structure — 75 items, 150 minutes, 1000 points,
+**Mock Exam is its own internal module (`mock-exam/`).** Unlimited attempts (the weekly limit was
+removed 2026-10-31 — see `CLOSED_DECISIONS.md`); only one can be in progress at a time, and the
+student confirms before starting. Every paper follows the official TOPCIT structure — 75 items,
+150 minutes, 1000 points,
 M1 21 items/365 pts, M2 19/265, M3 18/235, M4 17/135 — aiming at the official type mix with
 whatever types the bank holds. Each subject's share of raw points earned is scaled to its
 official points for a 0–1000 projected score and a 1–5 readiness level.
@@ -121,47 +123,60 @@ grant Admin; role checks are always server-verified against signed JWTs.
 
 ## Review modes (Student app)
 
-| Mode           | Item mix                                                                                              | Feedback                                                                             | Notes                                                                                                                                                                                         |
-| -------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Study Area** | One syllabus topic, chosen from the Study Roadmap                                                     | Correct answer + reference-lesson link + short AI explanation, shown after each item | Scoped practice                                                                                                                                                                               |
-| **Zen Mode**   | Unfiltered, mixed types, effectively endless                                                          | Same per-item feedback as Study Area                                                 | Adaptive engine adjusts difficulty/topic mix in real time (same engine that drives the roadmap — not a separate system)                                                                       |
-| **Mock Exam**  | Timed, percentage-scored, simulates the real exam incl. real Judge0 coding + real draw.io diagramming | **No feedback during the attempt** (preserves exam fidelity)                         | AI performance report generated after submission: per-domain breakdown + readiness estimate vs. TOPCIT's 5-level scale; results feed back into Study Roadmap re-ranking like a normal session |
+All three modes count toward mastery (BKT recompute runs on Zen, Study Area/Targeted, and Mock
+Exam responses alike — `progress-sync/`'s `loadTopicObservations` doesn't filter by session mode).
+Mock Exam responses are evidence-only, though: its `LEARNING_MODES` set only covers Zen/Targeted,
+so a Mock Exam answer updates the estimate but skips the P(T) learning-transition step (consistent
+with "no feedback during the attempt").
+
+| Mode           | Item mix                                                                                                                                                      | Feedback                                                                             | Notes                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Study Area** | One syllabus topic, chosen from the Study Roadmap                                                                                                             | Correct answer + reference-lesson link + short AI explanation, shown after each item | Scoped practice (internal mode name: `TARGETED`)                                                                                                                                              |
+| **Zen Mode**   | Unfiltered, mixed types, effectively endless                                                                                                                  | Same per-item feedback as Study Area                                                 | Adaptive engine adjusts difficulty/topic mix in real time (same engine that drives the roadmap — not a separate system)                                                                       |
+| **Mock Exam**  | Timed, percentage-scored, simulates the real exam using whatever item types the content bank currently holds (MCQ/short answer/descriptive/critical thinking) | **No feedback during the attempt** (preserves exam fidelity)                         | AI performance report generated after submission: per-domain breakdown + readiness estimate vs. TOPCIT's 5-level scale; results feed back into Study Roadmap re-ranking like a normal session |
 
 ## MVP features (see `FEATURES.md` for the full condensed table)
 
-- Diagnostic Placement Assessment (15–25 items, all-MCQ; diagram literacy tested as
-  pseudocode-to-diagram matching, not free-form drawing)
-- AI-Guided Study Roadmap (diagnostic results → prioritized, re-ranking topic sequence)
-- AI-Adaptive Review Engine (knowledge tracing; two-tier routing: competency-domain level +
-  item-difficulty level)
+- Pre-Assessment / Diagnostic (renamed from "Diagnostic Placement Assessment" 2026-11-01; routes
+  are `/student/pre-assessment*`, not `/practice/diagnostic-items`). Fixed set of 20 MCQ items
+  from `content-bank/pre-assessment/pre-assessment.json` (not a random sample — the old
+  content-bank diagnostic sampler was cut in the 2026-10-31 rewrite); diagram literacy shown as a
+  Mermaid-rendered context block on an otherwise-MCQ item, not free-form drawing
+- AI-Guided Study Roadmap (pre-assessment results → prioritized, re-ranking topic sequence)
+- AI-Adaptive Review Engine (knowledge tracing; two-tier routing: domain level (Zen only, M1–M4
+  mastery-gap weighted) + item level (topic weighted the same way, then recency — no stored
+  difficulty rating, that column was dropped 2026-10-31))
 - Knowledge Map (node-graph, per-competency-node mastery, self-referential)
 - Study Profile Radar (radar chart, current profile vs. own baseline, self-referential)
-- Practical Task Practice Module: coding (Monaco-style editor + Judge0 test cases, plus an AI
-  rubric review) and diagramming (draw.io, AI-rubric-graded against a model answer)
-- Session History Log (locally-persisted session history, feeds Knowledge Map/Radar trends)
+- Session History Log (server-persisted session history — no local/IndexedDB storage since the
+  2026-11-03 online-only scope change; feeds Knowledge Map/Radar trends)
 - Admin Content & AI-Assisted Item Authoring Panel (content CRUD, AI-draft → human review queue,
   student account management, aggregate analytics)
 
-**Item types and grading (team decision, Oct 2026 — supersedes the earlier "no essay / no diagram
-grading" scoping):** MCQ (5 pts), Short Answer — Identification/Written (10), Description (30),
-Performance — Coding/UML Diagram/Case Analysis (40–100). Description and Performance are
-AI-rubric-graded through `ai-gateway/`; the AI returns per-criterion match percentages only and
-points are computed in code via leniency thresholds. All four types feed BKT mastery; Description/Performance
-are reduced to pass/fail at ≥70% of points (`BKT_RUBRIC_PASS_RATIO`), the score itself is kept as-is.
+**Not in MVP scope — kept in the codebase for later:** the Practical Task Practice Module
+(coding via Monaco + Judge0, diagramming via draw.io). Coding/UML-Diagram/Case-Analysis item
+types are cut from the schema (confirmed 2026-11-03, reaffirming the 2026-10-31 cut) — `execution/`
+(Judge0) and the draw.io embed have no backing item type, retained specifically for a future
+practice-compiler feature and a future diagramming-tool feature, not speculative dead code. See
+`CLOSED_DECISIONS.md` (DATABASE).
 
-**Scoped out for MVP:** feeding Description/Performance scores into the knowledge-tracing mastery
-score (graded and shown, but only MCQ/short-answer feed BKT — combining a rubric score with a
-probabilistic estimate is an open measurement question, explicitly future work).
+**Item types and grading (current):** MCQ (5 pts), Short Answer — Identification/Written (10),
+Description (30), Critical Thinking (one of the bank's 40/60/80/100 tiers). Description and
+Critical Thinking are AI-rubric-graded through `ai-gateway/`; the AI returns per-criterion match
+percentages only and points are computed in code via leniency thresholds. All four types feed BKT
+mastery; Description/Critical Thinking are reduced to pass/fail at ≥70% of points
+(`BKT_RUBRIC_PASS_RATIO`), the score itself is kept as-is.
 
 ## Key non-functional constraints
 
-- Offline: MCQ/short-answer review must degrade gracefully offline via PWA service-worker
-  caching. Coding (Judge0) and diagramming (draw.io) **require an active connection** — don't
-  promise offline coding/diagramming practice.
+- **Online-only (2026-11-03 scope change):** TOPSPREP dropped offline reconciliation/sync-queue
+  logic entirely. The PWA is still installable, but every review mode **requires an active
+  connection** — don't promise or design offline practice for any item type.
 - Performance targets: standard API requests ≤500ms p95 (excludes AI generation / code
   execution calls, which are inherently slower and should be async, non-blocking).
 - Judge0 submissions queue rather than reject; show an explicit "queued" state past a 10s wait
-  instead of a hanging/unresponsive UI.
+  instead of a hanging/unresponsive UI. (Applies once the future coding feature uses `execution/`
+  for real — see MVP features above.)
 - Scale target: ≥1,000 registered accounts, ≥600 practice items, single-instance deployment —
   don't over-engineer for scale beyond this without a stated reason.
 - Security: bcrypt password hashing; RBAC via server-verified signed JWTs only; Admins may
@@ -171,9 +186,10 @@ probabilistic estimate is an open measurement question, explicitly future work).
   registration-abuse protection, CORS) are detailed in `docs/ARCHITECTURE.md` §9 and
   `docs/CONVENTIONS.md` §4 — treat these as required, not optional hardening, since `/auth/*` is
   a public, unauthenticated-by-design surface.
-- Reliability target during pilot: 99% uptime for backend/DB/Judge0; Judge0 and draw.io need
-  extra monitoring attention specifically during scheduled Mock Exam windows, since downtime
-  there compromises exam-simulation validity mid-attempt for the affected student.
+- Reliability target during pilot: 99% uptime for backend/DB; a Mock Exam attempt in progress
+  needs extra monitoring attention, since downtime there compromises exam-simulation validity
+  mid-attempt for the affected student. (Judge0/draw.io uptime will matter once the future
+  coding/diagramming feature ships — no live item type depends on them today.)
 
 ## Terminology quick reference
 
@@ -185,8 +201,11 @@ probabilistic estimate is an open measurement question, explicitly future work).
   scale — always phrased as an estimate from this app's own item bank, never a guaranteed real-exam
   outcome.
 - **Content bank** = the authored (not sourced) practice item repository.
-- **Two-tier adaptive routing** = domain-level (Technology vs. Business/Strategy) routing,
-  combined with item-level difficulty adjustment within a domain.
+- **Two-tier adaptive routing** = domain-level (Zen only — which of the 4 TOPCIT subjects M1–M4,
+  weighted by mastery gap), then item-level (topic weighted by the same gap, then recency —
+  `Question.difficulty` was dropped from the schema 2026-10-31, so there's no stored difficulty
+  rating to target anymore). The old Technology vs. Business/Strategy axis above domain is
+  removed — `domain` means M1–M4 only (see Terminology in `CLAUDE.md`).
 
 ## When something looks inconsistent
 

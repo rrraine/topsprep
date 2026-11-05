@@ -1,50 +1,43 @@
-import type { CodeTestCase } from './code-execution.interface.js';
+import type { PracticeItemContext } from './practice-item-context.interface.js';
+import type { TopcitModuleCode } from './student-dashboard.interface.js';
 
-export type MockExamQuestionType = 'mcq' | 'short-answer' | 'diagramming' | 'programming';
+// The four `QuestionType`s are fixed — no Diagramming/Programming item type is coming, so those
+// variants were removed rather than kept as unreachable scaffolding.
+export type MockExamQuestionType = 'mcq' | 'short-answer';
 
-export interface MockExamMcqOption {
+/** Fields every Mock Exam question carries, whatever its type. */
+export interface MockExamQuestionCommon {
   id: string;
-  text: string;
+  /** The official subject this paper slot belongs to, e.g. `M1`. */
+  subjectCode: TopcitModuleCode;
+  subjectName: string;
+  /** What the item is worth when graded — its real content-bank points. */
+  points: number;
+  /** The item's real type, e.g. "Multiple choice", "Descriptive" — finer than `type`, which only
+   *  says which answer input to render. */
+  typeLabel: string;
+  /** The scenario/code/table/image the question refers to, shown in its own box beside the
+   *  prompt (never merged into `prompt`). Absent or `null` when the item has none. */
+  context?: PracticeItemContext | null;
 }
 
-export interface MockExamMcqQuestion {
-  id: string;
+export interface MockExamMcqQuestion extends MockExamQuestionCommon {
   type: 'mcq';
   prompt: string;
-  options: MockExamMcqOption[];
+  options: string[];
 }
 
-export interface MockExamShortAnswerQuestion {
-  id: string;
+export interface MockExamShortAnswerQuestion extends MockExamQuestionCommon {
   type: 'short-answer';
   prompt: string;
+  /** How many separate answers the question asks for — each gets a labelled blank (A, B, C…).
+   *  Absent or 1 means a single answer box. */
+  requiredCount?: number;
+  /** How many sub-questions a Descriptive question has (2 or more). */
+  subQuestionCount?: number;
 }
 
-/** `referenceDiagramUrl` seeds `<DiagramCanvasSlot />` once the draw.io embed is wired up. */
-export interface MockExamDiagrammingQuestion {
-  id: string;
-  type: 'diagramming';
-  prompt: string;
-  referenceDiagramUrl?: string;
-}
-
-export interface MockExamProgrammingQuestion {
-  id: string;
-  type: 'programming';
-  prompt: string;
-  constraints: string[];
-  /** Backend's supported-language keys this item accepts (e.g. `['python', 'java']`). */
-  languages: string[];
-  /** Starter source keyed by language — falls back to an empty editor if a language has none. */
-  starterCodeByLanguage: Record<string, string>;
-  testCases: CodeTestCase[];
-}
-
-export type MockExamQuestion =
-  | MockExamMcqQuestion
-  | MockExamShortAnswerQuestion
-  | MockExamDiagrammingQuestion
-  | MockExamProgrammingQuestion;
+export type MockExamQuestion = MockExamMcqQuestion | MockExamShortAnswerQuestion;
 
 export interface MockExamMeta {
   title: string;
@@ -53,6 +46,13 @@ export interface MockExamMeta {
   durationSeconds: number;
   /** ISO 8601 deadline — the server rejects answers after it and auto-submits the attempt. */
   endsAt?: string;
+  /** ISO 8601 — when this attempt started (the header's "Test date"). */
+  startedAt: string;
+  /** This student's Nth Mock Exam (the header's "Session no."), counted the same way as the
+   *  "Mock Session #N" results title. */
+  sessionNumber: number;
+  /** The full paper's time limit in seconds (the timer's "/ 02:30:00"). */
+  totalSeconds: number;
 }
 
 /** One question's persisted answer. `value` is interpretation-per-type: option id, free text,
@@ -81,21 +81,17 @@ export interface MockExamStructure {
 }
 
 /**
- * Whether the student can start a Mock Exam now. One attempt per calendar week (Monday–Sunday,
- * Asia/Manila); an attempt counts from the moment it starts.
+ * Whether the student can start a Mock Exam now. Attempts are unlimited, but only one can be in
+ * progress at a time.
  * - `available` — can start now.
- * - `in-progress` — this week's attempt is still open; resume it.
- * - `weekly-limit` — this week's attempt is used; `nextAvailableAt` is next Monday.
+ * - `in-progress` — an attempt is still open; resume it.
  * - `insufficient-items` — the question bank can't fill the official 75-item paper yet.
  */
-export type MockExamAvailability =
-  'available' | 'in-progress' | 'weekly-limit' | 'insufficient-items';
+export type MockExamAvailability = 'available' | 'in-progress' | 'insufficient-items';
 
 export interface MockExamEligibility {
   availability: MockExamAvailability;
   inProgressAttemptId: string | null;
-  /** ISO 8601 — set when `availability` is `weekly-limit`. */
-  nextAvailableAt: string | null;
   /** The most recent submitted attempt, for a "View last result" link. */
   lastResultAttemptId: string | null;
   structure: MockExamStructure;
@@ -103,7 +99,7 @@ export interface MockExamEligibility {
 
 export interface StartMockExamResult {
   attemptId: string;
-  /** `true` when this week's in-progress attempt was returned instead of a new one. */
+  /** `true` when the student's open attempt was returned instead of a new one. */
   resumed: boolean;
 }
 
@@ -137,5 +133,91 @@ export interface MockExamResult {
   /** Items whose AI grading failed — left out of the score instead of counted wrong. */
   ungradedCount: number;
   competencies: MockExamCompetencyResult[];
-  narrative: string;
+}
+
+/** One past attempt in the student's own Mock Exam history, newest first. */
+export interface MockExamHistoryEntry {
+  attemptId: string;
+  submittedAt: string;
+  projectedScore: number;
+  readinessLabel: string;
+  /** vs. the attempt immediately before this one; `null` for the oldest attempt. */
+  changeFromPrevious: number | null;
+}
+
+/** The Progress page's score-card headline — the latest attempt plus a likely-range band. */
+export interface MockExamScoreCard {
+  estimatedScore: number;
+  rangeLow: number;
+  rangeHigh: number;
+  changeFromPrevious: number;
+}
+
+/** The single topic most likely to move the student's projected score next — the topic with the
+ *  largest mastery gain since the previous Mock Exam attempt (or since baseline, for the first). */
+export interface MockExamBiggestGainTopic {
+  domainCode: TopcitModuleCode;
+  sectionNumber: string;
+  title: string;
+  subline: string;
+  masteryPercent: number;
+  topicId: string;
+}
+
+/** The Progress page's Mock Exam tab: full history plus the derived score-card and
+ *  biggest-gain-topic cards, and each Knowledge Map section's mastery change since the previous
+ *  attempt (or baseline, for the first) — keyed by `KnowledgeMapSection.id`. */
+export interface MockExamHistoryOverview {
+  history: MockExamHistoryEntry[];
+  latest: MockExamScoreCard | null;
+  biggestGainTopic: MockExamBiggestGainTopic | null;
+  bySectionChange: Record<string, number>;
+}
+
+/** One M1–M4 row of the Dashboard Benchmark tab's domain comparison. */
+export interface MockExamBenchmarkRow {
+  code: TopcitModuleCode;
+  name: string;
+  yourPercent: number;
+  benchmarkPercent: number;
+}
+
+/** Who a Benchmark group compares the student with. */
+export type MockExamBenchmarkScope = 'all' | 'region' | 'school';
+
+/**
+ * One group of the Benchmark tab: every other student, the student's region, or their school.
+ * `status` says whether there's anything to show — `'not-set'` when the student hasn't entered a
+ * region/school, `'too-few'` when fewer than `MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE` (region/school)
+ * or no (all users) other students fed it. Only `'ready'` groups carry numbers: a small group's
+ * averages could give away one classmate's score, so the server never sends them.
+ */
+export interface MockExamBenchmarkGroup {
+  scope: MockExamBenchmarkScope;
+  /** e.g. "All users", "Region VII – Central Visayas", or the school as the student typed it —
+   *  `null` when `status` is `'not-set'`. */
+  label: string | null;
+  status: 'ready' | 'too-few' | 'not-set';
+  /** 0–100 — the share of the group your score beats or matches. `0` unless `'ready'`. */
+  percentile: number;
+  /** How many other students' latest attempts fed the group. `0` unless `'ready'`. */
+  sampleSize: number;
+  /** Evenly-spaced bucket counts across the 0–1000 scale (real aggregate counts, for the
+   *  distribution curve's shape) — length is the number of buckets. Empty unless `'ready'`. */
+  curve: number[];
+  /** Empty unless `'ready'`. */
+  rows: MockExamBenchmarkRow[];
+}
+
+/**
+ * The Dashboard Benchmark tab (v4.1, overrides design rule #1 per `CLOSED_DECISIONS.md` — the
+ * developer explicitly asked for peer comparison here, and later for the region/school groups).
+ * Built only from other students' latest submitted Mock Exam report per student — never any other
+ * student's identity or individual score. `null` until the student has submitted a Mock Exam
+ * themselves (nothing to benchmark).
+ */
+export interface MockExamBenchmark {
+  yourScore: number;
+  /** Always all three, in `all`, `region`, `school` order. */
+  groups: MockExamBenchmarkGroup[];
 }

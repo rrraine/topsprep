@@ -1,21 +1,21 @@
 import {
   SHORT_ANSWER_POINTS,
   type GradingMethod,
-  type IdentificationContentData,
+  type ShortAnswerContentData,
 } from '@topsprep/types';
-import { isFuzzyMatch, normalizeAnswerText, roundPoints } from './text-match.util.js';
+import { normalizeAnswerText, roundPoints } from './text-match.util.js';
 
-export interface IdentificationGrade {
+export interface ShortAnswerGrade {
   pointsAwarded: number;
   isCorrect: boolean;
-  /** Model-answer `text` of each hit, in authored order. */
+  /** The accepted answers the student matched, in authored order. */
   matchedAnswers: string[];
   methods: GradingMethod[];
 }
 
 /**
- * @description Short Answer scoring formula (spec): `10 / requiredCount × correct`, capped at full
- * credit — e.g. "give three of these four principles" scores 3.33 per hit, 10 at three.
+ * @description Short Answer scoring formula (spec): `10 / answers.length × correct`, capped at
+ * full credit — e.g. 3 of 4 accepted answers matched scores 7.5.
  */
 export function shortAnswerPoints(correctCount: number, requiredCount: number): number {
   const required = Math.max(1, requiredCount);
@@ -23,63 +23,30 @@ export function shortAnswerPoints(correctCount: number, requiredCount: number): 
 }
 
 /**
- * @description Identification pipeline: normalize → exact/alias match → fuzzy match → score. Only
- * the first `requiredCount` non-empty entries are graded, so listing every term you can think of
- * can't brute-force the required ones. Each entry can satisfy at most one model answer and each
- * model answer counts once. All exact/alias matches are claimed before any fuzzy match, so a
- * near-miss can't steal an entry that exactly matches a different model answer.
+ * @description Short Answer grading: exact match only, one blank at a time, in the order the
+ * candidates are already spelled out in the question text (e.g. "term for Ⓐ, Ⓑ, Ⓒ") — the
+ * student's entry at position `i` must exactly equal `content.answers[i]` (trimmed, same case).
+ * No fuzzy or alias matching — that was only useful for open-recall answers, which this
+ * already-candidate-scoped format doesn't have.
  */
-export function gradeIdentification(
-  content: IdentificationContentData,
+export function gradeShortAnswer(
+  content: ShortAnswerContentData,
   answers: string[],
-): IdentificationGrade {
-  const entries = answers
-    .map(normalizeAnswerText)
-    .filter((entry) => entry.length > 0)
-    .slice(0, Math.max(1, content.requiredCount));
+): ShortAnswerGrade {
+  const entries = answers.map(normalizeAnswerText);
+  const normalizedAccepted = content.answers.map(normalizeAnswerText);
 
-  const usedEntries = new Set<number>();
-  const hitById = new Map<number, GradingMethod>();
-  const accepted = content.answers.map((answer) => ({
-    id: answer.id,
-    text: normalizeAnswerText(answer.text),
-    aliases: answer.aliases.map(normalizeAnswerText).filter(Boolean),
-  }));
-
-  for (const answer of accepted) {
-    const index = entries.findIndex((entry, i) => !usedEntries.has(i) && entry === answer.text);
-    const aliasIndex =
-      index >= 0
-        ? -1
-        : entries.findIndex((entry, i) => !usedEntries.has(i) && answer.aliases.includes(entry));
-    const claimed = index >= 0 ? index : aliasIndex;
-    if (claimed >= 0) {
-      usedEntries.add(claimed);
-      hitById.set(answer.id, index >= 0 ? 'exact-match' : 'alias-match');
-    }
-  }
-
-  for (const answer of accepted) {
-    if (hitById.has(answer.id)) continue;
-    const candidates = [answer.text, ...answer.aliases];
-    const claimed = entries.findIndex(
-      (entry, i) => !usedEntries.has(i) && candidates.some((term) => isFuzzyMatch(entry, term)),
-    );
-    if (claimed >= 0) {
-      usedEntries.add(claimed);
-      hitById.set(answer.id, 'fuzzy-match');
-    }
-  }
-
-  const matchedAnswers = content.answers
-    .filter((answer) => hitById.has(answer.id))
-    .map((answer) => answer.text);
-  const methods = [...new Set(hitById.values())];
+  // `matchedAnswers` keeps the originally-authored text (for display, e.g. "You covered: TCP"),
+  // matching is done on the normalized form.
+  const matchedAnswers = content.answers.filter(
+    (_, index) => entries[index] === normalizedAccepted[index],
+  );
+  const methods: GradingMethod[] = matchedAnswers.length > 0 ? ['exact-match'] : [];
 
   return {
-    pointsAwarded: shortAnswerPoints(matchedAnswers.length, content.requiredCount),
-    isCorrect: matchedAnswers.length >= content.requiredCount,
+    pointsAwarded: shortAnswerPoints(matchedAnswers.length, content.answers.length),
+    isCorrect: matchedAnswers.length >= content.answers.length,
     matchedAnswers,
-    methods: methods.length > 0 ? methods : ['exact-match'],
+    methods,
   };
 }

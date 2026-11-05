@@ -1,7 +1,11 @@
 'use client';
 
-import { ExclamationTriangleIcon } from '../icons/ExclamationTriangleIcon';
-import { Modal } from '../Modal';
+import { PbDialog } from '../pebble/PbDialog';
+
+const KEEP_BUTTON_CLASS =
+  'h-[42px] rounded-full border-[1.5px] border-pb-action bg-pb-action px-[22px] text-[13px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-action-hover hover:bg-pb-action-hover disabled:cursor-not-allowed disabled:opacity-60';
+const CONFIRM_BUTTON_CLASS =
+  'h-[42px] rounded-full border-[1.5px] border-pb-red-600 bg-pb-red-600 px-[22px] text-[13px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-red-700 hover:bg-pb-red-700 disabled:cursor-not-allowed disabled:opacity-60';
 
 // ---------------------------------------------------------------------------
 // Exit confirmation
@@ -14,9 +18,10 @@ export interface MockExamExitModalProps {
 }
 
 /**
- * @description Confirms leaving mid-attempt. Copy deliberately hedges on the exact consequence
- * ("may be lost or may count as incomplete") rather than asserting specific save/scoring behavior
- * that hasn't been confirmed with the team — see the Mock Exam UI brief.
+ * @description "Quit the mock exam?" (prototype `exitAsk`, mock mode), with "Keep going" as the
+ * safe green action and "Quit exam" in red. The body states what actually happens here rather
+ * than the prototype's "answers will be discarded": the attempt stays open with its answers
+ * saved, and the server-side deadline keeps running and auto-submits it.
  */
 export function MockExamExitModal({
   open,
@@ -24,39 +29,22 @@ export function MockExamExitModal({
   onConfirm,
 }: MockExamExitModalProps): React.JSX.Element {
   return (
-    <Modal
+    <PbDialog
       open={open}
       onClose={onClose}
-      panelClassName="flex w-full max-w-[400px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-    >
-      <div className="flex flex-col items-center px-6 pt-8 pb-2 text-center">
-        <div className="flex size-14 items-center justify-center rounded-full bg-[#fef2f2]">
-          <ExclamationTriangleIcon className="size-7 text-[#ef4444]" />
-        </div>
-        <p className="pt-4 font-heading text-lg font-bold text-[#101828]">Exit Mock Exam?</p>
-        <p className="pt-1.5 text-sm text-[#6a7282]">
-          Leaving now may lose your progress on the current timer, or your attempt may count as
-          incomplete. This isn&apos;t like Study Area or Zen Mode, where progress saves per item.
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-2 px-6 pt-4 pb-6">
-        <button
-          type="button"
-          onClick={onConfirm}
-          className="rounded-xl bg-[#ef4444] py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#dc2626] active:scale-[0.98]"
-        >
-          Exit Mock Exam
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-xl border border-[#e5e7eb] py-2.5 text-sm font-medium text-[#364153] transition-colors duration-150 hover:bg-[#f9fafb] active:scale-[0.98]"
-        >
-          Cancel
-        </button>
-      </div>
-    </Modal>
+      title="Quit the mock exam?"
+      description="Your answers so far are saved, but the timer can't be paused — it keeps running while you're away, and the exam is submitted automatically when time runs out."
+      footer={
+        <>
+          <button type="button" onClick={onClose} className={KEEP_BUTTON_CLASS}>
+            Keep going
+          </button>
+          <button type="button" onClick={onConfirm} className={CONFIRM_BUTTON_CLASS}>
+            Quit exam
+          </button>
+        </>
+      }
+    />
   );
 }
 
@@ -69,76 +57,48 @@ export interface MockExamSubmitModalProps {
   readonly onClose: () => void;
   readonly onConfirm: () => void;
   readonly unansweredCount: number;
-  readonly totalQuestions: number;
   readonly submitting?: boolean;
 }
 
 /**
- * @description Confirms submission, surfacing the unanswered count (from the same
- * Answered/Flagged tracking the sidebar uses) when there is one, since submitting with gaps is
- * common and easy to do by accident.
+ * @description The unanswered-questions submit dialog (prototype `finishAsk`, mock mode): "Submit
+ * with N questions unanswered?", "Keep working" / "Submit anyway". Only shown when something is
+ * unanswered — with every question answered, Finish session submits straight away.
  */
 export function MockExamSubmitModal({
   open,
   onClose,
   onConfirm,
   unansweredCount,
-  totalQuestions,
   submitting = false,
 }: MockExamSubmitModalProps): React.JSX.Element {
-  const hasUnanswered = unansweredCount > 0;
-
   return (
-    <Modal
+    <PbDialog
       open={open}
       onClose={submitting ? () => {} : onClose}
       closeOnBackdropClick={!submitting}
-      panelClassName="flex w-full max-w-[400px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-    >
-      <div className="flex flex-col items-center px-6 pt-8 pb-2 text-center">
-        <div
-          className={`flex size-14 items-center justify-center rounded-full ${
-            hasUnanswered ? 'bg-[#fff6d4]' : 'bg-[#fef9eb]'
-          }`}
-        >
-          <ExclamationTriangleIcon
-            className={`size-7 ${hasUnanswered ? 'text-[#bb4d00]' : 'text-gold'}`}
-          />
-        </div>
-        <p className="pt-4 font-heading text-lg font-bold text-[#101828]">Submit Exam?</p>
-        <p className="pt-1.5 text-sm text-[#6a7282]">
-          {hasUnanswered ? (
-            <>
-              You have{' '}
-              <span className="font-semibold text-[#bb4d00]">
-                {unansweredCount} unanswered question{unansweredCount === 1 ? '' : 's'}
-              </span>{' '}
-              out of {totalQuestions}. Submit anyway?
-            </>
-          ) : (
-            `You've answered all ${totalQuestions} questions. Once submitted, you can't make further changes.`
-          )}
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-2 px-6 pt-4 pb-6">
-        <button
-          type="button"
-          onClick={onConfirm}
-          disabled={submitting}
-          className="rounded-xl bg-navy py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-navy-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {submitting ? 'Submitting…' : 'Submit Exam'}
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={submitting}
-          className="rounded-xl border border-[#e5e7eb] py-2.5 text-sm font-medium text-[#364153] transition-colors duration-150 hover:bg-[#f9fafb] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          Keep Reviewing
-        </button>
-      </div>
-    </Modal>
+      title={`Submit with ${unansweredCount} ${unansweredCount === 1 ? 'question' : 'questions'} unanswered?`}
+      description="Unanswered questions are scored as incorrect. You can't change your answers after submitting."
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className={KEEP_BUTTON_CLASS}
+          >
+            Keep working
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={submitting}
+            className={CONFIRM_BUTTON_CLASS}
+          >
+            {submitting ? 'Submitting…' : 'Submit anyway'}
+          </button>
+        </>
+      }
+    />
   );
 }

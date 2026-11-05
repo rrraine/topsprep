@@ -15,7 +15,7 @@ const BASE_USER = {
   role: 'STUDENT',
   emailVerifiedAt: null,
   targetExamDate: null,
-  goalLevel: 3,
+  goalCompetencyLevel: 3,
   createdAt: new Date('2026-09-01T00:00:00Z'),
   updatedAt: new Date('2026-09-01T00:00:00Z'),
 };
