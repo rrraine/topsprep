@@ -8,6 +8,7 @@ const EMPTY_STUDY_PLAN_OVERVIEW: StudyPlanOverview = {
     topicId: null,
     topicName: null,
     moduleLabel: null,
+    domainCode: null,
     competencyPercent: null,
     reasonText: null,
     recommendedTopicCount: 0,

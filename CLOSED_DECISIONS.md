@@ -5,6 +5,22 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
 
 ## BACKEND
 
+- **2026-11-05 — Single-topic practice (Study Plan, dashboard "Today's Mission", Progress's
+  "Biggest gain"/Knowledge Map) runs as a one-topic TARGETED session, not a reintroduced
+  STUDY_AREA mode.** Clicking into any of these entry points 400'd at `POST
+/student/practice/sessions`: they all sent `mode: 'STUDY_AREA'` via `/study-plan/session?
+topicId=...`, a leftover from before `SessionMode.STUDY_AREA`/`PracticeSession.topicId` were cut
+  from the schema (2026-10-31/11-03 DATABASE entries below) — the backend's `@IsEnum(SessionMode)`
+  rejects it outright. Confirmed with the developer: fix by routing all four entry points through
+  the same `TARGETED` + `PracticeConfig` pattern the dashboard's Focus Area card and Library
+  Practice setup already use, scoped to just the one clicked topic (`singleTopicPracticeConfig`,
+  `subtopicIds: [topicId]`, `count: 10`, untimed, feedback each question) — not restoring a
+  separate Study Area session type. Removed the now-fully-dead `/study-plan/session` page and the
+  `STUDY_AREA` member of `AdaptivePracticeMode`/`PracticeSessionMode` and their related plumbing.
+  Required threading a `domainCode` through `StudyPlanPriority` and `StudentDashboardMission`
+  (types + `roadmap.service.ts`/`student.service.ts` + frontend response mappers), since the
+  dashboard mission card had `topicId` but no paired domain code to build the config from.
+
 - **2026-11-04 — `merge/rebrand-to-dev` ← `feat/rebrand` conflict resolution: origin/createdBy
   tracking dropped; admin content-bank CRUD ported to the new schema.** Merging `feat/rebrand`
   (124 commits past the `ddedb5f` merge-base — the Question/Option/Answer schema rebrand, Pebble
@@ -114,6 +130,13 @@ page.tsx`'s edit-prefill and `ProfileSections.tsx`'s `Role` label map were missi
   All users / My region / My school. Region and school groups show no numbers until at least
   `MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE` (5) other students are in them, so a small group's averages
   can't give away one classmate's score; still aggregate-only, never another student's identity.
+- **2026-11-05 — Re-confirmed: the Benchmark tab's cross-student comparison stays a sanctioned
+  exception to design rule #1.** A code review flagged `MockExamService.getBenchmark` as a
+  possible rule-#1 violation (peer/cohort comparison), not having the 2026-10-30/11-02 entries
+  above in view. Developer re-confirmed it's allowed: the tab only ever surfaces the mean score
+  per school/region (plus the existing percentile/distribution), never any individual student's
+  data. No behavior change — `.claude/CLAUDE.md` rule #1 updated to reference this entry so it
+  stops getting re-flagged.
 - **2026-10-31 — Mock Exam weekly limit removed (behavior change).** The one-attempt-per-Mon–Sun
   -week rule (SRS UC-3.3, `docs/FEATURES.md`, the prototype's "1 of 1 left this week" chip) is
   dropped entirely: students can take as many Mock Exams as they want. The only remaining

@@ -693,6 +693,7 @@ export class StudentService {
       },
       mission: {
         topicId: priority.topicId,
+        domainCode: priority.domainCode,
         moduleLabel: priority.moduleLabel,
         isPriority: priority.topicName !== null,
         description: priority.topicName,

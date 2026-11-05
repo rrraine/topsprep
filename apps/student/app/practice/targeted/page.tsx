@@ -38,12 +38,5 @@ export default function TargetedPracticePage(): React.JSX.Element | null {
 
   if (!config) return null;
 
-  return (
-    <AdaptivePracticeHost
-      mode="TARGETED"
-      topicId={null}
-      config={config}
-      exitDestination="/library"
-    />
-  );
+  return <AdaptivePracticeHost mode="TARGETED" config={config} exitDestination="/library" />;
 }

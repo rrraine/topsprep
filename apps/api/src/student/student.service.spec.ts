@@ -173,7 +173,7 @@ describe('StudentService', () => {
         { provide: PreAssessmentService, useValue: preAssessmentService },
         { provide: RoadmapService, useValue: roadmapService },
         { provide: RedisRateLimiterService, useValue: rateLimiter },
-        { provide: AppConfigService, useValue: { isTest: false, aiModel: 'gemini-2.5-flash' } },
+        { provide: AppConfigService, useValue: { isTest: false, aiModel: 'test-model' } },
         { provide: MockExamService, useValue: mockExamService },
         { provide: ProgressInsightsService, useValue: progressInsightsService },
         { provide: SupportService, useValue: supportService },
@@ -384,6 +384,28 @@ describe('StudentService', () => {
         BadRequestException,
       );
       expect(progressSyncService.startSession).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('suggestSchools', () => {
+    it('delegates to SchoolService', async () => {
+      const suggestions = [{ id: 'school_1', name: 'Cebu Institute of Technology' }];
+      schoolService.suggest.mockResolvedValue(suggestions);
+
+      const result = await service.suggestSchools('cebu');
+
+      expect(schoolService.suggest).toHaveBeenCalledWith('cebu');
+      expect(result).toBe(suggestions);
+    });
+  });
+
+  describe('submitProblemReport', () => {
+    it('delegates to SupportService', async () => {
+      const payload = { type: 'bug' as const, page: 'Dashboard', description: 'Button is broken' };
+
+      await service.submitProblemReport('user_1', payload);
+
+      expect(supportService.submitProblemReport).toHaveBeenCalledWith('user_1', payload);
     });
   });
 
