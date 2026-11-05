@@ -226,21 +226,13 @@ describe('ProgressSyncService', () => {
       });
     });
 
-    it('throws NotFoundException instead of leaking a silent no-op when nothing matched', async () => {
+    it('throws NotFoundException instead of leaking a silent no-op when nothing matched (wrong owner, missing session, or already SUBMITTED)', async () => {
+      // The IN_PROGRESS scoping in the where-clause means an already-completed session matches
+      // nothing here too, so a duplicate/retried complete call can't push completedAt forward
+      // and shift which calendar day the session counts toward.
       prisma.practiceSession.updateMany.mockResolvedValue({ count: 0 });
 
       await expect(service.completeSession('user_1', 'not-mine')).rejects.toThrow(
-        NotFoundException,
-      );
-    });
-
-    it('throws NotFoundException (not a silent re-arm) when the session is already SUBMITTED', async () => {
-      // The IN_PROGRESS scoping in the where-clause means an already-completed session matches
-      // nothing here — asserted above — so a duplicate/retried complete call can't push
-      // completedAt forward and shift which calendar day the session counts toward.
-      prisma.practiceSession.updateMany.mockResolvedValue({ count: 0 });
-
-      await expect(service.completeSession('user_1', 'already-submitted')).rejects.toThrow(
         NotFoundException,
       );
     });

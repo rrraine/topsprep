@@ -221,7 +221,7 @@ describe('StudentService', () => {
         topicId: 'topic_a',
         topicCode: '1.1.1.1',
         topicName: 'Topic A',
-        domainCode: 'TECHNOLOGY',
+        domainCode: 'M1',
         estimate: 0.64,
         observationCount: 3,
       });
