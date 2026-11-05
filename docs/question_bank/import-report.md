@@ -1,26 +1,27 @@
 # Pebble Question Bank import report
 
-Run at: 2026-11-05T04:41:50.256Z
+Run at: 2026-11-05T17:46:40.411Z
 Source: docs/question_bank/Pebble_Question_Bank_Partial.xlsx
 
 ## Schools
 
 - Created: 0
-- Skipped as duplicate of an existing school: 6
+- Skipped as duplicate of an existing school: 7
   - "Cebu Institute of Technology — University" -> matched existing "Cebu Institute of Technology — University"
   - "University of San Carlos" -> matched existing "University of San Carlos"
   - "University of Cebu" -> matched existing "University of Cebu"
   - "University of San Jose-Recoletos" -> matched existing "University of San Jose-Recoletos"
   - "Cebu Technological University" -> matched existing "Cebu Technological University"
   - "University of Southern Philippines Foundation" -> matched existing "University of Southern Philippines Foundation"
+  - "University of the Philippines" -> matched existing "University of the Philippines"
 
 ## Questions
 
-- Created: 512
-- Updated (already imported from a prior run): 0
+- Created: 0
+- Updated (already imported from a prior run): 758
 - Skipped (missing/unresolvable data): 0
-- Imported with incomplete context data (missing image/text, filled with a fallback or dropped): 13
-  - placeholder ids: 289, 296, 300, 305, 355, 358, 363, 369, 380, 406, 421, 487, 501
+- Imported with incomplete context data (missing image/text, filled with a fallback or dropped): 21
+  - placeholder ids: 289, 296, 300, 305, 355, 358, 363, 369, 406, 421, 487, 501, 541, 543, 566, 573, 619, 661, 682, 731, 732
 
 ## Pre-Test Questions tab
 

@@ -1,6 +1,11 @@
 import type { MockExamQuestion as MockExamQuestionData } from '@topsprep/types';
 import { ExampleCodeBlock } from '../practice-zen/ExampleCodeBlock';
-import { ShortAnswerBlanks, SubQuestionAnswer, SubQuestionNote } from '../shared/AnswerInputs';
+import {
+  ShortAnswerBlanks,
+  splitSubQuestionPrompt,
+  SubQuestionAnswer,
+  SubQuestionNote,
+} from '../shared/AnswerInputs';
 import { MarkdownText } from '../shared/MarkdownText';
 import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 import type { AnswerSaveState } from '../shared/SaveIndicator';
@@ -80,6 +85,10 @@ export function MockExamQuestion({
   const optionFontPx = EXAM_OPTION_FONT_PX[zoomLevel] ?? EXAM_OPTION_FONT_PX[1];
   const answered = value.trim().length > 0;
   const subCount = question.type === 'short-answer' ? (question.subQuestionCount ?? 0) : 0;
+  // The prompt itself carries the `///SUBQUESTIONS` block when there is one — split it into the
+  // shared stem (shown once, above) and each part's own statement (shown in its own tab).
+  const { stem: promptStem, parts: subPrompts } =
+    subCount > 1 ? splitSubQuestionPrompt(question.prompt) : { stem: question.prompt, parts: [] };
   const blankCount =
     question.type === 'short-answer' ? Math.max(1, question.requiredCount ?? 1) : 1;
   const instruction =
@@ -119,7 +128,7 @@ export function MockExamQuestion({
         <div className="flex min-w-0 flex-col gap-4">
           <div className="mt-1.5" style={{ fontSize: questionFontPx }}>
             <MarkdownText
-              text={question.prompt}
+              text={promptStem}
               className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
             />
           </div>
@@ -188,6 +197,7 @@ export function MockExamQuestion({
             onChange={onChange}
             fontSizePx={optionFontPx}
             idPrefix={`mock-${question.id}`}
+            prompts={subPrompts}
           />
         ) : null}
 

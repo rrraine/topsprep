@@ -38,7 +38,7 @@ const VIEW_OPTIONS = [
 function shortAnswerValueOf(answer: PracticeItemAnswer | null): string {
   if (!answer) return '';
   if (answer.type === 'short-answer') return answer.answers.join('\n');
-  if (answer.type === 'description') return answer.text;
+  if (answer.type === 'description' || answer.type === 'critical-thinking') return answer.text;
   return '';
 }
 
@@ -288,7 +288,11 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
     embedded: true as const,
   };
 
-  if (question.type === 'short-answer') {
+  if (
+    question.type === 'short-answer' ||
+    question.type === 'description' ||
+    question.type === 'critical-thinking'
+  ) {
     return (
       <ShortAnswerPractice
         {...sharedProps}
@@ -303,9 +307,8 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
   }
 
   if (question.type !== 'mcq') {
-    // Unreachable — `PracticeQuestion` only has 'mcq'/'short-answer' variants now (the Question
-    // Types are fixed at 4; Diagramming/Programming were removed, not just unreachable). Satisfies
-    // the type narrowing for `McqPractice` below.
+    // Unreachable — `PracticeQuestion` only has these four variants (Diagramming/Programming were
+    // removed, not just unreachable). Satisfies the type narrowing for `McqPractice` below.
     return (
       <div className="flex min-h-screen w-full flex-col bg-pb-surface">
         <PebbleMinimalTopBar label="Review" />

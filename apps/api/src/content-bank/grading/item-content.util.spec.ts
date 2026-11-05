@@ -208,4 +208,34 @@ describe('sub-questions', () => {
     const content = readGradableContent(row(['only']));
     expect(toStudentItemContent(content)).not.toHaveProperty('subQuestionCount');
   });
+
+  it('treats several model answers as sub-questions for Critical Thinking too', () => {
+    const ctRow: QuestionContentRow = {
+      type: 'CRITICAL_THINKING',
+      criticalThinkingScore: 60,
+      mcqOption: null,
+      modelAnswer: { modelText: ['first', 'second'] },
+    };
+    const content = readGradableContent(ctRow);
+    expect(content).toEqual({
+      type: 'critical-thinking',
+      data: { modelAnswerText: 'Question 1: first\n\nQuestion 2: second', subQuestionCount: 2 },
+      score: 60,
+    });
+    expect(toStudentItemContent(content)).toMatchObject({
+      type: 'critical-thinking',
+      subQuestionCount: 2,
+    });
+  });
+
+  it('leaves a single Critical Thinking model answer as one part', () => {
+    const ctRow: QuestionContentRow = {
+      type: 'CRITICAL_THINKING',
+      criticalThinkingScore: 60,
+      mcqOption: null,
+      modelAnswer: { modelText: ['only'] },
+    };
+    const content = readGradableContent(ctRow);
+    expect(toStudentItemContent(content)).not.toHaveProperty('subQuestionCount');
+  });
 });

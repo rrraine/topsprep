@@ -1297,11 +1297,11 @@ export class ProgressSyncService {
 
     const [items, answeredInSession, lastAnswered, estimates] = await Promise.all([
       this.prisma.question.findMany({
-        // CRITICAL_THINKING is excluded — like Mock Exam's paper slots, Zen's type rotation
-        // (`ROUTING_ITEM_TYPES`) is defined over the three remaining TOPCIT types only; it has no
-        // adaptive-routing slot yet (TARGETED mode can still serve it explicitly, by request —
-        // see `routeTargetedItemIds`/`itemTypeFor`).
-        where: { ...PUBLISHED_QUESTION_FILTER, type: { not: QuestionType.CRITICAL_THINKING } },
+        // CRITICAL_THINKING used to be excluded here (Zen's type rotation ran over the other three
+        // `QuestionType`s only) — reinstated per the 2026-11-06 decision (`CLOSED_DECISIONS.md`)
+        // reversing that exclusion; it now rotates through `ROUTING_ITEM_TYPES` like every other
+        // type. Mock Exam's own paper-type weighting is unaffected and still has no slot for it.
+        where: PUBLISHED_QUESTION_FILTER,
         select: {
           id: true,
           topicId: true,
@@ -1325,8 +1325,7 @@ export class ProgressSyncService {
       id: item.id,
       topicId: item.topicId,
       domainCode: item.topic.subsection.section.domain.code,
-      // Safe: the query above already excludes CRITICAL_THINKING.
-      type: toRoutingItemType(item.type as Exclude<QuestionType, 'CRITICAL_THINKING'>),
+      type: toRoutingItemType(item.type),
     }));
     const typeById = new Map(candidates.map((candidate) => [candidate.id, candidate.type]));
 

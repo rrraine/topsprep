@@ -81,10 +81,11 @@ function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
 }
 
 /**
- * @description One adaptive Zen/Targeted session on the shared practice templates (MCQ, Short
- * Answer). Questions are routed by `progress-sync/` a few at a time as the student moves
- * forward, and every answer is graded server-side: selecting an MCQ option or revealing a Short
- * Answer. Revealing before answering records a miss.
+ * @description One adaptive Zen/Targeted session on the shared practice templates (MCQ, and the
+ * free-text template shared by Short Answer/Description/Critical Thinking). Questions are routed
+ * by `progress-sync/` a few at a time as the student moves forward, and every answer is graded
+ * server-side: selecting an MCQ option or revealing a free-text answer. Revealing before
+ * answering records a miss.
  *
  * Every mode renders inside one `<PracticeSessionFrame>` (header with elapsed time and zoom,
  * question boxes + tracking progress, tools, Previous/Next, Finish session), kept mounted across
@@ -279,7 +280,12 @@ export function AdaptivePracticeHost({
   function renderQuestion(): React.JSX.Element | null {
     if (!slot) return null;
 
-    if (slot && question?.type === 'short-answer') {
+    if (
+      slot &&
+      (question?.type === 'short-answer' ||
+        question?.type === 'description' ||
+        question?.type === 'critical-thinking')
+    ) {
       return (
         <ShortAnswerPractice
           {...sharedProps}

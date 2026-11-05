@@ -115,6 +115,20 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
       if (!modelText || modelText.length === 0 || typeof row.criticalThinkingScore !== 'number') {
         return malformed();
       }
+      if (modelText.length > 1) {
+        // Same convention as Descriptive above: one model answer per sub-question, graded as a
+        // whole against all of them, labelled the same way the student's answer is.
+        return {
+          type: 'critical-thinking',
+          data: {
+            modelAnswerText: modelText
+              .map((text, index) => `Question ${index + 1}: ${text}`)
+              .join('\n\n'),
+            subQuestionCount: modelText.length,
+          },
+          score: row.criticalThinkingScore,
+        };
+      }
       return {
         type: 'critical-thinking',
         data: { modelAnswerText: modelText[0]! },
@@ -162,6 +176,9 @@ export function toStudentItemContent(content: GradableContent): StudentItemConte
         type: 'critical-thinking',
         maxWords: DESCRIPTIVE_MAX_WORDS,
         totalScore: content.score,
+        ...(content.data.subQuestionCount
+          ? { subQuestionCount: content.data.subQuestionCount }
+          : {}),
       };
   }
 }

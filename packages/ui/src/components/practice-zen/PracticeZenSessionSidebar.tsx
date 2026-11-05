@@ -30,11 +30,15 @@ const NAV_BUTTON_CLASSES: Record<PracticeQuestionNavState, string> = {
 const ITEM_TYPE_DOT_CLASSES: Record<PracticeQuestionType, string> = {
   mcq: 'bg-pb-domain-sw',
   'short-answer': 'bg-pb-domain-arch',
+  description: 'bg-pb-domain-data',
+  'critical-thinking': 'bg-pb-domain-sec',
 };
 
 const ITEM_TYPE_LABELS: Record<PracticeQuestionType, string> = {
   mcq: 'Multiple Choice',
   'short-answer': 'Short Answer',
+  description: 'Descriptive',
+  'critical-thinking': 'Critical Thinking',
 };
 
 export interface PracticeZenSessionSidebarProps {
