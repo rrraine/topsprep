@@ -33,6 +33,10 @@ import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { fetchMockExamHistory } from '../../lib/mock-exam-api';
 import { fetchKnowledgeMap, fetchStudyProfileRadar } from '../../lib/progress-api';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
+import {
+  singleTopicPracticeConfig,
+  writePendingTargetedConfig,
+} from '../../lib/targeted-practice-config';
 
 type AnalysisTab = 'trend' | 'map' | 'radar';
 type LowerTab = 'by-domain' | 'mock-scores';
@@ -224,8 +228,10 @@ function ProgressContent(): React.JSX.Element {
     ? history.length - history.indexOf(previousMockAttempt)
     : null;
 
-  const practiceTopic = (topicId: string): void =>
-    router.push(`/study-plan/session?topicId=${encodeURIComponent(topicId)}`);
+  const practiceTopic = (domainCode: string, topicId: string): void => {
+    writePendingTargetedConfig(singleTopicPracticeConfig(domainCode, topicId));
+    router.push('/practice/targeted');
+  };
 
   const currentLevel = latest ? topcitLevelForScore(latest.estimatedScore) : 1;
   const nextLevelFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel];
@@ -334,7 +340,9 @@ function ProgressContent(): React.JSX.Element {
                     title={biggestGainTopic.title}
                     subline={biggestGainTopic.subline}
                     statusLabel={`${biggestGainTopic.masteryPercent}% mastery`}
-                    onClick={() => practiceTopic(biggestGainTopic.topicId)}
+                    onClick={() =>
+                      practiceTopic(biggestGainTopic.domainCode, biggestGainTopic.topicId)
+                    }
                   />
                 </div>
               ) : null}
@@ -453,7 +461,9 @@ function ProgressContent(): React.JSX.Element {
                       area={selectedArea}
                       targetPercent={map.targetPercent}
                       onClose={closePanel}
-                      onPracticeTopic={practiceTopic}
+                      onPracticeTopic={(topicId) =>
+                        practiceTopic(selectedArea?.code ?? byDomainArea?.code ?? 'M1', topicId)
+                      }
                     />
                   </div>
                 </>

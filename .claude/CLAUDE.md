@@ -78,7 +78,12 @@ domain+item routing) lives in `progress-sync/`, not split with `student/` — im
 ## Non-negotiable design rules
 
 1. **No gamification** — no leaderboards, rankings, peer/cohort comparison, ever. Progress views
-   (Knowledge Map, Study Profile Radar) compare a student only to their own history.
+   (Knowledge Map, Study Profile Radar) compare a student only to their own history. **One sanctioned
+   exception:** the Dashboard Benchmark tab (`MockExamService.getBenchmark`) — aggregate-only
+   (percentile rank, score distribution, mean score per All users/My region/My school group),
+   never another student's identity or individual score; region/school groups below
+   `MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE` show no numbers. See `CLOSED_DECISIONS.md` (BACKEND,
+   2026-10-30, 2026-11-02, 2026-11-05) — don't flag this tab again as a rule violation.
 2. **No real TOPCIT exam items anywhere.** Every item is originally authored against the official
    syllabus — never sourced/derived from real exam questions.
 3. **AI-drafted items always route through `review-queue/`** before publishing — no auto-publish

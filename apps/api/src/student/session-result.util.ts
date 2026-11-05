@@ -194,7 +194,7 @@ export function targetedSessionLabel(topicNames: string[]): string {
 }
 
 export function sessionResultTitle(
-  mode: Extract<SessionMode, 'ZEN' | 'STUDY_AREA' | 'TARGETED'>,
+  mode: Extract<SessionMode, 'ZEN' | 'TARGETED'>,
   sessionNumber: number,
 ): string {
   return `${MODE_TITLE[mode]} #${sessionNumber} complete`;
@@ -202,7 +202,7 @@ export function sessionResultTitle(
 
 export function buildSessionResult(input: {
   id: string;
-  mode: Extract<SessionMode, 'ZEN' | 'STUDY_AREA' | 'TARGETED'>;
+  mode: Extract<SessionMode, 'ZEN' | 'TARGETED'>;
   sessionNumber: number;
   responses: SessionResponseDetail[];
   domainDeltas: SessionDomainDeltaRow[];

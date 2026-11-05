@@ -9,6 +9,25 @@ import type { PracticeConfig } from '@topsprep/types';
  */
 const STORAGE_KEY = 'topsprep_targeted_practice_config';
 
+/** Item count for a single-topic practice pick (Study Plan lesson, dashboard Focus Area card,
+ *  Progress's "Biggest gain"/Knowledge Map rows) — `SessionMode.STUDY_AREA` was cut from the
+ *  schema (`CLOSED_DECISIONS.md`, DATABASE 2026-10-31/11-03), so these all route through a
+ *  one-topic TARGETED config instead of a dedicated Study Area session. */
+const SINGLE_TOPIC_PRACTICE_COUNT = 10;
+
+/** @description Builds the one-topic `PracticeConfig` every "practice this topic" entry point
+ *  (Study Plan, dashboard, Progress) hands to `writePendingTargetedConfig`. */
+export function singleTopicPracticeConfig(domainCode: string, topicId: string): PracticeConfig {
+  return {
+    domain: domainCode,
+    subtopicIds: [topicId],
+    types: [],
+    count: SINGLE_TOPIC_PRACTICE_COUNT,
+    timeLimitMin: 0,
+    check: 'each',
+  };
+}
+
 /** @description Stores the config right before navigating to `/practice/targeted`. */
 export function writePendingTargetedConfig(config: PracticeConfig): void {
   try {

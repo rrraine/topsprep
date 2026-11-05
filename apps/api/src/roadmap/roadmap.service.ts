@@ -109,6 +109,7 @@ export class RoadmapService {
         topicId: top?.topic.id ?? null,
         topicName: top?.topic.name ?? null,
         moduleLabel: top ? `${top.topic.areaCode} · ${areaTitle(top.topic)}` : null,
+        domainCode: top ? (top.topic.areaCode as TopcitModuleCode) : null,
         competencyPercent: top && top.estimate !== null ? toPercent(top.estimate) : null,
         reasonText: top ? await this.reasonFor(userId, top, student) : null,
         recommendedTopicCount: priorities.length,

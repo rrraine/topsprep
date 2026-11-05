@@ -99,6 +99,7 @@ const EMPTY_PRIORITY: StudyPlanPriority = {
   topicId: null,
   topicName: null,
   moduleLabel: null,
+  domainCode: null,
   competencyPercent: null,
   reasonText: null,
   recommendedTopicCount: 0,
@@ -158,6 +159,9 @@ function mapStudyPlanOverviewResponse(raw: unknown): StudyPlanOverview {
       topicId: stringOrNull(priority.topicId),
       topicName: stringOrNull(priority.topicName),
       moduleLabel: stringOrNull(priority.moduleLabel),
+      domainCode: VALID_MODULE_CODES.has(priority.domainCode as string)
+        ? (priority.domainCode as StudyPlanPriority['domainCode'])
+        : null,
       competencyPercent: numberOrNull(priority.competencyPercent),
       reasonText: stringOrNull(priority.reasonText),
       recommendedTopicCount: numberOrDefault(
