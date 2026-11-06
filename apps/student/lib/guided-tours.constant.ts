@@ -1,13 +1,15 @@
 import type { PbGuidedTourStep } from '@topsprep/ui';
 
 /**
- * Per-screen guided tour copy, transcribed verbatim from the design handoff's prototype
- * (`docs/handoff/Pebble v4.dc.html`, `const TOURS`). Target ids must exist as
- * `id` attributes on the matching wrapper element on each screen before that screen's tour can be
- * wired up (Standards: "Steps per screen" table, `docs/handoff/SCREEN_SPECS.md`
- * §G). Only `dashboard` is currently wired to a trigger (`apps/student/app/dashboard/page.tsx`) —
- * the rest are kept here, ready to wire, so their copy doesn't need re-deriving from the handoff
- * when Plan/Library/Review/Progress get their own tours.
+ * Per-screen guided tour copy. Originally transcribed verbatim from the design handoff's
+ * prototype (`docs/handoff/Pebble v4.dc.html`, `const TOURS`); every screen is now wired to both a
+ * manual trigger (the shell's "?" button) and an auto-play on that tab's first visit
+ * (`useGuidedTour`). Target ids must exist as `id` attributes on the matching wrapper element on
+ * each screen (Standards: "Steps per screen" table, `docs/handoff/SCREEN_SPECS.md` §G).
+ * `plan`'s 3rd step diverges from that verbatim copy: the prototype's "Weekly focus" bar
+ * (`p-focus`) was superseded by the "My plan" card (`p-my`) in design v4.1 — see
+ * `apps/student/app/study-plan/_components/MyPlanCard.tsx`'s doc comment — so this step targets
+ * `p-my` with copy describing that card instead of the removed bar.
  */
 export const GUIDED_TOURS: Record<string, PbGuidedTourStep[]> = {
   dashboard: [
@@ -44,9 +46,9 @@ export const GUIDED_TOURS: Record<string, PbGuidedTourStep[]> = {
       body: 'Each session explains why it was planned. Mark it done or start it right away.',
     },
     {
-      targetId: 'p-focus',
-      title: 'Weekly focus',
-      body: "How this week's minutes are split across domains, weighted toward your weak areas.",
+      targetId: 'p-my',
+      title: 'My plan',
+      body: 'Your study days, session length, and weekly target, with a 7-day schedule strip. Edit plan to change any of it.',
     },
   ],
   library: [

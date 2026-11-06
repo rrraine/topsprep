@@ -10,8 +10,8 @@ import {
   ZenIcon,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
+import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 
@@ -27,7 +27,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = usePracticeAreaOverview();
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
-  const [tourOpen, setTourOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useGuidedTour('review', shellProps.identity.email);
 
   return (
     <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>

@@ -24,6 +24,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
+import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { EMPTY_STUDY_PLAN_OVERVIEW, fetchStudyPlanOverview } from '../../lib/study-plan-api';
@@ -242,7 +243,7 @@ export default function StudyPlanPage(): React.JSX.Element {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const calendarTriggerRef = useRef<HTMLButtonElement>(null);
   const [calendarMonth, setCalendarMonth] = useState(today);
-  const [tourOpen, setTourOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useGuidedTour('plan', shellProps.identity.email);
   const [dayScope, setDayScope] = useState<DayScope>('today');
   const [scopePage, setScopePage] = useState(1);
 

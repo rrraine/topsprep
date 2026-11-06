@@ -30,9 +30,10 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo, useRef, useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
+import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
+import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { fetchMockExamHistory } from '../../lib/mock-exam-api';
 import { fetchKnowledgeMap, fetchStudyProfileRadar } from '../../lib/progress-api';
-import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import {
   singleTopicPracticeConfig,
   writePendingTargetedConfig,
@@ -142,7 +143,7 @@ function ProgressContent(): React.JSX.Element {
     searchParams.get('lower') === 'mock-scores' ? 'mock-scores' : 'by-domain',
   );
 
-  const [tourOpen, setTourOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useGuidedTour('progress', shellProps.identity.email);
   const [scoreSort, setScoreSort] = useState<'desc' | 'asc'>('desc');
   const [scorePage, setScorePage] = useState(1);
 

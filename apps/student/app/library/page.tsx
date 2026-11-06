@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { LIBRARY_TYPE_FILTER_OPTIONS } from '../constants/library.constant';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
+import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { useLibraryOverview } from '../../lib/hooks/use-library-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import {
@@ -63,7 +64,7 @@ export default function LibraryPage(): React.JSX.Element {
   // away from and back to.
   const [manualDomainCode, setManualDomainCode] = useState<string | null>(null);
   const [browseOpen, setBrowseOpen] = useState<Record<string, BrowseOpenState>>({});
-  const [tourOpen, setTourOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useGuidedTour('library', shellProps.identity.email);
   const [searchCollapse, setSearchCollapse] = useState<SearchCollapseState>({
     keyword: '',
     closedSectionIds: new Set(),

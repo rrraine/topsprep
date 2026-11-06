@@ -21,6 +21,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
+import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
@@ -102,7 +103,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
   const { data, isLoading, error } = useStudentDashboardOverview();
   const countdown = useExamCountdown(data.countdown);
-  const [tourOpen, setTourOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useGuidedTour('dashboard', shellProps.identity.email);
   const [leftTab, setLeftTab] = useState<LeftTab>('focus-area');
   const [rightTab, setRightTab] = useState<RightTab>('week');
   const knowledgeMapQuery = useQuery({
