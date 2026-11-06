@@ -1,16 +1,21 @@
 import { BKT_PRIOR_L0 } from './bkt.util.js';
 
-/** The three remaining TOPCIT question types Zen rotates across, in tie-break order.
- *  `CRITICAL_THINKING` (the `Question.type` schema enum's 4th value, not one of TOPCIT's own
- *  official types) has no slot here — same reasoning as Mock Exam's `PAPER_TYPE_ORDER` in
- *  `mock-exam-blueprint.util.ts`. The caller excludes it from the candidate pool before mapping
- *  through `toRoutingItemType` below. `PERFORMANCE` was dropped from the schema entirely. */
-export const ROUTING_ITEM_TYPES = ['MCQ', 'SHORT_ANSWER', 'DESCRIPTION'] as const;
+/** The four `QuestionType`s Zen rotates across, in tie-break order. `CRITICAL_THINKING` used to
+ *  have no slot here (same reasoning as Mock Exam's `PAPER_TYPE_ORDER` in
+ *  `mock-exam-blueprint.util.ts`, which still excludes it) — reinstated for Zen/Targeted's own
+ *  routing per the 2026-11-06 decision reversing that exclusion (`CLOSED_DECISIONS.md`).
+ *  `PERFORMANCE` was dropped from the schema entirely, so it still has no slot. */
+export const ROUTING_ITEM_TYPES = [
+  'MCQ',
+  'SHORT_ANSWER',
+  'DESCRIPTION',
+  'CRITICAL_THINKING',
+] as const;
 export type RoutingItemType = (typeof ROUTING_ITEM_TYPES)[number];
 
 /** Maps the schema's `QuestionType` to `RoutingItemType` — see `ROUTING_ITEM_TYPES`'s doc comment. */
 export function toRoutingItemType(
-  type: 'MULTIPLE_CHOICE' | 'SHORT_ANSWER' | 'DESCRIPTIVE',
+  type: 'MULTIPLE_CHOICE' | 'SHORT_ANSWER' | 'DESCRIPTIVE' | 'CRITICAL_THINKING',
 ): RoutingItemType {
   switch (type) {
     case 'MULTIPLE_CHOICE':
@@ -19,6 +24,8 @@ export function toRoutingItemType(
       return 'SHORT_ANSWER';
     case 'DESCRIPTIVE':
       return 'DESCRIPTION';
+    case 'CRITICAL_THINKING':
+      return 'CRITICAL_THINKING';
   }
 }
 
@@ -70,7 +77,7 @@ function weightedPick<T>(entries: Array<{ value: T; weight: number }>, random: (
  * item) for Zen Mode, or item-only routing inside a Study Area topic. Pure; the caller supplies the
  * candidate pool (published items, already scoped to the topic for Study Area).
  *
- * 1. **Type** — the four TOPCIT types rotate equally: the type served least so far this session
+ * 1. **Type** — the four `QuestionType`s rotate equally: the type served least so far this session
  *    wins (ties in `ROUTING_ITEM_TYPES` order). Only types present in the pool are considered, so a
  *    bank that's MCQ-only today routes MCQ-only and picks up the other types as they're imported.
  * 2. **Domain** (Zen only) — which of the 4 TOPCIT subjects (M1–M4), weighted by how far the domain's

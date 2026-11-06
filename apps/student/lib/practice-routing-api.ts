@@ -84,8 +84,8 @@ export function runSampleTests(
  * @description Maps a routed item onto the practice templates' question shape, with every answer
  * field left empty — the templates treat an empty key (`correctOptionId`/`modelAnswer`) as "not
  * graded yet" and the host fills it in from `applyGradedResult`. Description and Critical Thinking
- * both render in the Short Answer template (free text). The four `QuestionType`s are fixed — no
- * Diagramming/Programming item type exists, so `PracticeQuestion` no longer models them at all.
+ * each keep their own `type` (so the UI can label/color them apart from Short Answer) but still
+ * render through the same free-text template (`ShortAnswerPractice`/`PracticeFreeTextQuestion`).
  */
 export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion {
   const meta = {
@@ -109,16 +109,35 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
       wrongOptionReasons: {},
     };
   }
+  if (content.type === 'short-answer') {
+    return {
+      ...meta,
+      type: 'short-answer',
+      prompt: item.question,
+      // Several answers → the template shows one labelled blank (A, B, C…) per answer, so the old
+      // "(Give N answers, one per line.)" hint is no longer needed.
+      requiredCount: content.requiredCount,
+      modelAnswer: '',
+      keyPoints: [],
+      explanation: '',
+    };
+  }
+  if (content.type === 'description') {
+    return {
+      ...meta,
+      type: 'description',
+      prompt: item.question,
+      ...(content.subQuestionCount ? { subQuestionCount: content.subQuestionCount } : {}),
+      modelAnswer: '',
+      keyPoints: [],
+      explanation: '',
+    };
+  }
   return {
     ...meta,
-    type: 'short-answer',
+    type: 'critical-thinking',
     prompt: item.question,
-    // Several answers → the template shows one labelled blank (A, B, C…) per answer, so the old
-    // "(Give N answers, one per line.)" hint is no longer needed.
-    requiredCount: content.type === 'short-answer' ? content.requiredCount : 1,
-    ...(content.type === 'description' && content.subQuestionCount
-      ? { subQuestionCount: content.subQuestionCount }
-      : {}),
+    ...(content.subQuestionCount ? { subQuestionCount: content.subQuestionCount } : {}),
     modelAnswer: '',
     keyPoints: [],
     explanation: '',
@@ -127,8 +146,9 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
 
 /**
  * @description Builds the answer payload for a free-text template value. Short-answer (always
- * Identification style now) splits entries on new lines, commas, or semicolons; every other
- * free-text type is sent whole.
+ * Identification style now) splits entries on new lines, commas, or semicolons; Description and
+ * Critical Thinking are each sent whole, tagged with their own matching type — the backend's
+ * `parsePracticeItemAnswer` rejects an `answer.type` that doesn't match `content.type`.
  */
 export function toFreeTextAnswer(item: StudentPracticeItem, value: string): PracticeItemAnswer {
   const content = item.content;
@@ -140,6 +160,9 @@ export function toFreeTextAnswer(item: StudentPracticeItem, value: string): Prac
       .map((entry) => entry.trim())
       .filter(Boolean);
     return { type: 'short-answer', answers: answers.length > 0 ? answers : [value] };
+  }
+  if (content.type === 'critical-thinking') {
+    return { type: 'critical-thinking', text: value };
   }
   return { type: 'description', text: value };
 }
@@ -157,8 +180,9 @@ export function gradeSummaryOf(result: PracticeResponseResult): string {
 
 /**
  * @description Fills a question's answer fields in from a graded result, so the templates show
- * their normal feedback (MCQ colors + rationale, Short Answer model answer). `PracticeQuestion`
- * only has 'mcq'/'short-answer' variants now (the four `QuestionType`s are fixed).
+ * their normal feedback (MCQ colors + rationale, model answer for the three free-text types). The
+ * non-MCQ branch is shared across Short Answer/Description/Critical Thinking — all three only
+ * ever fill the same `modelAnswer`/`keyPoints`/`explanation` fields.
  */
 export function applyGradedResult(
   question: PracticeQuestion,

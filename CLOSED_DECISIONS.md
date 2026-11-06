@@ -5,6 +5,44 @@ Log of decisions the developer made when the agentic AI asked them to choose. Se
 
 ## BACKEND
 
+- **2026-11-06 — Critical Thinking now gets sub-question tabs, matching Descriptive.** Follow-up
+  to the Zen-routing fix below: the user noticed Critical Thinking lacked the "Question 1 |
+  Question 2 …" tabs Descriptive items get. Root cause was in `item-content.util.ts`'s
+  `readGradableContent` — `ModelAnswer.modelText` is a `String[]` for both `DESCRIPTIVE` and
+  `CRITICAL_THINKING` (same column, same import path), and Descriptive's branch already handled
+  more than one entry as labelled sub-questions, but Critical Thinking's branch only ever read
+  `modelText[0]`, silently dropping every other part. Checked the dev DB: **48 of 49 published
+  Critical Thinking items have 2 model-answer parts** — so this wasn't cosmetic, it was a live
+  grading bug (AI rubric scoring was only ever comparing against part 1's model answer) on top of
+  the missing tabs. Fixed by mirroring Descriptive's handling exactly: added
+  `subQuestionCount?: number` to `CriticalThinkingContentData`/`StudentItemContent`'s
+  `critical-thinking` variant/`PracticeCriticalThinkingQuestion`, multi-part labelling in
+  `readGradableContent`, and threaded `subQuestionCount` through `toStudentItemContent` →
+  `toPracticeQuestion` → `ShortAnswerPractice`'s tab logic. Added test coverage mirroring
+  Descriptive's existing "sub-questions" spec block.
+
+- **2026-11-06 — Reversed the 2026-10-31/11-03 exclusion: Critical Thinking is now routed in Zen
+  Mode/Study Area, and Descriptive gets its own distinct label.** Investigating a report that
+  Descriptive and Critical Thinking "don't show in Zen Mode" surfaced two separate issues: (1)
+  Critical Thinking was deliberately excluded from `ROUTING_ITEM_TYPES`/Zen's candidate pool
+  (`item-routing.util.ts`, `progress-sync.service.ts#routeNextItemIds`) — confirmed with the
+  developer this exclusion is revoked; Critical Thinking now rotates through Zen/Targeted routing
+  like the other three `QuestionType`s. Mock Exam's own paper-type weighting
+  (`mock-exam-blueprint.util.ts#PAPER_TYPE_ORDER`) was left untouched — still no slot for it there,
+  a separate decision not in scope. (2) Descriptive items were being routed already, but rendered
+  pixel-identical to Short Answer (`PracticeQuestionType` only had `'mcq' | 'short-answer'`,
+  collapsing both Descriptive and Critical Thinking into the Short Answer shape) — fixed by giving
+  both their own `type` (`'description'`/`'critical-thinking'`) end to end: `packages/types`
+  (`PracticeDescriptiveQuestion`/`PracticeCriticalThinkingQuestion`/`PracticeFreeTextQuestion`),
+  `practice-routing-api.ts` (`toPracticeQuestion`/`toFreeTextAnswer`), the Zen host and read-only
+  Results review page's render branches, and the sidebar's Item Types legend (new dot colors/
+  labels). While fixing the answer-type split, found and fixed a pre-existing bug: the frontend's
+  `toFreeTextAnswer` always sent `{ type: 'description' }` for any non-short-answer free-text
+  answer, which the backend's `parsePracticeItemAnswer` would reject for a real Critical Thinking
+  item (`answer.type must be "critical-thinking"`) — this silently broke answering a Critical
+  Thinking item even before today's routing change, since it was already reachable via
+  TARGETED/Library practice.
+
 - **2026-11-05 — Single-topic practice (Study Plan, dashboard "Today's Mission", Progress's
   "Biggest gain"/Knowledge Map) runs as a one-topic TARGETED session, not a reintroduced
   STUDY_AREA mode.** Clicking into any of these entry points 400'd at `POST

@@ -1,16 +1,21 @@
 'use client';
 
 import type {
+  PracticeFreeTextQuestion,
   PracticeQuestionNavItem,
   PracticeSelfAssessment,
-  PracticeShortAnswerQuestion,
 } from '@topsprep/types';
 import { useEffect, useRef, useState } from 'react';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { InfoIcon } from '../icons/InfoIcon';
 import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
-import { ShortAnswerBlanks, SubQuestionAnswer, SubQuestionNote } from '../shared/AnswerInputs';
+import {
+  ShortAnswerBlanks,
+  splitSubQuestionPrompt,
+  SubQuestionAnswer,
+  SubQuestionNote,
+} from '../shared/AnswerInputs';
 import { MarkdownText } from '../shared/MarkdownText';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
 import { QuestionBottomNav } from '../shared/QuestionBottomNav';
@@ -52,7 +57,7 @@ export interface ShortAnswerPracticeProps {
   readonly answeredQuestionIds: readonly string[];
   readonly flaggedQuestionIds: readonly string[];
 
-  readonly question: PracticeShortAnswerQuestion;
+  readonly question: PracticeFreeTextQuestion;
   readonly answerValue: string;
   /** Fires (already debounced by this component) whenever the answer draft settles. */
   readonly onAnswerChange: (value: string) => void;
@@ -104,12 +109,14 @@ export interface ShortAnswerPracticeProps {
 }
 
 /**
- * @description Study Area/Zen Mode's Short Answer template (Figma 520:21 attempt state, 520:1742
- * feedback/Rationale state, 520:2017 feedback/Notes state — one screen, not three routes). Owns
- * the attempt → feedback → notes UI state (reveal open/closed, active tab, direction-aware
- * transition, exit modal, session-nav drawer) and the debounced autosave draft for both the answer
- * and the private notes field. Persistence (answer, notes, flag, self-assessment) is delegated to
- * the caller via props — this component never calls an API directly.
+ * @description Study Area/Zen Mode's free-text template (Figma 520:21 attempt state, 520:1742
+ * feedback/Rationale state, 520:2017 feedback/Notes state — one screen, not three routes), shared
+ * by Short Answer, Descriptive, and Critical Thinking (`PracticeFreeTextQuestion`) — the header
+ * chip's type label is the only thing that changes between them. Owns the attempt → feedback →
+ * notes UI state (reveal open/closed, active tab, direction-aware transition, exit modal,
+ * session-nav drawer) and the debounced autosave draft for both the answer and the private notes
+ * field. Persistence (answer, notes, flag, self-assessment) is delegated to the caller via props —
+ * this component never calls an API directly.
  *
  * Unlike Mock Exam, feedback (model answer, key points, teacher review, self-assessment) reveals
  * per item here — that's the whole point of Study Area/Zen Mode's review loop (SRS §Study
@@ -244,10 +251,24 @@ export function ShortAnswerPractice({
     }, AUTOSAVE_DEBOUNCE_MS);
   }
 
-  // Several answers → one labelled blank each (A, B, C…); sub-questions → one tab per part.
-  // Either way the answer is saved as one string, like the single box.
-  const blankCount = Math.max(1, question.requiredCount ?? 1);
-  const subCount = question.subQuestionCount ?? 0;
+  // Several answers → one labelled blank each (A, B, C…), Short Answer only; sub-questions → one
+  // tab per part, Descriptive and Critical Thinking both (per `StudentItemContent`). Either way
+  // the answer is saved as one string, like the single box.
+  const blankCount = Math.max(
+    1,
+    (question.type === 'short-answer' ? question.requiredCount : 1) ?? 1,
+  );
+  const subCount = (question.type !== 'short-answer' ? question.subQuestionCount : 0) ?? 0;
+  const typeLabel =
+    question.type === 'description'
+      ? 'Descriptive'
+      : question.type === 'critical-thinking'
+        ? 'Critical thinking'
+        : 'Short answer';
+  // The prompt itself carries the `///SUBQUESTIONS` block when there is one — split it into the
+  // shared stem (shown once, above) and each part's own statement (shown in its own tab).
+  const { stem: promptStem, parts: subPrompts } =
+    subCount > 1 ? splitSubQuestionPrompt(question.prompt) : { stem: question.prompt, parts: [] };
   const wordCount = answerDraft.trim().length === 0 ? 0 : answerDraft.trim().split(/\s+/).length;
   const panelTransitionClass =
     direction === 'forward'
@@ -259,7 +280,7 @@ export function ShortAnswerPractice({
       <QuestionHeaderCard
         categoryLabel={question.topic}
         questionNumber={currentIndex + 1}
-        typeAndPointsLabel={`Short answer${currentMaxPoints > 0 ? ` · ${currentMaxPoints} pts` : ''}`}
+        typeAndPointsLabel={`${typeLabel}${currentMaxPoints > 0 ? ` · ${currentMaxPoints} pts` : ''}`}
         flagged={flagged}
         onToggleFlag={onToggleFlag}
         readOnly={readOnly}
@@ -275,7 +296,7 @@ export function ShortAnswerPractice({
       ) : null}
 
       <MarkdownText
-        text={question.prompt}
+        text={promptStem}
         className="mt-4 text-base text-pb-ink sm:text-[17px] [&_p]:whitespace-pre-line"
       />
 
@@ -304,6 +325,7 @@ export function ShortAnswerPractice({
               onChange={handleAnswerDraftChange}
               readOnly={answerLocked || readOnly}
               idPrefix={`answer-${question.id}`}
+              prompts={subPrompts}
             />
           ) : blankCount > 1 ? (
             <ShortAnswerBlanks
@@ -552,7 +574,7 @@ function RationaleTab({
   explainStatus,
   explanation,
 }: {
-  question: PracticeShortAnswerQuestion;
+  question: PracticeFreeTextQuestion;
   gradeSummary: string | null;
   selfAssessment: PracticeSelfAssessment | null;
   onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { MarkdownText } from './MarkdownText';
 
 // --- Several short answers (A, B, C …) ---------------------------------------------------------
 
@@ -70,6 +71,37 @@ export function ShortAnswerBlanks({
   );
 }
 
+// --- Sub-question prompts (the content bank's `///SUBQUESTIONS` block) -------------------------
+
+const SUBQUESTIONS_MARKER = '///SUBQUESTIONS';
+const SUB_PART_HEADER = /\/\/\/\((\d+)\)\s*\n?/g;
+
+/** Splits a `Question.questionText` authored with the content bank's `///SUBQUESTIONS` block —
+ *  the shared stem, then `///SUBQUESTIONS` on its own line, then one `///(1)`/`///(2)`… header
+ *  per part — into that stem and each part's own statement. A prompt without the marker (every
+ *  single-part question, and multi-part ones written before this convention) comes back as the
+ *  stem whole with no parts; the caller falls back to showing it unsplit. */
+export function splitSubQuestionPrompt(prompt: string): { stem: string; parts: string[] } {
+  const markerIndex = prompt.indexOf(SUBQUESTIONS_MARKER);
+  if (markerIndex === -1) return { stem: prompt, parts: [] };
+
+  const stem = prompt.slice(0, markerIndex).trim();
+  const block = prompt.slice(markerIndex + SUBQUESTIONS_MARKER.length);
+  const headers = [...block.matchAll(SUB_PART_HEADER)];
+  if (headers.length === 0) return { stem, parts: [] };
+
+  const byIndex = new Map<number, string>();
+  headers.forEach((header, position) => {
+    const index = Number(header[1]) - 1;
+    const start = header.index! + header[0].length;
+    const end = position + 1 < headers.length ? headers[position + 1]!.index! : block.length;
+    byIndex.set(index, block.slice(start, end).trim());
+  });
+
+  const parts = Array.from({ length: headers.length }, (_, index) => byIndex.get(index) ?? '');
+  return { stem, parts };
+}
+
 // --- Sub-questions (Question 1 | Question 2 …) --------------------------------------------------
 
 const SUB_HEADER = /^Question (\d+):\n/;
@@ -121,11 +153,16 @@ export interface SubQuestionAnswerProps {
   readonly fontSizePx?: number;
   /** Prefix for element ids, so two on one page don't clash. */
   readonly idPrefix?: string;
+  /** Each part's own statement, from `splitSubQuestionPrompt` — shown above that part's answer
+   *  box so the student doesn't have to hold every part in their head while answering one at a
+   *  time. Omitted (or an empty part) falls back to just the label, today's behavior. */
+  readonly prompts?: readonly string[];
 }
 
 /**
  * @description The answer area for a question with sub-questions: "Question 1 | Question 2 …" tabs (a dot marks a part that has an answer), and one answer box for
- * the open part. All parts save together in one string via `encodeSubAnswers`.
+ * the open part, with that part's own statement (`prompts`) shown above it when given. All parts
+ * save together in one string via `encodeSubAnswers`.
  */
 export function SubQuestionAnswer({
   count,
@@ -135,6 +172,7 @@ export function SubQuestionAnswer({
   readOnly = false,
   fontSizePx,
   idPrefix = 'sub',
+  prompts,
 }: SubQuestionAnswerProps): React.JSX.Element {
   const [active, setActive] = useState(0);
   const parts = decodeSubAnswers(value, count);
@@ -179,12 +217,15 @@ export function SubQuestionAnswer({
         aria-labelledby={`${idPrefix}-tab-${active}`}
         className="flex flex-col gap-2"
       >
-        <label htmlFor={`${idPrefix}-answer`} className="text-xs font-semibold text-pb-ink">
-          Question {active + 1}
-          {partPoints ? ` (${partPoints} points)` : ''}
-        </label>
+        {prompts?.[active]?.trim() ? (
+          <MarkdownText
+            text={prompts[active]!}
+            className="text-sm leading-[1.6] text-pb-ink [&_p]:whitespace-pre-line"
+          />
+        ) : null}
         <textarea
           id={`${idPrefix}-answer`}
+          aria-label={`Question ${active + 1}${partPoints ? ` (${partPoints} points)` : ''}`}
           value={parts[active] ?? ''}
           onChange={(event) => {
             const next = [...parts];

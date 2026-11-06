@@ -39,6 +39,9 @@ export type StudentItemContent =
       /** Admin-set {40,60,80,100} — `Question.criticalThinkingScore` — shown so the student knows
        *  what this item is worth (unlike Descriptive's fixed, unstated 30). */
       totalScore: number;
+      /** Present when the item has sub-questions (2 or more) — the screen shows one answer box per
+       *  part. Absent for a single-part item. Same convention as Description's. */
+      subQuestionCount?: number;
     };
 
 /** One practice item, safe to send to a student before they answer. */
