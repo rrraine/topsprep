@@ -577,7 +577,7 @@ function PebbleAuthBrandPanel(): React.JSX.Element {
   const [openCardId, setOpenCardId] = useState<string | null>(null);
 
   return (
-    <div className="pb-auth-panel relative flex min-h-[580px] flex-col items-center justify-center gap-7 overflow-hidden rounded-[24px] bg-pb-green-50 px-9 py-11">
+    <div className="pb-auth-panel relative flex min-h-[580px] flex-col items-center justify-center gap-7 overflow-hidden rounded-[24px] border border-pb-ink bg-pb-green-50 px-9 py-11">
       <div className="flex max-w-[460px] flex-col items-center gap-3 text-center">
         <h2 className="text-[30px] leading-[1.2] font-bold tracking-[-0.02em] text-pb-ink text-balance">
           Your <span className="rounded bg-pb-green-100 px-1.5 text-pb-green-700">TOPCIT</span>{' '}
@@ -590,7 +590,7 @@ function PebbleAuthBrandPanel(): React.JSX.Element {
 
       <div className="relative h-[440px] w-full max-w-[580px]">
         <img
-          src="/pebble/studying-bro.svg"
+          src="/pebble/Book lover-bro.svg"
           alt="Student studying"
           className="block h-full w-full object-contain"
         />
@@ -607,7 +607,7 @@ function PebbleAuthBrandPanel(): React.JSX.Element {
               className={`absolute w-[220px] rounded-[18px] border px-4 py-3.5 text-left transition-[background-color,border-color,transform,box-shadow] duration-200 ${card.positionClassName} ${
                 open
                   ? 'border-pb-ink bg-pb-surface-2'
-                  : 'border-pb-border bg-pb-surface hover:-translate-y-[3px] hover:border-pb-ink hover:bg-pb-surface-2 hover:shadow-[0_10px_24px_rgba(0,0,0,0.08)]'
+                  : 'border-pb-ink bg-pb-surface hover:-translate-y-[3px] hover:border-pb-ink hover:bg-pb-surface-2 hover:shadow-[0_10px_24px_rgba(0,0,0,0.08)]'
               }`}
             >
               <div className="flex items-start gap-3">
@@ -620,7 +620,7 @@ function PebbleAuthBrandPanel(): React.JSX.Element {
                     {card.description}
                   </p>
                   {open ? (
-                    <p className="mt-2 border-t border-pb-divider pt-2 text-[11px] leading-[1.5] text-pb-ink text-pretty">
+                    <p className="mt-2 border-t border-pb-ink pt-2 text-[11px] leading-[1.5] text-pb-ink text-pretty">
                       {card.detail}
                     </p>
                   ) : null}

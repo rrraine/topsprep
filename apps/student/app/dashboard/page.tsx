@@ -188,19 +188,14 @@ export default function StudentDashboardPage(): React.JSX.Element {
 
           <div id="d-next" className="flex flex-[2_1_420px]">
             <UpNextCard
-              moduleLabel={data.mission.moduleLabel}
-              description={data.mission.description}
-              reasonText={data.mission.reasonText}
-              competencyPercent={data.mission.competencyPercent}
-              activityCount={data.mission.activityCount}
-              estimatedMinutes={data.mission.estimatedMinutes}
+              slides={data.missions}
               // The light illustration in both themes: the card itself stays a light sage in dark
               // mode, so the dark variant looked out of place on it.
-              illustrationSrc="/pebble/welcome.svg"
-              onStartSession={() => {
-                if (data.mission.topicId && data.mission.domainCode) {
+              illustrationSrc="/pebble/welcome_study.svg"
+              onStartSession={(slide) => {
+                if (slide.topicId && slide.domainCode) {
                   writePendingTargetedConfig(
-                    singleTopicPracticeConfig(data.mission.domainCode, data.mission.topicId),
+                    singleTopicPracticeConfig(slide.domainCode, slide.topicId),
                   );
                   router.push('/practice/targeted');
                 } else {
@@ -208,6 +203,8 @@ export default function StudentDashboardPage(): React.JSX.Element {
                 }
               }}
               onViewPlan={() => router.push('/study-plan')}
+              showDiagnosticCta={!data.hasTakenPreAssessment}
+              onStartDiagnostic={() => router.push('/pre-assessment')}
             />
           </div>
         </div>
@@ -250,6 +247,8 @@ export default function StudentDashboardPage(): React.JSX.Element {
                   modules={data.competencyProfile.modules}
                   targetPercent={data.competencyProfile.targetPercent}
                   onOpenModule={(code) => router.push(`/progress?focus=${code}`)}
+                  onStartZen={() => router.push('/practice/zen')}
+                  onStartMockExam={() => router.push('/practice/mock-exam')}
                 />
               ) : data.benchmark ? (
                 <BenchmarkPanel
@@ -258,9 +257,22 @@ export default function StudentDashboardPage(): React.JSX.Element {
                   onEditProfile={() => router.push('/account/profile')}
                 />
               ) : (
-                <p className="py-6 text-center text-[12px] text-pb-muted">
-                  Take a Mock Exam to see how you compare.
-                </p>
+                <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-pb-border-strong px-6 py-8 text-center">
+                  <p className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+                    Your benchmark appears after your first Mock Exam
+                  </p>
+                  <p className="mt-1 max-w-sm text-[12px] text-pb-muted">
+                    Take a Mock Exam to see how your score compares against All users, your region,
+                    or your school.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => router.push('/practice/mock-exam')}
+                    className="mt-3 h-10 rounded-full bg-pb-green-700 px-5 text-sm font-semibold text-pb-surface hover:bg-pb-green-800"
+                  >
+                    Start Mock Exam
+                  </button>
+                </div>
               )}
             </div>
           </div>

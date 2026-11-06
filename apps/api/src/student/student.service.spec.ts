@@ -946,7 +946,7 @@ describe('StudentService', () => {
         scoreChangeSinceLabel: null,
         masteryProgress: { percent: 50, targetPercent: 80 },
       });
-      expect(overview.mission).toMatchObject({
+      expect(overview.missions[0]).toMatchObject({
         topicId: 'topic_x',
         description: 'Normalization',
         isPriority: true,
@@ -1017,17 +1017,19 @@ describe('StudentService', () => {
       const overview = await service.getDashboardOverview('user_1');
 
       expect(authService.setFirstSuggestedTopicIfUnset).toHaveBeenCalledWith('user_1', 'topic_x');
-      expect(overview.mission).toEqual({
-        topicId: 'topic_x',
-        domainCode: 'M2',
-        moduleLabel: 'M2 · Data Management',
-        isPriority: true,
-        description: 'Normalization',
-        reasonText: 'Your first recommended topic, right after your pre-assessment.',
-        competencyPercent: 30,
-        activityCount: 10,
-        estimatedMinutes: 20,
-      });
+      expect(overview.missions).toEqual([
+        {
+          topicId: 'topic_x',
+          domainCode: 'M2',
+          moduleLabel: 'M2 · Data Management',
+          isPriority: true,
+          description: 'Normalization',
+          reasonText: 'Your first recommended topic, right after your pre-assessment.',
+          competencyPercent: 30,
+          activityCount: 10,
+          estimatedMinutes: 20,
+        },
+      ]);
     });
 
     it('keeps showing the frozen first-suggested topic even after the roadmap re-ranks to a new priority', async () => {
@@ -1082,9 +1084,12 @@ describe('StudentService', () => {
       const overview = await service.getDashboardOverview('user_1');
 
       expect(authService.setFirstSuggestedTopicIfUnset).not.toHaveBeenCalled();
-      expect(overview.mission.topicId).toBe('topic_old');
-      expect(overview.mission.description).toBe('Normalization');
-      expect(overview.mission.isPriority).toBe(false);
+      expect(overview.missions[0]).toMatchObject({
+        topicId: 'topic_old',
+        description: 'Normalization',
+        isPriority: false,
+      });
+      expect(overview.missions[1]).toMatchObject({ topicId: 'topic_new', description: 'Queries' });
     });
 
     it('keeps daysUntilExam null when no exam date is set, even though countdown.days is 0', async () => {
@@ -1100,6 +1105,43 @@ describe('StudentService', () => {
 
       expect(overview.daysUntilExam).toBeNull();
       expect(overview.countdown.days).toBe(0);
+    });
+
+    it('reports hasTakenPreAssessment false when the student has no stored pre-assessment result', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+      progressSyncService.getPreAssessmentResult.mockResolvedValue(null);
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(overview.hasTakenPreAssessment).toBe(false);
+    });
+
+    it('reports hasTakenPreAssessment true once the student has a stored pre-assessment result', async () => {
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+      progressSyncService.getPreAssessmentResult.mockResolvedValue({
+        version: 1,
+        form: 'A',
+        domains: [],
+        totalEarned: 10,
+        totalPossible: 20,
+        submittedAt: new Date('2026-09-01T00:00:00Z'),
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(overview.hasTakenPreAssessment).toBe(true);
     });
   });
 

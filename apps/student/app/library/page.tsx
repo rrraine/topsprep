@@ -105,11 +105,9 @@ export default function LibraryPage(): React.JSX.Element {
       for (const id of activeSearchCollapse?.closedSectionIds ?? []) auto.delete(id);
       return auto;
     }
-    // A domain never visited opens its first section; once the student has collapsed
-    // everything (`sectionId: null`), it stays collapsed — `??` would treat that null as "never
-    // visited" and force the first section back open.
+    // Sections start collapsed by default; students manually expand them as they browse.
     const visited = browseOpen[activeDomain.code];
-    const sectionId = visited ? visited.sectionId : (activeDomain.sections[0]?.id ?? null);
+    const sectionId = visited ? visited.sectionId : null;
     return sectionId ? new Set([sectionId]) : new Set();
   }, [activeDomain, filtering, keyword, typeFilter, activeSearchCollapse, browseOpen]);
 

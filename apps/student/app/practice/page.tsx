@@ -74,6 +74,8 @@ export default function PracticeAreaPage(): React.JSX.Element {
             onOpenSession={(session) => {
               if (session.href) router.push(session.href);
             }}
+            onStartZen={() => router.push('/practice/zen')}
+            onStartMockExam={() => router.push('/practice/mock-exam')}
           />
         </div>
       </div>

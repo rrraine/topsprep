@@ -27,6 +27,9 @@ export interface PbScoreTrendChartProps {
    *  partition line at that score, with its label, so every level the visible range crosses is
    *  marked (not just the student's current one). */
   levelBoundaries?: Array<{ label: string; at: number }>;
+  /** Suppresses the per-point dots/value labels/popups — used for the empty state's flat
+   *  resting-at-zero line, where `points` are placeholder endpoints rather than real attempts. */
+  hidePoints?: boolean;
   className?: string;
 }
 
@@ -51,6 +54,7 @@ export function PbScoreTrendChart({
   yMin,
   yMax,
   levelBoundaries,
+  hidePoints = false,
   className = '',
 }: PbScoreTrendChartProps): React.JSX.Element {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -156,69 +160,74 @@ export function PbScoreTrendChart({
               />
             ) : null}
 
-            {points.map((point, index) => {
-              const left = xPercent(index);
-              const top = yPercent(point.value);
-              // The popup opens toward the left of its dot by default (indented left, Standards
-              // §6.13); only a dot near the chart's left edge flips it rightward so it never clips.
-              const flip = left < 30 ? 'right' : 'left';
-              return (
-                <button
-                  key={point.id}
-                  type="button"
-                  aria-label={`${point.label}, ${point.dateLabel}, ${point.value} points`}
-                  onMouseEnter={() => setHoveredId(point.id)}
-                  onMouseLeave={() =>
-                    setHoveredId((current) => (current === point.id ? null : current))
-                  }
-                  onFocus={() => setHoveredId(point.id)}
-                  onBlur={() => setHoveredId((current) => (current === point.id ? null : current))}
-                  onClick={point.onClick}
-                  className={`absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-pb-surface ${
-                    point.isBest ? 'bg-pb-green-500' : 'bg-pb-ink'
-                  }`}
-                  style={{ left: `${left}%`, top: `${top}%` }}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-1/2 bottom-[calc(100%+4px)] -translate-x-1/2 text-sm font-bold whitespace-nowrap text-pb-ink"
-                  >
-                    {point.value}
-                  </span>
-                  {point.isBest ? (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-1/2 bottom-[calc(100%+28px)] -translate-x-1/2 rounded-full bg-pb-green-500 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-pb-cta-ink"
-                    >
-                      Best
-                    </span>
-                  ) : null}
-                  {hoveredId === point.id ? (
-                    <div
-                      className={`absolute bottom-[calc(100%+8px)] z-10 ${
-                        flip === 'right' ? 'left-0' : 'right-0'
+            {hidePoints
+              ? null
+              : points.map((point, index) => {
+                  const left = xPercent(index);
+                  const top = yPercent(point.value);
+                  // The popup opens toward the left of its dot by default (indented left,
+                  // Standards §6.13); only a dot near the chart's left edge flips it rightward
+                  // so it never clips.
+                  const flip = left < 30 ? 'right' : 'left';
+                  return (
+                    <button
+                      key={point.id}
+                      type="button"
+                      aria-label={`${point.label}, ${point.dateLabel}, ${point.value} points`}
+                      onMouseEnter={() => setHoveredId(point.id)}
+                      onMouseLeave={() =>
+                        setHoveredId((current) => (current === point.id ? null : current))
+                      }
+                      onFocus={() => setHoveredId(point.id)}
+                      onBlur={() =>
+                        setHoveredId((current) => (current === point.id ? null : current))
+                      }
+                      onClick={point.onClick}
+                      className={`absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-pb-surface ${
+                        point.isBest ? 'bg-pb-green-500' : 'bg-pb-ink'
                       }`}
+                      style={{ left: `${left}%`, top: `${top}%` }}
                     >
-                      <PbChartPopup
-                        label={point.label}
-                        date={point.dateLabel}
-                        value={`${point.value} / 1000`}
-                        change={
-                          point.changeFromPrevious === null
-                            ? { text: 'First attempt', tone: 'neutral' }
-                            : {
-                                text: `${point.changeFromPrevious >= 0 ? '↑' : '↓'} ${Math.abs(point.changeFromPrevious)} vs previous`,
-                                tone: point.changeFromPrevious >= 0 ? 'up' : 'down',
-                              }
-                        }
-                        hint={point.onClick ? 'Click to view results' : undefined}
-                        flip={flip}
-                      />
-                    </div>
-                  ) : null}
-                </button>
-              );
-            })}
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-1/2 bottom-[calc(100%+4px)] -translate-x-1/2 text-sm font-bold whitespace-nowrap text-pb-ink"
+                      >
+                        {point.value}
+                      </span>
+                      {point.isBest ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-1/2 bottom-[calc(100%+28px)] -translate-x-1/2 rounded-full bg-pb-green-500 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-pb-cta-ink"
+                        >
+                          Best
+                        </span>
+                      ) : null}
+                      {hoveredId === point.id ? (
+                        <div
+                          className={`absolute bottom-[calc(100%+8px)] z-10 ${
+                            flip === 'right' ? 'left-0' : 'right-0'
+                          }`}
+                        >
+                          <PbChartPopup
+                            label={point.label}
+                            date={point.dateLabel}
+                            value={`${point.value} / 1000`}
+                            change={
+                              point.changeFromPrevious === null
+                                ? { text: 'First attempt', tone: 'neutral' }
+                                : {
+                                    text: `${point.changeFromPrevious >= 0 ? '↑' : '↓'} ${Math.abs(point.changeFromPrevious)} vs previous`,
+                                    tone: point.changeFromPrevious >= 0 ? 'up' : 'down',
+                                  }
+                            }
+                            hint={point.onClick ? 'Click to view results' : undefined}
+                            flip={flip}
+                          />
+                        </div>
+                      ) : null}
+                    </button>
+                  );
+                })}
           </div>
         </div>
 

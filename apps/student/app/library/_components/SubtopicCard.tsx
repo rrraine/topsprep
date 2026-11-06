@@ -109,7 +109,7 @@ export function SubtopicCard({
             />
           </span>
           <PbIconButton
-            variant="round"
+            variant="round-action-outline"
             size={36}
             aria-label={`Practice ${subtopic.name}`}
             onClick={(event) => {

@@ -318,10 +318,10 @@ export function MyPlanCard({ preferences, onSaved }: MyPlanCardProps): React.JSX
           ) : null}
 
           <div className="flex justify-end gap-2.5">
-            <PbButton variant="secondary" onClick={() => setEditing(false)} disabled={saving}>
+            <PbButton variant="danger" onClick={() => setEditing(false)} disabled={saving}>
               Cancel
             </PbButton>
-            <PbButton variant="primary" onClick={() => void handleSave()} busy={saving}>
+            <PbButton variant="green" onClick={() => void handleSave()} busy={saving}>
               Save plan
             </PbButton>
           </div>

@@ -85,9 +85,7 @@ export function SectionRow({
             {/* `pct` is the share of this section's questions answered. */}
             <span className="flex items-center gap-2">
               <PbMasteryBar pct={section.pct} maxWidthPx={320} />
-              <span className="min-w-8 text-[12px] font-bold text-pb-ink">
-                {section.pct === null ? '—' : `${section.pct}%`}
-              </span>
+              <span className="min-w-8 text-[12px] font-bold text-pb-ink">{section.pct ?? 0}%</span>
             </span>
           </span>
           <ChevronDownIcon
@@ -96,7 +94,7 @@ export function SectionRow({
         </button>
 
         <PbButton
-          variant="primary"
+          variant="green"
           size="sm"
           onClick={() => onPracticeSection(section.id)}
           disabled={matchCount === 0}

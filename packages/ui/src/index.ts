@@ -345,6 +345,8 @@ export { ShortAnswerPractice } from './components/practice-zen/ShortAnswerPracti
 export type { ShortAnswerPracticeProps } from './components/practice-zen/ShortAnswerPractice';
 export { McqPractice } from './components/practice-zen/McqPractice';
 export type { McqPracticeProps } from './components/practice-zen/McqPractice';
+export { RevealAnswerToggle } from './components/practice-zen/RevealAnswerToggle';
+export type { RevealAnswerToggleProps } from './components/practice-zen/RevealAnswerToggle';
 export { KnowledgeMapGraph } from './components/progress/KnowledgeMapGraph';
 export type { KnowledgeMapGraphProps } from './components/progress/KnowledgeMapGraph';
 export {

@@ -86,7 +86,7 @@ export function DomainTabs({
               onClick={() => onChange(domain.code)}
               className={`flex w-full flex-col gap-1 rounded-t-2xl border border-pb-border py-3 pl-3.5 text-left transition-[background] duration-200 ${
                 active
-                  ? 'border-b-pb-surface bg-pb-surface pr-14'
+                  ? 'border-b-pb-surface bg-pb-surface pr-20'
                   : 'bg-pb-surface-2 pr-3.5 hover:bg-pb-surface-3'
               } ${noMatches && !active ? 'opacity-55' : ''}`}
             >
@@ -121,9 +121,13 @@ export function DomainTabs({
                 type="button"
                 onClick={() => onPracticeDomain(domain.code)}
                 aria-label={`Start ${domain.code} practice exam`}
-                className="group absolute top-1/2 right-1.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-transparent transition-colors duration-200 hover:border-pb-ink"
+                className="group absolute top-1/2 right-10 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-pb-action bg-transparent transition-colors duration-200 hover:bg-pb-action"
               >
-                <PlayIcon className="size-4 fill-pb-ink text-pb-ink" />
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1/2 left-1/2 h-[max(100%,44px)] w-[max(100%,44px)] -translate-x-1/2 -translate-y-1/2"
+                />
+                <PlayIcon className="size-3 fill-pb-action text-pb-action transition-colors duration-200 group-hover:fill-pb-surface group-hover:text-pb-surface" />
               </button>
             ) : null}
           </div>

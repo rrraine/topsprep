@@ -22,9 +22,10 @@ export interface StudentDashboardGoal {
   scoreChangeSinceLabel: string | null;
   /** Overall mastery progress toward the goal level — average current mastery across the M1–M4
    *  modules (`StudentDashboardCompetencyProfile.modules`) against the goal's required mastery
-   *  (`StudentDashboardCompetencyProfile.targetPercent`). `null` until the student has answered
-   *  at least one question in any module. */
-  masteryProgress: { percent: number; targetPercent: number } | null;
+   *  (`StudentDashboardCompetencyProfile.targetPercent`). `percent` is truthfully 0 — not `null`
+   *  — until the student has answered at least one question in any module; `targetPercent` is
+   *  always known, so the bar still renders in that empty state. */
+  masteryProgress: { percent: number; targetPercent: number };
 }
 
 /** "Today's Mission" card. */
@@ -124,7 +125,12 @@ export interface StudentDashboardCompetencyProfile {
 export interface StudentDashboardOverview {
   daysUntilExam: number | null;
   goal: StudentDashboardGoal;
-  mission: StudentDashboardMission;
+  /** Up to 3 topics for the "Up next" carousel, roadmap-priority order. Empty until the roadmap
+   *  has a pick. */
+  missions: StudentDashboardMission[];
+  /** Whether the student has submitted their Diagnostic Assessment (pre-assessment). Drives the
+   *  "Up next" carousel's extra Diagnostic Assessment CTA slide — only shown while `false`. */
+  hasTakenPreAssessment: boolean;
   weeklyProgress: StudentDashboardWeeklyProgress;
   countdown: StudentDashboardCountdown;
   streak: StudentDashboardStreak;

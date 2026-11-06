@@ -124,7 +124,7 @@ export function KnowledgeMapSectionPanel({
   return (
     <div
       key={section.id}
-      className="rounded-2xl border border-pb-border bg-pb-surface p-4 sm:p-5 motion-safe:animate-[progress-panel-in_260ms_ease-out_both]"
+      className="rounded-2xl border border-pb-ink bg-pb-surface p-4 sm:p-5 motion-safe:animate-[progress-panel-in_260ms_ease-out_both]"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -165,7 +165,7 @@ export function KnowledgeMapSectionPanel({
           </div>
         </div>
         <PbButton
-          variant="primary"
+          variant="green"
           size="sm"
           onClick={() => onPracticeSection(section.id)}
           disabled={!canPractice}

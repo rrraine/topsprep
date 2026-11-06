@@ -2,11 +2,12 @@ import {
   MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE,
   type MockExamBenchmarkGroup,
   type MockExamBenchmarkScope,
+  type StudentDashboardMission,
   type StudentDashboardModuleCompetency,
   type StudentDashboardWeeklyDay,
   type TopcitModuleCode,
 } from '@topsprep/types';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -20,6 +21,7 @@ import {
   XAxis,
 } from 'recharts';
 import { CheckIcon } from '../icons/CheckIcon';
+import { DiagnosticIcon } from '../icons/DiagnosticIcon';
 import { DomainBusinessIcon } from '../icons/DomainBusinessIcon';
 import { DomainDataIcon } from '../icons/DomainDataIcon';
 import { DomainSecurityIcon } from '../icons/DomainSecurityIcon';
@@ -29,88 +31,179 @@ import { PbHourglass } from '../pebble/PbHourglass';
 import { PbMasteryRing } from '../pebble/PbMastery';
 import { PbSegmented } from '../pebble/PbSegmented';
 
+/** How long each "Up next" carousel slide stays up before auto-advancing to the next one. */
+const UP_NEXT_AUTO_ADVANCE_MS = 5000;
+
 export interface UpNextCardProps {
-  moduleLabel: string | null;
-  description: string | null;
-  reasonText: string | null;
-  /** This topic's current mastery estimate, 0-100 — shown next to `reasonText` so a frozen "Up
-   *  next" pick still reflects live progress. `null` until the student has a gradable answer. */
-  competencyPercent: number | null;
-  /** Practice items a "Start session" click queues up. */
-  activityCount: number;
-  estimatedMinutes: number;
+  /** Up to 3 roadmap topics, in display order. Empty renders a single "No mission yet" slide. */
+  slides: StudentDashboardMission[];
   /** Light/dark illustration src, e.g. `/pebble/welcome.svg` / `/pebble/welcome-dark.svg`. */
   illustrationSrc: string;
-  onStartSession?: () => void;
+  onStartSession?: (slide: StudentDashboardMission) => void;
   onViewPlan?: () => void;
+  /** Prepends a carousel slide — ahead of the roadmap topics — prompting the student to take the
+   *  Diagnostic Assessment. Pass `true` only while the student hasn't submitted one yet
+   *  (`!StudentDashboardOverview.hasTakenPreAssessment`); omit/`false` once they have. */
+  showDiagnosticCta?: boolean;
+  onStartDiagnostic?: () => void;
 }
+
+const EMPTY_UP_NEXT_SLIDE: StudentDashboardMission = {
+  topicId: null,
+  domainCode: null,
+  moduleLabel: null,
+  isPriority: false,
+  description: null,
+  reasonText: null,
+  competencyPercent: null,
+  activityCount: 0,
+  estimatedMinutes: 0,
+};
+
+/** One slide of the "Up next" carousel: either a roadmap topic, or the leading Diagnostic
+ *  Assessment CTA — kept as a tagged union so the carousel's nav/dots/auto-advance can treat both
+ *  the same way while their content renders differently. */
+type UpNextSlide =
+  { kind: 'mission'; mission: StudentDashboardMission } | { kind: 'diagnostic-cta' };
 
 /**
  * @description "Up next" (`screenshots/08-dashboard.jpg`, Standards §6.8's one primary action for
  * this screen): a green card with the database/plan icon (prototype's `icons.data`) + ink
  * eyebrow, the recommended lesson title, the reason it was picked (plus its current mastery %),
- * an ink "Start session" button with its activity-count/length estimate, a "View plan" link, and
- * an illustration. Sits side by side with `TopcitCountdownCard` in a row that only wraps on
- * narrow screens — the caller controls that layout, this card just fills it.
+ * a green "Practice now" button with its activity-count/length estimate, a "View plan" link, and
+ * an illustration. A carousel of up to 3 roadmap-suggested topics, plus — while
+ * `showDiagnosticCta` is `true` — a leading slide, ahead of them, prompting the student to take
+ * the Diagnostic Assessment: it loops to the next slide every 5s, with a step indicator and
+ * rewind/forward edge buttons whenever there's more than one slide total. Sits side by side with
+ * `TopcitCountdownCard` in a row that only wraps on narrow screens — the caller controls that
+ * layout, this card just fills it.
  */
 export function UpNextCard({
-  moduleLabel,
-  description,
-  reasonText,
-  competencyPercent,
-  activityCount,
-  estimatedMinutes,
+  slides,
   illustrationSrc,
   onStartSession,
   onViewPlan,
+  showDiagnosticCta = false,
+  onStartDiagnostic,
 }: Readonly<UpNextCardProps>): React.JSX.Element {
+  const missionSlides: UpNextSlide[] = (
+    slides.length > 0 ? slides.slice(0, 3) : [EMPTY_UP_NEXT_SLIDE]
+  ).map((mission) => ({ kind: 'mission', mission }));
+  const displaySlides: UpNextSlide[] = showDiagnosticCta
+    ? [{ kind: 'diagnostic-cta' }, ...missionSlides]
+    : missionSlides;
+  const [activeIndex, setActiveIndex] = useState(0);
+  const hasMultipleSlides = displaySlides.length > 1;
+  // Clamp rather than reset to 0 so a slide removed from under the student (e.g. `slides` shrinks
+  // after a refetch) doesn't jump the carousel back to the start.
+  const safeIndex = Math.min(activeIndex, displaySlides.length - 1);
+  const slide: UpNextSlide = displaySlides[safeIndex] ??
+    missionSlides[0] ?? { kind: 'mission', mission: EMPTY_UP_NEXT_SLIDE };
+
+  useEffect(() => {
+    if (!hasMultipleSlides) return;
+    const timer = setInterval(() => {
+      setActiveIndex((current) => (current + 1) % displaySlides.length);
+    }, UP_NEXT_AUTO_ADVANCE_MS);
+    return () => clearInterval(timer);
+    // Restarts the 5s timer on every manual nav/step click too (`safeIndex` dependency), so a
+    // student who's actively browsing isn't fighting the auto-advance.
+  }, [hasMultipleSlides, displaySlides.length, safeIndex]);
+
+  function goTo(index: number): void {
+    setActiveIndex(((index % displaySlides.length) + displaySlides.length) % displaySlides.length);
+  }
+
   return (
     // 194px by default, as before. `min-h` rather than a fixed height: when the column gets
     // narrow, "View plan" wraps under the button and the card grows taller instead of squeezing —
     // the 24px padding stays the same at every width. The countdown card beside it stretches to
     // the same height (the dashboard row is `items-stretch`), so their tops and bottoms align.
-    <section className="relative grid min-h-[194px] min-w-0 flex-[2_1_420px] grid-cols-1 gap-4 overflow-hidden rounded-[22px] border border-pb-border bg-pb-green-50 p-6 sm:grid-cols-[minmax(0,1fr)_180px] lg:grid-cols-[minmax(0,1fr)_220px]">
-      <div className="flex min-w-0 flex-col justify-center gap-2">
-        <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
-          <DomainDataIcon className="size-5" />
-          Up next
-          {moduleLabel ? (
-            <span className="text-[11px] font-semibold text-pb-muted">: {moduleLabel}</span>
-          ) : null}
-        </span>
-        <h2 className="line-clamp-2 text-[22px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
-          {description ?? 'No mission yet'}
-        </h2>
-        <p className="line-clamp-1 max-w-[420px] truncate text-[12px] leading-[1.5] text-pb-muted">
-          {reasonText ?? 'Your next recommended activity will appear here.'}
-        </p>
-        {/* The labels never break; when both don't fit on one line, "View plan" moves below.
-         * "View plan" carries the button's own 20px side padding (instead of a 20px gap): side by
-         * side the spacing is unchanged, and wrapped below its text lines up with "Start
-         * session"'s rather than sitting flush against the card's left edge. */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-          <button
-            type="button"
-            onClick={onStartSession}
-            className="flex h-10 shrink-0 items-center justify-center rounded-full bg-pb-ink px-5 text-[13px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:bg-pb-ink-hover"
-          >
-            Start session
-          </button>
-          <button
-            type="button"
-            onClick={onViewPlan}
-            className="flex h-10 shrink-0 items-center px-5 text-[13px] font-semibold whitespace-nowrap text-pb-ink underline underline-offset-2 hover:text-pb-green-700"
-          >
-            View plan
-          </button>
-          {activityCount > 0 ? (
-            <span className="flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap text-pb-muted">
-              ~{activityCount} question{activityCount === 1 ? '' : 's'} · {estimatedMinutes} min
-              {competencyPercent !== null ? <PbMasteryRing pct={competencyPercent} /> : null}
+    <section
+      className={`relative grid min-h-[194px] min-w-0 flex-[2_1_420px] grid-cols-1 gap-4 overflow-hidden rounded-[22px] border border-pb-ink bg-pb-green-50 pt-6 sm:grid-cols-[minmax(0,1fr)_180px] lg:grid-cols-[minmax(0,1fr)_220px] ${
+        hasMultipleSlides ? 'px-14 pb-9' : 'px-6 pb-6'
+      }`}
+    >
+      {/* With nav arrows, the card's horizontal padding grows (`px-14` vs. the usual `px-6`) and
+       * the bottom padding grows too (`pb-9` vs. `pb-6`), so the text and illustration never sit
+       * under the rewind/forward buttons or the step indicator. */}
+      {slide.kind === 'diagnostic-cta' ? (
+        <div className="flex min-w-0 flex-col justify-center gap-2">
+          <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
+            <DiagnosticIcon className="size-5" />
+            Up next
+            <span className="text-[11px] font-semibold text-pb-muted">: Diagnostic Assessment</span>
+          </span>
+          <h2 className="line-clamp-2 text-[22px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
+            Take your Diagnostic Assessment
+          </h2>
+          <p className="line-clamp-1 max-w-[420px] truncate text-[12px] leading-[1.5] text-pb-muted">
+            A quick check across all four TOPCIT domains
+          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+            <button
+              type="button"
+              onClick={onStartDiagnostic}
+              className="flex h-10 shrink-0 items-center justify-center rounded-full bg-pb-green-700 px-5 text-[13px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:bg-pb-green-800"
+            >
+              Start assessment
+            </button>
+            <span className="text-[11px] font-medium whitespace-nowrap text-pb-muted">
+              ~20 questions
             </span>
-          ) : null}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex min-w-0 flex-col justify-center gap-2">
+          <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
+            <DomainDataIcon className="size-5" />
+            Up next
+            {slide.mission.moduleLabel ? (
+              <span className="text-[11px] font-semibold text-pb-muted">
+                : {slide.mission.moduleLabel}
+              </span>
+            ) : null}
+          </span>
+          <h2 className="line-clamp-2 text-[22px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
+            {slide.mission.description ?? 'No mission yet'}
+          </h2>
+          <p className="line-clamp-1 max-w-[420px] truncate text-[12px] leading-[1.5] text-pb-muted">
+            {slide.mission.reasonText ?? 'Your next recommended activity will appear here.'}
+          </p>
+          {/* The labels never break; when both don't fit on one line, "View plan" moves below.
+           * "View plan" carries the button's own 20px side padding (instead of a 20px gap): side
+           * by side the spacing is unchanged, and wrapped below its text lines up with "Practice
+           * now"'s rather than sitting flush against the card's left edge. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+            <button
+              type="button"
+              onClick={() => onStartSession?.(slide.mission)}
+              className="flex h-10 shrink-0 items-center justify-center rounded-full bg-pb-green-700 px-5 text-[13px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:bg-pb-green-800"
+            >
+              Practice now
+            </button>
+            <button
+              type="button"
+              onClick={onViewPlan}
+              className="flex h-10 shrink-0 items-center px-5 text-[13px] font-semibold whitespace-nowrap text-pb-ink underline underline-offset-2 hover:text-pb-green-700"
+            >
+              View plan
+            </button>
+            {slide.mission.activityCount > 0 ? (
+              <span className="flex items-center gap-3 text-[11px] font-medium whitespace-nowrap text-pb-muted">
+                <span>
+                  ~{slide.mission.activityCount} question
+                  {slide.mission.activityCount === 1 ? '' : 's'} · {slide.mission.estimatedMinutes}{' '}
+                  min
+                </span>
+                {slide.mission.competencyPercent !== null ? (
+                  <PbMasteryRing pct={slide.mission.competencyPercent} />
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      )}
 
       {/* Bleeds past the card's own padding entirely (prototype: `margin:-24px -24px -24px 0`) so
        * it reads larger than its column; the card's own `overflow-hidden` clips it back to the
@@ -119,13 +212,85 @@ export function UpNextCard({
        * default). Its column has a fixed width (180px, 220px from `lg`) because the box has no
        * content width of its own — a content-sized column would collapse to nothing. Hidden on
        * phones, where the card is a single text column. */}
-      <div className="relative -m-6 ml-0 hidden sm:block">
+      <div
+        className={`relative -mt-6 ml-0 hidden sm:block ${
+          hasMultipleSlides ? '-mr-14 -mb-9' : '-mr-6 -mb-6'
+        }`}
+      >
         <img
-          src={illustrationSrc}
+          src={
+            slide.kind === 'diagnostic-cta'
+              ? '/pebble/Exams-bro.svg'
+              : safeIndex === 1
+                ? '/pebble/Research paper-bro.svg'
+                : safeIndex === 2
+                  ? '/pebble/Exams-bro.svg'
+                  : illustrationSrc
+          }
           alt=""
           className="absolute inset-0 size-full -translate-x-15 -translate-y--5 scale-[1.60] object-contain"
         />
       </div>
+
+      {hasMultipleSlides ? (
+        <>
+          <div
+            className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5"
+            role="tablist"
+            aria-label="Up next topics"
+          >
+            {displaySlides.map((_, index) => (
+              <button
+                key={index}
+                type="button"
+                role="tab"
+                aria-selected={index === safeIndex}
+                aria-label={`Topic ${index + 1} of ${displaySlides.length}`}
+                onClick={() => goTo(index)}
+                className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ${
+                  index === safeIndex ? 'w-6 bg-black' : 'w-1.5 bg-black'
+                }`}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => goTo(safeIndex - 1)}
+            aria-label="Previous topic"
+            title="Previous topic"
+            className="absolute top-1/2 left-3 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-pb-border-strong bg-pb-surface/80 text-black shadow-sm transition-colors duration-200 hover:border-pb-ink hover:bg-pb-surface"
+          >
+            <svg viewBox="0 0 24 24" className="size-3.5">
+              <path
+                d="M15 5l-7 7 7 7"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => goTo(safeIndex + 1)}
+            aria-label="Next topic"
+            title="Next topic"
+            className="absolute top-1/2 right-3 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-pb-border-strong bg-pb-surface/80 text-black shadow-sm transition-colors duration-200 hover:border-pb-ink hover:bg-pb-surface"
+          >
+            <svg viewBox="0 0 24 24" className="size-3.5">
+              <path
+                d="M9 5l7 7-7 7"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -240,7 +405,7 @@ export function TopcitCountdownCard({
   return (
     // The card stretches to Up next's height (their tops and bottoms always align), but its content
     // keeps the original 194px card's inner height (146px) and stays vertically centered.
-    <section className="flex min-h-[194px] flex-[0_1_260px] min-w-[220px] items-center rounded-[22px] border border-pb-border bg-pb-green-50 p-6">
+    <section className="flex min-h-[194px] flex-[0_1_260px] min-w-[220px] items-center rounded-[22px] border border-pb-ink bg-pb-green-50 p-6">
       <div className="flex h-[146px] w-full items-stretch justify-between gap-2.5">
         <div className="flex flex-col">
           <p className="text-[12px] font-medium text-pb-green-700">TOPCIT countdown</p>
@@ -487,9 +652,10 @@ export interface GoalPanelProps {
   scoreChangePoints: number | null;
   /** e.g. "since Oct 1" — paired with `scoreChangePoints`, `null` together with it. */
   scoreChangeSinceLabel: string | null;
-  /** Average current mastery across M1–M4 vs. the goal level's required mastery. `null` until
-   *  the student has answered at least one question in any module. */
-  masteryProgress: { percent: number; targetPercent: number } | null;
+  /** Average current mastery across M1–M4 vs. the goal level's required mastery. `percent` is
+   *  truthfully 0 until the student has answered at least one question in any module —
+   *  `targetPercent` is always known, so the bar still renders in that empty state. */
+  masteryProgress: { percent: number; targetPercent: number };
 }
 
 /**
@@ -509,7 +675,7 @@ export function GoalPanel({
     targetPoints > 0 ? Math.min(100, (currentPoints / targetPoints) * 100) : 0;
   const pointsToTarget = Math.max(0, targetPoints - currentPoints);
   const masteryPercent =
-    masteryProgress && masteryProgress.targetPercent > 0
+    masteryProgress.targetPercent > 0
       ? Math.min(100, (masteryProgress.percent / masteryProgress.targetPercent) * 100)
       : 0;
 
@@ -550,24 +716,16 @@ export function GoalPanel({
 
       <div className="border-t border-pb-divider pt-4">
         <p className="text-[12px] font-semibold text-pb-ink">Mastery progress</p>
-        {masteryProgress ? (
-          <>
-            <p className="mt-1 text-[12px] text-pb-muted">
-              {masteryProgress.percent}% <span className="text-pb-muted">of</span>{' '}
-              {masteryProgress.targetPercent}% goal
-            </p>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-pb-surface-3">
-              <div
-                className="h-full rounded-full bg-pb-green-500 motion-safe:transition-[width] motion-safe:duration-700"
-                style={{ width: `${masteryPercent}%` }}
-              />
-            </div>
-          </>
-        ) : (
-          <p className="mt-1 text-[12px] text-pb-muted">
-            Answer a few questions to see your mastery progress.
-          </p>
-        )}
+        <p className="mt-1 text-[12px] text-pb-muted">
+          {masteryProgress.percent}% <span className="text-pb-muted">of</span>{' '}
+          {masteryProgress.targetPercent}% goal
+        </p>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-pb-surface-3">
+          <div
+            className="h-full rounded-full bg-pb-green-500 motion-safe:transition-[width] motion-safe:duration-700"
+            style={{ width: `${masteryPercent}%` }}
+          />
+        </div>
       </div>
 
       <div className="border-t border-pb-divider pt-4">
@@ -728,6 +886,9 @@ export interface StudyRadarPanelProps {
   targetPercent: number;
   /** Opens a module's detail (e.g. the Knowledge Map focused on that subject). */
   onOpenModule?: (code: TopcitModuleCode) => void;
+  /** Empty-state shortcuts into Zen Mode / Mock Exam to start building a profile. */
+  onStartZen?: () => void;
+  onStartMockExam?: () => void;
 }
 
 const RADAR_GOAL = 'var(--pb-green-300)';
@@ -745,17 +906,11 @@ export function StudyRadarPanel({
   modules,
   targetPercent,
   onOpenModule,
+  onStartZen,
+  onStartMockExam,
 }: Readonly<StudyRadarPanelProps>): React.JSX.Element {
   const hasMasteryData = modules.some((module) => module.percent !== null);
   const hasBaseline = modules.some((module) => module.baselinePercent !== null);
-
-  if (!hasMasteryData) {
-    return (
-      <p className="py-6 text-center text-[12px] text-pb-muted">
-        Answer a few questions to build your profile.
-      </p>
-    );
-  }
 
   const chartData = modules.map((module) => ({
     module: module.code,
@@ -818,85 +973,111 @@ export function StudyRadarPanel({
       </div>
 
       <div className="flex min-w-[260px] flex-1 flex-col gap-2.5 pr-8.5">
-        {modules.map((module) => {
-          const Icon = DOMAIN_ICON[module.code];
-          const delta =
-            module.percent !== null && module.baselinePercent !== null
-              ? module.percent - module.baselinePercent
-              : null;
-          const deltaColor =
-            delta === null || delta === 0
-              ? 'text-pb-muted'
-              : delta > 0
-                ? 'text-pb-green-700'
-                : 'text-pb-red-700';
-          const content = (
-            <>
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-pb-surface-3">
-                <Icon className="size-[26px]" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[12px] font-medium text-pb-muted">{module.code}</p>
-                <p className="mt-0.5 truncate text-[12px] font-bold text-pb-ink">{module.label}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-[15px] font-bold text-pb-ink">
-                  {module.percent === null ? '—' : `${module.percent}%`}
-                </p>
-                <p className={`text-[11px] font-bold ${deltaColor}`}>
-                  {delta === null
-                    ? '–'
-                    : delta > 0
-                      ? `↑ ${delta}`
-                      : delta < 0
-                        ? `↓ ${Math.abs(delta)}`
-                        : '–'}
-                </p>
-              </div>
-            </>
-          );
-          const rowClass =
-            'grid grid-cols-[40px_1fr_auto] items-center gap-3 rounded-2xl border border-pb-border bg-pb-surface px-3.5 py-2.5 text-left transition-colors duration-200';
-          return onOpenModule ? (
-            <button
-              key={module.code}
-              type="button"
-              onClick={() => onOpenModule(module.code)}
-              className={`${rowClass} hover:border-pb-ink hover:bg-pb-surface-2`}
-            >
-              {content}
-            </button>
-          ) : (
-            <div key={module.code} className={rowClass}>
-              {content}
+        {!hasMasteryData ? (
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-pb-border-strong px-6 py-8 text-center">
+            <p className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+              Your profile appears after you practice
+            </p>
+            <p className="mt-1 max-w-sm text-[12px] text-pb-muted">
+              Answer a few questions — the diagnostic, a Study Area, or Zen Mode — and your subject
+              profile shows up here, compared against where you started.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={onStartZen}
+                className="h-10 rounded-full bg-pb-surface-3 px-5 text-sm font-semibold text-pb-ink hover:bg-pb-border"
+              >
+                Try Zen Mode
+              </button>
+              <button
+                type="button"
+                onClick={onStartMockExam}
+                className="h-10 rounded-full bg-pb-green-700 px-5 text-sm font-semibold text-pb-surface hover:bg-pb-green-800"
+              >
+                Start Mock Exam
+              </button>
             </div>
-          );
-        })}
-        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-pb-muted">
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className="h-2.5 w-4 rounded-sm"
-              style={{ backgroundColor: 'var(--pb-green-700)' }}
-            />
-            Now
-          </span>
-          {hasBaseline ? (
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-0 w-4 border-t-2 border-dashed"
-                style={{ borderColor: RADAR_BASELINE }}
-              />
-              Last attempt
-            </span>
-          ) : null}
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className="h-0 w-4 border-t-2 border-dashed"
-              style={{ borderColor: RADAR_GOAL }}
-            />
-            Your goal ({targetPercent}%)
-          </span>
-        </div>
+          </div>
+        ) : (
+          <>
+            {modules.map((module) => {
+              const Icon = DOMAIN_ICON[module.code];
+              const delta =
+                module.percent !== null && module.baselinePercent !== null
+                  ? module.percent - module.baselinePercent
+                  : null;
+              const deltaColor =
+                delta === null || delta === 0
+                  ? 'text-pb-muted'
+                  : delta > 0
+                    ? 'text-pb-green-700'
+                    : 'text-pb-red-700';
+              const content = (
+                <>
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-pb-surface-3">
+                    <Icon className="size-[26px]" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-medium text-pb-muted">{module.code}</p>
+                    <p className="mt-0.5 truncate text-[12px] font-bold text-pb-ink">
+                      {module.label}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[15px] font-bold text-pb-ink">{module.percent ?? 0}%</p>
+                    {delta !== null ? (
+                      <p className={`text-[11px] font-bold ${deltaColor}`}>
+                        {delta > 0 ? `↑ ${delta}` : delta < 0 ? `↓ ${Math.abs(delta)}` : '–'}
+                      </p>
+                    ) : null}
+                  </div>
+                </>
+              );
+              const rowClass =
+                'grid grid-cols-[40px_1fr_auto] items-center gap-3 rounded-2xl border border-pb-border bg-pb-surface px-3.5 py-2.5 text-left transition-colors duration-200';
+              return onOpenModule ? (
+                <button
+                  key={module.code}
+                  type="button"
+                  onClick={() => onOpenModule(module.code)}
+                  className={`${rowClass} hover:border-pb-ink hover:bg-pb-surface-2`}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div key={module.code} className={rowClass}>
+                  {content}
+                </div>
+              );
+            })}
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-pb-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-4 rounded-sm"
+                  style={{ backgroundColor: 'var(--pb-green-700)' }}
+                />
+                Now
+              </span>
+              {hasBaseline ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-0 w-4 border-t-2 border-dashed"
+                    style={{ borderColor: RADAR_BASELINE }}
+                  />
+                  Last attempt
+                </span>
+              ) : null}
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-0 w-4 border-t-2 border-dashed"
+                  style={{ borderColor: RADAR_GOAL }}
+                />
+                Your goal ({targetPercent}%)
+              </span>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

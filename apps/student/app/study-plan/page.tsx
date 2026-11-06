@@ -22,7 +22,7 @@ import {
   type PbSegmentedOption,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
@@ -51,8 +51,10 @@ interface WeekDay {
 
 /** Mon-Sun week around `referenceDate`. Every non-rest day shows the same `lessonCount` — the
  *  backend only models today's real queue, not a per-day history (see `StudyPlanOverview.
- *  weekdayLessonCount`'s doc comment). Sunday is always a rest day. */
-function buildWeekDays(referenceDate: Date, lessonCount: number): WeekDay[] {
+ *  weekdayLessonCount`'s doc comment). A rest day is one unchecked in the student's `studyDays`
+ *  preference (index 0 = Mon … 6 = Sun), not just Sunday — matching `MyPlanCard`'s editable
+ *  weekday toggles. */
+function buildWeekDays(referenceDate: Date, lessonCount: number, studyDays: boolean[]): WeekDay[] {
   const monday = new Date(referenceDate);
   const mondayOffset = (monday.getDay() + 6) % 7;
   monday.setDate(monday.getDate() - mondayOffset);
@@ -61,7 +63,7 @@ function buildWeekDays(referenceDate: Date, lessonCount: number): WeekDay[] {
   return Array.from({ length: 7 }, (_, weekdayIndex) => {
     const date = new Date(monday);
     date.setDate(monday.getDate() + weekdayIndex);
-    const isRestDay = weekdayIndex === 6;
+    const isRestDay = !studyDays[weekdayIndex];
     return { weekdayIndex, date, lessonCount: isRestDay ? 0 : lessonCount, isRestDay };
   });
 }
@@ -217,7 +219,7 @@ function DaySessionRow({
       ) : null}
       <span
         aria-hidden="true"
-        className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full border-[1.5px] border-pb-ink text-pb-ink"
+        className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-pb-green-700 text-white"
       >
         <PlayIcon className="size-4" />
       </span>
@@ -262,7 +264,11 @@ export default function StudyPlanPage(): React.JSX.Element {
     ? new Date(new Date(today).setDate(today.getDate() + dashboardOverview.countdown.days))
     : null;
 
-  const weekDays = buildWeekDays(weekAnchor, overview.weekdayLessonCount);
+  const weekDays = buildWeekDays(
+    weekAnchor,
+    overview.weekdayLessonCount,
+    overview.studyPlanPreferences.studyDays,
+  );
   const isCurrentWeek = weekDays.some((day) => isSameDay(day.date, today));
   const selectedDay = weekDays.find((day) => isSameDay(day.date, selectedDate)) ?? weekDays[0];
   const isSelectedToday = Boolean(selectedDay && isSameDay(selectedDay.date, today));
@@ -562,7 +568,14 @@ export default function StudyPlanPage(): React.JSX.Element {
               const selected = isSameDay(day.date, selectedDate);
               const isToday = isSameDay(day.date, today);
               const isPast = day.date < today && !isToday;
-              const isDone = isPast && !day.isRestDay;
+              // No backend history of what was actually scheduled on a past day — the activity
+              // heatmap (real session data, same source as the calendar popover's dots) is the
+              // only genuine signal of whether anything happened, so a past study day with no
+              // recorded activity is "Empty" rather than assumed "Done".
+              const pastIntensity = isPast ? heatmapIntensityFor(heatmap, today, day.date) : null;
+              const isEmptyPastDay = isPast && !day.isRestDay && !pastIntensity;
+              const isDone = isPast && !day.isRestDay && Boolean(pastIntensity);
+              const isExamDay = Boolean(examDate && isSameDay(day.date, examDate));
               return (
                 <button
                   key={day.date.toISOString()}
@@ -575,11 +588,13 @@ export default function StudyPlanPage(): React.JSX.Element {
                       ? isToday
                         ? 'border-pb-ink bg-pb-green-200'
                         : 'border-pb-green-200 bg-pb-green-200'
-                      : isPast
-                        ? 'border-pb-border bg-pb-surface-3'
-                        : isToday
-                          ? 'border-pb-ink bg-pb-surface'
-                          : 'border-pb-border bg-pb-surface hover:border-pb-border-strong'
+                      : isExamDay
+                        ? 'border-pb-red-300 bg-pb-red-50'
+                        : isPast
+                          ? 'border-pb-border bg-pb-surface-3'
+                          : isToday
+                            ? 'border-pb-ink bg-pb-surface'
+                            : 'border-pb-border bg-pb-surface hover:border-pb-border-strong'
                   }`}
                 >
                   <span
@@ -594,20 +609,26 @@ export default function StudyPlanPage(): React.JSX.Element {
                   </span>
                   <span
                     className={`truncate text-[11px] font-semibold ${
-                      day.isRestDay
-                        ? 'text-pb-faint'
-                        : isDone
-                          ? 'text-pb-green-700'
-                          : selected
+                      isExamDay
+                        ? 'text-pb-red-700'
+                        : day.isRestDay || isEmptyPastDay
+                          ? 'text-pb-faint'
+                          : isDone
                             ? 'text-pb-green-700'
-                            : 'text-pb-muted'
+                            : selected
+                              ? 'text-pb-green-700'
+                              : 'text-pb-muted'
                     }`}
                   >
-                    {day.isRestDay
-                      ? 'Rest'
-                      : isPast
-                        ? 'Done'
-                        : `${day.lessonCount} lesson${day.lessonCount === 1 ? '' : 's'}`}
+                    {isExamDay
+                      ? 'TOPCIT exam'
+                      : day.isRestDay
+                        ? 'Rest'
+                        : isEmptyPastDay
+                          ? 'Empty'
+                          : isDone
+                            ? 'Done'
+                            : `${day.lessonCount} lesson${day.lessonCount === 1 ? '' : 's'}`}
                   </span>
                 </button>
               );

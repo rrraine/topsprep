@@ -1,6 +1,7 @@
 import type { PracticeRecentSession } from '@topsprep/types';
 import { useState } from 'react';
 import { PlayIcon } from '../icons/PlayIcon';
+import { PbButton } from '../pebble/PbButton';
 import { PbPagination } from '../pebble/PbPagination';
 import { PbSegmented } from '../pebble/PbSegmented';
 import { PbTimelineList, type PbTimelineEntry } from '../pebble/PbTimelineList';
@@ -108,6 +109,9 @@ export interface RecentSessionsListProps {
   /** Opens a session that has somewhere to go (every completed session does, since Results/Mock
    *  result pages both exist now). */
   readonly onOpenSession?: (session: PracticeRecentSession) => void;
+  /** Empty-state shortcuts into the two mode cards above (SCREEN_SPECS.md §S6). */
+  readonly onStartZen?: () => void;
+  readonly onStartMockExam?: () => void;
 }
 
 /** Session lists page at 5 per page (Standards §6.10). */
@@ -126,6 +130,8 @@ function sessionMeta(session: PracticeRecentSession): string {
 export function RecentSessionsList({
   sessions,
   onOpenSession,
+  onStartZen,
+  onStartMockExam,
 }: RecentSessionsListProps): React.JSX.Element {
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
   const [page, setPage] = useState(1);
@@ -164,10 +170,27 @@ export function RecentSessionsList({
       </div>
 
       {sessions.length === 0 ? (
-        <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-pb-border-strong bg-pb-surface px-6 py-10 text-center">
-          <p className="text-[13px] font-semibold text-pb-ink">
-            No sessions yet — start practicing to see your history here
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-pb-border-strong px-6 py-8 text-center">
+          <p className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+            Your sessions appear after you practice
           </p>
+          <p className="mt-1 max-w-sm text-[12px] text-pb-muted">
+            Answer a few questions — Zen Mode or a Mock Exam — and your sessions show up here,
+            newest first.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+            <PbButton
+              variant="secondary"
+              size="md"
+              className="!border-0 !bg-pb-surface-3 hover:!bg-pb-border"
+              onClick={onStartZen}
+            >
+              Try Zen Mode
+            </PbButton>
+            <PbButton variant="green" size="md" onClick={onStartMockExam}>
+              Start Mock Exam
+            </PbButton>
+          </div>
         </div>
       ) : (
         <>

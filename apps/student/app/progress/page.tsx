@@ -9,10 +9,12 @@ import {
 } from '@topsprep/types';
 import {
   ChevronDownIcon,
+  DiagnosticIcon,
   KnowledgeMapGraph,
   KnowledgeMapLegend,
   KnowledgeMapSectionPanel,
   PageHeader,
+  PbButton,
   PbFileTabs,
   PbGuidedTour,
   PbLevelMeter,
@@ -22,6 +24,7 @@ import {
   PbSegmented,
   PbTimelineList,
   PebbleStudentShell,
+  PlayIcon,
   StudyProfileRadarCard,
   useClickOutside,
   type PbScoreTrendPoint,
@@ -71,8 +74,12 @@ const TREND_Y_STEP = 100;
 const TREND_MIN_SPAN = 300;
 
 /** The y-axis range that fits every score with some room above and below, inside 0–1000. */
+/** Empty state (no Mock Exam attempts yet): scope the axis down to 300 instead of the full
+ *  0–1000 range, so the resting-at-zero trend line isn't dwarfed by empty headroom. */
+const TREND_EMPTY_Y_MAX = 300;
+
 function trendRange(values: readonly number[]): { yMin: number; yMax: number } {
-  if (values.length === 0) return { yMin: 0, yMax: 1000 };
+  if (values.length === 0) return { yMin: 0, yMax: TREND_EMPTY_Y_MAX };
   let yMin = Math.floor((Math.min(...values) - TREND_Y_STEP / 2) / TREND_Y_STEP) * TREND_Y_STEP;
   let yMax = Math.ceil((Math.max(...values) + TREND_Y_STEP / 2) / TREND_Y_STEP) * TREND_Y_STEP;
   if (yMax - yMin < TREND_MIN_SPAN) {
@@ -246,7 +253,7 @@ function ProgressContent(): React.JSX.Element {
   const currentLevel = latest ? topcitLevelForScore(latest.estimatedScore) : 1;
   const nextLevelFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel];
   const pointsToNextLevel =
-    latest && nextLevelFloor !== undefined ? nextLevelFloor - latest.estimatedScore : null;
+    nextLevelFloor !== undefined ? nextLevelFloor - (latest?.estimatedScore ?? 0) : null;
 
   const bestScore =
     history.length > 0 ? Math.max(...history.map((entry) => entry.projectedScore)) : 0;
@@ -265,6 +272,27 @@ function ProgressContent(): React.JSX.Element {
     };
   });
   const { yMin: trendYMin, yMax: trendYMax } = trendRange(trendPoints.map((point) => point.value));
+  // Empty state (no Mock Exam attempts yet): draw a flat trend line resting at 0 rather than
+  // leaving the chart blank — two endpoints are enough for `PbScoreTrendChart` to plot the line.
+  const trendDisplayPoints: PbScoreTrendPoint[] =
+    trendPoints.length > 0
+      ? trendPoints
+      : [
+          {
+            id: 'empty-start',
+            label: '',
+            dateLabel: '',
+            value: 0,
+            changeFromPrevious: null,
+          },
+          {
+            id: 'empty-end',
+            label: '',
+            dateLabel: '',
+            value: 0,
+            changeFromPrevious: null,
+          },
+        ];
   // Every level floor the visible range crosses (not just the student's current level) — each
   // becomes its own thin partition + label on the chart.
   const trendLevelBoundaries = TOPCIT_LEVEL_SCORE_FLOORS.map((floor, index) => ({
@@ -279,25 +307,12 @@ function ProgressContent(): React.JSX.Element {
 
         <section
           id="g-head"
-          className="rounded-2xl border border-pb-green-200 bg-pb-green-50 p-4 px-6 sm:p-6 sm:px-9"
+          className="rounded-2xl border border-pb-ink bg-pb-green-50 p-4 px-6 sm:p-6 sm:px-9"
         >
           {historyQuery.isPending ? (
             <SkeletonBlock className="h-[220px] w-full" />
           ) : historyQuery.isError ? (
             <ErrorNote onRetry={() => void historyQuery.refetch()} />
-          ) : !latest ? (
-            <div className="flex flex-col items-center gap-2 py-6 text-center">
-              <p className="text-sm font-semibold text-pb-ink">
-                Take your first Mock Exam to see your estimated score
-              </p>
-              <button
-                type="button"
-                onClick={() => router.push('/practice/mock-exam')}
-                className="pb-link text-[12px] font-semibold text-pb-green-700"
-              >
-                Go to Mock Exam
-              </button>
-            </div>
           ) : (
             <>
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -306,7 +321,7 @@ function ProgressContent(): React.JSX.Element {
                     Your estimated TOPCIT score
                   </p>
                   <p className="mt-1 text-[56px] leading-none font-extrabold tracking-[-0.02em] text-pb-ink tabular-nums">
-                    {latest.estimatedScore}
+                    {latest ? latest.estimatedScore : 0}
                     <span className="text-[18px] font-normal text-pb-muted"> / 1000</span>
                   </p>
                   <p className="text-[13px] font-semibold text-pb-green-700">
@@ -317,10 +332,12 @@ function ProgressContent(): React.JSX.Element {
                     }
                   </p>
                 </div>
-                <span className="inline-flex items-center rounded-full bg-pb-green-100 px-[10px] py-1 text-[11px] font-semibold text-pb-green-700">
-                  {latest.changeFromPrevious >= 0 ? '↑' : '↓'} {Math.abs(latest.changeFromPrevious)}{' '}
-                  vs last attempt
-                </span>
+                {latest ? (
+                  <span className="inline-flex items-center rounded-full bg-pb-green-100 px-[10px] py-1 text-[11px] font-semibold text-pb-green-700">
+                    {latest.changeFromPrevious >= 0 ? '↑' : '↓'}{' '}
+                    {Math.abs(latest.changeFromPrevious)} vs last attempt
+                  </span>
+                ) : null}
               </div>
 
               <div className="mt-5">
@@ -338,9 +355,9 @@ function ProgressContent(): React.JSX.Element {
                 </div>
                 <PbLevelMeter
                   className="mt-2"
-                  score={latest.estimatedScore}
-                  rangeLow={latest.rangeLow}
-                  rangeHigh={latest.rangeHigh}
+                  score={latest?.estimatedScore ?? 0}
+                  rangeLow={latest?.rangeLow}
+                  rangeHigh={latest?.rangeHigh}
                   goalLevel={map?.goalLevel ?? null}
                 />
               </div>
@@ -360,6 +377,40 @@ function ProgressContent(): React.JSX.Element {
                       practiceTopic(biggestGainTopic.domainCode, biggestGainTopic.topicId)
                     }
                   />
+                </div>
+              ) : !latest ? (
+                <div className="mt-6">
+                  <p className="mb-2 text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
+                    Biggest gain
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => router.push('/pre-assessment')}
+                    className="flex w-full items-center gap-3.5 rounded-2xl border border-pb-ink bg-pb-surface p-3.5 text-left transition-[background,border-color] duration-200 hover:border-pb-ink hover:bg-pb-surface-2"
+                  >
+                    <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-pb-ink bg-pb-surface text-pb-ink">
+                      <DiagnosticIcon className="size-7" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-bold text-pb-ink">
+                        Take a Diagnostic Assessment
+                      </span>
+                      <span className="mt-1 flex flex-wrap gap-1.5">
+                        <span className="rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-green-700">
+                          Recommended
+                        </span>
+                        <span className="rounded-full bg-pb-surface-3 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-muted">
+                          20 questions
+                        </span>
+                      </span>
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-pb-ink text-pb-surface"
+                    >
+                      <PlayIcon className="size-3.5" />
+                    </span>
+                  </button>
                 </div>
               ) : null}
             </>
@@ -389,10 +440,11 @@ function ProgressContent(): React.JSX.Element {
                 </p>
               </div>
               <PbScoreTrendChart
-                points={trendPoints}
+                points={trendDisplayPoints}
                 yMin={trendYMin}
                 yMax={trendYMax}
                 levelBoundaries={trendLevelBoundaries}
+                hidePoints={trendPoints.length === 0}
               />
             </div>
           ) : analysisTab === 'map' ? (
@@ -505,9 +557,9 @@ function ProgressContent(): React.JSX.Element {
                     <h3 className="text-[15px] font-bold text-pb-ink">
                       {byDomainArea?.name ?? selectedByDomainCode}
                     </h3>
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-pb-border-strong text-pb-muted">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-pb-ink text-pb-ink">
                       <ChevronDownIcon
-                        className={`size-3 transition-transform duration-200 ${domainMenuOpen ? 'rotate-180' : ''}`}
+                        className={`size-3 text-pb-ink transition-transform duration-200 ${domainMenuOpen ? 'rotate-180' : ''}`}
                       />
                     </span>
                   </button>
@@ -643,7 +695,23 @@ function ProgressContent(): React.JSX.Element {
               ) : historyQuery.isError ? (
                 <ErrorNote onRetry={() => void historyQuery.refetch()} />
               ) : history.length === 0 ? (
-                <p className="py-6 text-center text-sm text-pb-muted">No Mock Exam attempts yet.</p>
+                <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-pb-border-strong px-6 py-8 text-center">
+                  <p className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+                    Your score history appears after your first attempt
+                  </p>
+                  <p className="mt-1 max-w-sm text-[12px] text-pb-muted">
+                    Take a Mock Exam to see your score, readiness estimate, and how it trends over
+                    time.
+                  </p>
+                  <PbButton
+                    variant="green"
+                    size="md"
+                    className="mt-3"
+                    onClick={() => router.push('/practice/mock-exam')}
+                  >
+                    Start Mock Exam
+                  </PbButton>
+                </div>
               ) : (
                 <>
                   <PbTimelineList aria-label="Mock Exam scores" entries={scoreEntries} />

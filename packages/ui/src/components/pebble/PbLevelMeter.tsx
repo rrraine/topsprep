@@ -12,8 +12,10 @@ const LEVEL_RANGES: Array<[number, number]> = TOPCIT_LEVEL_SCORE_FLOORS.map((flo
 });
 
 export interface PbLevelMeterProps {
-  /** The student's current score (0–1000) — drives the fill and the "You're here" marker. */
-  score: number;
+  /** The student's current score (0–1000) — drives the fill and the "You're here" marker. `null`
+   *  draws the same five level partitions with no fill, marker, or dot — for a student with no
+   *  attempt yet, so the shape is familiar without implying a score of 0. */
+  score: number | null;
   /** The likely-score band (Standards: a `green-700` fill at 35% opacity), e.g. a Mock Exam's
    * estimated range. Omit to skip the band entirely. */
   rangeLow?: number;
@@ -64,8 +66,9 @@ export function PbLevelMeter({
   className = '',
 }: PbLevelMeterProps): React.JSX.Element {
   const [hoveredLevel, setHoveredLevel] = useState<number | null>(null);
-  const currentLevel = topcitLevelForScore(score);
-  const markerLeftPct = Math.max(0, Math.min(100, (score / MAX_SCORE) * 100));
+  const hasScore = score !== null;
+  const currentLevel = hasScore ? topcitLevelForScore(score) : null;
+  const markerLeftPct = hasScore ? Math.max(0, Math.min(100, (score / MAX_SCORE) * 100)) : 0;
   const goalFloor = goalLevel != null ? TOPCIT_LEVEL_SCORE_FLOORS[goalLevel - 1] : undefined;
   const goalLeftPct =
     goalFloor !== undefined ? Math.max(0, Math.min(100, (goalFloor / MAX_SCORE) * 100)) : null;
@@ -77,18 +80,21 @@ export function PbLevelMeter({
     const leftPct = cumulativeLeftPct;
     cumulativeLeftPct += widthPct;
 
-    const filledWithinBand = Math.max(0, Math.min(max - min + 1, score - min + 1));
+    const filledWithinBand = hasScore ? Math.max(0, Math.min(max - min + 1, score - min + 1)) : 0;
     const filledPctWithinBand = (filledWithinBand / (max - min + 1)) * 100;
 
     // "Reached" and "You're here" are both good news (green, like the trend chart's "up" tone) —
-    // only a future level still to go stays neutral.
-    const reached = score > max;
-    const here = !reached && score >= min;
-    const status = reached
-      ? 'Reached'
-      : here
-        ? `You're here · ${score - min} pts into this level`
-        : `${min - score} pts to go`;
+    // only a future level still to go stays neutral. With no score yet, every level is simply
+    // "not attempted" — no fabricated distance.
+    const reached = hasScore && score > max;
+    const here = hasScore && !reached && score >= min;
+    const status = !hasScore
+      ? 'Not attempted yet'
+      : reached
+        ? 'Reached'
+        : here
+          ? `You're here · ${score - min} pts into this level`
+          : `${min - score} pts to go`;
 
     return {
       level,
@@ -105,14 +111,16 @@ export function PbLevelMeter({
 
   return (
     <div className={`relative pt-7 ${className}`}>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute flex -translate-x-1/2 items-center gap-1 rounded-full bg-pb-ink px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-pb-surface"
-        style={{ left: `${markerLeftPct}%`, top: 0 }}
-      >
-        You&apos;re here · Level {currentLevel}
-        <span className="absolute top-full left-1/2 h-0 w-0 -translate-x-1/2 border-x-4 border-t-4 border-x-transparent border-t-pb-ink" />
-      </div>
+      {hasScore ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute flex -translate-x-1/2 items-center gap-1 rounded-full bg-pb-ink px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-pb-surface"
+          style={{ left: `${markerLeftPct}%`, top: 0 }}
+        >
+          You&apos;re here · Level {currentLevel}
+          <span className="absolute top-full left-1/2 h-0 w-0 -translate-x-1/2 border-x-4 border-t-4 border-x-transparent border-t-pb-ink" />
+        </div>
+      ) : null}
 
       {goalLeftPct !== null ? (
         <>
@@ -159,7 +167,7 @@ export function PbLevelMeter({
             onMouseLeave={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
             onFocus={() => setHoveredLevel(level)}
             onBlur={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
-            className="relative h-full bg-pb-surface-3"
+            className="relative h-full rounded-full border border-pb-ink bg-pb-surface-3"
             style={{ width: `${widthPct}%` }}
           >
             <span
@@ -190,11 +198,13 @@ export function PbLevelMeter({
         </div>
       ) : null}
 
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute z-10 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-pb-ink bg-pb-surface"
-        style={{ left: `${markerLeftPct}%`, top: '34px' }}
-      />
+      {hasScore ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute z-10 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-pb-ink bg-pb-surface"
+          style={{ left: `${markerLeftPct}%`, top: '34px' }}
+        />
+      ) : null}
 
       <div className="relative mt-1.5 flex w-full gap-0.5">
         {levels.map(({ level, widthPct }) => (

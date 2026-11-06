@@ -7,9 +7,7 @@ import type {
 } from '@topsprep/types';
 import { useEffect, useRef, useState } from 'react';
 import { CheckIcon } from '../icons/CheckIcon';
-import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
-import { InfoIcon } from '../icons/InfoIcon';
 import { XIcon } from '../icons/XIcon';
 import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
 import { MarkdownText } from '../shared/MarkdownText';
@@ -21,6 +19,7 @@ import { PracticeZenHeader, type QuestionDotStatus } from './PracticeZenHeader';
 import { PracticeZenSessionSidebar } from './PracticeZenSessionSidebar';
 import { QuestionHeaderCard } from './QuestionHeaderCard';
 import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
+import { RevealAnswerToggle } from './RevealAnswerToggle';
 
 const NOTES_DEBOUNCE_MS = 600;
 
@@ -366,33 +365,14 @@ export function McqPractice({
         </div>
       ) : revealFeedback ? (
         <div className="mt-4 flex flex-col">
-          <button
-            type="button"
-            onClick={() => {
+          <RevealAnswerToggle
+            revealed={revealed}
+            onToggle={() => {
               const next = !revealed;
               setRevealed(next);
               if (next && selectedOptionId === null && !keyKnown) onRevealRequested?.();
             }}
-            className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
-              revealed
-                ? 'border-pb-green-300 bg-pb-green-50'
-                : 'border-dashed border-pb-border bg-pb-surface-2 hover:border-pb-border-strong'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <InfoIcon
-                className={`size-3.5 ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
-              />
-              <span
-                className={`text-sm font-medium ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
-              >
-                {revealed ? 'Hide Answer & Explanation' : 'Reveal Answer'}
-              </span>
-            </span>
-            <ChevronDownIcon
-              className={`size-3.5 shrink-0 text-pb-faint transition-transform duration-150 ${revealed ? '-rotate-180 text-pb-green-700' : ''}`}
-            />
-          </button>
+          />
 
           {revealed ? (
             <div className="mt-2 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">

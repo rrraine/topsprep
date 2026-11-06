@@ -276,7 +276,7 @@ export function KnowledgeMapGraph({
             textAnchor="middle"
             className="fill-pb-ink text-[34px] font-bold"
           >
-            {overview.overallPercent === null ? '—' : `${overview.overallPercent}%`}
+            {overview.overallPercent === null ? '0%' : `${overview.overallPercent}%`}
           </text>
           <text
             x={CENTER}

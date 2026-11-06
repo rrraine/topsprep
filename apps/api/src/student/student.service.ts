@@ -94,6 +94,8 @@ const SESSION_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Manila',
 });
 const MISSION_MINUTES = 20;
+// "Up next" hero card is a carousel capped at this many slides.
+const UP_NEXT_CAROUSEL_SIZE = 3;
 
 // Per-account AI-grading budget — a little above AiCallThrottleGuard's 20/5min, since a practice
 // session answers items back-to-back, but still a hard ceiling on billed AI calls per account.
@@ -666,7 +668,7 @@ export class StudentService {
     );
     const daysUntilExam = daysUntilExamFrom(countdown);
 
-    const [activity, plan, weekStats, latestScore, radar, scoreChange, benchmark] =
+    const [activity, plan, weekStats, latestScore, radar, scoreChange, benchmark, preAssessment] =
       await Promise.all([
         this.progressSyncService.getStudyActivitySummary(userId),
         this.roadmapService.buildStudyPlan(userId, {
@@ -678,6 +680,7 @@ export class StudentService {
         this.progressInsightsService.getStudyProfileRadar(userId, user.goalCompetencyLevel),
         this.mockExamService.getScoreChangeSincePrevious(userId),
         this.mockExamService.getBenchmark(userId),
+        this.progressSyncService.getPreAssessmentResult(userId),
       ]);
 
     const currentPoints = latestScore ?? 0;
@@ -703,7 +706,7 @@ export class StudentService {
         : undefined;
     // No frozen topic resolvable (nothing ever captured yet, or it's no longer a valid syllabus
     // topic) — fall back to the live top-priority pick rather than showing nothing.
-    const mission: StudentDashboardOverview['mission'] = frozenTopic
+    const topMission: StudentDashboardOverview['missions'][number] = frozenTopic
       ? {
           topicId: frozenTopic.id,
           domainCode: frozenTopic.moduleCode,
@@ -727,6 +730,27 @@ export class StudentService {
           estimatedMinutes: priority.topicName ? MISSION_MINUTES : 0,
         };
 
+    // The "Up next" carousel's next 1-2 slides: the roadmap's other priority topics, in ranked
+    // order, excluding whichever topic the carousel's first slide already covers (the frozen
+    // first-ever pick, or the live top priority). Capped at 3 slides total.
+    const upcomingMissions = plan.topics
+      .filter((topic) => topic.status === 'priority' && topic.id !== topMission.topicId)
+      .slice(0, UP_NEXT_CAROUSEL_SIZE - 1)
+      .map((topic) => ({
+        topicId: topic.id,
+        domainCode: topic.moduleCode,
+        moduleLabel: `${topic.moduleCode} · ${MODULE_LABELS[topic.moduleCode]}`,
+        isPriority: true,
+        description: topic.name,
+        reasonText: 'Next up on your Study Roadmap.',
+        competencyPercent: topic.competencyPercent,
+        activityCount: MISSION_ITEM_COUNT,
+        estimatedMinutes: MISSION_MINUTES,
+      }));
+
+    const missions: StudentDashboardOverview['missions'] =
+      topMission.topicId !== null ? [topMission, ...upcomingMissions] : [];
+
     return {
       daysUntilExam,
       goal: {
@@ -738,7 +762,8 @@ export class StudentService {
         scoreChangeSinceLabel: scoreChange.sinceLabel,
         masteryProgress: toMasteryProgress(radar),
       },
-      mission,
+      missions,
+      hasTakenPreAssessment: preAssessment !== null,
       weeklyProgress: toWeeklyProgress(activity, weekStats, plan.todayQueue),
       countdown,
       streak: toDashboardStreak(activity),
@@ -851,13 +876,15 @@ const MODULE_LABELS: Record<TopcitModuleCode, string> = {
 /**
  * Goal tab's mastery-progress bar: the student's average current mastery across M1–M4 against
  * the goal level's required mastery, both straight from the same radar the TOPCIT Profile card
- * uses so the two never disagree. `null` until at least one module has a current mastery.
+ * uses so the two never disagree. `percent` is truthfully 0 — not omitted — until at least one
+ * module has a current mastery; `targetPercent` (the goal level's requirement) is always known,
+ * so the bar and its labels still render in that empty state instead of disappearing.
  */
 function toMasteryProgress(
   radar: StudyProfileRadar,
 ): StudentDashboardOverview['goal']['masteryProgress'] {
   const tracked = radar.axes.filter((axis) => axis.current !== null);
-  if (tracked.length === 0) return null;
+  if (tracked.length === 0) return { percent: 0, targetPercent: radar.targetPercent };
   const average = tracked.reduce((sum, axis) => sum + axis.current!, 0) / tracked.length;
   return { percent: Math.round(average), targetPercent: radar.targetPercent };
 }
