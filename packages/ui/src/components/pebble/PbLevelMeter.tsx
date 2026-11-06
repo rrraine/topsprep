@@ -39,12 +39,15 @@ interface LevelLayout {
 /**
  * @description Level meter (Standards §6.14): a 0–1000 bar split into five 200-pt TOPCIT levels
  * (`TOPCIT_LEVEL_SCORE_FLOORS`/`topcitLevelForScore`, the same source the Mock Exam report
- * projects a level from), using the shared `pb-track-*` tokens (not the generic green/surface
- * ones) so the bar reads the same quiet way everywhere this meter is dropped — including inside a
- * `bg-pb-green-50` card, whose dark-mode sage re-scoping (pebble.css §10) would otherwise hijack a
- * generic `surface-3`/`green-500` fill into a loud pale-sage track. A `track-row` background up to
- * the current score (filled with `track-fill`), an optional likely-range band (`track-done` at low
- * opacity), a "You're here · Level N" marker above the bar (plus a white dot on the bar itself at
+ * projects a level from). The track reuses `pb-surface-3` — the same light-gray token the
+ * Progress page's "By domain" mastery bars use for their own unfilled track — not the shared
+ * `pb-track-row` (whose light value is literally the same hex as the `bg-pb-green-50` card this
+ * meter always sits inside, so the unfilled track disappeared into the card) and not a generic
+ * green, which the dark-mode sage re-scoping (pebble.css §10) would hijack into a loud pale-sage
+ * track. The fill is the dedicated `pb-meter-fill` token, solid and prominent against that gray. A
+ * `surface-3` background up to the current score (filled with `meter-fill`), an optional
+ * likely-range band (`track-done` at low opacity), a "You're here · Level N" marker above the bar
+ * (plus a white dot on the bar itself at
  * the exact score), and an optional "Your goal" tick at the student's targeted level's floor
  * score. Each level segment is focusable and shows a pop-up (`PbChartPopup`) with
  * its point range and status ("Reached" / "You're here · N pts into this level" / "N pts to go",
@@ -125,7 +128,7 @@ export function PbLevelMeter({
               instead of drifting with the label's own text height. */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute z-[2] w-0.5 -translate-x-1/2 rounded-full bg-pb-ink"
+            className="pointer-events-none absolute z-[2] w-0.5 -translate-x-1/2 rounded-full bg-pb-goal-marker"
             style={{ left: `${goalLeftPct}%`, top: '24px', height: '20px' }}
           />
         </>
@@ -156,12 +159,12 @@ export function PbLevelMeter({
             onMouseLeave={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
             onFocus={() => setHoveredLevel(level)}
             onBlur={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
-            className="relative h-full bg-pb-track-row"
+            className="relative h-full bg-pb-surface-3"
             style={{ width: `${widthPct}%` }}
           >
             <span
               aria-hidden="true"
-              className="absolute inset-y-0 left-0 bg-pb-track-fill"
+              className="absolute inset-y-0 left-0 bg-pb-meter-fill"
               style={{ width: `${filledPctWithinBand}%` }}
             />
           </button>
