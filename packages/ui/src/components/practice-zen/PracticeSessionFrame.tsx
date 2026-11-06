@@ -68,7 +68,7 @@ export interface PracticeSessionTopic {
  * Study Plan sessions — following the Mock Exam screen: a header with the elapsed time (or the
  * countdown for a timed session) and text size; a dotted problem-solving area; and a footer with
  * the question-list toggle, a round tools button that slides out Calculator/Compiler/UML,
- * Previous/Next and Finish session. The question list is a grid of numbered boxes — filled green
+ * Previous/Next and End session. The question list is a grid of numbered boxes — filled green
  * when right, red when wrong, grey when answered without a verdict, plain otherwise, with a red
  * dot when flagged and a black outline on the current one — with a Tracking
  * progress table under it that recounts as new questions are routed in. Rendered once by the host
@@ -108,7 +108,9 @@ export function PracticeSessionFrame({
   }, []);
 
   const flaggedSet = new Set(flaggedQuestionIds);
-  const answeredCount = questionStatuses.filter((entry) => entry !== 'unanswered').length;
+  const answeredCount = questionStatuses.filter(
+    (entry) => entry !== 'unanswered' && entry !== 'viewed',
+  ).length;
   const timed = remainingSeconds !== null && totalSeconds !== null && totalSeconds > 0;
   const elapsedPercent = timed
     ? Math.min(100, Math.max(0, ((totalSeconds - remainingSeconds) / totalSeconds) * 100))
@@ -123,8 +125,8 @@ export function PracticeSessionFrame({
           <button
             type="button"
             onClick={() => setFinishOpen(true)}
-            aria-label="Finish session"
-            title="Finish session"
+            aria-label="End session"
+            title="End session"
             className="flex items-center gap-2.5 rounded-lg"
           >
             <PbBrandMark size={26} />
@@ -292,7 +294,7 @@ export function PracticeSessionFrame({
 
       {tools.popover}
 
-      {/* Phones: compact "‹" / "›" / "Finish" labels, no divider and tighter padding, so the
+      {/* Phones: compact "‹" / "›" / "End" labels, no divider and tighter padding, so the
        * row fits a 375px screen instead of the buttons overlapping. */}
       <footer className="relative flex h-16 shrink-0 items-center gap-2 border-t border-pb-border bg-pb-surface px-3 sm:gap-2.5 sm:px-5">
         <button
@@ -354,10 +356,10 @@ export function PracticeSessionFrame({
         <button
           type="button"
           onClick={() => setFinishOpen(true)}
-          className="h-9 rounded-full border-[1.5px] border-pb-action bg-pb-action px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-action-hover hover:bg-pb-action-hover max-sm:px-4"
+          className="h-9 rounded-full border-[1.5px] border-pb-red-600 bg-pb-red-600 px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-red-700 hover:bg-pb-red-700 max-sm:px-4"
         >
-          <span className="sm:hidden">Finish</span>
-          <span className="hidden sm:inline">Finish session</span>
+          <span className="sm:hidden">End</span>
+          <span className="hidden sm:inline">End session</span>
         </button>
       </footer>
 
@@ -402,17 +404,20 @@ function trackingRows(
       total: 0,
     };
     row.total += 1;
-    if ((statuses[index] ?? 'unanswered') === 'unanswered') row.left += 1;
+    const status = statuses[index] ?? 'unanswered';
+    if (status === 'unanswered' || status === 'viewed') row.left += 1;
     if (flagged.has(question.id)) row.review += 1;
     rows.set(code, row);
   });
   return [...rows.values()].sort((a, b) => a.code.localeCompare(b.code));
 }
 
-/** One numbered box in the question list. The fill is the result: green when right, red when
- *  wrong (both borderless), grey when answered but not marked (no instant feedback, or ungraded),
- *  plain and outlined when unanswered. Flagged adds a red dot at the top right; the current
- *  question gets a black outline on top of whichever fill applies. */
+/** One numbered box in the question list. The fill is the result: a solid dark green when right,
+ *  dark red when wrong, dark amber when answered but not marked (no instant feedback, or
+ *  ungraded) — same darkest-intensity tone as the dashboard's activity heatmap, all three
+ *  borderless with white numbers — a solid mid-grey when viewed but not yet answered, plain and
+ *  outlined when never viewed. Flagged adds a red dot at the top right; the current question gets
+ *  a black outline on top of whichever fill applies. */
 function QuestionBox({
   number,
   current,
@@ -426,25 +431,28 @@ function QuestionBox({
   status: QuestionDotStatus;
   onClick: () => void;
 }): React.JSX.Element {
-  const answered = status !== 'unanswered';
+  const answered = status === 'correct' || status === 'wrong' || status === 'ungraded';
+  const viewed = status === 'viewed';
   const fill =
     status === 'correct'
-      ? 'bg-pb-green-100 text-pb-green-700'
+      ? 'bg-pb-green-700 text-white'
       : status === 'wrong'
-        ? 'bg-pb-red-50 text-pb-red-700'
-        : answered
-          ? 'bg-pb-track-fill text-pb-track-fill-ink'
-          : 'bg-pb-surface text-pb-muted';
+        ? 'bg-pb-red-700 text-white'
+        : status === 'ungraded'
+          ? 'bg-pb-amber-700 text-white'
+          : viewed
+            ? 'bg-pb-disabled text-pb-ink'
+            : 'bg-pb-surface text-pb-muted';
   const border = current
     ? 'border-2 border-pb-ink'
-    : status === 'correct' || status === 'wrong'
+    : answered
       ? 'border border-transparent'
-      : answered
-        ? 'border border-pb-track-fill-border'
+      : viewed
+        ? 'border border-pb-disabled'
         : 'border border-pb-border';
   const verdict = status === 'correct' ? 'correct' : status === 'wrong' ? 'incorrect' : null;
   const label = `Question ${number}${current ? ' · current' : ''} · ${
-    answered ? 'answered' : 'not answered'
+    answered ? 'answered' : viewed ? 'viewed' : 'not answered'
   }${flagged ? ' · flagged' : ''}${verdict ? ` · ${verdict}` : ''}`;
 
   return (

@@ -63,7 +63,7 @@ export interface MockExamSubmitModalProps {
 /**
  * @description The unanswered-questions submit dialog (prototype `finishAsk`, mock mode): "Submit
  * with N questions unanswered?", "Keep working" / "Submit anyway". Only shown when something is
- * unanswered — with every question answered, Finish session submits straight away.
+ * unanswered — with every question answered, End session submits straight away.
  */
 export function MockExamSubmitModal({
   open,

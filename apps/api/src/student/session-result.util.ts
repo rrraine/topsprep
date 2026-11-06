@@ -93,7 +93,9 @@ export function buildSessionResultItems(responses: SessionResponseDetail[]): Ses
       domainName: response.domainName,
       status: resultStatus(response),
       points: response.pointsAwarded ?? 0,
-      // A skipped question still counts toward the total, at 0 points.
+      // A question the student viewed but skipped still counts toward the total, at 0 points —
+      // `responses` is already scoped to viewed/answered items only (`ProgressSyncService
+      // .completeSession` trims `servedItemIds` down to those before Results ever reads it).
       maxPoints: response.maxPoints ?? maxPointsFor(content),
       yourAnswer: readableAnswer(response.responsePayload, content),
       correctAnswer: readableCorrectAnswer(content),

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { MarkdownText } from './MarkdownText';
 
 // --- Several short answers (A, B, C …) ---------------------------------------------------------
@@ -160,7 +161,8 @@ export interface SubQuestionAnswerProps {
 }
 
 /**
- * @description The answer area for a question with sub-questions: "Question 1 | Question 2 …" tabs (a dot marks a part that has an answer), and one answer box for
+ * @description The answer area for a question with sub-questions: "Question 1 | Question 2 …" tabs,
+ * each followed by an open circle that fills into a checkmark once that part has an answer, and one answer box for
  * the open part, with that part's own statement (`prompts`) shown above it when given. All parts
  * save together in one string via `encodeSubAnswers`.
  */
@@ -184,6 +186,14 @@ export function SubQuestionAnswer({
       <div role="tablist" aria-label="Sub-questions" className="flex flex-wrap gap-1.5">
         {parts.map((part, index) => {
           const selected = index === active;
+          const answered = part.trim().length > 0;
+          // Answered stays green even when selected — the grey selection tone only applies to an
+          // unanswered tab, so picking an already-answered part never looks like it un-answered.
+          const tone = answered
+            ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
+            : selected
+              ? 'border-pb-disabled bg-pb-disabled text-pb-ink'
+              : 'border-pb-border bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2';
           return (
             <button
               key={index}
@@ -193,19 +203,26 @@ export function SubQuestionAnswer({
               aria-selected={selected}
               aria-controls={`${idPrefix}-panel`}
               onClick={() => setActive(index)}
-              className={`flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-4 text-xs font-semibold transition-colors duration-150 ${
-                selected
-                  ? 'border-pb-action bg-pb-action text-pb-surface'
-                  : 'border-pb-border bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2'
-              }`}
+              className={`flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-4 text-xs font-semibold transition-colors duration-150 ${tone}`}
             >
               Question {index + 1}
-              {part.trim() ? (
+              {answered ? (
+                <svg viewBox="0 0 20 20" fill="none" className="size-3 shrink-0" aria-hidden="true">
+                  <circle cx="10" cy="10" r="10" fill="var(--pb-surface)" />
+                  <path
+                    d="M6.5 10.3l2.3 2.3L14 7.2"
+                    stroke="var(--pb-green-700)"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ) : (
                 <span
-                  aria-label="answered"
-                  className={`size-1.5 rounded-full ${selected ? 'bg-pb-surface' : 'bg-pb-green-700'}`}
+                  aria-hidden="true"
+                  className="size-3 shrink-0 rounded-full border-[1.5px] border-current"
                 />
-              ) : null}
+              )}
             </button>
           );
         })}
@@ -223,21 +240,26 @@ export function SubQuestionAnswer({
             className="text-sm leading-[1.6] text-pb-ink [&_p]:whitespace-pre-line"
           />
         ) : null}
-        <textarea
-          id={`${idPrefix}-answer`}
-          aria-label={`Question ${active + 1}${partPoints ? ` (${partPoints} points)` : ''}`}
-          value={parts[active] ?? ''}
-          onChange={(event) => {
-            const next = [...parts];
-            next[active] = event.target.value;
-            onChange(encodeSubAnswers(next));
-          }}
-          readOnly={readOnly}
-          placeholder="Write your answer here..."
-          rows={6}
-          style={fontSizePx ? { fontSize: fontSizePx } : undefined}
-          className="min-h-[160px] w-full resize-y rounded-xl border border-pb-border bg-pb-surface px-4 py-3 text-sm leading-[1.6] text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
-        />
+        <div className="relative">
+          <textarea
+            id={`${idPrefix}-answer`}
+            aria-label={`Question ${active + 1}${partPoints ? ` (${partPoints} points)` : ''}`}
+            value={parts[active] ?? ''}
+            onChange={(event) => {
+              const next = [...parts];
+              next[active] = event.target.value;
+              onChange(encodeSubAnswers(next));
+            }}
+            readOnly={readOnly}
+            placeholder="Write your answer here..."
+            rows={6}
+            style={fontSizePx ? { fontSize: fontSizePx } : undefined}
+            className="min-h-[160px] w-full resize-y rounded-xl border border-pb-border bg-pb-surface px-4 py-3 text-sm leading-[1.6] text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
+          />
+          {parts[active]?.trim() ? (
+            <CircleCheckIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-green-700" />
+          ) : null}
+        </div>
       </div>
     </div>
   );

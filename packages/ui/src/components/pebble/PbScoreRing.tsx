@@ -23,7 +23,7 @@ export function PbScoreRing({
   value,
   caption,
   ariaLabel,
-  size = 112,
+  size = 144,
 }: PbScoreRingProps): React.JSX.Element {
   const clamped = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0;
   const innerSize = Math.round(size * (86 / 112));

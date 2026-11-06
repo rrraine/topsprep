@@ -54,7 +54,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
           </div>
           <div id="r-mock" className="flex-1">
             <PracticeModeCard
-              icon={<MockExamIcon className="size-6" />}
+              icon={<MockExamIcon className="size-9" />}
               title="Mock Exam"
               eyebrow="Real TOPCIT simulation"
               description="A full timed run across all four domains. You get an estimated TOPCIT score at the end."
@@ -65,7 +65,10 @@ export default function PracticeAreaPage(): React.JSX.Element {
           </div>
         </div>
 
-        <div id="r-recent" className="flex flex-col gap-3">
+        <div
+          id="r-recent"
+          className="flex flex-col gap-3 rounded-2xl border border-pb-border bg-pb-surface p-5"
+        >
           <RecentSessionsList
             sessions={data.recentSessions}
             onOpenSession={(session) => {

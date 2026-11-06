@@ -4,14 +4,16 @@ import {
   type KnowledgeMapOverview,
   type KnowledgeMapSection,
   type KnowledgeMapTopic,
-  type MasteryStatus,
   type StudyProfileRadarAxis,
   type TopcitModuleCode,
 } from '@topsprep/types';
 import type { SyllabusTopicEntry } from '../content-bank/index.js';
 
 export interface TopicStanding {
-  status: MasteryStatus;
+  /** This topic is the Study Roadmap's #1 priority pick (`priorityRank === 1` in
+   *  `rankRoadmapTopics`) — the one thing `KnowledgeMapTopic.isNext` reads from the roadmap now
+   *  that color comes purely from `masteryPercent` (Std §2.3 bands). */
+  isNext: boolean;
   /** Percentage points vs. the estimate from `LAST_WEEK_DAYS` ago — `null` without both a current
    *  estimate and a snapshot from that far back (a brand-new topic, or one not yet re-estimated
    *  since last week). Dashboard Focus area's "+3"-style delta. */
@@ -34,24 +36,6 @@ function mean(values: number[]): number | null {
   return values.length > 0 ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 }
 
-/**
- * @description A group's status from its topics: `not-started` until any topic has an answer,
- * `priority` if it holds one of the roadmap's priority topics, `strong` when the practiced topics
- * average at or above target, `developing` otherwise.
- */
-export function aggregateStatus(
-  topics: Array<{ status: MasteryStatus; masteryPercent: number | null }>,
-  targetPercent: number,
-): MasteryStatus {
-  const practiced = topics.filter((topic) => topic.masteryPercent !== null);
-  if (practiced.length === 0) {
-    return topics.some((topic) => topic.status === 'priority') ? 'priority' : 'not-started';
-  }
-  if (topics.some((topic) => topic.status === 'priority')) return 'priority';
-  const average = mean(practiced.map((topic) => topic.masteryPercent!)) ?? 0;
-  return average >= targetPercent ? 'strong' : 'developing';
-}
-
 /** Mean mastery percent over the practiced topics in a group, `null` before any. */
 function groupPercent(topics: KnowledgeMapTopic[]): number | null {
   const average = mean(
@@ -62,14 +46,18 @@ function groupPercent(topics: KnowledgeMapTopic[]): number | null {
 
 /**
  * @description Builds the Knowledge Map tree — subject → section → topic, in official syllabus
- * order — with each level's mastery averaged over its practiced topics and its status rolled up
- * from the topics' roadmap statuses. Only the four TOPCIT subjects (M1–M4) are included.
+ * order — with each level's mastery averaged over its practiced topics. Only the four TOPCIT
+ * subjects (M1–M4) are included. Color is never stored here: every consumer bands `masteryPercent`
+ * itself (Std §2.3's Weak/Building/Strong, via `toMasteryBand`/`masteryFillVar`), so a node's
+ * color can never disagree with the number next to it. `hasNext` is the one roadmap signal that
+ * does roll up, from each topic's `isNext`.
  */
 export function buildKnowledgeMap(
   topics: SyllabusTopicEntry[],
   standingByTopicId: Map<string, TopicStanding>,
   targetPercent: number,
   lastUpdatedAt: Date | null,
+  goalLevel: number | null,
 ): KnowledgeMapOverview {
   const areas: KnowledgeMapArea[] = [];
 
@@ -79,25 +67,27 @@ export function buildKnowledgeMap(
       const standing = standingByTopicId.get(topic.id);
       const section = sections.get(topic.sectionId) ?? {
         id: topic.sectionId,
+        code: topic.sectionCode,
         name: topic.sectionName,
         masteryPercent: null,
         practicedTopicCount: 0,
         topicCount: 0,
-        status: 'not-started' as MasteryStatus,
+        hasNext: false,
         topics: [],
       };
       section.topics.push({
         id: topic.id,
         name: topic.name,
+        code: topic.topicCode,
         subsectionName: topic.subsectionName,
         masteryPercent:
           standing?.estimate !== null && standing?.estimate !== undefined
             ? toPercent(standing.estimate)
             : null,
         observationCount: standing?.observationCount ?? 0,
-        status: standing?.status ?? 'not-started',
         itemCount: topic.itemCount,
         changeFromPrevious: standing?.changeFromPrevious ?? null,
+        isNext: standing?.isNext ?? false,
       });
       sections.set(topic.sectionId, section);
     }
@@ -107,7 +97,7 @@ export function buildKnowledgeMap(
       masteryPercent: groupPercent(section.topics),
       practicedTopicCount: section.topics.filter((topic) => topic.masteryPercent !== null).length,
       topicCount: section.topics.length,
-      status: aggregateStatus(section.topics, targetPercent),
+      hasNext: section.topics.some((topic) => topic.isNext),
     }));
     const areaTopics = sectionList.flatMap((section) => section.topics);
     if (areaTopics.length === 0) continue;
@@ -119,7 +109,7 @@ export function buildKnowledgeMap(
       masteryPercent: groupPercent(areaTopics),
       practicedTopicCount: areaTopics.filter((topic) => topic.masteryPercent !== null).length,
       topicCount: areaTopics.length,
-      status: aggregateStatus(areaTopics, targetPercent),
+      hasNext: sectionList.some((section) => section.hasNext),
       sections: sectionList,
     });
   }
@@ -127,6 +117,7 @@ export function buildKnowledgeMap(
   const allTopics = areas.flatMap((area) => area.sections.flatMap((section) => section.topics));
   return {
     targetPercent,
+    goalLevel,
     overallPercent: groupPercent(allTopics),
     practicedTopicCount: allTopics.filter((topic) => topic.masteryPercent !== null).length,
     totalTopicCount: allTopics.length,

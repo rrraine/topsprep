@@ -26,7 +26,7 @@ const EMPTY_GOAL: StudentDashboardGoal = {
   pointsToNextLevel: 0,
   scoreChangePoints: null,
   scoreChangeSinceLabel: null,
-  weeklyCommitment: null,
+  masteryProgress: null,
 };
 
 const EMPTY_MISSION: StudentDashboardMission = {
@@ -36,6 +36,7 @@ const EMPTY_MISSION: StudentDashboardMission = {
   isPriority: false,
   description: null,
   reasonText: null,
+  competencyPercent: null,
   activityCount: 0,
   estimatedMinutes: 0,
 };
@@ -170,13 +171,13 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
       pointsToNextLevel: numberOrDefault(goal.pointsToNextLevel, EMPTY_GOAL.pointsToNextLevel),
       scoreChangePoints: numberOrNull(goal.scoreChangePoints),
       scoreChangeSinceLabel: stringOrNull(goal.scoreChangeSinceLabel),
-      weeklyCommitment:
-        goal.weeklyCommitment &&
-        typeof goal.weeklyCommitment.practicedMinutes === 'number' &&
-        typeof goal.weeklyCommitment.targetMinutes === 'number'
+      masteryProgress:
+        goal.masteryProgress &&
+        typeof goal.masteryProgress.percent === 'number' &&
+        typeof goal.masteryProgress.targetPercent === 'number'
           ? {
-              practicedMinutes: goal.weeklyCommitment.practicedMinutes,
-              targetMinutes: goal.weeklyCommitment.targetMinutes,
+              percent: goal.masteryProgress.percent,
+              targetPercent: goal.masteryProgress.targetPercent,
             }
           : null,
     },
@@ -189,6 +190,7 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
       isPriority: booleanOrDefault(mission.isPriority, EMPTY_MISSION.isPriority),
       description: stringOrNull(mission.description),
       reasonText: stringOrNull(mission.reasonText),
+      competencyPercent: numberOrNull(mission.competencyPercent),
       activityCount: numberOrDefault(mission.activityCount, EMPTY_MISSION.activityCount),
       estimatedMinutes: numberOrDefault(mission.estimatedMinutes, EMPTY_MISSION.estimatedMinutes),
     },

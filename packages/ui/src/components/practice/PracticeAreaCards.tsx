@@ -1,6 +1,7 @@
 import type { PracticeRecentSession } from '@topsprep/types';
 import { useState } from 'react';
 import { PlayIcon } from '../icons/PlayIcon';
+import { PbPagination } from '../pebble/PbPagination';
 import { PbSegmented } from '../pebble/PbSegmented';
 import { PbTimelineList, type PbTimelineEntry } from '../pebble/PbTimelineList';
 
@@ -62,13 +63,15 @@ export function PracticeModeCard({
       }}
       className={`relative flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-[22px] border p-6 transition-[background,border-color] duration-200 sm:h-[318px] ${TONE_CLASSES[tone]}`}
     >
-      <span className="flex size-12 items-center justify-center rounded-full bg-pb-surface text-pb-green-700">
+      <span className="flex size-14 items-center justify-center rounded-[18px] border border-pb-border-strong bg-pb-surface text-pb-green-700">
         {icon}
       </span>
 
       <div>
         <p className="text-[12px] text-pb-muted">{eyebrow}</p>
-        <p className="mt-0.5 text-[20px] font-bold text-pb-ink">{title}</p>
+        <p className="mt-0.5 text-[24px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
+          {title}
+        </p>
       </div>
 
       <p className="text-[13px] leading-relaxed text-pb-muted">{description}</p>
@@ -107,18 +110,11 @@ export interface RecentSessionsListProps {
   readonly onOpenSession?: (session: PracticeRecentSession) => void;
 }
 
-/** `student/practice/overview` already returns at most this many sessions, newest first
- * (`RECENT_SESSION_LIMIT` in apps/api/src/student) — there's currently no "more than this"
- * history to page through, so the sort toggle (Standards §6.11) reverses this one page rather
- * than driving real pagination yet. */
-const MAX_VISIBLE_SESSIONS = 5;
+/** Session lists page at 5 per page (Standards §6.10). */
+const SESSIONS_PAGE_SIZE = 5;
 
 function sessionMeta(session: PracticeRecentSession): string {
-  return `${session.mode} · ${session.questionCount} question${session.questionCount === 1 ? '' : 's'}`;
-}
-
-function sessionResult(session: PracticeRecentSession): string {
-  return session.accuracyPercent === null ? '—' : `${session.accuracyPercent}%`;
+  return `${session.scoreLabel} · ${session.questionCount} question${session.questionCount === 1 ? '' : 's'}`;
 }
 
 /**
@@ -132,20 +128,33 @@ export function RecentSessionsList({
   onOpenSession,
 }: RecentSessionsListProps): React.JSX.Element {
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
-  const visibleSessions = sessions.slice(0, MAX_VISIBLE_SESSIONS);
-  const orderedSessions = sortOrder === 'newest' ? visibleSessions : [...visibleSessions].reverse();
+  const [page, setPage] = useState(1);
+  // `sessions` is always newest-first (the backend's own order).
+  const sortedSessions = sortOrder === 'newest' ? sessions : [...sessions].reverse();
+  const orderedSessions = sortedSessions.slice(
+    (page - 1) * SESSIONS_PAGE_SIZE,
+    page * SESSIONS_PAGE_SIZE,
+  );
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px] font-bold text-pb-ink">
-          Recent sessions {sessions.length > 0 ? `(${sessions.length})` : ''}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">Recent sessions</p>
+          {sessions.length > 0 ? (
+            <p className="mt-1 text-[12px] text-pb-muted">
+              {sessions.length} session{sessions.length === 1 ? '' : 's'}
+            </p>
+          ) : null}
+        </div>
         {sessions.length > 1 ? (
           <PbSegmented
             aria-label="Sort recent sessions"
             activeId={sortOrder}
-            onChange={(id) => setSortOrder(id as 'newest' | 'oldest')}
+            onChange={(id) => {
+              setSortOrder(id as 'newest' | 'oldest');
+              setPage(1);
+            }}
             options={[
               { id: 'newest', label: 'Newest first' },
               { id: 'oldest', label: 'Oldest first' },
@@ -161,20 +170,28 @@ export function RecentSessionsList({
           </p>
         </div>
       ) : (
-        <PbTimelineList
-          aria-label="Recent sessions"
-          entries={orderedSessions.map((session, index): PbTimelineEntry => ({
-            id: session.id,
-            dateLabel: session.dateLabel,
-            title: session.label,
-            meta: sessionMeta(session),
-            result: sessionResult(session),
-            // `visibleSessions` is always newest-first (the backend's own order) — mark that
-            // same entry regardless of how `orderedSessions` displays it.
-            isNewest: orderedSessions[index] === visibleSessions[0],
-            onClick: session.href && onOpenSession ? () => onOpenSession(session) : undefined,
-          }))}
-        />
+        <>
+          <PbTimelineList
+            aria-label="Recent sessions"
+            entries={orderedSessions.map((session): PbTimelineEntry => ({
+              id: session.id,
+              dateLabel: session.dateLabel,
+              timeLabel: session.timeLabel,
+              title: session.label,
+              meta: sessionMeta(session),
+              // `sessions` is always newest-first (the backend's own order) — mark that same
+              // entry regardless of sort order or which page is showing.
+              isNewest: session === sessions[0],
+              onClick: session.href && onOpenSession ? () => onOpenSession(session) : undefined,
+            }))}
+          />
+          <PbPagination
+            page={page}
+            pageSize={SESSIONS_PAGE_SIZE}
+            totalItems={sessions.length}
+            onPageChange={setPage}
+          />
+        </>
       )}
     </div>
   );

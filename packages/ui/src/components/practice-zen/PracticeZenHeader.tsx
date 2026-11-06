@@ -8,16 +8,19 @@ import { formatCountdown } from '../mock-exam/MockExamHeader';
 /** One dot's state in the top bar's per-question progress strip
  * (`screenshots/14-zen-question.jpg`/`40-readonly-question.jpg`). `'ungraded'` covers both
  * self-assessed types (Descriptive/Performance) and a response grading didn't produce a
- * right/wrong verdict for — shown as a neutral tone rather than green/red. */
-export type QuestionDotStatus = 'unanswered' | 'correct' | 'wrong' | 'ungraded';
+ * right/wrong verdict for — shown as a neutral tone rather than green/red. `'viewed'` is a
+ * question the student has opened at least once but hasn't answered yet — distinct from
+ * `'unanswered'`, which has never been opened. */
+export type QuestionDotStatus = 'unanswered' | 'viewed' | 'correct' | 'wrong' | 'ungraded';
 
 const DOT_STATUS_CLASS: Record<QuestionDotStatus, string> = {
   unanswered: 'bg-pb-border-strong',
+  viewed: 'bg-pb-disabled',
   correct: 'bg-pb-track-done',
   // Standards §S7 specs a striped fill for "wrong" — approximated here with a solid tone; a true
   // diagonal-stripe fill is a finer-grained follow-up, not core to this pass.
   wrong: 'bg-pb-red-300',
-  ungraded: 'bg-pb-track-ungraded',
+  ungraded: 'bg-pb-amber-700',
 };
 
 export interface PracticeZenHeaderProps {

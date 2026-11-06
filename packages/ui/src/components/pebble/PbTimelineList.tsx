@@ -62,18 +62,23 @@ export function PbTimelineList({
             <div className="flex w-6 shrink-0 flex-col items-center">
               <span
                 aria-hidden="true"
-                className={`mt-[18px] size-3.5 shrink-0 rounded-full border-[1.5px] ${
+                className={`h-[18px] w-px shrink-0 ${index > 0 ? 'bg-pb-border-strong' : ''}`}
+              />
+              <span
+                aria-hidden="true"
+                className={`size-3.5 shrink-0 rounded-full border-[1.5px] ${
                   isNewestDot
                     ? 'border-pb-green-500 bg-pb-green-500'
                     : 'border-pb-border-strong bg-pb-surface'
                 }`}
               />
-              {index < entries.length - 1 ? (
-                <span aria-hidden="true" className="w-[1.5px] flex-1 bg-pb-border-strong" />
-              ) : null}
+              <span
+                aria-hidden="true"
+                className={`w-px flex-1 ${index < entries.length - 1 ? 'bg-pb-border-strong' : ''}`}
+              />
             </div>
 
-            <div className="min-w-0 flex-1 py-1.5 pl-3">
+            <div className="min-w-0 flex-1 py-2 pl-3">
               <button
                 type="button"
                 onClick={entry.onClick}

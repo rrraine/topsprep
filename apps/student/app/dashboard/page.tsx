@@ -56,6 +56,12 @@ const RIGHT_TABS: Array<{ id: RightTab; label: string }> = [
   { id: 'goal', label: 'Goal' },
 ];
 
+const RIGHT_TAB_TITLE: Record<RightTab, string> = {
+  week: 'This week',
+  month: 'This month',
+  goal: 'Your goal',
+};
+
 /** How many of the weakest subtopics the Focus area tab lists (prototype shows about this many
  *  domain rows; subtopics are finer-grained, so the list is capped rather than showing every
  *  topic in the syllabus). */
@@ -155,7 +161,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
     <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         <div>
-          <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">
+          <h1 className="text-[37.5px] font-bold tracking-[-0.02em] text-pb-ink">
             {timeOfDayGreeting()}, {firstName}
           </h1>
           <p className="text-[13px] text-pb-muted">
@@ -184,6 +190,9 @@ export default function StudentDashboardPage(): React.JSX.Element {
               moduleLabel={data.mission.moduleLabel}
               description={data.mission.description}
               reasonText={data.mission.reasonText}
+              competencyPercent={data.mission.competencyPercent}
+              activityCount={data.mission.activityCount}
+              estimatedMinutes={data.mission.estimatedMinutes}
               // The light illustration in both themes: the card itself stays a light sage in dark
               // mode, so the dark variant looked out of place on it.
               illustrationSrc="/pebble/welcome.svg"
@@ -202,8 +211,8 @@ export default function StudentDashboardPage(): React.JSX.Element {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_380px]">
-          <div id="d-weak">
+        <div className="flex flex-wrap items-start gap-5">
+          <div id="d-weak" className="min-w-0 flex-[2_1_420px]">
             <PbFileTabs
               aria-label="Focus area, study radar or benchmark"
               items={LEFT_TABS}
@@ -255,7 +264,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
             </div>
           </div>
 
-          <div id="d-week">
+          <div id="d-week" className="min-w-0 flex-[1_1_260px]">
             <PbFileTabs
               aria-label="Week, month or goal"
               items={RIGHT_TABS}
@@ -263,6 +272,9 @@ export default function StudentDashboardPage(): React.JSX.Element {
               onChange={(id) => setRightTab(id as RightTab)}
             />
             <div className={FILE_TAB_PANEL_CLASS}>
+              <h2 className="mb-1 text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+                {RIGHT_TAB_TITLE[rightTab]}
+              </h2>
               {rightTab === 'week' ? (
                 <WeekPanel
                   daysStudied={data.weeklyProgress.daysStudied}
@@ -287,7 +299,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
                   targetPoints={data.goal.targetPoints}
                   scoreChangePoints={data.goal.scoreChangePoints}
                   scoreChangeSinceLabel={data.goal.scoreChangeSinceLabel}
-                  weeklyCommitment={data.goal.weeklyCommitment}
+                  masteryProgress={data.goal.masteryProgress}
                 />
               )}
             </div>

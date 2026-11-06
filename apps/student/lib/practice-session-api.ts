@@ -39,14 +39,21 @@ export async function startPracticeSession(
 /**
  * @description Marks a practice session completed (`POST /student/practice/sessions/:id/complete`)
  * — the moment that counts toward the Study Streak. Best-effort, same as `startPracticeSession`.
+ * `viewedItemIds` are the items that actually became the current question at least once — Results'
+ * max-points total is scoped to these (plus whatever was answered) instead of every item ever
+ * prefetched into lookahead.
  */
-export async function completePracticeSession(sessionId: string): Promise<void> {
+export async function completePracticeSession(
+  sessionId: string,
+  viewedItemIds: string[] = [],
+): Promise<void> {
   const response = await authorizedFetch(
     `${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/complete`,
     {
       method: 'POST',
       credentials: 'include',
-      headers: { ...authHeader() },
+      headers: { 'Content-Type': 'application/json', ...authHeader() },
+      body: JSON.stringify({ viewedItemIds }),
     },
   );
 
@@ -63,12 +70,16 @@ export async function completePracticeSession(sessionId: string): Promise<void> 
  * `fromAuthHeaderAsBearerToken()`. Fire-and-forget: the caller can't await a meaningful response
  * once the page is unloading, so this never throws.
  */
-export function completePracticeSessionOnUnload(sessionId: string): void {
+export function completePracticeSessionOnUnload(
+  sessionId: string,
+  viewedItemIds: string[] = [],
+): void {
   fetch(`${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/complete`, {
     method: 'POST',
     credentials: 'include',
     keepalive: true,
-    headers: { ...authHeader() },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify({ viewedItemIds }),
   }).catch(() => {
     // Best-effort — see completePracticeSession's own doc comment.
   });

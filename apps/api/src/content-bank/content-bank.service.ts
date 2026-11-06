@@ -95,6 +95,10 @@ export interface MockExamCandidate {
 export interface SyllabusTopicEntry {
   id: string;
   name: string;
+  /** The topic's own dotted syllabus code, e.g. `1.4.1.2` (`Topic.code`) — the Knowledge Map's
+   *  leaf-node label; truthful even though it's one segment longer than the Std doc's 3-level
+   *  `1.1.1` numbering, since the schema later grew a Subsection layer the Std doc predates. */
+  topicCode: string;
   /** 0-based position in the official syllabus, across all Domains. */
   syllabusOrder: number;
   /** e.g. `M1` — the TOPCIT module code. */
@@ -1003,6 +1007,7 @@ export class ContentBankService {
             entries.push({
               id: topic.id,
               name: topic.name,
+              topicCode: topic.code,
               syllabusOrder: entries.length,
               areaCode: domain.code,
               areaName: domain.name,

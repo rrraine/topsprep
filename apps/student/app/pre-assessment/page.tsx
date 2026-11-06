@@ -278,9 +278,9 @@ export default function PreAssessmentPage(): React.JSX.Element {
           type="button"
           onClick={() => setFinishOpen(true)}
           disabled={pending || failed}
-          className="h-9 rounded-full border-[1.5px] border-pb-green-700 bg-pb-green-700 px-5 text-[12px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-green-800 hover:bg-pb-green-800"
+          className="h-9 rounded-full border-[1.5px] border-pb-red-600 bg-pb-red-600 px-5 text-[12px] font-semibold text-pb-surface transition-colors duration-200 hover:border-pb-red-700 hover:bg-pb-red-700"
         >
-          Finish session
+          End session
         </button>
       }
     >
@@ -341,8 +341,8 @@ export default function PreAssessmentPage(): React.JSX.Element {
           }
           zoomLevel={zoom}
           onPrevious={() => jumpTo(currentIndex - 1)}
-          // On the last question the button reads "Finish" and opens the same confirm dialog as
-          // the footer's "Finish session" button (and the Enter key).
+          // On the last question the button reads "End" and opens the same confirm dialog as
+          // the footer's "End session" button (and the Enter key).
           onNext={() =>
             currentIndex >= questions.length - 1 ? setFinishOpen(true) : jumpTo(currentIndex + 1)
           }
@@ -354,19 +354,19 @@ export default function PreAssessmentPage(): React.JSX.Element {
       <PbDialog
         open={finishOpen}
         onClose={() => (finishing ? undefined : setFinishOpen(false))}
-        title="Finish this session?"
+        title="End this session?"
         description={
           unansweredCount > 0
-            ? `You have ${unansweredCount} unanswered question${unansweredCount === 1 ? '' : 's'}. Unanswered questions score 0, and you can't change your answers after finishing.`
-            : "You've answered every question. You can't change your answers after finishing."
+            ? `You have ${unansweredCount} unanswered question${unansweredCount === 1 ? '' : 's'}. Unanswered questions score 0, and you can't change your answers after ending.`
+            : "You've answered every question. You can't change your answers after ending."
         }
         footer={
           <>
             <PbButton variant="secondary" disabled={finishing} onClick={() => setFinishOpen(false)}>
               Keep going
             </PbButton>
-            <PbButton variant="green" busy={finishing} onClick={() => void finish()}>
-              {finishing ? 'Finishing…' : 'Finish session'}
+            <PbButton variant="danger" busy={finishing} onClick={() => void finish()}>
+              {finishing ? 'Ending…' : 'End session'}
             </PbButton>
           </>
         }

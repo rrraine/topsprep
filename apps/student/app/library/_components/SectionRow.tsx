@@ -13,6 +13,8 @@ import { SubtopicCard } from './SubtopicCard';
 
 export interface SectionRowProps {
   section: LibrarySection;
+  /** Zebra-stripes the row's shade against its neighbors (odd-indexed sections in the list). */
+  alternate: boolean;
   open: boolean;
   onToggleOpen: () => void;
   keyword: string;
@@ -32,6 +34,7 @@ export interface SectionRowProps {
  */
 export function SectionRow({
   section,
+  alternate,
   open,
   onToggleOpen,
   keyword,
@@ -52,25 +55,31 @@ export function SectionRow({
     : totalQuestions;
 
   return (
-    <div className="border-b border-pb-divider py-3.5 last:border-b-0">
+    <div
+      className={`-mx-8 border-b border-pb-divider px-8 py-3.5 transition-colors duration-200 last:border-b-0 ${open ? '' : alternate ? 'hover:bg-pb-surface-3' : 'hover:bg-pb-surface-2'} ${alternate ? 'bg-pb-surface-2' : ''}`}
+    >
       <div className="flex items-center gap-4">
         <button
           type="button"
           onClick={onToggleOpen}
           aria-expanded={open}
-          className="grid min-w-0 flex-1 grid-cols-[36px_minmax(0,1fr)_16px] items-center gap-3 text-left"
+          className="-m-2 grid min-w-0 flex-1 grid-cols-[48px_minmax(0,1fr)_16px] items-center gap-x-8 gap-y-3 rounded-2xl p-2 text-left"
         >
-          <span className="text-[12px] font-bold text-pb-muted">{section.num}</span>
+          <span className="flex size-12 shrink-0 items-center justify-center justify-self-start rounded-xl border border-pb-border-strong bg-pb-surface text-[12px] font-bold text-pb-ink">
+            {section.num}
+          </span>
           <span className="flex min-w-0 flex-col gap-1.5">
             <span className="flex flex-wrap items-baseline gap-2">
-              <span className="text-[15px] font-bold text-pb-ink">
+              <span
+                className={`text-[15px] font-bold ${open ? 'rounded bg-pb-green-100 px-1.5 text-pb-green-700' : 'text-pb-ink'}`}
+              >
                 <LibraryHighlightedText text={section.name} keyword={keyword} />
               </span>
               <span className="text-[12px] text-pb-muted">
                 {filtering
                   ? `${matchCount} of ${totalQuestions} questions`
                   : `${totalQuestions} questions`}{' '}
-                · {section.subtopics.length} subtopics
+                · {section.subtopics.length} topics
               </span>
             </span>
             {/* `pct` is the share of this section's questions answered. */}
@@ -99,11 +108,14 @@ export function SectionRow({
       </div>
 
       {open && section.desc ? (
-        <ExpandableDescription text={section.desc} className="mt-3 ml-12 max-w-[760px]" />
+        <>
+          <div className="mt-3 ml-12 h-[2px] bg-pb-divider" />
+          <ExpandableDescription text={section.desc} className="ml-12 py-3" />
+        </>
       ) : null}
 
       {open ? (
-        <div className="mt-3 flex flex-col gap-2">
+        <div className="mt-3 mb-5 flex flex-col gap-2">
           {section.subtopics.map((subtopic) => (
             <SubtopicCard
               key={subtopic.id}

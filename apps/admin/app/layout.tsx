@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import { cookies } from 'next/headers';
 import localFont from 'next/font/local';
+import Script from 'next/script';
 import './globals.css';
 import { Providers } from './providers';
 import { THEME_INIT_SCRIPT } from './constants/theme.constant';
@@ -42,11 +43,13 @@ export default async function RootLayout({
       suppressHydrationWarning
       className={`${inter.variable} ${sourGummy.variable} h-full antialiased`}
     >
-      <head>
-        {/* Applies a saved dark theme before first paint. See `lib/theme.ts`. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-      </head>
       <body className="flex min-h-full flex-col bg-pb-surface font-sans text-pb-ink">
+        {/* Applies a saved dark theme before first paint. See `lib/theme.ts`. */}
+        <Script
+          id="theme-init"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+        />
         <Providers initialRole={initialRole}>{children}</Providers>
       </body>
     </html>

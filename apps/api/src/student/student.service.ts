@@ -78,12 +78,19 @@ const MAX_EXAM_DATE_YEARS_AHEAD = 5;
 // Today's Mission is one Study Area round on the roadmap's top topic — about ten items in the
 // roadmap's per-topic time estimate.
 const MISSION_ITEM_COUNT = 10;
-const RECENT_SESSION_LIMIT = 5;
+// The Review tab's Recent sessions list paginates this client-side (`PbPagination`, Standards
+// §6.10, 5 per page) — the backend hands over the student's whole session history up to this cap
+// rather than just one page's worth.
+const RECENT_SESSION_HISTORY_LIMIT = 200;
 
 const SESSION_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
-  year: 'numeric',
+  timeZone: 'Asia/Manila',
+});
+const SESSION_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  hour: 'numeric',
+  minute: '2-digit',
   timeZone: 'Asia/Manila',
 });
 const MISSION_MINUTES = 20;
@@ -192,8 +199,12 @@ export class StudentService {
     return { id: session.id, startedAt: session.startedAt };
   }
 
-  async completePracticeSession(userId: string, sessionId: string): Promise<void> {
-    await this.progressSyncService.completeSession(userId, sessionId);
+  async completePracticeSession(
+    userId: string,
+    sessionId: string,
+    viewedItemIds: string[],
+  ): Promise<void> {
+    await this.progressSyncService.completeSession(userId, sessionId, viewedItemIds);
   }
 
   /** The Knowledge Map — the student's own mastery over the whole syllabus tree. */
@@ -214,7 +225,7 @@ export class StudentService {
    */
   async getPracticeAreaOverview(userId: string): Promise<PracticeAreaOverview> {
     const [sessions, hadZenThisWeek] = await Promise.all([
-      this.progressSyncService.getRecentSessions(userId, RECENT_SESSION_LIMIT),
+      this.progressSyncService.getRecentSessions(userId, RECENT_SESSION_HISTORY_LIMIT),
       this.progressSyncService.hasCompletedSessionSince(
         userId,
         SessionMode.ZEN,
@@ -678,6 +689,44 @@ export class StudentService {
         : 0;
     const priority = plan.priority;
 
+    // "Up next" freezes to the very first topic the roadmap ever suggested for this student —
+    // diagnostic-takers and skippers alike — captured lazily the first time this ever loads,
+    // rather than re-picked as mastery changes afterward (unlike `priority`, which re-ranks live).
+    let firstSuggestedTopicId = user.firstSuggestedTopicId ?? null;
+    if (firstSuggestedTopicId === null && priority.topicId !== null) {
+      await this.authService.setFirstSuggestedTopicIfUnset(userId, priority.topicId);
+      firstSuggestedTopicId = priority.topicId;
+    }
+    const frozenTopic =
+      firstSuggestedTopicId !== null
+        ? plan.topics.find((topic) => topic.id === firstSuggestedTopicId)
+        : undefined;
+    // No frozen topic resolvable (nothing ever captured yet, or it's no longer a valid syllabus
+    // topic) — fall back to the live top-priority pick rather than showing nothing.
+    const mission: StudentDashboardOverview['mission'] = frozenTopic
+      ? {
+          topicId: frozenTopic.id,
+          domainCode: frozenTopic.moduleCode,
+          moduleLabel: `${frozenTopic.moduleCode} · ${MODULE_LABELS[frozenTopic.moduleCode]}`,
+          isPriority: frozenTopic.status === 'priority',
+          description: frozenTopic.name,
+          reasonText: 'Your first recommended topic, right after your pre-assessment.',
+          competencyPercent: frozenTopic.competencyPercent,
+          activityCount: MISSION_ITEM_COUNT,
+          estimatedMinutes: MISSION_MINUTES,
+        }
+      : {
+          topicId: priority.topicId,
+          domainCode: priority.domainCode,
+          moduleLabel: priority.moduleLabel,
+          isPriority: priority.topicName !== null,
+          description: priority.topicName,
+          reasonText: priority.reasonText,
+          competencyPercent: priority.competencyPercent,
+          activityCount: priority.topicName ? MISSION_ITEM_COUNT : 0,
+          estimatedMinutes: priority.topicName ? MISSION_MINUTES : 0,
+        };
+
     return {
       daysUntilExam,
       goal: {
@@ -687,20 +736,9 @@ export class StudentService {
         pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - currentPoints),
         scoreChangePoints: scoreChange.changePoints,
         scoreChangeSinceLabel: scoreChange.sinceLabel,
-        // No weekly-hours goal exists on the user profile yet (SRS has no such field) — the Goal
-        // tab's Weekly commitment row shows its own "not set" state rather than a fabricated target.
-        weeklyCommitment: null,
+        masteryProgress: toMasteryProgress(radar),
       },
-      mission: {
-        topicId: priority.topicId,
-        domainCode: priority.domainCode,
-        moduleLabel: priority.moduleLabel,
-        isPriority: priority.topicName !== null,
-        description: priority.topicName,
-        reasonText: priority.reasonText,
-        activityCount: priority.topicName ? MISSION_ITEM_COUNT : 0,
-        estimatedMinutes: priority.topicName ? MISSION_MINUTES : 0,
-      },
+      mission,
       weeklyProgress: toWeeklyProgress(activity, weekStats, plan.todayQueue),
       countdown,
       streak: toDashboardStreak(activity),
@@ -811,6 +849,20 @@ const MODULE_LABELS: Record<TopcitModuleCode, string> = {
 };
 
 /**
+ * Goal tab's mastery-progress bar: the student's average current mastery across M1–M4 against
+ * the goal level's required mastery, both straight from the same radar the TOPCIT Profile card
+ * uses so the two never disagree. `null` until at least one module has a current mastery.
+ */
+function toMasteryProgress(
+  radar: StudyProfileRadar,
+): StudentDashboardOverview['goal']['masteryProgress'] {
+  const tracked = radar.axes.filter((axis) => axis.current !== null);
+  if (tracked.length === 0) return null;
+  const average = tracked.reduce((sum, axis) => sum + axis.current!, 0) / tracked.length;
+  return { percent: Math.round(average), targetPercent: radar.targetPercent };
+}
+
+/**
  * The TOPCIT Profile card, built from the Study Profile Radar so the dashboard and the Progress
  * page always show the same numbers: each module's current mastery and its baseline, plus the
  * goal. With two or more modules practiced, the lowest is the `focus` and the highest the `best` —
@@ -841,37 +893,60 @@ function toCompetencyProfile(
   };
 }
 
+/** "Today"/"Yesterday" relative to the current Asia/Manila calendar day, else a short one-line
+ *  date (e.g. "Oct 25") — the time renders on its own line below, so the year is dropped to keep
+ *  this to a single line in the timeline's narrow date column. */
+function recentSessionDateLabel(completedAt: Date, now: Date): string {
+  const completedDayKey = toStudyDayKey(completedAt);
+  if (completedDayKey === toStudyDayKey(now)) return 'Today';
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  if (completedDayKey === toStudyDayKey(yesterday)) return 'Yesterday';
+  return SESSION_DATE_FORMATTER.format(completedAt);
+}
+
 /** One Recent Sessions row: Mock Exams show their projected score's share of 1000 and link to the
- *  result; practice sessions show graded accuracy (`null` when nothing was graded). */
+ *  result; Zen shows earned/possible points; Targeted shows graded accuracy (`null` when nothing
+ *  was graded, for either). */
 function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
-  const dateLabel = SESSION_DATE_FORMATTER.format(session.completedAt);
+  const dateLabel = recentSessionDateLabel(session.completedAt, new Date());
+  const timeLabel = SESSION_TIME_FORMATTER.format(session.completedAt);
   if (session.mode === SessionMode.MOCK_EXAM) {
     return {
       id: session.id,
-      label:
-        session.projectedScore !== null
-          ? `TOPCIT Mock Exam · ${session.projectedScore} / 1000`
-          : 'TOPCIT Mock Exam',
+      label: `Mock Exam #${session.sessionNumber}`,
       mode: 'Mock Exam',
+      scoreLabel: session.projectedScore !== null ? `${session.projectedScore} / 1000` : '—',
       dateLabel,
+      timeLabel,
       questionCount: session.answered,
       accuracyPercent:
         session.projectedScore !== null ? Math.round(session.projectedScore / 10) : null,
       href: `/practice/mock-exam/${session.id}/result`,
     };
   }
+  const accuracyPercent =
+    session.graded > 0 ? Math.round((session.correct / session.graded) * 100) : null;
   const modeLabel = session.mode === SessionMode.TARGETED ? 'Practice' : 'Zen Mode';
+  const scoreLabel =
+    session.mode === SessionMode.ZEN
+      ? session.points !== null
+        ? `${session.points.earned} / ${session.points.possible} pts`
+        : '—'
+      : accuracyPercent !== null
+        ? `${accuracyPercent}%`
+        : '—';
   return {
     id: session.id,
     label:
       session.mode === SessionMode.TARGETED
         ? targetedSessionLabel(session.targetedTopicNames)
-        : 'Mixed practice',
+        : `Zen Session #${session.sessionNumber}`,
     mode: modeLabel,
+    scoreLabel,
     dateLabel,
+    timeLabel,
     questionCount: session.answered,
-    accuracyPercent:
-      session.graded > 0 ? Math.round((session.correct / session.graded) * 100) : null,
+    accuracyPercent,
     // Standards §6.18/the handoff README: Recent sessions open the same generic Results page a
     // just-finished session lands on — see apps/student/app/sessions/[id]/results/page.tsx.
     href: `/sessions/${session.id}/results`,

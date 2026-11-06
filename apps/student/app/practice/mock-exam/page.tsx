@@ -1,23 +1,21 @@
 'use client';
 
 import type { MockExamEligibility } from '@topsprep/types';
-import { Modal, PbButton, PebbleStudentShell } from '@topsprep/ui';
+import { PbButton, PebbleStudentShell } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { fetchMockExamEligibility, startMockExam } from '../../../lib/mock-exam-api';
 import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
 
 /**
- * Mock Exam overview — the official structure, the rules, and the confirmation gate. Starting
- * asks the student to confirm first (full-length, timed); the server also refuses a start without
- * that confirmation. Attempts are unlimited; an open attempt resumes without asking again.
+ * Mock Exam overview — the official structure, the rules, and the start action. Attempts are
+ * unlimited; an open attempt resumes.
  */
 export default function MockExamOverviewPage(): React.JSX.Element {
   const router = useRouter();
   const shellProps = useStudentShellProps('practice');
   const [eligibility, setEligibility] = useState<MockExamEligibility | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
@@ -87,7 +85,7 @@ export default function MockExamOverviewPage(): React.JSX.Element {
         ) : null}
 
         <section className="rounded-[22px] border border-pb-border bg-pb-surface p-5">
-          <h2 className="text-[15px] font-bold text-pb-ink">Before you start</h2>
+          <h2 className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">Before you start</h2>
           <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-[13px] text-pb-ink">
             <li>The timer starts right away and keeps running even if you leave the page.</li>
             <li>No answers or feedback are shown until you submit — just like the real exam.</li>
@@ -110,21 +108,18 @@ export default function MockExamOverviewPage(): React.JSX.Element {
               </PbButton>
             ) : (
               <PbButton
+                variant="green"
                 size="lg"
-                disabled={availability !== 'available'}
-                onClick={() => setConfirmOpen(true)}
+                disabled={availability !== 'available' || starting}
+                busy={starting}
+                onClick={() => void handleConfirmStart()}
               >
-                Start Mock Exam
+                {starting ? 'Starting…' : 'Start Mock Exam'}
               </PbButton>
             )}
-            {/* Underlined text link, same as the results screens' secondary way out. */}
-            <button
-              type="button"
-              onClick={() => router.push('/practice')}
-              className="px-2 text-[13px] font-semibold text-pb-ink underline decoration-[0.5px] underline-offset-[3px] hover:text-pb-green-700"
-            >
+            <PbButton variant="danger" size="lg" onClick={() => router.push('/practice')}>
               I&apos;m not ready yet
-            </button>
+            </PbButton>
             {eligibility?.lastResultAttemptId ? (
               <PbButton
                 variant="secondary"
@@ -146,28 +141,6 @@ export default function MockExamOverviewPage(): React.JSX.Element {
           {startError ? <p className="mt-3 text-[13px] text-pb-red-600">{startError}</p> : null}
         </section>
       </main>
-
-      <Modal open={confirmOpen} onClose={() => (starting ? undefined : setConfirmOpen(false))}>
-        <div className="flex max-w-md flex-col gap-4 rounded-[24px] border border-pb-border bg-pb-surface p-7">
-          <h2 className="text-[18px] font-bold tracking-[-0.02em] text-pb-ink">
-            Are you sure you want to start the Mock Exam?
-          </h2>
-          <p className="text-[13px] text-pb-muted">
-            This replicates the real TOPCIT exam: {structure?.totalItems ?? 75} questions in{' '}
-            {structure?.durationMinutes ?? 150} minutes, scored out of{' '}
-            {structure?.totalPoints ?? 1000} points. The timer starts as soon as you begin and
-            can&apos;t be paused.
-          </p>
-          <div className="flex justify-end gap-2.5">
-            <PbButton variant="secondary" disabled={starting} onClick={() => setConfirmOpen(false)}>
-              Not yet
-            </PbButton>
-            <PbButton variant="green" busy={starting} onClick={() => void handleConfirmStart()}>
-              {starting ? 'Starting…' : 'Yes, start the exam'}
-            </PbButton>
-          </div>
-        </div>
-      </Modal>
     </PebbleStudentShell>
   );
 }

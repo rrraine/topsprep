@@ -91,16 +91,18 @@ export function DomainTabs({
               } ${noMatches && !active ? 'opacity-55' : ''}`}
             >
               <span
-                className={`text-[12px] font-bold tabular-nums ${active ? 'text-pb-ink' : 'text-pb-muted'}`}
+                className={`self-start text-[12px] font-bold tabular-nums ${active ? 'rounded bg-pb-green-100 px-1.5 text-pb-green-700' : 'text-pb-muted'}`}
               >
                 {domain.code}
               </span>
               {/* On phones only the active tab has room for its name and status; the others
                * shrink to just their code ("M2", "M3", "M4"). */}
               <p
-                className={`line-clamp-2 text-[13px] leading-[1.3] ${active ? 'font-bold' : 'font-medium max-sm:hidden'} text-pb-ink`}
+                className={`line-clamp-2 text-[13px] font-bold leading-[1.3] ${active ? '' : 'max-sm:hidden'} text-pb-ink`}
               >
-                {displayDomainName(domain.name, domain.code)}
+                <span className={active ? 'rounded bg-pb-green-100 px-1.5 text-pb-green-700' : ''}>
+                  {displayDomainName(domain.name, domain.code)}
+                </span>
               </p>
               <div className={`min-h-5 ${active ? '' : 'max-sm:hidden'}`}>
                 {matchCount === null ? (
@@ -119,9 +121,9 @@ export function DomainTabs({
                 type="button"
                 onClick={() => onPracticeDomain(domain.code)}
                 aria-label={`Start ${domain.code} practice exam`}
-                className="group absolute top-1/2 right-1.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-transparent text-pb-ink transition-colors duration-200 hover:border-pb-ink"
+                className="group absolute top-1/2 right-1.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-transparent transition-colors duration-200 hover:border-pb-ink"
               >
-                <PlayIcon className="size-4" />
+                <PlayIcon className="size-4 fill-pb-ink text-pb-ink" />
               </button>
             ) : null}
           </div>

@@ -26,12 +26,19 @@ import { DomainSecurityIcon } from '../icons/DomainSecurityIcon';
 import { DomainSoftwareIcon } from '../icons/DomainSoftwareIcon';
 import { useAfterFirstPaint } from '../progress/mastery-style';
 import { PbHourglass } from '../pebble/PbHourglass';
+import { PbMasteryRing } from '../pebble/PbMastery';
 import { PbSegmented } from '../pebble/PbSegmented';
 
 export interface UpNextCardProps {
   moduleLabel: string | null;
   description: string | null;
   reasonText: string | null;
+  /** This topic's current mastery estimate, 0-100 — shown next to `reasonText` so a frozen "Up
+   *  next" pick still reflects live progress. `null` until the student has a gradable answer. */
+  competencyPercent: number | null;
+  /** Practice items a "Start session" click queues up. */
+  activityCount: number;
+  estimatedMinutes: number;
   /** Light/dark illustration src, e.g. `/pebble/welcome.svg` / `/pebble/welcome-dark.svg`. */
   illustrationSrc: string;
   onStartSession?: () => void;
@@ -41,14 +48,18 @@ export interface UpNextCardProps {
 /**
  * @description "Up next" (`screenshots/08-dashboard.jpg`, Standards §6.8's one primary action for
  * this screen): a green card with the database/plan icon (prototype's `icons.data`) + ink
- * eyebrow, the recommended lesson title, the reason it was picked, an ink "Start session" button,
- * a "View plan" link, and an illustration. Sits side by side with `TopcitCountdownCard` in a row
- * that only wraps on narrow screens — the caller controls that layout, this card just fills it.
+ * eyebrow, the recommended lesson title, the reason it was picked (plus its current mastery %),
+ * an ink "Start session" button with its activity-count/length estimate, a "View plan" link, and
+ * an illustration. Sits side by side with `TopcitCountdownCard` in a row that only wraps on
+ * narrow screens — the caller controls that layout, this card just fills it.
  */
 export function UpNextCard({
   moduleLabel,
   description,
   reasonText,
+  competencyPercent,
+  activityCount,
+  estimatedMinutes,
   illustrationSrc,
   onStartSession,
   onViewPlan,
@@ -63,18 +74,21 @@ export function UpNextCard({
         <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
           <DomainDataIcon className="size-5" />
           Up next
+          {moduleLabel ? (
+            <span className="text-[11px] font-semibold text-pb-muted">: {moduleLabel}</span>
+          ) : null}
         </span>
-        <h2 className="line-clamp-2 text-[18px] leading-[1.25] font-bold text-pb-ink">
-          {moduleLabel ?? 'No mission yet'}
+        <h2 className="line-clamp-2 text-[22px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
+          {description ?? 'No mission yet'}
         </h2>
-        <p className="line-clamp-2 max-w-[420px] text-[12px] leading-[1.5] text-pb-muted">
-          {reasonText ?? description ?? 'Your next recommended activity will appear here.'}
+        <p className="line-clamp-1 max-w-[420px] truncate text-[12px] leading-[1.5] text-pb-muted">
+          {reasonText ?? 'Your next recommended activity will appear here.'}
         </p>
         {/* The labels never break; when both don't fit on one line, "View plan" moves below.
          * "View plan" carries the button's own 20px side padding (instead of a 20px gap): side by
          * side the spacing is unchanged, and wrapped below its text lines up with "Start
          * session"'s rather than sitting flush against the card's left edge. */}
-        <div className="flex flex-wrap items-center gap-y-1 pt-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
           <button
             type="button"
             onClick={onStartSession}
@@ -89,6 +103,12 @@ export function UpNextCard({
           >
             View plan
           </button>
+          {activityCount > 0 ? (
+            <span className="flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap text-pb-muted">
+              ~{activityCount} question{activityCount === 1 ? '' : 's'} · {estimatedMinutes} min
+              {competencyPercent !== null ? <PbMasteryRing pct={competencyPercent} /> : null}
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -100,7 +120,11 @@ export function UpNextCard({
        * content width of its own — a content-sized column would collapse to nothing. Hidden on
        * phones, where the card is a single text column. */}
       <div className="relative -m-6 ml-0 hidden sm:block">
-        <img src={illustrationSrc} alt="" className="absolute inset-0 size-full object-contain" />
+        <img
+          src={illustrationSrc}
+          alt=""
+          className="absolute inset-0 size-full -translate-x-15 -translate-y--5 scale-[1.60] object-contain"
+        />
       </div>
     </section>
   );
@@ -142,13 +166,13 @@ function thisWeekRangeLabel(now: Date): string {
  * file-tab panel (Standards §6.9).
  */
 export function WeekPanel({
-  questionsPracticed,
-  accuracyPercent,
   days,
   todayLessonsDone,
   todayLessonsPlanned,
 }: Readonly<WeekPanelProps>): React.JSX.Element {
   const allDone = todayLessonsPlanned > 0 && todayLessonsDone >= todayLessonsPlanned;
+  // Monday-first index, matching `days`' own convention (`StudentDashboardStreak.heatmap`).
+  const todayIndex = (new Date().getDay() + 6) % 7;
   return (
     <div>
       <p className="text-[12px] text-pb-muted">{thisWeekRangeLabel(new Date())}</p>
@@ -169,19 +193,21 @@ export function WeekPanel({
           </span>
         ) : null}
       </div>
-      <p className="mt-1 text-[12px] text-pb-muted">
-        {questionsPracticed} question{questionsPracticed === 1 ? '' : 's'} practiced this week
-        {accuracyPercent !== null ? ` · ${accuracyPercent}% accuracy` : ''}
-      </p>
       <div className="mt-5 grid grid-cols-7 items-end gap-1.5">
         {days.map((day, index) => (
           <div key={`${day.label}-${index}`} className="flex flex-col items-center gap-1.5">
-            <div className="h-[72px] w-full max-w-[22px] overflow-hidden rounded-lg bg-pb-surface-3">
+            <div
+              className={`h-[72px] w-full max-w-[22px] overflow-hidden rounded-lg bg-pb-surface-3 ${index === todayIndex ? 'border-[1.5px] border-pb-ink' : ''}`}
+            >
               <div
                 className={`w-full motion-safe:transition-[height] motion-safe:duration-500 ${day.active ? 'h-full bg-pb-green-500' : 'h-0'}`}
               />
             </div>
-            <span className="text-[10px] font-medium text-pb-muted">{day.label}</span>
+            <span
+              className={`text-[10px] whitespace-nowrap ${index === todayIndex ? 'font-extrabold text-pb-ink' : 'font-medium text-pb-muted'}`}
+            >
+              {index === todayIndex ? 'Today' : day.label}
+            </span>
           </div>
         ))}
       </div>
@@ -257,7 +283,7 @@ export interface MonthPanelProps {
 }
 
 const WEEKDAY_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const MONTH_TITLE_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
+const MONTH_TITLE_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
 const SELECTED_DAY_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 
 function startOfDay(date: Date): Date {
@@ -290,11 +316,13 @@ function heatmapIntensityFor(heatmap: number[][], today: Date, date: Date): numb
   return heatmap[weekIndex]?.[dayIndex] ?? null;
 }
 
+/** Same green progression as the handoff's month heatmap (`lvl()` in `Pebble v4.dc.html`): low
+ *  activity gets the lightest green, a full day gets the darkest. */
 function intensityColorClass(intensity: number | null, hasData: boolean): string {
   if (!hasData || intensity === null || intensity <= 0) return 'bg-pb-surface-3';
   if (intensity === 1) return 'bg-pb-green-200';
   if (intensity === 2) return 'bg-pb-green-300';
-  return 'bg-pb-green-500';
+  return 'bg-pb-green-700';
 }
 
 /**
@@ -308,7 +336,6 @@ function intensityColorClass(intensity: number | null, hasData: boolean): string
  */
 export function MonthPanel({
   currentStreakDays,
-  activeDaysThisWeek,
   heatmap,
   hasData,
 }: Readonly<MonthPanelProps>): React.JSX.Element {
@@ -340,32 +367,25 @@ export function MonthPanel({
   });
 
   const selectedDate = selectedKey ? new Date(selectedKey) : null;
-  const selectedIntensity = selectedDate ? heatmapIntensityFor(heatmap, today, selectedDate) : null;
-  const selectedText =
-    selectedDate && hasData && selectedIntensity !== null
-      ? `${SELECTED_DAY_FORMATTER.format(selectedDate)} · ${
-          selectedIntensity === 0
-            ? 'No sessions'
-            : `${selectedIntensity}${selectedIntensity >= 3 ? '+' : ''} session${selectedIntensity === 1 ? '' : 's'}`
-        }`
-      : selectedDate
-        ? SELECTED_DAY_FORMATTER.format(selectedDate)
-        : 'Pick a day';
+  const isTodaySelected =
+    selectedDate !== null && startOfDay(selectedDate).getTime() === startOfDay(today).getTime();
+  const todayPrefix = isTodaySelected ? 'Today, ' : '';
+  const selectedText = selectedDate
+    ? `${todayPrefix}${SELECTED_DAY_FORMATTER.format(selectedDate)}`
+    : 'Pick a day';
 
   return (
     <div>
-      <div className="flex items-start justify-between">
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-[34px] leading-none font-bold tracking-[-0.02em] text-pb-ink">
-            {currentStreakDays}
+      <div className="flex items-baseline gap-1.5">
+        {currentStreakDays > 0 ? (
+          <span role="img" aria-label="Fire" className="self-center text-[28px] leading-none">
+            🔥
           </span>
-          <span className="text-[12px] text-pb-muted">day streak</span>
-        </div>
-        <p className="text-right text-[12px] text-pb-muted">
-          {activeDaysThisWeek} active
-          <br />
-          this week
-        </p>
+        ) : null}
+        <span className="text-[34px] leading-none font-bold tracking-[-0.02em] text-pb-ink">
+          {currentStreakDays}
+        </span>
+        <span className="text-[12px] text-pb-muted">day streak</span>
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-2">
@@ -412,9 +432,12 @@ export function MonthPanel({
         </button>
       </div>
 
-      <div className="mt-3 grid grid-cols-7 justify-items-center gap-1.5">
+      <div className="mt-3 grid grid-cols-[repeat(7,minmax(0,36px))] justify-center gap-1.5">
         {WEEKDAY_HEADERS.map((label, index) => (
-          <span key={`${label}-${index}`} className="text-[10px] font-semibold text-pb-muted">
+          <span
+            key={`${label}-${index}`}
+            className="text-center text-[10px] font-semibold text-pb-muted"
+          >
             {label}
           </span>
         ))}
@@ -440,14 +463,14 @@ export function MonthPanel({
         })}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2 flex-wrap">
+      <div className="mt-5 flex items-center justify-between gap-2 flex-wrap">
         <span className="text-[12px] font-semibold text-pb-ink">{selectedText}</span>
         <span className="flex items-center gap-1 text-[11px] text-pb-muted">
           0%
           <span className="size-2.5 rounded-sm bg-pb-surface-3" />
           <span className="size-2.5 rounded-sm bg-pb-green-200" />
           <span className="size-2.5 rounded-sm bg-pb-green-300" />
-          <span className="size-2.5 rounded-sm bg-pb-green-500" />
+          <span className="size-2.5 rounded-sm bg-pb-green-700" />
           100%
         </span>
       </div>
@@ -464,52 +487,48 @@ export interface GoalPanelProps {
   scoreChangePoints: number | null;
   /** e.g. "since Oct 1" — paired with `scoreChangePoints`, `null` together with it. */
   scoreChangeSinceLabel: string | null;
-  /** `null` until the student has a weekly-hours goal set. */
-  weeklyCommitment: { practicedMinutes: number; targetMinutes: number } | null;
-}
-
-function formatHoursMinutes(totalMinutes: number): string {
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) return `${minutes}m`;
-  if (minutes === 0) return `${hours}h`;
-  return `${hours}h ${minutes}m`;
+  /** Average current mastery across M1–M4 vs. the goal level's required mastery. `null` until
+   *  the student has answered at least one question in any module. */
+  masteryProgress: { percent: number; targetPercent: number } | null;
 }
 
 /**
  * @description "Goal" tab content (v4.1, SCREEN_SPECS S4) of the Your week / Month / Goal card:
- * current vs. target score with a progress bar, the weekly-commitment bar, and the score change
- * since an earlier date. Content only — no card shell, since the caller renders it inside the
- * shared file-tab panel (Standards §6.9).
+ * current vs. target score with a progress bar, overall mastery progress toward the goal level,
+ * and the score change since an earlier date. Content only — no card shell, since the caller
+ * renders it inside the shared file-tab panel (Standards §6.9).
  */
 export function GoalPanel({
   currentPoints,
   targetPoints,
   scoreChangePoints,
   scoreChangeSinceLabel,
-  weeklyCommitment,
+  masteryProgress,
 }: Readonly<GoalPanelProps>): React.JSX.Element {
   const progressPercent =
     targetPoints > 0 ? Math.min(100, (currentPoints / targetPoints) * 100) : 0;
   const pointsToTarget = Math.max(0, targetPoints - currentPoints);
-  const commitmentPercent =
-    weeklyCommitment && weeklyCommitment.targetMinutes > 0
-      ? Math.min(100, (weeklyCommitment.practicedMinutes / weeklyCommitment.targetMinutes) * 100)
+  const masteryPercent =
+    masteryProgress && masteryProgress.targetPercent > 0
+      ? Math.min(100, (masteryProgress.percent / masteryProgress.targetPercent) * 100)
       : 0;
 
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <p className="text-[15px] font-bold text-pb-ink">Your goal</p>
-        <div className="mt-2 flex items-baseline justify-between gap-3">
+        <div className="flex items-baseline justify-between gap-3">
           <p className="text-[34px] leading-none font-bold tracking-[-0.02em] text-pb-ink tabular-nums">
             {currentPoints}
             <span className="ml-1.5 text-[13px] font-medium text-pb-muted">
-              now · target {targetPoints}
+              now · target: {targetPoints}
             </span>
           </p>
           {scoreChangePoints !== null ? (
-            <span className="text-[13px] font-bold text-pb-green-700">
+            <span
+              className={`ml-auto text-[13px] font-bold ${
+                scoreChangePoints < 0 ? 'text-pb-red-700' : 'text-pb-green-700'
+              }`}
+            >
               {scoreChangePoints > 0 ? '+' : ''}
               {scoreChangePoints} points
             </span>
@@ -523,37 +542,51 @@ export function GoalPanel({
         </div>
         <div className="mt-1.5 flex items-center justify-between text-[12px] text-pb-muted">
           <span>Current standing</span>
-          <span className="font-semibold text-pb-ink">{pointsToTarget} points to target</span>
+          <span className="font-semibold text-pb-ink">
+            {pointsToTarget} points <span className="font-medium text-pb-muted">to target</span>
+          </span>
         </div>
       </div>
 
       <div className="border-t border-pb-divider pt-4">
-        <p className="text-[12px] font-semibold text-pb-ink">Weekly commitment</p>
-        {weeklyCommitment ? (
+        <p className="text-[12px] font-semibold text-pb-ink">Mastery progress</p>
+        {masteryProgress ? (
           <>
             <p className="mt-1 text-[12px] text-pb-muted">
-              {formatHoursMinutes(weeklyCommitment.practicedMinutes)} /{' '}
-              {formatHoursMinutes(weeklyCommitment.targetMinutes)}
+              {masteryProgress.percent}% <span className="text-pb-muted">of</span>{' '}
+              {masteryProgress.targetPercent}% goal
             </p>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-pb-surface-3">
               <div
                 className="h-full rounded-full bg-pb-green-500 motion-safe:transition-[width] motion-safe:duration-700"
-                style={{ width: `${commitmentPercent}%` }}
+                style={{ width: `${masteryPercent}%` }}
               />
             </div>
           </>
         ) : (
-          <p className="mt-1 text-[12px] text-pb-muted">No weekly-hours goal set yet.</p>
+          <p className="mt-1 text-[12px] text-pb-muted">
+            Answer a few questions to see your mastery progress.
+          </p>
         )}
       </div>
 
       <div className="border-t border-pb-divider pt-4">
-        <p className="text-[12px] font-semibold text-pb-ink">Score change</p>
-        <p className="mt-1 text-[12px] text-pb-muted">
-          {scoreChangePoints !== null && scoreChangeSinceLabel
-            ? `${scoreChangePoints > 0 ? '+' : ''}${scoreChangePoints} points ${scoreChangeSinceLabel}`
-            : 'Not enough history yet.'}
-        </p>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-[12px] font-semibold text-pb-ink">Score change</p>
+          {scoreChangePoints !== null && scoreChangeSinceLabel ? (
+            <span
+              className={`ml-auto text-[12px] font-semibold ${
+                scoreChangePoints < 0 ? 'text-pb-red-700' : 'text-pb-green-700'
+              }`}
+            >
+              {scoreChangePoints > 0 ? '+' : ''}
+              {scoreChangePoints} points{' '}
+              <span className="font-medium text-pb-muted">{scoreChangeSinceLabel}</span>
+            </span>
+          ) : (
+            <span className="text-[12px] text-pb-muted">Not enough history yet.</span>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -564,8 +597,8 @@ const WEAK_THRESHOLD_PERCENT = 55;
 
 // Recharts/SVG props elsewhere in this file need literal color strings, not Tailwind classes —
 // these read the same --pb-* tokens everything else uses, so bars still flip with dark mode.
-const PROFILE_CURRENT = 'var(--pb-green-700)';
-const PROFILE_FOCUS = 'var(--pb-red-600)';
+const PROFILE_CURRENT = 'var(--pb-green-500)';
+const PROFILE_FOCUS = 'var(--pb-red-300)';
 
 function moduleBarColor(percent: number | null): string {
   if (percent !== null && percent < WEAK_THRESHOLD_PERCENT) return PROFILE_FOCUS;
@@ -734,7 +767,8 @@ export function StudyRadarPanel({
   return (
     <div className="flex flex-wrap items-center justify-center gap-7">
       <div
-        className="h-[260px] w-full max-w-[300px] shrink-0"
+        className="w-full max-w-[300px] shrink-0"
+        style={{ aspectRatio: '268 / 252' }}
         role="img"
         aria-label={`TOPCIT competency radar: ${modules.map((module) => `${module.code} ${module.percent ?? 0}%`).join(', ')}`}
       >
@@ -769,10 +803,11 @@ export function StudyRadarPanel({
             ) : null}
             <Radar
               dataKey="percent"
-              stroke="var(--pb-ink)"
-              strokeWidth={2}
-              fill="var(--pb-green-500)"
-              fillOpacity={0.22}
+              stroke="var(--pb-green-700)"
+              strokeWidth={2.5}
+              fill="var(--pb-green-700)"
+              fillOpacity={0.28}
+              dot={{ r: 3, fill: 'var(--pb-green-700)', strokeWidth: 0 }}
               isAnimationActive
               animationBegin={120}
               animationDuration={900}
@@ -782,7 +817,7 @@ export function StudyRadarPanel({
         </ResponsiveContainer>
       </div>
 
-      <div className="flex min-w-[260px] flex-1 flex-col gap-2.5">
+      <div className="flex min-w-[260px] flex-1 flex-col gap-2.5 pr-8.5">
         {modules.map((module) => {
           const Icon = DOMAIN_ICON[module.code];
           const delta =
@@ -837,15 +872,30 @@ export function StudyRadarPanel({
             </div>
           );
         })}
-        <div className="mt-1 flex flex-wrap gap-4 text-[11px] text-pb-muted">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-3.5 rounded-sm bg-pb-green-500/40" /> Recent attempt
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-pb-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-2.5 w-4 rounded-sm"
+              style={{ backgroundColor: 'var(--pb-green-700)' }}
+            />
+            Now
           </span>
           {hasBaseline ? (
-            <span className="flex items-center gap-1.5">
-              <span className="w-4 border-t-[1.5px] border-dashed border-pb-faint" /> Last attempt
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="h-0 w-4 border-t-2 border-dashed"
+                style={{ borderColor: RADAR_BASELINE }}
+              />
+              Last attempt
             </span>
           ) : null}
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-0 w-4 border-t-2 border-dashed"
+              style={{ borderColor: RADAR_GOAL }}
+            />
+            Your goal ({targetPercent}%)
+          </span>
         </div>
       </div>
     </div>

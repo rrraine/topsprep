@@ -38,6 +38,8 @@
   --pb-red-600: #d3253f;
   --pb-red-300: #e0848f;
   --pb-red-50: #fdf0f2;
+  --pb-amber-700: #f59e0b;
+  --pb-amber-100: #ffedd5;
   /* rgb triplet for shadows and scrims: rgba(var(--pb-shade), 0.32) */
   --pb-shade: 53, 53, 53;
 }
@@ -66,6 +68,8 @@
   --pb-red-600: #f0707f;
   --pb-red-300: #a8505c;
   --pb-red-50: #3a2226;
+  --pb-amber-700: #f59e0b;
+  --pb-amber-100: #4a2a0f;
   --pb-shade: 6, 6, 6;
   color-scheme: dark;
 }
@@ -94,6 +98,8 @@
   --color-pb-red-600: var(--pb-red-600);
   --color-pb-red-300: var(--pb-red-300);
   --color-pb-red-50: var(--pb-red-50);
+  --color-pb-amber-700: var(--pb-amber-700);
+  --color-pb-amber-100: var(--pb-amber-100);
 
   /* Older names from the first palette commit, kept so existing Student pages keep working. */
   --color-pb-dashed: var(--pb-faint);

@@ -5,7 +5,14 @@ import type {
   TopcitModuleCode,
 } from '@topsprep/types';
 import { useMemo, useState } from 'react';
-import { MASTERY_STATUS_STYLE, useAfterFirstPaint } from './mastery-style';
+import {
+  domainChipToneFor,
+  DOMAIN_CHIP_TONE_STYLE,
+  masteryBandFor,
+  masteryFillVar,
+  MASTERY_BAND_STYLE,
+  useAfterFirstPaint,
+} from './mastery-style';
 
 // Layout in SVG user units — the viewBox scales the whole map to its container, so it's
 // resolution-independent from a phone to a wide monitor.
@@ -15,7 +22,9 @@ const R_AREA = 185;
 const R_SECTION = 322;
 const AREA_RADIUS = 56;
 const SECTION_RADIUS = 25;
-const CENTER_RADIUS = 74;
+/** A tiny bit larger than the subject nodes, so the student's own overall mastery still reads as
+ *  the map's center of gravity. */
+const CENTER_RADIUS = 80;
 /** Empty arc between subjects, so each subject's sections read as one cluster. */
 const SUBJECT_GAP_DEG = 14;
 
@@ -37,9 +46,6 @@ interface PlacedSection {
   cx: number;
   cy: number;
   index: number;
-  /** 1-based position within its own subject — `Section.code` was removed from the schema, so
-   *  this is the node's display label now, not a stable syllabus reference. */
-  positionInArea: number;
 }
 
 function polar(radius: number, degrees: number): [number, number] {
@@ -61,7 +67,7 @@ function layout(areas: KnowledgeMapArea[]): { areas: PlacedArea[]; sections: Pla
 
   areas.forEach((area, areaIndex) => {
     const start = angle;
-    area.sections.forEach((section, sectionIndexInArea) => {
+    area.sections.forEach((section) => {
       const theta = angle + step / 2;
       const [x, y] = polar(R_SECTION, theta);
       const areaTheta = start + (area.sections.length * step) / 2;
@@ -74,7 +80,6 @@ function layout(areas: KnowledgeMapArea[]): { areas: PlacedArea[]; sections: Pla
         cx,
         cy,
         index: placedSections.length,
-        positionInArea: sectionIndexInArea + 1,
       });
       angle += step;
     });
@@ -107,7 +112,7 @@ function MasteryRing({
 }): React.JSX.Element {
   return (
     <>
-      <circle cx={x} cy={y} r={r} fill="none" stroke="var(--pb-surface-3)" strokeWidth={width} />
+      <circle cx={x} cy={y} r={r} fill="none" stroke="var(--pb-divider)" strokeWidth={width} />
       {percent !== null ? (
         <circle
           cx={x}
@@ -135,16 +140,21 @@ export interface KnowledgeMapGraphProps {
   /** Subject whose sections are highlighted (the rest dim), or `null` for all. */
   readonly focusedAreaCode: TopcitModuleCode | null;
   readonly onFocusArea: (code: TopcitModuleCode | null) => void;
+  /** The student's own TOPCIT goal level (1–5), `null` until they've set one — shown as a small
+   *  "Level X" chip under the center node's "overall" label. */
+  readonly goalLevel: number | null;
 }
 
 /**
  * @description The Knowledge Map: the student at the center, the four TOPCIT subjects on the inner
- * ring, and every syllabus section on the outer ring, each node ringed by its mastery and colored
- * by its status against the student's own goal (never anyone else's — design rule #1). Nodes pop
- * in center-out with a stagger, edges draw themselves, and rings fill from zero; all of it is
- * `motion-safe:` and compositor-only. Selecting a subject dims the others; selecting a section
- * hands it to the detail panel. Every node is a keyboard-focusable button with a full spoken
- * label, and the SVG scales to any width through its viewBox.
+ * ring, and every syllabus section (labeled with its real `code`, e.g. "1.4") on the outer ring,
+ * each node ringed by its own mastery percent, banded Weak/Building/Strong (Std §2.3) — never
+ * compared against anyone else (design rule #1). A node with the Study Roadmap's #1 pick gets a
+ * "Next" marker, independent of its color. Nodes pop in center-out with a stagger, edges draw
+ * themselves, and rings fill from zero; all of it is `motion-safe:` and compositor-only. Selecting
+ * a subject dims the others; selecting a section hands it to the detail panel. Every node is a
+ * keyboard-focusable button with a full spoken label, and the SVG scales to any width through its
+ * viewBox.
  */
 export function KnowledgeMapGraph({
   overview,
@@ -152,6 +162,7 @@ export function KnowledgeMapGraph({
   onSelectSection,
   focusedAreaCode,
   onFocusArea,
+  goalLevel,
 }: KnowledgeMapGraphProps): React.JSX.Element {
   const ready = useAfterFirstPaint();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -224,9 +235,7 @@ export function KnowledgeMapGraph({
                 key={`edge-${entry.section.id}`}
                 d={`M ${area.x} ${area.y} Q ${entry.cx} ${entry.cy} ${entry.x} ${entry.y}`}
                 stroke={
-                  highlighted
-                    ? MASTERY_STATUS_STYLE[entry.section.status].color
-                    : 'var(--pb-border)'
+                  highlighted ? masteryFillVar(entry.section.masteryPercent) : 'var(--pb-border)'
                 }
                 strokeWidth={highlighted ? 2.5 : 1.5}
                 pathLength={1}
@@ -250,14 +259,14 @@ export function KnowledgeMapGraph({
             animationTimingFunction: NODE_EASE,
           }}
         >
-          <circle cx={CENTER} cy={CENTER} r={CENTER_RADIUS} fill="var(--pb-ink)" />
+          <circle cx={CENTER} cy={CENTER} r={CENTER_RADIUS} fill="var(--pb-surface)" />
           <MasteryRing
             x={CENTER}
             y={CENTER}
-            r={CENTER_RADIUS - 9}
+            r={CENTER_RADIUS - 6}
             percent={overview.overallPercent}
             color="var(--pb-green-500)"
-            width={6}
+            width={10}
             ready={ready}
             delayMs={150}
           />
@@ -265,7 +274,7 @@ export function KnowledgeMapGraph({
             x={CENTER}
             y={CENTER + 4}
             textAnchor="middle"
-            className="fill-pb-surface text-[34px] font-bold"
+            className="fill-pb-ink text-[34px] font-bold"
           >
             {overview.overallPercent === null ? '—' : `${overview.overallPercent}%`}
           </text>
@@ -273,15 +282,38 @@ export function KnowledgeMapGraph({
             x={CENTER}
             y={CENTER + 28}
             textAnchor="middle"
-            className="fill-pb-surface text-[13px] font-medium opacity-70"
+            className="fill-pb-muted text-[13px] font-medium"
           >
             overall
           </text>
+          {goalLevel !== null ? (
+            <g>
+              <rect
+                x={CENTER - 34}
+                y={CENTER + 38}
+                width={68}
+                height={20}
+                rx={10}
+                fill="var(--pb-green-100)"
+              />
+              <text
+                x={CENTER}
+                y={CENTER + 52}
+                textAnchor="middle"
+                className="text-[11px] font-bold"
+                fill="var(--pb-green-700)"
+              >
+                Level {goalLevel}
+              </text>
+            </g>
+          ) : null}
         </g>
 
         {/* Subjects */}
         {placed.areas.map(({ area, x, y, index }) => {
-          const style = MASTERY_STATUS_STYLE[area.status];
+          const band = masteryBandFor(area.masteryPercent);
+          const style = MASTERY_BAND_STYLE[band];
+          const fill = masteryFillVar(area.masteryPercent);
           const focused = focusedAreaCode === area.code;
           const dimmed = focusedAreaCode !== null && !focused;
           const toggle = (): void => onFocusArea(focused ? null : area.code);
@@ -302,9 +334,9 @@ export function KnowledgeMapGraph({
                 aria-pressed={focused}
                 aria-label={`${area.code} ${area.name}: ${
                   area.masteryPercent === null ? 'not started' : `${area.masteryPercent}% mastery`
-                }, ${area.practicedTopicCount} of ${area.topicCount} topics practiced. ${
-                  focused ? 'Showing only this subject.' : 'Show only this subject.'
-                }`}
+                }, ${area.practicedTopicCount} of ${area.topicCount} topics practiced${
+                  area.hasNext ? ', has your next recommended section' : ''
+                }. ${focused ? 'Showing only this subject.' : 'Show only this subject.'}`}
                 onClick={toggle}
                 onKeyDown={activate(toggle)}
                 className="cursor-pointer outline-none transition-[scale,opacity] duration-300 hover:scale-105 focus-visible:scale-105 [transform-box:fill-box] [transform-origin:center]"
@@ -315,17 +347,17 @@ export function KnowledgeMapGraph({
                   cy={y}
                   r={AREA_RADIUS}
                   fill={focused ? style.softBg : 'var(--pb-surface)'}
-                  stroke={focused ? style.color : 'var(--pb-border)'}
+                  stroke={focused ? fill : 'var(--pb-border)'}
                   strokeWidth={focused ? 2.5 : 1.5}
                   className="transition-[fill,stroke] duration-300"
                 />
                 <MasteryRing
                   x={x}
                   y={y}
-                  r={AREA_RADIUS - 8}
+                  r={AREA_RADIUS - 10}
                   percent={area.masteryPercent}
-                  color={style.color}
-                  width={6}
+                  color={fill}
+                  width={9}
                   ready={ready}
                   delayMs={areaDelay(index) + 200}
                 />
@@ -341,8 +373,7 @@ export function KnowledgeMapGraph({
                   x={x}
                   y={y + 19}
                   textAnchor="middle"
-                  className="text-[13px] font-semibold"
-                  fill={style.text}
+                  className="fill-pb-muted text-[13px] font-semibold"
                 >
                   {area.masteryPercent === null ? 'new' : `${area.masteryPercent}%`}
                 </text>
@@ -354,7 +385,9 @@ export function KnowledgeMapGraph({
         {/* Sections */}
         {placed.sections.map((entry) => {
           const { section } = entry;
-          const style = MASTERY_STATUS_STYLE[section.status];
+          const band = masteryBandFor(section.masteryPercent);
+          const style = MASTERY_BAND_STYLE[band];
+          const fill = masteryFillVar(section.masteryPercent);
           const selected = section.id === selectedSectionId;
           const dimmed = focusedAreaCode !== null && focusedAreaCode !== entry.areaCode;
           const notStarted = section.masteryPercent === null;
@@ -370,13 +403,36 @@ export function KnowledgeMapGraph({
                 animationTimingFunction: NODE_EASE,
               }}
             >
+              {section.hasNext ? (
+                <g>
+                  <rect
+                    x={entry.x - 22}
+                    y={entry.y - SECTION_RADIUS - 24}
+                    width={44}
+                    height={18}
+                    rx={9}
+                    fill="var(--pb-red-50)"
+                  />
+                  <text
+                    x={entry.x}
+                    y={entry.y - SECTION_RADIUS - 11}
+                    textAnchor="middle"
+                    className="text-[10px] font-bold"
+                    fill="var(--pb-red-700)"
+                  >
+                    Next
+                  </text>
+                </g>
+              ) : null}
               <g
                 role="button"
                 tabIndex={0}
                 aria-pressed={selected}
-                aria-label={`Section ${entry.positionInArea} ${section.name}: ${
+                aria-label={`Section ${section.code} ${section.name}: ${
                   notStarted ? 'not started' : `${section.masteryPercent}% mastery`
-                }, ${style.label}, ${section.practicedTopicCount} of ${section.topicCount} topics practiced`}
+                }, ${style.label}, ${section.practicedTopicCount} of ${section.topicCount} topics practiced${
+                  section.hasNext ? ', recommended next' : ''
+                }`}
                 onClick={select}
                 onKeyDown={activate(select)}
                 // Tooltips are for mouse and keyboard only — a tap opens the detail panel instead,
@@ -394,50 +450,84 @@ export function KnowledgeMapGraph({
                 }`}
                 style={{ opacity: dimmed ? 0.25 : 1, transitionTimingFunction: NODE_EASE }}
               >
-                {selected ? (
-                  <circle
-                    cx={entry.x}
-                    cy={entry.y}
-                    r={SECTION_RADIUS + 9}
-                    fill={style.softBg}
-                    stroke={style.color}
-                    strokeOpacity={0.45}
-                    strokeWidth={1.5}
-                  />
-                ) : null}
+                <circle
+                  cx={entry.x}
+                  cy={entry.y}
+                  r={SECTION_RADIUS + 4}
+                  fill="none"
+                  stroke="var(--pb-ink)"
+                  strokeWidth={2.5}
+                  opacity={selected ? 1 : 0}
+                  className="transition-opacity duration-200"
+                />
                 <circle
                   cx={entry.x}
                   cy={entry.y}
                   r={SECTION_RADIUS}
                   fill="var(--pb-surface)"
-                  stroke={notStarted ? 'var(--pb-border-strong)' : 'none'}
+                  stroke={notStarted ? 'var(--pb-disabled)' : 'none'}
                   strokeDasharray={notStarted ? '3 3' : undefined}
                   strokeWidth={1.5}
                 />
                 <MasteryRing
                   x={entry.x}
                   y={entry.y}
-                  r={SECTION_RADIUS - 3}
+                  r={SECTION_RADIUS - 5}
                   percent={section.masteryPercent}
-                  color={style.color}
-                  width={5}
+                  color={fill}
+                  width={7}
                   ready={ready}
                   delayMs={sectionDelay(entry.index) + 220}
                 />
                 <text
                   x={entry.x}
-                  y={entry.y + 4.5}
+                  y={entry.y + 4}
                   textAnchor="middle"
-                  className="text-[13px] font-bold"
-                  fill={notStarted ? 'var(--pb-faint)' : 'var(--pb-ink)'}
+                  className="text-[11px] font-bold"
+                  fill={notStarted ? 'var(--pb-disabled)' : 'var(--pb-ink)'}
                 >
-                  {entry.positionInArea}
+                  {section.code}
                 </text>
               </g>
             </g>
           );
         })}
       </svg>
+
+      {/* Domain name chips — HTML over the SVG (not SVG text) so a long subject name like
+          "Systems Architecture & Information Security" can truncate with an ellipsis instead of
+          overflowing its node's arc. Red/green by the node's own mastery color, never a
+          Weak/Building/Strong band label; a subject with no data yet gets a neutral chip since
+          it's neither red nor green. */}
+      {placed.areas.map(({ area, x, y }) => {
+        const tone = DOMAIN_CHIP_TONE_STYLE[domainChipToneFor(area.masteryPercent)];
+        const focused = focusedAreaCode === area.code;
+        const dimmed = focusedAreaCode !== null && !focused;
+        // Straight down from the node — not radially outward — so the chip always reads as
+        // "below its node" regardless of where that node falls on the ring.
+        const chipX = x;
+        const chipY = y + AREA_RADIUS + 26;
+        return (
+          <div
+            key={area.code}
+            className="pointer-events-none absolute z-10 motion-safe:transition-opacity motion-safe:duration-300"
+            style={{
+              left: `${(chipX / VIEW) * 100}%`,
+              top: `${(chipY / VIEW) * 100}%`,
+              transform: 'translate(-50%, -50%)',
+              opacity: dimmed ? 0.35 : 1,
+            }}
+          >
+            <span
+              title={area.name}
+              className="block max-w-[104px] truncate rounded-full px-2.5 py-1 text-center text-[11px] font-semibold"
+              style={{ backgroundColor: tone.bg, color: tone.text }}
+            >
+              {area.name}
+            </span>
+          </div>
+        );
+      })}
 
       {/* Hover/focus tooltip — HTML over the SVG, positioned in the same 0–100% space. */}
       {hovered ? (
@@ -457,7 +547,7 @@ export function KnowledgeMapGraph({
             className="w-max max-w-[220px] rounded-xl bg-pb-ink px-3 py-2 text-pb-surface motion-safe:animate-[progress-fade-up_160ms_ease-out_both]"
             style={{ boxShadow: 'var(--pb-shadow-pop)' }}
           >
-            <p className="text-[11px] font-semibold text-pb-green-500">{hovered.positionInArea}</p>
+            <p className="text-[11px] font-semibold text-pb-green-500">{hovered.section.code}</p>
             <p className="text-xs leading-snug font-semibold">{hovered.section.name}</p>
             <p className="mt-0.5 text-[11px] opacity-70">
               {hovered.section.masteryPercent === null

@@ -94,21 +94,24 @@ export interface MockExamToolButtonsProps {
   tool: MockExamTool | null;
   /** Clicking the open tool's button closes it; clicking another opens that one instead. */
   onToggle: (tool: MockExamTool) => void;
+  /** Which tools to show. Defaults to all three. */
+  tools?: readonly MockExamTool[];
 }
 
 /**
- * @description The exam footer's three tool buttons — Calculator, Compiler, Diagram — as pills with
+ * @description The exam footer's tool buttons — up to Calculator, Compiler, Diagram — as pills with
  * the icon and its label side by side (the open one outlined ink on light mint). Controlled: the shell owns which tool is
  * open, because the docked panels render in the main column, not in the footer.
- * @param props - The open tool and the toggle handler.
+ * @param props - The open tool, the toggle handler, and which tools to show.
  */
 export function MockExamToolButtons({
   tool,
   onToggle,
+  tools = ['calculator', 'compiler', 'diagram'],
 }: MockExamToolButtonsProps): React.JSX.Element {
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {TOOL_BUTTONS.map(({ id, label, Glyph }) => (
+      {TOOL_BUTTONS.filter(({ id }) => tools.includes(id)).map(({ id, label, Glyph }) => (
         <button
           key={id}
           type="button"

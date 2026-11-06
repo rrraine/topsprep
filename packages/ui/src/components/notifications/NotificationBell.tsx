@@ -324,7 +324,7 @@ export function NotificationBell({
         aria-expanded={open}
         className={`relative flex shrink-0 items-center justify-center rounded-full ${TRIGGER_VARIANT_CLASSES[variant]}`}
       >
-        <BellIcon className="size-[18px]" />
+        <BellIcon className="size-[22px]" />
         {hasError ? (
           <span
             className={

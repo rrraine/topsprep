@@ -105,17 +105,8 @@ export function StudyProfileRadarCard({
   const hasComparison = rows.some((row) => row.compare !== null);
 
   return (
-    <div className="rounded-2xl border border-pb-border bg-pb-surface p-4 sm:p-6 motion-safe:animate-[progress-fade-up_300ms_ease-out_both]">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold tracking-[0.16em] text-pb-faint uppercase">
-            Study Profile Radar
-          </p>
-          <h2 className="mt-1 text-lg font-bold text-pb-ink">
-            You now vs. {comparison === 'baseline' ? 'when you started' : 'last week'}
-          </h2>
-        </div>
-
+    <div className="rounded-2xl bg-pb-surface p-4 sm:p-6 motion-safe:animate-[progress-fade-up_300ms_ease-out_both]">
+      <div className="flex flex-wrap items-start justify-end gap-3">
         <div
           role="radiogroup"
           aria-label="Compare with"
@@ -147,56 +138,62 @@ export function StudyProfileRadarCard({
       </div>
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-center">
-        <div
-          className="h-[260px] w-full sm:h-[320px]"
-          role="img"
-          aria-label={`Radar chart of your mastery per subject: ${rows
-            .map((row) => `${row.code} ${row.current ?? 0}%`)
-            .join(', ')}`}
-        >
-          <ResponsiveContainer width="100%" height="100%">
-            <RadarChart data={chartData} outerRadius="72%">
-              <PolarGrid stroke="var(--pb-border)" />
-              <PolarAngleAxis
-                dataKey="subject"
-                tick={{ fill: 'var(--pb-ink)', fontSize: 12, fontWeight: 700 }}
-                axisLine={false}
-              />
-              <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} tickCount={5} />
-              <Radar
-                dataKey="target"
-                stroke={TARGET_COLOR}
-                strokeDasharray="4 4"
-                strokeWidth={1.5}
-                fill="none"
-                isAnimationActive={false}
-              />
-              <Radar
-                dataKey="compare"
-                stroke={COMPARE_COLOR}
-                strokeWidth={2}
-                strokeDasharray="6 4"
-                fill={COMPARE_COLOR}
-                fillOpacity={hasComparison ? 0.06 : 0}
-                strokeOpacity={hasComparison ? 1 : 0}
-                isAnimationActive
-                animationDuration={700}
-                animationEasing="ease-out"
-              />
-              <Radar
-                dataKey="current"
-                stroke={CURRENT_COLOR}
-                strokeWidth={2.5}
-                fill={CURRENT_COLOR}
-                fillOpacity={0.28}
-                dot={{ r: 3, fill: CURRENT_COLOR, strokeWidth: 0 }}
-                isAnimationActive
-                animationBegin={150}
-                animationDuration={900}
-                animationEasing="ease-out"
-              />
-            </RadarChart>
-          </ResponsiveContainer>
+        <div>
+          <h2 className="text-center text-[11px] font-bold tracking-wide text-pb-ink uppercase">
+            <span className="rounded bg-pb-green-100 px-1.5 text-pb-green-700">You now</span> vs.{' '}
+            {comparison === 'baseline' ? 'when you started' : 'last week'}
+          </h2>
+          <div
+            className="mt-1 h-[340px] w-full sm:h-[420px]"
+            role="img"
+            aria-label={`Radar chart of your mastery per subject: ${rows
+              .map((row) => `${row.code} ${row.current ?? 0}%`)
+              .join(', ')}`}
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              <RadarChart data={chartData} outerRadius="72%">
+                <PolarGrid stroke="var(--pb-border)" />
+                <PolarAngleAxis
+                  dataKey="subject"
+                  tick={{ fill: 'var(--pb-ink)', fontSize: 12, fontWeight: 700 }}
+                  axisLine={false}
+                />
+                <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} tickCount={5} />
+                <Radar
+                  dataKey="target"
+                  stroke={TARGET_COLOR}
+                  strokeDasharray="4 4"
+                  strokeWidth={1.5}
+                  fill="none"
+                  isAnimationActive={false}
+                />
+                <Radar
+                  dataKey="compare"
+                  stroke={COMPARE_COLOR}
+                  strokeWidth={2}
+                  strokeDasharray="6 4"
+                  fill={COMPARE_COLOR}
+                  fillOpacity={hasComparison ? 0.06 : 0}
+                  strokeOpacity={hasComparison ? 1 : 0}
+                  isAnimationActive
+                  animationDuration={700}
+                  animationEasing="ease-out"
+                />
+                <Radar
+                  dataKey="current"
+                  stroke={CURRENT_COLOR}
+                  strokeWidth={2.5}
+                  fill={CURRENT_COLOR}
+                  fillOpacity={0.28}
+                  dot={{ r: 3, fill: CURRENT_COLOR, strokeWidth: 0 }}
+                  isAnimationActive
+                  animationBegin={150}
+                  animationDuration={900}
+                  animationEasing="ease-out"
+                />
+              </RadarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
 
         <div className="flex flex-col gap-4">

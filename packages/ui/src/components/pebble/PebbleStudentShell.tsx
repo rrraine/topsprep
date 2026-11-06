@@ -117,12 +117,12 @@ export function PebbleStudentShell({
         // Same padding in both states, so the logo and nav icons never shift — only the width
         // animates, and labels fade out behind the clipped edge (no horizontal scrollbar).
         className={`sticky top-0 flex h-screen shrink-0 flex-col gap-7 overflow-x-hidden overflow-y-auto border-r border-pb-divider bg-pb-surface px-4 py-7 transition-[width] duration-300 ease-out motion-reduce:transition-none print:hidden ${
-          collapsed ? 'w-[80px]' : 'w-[clamp(236px,15vw,300px)]'
+          collapsed ? 'w-[80px]' : 'w-[clamp(216px,14vw,280px)]'
         }`}
       >
         <div className="flex items-center gap-3 px-2">
-          <span className="flex w-[30px] shrink-0 justify-center">
-            <PbBrandMark size={30} />
+          <span className="flex w-[36px] shrink-0 justify-center">
+            <PbBrandMark size={36} />
           </span>
           <span
             data-sidebar-label

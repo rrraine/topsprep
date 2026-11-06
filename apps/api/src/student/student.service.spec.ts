@@ -19,6 +19,7 @@ describe('StudentService', () => {
   let authService: {
     findSafeUserById: ReturnType<typeof vi.fn>;
     updateStudentExamGoal: ReturnType<typeof vi.fn>;
+    setFirstSuggestedTopicIfUnset: ReturnType<typeof vi.fn>;
     getModuleStatus: ReturnType<typeof vi.fn>;
   };
   let progressSyncService: {
@@ -79,6 +80,7 @@ describe('StudentService', () => {
         updatedAt: new Date('2026-09-01T00:00:00Z'),
       }),
       updateStudentExamGoal: vi.fn(),
+      setFirstSuggestedTopicIfUnset: vi.fn().mockResolvedValue(undefined),
       getModuleStatus: vi.fn().mockReturnValue({ module: 'auth', ready: true }),
     };
     progressSyncService = {
@@ -416,31 +418,37 @@ describe('StudentService', () => {
           id: 'mock_1',
           mode: 'MOCK_EXAM',
           completedAt: new Date('2026-10-09T03:00:00Z'),
+          sessionNumber: 1,
           targetedTopicNames: [],
           projectedScore: 455,
           answered: 60,
           graded: 60,
           correct: 30,
+          points: null,
         },
         {
           id: 'targeted_1',
           mode: 'TARGETED',
           completedAt: new Date('2026-10-08T03:00:00Z'),
+          sessionNumber: null,
           targetedTopicNames: [],
           projectedScore: null,
           answered: 8,
           graded: 8,
           correct: 6,
+          points: null,
         },
         {
           id: 'zen_1',
           mode: 'ZEN',
           completedAt: new Date('2026-10-07T03:00:00Z'),
+          sessionNumber: 4,
           targetedTopicNames: [],
           projectedScore: null,
           answered: 2,
-          graded: 0,
-          correct: 0,
+          graded: 2,
+          correct: 1,
+          points: { earned: 8, possible: 10 },
         },
       ]);
 
@@ -450,9 +458,11 @@ describe('StudentService', () => {
       expect(overview.recentSessions).toEqual([
         {
           id: 'mock_1',
-          label: 'TOPCIT Mock Exam · 455 / 1000',
+          label: 'Mock Exam #1',
           mode: 'Mock Exam',
-          dateLabel: 'Oct 9, 2026',
+          scoreLabel: '455 / 1000',
+          dateLabel: 'Oct 9',
+          timeLabel: '11:00 AM',
           questionCount: 60,
           accuracyPercent: 46,
           href: '/practice/mock-exam/mock_1/result',
@@ -461,18 +471,22 @@ describe('StudentService', () => {
           id: 'targeted_1',
           label: 'Targeted practice',
           mode: 'Practice',
-          dateLabel: 'Oct 8, 2026',
+          scoreLabel: '75%',
+          dateLabel: 'Oct 8',
+          timeLabel: '11:00 AM',
           questionCount: 8,
           accuracyPercent: 75,
           href: '/sessions/targeted_1/results',
         },
         {
           id: 'zen_1',
-          label: 'Mixed practice',
+          label: 'Zen Session #4',
           mode: 'Zen Mode',
-          dateLabel: 'Oct 7, 2026',
+          scoreLabel: '8 / 10 pts',
+          dateLabel: 'Oct 7',
+          timeLabel: '11:00 AM',
           questionCount: 2,
-          accuracyPercent: null,
+          accuracyPercent: 50,
           href: '/sessions/zen_1/results',
         },
       ]);
@@ -930,7 +944,7 @@ describe('StudentService', () => {
         pointsToNextLevel: 145,
         scoreChangePoints: null,
         scoreChangeSinceLabel: null,
-        weeklyCommitment: null,
+        masteryProgress: { percent: 50, targetPercent: 80 },
       });
       expect(overview.mission).toMatchObject({
         topicId: 'topic_x',
@@ -956,6 +970,121 @@ describe('StudentService', () => {
       expect(overview.competencyProfile.targetPercent).toBe(80);
       expect(progressInsightsService.getStudyProfileRadar).toHaveBeenCalledWith('user_1', 4);
       expect(overview.competencyProfile.focusModuleLabel).toBe('M2 — Data Management');
+    });
+
+    it("captures the roadmap's #1 priority as the frozen Up Next topic the first time it loads", async () => {
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        targetExamDate: null,
+        goalCompetencyLevel: null,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+        firstSuggestedTopicId: null,
+      });
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+      roadmapService.buildStudyPlan.mockResolvedValue({
+        priority: {
+          topicId: 'topic_x',
+          topicName: 'Normalization',
+          moduleLabel: 'M2 · Data Management',
+          competencyPercent: 30,
+          reasonText: 'Because M2 is your weakest area right now.',
+          recommendedTopicCount: 3,
+          estimatedMinutes: 60,
+        },
+        moduleSummaries: [],
+        topics: [
+          {
+            id: 'topic_x',
+            name: 'Normalization',
+            moduleCode: 'M2',
+            status: 'priority',
+            competencyPercent: 30,
+          },
+        ],
+        totalQuestions: 0,
+        totalPoints: 0,
+        todayQueue: [],
+        weekdayLessonCount: 0,
+        weeklyFocus: [],
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(authService.setFirstSuggestedTopicIfUnset).toHaveBeenCalledWith('user_1', 'topic_x');
+      expect(overview.mission).toEqual({
+        topicId: 'topic_x',
+        domainCode: 'M2',
+        moduleLabel: 'M2 · Data Management',
+        isPriority: true,
+        description: 'Normalization',
+        reasonText: 'Your first recommended topic, right after your pre-assessment.',
+        competencyPercent: 30,
+        activityCount: 10,
+        estimatedMinutes: 20,
+      });
+    });
+
+    it('keeps showing the frozen first-suggested topic even after the roadmap re-ranks to a new priority', async () => {
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        targetExamDate: null,
+        goalCompetencyLevel: null,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+        firstSuggestedTopicId: 'topic_old',
+      });
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+      roadmapService.buildStudyPlan.mockResolvedValue({
+        priority: {
+          topicId: 'topic_new',
+          topicName: 'Queries',
+          moduleLabel: 'M2 · Data Management',
+          competencyPercent: 10,
+          reasonText: 'Because this is now your weakest area.',
+          recommendedTopicCount: 3,
+          estimatedMinutes: 60,
+        },
+        moduleSummaries: [],
+        topics: [
+          {
+            id: 'topic_old',
+            name: 'Normalization',
+            moduleCode: 'M2',
+            status: 'developing',
+            competencyPercent: 65,
+          },
+          {
+            id: 'topic_new',
+            name: 'Queries',
+            moduleCode: 'M2',
+            status: 'priority',
+            competencyPercent: 10,
+          },
+        ],
+        totalQuestions: 0,
+        totalPoints: 0,
+        todayQueue: [],
+        weekdayLessonCount: 0,
+        weeklyFocus: [],
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(authService.setFirstSuggestedTopicIfUnset).not.toHaveBeenCalled();
+      expect(overview.mission.topicId).toBe('topic_old');
+      expect(overview.mission.description).toBe('Normalization');
+      expect(overview.mission.isPriority).toBe(false);
     });
 
     it('keeps daysUntilExam null when no exam date is set, even though countdown.days is 0', async () => {

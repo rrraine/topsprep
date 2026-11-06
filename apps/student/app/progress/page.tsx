@@ -8,10 +8,10 @@ import {
   topcitLevelForScore,
 } from '@topsprep/types';
 import {
+  ChevronDownIcon,
   KnowledgeMapGraph,
   KnowledgeMapLegend,
   KnowledgeMapSectionPanel,
-  KnowledgeMapSubjectList,
   PageHeader,
   PbFileTabs,
   PbGuidedTour,
@@ -20,15 +20,15 @@ import {
   PbScoreTrendChart,
   PbSectionRow,
   PbSegmented,
-  PbSelect,
   PbTimelineList,
   PebbleStudentShell,
   StudyProfileRadarCard,
+  useClickOutside,
   type PbScoreTrendPoint,
   type PbTimelineEntry,
 } from '@topsprep/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useMemo, useState } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { fetchMockExamHistory } from '../../lib/mock-exam-api';
 import { fetchKnowledgeMap, fetchStudyProfileRadar } from '../../lib/progress-api';
@@ -37,6 +37,12 @@ import {
   singleTopicPracticeConfig,
   writePendingTargetedConfig,
 } from '../../lib/targeted-practice-config';
+
+/** Same `/practice/setup?…` query builder the Library's own "Practice" buttons use
+ *  (`toQuery`/`handlePracticeSection` in `app/library/page.tsx`). */
+function toQuery(params: Record<string, string>): string {
+  return new URLSearchParams(params).toString();
+}
 
 type AnalysisTab = 'trend' | 'map' | 'radar';
 type LowerTab = 'by-domain' | 'mock-scores';
@@ -86,21 +92,6 @@ const SCORE_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
   hour: 'numeric',
   minute: '2-digit',
 });
-
-const UPDATED_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
-const UPDATED_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
-  hour: 'numeric',
-  minute: '2-digit',
-});
-
-function Stat({ value, label }: { value: string; label: string }): React.JSX.Element {
-  return (
-    <div className="min-w-0 rounded-2xl border border-pb-border bg-pb-surface px-4 py-3">
-      <p className="truncate text-xl font-bold text-pb-ink tabular-nums">{value}</p>
-      <p className="truncate text-xs text-pb-muted">{label}</p>
-    </div>
-  );
-}
 
 function SkeletonBlock({ className }: { className: string }): React.JSX.Element {
   return <div className={`animate-pulse rounded-2xl bg-pb-surface-3 ${className}`} />;
@@ -179,7 +170,7 @@ function ProgressContent(): React.JSX.Element {
         id: entry.attemptId,
         dateLabel: SCORE_DATE_FORMATTER.format(submitted),
         timeLabel: SCORE_TIME_FORMATTER.format(submitted),
-        title: `Mock Session #${attemptNumber}`,
+        title: `Mock Exam #${attemptNumber}`,
         isNewest: entry.attemptId === newestAttemptId,
         meta: `${entry.projectedScore} / 1000 · ${entry.readinessLabel}`,
         result:
@@ -211,7 +202,6 @@ function ProgressContent(): React.JSX.Element {
   const [focusedAreaCode, setFocusedAreaCode] = useState<TopcitModuleCode | null>(
     hasFocus ? (focusParam as TopcitModuleCode) : null,
   );
-  const closePanel = useCallback(() => setSelectedSectionId(null), []);
 
   const map = mapQuery.data;
   const selectedArea =
@@ -223,15 +213,34 @@ function ProgressContent(): React.JSX.Element {
   const [byDomainCode, setByDomainCode] = useState<TopcitModuleCode | null>(null);
   const selectedByDomainCode: TopcitModuleCode = byDomainCode ?? focusedAreaCode ?? 'M1';
   const byDomainArea = map?.areas.find((area) => area.code === selectedByDomainCode) ?? null;
-  const previousMockAttempt = history[1];
-  const previousMockAttemptNumber = previousMockAttempt
-    ? history.length - history.indexOf(previousMockAttempt)
-    : null;
+  const [domainMenuOpen, setDomainMenuOpen] = useState(false);
+  const domainMenuRef = useRef<HTMLDivElement>(null);
+  useClickOutside(domainMenuRef, () => setDomainMenuOpen(false), domainMenuOpen);
+  const latestMockAttempt = history[0];
+  const latestMockAttemptNumber =
+    latestMockAttempt && history[1] ? history.length - history.indexOf(latestMockAttempt) : null;
 
   const practiceTopic = (domainCode: string, topicId: string): void => {
     writePendingTargetedConfig(singleTopicPracticeConfig(domainCode, topicId));
     router.push('/practice/targeted');
   };
+
+  // Same shape as the Library's own Section "Practice" (`handlePracticeSection` in
+  // `app/library/page.tsx`): every topic in the section pre-selected, no type filter.
+  function handlePracticeSection(sectionId: string): void {
+    if (!selectedArea) return;
+    const section = selectedArea.sections.find((candidate) => candidate.id === sectionId);
+    if (!section) return;
+    const subtopicIds = section.topics.map((topic) => topic.id).join(',');
+    router.push(
+      `/practice/setup?${toQuery({
+        domain: selectedArea.code,
+        section: sectionId,
+        subtopics: subtopicIds,
+        type: 'all',
+      })}`,
+    );
+  }
 
   const currentLevel = latest ? topcitLevelForScore(latest.estimatedScore) : 1;
   const nextLevelFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel];
@@ -246,7 +255,7 @@ function ProgressContent(): React.JSX.Element {
     const attemptNumber = history.length - history.indexOf(entry);
     return {
       id: entry.attemptId,
-      label: `Mock Session #${attemptNumber}`,
+      label: `Mock Exam #${attemptNumber}`,
       dateLabel: SCORE_DATE_FORMATTER.format(new Date(entry.submittedAt)),
       value: entry.projectedScore,
       changeFromPrevious: entry.changeFromPrevious,
@@ -255,11 +264,12 @@ function ProgressContent(): React.JSX.Element {
     };
   });
   const { yMin: trendYMin, yMax: trendYMax } = trendRange(trendPoints.map((point) => point.value));
-  const trendLevelBand = {
-    label: `Level ${currentLevel}`,
-    low: TOPCIT_LEVEL_SCORE_FLOORS[currentLevel - 1] ?? trendYMin,
-    high: (TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? trendYMax + 1) - 1,
-  };
+  // Every level floor the visible range crosses (not just the student's current level) — each
+  // becomes its own thin partition + label on the chart.
+  const trendLevelBoundaries = TOPCIT_LEVEL_SCORE_FLOORS.map((floor, index) => ({
+    label: `Level ${index + 1}`,
+    at: floor,
+  }));
 
   return (
     <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
@@ -268,7 +278,7 @@ function ProgressContent(): React.JSX.Element {
 
         <section
           id="g-head"
-          className="rounded-2xl border border-pb-green-200 bg-pb-green-50 p-4 sm:p-6"
+          className="rounded-2xl border border-pb-green-200 bg-pb-green-50 p-4 px-6 sm:p-6 sm:px-9"
         >
           {historyQuery.isPending ? (
             <SkeletonBlock className="h-[220px] w-full" />
@@ -294,12 +304,16 @@ function ProgressContent(): React.JSX.Element {
                   <p className="text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
                     Your estimated TOPCIT score
                   </p>
-                  <p className="mt-1 text-[32px] font-bold text-pb-ink tabular-nums">
+                  <p className="mt-1 text-[56px] leading-none font-extrabold tracking-[-0.02em] text-pb-ink tabular-nums">
                     {latest.estimatedScore}
-                    <span className="text-[16px] font-semibold text-pb-muted"> / 1000</span>
+                    <span className="text-[18px] font-normal text-pb-muted"> / 1000</span>
                   </p>
-                  <p className="text-[12px] text-pb-muted">
-                    Range: {latest.rangeLow}–{latest.rangeHigh}
+                  <p className="text-[13px] font-semibold text-pb-green-700">
+                    {
+                      TOPCIT_GOAL_LEVEL_LABELS[
+                        currentLevel as keyof typeof TOPCIT_GOAL_LEVEL_LABELS
+                      ]
+                    }
                   </p>
                 </div>
                 <span className="inline-flex items-center rounded-full bg-pb-green-100 px-[10px] py-1 text-[11px] font-semibold text-pb-green-700">
@@ -310,7 +324,7 @@ function ProgressContent(): React.JSX.Element {
 
               <div className="mt-5">
                 <div className="flex items-baseline justify-between">
-                  <p className="text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
+                  <p className="text-[11px] font-bold tracking-[0.16em] text-pb-muted uppercase">
                     Level progress
                   </p>
                   <p className="text-[12px] font-semibold text-pb-ink">
@@ -326,6 +340,7 @@ function ProgressContent(): React.JSX.Element {
                   score={latest.estimatedScore}
                   rangeLow={latest.rangeLow}
                   rangeHigh={latest.rangeHigh}
+                  goalLevel={map?.goalLevel ?? null}
                 />
               </div>
 
@@ -364,12 +379,19 @@ function ProgressContent(): React.JSX.Element {
               key="trend"
               className={`${FILE_TAB_PANEL_CLASS} motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
             >
-              <p className="mb-4 text-sm font-bold text-pb-ink">Score trend</p>
+              <div className="mb-8">
+                <h2 className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+                  Mock exam performance
+                </h2>
+                <p className="mt-1 text-[12px] text-pb-muted">
+                  Your recorded score across every Mock Exam
+                </p>
+              </div>
               <PbScoreTrendChart
                 points={trendPoints}
                 yMin={trendYMin}
                 yMax={trendYMax}
-                levelBand={trendLevelBand}
+                levelBoundaries={trendLevelBoundaries}
               />
             </div>
           ) : analysisTab === 'map' ? (
@@ -377,96 +399,52 @@ function ProgressContent(): React.JSX.Element {
               key="map"
               className={`${FILE_TAB_PANEL_CLASS} flex flex-col gap-5 motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
             >
+              <div>
+                <h2 className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+                  Knowledge map
+                </h2>
+                <p className="mt-1 text-[12px] text-pb-muted">
+                  Each node color shows how close you are to mastery
+                </p>
+              </div>
               {mapQuery.isPending ? (
-                <>
-                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    {[0, 1, 2, 3].map((index) => (
-                      <SkeletonBlock key={index} className="h-[68px]" />
-                    ))}
-                  </div>
-                  <SkeletonBlock className="mx-auto aspect-square w-full max-w-[640px]" />
-                </>
+                <SkeletonBlock className="mx-auto aspect-square w-full max-w-[640px]" />
               ) : mapQuery.isError || !map ? (
                 <ErrorNote onRetry={() => void mapQuery.refetch()} />
               ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    <Stat
-                      value={map.overallPercent === null ? '—' : `${map.overallPercent}%`}
-                      label="Overall mastery"
-                    />
-                    <Stat
-                      value={`${map.practicedTopicCount} / ${map.totalTopicCount}`}
-                      label="Topics practiced"
-                    />
-                    <Stat value={`${map.targetPercent}%`} label="Your goal per topic" />
-                    <Stat
-                      value={
-                        map.lastUpdatedAt
-                          ? UPDATED_DATE_FORMATTER.format(new Date(map.lastUpdatedAt))
-                          : 'Not yet'
-                      }
-                      label={
-                        map.lastUpdatedAt
-                          ? `Last updated · ${UPDATED_TIME_FORMATTER.format(new Date(map.lastUpdatedAt))}`
-                          : 'Last updated'
-                      }
-                    />
-                  </div>
-
-                  <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
-                    <div className="flex min-w-0 flex-col gap-4">
-                      <section className="rounded-2xl border border-pb-border bg-pb-surface p-3 sm:p-6">
-                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-                          <p className="text-xs text-pb-muted">
-                            {focusedAreaCode
-                              ? `Showing ${focusedAreaCode} — tap it again to show all subjects.`
-                              : 'Tap a subject to focus it, or a section to see its topics.'}
-                          </p>
-                          {focusedAreaCode ? (
-                            <button
-                              type="button"
-                              onClick={() => setFocusedAreaCode(null)}
-                              className="text-xs font-semibold text-pb-green-700 hover:opacity-75"
-                            >
-                              Show all
-                            </button>
-                          ) : null}
-                        </div>
-                        <KnowledgeMapGraph
-                          overview={map}
-                          selectedSectionId={selectedSectionId}
-                          onSelectSection={setSelectedSectionId}
-                          focusedAreaCode={focusedAreaCode}
-                          onFocusArea={setFocusedAreaCode}
-                        />
-                        <div className="mt-3 px-1">
-                          <KnowledgeMapLegend targetPercent={map.targetPercent} />
-                        </div>
-                      </section>
-
-                      <section className="flex flex-col gap-3">
-                        <p className="text-sm font-bold text-pb-ink">All subjects</p>
-                        <KnowledgeMapSubjectList
-                          areas={map.areas}
-                          targetPercent={map.targetPercent}
-                          selectedSectionId={selectedSectionId}
-                          onSelectSection={setSelectedSectionId}
-                        />
-                      </section>
+                <section className="rounded-2xl bg-pb-surface p-3 sm:p-6">
+                  {focusedAreaCode ? (
+                    <div className="mb-2 flex justify-end px-1">
+                      <button
+                        type="button"
+                        onClick={() => setFocusedAreaCode(null)}
+                        className="text-xs font-semibold text-pb-green-700 hover:opacity-75"
+                      >
+                        Show all
+                      </button>
                     </div>
-
+                  ) : null}
+                  <KnowledgeMapGraph
+                    overview={map}
+                    selectedSectionId={selectedSectionId}
+                    onSelectSection={setSelectedSectionId}
+                    focusedAreaCode={focusedAreaCode}
+                    onFocusArea={setFocusedAreaCode}
+                    goalLevel={map.goalLevel}
+                  />
+                  <div className="mt-3 px-1">
+                    <KnowledgeMapLegend targetPercent={map.targetPercent} />
+                  </div>
+                  <div className="mt-3">
                     <KnowledgeMapSectionPanel
                       section={selectedSection}
                       area={selectedArea}
                       targetPercent={map.targetPercent}
-                      onClose={closePanel}
-                      onPracticeTopic={(topicId) =>
-                        practiceTopic(selectedArea?.code ?? byDomainArea?.code ?? 'M1', topicId)
-                      }
+                      onClose={() => setSelectedSectionId(null)}
+                      onPracticeSection={handlePracticeSection}
                     />
                   </div>
-                </>
+                </section>
               )}
             </div>
           ) : (
@@ -474,6 +452,14 @@ function ProgressContent(): React.JSX.Element {
               key="radar"
               className={`${FILE_TAB_PANEL_CLASS} motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
             >
+              <div className="mb-4">
+                <h2 className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+                  Study radar
+                </h2>
+                <p className="mt-1 text-[12px] text-pb-muted">
+                  Your profile across the four TOPCIT domains
+                </p>
+              </div>
               {radarQuery.isPending ? (
                 <SkeletonBlock className="h-[420px] w-full" />
               ) : radarQuery.isError || !radarQuery.data ? (
@@ -502,24 +488,76 @@ function ProgressContent(): React.JSX.Element {
               key="by-domain"
               className={`${FILE_TAB_PANEL_CLASS} flex flex-col gap-4 motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <PbSelect
-                  aria-label="Domain"
-                  value={selectedByDomainCode}
-                  onChange={(value) => setByDomainCode(value as TopcitModuleCode)}
-                  options={
-                    map?.areas.map((area) => ({
-                      value: area.code,
-                      label: `${area.code} — ${area.name}`,
-                    })) ?? [{ value: selectedByDomainCode, label: selectedByDomainCode }]
-                  }
-                  size={38}
-                />
-                {previousMockAttemptNumber !== null ? (
-                  <p className="text-[11px] text-pb-muted">
-                    vs. Mock Session #{previousMockAttemptNumber}
-                  </p>
-                ) : null}
+              <div className="flex flex-col gap-2">
+                <div ref={domainMenuRef} className="relative inline-block w-fit">
+                  <button
+                    type="button"
+                    aria-label="Change domain"
+                    aria-haspopup="listbox"
+                    aria-expanded={domainMenuOpen}
+                    onClick={() => setDomainMenuOpen((prev) => !prev)}
+                    className="flex w-fit items-center gap-2 rounded-full py-1 pr-1 pl-1 text-left transition-colors duration-200 hover:bg-pb-surface-2"
+                  >
+                    <span className="text-[13px] font-bold text-pb-green-700">
+                      {selectedByDomainCode}
+                    </span>
+                    <h3 className="text-[15px] font-bold text-pb-ink">
+                      {byDomainArea?.name ?? selectedByDomainCode}
+                    </h3>
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-pb-border-strong text-pb-muted">
+                      <ChevronDownIcon
+                        className={`size-3 transition-transform duration-200 ${domainMenuOpen ? 'rotate-180' : ''}`}
+                      />
+                    </span>
+                  </button>
+
+                  {domainMenuOpen ? (
+                    <div
+                      role="listbox"
+                      aria-label="Domain"
+                      className="absolute top-[calc(100%+8px)] left-0 z-[21] w-[min(280px,calc(100vw-2rem))] rounded-2xl border border-pb-border bg-pb-surface p-1.5 motion-safe:animate-[progress-fade-up_180ms_ease-out_both]"
+                      style={{ boxShadow: 'var(--pb-shadow-pop)' }}
+                    >
+                      {(
+                        map?.areas.map((area) => ({ value: area.code, label: area.name })) ?? [
+                          { value: selectedByDomainCode, label: selectedByDomainCode },
+                        ]
+                      ).map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="option"
+                          aria-selected={option.value === selectedByDomainCode}
+                          onClick={() => {
+                            setByDomainCode(option.value as TopcitModuleCode);
+                            setDomainMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[13px] transition-colors duration-200 ${
+                            option.value === selectedByDomainCode
+                              ? 'bg-pb-green-50 font-bold text-pb-ink'
+                              : 'font-semibold text-pb-ink hover:bg-pb-surface-3'
+                          }`}
+                        >
+                          <span className="text-pb-green-700">{option.value}</span>
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="flex items-center gap-4 text-[11px] text-pb-muted">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2 rounded-full border border-pb-border-strong bg-pb-surface-3" />
+                    Last attempt
+                  </span>
+                  {latestMockAttemptNumber !== null ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="size-2 rounded-full border border-pb-green-600 bg-pb-green-500" />
+                      Mock Exam #{latestMockAttemptNumber}
+                    </span>
+                  ) : null}
+                </div>
               </div>
 
               {mapQuery.isPending ? (
@@ -527,27 +565,45 @@ function ProgressContent(): React.JSX.Element {
               ) : mapQuery.isError || !byDomainArea ? (
                 <ErrorNote onRetry={() => void mapQuery.refetch()} />
               ) : (
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-0.5">
                   {byDomainArea.sections.map((section) => {
                     const change = bySectionChange[section.id] ?? 0;
+                    const currentPercent = section.masteryPercent ?? 0;
+                    const previousPercent = Math.min(100, Math.max(0, currentPercent - change));
                     return (
-                      <div
-                        key={section.id}
-                        className="flex items-center gap-3 rounded-xl border border-pb-border bg-pb-surface-2 px-3.5 py-2.5"
-                      >
-                        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-pb-ink">
-                          {section.name}
-                        </span>
-                        <span className="shrink-0 text-[12px] font-bold text-pb-ink tabular-nums">
-                          {section.masteryPercent === null ? '—' : `${section.masteryPercent}%`}
-                        </span>
-                        <span
-                          className={`w-12 shrink-0 text-right text-[11px] font-semibold tabular-nums ${
-                            change >= 0 ? 'text-pb-green-700' : 'text-pb-red-600'
-                          }`}
-                        >
-                          {change >= 0 ? '↑' : '↓'} {Math.abs(change)}
-                        </span>
+                      <div key={section.id} className="flex flex-col gap-1.5 px-1 py-2.5">
+                        <div className="flex items-center gap-3">
+                          <span className="w-8 shrink-0 text-[12px] text-pb-muted">
+                            {section.code}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-pb-ink">
+                            {section.name}
+                          </span>
+                          <span className="shrink-0 text-[12px] font-bold text-pb-ink tabular-nums">
+                            {section.masteryPercent === null ? '—' : `${section.masteryPercent}%`}
+                          </span>
+                          <span
+                            className={`w-12 shrink-0 text-right text-[11px] font-semibold tabular-nums ${
+                              change >= 0 ? 'text-pb-green-700' : 'text-pb-red-600'
+                            }`}
+                          >
+                            {change >= 0 ? '↑' : '↓'} {Math.abs(change)}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-1 pl-11">
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-pb-surface-3">
+                            <div
+                              className="h-full rounded-full bg-pb-border-strong"
+                              style={{ width: `${previousPercent}%` }}
+                            />
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-pb-surface-3">
+                            <div
+                              className="h-full rounded-full bg-pb-green-500"
+                              style={{ width: `${currentPercent}%` }}
+                            />
+                          </div>
+                        </div>
                       </div>
                     );
                   })}
@@ -559,8 +615,15 @@ function ProgressContent(): React.JSX.Element {
               key="mock-scores"
               className={`${FILE_TAB_PANEL_CLASS} flex flex-col gap-4 motion-safe:animate-[progress-fade-up_260ms_ease-out_both]`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm font-bold text-pb-ink">Mock Exam scores</p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-[15px] font-bold text-pb-ink">Mock Exam scores</p>
+                  {history.length > 0 ? (
+                    <p className="mt-1 text-[12px] text-pb-muted">
+                      {history.length} session{history.length === 1 ? '' : 's'}
+                    </p>
+                  ) : null}
+                </div>
                 <PbSegmented
                   aria-label="Sort by date"
                   options={[

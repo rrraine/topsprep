@@ -24,7 +24,7 @@ export const GUIDED_TOURS: Record<string, PbGuidedTourStep[]> = {
     {
       targetId: 'd-weak',
       title: 'Focus area',
-      body: 'Subtopics sorted weakest first. Switch to Study radar or Benchmark for other views.',
+      body: 'Topics sorted weakest first. Switch to Study radar or Benchmark for other views.',
     },
     {
       targetId: 'd-week',

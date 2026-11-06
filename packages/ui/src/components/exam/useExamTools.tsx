@@ -22,15 +22,20 @@ export interface ExamTools {
   readonly popover: React.ReactNode;
 }
 
+const ALL_TOOLS: readonly MockExamTool[] = ['calculator', 'compiler', 'diagram'];
+
 /**
  * @description The exam tools every question page shares (Mock Exam, Zen / Targeted practice, the
  * Pre-assessment): one tool open at a time, the compiler and diagram docked under the question
  * area, the calculator floating. Docked tools stay mounted (hidden) once opened, so closing a panel
  * never throws away the student's code or drawing. The page decides where the three pieces go.
  * @param onRunCode - Runs scratch code for the Compiler.
+ * @param enabledTools - Which tools to offer. Defaults to all three; Mock Exam passes just
+ * `['diagram']` to drop Calculator/Compiler there only.
  */
 export function useExamTools(
   onRunCode: (language: string, sourceCode: string) => Promise<string>,
+  enabledTools: readonly MockExamTool[] = ALL_TOOLS,
 ): ExamTools {
   const [tool, setTool] = useState<MockExamTool | null>(null);
   const [openedDocks, setOpenedDocks] = useState<ReadonlySet<DockedTool>>(new Set());
@@ -52,10 +57,10 @@ export function useExamTools(
   const close = (): void => setTool(null);
 
   return {
-    buttons: <MockExamToolButtons tool={tool} onToggle={toggleTool} />,
+    buttons: <MockExamToolButtons tool={tool} onToggle={toggleTool} tools={enabledTools} />,
     docks: (
       <>
-        {openedDocks.has('compiler') ? (
+        {enabledTools.includes('compiler') && openedDocks.has('compiler') ? (
           <div className={tool === 'compiler' ? 'flex shrink-0 flex-col' : 'hidden'}>
             <ToolDock
               label="Compiler"
@@ -66,7 +71,7 @@ export function useExamTools(
             </ToolDock>
           </div>
         ) : null}
-        {openedDocks.has('diagram') ? (
+        {enabledTools.includes('diagram') && openedDocks.has('diagram') ? (
           <div className={tool === 'diagram' ? 'flex shrink-0 flex-col' : 'hidden'}>
             <ToolDock
               label="Diagram"
@@ -79,6 +84,9 @@ export function useExamTools(
         ) : null}
       </>
     ),
-    popover: tool === 'calculator' ? <ExamCalculatorPopover onClose={close} /> : null,
+    popover:
+      enabledTools.includes('calculator') && tool === 'calculator' ? (
+        <ExamCalculatorPopover onClose={close} />
+      ) : null,
   };
 }

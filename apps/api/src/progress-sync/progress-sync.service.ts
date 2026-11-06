@@ -13,12 +13,15 @@ import {
   Prisma,
   type PracticeSession,
 } from '@topsprep/db';
-import type {
-  ContentBankItemType,
-  GradedPreAssessmentResponse,
-  PracticeConfig,
-  PreAssessmentDomainScore,
-  TopcitModuleCode,
+import {
+  DESCRIPTIVE_POINTS,
+  MCQ_POINTS,
+  SHORT_ANSWER_POINTS,
+  type ContentBankItemType,
+  type GradedPreAssessmentResponse,
+  type PracticeConfig,
+  type PreAssessmentDomainScore,
+  type TopcitModuleCode,
 } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 import {
@@ -47,6 +50,25 @@ interface ModuleStatus {
 /** Seeding can update one row per practised topic over a network DB, so allow more than Prisma's
  *  default 5s timeout / 2s maxWait. */
 const PRE_ASSESSMENT_TRANSACTION_OPTIONS = { timeout: 15_000, maxWait: 5_000 };
+
+/** Points a viewed-but-skipped question would have been worth — same fixed-per-type values
+ *  `content-bank/grading/item-content.util.ts`'s `maxPointsFor` uses, without needing that
+ *  question's full gradable content (a skipped item never has one here). */
+function skippedQuestionMaxPoints(question: {
+  type: QuestionType;
+  criticalThinkingScore: number | null;
+}): number {
+  switch (question.type) {
+    case QuestionType.MULTIPLE_CHOICE:
+      return MCQ_POINTS;
+    case QuestionType.SHORT_ANSWER:
+      return SHORT_ANSWER_POINTS;
+    case QuestionType.DESCRIPTIVE:
+      return DESCRIPTIVE_POINTS;
+    case QuestionType.CRITICAL_THINKING:
+      return question.criticalThinkingScore ?? 0;
+  }
+}
 
 /** A graded pre-assessment, ready to store — see `recordPreAssessmentResult`. */
 export interface PreAssessmentResultInput {
@@ -143,6 +165,10 @@ export interface RecentSessionInfo {
   id: string;
   mode: SessionMode;
   completedAt: Date;
+  /** Zen/Mock Exam only — 1-based ordinal among the student's sessions of the same mode
+   *  (`getPracticeSessionSummary`'s same scheme), e.g. "Zen Session #3". `null` for Targeted,
+   *  which is named by its topic instead (Standards §6.11). */
+  sessionNumber: number | null;
   /** Targeted only — names of the Topics the session was started against, in pick order. Empty
    *  when none can be resolved (e.g. a Topic was removed). */
   targetedTopicNames: string[];
@@ -151,6 +177,11 @@ export interface RecentSessionInfo {
   answered: number;
   graded: number;
   correct: number;
+  /** Zen/Targeted only — summed `pointsAwarded`/`maxPoints` across every item the session served
+   *  and the student viewed (answered or skipped-after-opening), same scope as the Results page's
+   *  max-points total (the Recent Sessions score line's "earned / possible" points), `null` when
+   *  nothing was viewed. */
+  points: { earned: number; possible: number } | null;
 }
 
 /** A stored per-topic estimate, as the Study Roadmap reads it. */
@@ -553,8 +584,18 @@ export class ProgressSyncService {
    * Also writes one `MasterySnapshot` per topic the session moved, so the Study Profile Radar and
    * Knowledge Map trend have a per-session history point — once per session rather than once per
    * answer, which would bloat the table without adding a meaningful trend point.
+   *
+   * `viewedItemIds` replaces the session's `servedItemIds` with exactly the items the client says
+   * it actually displayed, unioned with every answered item (answered always counts, even if the
+   * client failed to report it as viewed). This is what trims the Results page's max-points total
+   * down to viewed questions only — anything only prefetched into lookahead and never opened
+   * drops out instead of still counting as a 0-point "unanswered" question.
    */
-  async completeSession(userId: string, sessionId: string): Promise<void> {
+  async completeSession(
+    userId: string,
+    sessionId: string,
+    viewedItemIds: string[] = [],
+  ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const completedAt = new Date();
       const { count } = await tx.practiceSession.updateMany({
@@ -564,6 +605,15 @@ export class ProgressSyncService {
       if (count === 0) {
         throw new NotFoundException('Practice session not found');
       }
+
+      const allResponses = await tx.questionResponse.findMany({
+        where: { sessionId },
+        select: { questionId: true },
+      });
+      const servedItemIds = [
+        ...new Set([...viewedItemIds, ...allResponses.map((response) => response.questionId)]),
+      ];
+      await tx.practiceSession.update({ where: { id: sessionId }, data: { servedItemIds } });
 
       const responses = await tx.questionResponse.findMany({
         where: { sessionId, isCorrect: { not: null } },
@@ -837,6 +887,7 @@ export class ProgressSyncService {
         completedAt: true,
         startedAt: true,
         config: true,
+        servedItemIds: true,
         mockExamReport: { select: { projectedScore: true, answeredCount: true } },
       },
     });
@@ -877,15 +928,72 @@ export class ProgressSyncService {
       tally.set(row.sessionId, entry);
     }
 
+    const responseRows = await this.prisma.questionResponse.findMany({
+      where: { sessionId: { in: sessions.map((session) => session.id) } },
+      select: { sessionId: true, questionId: true, pointsAwarded: true, maxPoints: true },
+    });
+    const points = new Map<string, { earned: number; possible: number }>();
+    const answeredIdsBySession = new Map<string, Set<string>>();
+    for (const row of responseRows) {
+      const entry = points.get(row.sessionId) ?? { earned: 0, possible: 0 };
+      entry.earned += Number(row.pointsAwarded ?? 0);
+      entry.possible += row.maxPoints ?? 0;
+      points.set(row.sessionId, entry);
+      const ids = answeredIdsBySession.get(row.sessionId) ?? new Set<string>();
+      ids.add(row.questionId);
+      answeredIdsBySession.set(row.sessionId, ids);
+    }
+
+    // Viewed-but-skipped items (`servedItemIds`, finalized by `completeSession`, but never
+    // answered) still count their full points toward `possible` — same rule as the Results page's
+    // max-points total (`student/session-result.util.ts`'s `buildSessionResultItems`).
+    const skippedIdsBySession = new Map<string, string[]>();
+    const allSkippedIds = new Set<string>();
+    for (const session of sessions) {
+      const answeredIds = answeredIdsBySession.get(session.id) ?? new Set<string>();
+      const skipped = [...new Set(session.servedItemIds)].filter((id) => !answeredIds.has(id));
+      if (skipped.length === 0) continue;
+      skippedIdsBySession.set(session.id, skipped);
+      for (const id of skipped) allSkippedIds.add(id);
+    }
+    if (allSkippedIds.size > 0) {
+      const skippedQuestions = await this.prisma.question.findMany({
+        where: { id: { in: [...allSkippedIds] } },
+        select: { id: true, type: true, criticalThinkingScore: true },
+      });
+      const maxPointsById = new Map(
+        skippedQuestions.map((question) => [question.id, skippedQuestionMaxPoints(question)]),
+      );
+      for (const [sessionId, skippedIds] of skippedIdsBySession) {
+        const entry = points.get(sessionId) ?? { earned: 0, possible: 0 };
+        for (const id of skippedIds) entry.possible += maxPointsById.get(id) ?? 0;
+        points.set(sessionId, entry);
+      }
+    }
+
+    const sessionNumbers = new Map<string, number>();
+    await Promise.all(
+      sessions
+        .filter((session) => session.mode !== SessionMode.TARGETED)
+        .map(async (session) => {
+          const sessionNumber = await this.prisma.practiceSession.count({
+            where: { userId, mode: session.mode, startedAt: { lte: session.startedAt } },
+          });
+          sessionNumbers.set(session.id, sessionNumber);
+        }),
+    );
+
     return sessions.map((session) => ({
       id: session.id,
       mode: session.mode,
       completedAt: session.completedAt ?? session.startedAt,
+      sessionNumber: sessionNumbers.get(session.id) ?? null,
       targetedTopicNames: (topicIdsBySession.get(session.id) ?? []).flatMap((id) => {
         const name = topicNameById.get(id);
         return name ? [name] : [];
       }),
       projectedScore: session.mockExamReport?.projectedScore ?? null,
+      points: points.get(session.id) ?? null,
       ...(tally.get(session.id) ?? { answered: 0, graded: 0, correct: 0 }),
       ...(session.mockExamReport ? { answered: session.mockExamReport.answeredCount } : {}),
     }));
@@ -1097,7 +1205,10 @@ export class ProgressSyncService {
 
   /**
    * @description Appends items `next-items` just handed out to the session's `servedItemIds`
-   * (skipping any already there), so Results can list questions given but never answered.
+   * (skipping any already there) — provisional bookkeeping only. `completeSession` overwrites this
+   * field with the client's actual viewed-items report before Results reads it, so a lookahead
+   * item the student never opened before exiting doesn't linger here as a 0-point "unanswered"
+   * question.
    */
   async recordServedItems(userId: string, sessionId: string, itemIds: string[]): Promise<void> {
     if (itemIds.length === 0) return;

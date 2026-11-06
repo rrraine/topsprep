@@ -59,7 +59,7 @@ export function AiExplanationPanel({
   if (status === 'idle') return null;
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl bg-pb-surface-2 p-3.5">
+    <div className="flex flex-col gap-1.5 rounded-xl border border-pb-border-strong bg-pb-surface-2 p-3.5">
       <p className="text-[10px] font-bold tracking-wider text-pb-muted uppercase">Explanation</p>
       {status === 'loading' ? (
         <div className="flex flex-col gap-1.5" aria-busy="true">

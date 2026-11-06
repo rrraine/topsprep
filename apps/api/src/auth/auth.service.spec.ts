@@ -163,6 +163,7 @@ describe('AuthService', () => {
         goalCompetencyLevel: true,
         studyDays: true,
         sessionLengthMinutes: true,
+        firstSuggestedTopicId: true,
         createdAt: true,
         updatedAt: true,
       });

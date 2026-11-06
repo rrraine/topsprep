@@ -283,7 +283,7 @@ export function McqPractice({
 
       {question.context ? <ExampleCodeBlock context={question.context} className="mt-5" /> : null}
 
-      <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">
+      <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border-strong bg-pb-surface p-6 sm:p-7">
         <div className="flex flex-col gap-2.5">
           {question.options.map((option, index) => {
             const isCorrect = showColors && option === question.correctOptionId;
@@ -376,7 +376,7 @@ export function McqPractice({
             className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
               revealed
                 ? 'border-pb-green-300 bg-pb-green-50'
-                : 'border-dashed border-pb-border hover:border-pb-border-strong'
+                : 'border-dashed border-pb-border bg-pb-surface-2 hover:border-pb-border-strong'
             }`}
           >
             <span className="flex items-center gap-2">
@@ -624,7 +624,7 @@ function RationaleTab({
                 className={`flex-1 cursor-pointer rounded-lg border-[1.5px] py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
                   selected
                     ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
-                    : 'border-pb-border-strong bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2'
+                    : 'border-pb-ink bg-pb-surface-2 text-pb-ink hover:bg-pb-surface-3'
                 }`}
               >
                 {option.label}

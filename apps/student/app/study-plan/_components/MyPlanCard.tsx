@@ -193,7 +193,7 @@ export function MyPlanCard({ preferences, onSaved }: MyPlanCardProps): React.JSX
           ) : null}
           {editing ? null : (
             <PbButton
-              variant="secondary"
+              variant="primary"
               size="sm"
               iconLeft={<PencilIcon className="size-3.5" />}
               onClick={openEdit}

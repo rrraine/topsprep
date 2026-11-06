@@ -18,38 +18,118 @@ export interface PbLevelMeterProps {
    * estimated range. Omit to skip the band entirely. */
   rangeLow?: number;
   rangeHigh?: number;
+  /** The student's targeted TOPCIT competency level (1–5), e.g. `User.goalCompetencyLevel`.
+   *  Draws a "Your goal" tick at that level's floor score. Omit/`null` to skip it (no goal set
+   *  yet). */
+  goalLevel?: number | null;
   className?: string;
+}
+
+interface LevelLayout {
+  level: number;
+  min: number;
+  max: number;
+  leftPct: number;
+  widthPct: number;
+  filledPctWithinBand: number;
+  status: string;
+  statusTone: 'up' | 'neutral';
 }
 
 /**
  * @description Level meter (Standards §6.14): a 0–1000 bar split into five 200-pt TOPCIT levels
  * (`TOPCIT_LEVEL_SCORE_FLOORS`/`topcitLevelForScore`, the same source the Mock Exam report
- * projects a level from), `green-50` dividers, a `green-500` fill up to the current score, an
- * optional likely-range band, and a single "You're here · Level N" marker above the bar. Each
- * level segment is focusable and shows a pop-up (`PbChartPopup`) with its point range and status
- * ("Reached" / "You're here · N pts into this level" / "N pts to go").
- * @param props - The current score and an optional likely-range band.
+ * projects a level from), using the shared `pb-track-*` tokens (not the generic green/surface
+ * ones) so the bar reads the same quiet way everywhere this meter is dropped — including inside a
+ * `bg-pb-green-50` card, whose dark-mode sage re-scoping (pebble.css §10) would otherwise hijack a
+ * generic `surface-3`/`green-500` fill into a loud pale-sage track. A `track-row` background up to
+ * the current score (filled with `track-fill`), an optional likely-range band (`track-done` at low
+ * opacity), a "You're here · Level N" marker above the bar (plus a white dot on the bar itself at
+ * the exact score), and an optional "Your goal" tick at the student's targeted level's floor
+ * score. Each level segment is focusable and shows a pop-up (`PbChartPopup`) with
+ * its point range and status ("Reached" / "You're here · N pts into this level" / "N pts to go",
+ * the first two in green). The pop-up is rendered as a sibling positioned outside the bar's own
+ * `overflow-hidden` track (needed for its pill-shaped rounded corners) — nested inside it, the
+ * pop-up's content still existed in the DOM on hover but was invisibly clipped away.
+ * @param props - The current score, an optional likely-range band, and an optional goal level.
  */
 export function PbLevelMeter({
   score,
   rangeLow,
   rangeHigh,
+  goalLevel,
   className = '',
 }: PbLevelMeterProps): React.JSX.Element {
   const [hoveredLevel, setHoveredLevel] = useState<number | null>(null);
   const currentLevel = topcitLevelForScore(score);
   const markerLeftPct = Math.max(0, Math.min(100, (score / MAX_SCORE) * 100));
+  const goalFloor = goalLevel != null ? TOPCIT_LEVEL_SCORE_FLOORS[goalLevel - 1] : undefined;
+  const goalLeftPct =
+    goalFloor !== undefined ? Math.max(0, Math.min(100, (goalFloor / MAX_SCORE) * 100)) : null;
+
+  let cumulativeLeftPct = 0;
+  const levels: LevelLayout[] = LEVEL_RANGES.map(([min, max], index) => {
+    const level = index + 1;
+    const widthPct = ((max - min + 1) / MAX_SCORE) * 100;
+    const leftPct = cumulativeLeftPct;
+    cumulativeLeftPct += widthPct;
+
+    const filledWithinBand = Math.max(0, Math.min(max - min + 1, score - min + 1));
+    const filledPctWithinBand = (filledWithinBand / (max - min + 1)) * 100;
+
+    // "Reached" and "You're here" are both good news (green, like the trend chart's "up" tone) —
+    // only a future level still to go stays neutral.
+    const reached = score > max;
+    const here = !reached && score >= min;
+    const status = reached
+      ? 'Reached'
+      : here
+        ? `You're here · ${score - min} pts into this level`
+        : `${min - score} pts to go`;
+
+    return {
+      level,
+      min,
+      max,
+      leftPct,
+      widthPct,
+      filledPctWithinBand,
+      status,
+      statusTone: reached || here ? 'up' : 'neutral',
+    };
+  });
+  const hovered = hoveredLevel !== null ? levels[hoveredLevel - 1] : undefined;
 
   return (
     <div className={`relative pt-7 ${className}`}>
       <div
         aria-hidden="true"
-        className="absolute flex -translate-x-1/2 items-center gap-1 rounded-full bg-pb-ink px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-pb-surface"
+        className="pointer-events-none absolute flex -translate-x-1/2 items-center gap-1 rounded-full bg-pb-ink px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-pb-surface"
         style={{ left: `${markerLeftPct}%`, top: 0 }}
       >
         You&apos;re here · Level {currentLevel}
         <span className="absolute top-full left-1/2 h-0 w-0 -translate-x-1/2 border-x-4 border-t-4 border-x-transparent border-t-pb-ink" />
       </div>
+
+      {goalLeftPct !== null ? (
+        <>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute z-[2] -translate-x-1/2 text-[9px] font-bold whitespace-nowrap text-pb-ink"
+            style={{ left: `${goalLeftPct}%`, top: '2px' }}
+          >
+            Your goal
+          </span>
+          {/* Positioned independently of the label above (not stacked under it in a flex column)
+              so it brackets the bar symmetrically — 4px above its top, 4px below its bottom —
+              instead of drifting with the label's own text height. */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute z-[2] w-0.5 -translate-x-1/2 rounded-full bg-pb-ink"
+            style={{ left: `${goalLeftPct}%`, top: '24px', height: '20px' }}
+          />
+        </>
+      ) : null}
 
       <div
         role="group"
@@ -59,7 +139,7 @@ export function PbLevelMeter({
         {rangeLow !== undefined && rangeHigh !== undefined ? (
           <div
             aria-hidden="true"
-            className="absolute inset-y-0 z-[1] bg-pb-green-700 opacity-35"
+            className="absolute inset-y-0 z-[1] bg-pb-track-done opacity-35"
             style={{
               left: `${(rangeLow / MAX_SCORE) * 100}%`,
               width: `${((rangeHigh - rangeLow) / MAX_SCORE) * 100}%`,
@@ -67,48 +147,63 @@ export function PbLevelMeter({
           />
         ) : null}
 
-        {LEVEL_RANGES.map(([min, max], index) => {
-          const level = index + 1;
-          const bandWidthPct = ((max - min + 1) / MAX_SCORE) * 100;
-          const filledWithinBand = Math.max(0, Math.min(max - min + 1, score - min + 1));
-          const filledPctWithinBand = (filledWithinBand / (max - min + 1)) * 100;
+        {levels.map(({ level, min, max, widthPct, filledPctWithinBand, status }) => (
+          <button
+            key={level}
+            type="button"
+            aria-label={`Level ${level}, ${min}–${max} pts, ${status}`}
+            onMouseEnter={() => setHoveredLevel(level)}
+            onMouseLeave={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
+            onFocus={() => setHoveredLevel(level)}
+            onBlur={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
+            className="relative h-full bg-pb-track-row"
+            style={{ width: `${widthPct}%` }}
+          >
+            <span
+              aria-hidden="true"
+              className="absolute inset-y-0 left-0 bg-pb-track-fill"
+              style={{ width: `${filledPctWithinBand}%` }}
+            />
+          </button>
+        ))}
+      </div>
 
-          const status =
-            score > max
-              ? 'Reached'
-              : score >= min
-                ? `You're here · ${score - min} pts into this level`
-                : `${min - score} pts to go`;
+      {/* Rendered outside the track above (not as a child of it): the track's own
+          `overflow-hidden` — needed for its pill-shaped ends — would otherwise invisibly clip
+          anything popping up out of it, pop-up included. */}
+      {hovered ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -translate-x-1/2"
+          style={{ left: `${hovered.leftPct + hovered.widthPct / 2}%`, top: '28px' }}
+        >
+          <div className="absolute bottom-2 left-1/2 z-20 -translate-x-1/2">
+            <PbChartPopup
+              label={`Level ${hovered.level}`}
+              value={`${hovered.min}–${hovered.max} pts`}
+              change={{ text: hovered.status, tone: hovered.statusTone }}
+            />
+          </div>
+        </div>
+      ) : null}
 
-          return (
-            <button
-              key={level}
-              type="button"
-              aria-label={`Level ${level}, ${min}–${max} pts, ${status}`}
-              onMouseEnter={() => setHoveredLevel(level)}
-              onMouseLeave={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
-              onFocus={() => setHoveredLevel(level)}
-              onBlur={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
-              className="relative h-full bg-pb-green-50"
-              style={{ width: `${bandWidthPct}%` }}
-            >
-              <span
-                aria-hidden="true"
-                className="absolute inset-y-0 left-0 bg-pb-green-500"
-                style={{ width: `${filledPctWithinBand}%` }}
-              />
-              {hoveredLevel === level ? (
-                <div className="absolute bottom-[calc(100%+8px)] left-1/2 z-10 -translate-x-1/2">
-                  <PbChartPopup
-                    label={`Level ${level}`}
-                    value={`${min}–${max} pts`}
-                    change={{ text: status, tone: 'neutral' }}
-                  />
-                </div>
-              ) : null}
-            </button>
-          );
-        })}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute z-10 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-pb-ink bg-pb-surface"
+        style={{ left: `${markerLeftPct}%`, top: '34px' }}
+      />
+
+      <div className="relative mt-1.5 flex w-full gap-0.5">
+        {levels.map(({ level, widthPct }) => (
+          <span
+            key={level}
+            aria-hidden="true"
+            className="text-center text-[10px] font-semibold text-pb-faint"
+            style={{ width: `${widthPct}%` }}
+          >
+            Level {level}
+          </span>
+        ))}
       </div>
     </div>
   );

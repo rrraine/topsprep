@@ -6,7 +6,6 @@ import {
   DEFAULT_GOAL_LEVEL_OPTIONS,
 } from '../../constants/onboarding.constant';
 import { formatExamDate } from '../../lib/exam-date';
-import { CalendarIcon } from '../icons/CalendarIcon';
 import { CheckIcon } from '../icons/CheckIcon';
 import { PencilIcon } from '../icons/PencilIcon';
 import {
@@ -16,6 +15,7 @@ import {
   UNDECIDED_EXAM_DATE_COPY,
   UNDECIDED_EXAM_DATE_ID,
 } from '../onboarding/ExamDateChoices';
+import { OnboardingOptionTile } from '../onboarding/OnboardingOptionCard';
 import { PbButton } from '../pebble/PbButton';
 
 export interface StudyGoalTabValue {
@@ -58,15 +58,24 @@ export function StudyGoalTab({
   const [draftLevelId, setDraftLevelId] = useState(value.goalLevelId);
 
   const selectedDate = DEFAULT_EXAM_DATE_OPTIONS.find((option) => option.id === value.examDateId);
-  const savedCustomDate =
+  const savedCustomParts =
     value.examDateId === CUSTOM_EXAM_DATE_ID && value.customDate
-      ? formatExamDate(value.customDate).label
+      ? formatExamDate(value.customDate)
       : null;
+  const savedCustomDate = savedCustomParts?.label ?? null;
   const savedDateTitle =
     value.examDateId === UNDECIDED_EXAM_DATE_ID
       ? UNDECIDED_EXAM_DATE_COPY.title
       : (savedCustomDate ?? selectedDate?.label ?? 'Not set');
   const savedDateSubtitle = savedCustomDate ? 'Your own date' : selectedDate?.sublabel;
+  const dateTileEyebrow =
+    value.examDateId === UNDECIDED_EXAM_DATE_ID
+      ? 'TBD'
+      : (savedCustomParts?.month ?? selectedDate?.month ?? 'DATE');
+  const dateTileValue =
+    value.examDateId === UNDECIDED_EXAM_DATE_ID
+      ? '?'
+      : (savedCustomParts?.day ?? selectedDate?.day ?? '+');
 
   async function handleSaveDate(): Promise<void> {
     if (!isExamDateChoiceComplete(draftDateId, draftCustomDate)) return;
@@ -110,7 +119,7 @@ export function StudyGoalTab({
           {editingDate ? (
             <div className="flex items-center gap-2">
               <PbButton
-                variant="secondary"
+                variant="danger"
                 size="sm"
                 onClick={() => {
                   setDraftDateId(value.examDateId);
@@ -121,6 +130,7 @@ export function StudyGoalTab({
                 Cancel
               </PbButton>
               <PbButton
+                variant="green"
                 size="sm"
                 busy={savingDate}
                 disabled={!isExamDateChoiceComplete(draftDateId, draftCustomDate)}
@@ -131,7 +141,7 @@ export function StudyGoalTab({
             </div>
           ) : (
             <PbButton
-              variant="secondary"
+              variant="primary"
               size="sm"
               iconLeft={<PencilIcon className="size-3.5" />}
               onClick={() => {
@@ -146,6 +156,8 @@ export function StudyGoalTab({
           )}
         </div>
 
+        <div className="border-t border-pb-border-strong" />
+
         {editingDate ? (
           <ExamDateChoices
             options={DEFAULT_EXAM_DATE_OPTIONS}
@@ -157,9 +169,7 @@ export function StudyGoalTab({
           />
         ) : (
           <div className="flex items-center gap-3.5">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-pb-surface-3 text-pb-ink">
-              <CalendarIcon className="size-5" />
-            </span>
+            <OnboardingOptionTile eyebrow={dateTileEyebrow} value={dateTileValue} />
             <div>
               <p className="text-[14px] font-bold text-pb-ink">{savedDateTitle}</p>
               {savedDateSubtitle ? (
@@ -179,7 +189,7 @@ export function StudyGoalTab({
           {editingLevel ? (
             <div className="flex items-center gap-2">
               <PbButton
-                variant="secondary"
+                variant="danger"
                 size="sm"
                 onClick={() => {
                   setDraftLevelId(value.goalLevelId);
@@ -188,13 +198,13 @@ export function StudyGoalTab({
               >
                 Cancel
               </PbButton>
-              <PbButton size="sm" busy={savingLevel} onClick={handleSaveLevel}>
+              <PbButton variant="green" size="sm" busy={savingLevel} onClick={handleSaveLevel}>
                 {savingLevel ? 'Saving…' : 'Save'}
               </PbButton>
             </div>
           ) : (
             <PbButton
-              variant="secondary"
+              variant="primary"
               size="sm"
               iconLeft={<PencilIcon className="size-3.5" />}
               onClick={() => setEditingLevel(true)}
@@ -203,6 +213,8 @@ export function StudyGoalTab({
             </PbButton>
           )}
         </div>
+
+        <div className="border-t border-pb-border-strong" />
 
         <div className="flex flex-col gap-2">
           {DEFAULT_GOAL_LEVEL_OPTIONS.map((option) => {
@@ -214,7 +226,7 @@ export function StudyGoalTab({
                 aria-pressed={chosen}
                 tabIndex={editingLevel ? 0 : -1}
                 onClick={editingLevel ? () => setDraftLevelId(option.id) : undefined}
-                className={`grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border bg-pb-surface py-2 pr-3.5 pl-2 text-left text-pb-ink transition-[border-color,opacity] duration-150 ${
+                className={`grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border bg-pb-surface py-2 pr-3.5 pl-2 text-left text-pb-ink transition-[border-color,opacity] duration-150 ${
                   chosen ? 'border-pb-ink' : 'border-pb-border'
                 } ${
                   editingLevel
@@ -223,7 +235,7 @@ export function StudyGoalTab({
                 }`}
               >
                 <span
-                  className={`flex size-10 items-center justify-center rounded-xl text-[15px] font-bold ${
+                  className={`flex size-12 items-center justify-center rounded-xl text-[17px] font-bold ${
                     chosen ? 'bg-pb-ink text-pb-surface' : 'bg-pb-surface-3 text-pb-ink'
                   }`}
                 >
