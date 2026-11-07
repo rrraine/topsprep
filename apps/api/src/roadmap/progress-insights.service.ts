@@ -19,8 +19,10 @@ const LAST_WEEK_DAYS = 7;
  * @description The student's own progress views (SRS UC-4.2/4.3): the Knowledge Map (per-node
  * mastery over the syllabus tree) and the Study Profile Radar (current subject profile against
  * the student's baseline and last week). Both compare a student only with their own history and
- * goal — never with anyone else (design rule #1). Statuses reuse the Study Roadmap's ranking, so
- * the map, the Study Plan, and the dashboard always agree on what's a priority.
+ * goal — never with anyone else (design rule #1). The map's color is purely `masteryPercent`
+ * banded Weak/Building/Strong (Std §2.3); only the "Next" marker reuses the Study Roadmap's #1
+ * pick, so the map, the Study Plan, and the dashboard still agree on what to do next even though
+ * the map no longer colors by roadmap priority.
  */
 @Injectable()
 export class ProgressInsightsService {
@@ -56,7 +58,7 @@ export class ProgressInsightsService {
         return [
           entry.topic.id,
           {
-            status: entry.status,
+            isNext: entry.priorityRank === 1,
             estimate: entry.estimate,
             observationCount: entry.observationCount,
             changeFromPrevious,
@@ -74,6 +76,7 @@ export class ProgressInsightsService {
       standing,
       Math.round(targetMasteryFor(goalCompetencyLevel) * 100),
       lastUpdatedAt,
+      goalCompetencyLevel,
     );
   }
 

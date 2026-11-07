@@ -4,24 +4,16 @@ import type { LibraryQuestion, LibrarySubtopic } from '@topsprep/types';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDownIcon, PbBadge, PbIconButton, PlayIcon } from '@topsprep/ui';
 import { LIBRARY_QUESTION_TYPE_LABEL } from '../../constants/library.constant';
-import { ExpandableDescription } from './ExpandableDescription';
 import { LibraryHighlightedText } from './LibraryHighlightedText';
 
 /** Questions shown before the list scrolls. */
 const VISIBLE_QUESTION_COUNT = 10;
 
-/** A cheap plain-text preview of Markdown source — strips the common inline markers (bold,
- *  italic, code, headings) rather than fully parsing it, since this only ever feeds a
- *  single-line `truncate`d teaser (the full text renders properly through `MarkdownText` once
- *  the card is expanded, below). */
-function stripMarkdownForPreview(markdown: string): string {
-  return markdown
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/(\*\*|__)(.*?)\1/g, '$2')
-    .replace(/(\*|_)(.*?)\1/g, '$2')
-    .replace(/`([^`]*)`/g, '$1')
-    .replace(/\s+/g, ' ')
-    .trim();
+/** `question.num` is `<topicNum>-<index>` (e.g. "1.1.1-01"); the list only shows the trailing
+ *  index since the topic code is redundant inside its own topic's question list. */
+function questionIndexLabel(num: string): string {
+  const dashIndex = num.lastIndexOf('-');
+  return dashIndex === -1 ? num : num.slice(dashIndex + 1);
 }
 
 const LAST_RESULT_DOT: Record<LibraryQuestion['lastResult'], { className: string; label: string }> =
@@ -79,38 +71,51 @@ export function SubtopicCard({
 
   return (
     <div className="ml-12 rounded-2xl border border-pb-border bg-pb-surface">
-      <div className="flex flex-wrap items-center gap-3 p-3 pl-4">
-        <span className="min-w-10 text-[12px] font-bold text-pb-muted">{subtopic.num}</span>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={questionsOpen}
+        onClick={onToggleQuestions}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onToggleQuestions();
+          }
+        }}
+        className={`flex flex-wrap items-center gap-3 rounded-2xl py-2.5 pl-5 pr-5 transition-colors duration-200 ${questionsOpen ? '' : 'hover:bg-pb-surface-2'}`}
+      >
+        <span
+          className={`min-w-10 text-[12px] font-bold ${questionsOpen ? 'rounded bg-pb-green-100 px-1.5 text-pb-green-700' : 'text-pb-muted'}`}
+        >
+          {subtopic.num}
+        </span>
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-bold text-pb-ink">
-            <LibraryHighlightedText text={subtopic.name} keyword={keyword} />
+            <span
+              className={questionsOpen ? 'rounded bg-pb-green-100 px-1.5 text-pb-green-700' : ''}
+            >
+              <LibraryHighlightedText text={subtopic.name} keyword={keyword} />
+            </span>
           </p>
-          {subtopic.desc ? (
-            <p className="truncate text-[12px] text-pb-muted">
-              {stripMarkdownForPreview(subtopic.desc)}
-            </p>
-          ) : null}
         </div>
 
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onToggleQuestions}
-            aria-expanded={questionsOpen}
-            className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3"
-          >
+          <span className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-pb-ink">
             {filtered
               ? `${questions.length} of ${subtopic.questions.length} questions`
               : `${subtopic.questions.length} questions`}
             <ChevronDownIcon
               className={`size-3.5 transition-transform duration-200 ${questionsOpen ? 'rotate-180' : ''}`}
             />
-          </button>
+          </span>
           <PbIconButton
-            variant="round"
+            variant="round-action-outline"
             size={36}
             aria-label={`Practice ${subtopic.name}`}
-            onClick={onPracticeSubtopic}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPracticeSubtopic();
+            }}
             disabled={questions.length === 0}
             title={questions.length === 0 ? 'No matching questions' : undefined}
           >
@@ -118,12 +123,6 @@ export function SubtopicCard({
           </PbIconButton>
         </div>
       </div>
-
-      {questionsOpen && subtopic.desc ? (
-        <div className="border-t border-pb-divider px-4 py-3">
-          <ExpandableDescription text={subtopic.desc} />
-        </div>
-      ) : null}
 
       {questionsOpen ? (
         <div
@@ -134,23 +133,27 @@ export function SubtopicCard({
           {questions.length === 0 ? (
             <p className="px-3 py-3 text-[12px] text-pb-muted">No questions here.</p>
           ) : (
-            questions.map((question) => {
+            questions.map((question, index) => {
               const dot = LAST_RESULT_DOT[question.lastResult];
               return (
                 <button
                   key={question.id}
                   type="button"
                   onClick={() => onStartQuestion(question.id)}
-                  className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl p-2.5 text-left transition-colors duration-200 hover:bg-pb-surface-2"
+                  className={`grid grid-cols-[72px_minmax(0,1fr)_200px] items-center gap-3 rounded-xl p-2.5 text-left transition-colors duration-200 ${index % 2 === 1 ? 'bg-pb-surface-2 hover:bg-pb-surface-3' : 'hover:bg-pb-surface-2'}`}
                 >
-                  <span className="text-[12px] font-bold tabular-nums text-pb-muted">
-                    {question.num}
+                  <span className="text-center text-[12px] font-bold tabular-nums text-pb-muted">
+                    {questionIndexLabel(question.num)}
                   </span>
                   <span className="line-clamp-2 text-[13px] leading-[1.5] text-pb-ink">
                     <LibraryHighlightedText text={question.text} keyword={keyword} />
                   </span>
                   <span className="flex items-center gap-3 justify-self-end">
-                    <PbBadge size="chip" tone="neutral">
+                    <PbBadge
+                      size="chip"
+                      tone="neutral"
+                      className={index % 2 === 1 ? 'bg-pb-surface text-pb-ink' : ''}
+                    >
                       {LIBRARY_QUESTION_TYPE_LABEL[question.type]}
                     </PbBadge>
                     <span className="flex items-center gap-1.5">

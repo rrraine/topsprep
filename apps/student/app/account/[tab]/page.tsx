@@ -117,7 +117,10 @@ export default function AccountPage(): React.JSX.Element {
   const [exportResult, setExportResult] = useState<string | null>(null);
 
   function handleTabChange(tab: PbAccountTabId): void {
-    router.push(`/account/${tab}`);
+    // `replace`, not `push`: switching tabs inside Account shouldn't grow the history stack —
+    // otherwise the back button has to step through every tab visited before it reaches
+    // wherever the student actually came from (often landing on the Dashboard by default).
+    router.replace(`/account/${tab}`);
   }
 
   // A saved date that isn't one of the official options (including an official date that has

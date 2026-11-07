@@ -251,7 +251,7 @@ export function ExamMcqQuestion({
             onClick={onNext}
             className="h-[42px] rounded-r-full border-[1.5px] border-l-0 border-pb-ink bg-pb-surface px-[18px] text-[12px] font-semibold transition-colors duration-200 hover:bg-pb-surface-3"
           >
-            {isLast ? 'Finish' : 'Next ›'}
+            {isLast ? 'End' : 'Next ›'}
           </button>
         </div>
       </div>

@@ -2,11 +2,12 @@ import {
   MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE,
   type MockExamBenchmarkGroup,
   type MockExamBenchmarkScope,
+  type StudentDashboardMission,
   type StudentDashboardModuleCompetency,
   type StudentDashboardWeeklyDay,
   type TopcitModuleCode,
 } from '@topsprep/types';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -20,77 +21,189 @@ import {
   XAxis,
 } from 'recharts';
 import { CheckIcon } from '../icons/CheckIcon';
+import { DiagnosticIcon } from '../icons/DiagnosticIcon';
 import { DomainBusinessIcon } from '../icons/DomainBusinessIcon';
 import { DomainDataIcon } from '../icons/DomainDataIcon';
 import { DomainSecurityIcon } from '../icons/DomainSecurityIcon';
 import { DomainSoftwareIcon } from '../icons/DomainSoftwareIcon';
 import { useAfterFirstPaint } from '../progress/mastery-style';
 import { PbHourglass } from '../pebble/PbHourglass';
+import { PbMasteryRing } from '../pebble/PbMastery';
 import { PbSegmented } from '../pebble/PbSegmented';
 
+/** How long each "Up next" carousel slide stays up before auto-advancing to the next one. */
+const UP_NEXT_AUTO_ADVANCE_MS = 5000;
+
 export interface UpNextCardProps {
-  moduleLabel: string | null;
-  description: string | null;
-  reasonText: string | null;
+  /** Up to 3 roadmap topics, in display order. Empty renders a single "No mission yet" slide. */
+  slides: StudentDashboardMission[];
   /** Light/dark illustration src, e.g. `/pebble/welcome.svg` / `/pebble/welcome-dark.svg`. */
   illustrationSrc: string;
-  onStartSession?: () => void;
+  onStartSession?: (slide: StudentDashboardMission) => void;
   onViewPlan?: () => void;
+  /** Prepends a carousel slide — ahead of the roadmap topics — prompting the student to take the
+   *  Diagnostic Assessment. Pass `true` only while the student hasn't submitted one yet
+   *  (`!StudentDashboardOverview.hasTakenPreAssessment`); omit/`false` once they have. */
+  showDiagnosticCta?: boolean;
+  onStartDiagnostic?: () => void;
 }
+
+const EMPTY_UP_NEXT_SLIDE: StudentDashboardMission = {
+  topicId: null,
+  domainCode: null,
+  moduleLabel: null,
+  isPriority: false,
+  description: null,
+  reasonText: null,
+  competencyPercent: null,
+  activityCount: 0,
+  estimatedMinutes: 0,
+};
+
+/** One slide of the "Up next" carousel: either a roadmap topic, or the leading Diagnostic
+ *  Assessment CTA — kept as a tagged union so the carousel's nav/dots/auto-advance can treat both
+ *  the same way while their content renders differently. */
+type UpNextSlide =
+  { kind: 'mission'; mission: StudentDashboardMission } | { kind: 'diagnostic-cta' };
 
 /**
  * @description "Up next" (`screenshots/08-dashboard.jpg`, Standards §6.8's one primary action for
  * this screen): a green card with the database/plan icon (prototype's `icons.data`) + ink
- * eyebrow, the recommended lesson title, the reason it was picked, an ink "Start session" button,
- * a "View plan" link, and an illustration. Sits side by side with `TopcitCountdownCard` in a row
- * that only wraps on narrow screens — the caller controls that layout, this card just fills it.
+ * eyebrow, the recommended lesson title, the reason it was picked (plus its current mastery %),
+ * a green "Practice now" button with its activity-count/length estimate, a "View plan" link, and
+ * an illustration. A carousel of up to 3 roadmap-suggested topics, plus — while
+ * `showDiagnosticCta` is `true` — a leading slide, ahead of them, prompting the student to take
+ * the Diagnostic Assessment: it loops to the next slide every 5s, with a step indicator and
+ * rewind/forward edge buttons whenever there's more than one slide total. Sits side by side with
+ * `TopcitCountdownCard` in a row that only wraps on narrow screens — the caller controls that
+ * layout, this card just fills it.
  */
 export function UpNextCard({
-  moduleLabel,
-  description,
-  reasonText,
+  slides,
   illustrationSrc,
   onStartSession,
   onViewPlan,
+  showDiagnosticCta = false,
+  onStartDiagnostic,
 }: Readonly<UpNextCardProps>): React.JSX.Element {
+  const missionSlides: UpNextSlide[] = (
+    slides.length > 0 ? slides.slice(0, 3) : [EMPTY_UP_NEXT_SLIDE]
+  ).map((mission) => ({ kind: 'mission', mission }));
+  const displaySlides: UpNextSlide[] = showDiagnosticCta
+    ? [{ kind: 'diagnostic-cta' }, ...missionSlides]
+    : missionSlides;
+  const [activeIndex, setActiveIndex] = useState(0);
+  const hasMultipleSlides = displaySlides.length > 1;
+  // Clamp rather than reset to 0 so a slide removed from under the student (e.g. `slides` shrinks
+  // after a refetch) doesn't jump the carousel back to the start.
+  const safeIndex = Math.min(activeIndex, displaySlides.length - 1);
+  const slide: UpNextSlide = displaySlides[safeIndex] ??
+    missionSlides[0] ?? { kind: 'mission', mission: EMPTY_UP_NEXT_SLIDE };
+
+  useEffect(() => {
+    if (!hasMultipleSlides) return;
+    const timer = setInterval(() => {
+      setActiveIndex((current) => (current + 1) % displaySlides.length);
+    }, UP_NEXT_AUTO_ADVANCE_MS);
+    return () => clearInterval(timer);
+    // Restarts the 5s timer on every manual nav/step click too (`safeIndex` dependency), so a
+    // student who's actively browsing isn't fighting the auto-advance.
+  }, [hasMultipleSlides, displaySlides.length, safeIndex]);
+
+  function goTo(index: number): void {
+    setActiveIndex(((index % displaySlides.length) + displaySlides.length) % displaySlides.length);
+  }
+
   return (
     // 194px by default, as before. `min-h` rather than a fixed height: when the column gets
     // narrow, "View plan" wraps under the button and the card grows taller instead of squeezing —
     // the 24px padding stays the same at every width. The countdown card beside it stretches to
     // the same height (the dashboard row is `items-stretch`), so their tops and bottoms align.
-    <section className="relative grid min-h-[194px] min-w-0 flex-[2_1_420px] grid-cols-1 gap-4 overflow-hidden rounded-[22px] border border-pb-border bg-pb-green-50 p-6 sm:grid-cols-[minmax(0,1fr)_180px] lg:grid-cols-[minmax(0,1fr)_220px]">
-      <div className="flex min-w-0 flex-col justify-center gap-2">
-        <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
-          <DomainDataIcon className="size-5" />
-          Up next
-        </span>
-        <h2 className="line-clamp-2 text-[18px] leading-[1.25] font-bold text-pb-ink">
-          {moduleLabel ?? 'No mission yet'}
-        </h2>
-        <p className="line-clamp-2 max-w-[420px] text-[12px] leading-[1.5] text-pb-muted">
-          {reasonText ?? description ?? 'Your next recommended activity will appear here.'}
-        </p>
-        {/* The labels never break; when both don't fit on one line, "View plan" moves below.
-         * "View plan" carries the button's own 20px side padding (instead of a 20px gap): side by
-         * side the spacing is unchanged, and wrapped below its text lines up with "Start
-         * session"'s rather than sitting flush against the card's left edge. */}
-        <div className="flex flex-wrap items-center gap-y-1 pt-1">
-          <button
-            type="button"
-            onClick={onStartSession}
-            className="flex h-10 shrink-0 items-center justify-center rounded-full bg-pb-ink px-5 text-[13px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:bg-pb-ink-hover"
-          >
-            Start session
-          </button>
-          <button
-            type="button"
-            onClick={onViewPlan}
-            className="flex h-10 shrink-0 items-center px-5 text-[13px] font-semibold whitespace-nowrap text-pb-ink underline underline-offset-2 hover:text-pb-green-700"
-          >
-            View plan
-          </button>
+    <section
+      className={`relative grid min-h-[194px] min-w-0 flex-[2_1_420px] grid-cols-1 gap-4 overflow-hidden rounded-[22px] border border-pb-ink bg-pb-green-50 pt-6 sm:grid-cols-[minmax(0,1fr)_180px] lg:grid-cols-[minmax(0,1fr)_220px] ${
+        hasMultipleSlides ? 'px-14 pb-9' : 'px-6 pb-6'
+      }`}
+    >
+      {/* With nav arrows, the card's horizontal padding grows (`px-14` vs. the usual `px-6`) and
+       * the bottom padding grows too (`pb-9` vs. `pb-6`), so the text and illustration never sit
+       * under the rewind/forward buttons or the step indicator. */}
+      {slide.kind === 'diagnostic-cta' ? (
+        <div className="flex min-w-0 flex-col justify-center gap-2">
+          <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
+            <DiagnosticIcon className="size-5" />
+            Up next
+            <span className="text-[11px] font-semibold text-pb-muted">: Diagnostic Assessment</span>
+          </span>
+          <h2 className="line-clamp-2 text-[22px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
+            Take your Diagnostic Assessment
+          </h2>
+          <p className="line-clamp-1 max-w-[420px] truncate text-[12px] leading-[1.5] text-pb-muted">
+            A quick check across all four TOPCIT domains
+          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+            <button
+              type="button"
+              onClick={onStartDiagnostic}
+              className="flex h-10 shrink-0 items-center justify-center rounded-full bg-pb-green-700 px-5 text-[13px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:bg-pb-green-800"
+            >
+              Start assessment
+            </button>
+            <span className="text-[11px] font-medium whitespace-nowrap text-pb-muted">
+              ~20 questions
+            </span>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex min-w-0 flex-col justify-center gap-2">
+          <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
+            <DomainDataIcon className="size-5" />
+            Up next
+            {slide.mission.moduleLabel ? (
+              <span className="text-[11px] font-semibold text-pb-muted">
+                : {slide.mission.moduleLabel}
+              </span>
+            ) : null}
+          </span>
+          <h2 className="line-clamp-2 text-[22px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
+            {slide.mission.description ?? 'No mission yet'}
+          </h2>
+          <p className="line-clamp-1 max-w-[420px] truncate text-[12px] leading-[1.5] text-pb-muted">
+            {slide.mission.reasonText ?? 'Your next recommended activity will appear here.'}
+          </p>
+          {/* The labels never break; when both don't fit on one line, "View plan" moves below.
+           * "View plan" carries the button's own 20px side padding (instead of a 20px gap): side
+           * by side the spacing is unchanged, and wrapped below its text lines up with "Practice
+           * now"'s rather than sitting flush against the card's left edge. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+            <button
+              type="button"
+              onClick={() => onStartSession?.(slide.mission)}
+              className="flex h-10 shrink-0 items-center justify-center rounded-full bg-pb-green-700 px-5 text-[13px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:bg-pb-green-800"
+            >
+              Practice now
+            </button>
+            <button
+              type="button"
+              onClick={onViewPlan}
+              className="flex h-10 shrink-0 items-center px-5 text-[13px] font-semibold whitespace-nowrap text-pb-ink underline underline-offset-2 hover:text-pb-green-700"
+            >
+              View plan
+            </button>
+            {slide.mission.activityCount > 0 ? (
+              <span className="flex items-center gap-3 text-[11px] font-medium whitespace-nowrap text-pb-muted">
+                <span>
+                  ~{slide.mission.activityCount} question
+                  {slide.mission.activityCount === 1 ? '' : 's'} · {slide.mission.estimatedMinutes}{' '}
+                  min
+                </span>
+                {slide.mission.competencyPercent !== null ? (
+                  <PbMasteryRing pct={slide.mission.competencyPercent} />
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      )}
 
       {/* Bleeds past the card's own padding entirely (prototype: `margin:-24px -24px -24px 0`) so
        * it reads larger than its column; the card's own `overflow-hidden` clips it back to the
@@ -99,9 +212,85 @@ export function UpNextCard({
        * default). Its column has a fixed width (180px, 220px from `lg`) because the box has no
        * content width of its own — a content-sized column would collapse to nothing. Hidden on
        * phones, where the card is a single text column. */}
-      <div className="relative -m-6 ml-0 hidden sm:block">
-        <img src={illustrationSrc} alt="" className="absolute inset-0 size-full object-contain" />
+      <div
+        className={`relative -mt-6 ml-0 hidden sm:block ${
+          hasMultipleSlides ? '-mr-14 -mb-9' : '-mr-6 -mb-6'
+        }`}
+      >
+        <img
+          src={
+            slide.kind === 'diagnostic-cta'
+              ? '/pebble/Exams-bro.svg'
+              : safeIndex === 1
+                ? '/pebble/Research paper-bro.svg'
+                : safeIndex === 2
+                  ? '/pebble/Exams-bro.svg'
+                  : illustrationSrc
+          }
+          alt=""
+          className="absolute inset-0 size-full -translate-x-15 -translate-y--5 scale-[1.60] object-contain"
+        />
       </div>
+
+      {hasMultipleSlides ? (
+        <>
+          <div
+            className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5"
+            role="tablist"
+            aria-label="Up next topics"
+          >
+            {displaySlides.map((_, index) => (
+              <button
+                key={index}
+                type="button"
+                role="tab"
+                aria-selected={index === safeIndex}
+                aria-label={`Topic ${index + 1} of ${displaySlides.length}`}
+                onClick={() => goTo(index)}
+                className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ${
+                  index === safeIndex ? 'w-6 bg-black' : 'w-1.5 bg-black'
+                }`}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => goTo(safeIndex - 1)}
+            aria-label="Previous topic"
+            title="Previous topic"
+            className="absolute top-1/2 left-3 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-pb-border-strong bg-pb-surface/80 text-black shadow-sm transition-colors duration-200 hover:border-pb-ink hover:bg-pb-surface"
+          >
+            <svg viewBox="0 0 24 24" className="size-3.5">
+              <path
+                d="M15 5l-7 7 7 7"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => goTo(safeIndex + 1)}
+            aria-label="Next topic"
+            title="Next topic"
+            className="absolute top-1/2 right-3 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-pb-border-strong bg-pb-surface/80 text-black shadow-sm transition-colors duration-200 hover:border-pb-ink hover:bg-pb-surface"
+          >
+            <svg viewBox="0 0 24 24" className="size-3.5">
+              <path
+                d="M9 5l7 7-7 7"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -142,13 +331,13 @@ function thisWeekRangeLabel(now: Date): string {
  * file-tab panel (Standards §6.9).
  */
 export function WeekPanel({
-  questionsPracticed,
-  accuracyPercent,
   days,
   todayLessonsDone,
   todayLessonsPlanned,
 }: Readonly<WeekPanelProps>): React.JSX.Element {
   const allDone = todayLessonsPlanned > 0 && todayLessonsDone >= todayLessonsPlanned;
+  // Monday-first index, matching `days`' own convention (`StudentDashboardStreak.heatmap`).
+  const todayIndex = (new Date().getDay() + 6) % 7;
   return (
     <div>
       <p className="text-[12px] text-pb-muted">{thisWeekRangeLabel(new Date())}</p>
@@ -169,19 +358,21 @@ export function WeekPanel({
           </span>
         ) : null}
       </div>
-      <p className="mt-1 text-[12px] text-pb-muted">
-        {questionsPracticed} question{questionsPracticed === 1 ? '' : 's'} practiced this week
-        {accuracyPercent !== null ? ` · ${accuracyPercent}% accuracy` : ''}
-      </p>
       <div className="mt-5 grid grid-cols-7 items-end gap-1.5">
         {days.map((day, index) => (
           <div key={`${day.label}-${index}`} className="flex flex-col items-center gap-1.5">
-            <div className="h-[72px] w-full max-w-[22px] overflow-hidden rounded-lg bg-pb-surface-3">
+            <div
+              className={`h-[72px] w-full max-w-[22px] overflow-hidden rounded-lg bg-pb-surface-3 ${index === todayIndex ? 'border-[1.5px] border-pb-ink' : ''}`}
+            >
               <div
                 className={`w-full motion-safe:transition-[height] motion-safe:duration-500 ${day.active ? 'h-full bg-pb-green-500' : 'h-0'}`}
               />
             </div>
-            <span className="text-[10px] font-medium text-pb-muted">{day.label}</span>
+            <span
+              className={`text-[10px] whitespace-nowrap ${index === todayIndex ? 'font-extrabold text-pb-ink' : 'font-medium text-pb-muted'}`}
+            >
+              {index === todayIndex ? 'Today' : day.label}
+            </span>
           </div>
         ))}
       </div>
@@ -214,7 +405,7 @@ export function TopcitCountdownCard({
   return (
     // The card stretches to Up next's height (their tops and bottoms always align), but its content
     // keeps the original 194px card's inner height (146px) and stays vertically centered.
-    <section className="flex min-h-[194px] flex-[0_1_260px] min-w-[220px] items-center rounded-[22px] border border-pb-border bg-pb-green-50 p-6">
+    <section className="flex min-h-[194px] flex-[0_1_260px] min-w-[220px] items-center rounded-[22px] border border-pb-ink bg-pb-green-50 p-6">
       <div className="flex h-[146px] w-full items-stretch justify-between gap-2.5">
         <div className="flex flex-col">
           <p className="text-[12px] font-medium text-pb-green-700">TOPCIT countdown</p>
@@ -257,7 +448,7 @@ export interface MonthPanelProps {
 }
 
 const WEEKDAY_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const MONTH_TITLE_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
+const MONTH_TITLE_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
 const SELECTED_DAY_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 
 function startOfDay(date: Date): Date {
@@ -290,11 +481,13 @@ function heatmapIntensityFor(heatmap: number[][], today: Date, date: Date): numb
   return heatmap[weekIndex]?.[dayIndex] ?? null;
 }
 
+/** Same green progression as the handoff's month heatmap (`lvl()` in `Pebble v4.dc.html`): low
+ *  activity gets the lightest green, a full day gets the darkest. */
 function intensityColorClass(intensity: number | null, hasData: boolean): string {
   if (!hasData || intensity === null || intensity <= 0) return 'bg-pb-surface-3';
   if (intensity === 1) return 'bg-pb-green-200';
   if (intensity === 2) return 'bg-pb-green-300';
-  return 'bg-pb-green-500';
+  return 'bg-pb-green-700';
 }
 
 /**
@@ -308,7 +501,6 @@ function intensityColorClass(intensity: number | null, hasData: boolean): string
  */
 export function MonthPanel({
   currentStreakDays,
-  activeDaysThisWeek,
   heatmap,
   hasData,
 }: Readonly<MonthPanelProps>): React.JSX.Element {
@@ -340,32 +532,25 @@ export function MonthPanel({
   });
 
   const selectedDate = selectedKey ? new Date(selectedKey) : null;
-  const selectedIntensity = selectedDate ? heatmapIntensityFor(heatmap, today, selectedDate) : null;
-  const selectedText =
-    selectedDate && hasData && selectedIntensity !== null
-      ? `${SELECTED_DAY_FORMATTER.format(selectedDate)} · ${
-          selectedIntensity === 0
-            ? 'No sessions'
-            : `${selectedIntensity}${selectedIntensity >= 3 ? '+' : ''} session${selectedIntensity === 1 ? '' : 's'}`
-        }`
-      : selectedDate
-        ? SELECTED_DAY_FORMATTER.format(selectedDate)
-        : 'Pick a day';
+  const isTodaySelected =
+    selectedDate !== null && startOfDay(selectedDate).getTime() === startOfDay(today).getTime();
+  const todayPrefix = isTodaySelected ? 'Today, ' : '';
+  const selectedText = selectedDate
+    ? `${todayPrefix}${SELECTED_DAY_FORMATTER.format(selectedDate)}`
+    : 'Pick a day';
 
   return (
     <div>
-      <div className="flex items-start justify-between">
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-[34px] leading-none font-bold tracking-[-0.02em] text-pb-ink">
-            {currentStreakDays}
+      <div className="flex items-baseline gap-1.5">
+        {currentStreakDays > 0 ? (
+          <span role="img" aria-label="Fire" className="self-center text-[28px] leading-none">
+            🔥
           </span>
-          <span className="text-[12px] text-pb-muted">day streak</span>
-        </div>
-        <p className="text-right text-[12px] text-pb-muted">
-          {activeDaysThisWeek} active
-          <br />
-          this week
-        </p>
+        ) : null}
+        <span className="text-[34px] leading-none font-bold tracking-[-0.02em] text-pb-ink">
+          {currentStreakDays}
+        </span>
+        <span className="text-[12px] text-pb-muted">day streak</span>
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-2">
@@ -412,9 +597,12 @@ export function MonthPanel({
         </button>
       </div>
 
-      <div className="mt-3 grid grid-cols-7 justify-items-center gap-1.5">
+      <div className="mt-3 grid grid-cols-[repeat(7,minmax(0,36px))] justify-center gap-1.5">
         {WEEKDAY_HEADERS.map((label, index) => (
-          <span key={`${label}-${index}`} className="text-[10px] font-semibold text-pb-muted">
+          <span
+            key={`${label}-${index}`}
+            className="text-center text-[10px] font-semibold text-pb-muted"
+          >
             {label}
           </span>
         ))}
@@ -440,14 +628,14 @@ export function MonthPanel({
         })}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2 flex-wrap">
+      <div className="mt-5 flex items-center justify-between gap-2 flex-wrap">
         <span className="text-[12px] font-semibold text-pb-ink">{selectedText}</span>
         <span className="flex items-center gap-1 text-[11px] text-pb-muted">
           0%
           <span className="size-2.5 rounded-sm bg-pb-surface-3" />
           <span className="size-2.5 rounded-sm bg-pb-green-200" />
           <span className="size-2.5 rounded-sm bg-pb-green-300" />
-          <span className="size-2.5 rounded-sm bg-pb-green-500" />
+          <span className="size-2.5 rounded-sm bg-pb-green-700" />
           100%
         </span>
       </div>
@@ -464,52 +652,49 @@ export interface GoalPanelProps {
   scoreChangePoints: number | null;
   /** e.g. "since Oct 1" — paired with `scoreChangePoints`, `null` together with it. */
   scoreChangeSinceLabel: string | null;
-  /** `null` until the student has a weekly-hours goal set. */
-  weeklyCommitment: { practicedMinutes: number; targetMinutes: number } | null;
-}
-
-function formatHoursMinutes(totalMinutes: number): string {
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) return `${minutes}m`;
-  if (minutes === 0) return `${hours}h`;
-  return `${hours}h ${minutes}m`;
+  /** Average current mastery across M1–M4 vs. the goal level's required mastery. `percent` is
+   *  truthfully 0 until the student has answered at least one question in any module —
+   *  `targetPercent` is always known, so the bar still renders in that empty state. */
+  masteryProgress: { percent: number; targetPercent: number };
 }
 
 /**
  * @description "Goal" tab content (v4.1, SCREEN_SPECS S4) of the Your week / Month / Goal card:
- * current vs. target score with a progress bar, the weekly-commitment bar, and the score change
- * since an earlier date. Content only — no card shell, since the caller renders it inside the
- * shared file-tab panel (Standards §6.9).
+ * current vs. target score with a progress bar, overall mastery progress toward the goal level,
+ * and the score change since an earlier date. Content only — no card shell, since the caller
+ * renders it inside the shared file-tab panel (Standards §6.9).
  */
 export function GoalPanel({
   currentPoints,
   targetPoints,
   scoreChangePoints,
   scoreChangeSinceLabel,
-  weeklyCommitment,
+  masteryProgress,
 }: Readonly<GoalPanelProps>): React.JSX.Element {
   const progressPercent =
     targetPoints > 0 ? Math.min(100, (currentPoints / targetPoints) * 100) : 0;
   const pointsToTarget = Math.max(0, targetPoints - currentPoints);
-  const commitmentPercent =
-    weeklyCommitment && weeklyCommitment.targetMinutes > 0
-      ? Math.min(100, (weeklyCommitment.practicedMinutes / weeklyCommitment.targetMinutes) * 100)
+  const masteryPercent =
+    masteryProgress.targetPercent > 0
+      ? Math.min(100, (masteryProgress.percent / masteryProgress.targetPercent) * 100)
       : 0;
 
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <p className="text-[15px] font-bold text-pb-ink">Your goal</p>
-        <div className="mt-2 flex items-baseline justify-between gap-3">
+        <div className="flex items-baseline justify-between gap-3">
           <p className="text-[34px] leading-none font-bold tracking-[-0.02em] text-pb-ink tabular-nums">
             {currentPoints}
             <span className="ml-1.5 text-[13px] font-medium text-pb-muted">
-              now · target {targetPoints}
+              now · target: {targetPoints}
             </span>
           </p>
           {scoreChangePoints !== null ? (
-            <span className="text-[13px] font-bold text-pb-green-700">
+            <span
+              className={`ml-auto text-[13px] font-bold ${
+                scoreChangePoints < 0 ? 'text-pb-red-700' : 'text-pb-green-700'
+              }`}
+            >
               {scoreChangePoints > 0 ? '+' : ''}
               {scoreChangePoints} points
             </span>
@@ -523,37 +708,43 @@ export function GoalPanel({
         </div>
         <div className="mt-1.5 flex items-center justify-between text-[12px] text-pb-muted">
           <span>Current standing</span>
-          <span className="font-semibold text-pb-ink">{pointsToTarget} points to target</span>
+          <span className="font-semibold text-pb-ink">
+            {pointsToTarget} points <span className="font-medium text-pb-muted">to target</span>
+          </span>
         </div>
       </div>
 
       <div className="border-t border-pb-divider pt-4">
-        <p className="text-[12px] font-semibold text-pb-ink">Weekly commitment</p>
-        {weeklyCommitment ? (
-          <>
-            <p className="mt-1 text-[12px] text-pb-muted">
-              {formatHoursMinutes(weeklyCommitment.practicedMinutes)} /{' '}
-              {formatHoursMinutes(weeklyCommitment.targetMinutes)}
-            </p>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-pb-surface-3">
-              <div
-                className="h-full rounded-full bg-pb-green-500 motion-safe:transition-[width] motion-safe:duration-700"
-                style={{ width: `${commitmentPercent}%` }}
-              />
-            </div>
-          </>
-        ) : (
-          <p className="mt-1 text-[12px] text-pb-muted">No weekly-hours goal set yet.</p>
-        )}
+        <p className="text-[12px] font-semibold text-pb-ink">Mastery progress</p>
+        <p className="mt-1 text-[12px] text-pb-muted">
+          {masteryProgress.percent}% <span className="text-pb-muted">of</span>{' '}
+          {masteryProgress.targetPercent}% goal
+        </p>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-pb-surface-3">
+          <div
+            className="h-full rounded-full bg-pb-green-500 motion-safe:transition-[width] motion-safe:duration-700"
+            style={{ width: `${masteryPercent}%` }}
+          />
+        </div>
       </div>
 
       <div className="border-t border-pb-divider pt-4">
-        <p className="text-[12px] font-semibold text-pb-ink">Score change</p>
-        <p className="mt-1 text-[12px] text-pb-muted">
-          {scoreChangePoints !== null && scoreChangeSinceLabel
-            ? `${scoreChangePoints > 0 ? '+' : ''}${scoreChangePoints} points ${scoreChangeSinceLabel}`
-            : 'Not enough history yet.'}
-        </p>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-[12px] font-semibold text-pb-ink">Score change</p>
+          {scoreChangePoints !== null && scoreChangeSinceLabel ? (
+            <span
+              className={`ml-auto text-[12px] font-semibold ${
+                scoreChangePoints < 0 ? 'text-pb-red-700' : 'text-pb-green-700'
+              }`}
+            >
+              {scoreChangePoints > 0 ? '+' : ''}
+              {scoreChangePoints} points{' '}
+              <span className="font-medium text-pb-muted">{scoreChangeSinceLabel}</span>
+            </span>
+          ) : (
+            <span className="text-[12px] text-pb-muted">Not enough history yet.</span>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -564,8 +755,8 @@ const WEAK_THRESHOLD_PERCENT = 55;
 
 // Recharts/SVG props elsewhere in this file need literal color strings, not Tailwind classes —
 // these read the same --pb-* tokens everything else uses, so bars still flip with dark mode.
-const PROFILE_CURRENT = 'var(--pb-green-700)';
-const PROFILE_FOCUS = 'var(--pb-red-600)';
+const PROFILE_CURRENT = 'var(--pb-green-500)';
+const PROFILE_FOCUS = 'var(--pb-red-300)';
 
 function moduleBarColor(percent: number | null): string {
   if (percent !== null && percent < WEAK_THRESHOLD_PERCENT) return PROFILE_FOCUS;
@@ -695,6 +886,9 @@ export interface StudyRadarPanelProps {
   targetPercent: number;
   /** Opens a module's detail (e.g. the Knowledge Map focused on that subject). */
   onOpenModule?: (code: TopcitModuleCode) => void;
+  /** Empty-state shortcuts into Zen Mode / Mock Exam to start building a profile. */
+  onStartZen?: () => void;
+  onStartMockExam?: () => void;
 }
 
 const RADAR_GOAL = 'var(--pb-green-300)';
@@ -712,17 +906,11 @@ export function StudyRadarPanel({
   modules,
   targetPercent,
   onOpenModule,
+  onStartZen,
+  onStartMockExam,
 }: Readonly<StudyRadarPanelProps>): React.JSX.Element {
   const hasMasteryData = modules.some((module) => module.percent !== null);
   const hasBaseline = modules.some((module) => module.baselinePercent !== null);
-
-  if (!hasMasteryData) {
-    return (
-      <p className="py-6 text-center text-[12px] text-pb-muted">
-        Answer a few questions to build your profile.
-      </p>
-    );
-  }
 
   const chartData = modules.map((module) => ({
     module: module.code,
@@ -734,7 +922,8 @@ export function StudyRadarPanel({
   return (
     <div className="flex flex-wrap items-center justify-center gap-7">
       <div
-        className="h-[260px] w-full max-w-[300px] shrink-0"
+        className="w-full max-w-[300px] shrink-0"
+        style={{ aspectRatio: '268 / 252' }}
         role="img"
         aria-label={`TOPCIT competency radar: ${modules.map((module) => `${module.code} ${module.percent ?? 0}%`).join(', ')}`}
       >
@@ -769,10 +958,11 @@ export function StudyRadarPanel({
             ) : null}
             <Radar
               dataKey="percent"
-              stroke="var(--pb-ink)"
-              strokeWidth={2}
-              fill="var(--pb-green-500)"
-              fillOpacity={0.22}
+              stroke="var(--pb-green-700)"
+              strokeWidth={2.5}
+              fill="var(--pb-green-700)"
+              fillOpacity={0.28}
+              dot={{ r: 3, fill: 'var(--pb-green-700)', strokeWidth: 0 }}
               isAnimationActive
               animationBegin={120}
               animationDuration={900}
@@ -782,71 +972,112 @@ export function StudyRadarPanel({
         </ResponsiveContainer>
       </div>
 
-      <div className="flex min-w-[260px] flex-1 flex-col gap-2.5">
-        {modules.map((module) => {
-          const Icon = DOMAIN_ICON[module.code];
-          const delta =
-            module.percent !== null && module.baselinePercent !== null
-              ? module.percent - module.baselinePercent
-              : null;
-          const deltaColor =
-            delta === null || delta === 0
-              ? 'text-pb-muted'
-              : delta > 0
-                ? 'text-pb-green-700'
-                : 'text-pb-red-700';
-          const content = (
-            <>
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-pb-surface-3">
-                <Icon className="size-[26px]" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[12px] font-medium text-pb-muted">{module.code}</p>
-                <p className="mt-0.5 truncate text-[12px] font-bold text-pb-ink">{module.label}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-[15px] font-bold text-pb-ink">
-                  {module.percent === null ? '—' : `${module.percent}%`}
-                </p>
-                <p className={`text-[11px] font-bold ${deltaColor}`}>
-                  {delta === null
-                    ? '–'
-                    : delta > 0
-                      ? `↑ ${delta}`
-                      : delta < 0
-                        ? `↓ ${Math.abs(delta)}`
-                        : '–'}
-                </p>
-              </div>
-            </>
-          );
-          const rowClass =
-            'grid grid-cols-[40px_1fr_auto] items-center gap-3 rounded-2xl border border-pb-border bg-pb-surface px-3.5 py-2.5 text-left transition-colors duration-200';
-          return onOpenModule ? (
-            <button
-              key={module.code}
-              type="button"
-              onClick={() => onOpenModule(module.code)}
-              className={`${rowClass} hover:border-pb-ink hover:bg-pb-surface-2`}
-            >
-              {content}
-            </button>
-          ) : (
-            <div key={module.code} className={rowClass}>
-              {content}
+      <div className="flex min-w-[260px] flex-1 flex-col gap-2.5 pr-8.5">
+        {!hasMasteryData ? (
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-pb-border-strong px-6 py-8 text-center">
+            <p className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+              Your profile appears after you practice
+            </p>
+            <p className="mt-1 max-w-sm text-[12px] text-pb-muted">
+              Answer a few questions — the diagnostic, a Study Area, or Zen Mode — and your subject
+              profile shows up here, compared against where you started.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={onStartZen}
+                className="h-10 rounded-full bg-pb-surface-3 px-5 text-sm font-semibold text-pb-ink hover:bg-pb-border"
+              >
+                Try Zen Mode
+              </button>
+              <button
+                type="button"
+                onClick={onStartMockExam}
+                className="h-10 rounded-full bg-pb-green-700 px-5 text-sm font-semibold text-pb-surface hover:bg-pb-green-800"
+              >
+                Start Mock Exam
+              </button>
             </div>
-          );
-        })}
-        <div className="mt-1 flex flex-wrap gap-4 text-[11px] text-pb-muted">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-3.5 rounded-sm bg-pb-green-500/40" /> Recent attempt
-          </span>
-          {hasBaseline ? (
-            <span className="flex items-center gap-1.5">
-              <span className="w-4 border-t-[1.5px] border-dashed border-pb-faint" /> Last attempt
-            </span>
-          ) : null}
-        </div>
+          </div>
+        ) : (
+          <>
+            {modules.map((module) => {
+              const Icon = DOMAIN_ICON[module.code];
+              const delta =
+                module.percent !== null && module.baselinePercent !== null
+                  ? module.percent - module.baselinePercent
+                  : null;
+              const deltaColor =
+                delta === null || delta === 0
+                  ? 'text-pb-muted'
+                  : delta > 0
+                    ? 'text-pb-green-700'
+                    : 'text-pb-red-700';
+              const content = (
+                <>
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-pb-surface-3">
+                    <Icon className="size-[26px]" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-medium text-pb-muted">{module.code}</p>
+                    <p className="mt-0.5 truncate text-[12px] font-bold text-pb-ink">
+                      {module.label}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[15px] font-bold text-pb-ink">{module.percent ?? 0}%</p>
+                    {delta !== null ? (
+                      <p className={`text-[11px] font-bold ${deltaColor}`}>
+                        {delta > 0 ? `↑ ${delta}` : delta < 0 ? `↓ ${Math.abs(delta)}` : '–'}
+                      </p>
+                    ) : null}
+                  </div>
+                </>
+              );
+              const rowClass =
+                'grid grid-cols-[40px_1fr_auto] items-center gap-3 rounded-2xl border border-pb-border bg-pb-surface px-3.5 py-2.5 text-left transition-colors duration-200';
+              return onOpenModule ? (
+                <button
+                  key={module.code}
+                  type="button"
+                  onClick={() => onOpenModule(module.code)}
+                  className={`${rowClass} hover:border-pb-ink hover:bg-pb-surface-2`}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div key={module.code} className={rowClass}>
+                  {content}
+                </div>
+              );
+            })}
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-pb-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-4 rounded-sm"
+                  style={{ backgroundColor: 'var(--pb-green-700)' }}
+                />
+                Now
+              </span>
+              {hasBaseline ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-0 w-4 border-t-2 border-dashed"
+                    style={{ borderColor: RADAR_BASELINE }}
+                  />
+                  Last attempt
+                </span>
+              ) : null}
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-0 w-4 border-t-2 border-dashed"
+                  style={{ borderColor: RADAR_GOAL }}
+                />
+                Your goal ({targetPercent}%)
+              </span>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

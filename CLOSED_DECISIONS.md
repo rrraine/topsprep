@@ -3,6 +3,25 @@
 Log of decisions the developer made when the agentic AI asked them to choose. See
 `.claude/CLAUDE.md` ("Logging developer decisions").
 
+## OPEN
+
+Decisions flagged to the developer but not yet settled either way — revisit before closing them
+out into the dated sections below.
+
+- **Study Plan's Week/All session lists paginate client-side only; a paginated `topics` endpoint
+  is still an open option, not decided against.** The Week/All scopes (`study-plan/page.tsx`)
+  project every future day from `StudyPlanOverview.topics` (the full ranked plan, already fetched
+  whole in one `study-plan/overview` call). Asked the developer whether to also add backend
+  pagination (a new/changed endpoint returning `topics` page-by-page, so the client only fetches
+  what it renders) versus UI-only paging (render a page of day-groups at a time from data already
+  in memory, with numbered page buttons — 3 day-groups per page via `PbPagination` — and no
+  network change). For now: **UI-only paging** —
+  `topics` is bounded by the whole TOPCIT syllabus (not large), and backend pagination only pays
+  off once the list grows enough to matter, or once `topics` is split out of the overview payload
+  so paginating it actually reduces bytes/DB work (today it's needed in full anyway for
+  `priority`/the Roadmap page's `plan.topics`). Reopen if the syllabus/topic count grows
+  materially, or if `RoadmapService.buildStudyPlan`'s `topics` query becomes a real backend cost.
+
 ## BACKEND
 
 - **2026-11-06 — Critical Thinking now gets sub-question tabs, matching Descriptive.** Follow-up

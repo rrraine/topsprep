@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import localFont from 'next/font/local';
+import Script from 'next/script';
 import './globals.css';
 import { Providers } from './providers';
 
@@ -19,7 +20,7 @@ const sourGummy = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'Pebble — Sign In',
+  title: 'Pebble — TOPCIT Reviewer',
   description: 'AI-adaptive TOPCIT exam-prep reviewer for Filipino BSIT/BSCS students.',
 };
 
@@ -56,10 +57,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${inter.variable} ${sourGummy.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-      </head>
       <body className="min-h-full flex flex-col font-sans">
+        <Script
+          id="theme-init"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+        />
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -134,7 +134,7 @@ export function MockExamQuestion({
           </div>
           <SubQuestionNote count={subCount} />
           {question.context ? (
-            <ExampleCodeBlock context={question.context} className="mt-3" />
+            <ExampleCodeBlock context={question.context} className="mt-6" />
           ) : null}
         </div>
       </section>

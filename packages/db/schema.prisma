@@ -58,6 +58,14 @@ model User {
   /// enforced in UpdateStudyPlanDto, not by a DB constraint; the default must stay one of those
   /// four so a freshly-created row always matches a selectable "Session length" option.
   sessionLengthMinutes Int  @default(30) @map("session_length_minutes")
+  /// "Up next" dashboard card: the Study Roadmap's #1 priority topic the first time it was ever
+  /// computed for this student (diagnostic-takers and skippers alike — captured lazily on first
+  /// dashboard load, not a separate per-path hook). Frozen from then on so "Up next" always shows
+  /// the very first topic ever suggested, even as the live roadmap re-ranks with practice. `null`
+  /// until that first capture, or again if the captured topic is later deleted (`onDelete:
+  /// SetNull`) — either case falls back to the live top-priority topic at read time.
+  firstSuggestedTopicId String? @map("first_suggested_topic_id") @db.Uuid
+  firstSuggestedTopic   Topic?  @relation(fields: [firstSuggestedTopicId], references: [id], onDelete: SetNull)
 
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -204,6 +212,7 @@ model Topic {
   questions        Question[]
   masteryEstimates MasteryEstimate[]
   masterySnapshots MasterySnapshot[]
+  firstSuggestedByUsers User[]
 
   @@map("topics")
 }

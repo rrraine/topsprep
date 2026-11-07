@@ -194,7 +194,7 @@ export function PbGuidedTour({
               onClick={() =>
                 isLast ? onClose() : setStepIndex((prev) => Math.min(steps.length - 1, prev + 1))
               }
-              className="rounded-full bg-pb-ink px-4 py-2 text-[13px] font-bold text-pb-surface hover:bg-pb-ink-hover"
+              className="rounded-full bg-pb-action px-4 py-2 text-[13px] font-bold text-pb-surface hover:bg-pb-action-hover"
             >
               {isLast ? 'Done' : 'Next'}
             </button>

@@ -86,21 +86,23 @@ export function DomainTabs({
               onClick={() => onChange(domain.code)}
               className={`flex w-full flex-col gap-1 rounded-t-2xl border border-pb-border py-3 pl-3.5 text-left transition-[background] duration-200 ${
                 active
-                  ? 'border-b-pb-surface bg-pb-surface pr-14'
+                  ? 'border-b-pb-surface bg-pb-surface pr-20'
                   : 'bg-pb-surface-2 pr-3.5 hover:bg-pb-surface-3'
               } ${noMatches && !active ? 'opacity-55' : ''}`}
             >
               <span
-                className={`text-[12px] font-bold tabular-nums ${active ? 'text-pb-ink' : 'text-pb-muted'}`}
+                className={`self-start text-[12px] font-bold tabular-nums ${active ? 'rounded bg-pb-green-100 px-1.5 text-pb-green-700' : 'text-pb-muted'}`}
               >
                 {domain.code}
               </span>
               {/* On phones only the active tab has room for its name and status; the others
                * shrink to just their code ("M2", "M3", "M4"). */}
               <p
-                className={`line-clamp-2 text-[13px] leading-[1.3] ${active ? 'font-bold' : 'font-medium max-sm:hidden'} text-pb-ink`}
+                className={`line-clamp-2 text-[13px] font-bold leading-[1.3] ${active ? '' : 'max-sm:hidden'} text-pb-ink`}
               >
-                {displayDomainName(domain.name, domain.code)}
+                <span className={active ? 'rounded bg-pb-green-100 px-1.5 text-pb-green-700' : ''}>
+                  {displayDomainName(domain.name, domain.code)}
+                </span>
               </p>
               <div className={`min-h-5 ${active ? '' : 'max-sm:hidden'}`}>
                 {matchCount === null ? (
@@ -119,9 +121,13 @@ export function DomainTabs({
                 type="button"
                 onClick={() => onPracticeDomain(domain.code)}
                 aria-label={`Start ${domain.code} practice exam`}
-                className="group absolute top-1/2 right-1.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-transparent text-pb-ink transition-colors duration-200 hover:border-pb-ink"
+                className="group absolute top-1/2 right-10 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-pb-action bg-transparent transition-colors duration-200 hover:bg-pb-action"
               >
-                <PlayIcon className="size-4" />
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1/2 left-1/2 h-[max(100%,44px)] w-[max(100%,44px)] -translate-x-1/2 -translate-y-1/2"
+                />
+                <PlayIcon className="size-3 fill-pb-action text-pb-action transition-colors duration-200 group-hover:fill-pb-surface group-hover:text-pb-surface" />
               </button>
             ) : null}
           </div>

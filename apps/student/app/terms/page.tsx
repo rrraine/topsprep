@@ -101,7 +101,7 @@ function TermsContent(): React.JSX.Element {
         <div
           ref={scrollRef}
           onScroll={checkScrolledToEnd}
-          className="flex max-h-[46vh] flex-col gap-5 overflow-y-auto rounded-[20px] border border-pb-border bg-pb-surface p-6"
+          className="flex max-h-[55vh] flex-col gap-5 overflow-y-auto rounded-[20px] border border-pb-border bg-pb-surface p-6"
         >
           {TERMS_SECTIONS.map((section) => (
             <section key={section.heading} className="flex flex-col gap-2">
@@ -133,7 +133,7 @@ function TermsContent(): React.JSX.Element {
             checked={isChecked}
             disabled={!hasReadToEnd}
             onChange={(event) => setIsChecked(event.target.checked)}
-            className="mt-0.5 size-4 shrink-0 accent-pb-ink"
+            className="mt-0.5 size-4 shrink-0 accent-pb-action"
           />
           <span>
             I have read and agree to the Terms &amp; Conditions, including that administrators can
@@ -144,7 +144,7 @@ function TermsContent(): React.JSX.Element {
         <div className="flex flex-col gap-2">
           <PbButton
             type="button"
-            variant="primary"
+            variant="green"
             size="lg"
             fullWidth
             disabled={!canAccept}
@@ -152,9 +152,13 @@ function TermsContent(): React.JSX.Element {
           >
             Accept and continue
           </PbButton>
-          <PbButton type="button" variant="ghost" size="md" fullWidth onClick={handleDecline}>
+          <button
+            type="button"
+            onClick={handleDecline}
+            className="h-[42px] text-[13px] font-bold text-pb-red-600 underline underline-offset-[3px]"
+          >
             Decline and sign out
-          </PbButton>
+          </button>
         </div>
       </div>
     </div>

@@ -7,8 +7,6 @@ import type {
 } from '@topsprep/types';
 import { useEffect, useRef, useState } from 'react';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
-import { ChevronDownIcon } from '../icons/ChevronDownIcon';
-import { InfoIcon } from '../icons/InfoIcon';
 import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
 import {
   ShortAnswerBlanks,
@@ -25,6 +23,7 @@ import { PracticeZenHeader, type QuestionDotStatus } from './PracticeZenHeader';
 import { PracticeZenSessionSidebar } from './PracticeZenSessionSidebar';
 import { QuestionHeaderCard } from './QuestionHeaderCard';
 import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
+import { RevealAnswerToggle } from './RevealAnswerToggle';
 
 const AUTOSAVE_DEBOUNCE_MS = 600;
 
@@ -302,9 +301,9 @@ export function ShortAnswerPractice({
 
       <SubQuestionNote count={subCount} />
 
-      {question.context ? <ExampleCodeBlock context={question.context} className="mt-5" /> : null}
+      {question.context ? <ExampleCodeBlock context={question.context} className="mt-8" /> : null}
 
-      <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border bg-pb-surface p-6 sm:p-7">
+      <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border-strong bg-pb-surface p-6 sm:p-7">
         <div className="flex flex-col gap-2">
           <div className={`flex items-center ${subCount > 1 ? 'justify-end' : 'justify-between'}`}>
             {subCount > 1 ? null : (
@@ -352,6 +351,26 @@ export function ShortAnswerPractice({
             </>
           )}
         </div>
+
+        {!answerLocked && !readOnly && onRevealRequested ? (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                if (answerDebounce.current) {
+                  clearTimeout(answerDebounce.current);
+                  answerDebounce.current = null;
+                  onAnswerChange(answerDraft);
+                }
+                onRevealRequested(answerDraft);
+                if (revealFeedback) setRevealed(true);
+              }}
+              className="rounded-full bg-pb-action px-5 py-2 text-xs font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-action-hover active:scale-95"
+            >
+              Submit
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {onReportQuestion ? (
@@ -373,9 +392,10 @@ export function ShortAnswerPractice({
         </div>
       ) : revealFeedback ? (
         <div className="mt-4 flex flex-col">
-          <button
-            type="button"
-            onClick={() => {
+          <RevealAnswerToggle
+            revealed={revealed}
+            showNewTopicBadge={question.isNewTopic}
+            onToggle={() => {
               const next = !revealed;
               setRevealed(next);
               if (next && !question.modelAnswer && onRevealRequested) {
@@ -387,31 +407,7 @@ export function ShortAnswerPractice({
                 onRevealRequested(answerDraft);
               }
             }}
-            className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-150 active:scale-[0.99] ${
-              revealed
-                ? 'border-pb-green-300 bg-pb-green-50'
-                : 'border-dashed border-pb-border hover:border-pb-border-strong'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <InfoIcon
-                className={`size-3.5 ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
-              />
-              <span
-                className={`text-sm font-medium ${revealed ? 'text-pb-green-700' : 'text-pb-faint'}`}
-              >
-                {revealed ? 'Hide Answer & Explanation' : 'Reveal Answer'}
-              </span>
-              {!revealed && question.isNewTopic ? (
-                <span className="rounded-md bg-pb-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-pb-green-700">
-                  Recommended for new topics
-                </span>
-              ) : null}
-            </span>
-            <ChevronDownIcon
-              className={`size-3.5 shrink-0 text-pb-faint transition-transform duration-150 ${revealed ? '-rotate-180 text-pb-green-700' : ''}`}
-            />
-          </button>
+          />
 
           {revealed ? (
             <div className="mt-2 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
@@ -466,28 +462,11 @@ export function ShortAnswerPractice({
             </div>
           ) : null}
         </div>
-      ) : !answerLocked ? (
-        // "Check at the end": still submits the answer for grading (so the Results
-        // page has something to score), but shows nothing back — no reveal panel, no
-        // model answer, no self-assessment — matching Mock Exam's zero-feedback rule.
-        <div className="mt-4 flex flex-col">
-          <button
-            type="button"
-            onClick={() => {
-              if (answerDebounce.current) {
-                clearTimeout(answerDebounce.current);
-                answerDebounce.current = null;
-                onAnswerChange(answerDraft);
-              }
-              onRevealRequested?.(answerDraft);
-            }}
-            className="flex items-center gap-2 rounded-xl border border-dashed border-pb-border px-4 py-3 text-left transition-colors duration-150 hover:border-pb-border-strong active:scale-[0.99]"
-          >
-            <InfoIcon className="size-3.5 text-pb-faint" />
-            <span className="text-sm font-medium text-pb-faint">Submit answer</span>
-          </button>
-        </div>
       ) : null}
+      {/* "Check at the end" (revealFeedback === false): the answer panel's own Submit button
+       *  above still grades the answer (so the Results page has something to score), but no
+       *  reveal panel, model answer, or self-assessment shows here — matching Mock Exam's
+       *  zero-feedback rule. */}
     </div>
   );
   if (embedded) return questionContent;
@@ -641,7 +620,7 @@ function RationaleTab({
                 className={`flex-1 cursor-pointer rounded-lg border-[1.5px] py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
                   selected
                     ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
-                    : 'border-pb-border-strong bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2'
+                    : 'border-pb-ink bg-pb-surface-2 text-pb-ink hover:bg-pb-surface-3'
                 }`}
               >
                 {option.label}

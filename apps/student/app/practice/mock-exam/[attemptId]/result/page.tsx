@@ -1,7 +1,7 @@
 'use client';
 
-import { TOPCIT_LEVEL_SCORE_FLOORS, topcitLevelForScore } from '@topsprep/types';
 import { useQuery } from '@tanstack/react-query';
+import { TOPCIT_LEVEL_SCORE_FLOORS, topcitLevelForScore } from '@topsprep/types';
 import {
   DownloadIcon,
   PbButton,
@@ -409,9 +409,10 @@ export default function MockExamResultPage(): React.JSX.Element {
   })).filter((group) => group.results.length > 0);
 
   const unansweredCount = result.totalCount - result.answeredCount;
-  const level = topcitLevelForScore(result.projectedScore);
-  const nextFloor = TOPCIT_LEVEL_SCORE_FLOORS[level];
-  const ptsToNextLevel = nextFloor !== undefined ? nextFloor - result.projectedScore : null;
+  const currentLevel = topcitLevelForScore(result.projectedScore);
+  const nextLevelFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel];
+  const pointsToNextLevel =
+    nextLevelFloor !== undefined ? nextLevelFloor - result.projectedScore : null;
 
   return (
     <ResultPageShell>
@@ -443,15 +444,15 @@ export default function MockExamResultPage(): React.JSX.Element {
       {/* Hero card */}
       <div className="flex items-center gap-6 rounded-[24px] border border-pb-border bg-pb-surface p-7">
         <PbScoreRing
-          fraction={result.scorePercent / 100}
-          value={`${result.scorePercent}%`}
+          fraction={result.projectedScore / 1000}
+          value={`${result.projectedScore}`}
           caption="score"
-          ariaLabel={`Score ${result.scorePercent}%`}
+          ariaLabel={`Score ${result.projectedScore} out of 1000`}
         />
 
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <h1 className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">
-            {result.title} complete
+            {result.title} complete!
           </h1>
           <div className="flex flex-wrap gap-2">
             <span className="rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold text-pb-green-700">
@@ -472,7 +473,7 @@ export default function MockExamResultPage(): React.JSX.Element {
           ) : null}
           <div className="mt-1.5 flex items-center gap-4">
             <PbButton size="md" onClick={() => router.push('/dashboard')}>
-              Back to dashboard
+              Return to dashboard
             </PbButton>
             <span className="text-[13px] text-pb-muted">
               {formatElapsed(result.elapsedSeconds)} used
@@ -482,37 +483,42 @@ export default function MockExamResultPage(): React.JSX.Element {
       </div>
 
       {/* This session card */}
-      <div className="rounded-[20px] border border-pb-border bg-pb-surface p-5">
-        <h2 className="text-[15px] font-bold text-pb-ink">This session</h2>
+      <div className="rounded-[20px] border border-pb-border bg-pb-surface p-7">
+        <h2 className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+          Your Estimated TOPCIT Score
+        </h2>
 
         <div className="mt-3">
-          <p className="text-[12px] font-semibold text-pb-muted">Estimated TOPCIT score</p>
           <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-[40px] font-bold tracking-[-0.02em] text-pb-ink tabular-nums">
+            <span className="text-[48px] leading-[0.95] font-bold tracking-[-0.02em] text-pb-ink tabular-nums">
               {result.projectedScore}
             </span>
             <span className="text-[16px] font-semibold text-pb-muted">/ 1000</span>
           </div>
-          <p className="mt-1 text-[13px] font-semibold text-pb-muted">
-            Readiness estimate: {result.readinessLabel}
-          </p>
-
-          <PbLevelMeter score={result.projectedScore} className="mt-5" />
-
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[12px] text-pb-muted">
-              {ptsToNextLevel !== null
-                ? `${ptsToNextLevel} pts to Level ${level + 1}`
-                : 'Level 5 reached'}
-            </span>
-            <button
-              type="button"
-              onClick={() => router.push('/progress')}
-              className="text-[12px] font-semibold text-pb-ink underline decoration-[0.5px] underline-offset-[3px] hover:text-pb-green-700"
-            >
+          <div className="mt-1 flex items-start justify-between gap-3">
+            <p className="text-[13px] font-semibold text-pb-green-700">{result.readinessLabel}</p>
+            <PbButton variant="secondary" size="sm" onClick={() => router.push('/progress')}>
               View in Progress →
-            </button>
+            </PbButton>
           </div>
+
+          <div className="mt-5 flex items-baseline justify-between">
+            <p className="text-[11px] font-bold tracking-[0.16em] text-pb-muted uppercase">
+              Level progress
+            </p>
+            <p className="text-[12px] font-semibold text-pb-ink">
+              {pointsToNextLevel !== null
+                ? `${pointsToNextLevel} pts to Level ${currentLevel + 1}`
+                : result.readinessLabel}
+            </p>
+          </div>
+          <PbLevelMeter
+            className="mt-2"
+            score={result.projectedScore}
+            rangeLow={result.rangeLow}
+            rangeHigh={result.rangeHigh}
+            goalLevel={profile.examGoal.goalCompetencyLevel}
+          />
         </div>
 
         <div className="my-4 border-t border-pb-divider" />

@@ -106,13 +106,13 @@ export function AccountShell({
                     }`}
                   >
                     <span
-                      className={`flex size-8 shrink-0 items-center justify-center rounded-full ${
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-full ${
                         selected
                           ? 'bg-pb-green-100 text-pb-green-700'
                           : 'bg-pb-surface-3 text-pb-muted'
                       }`}
                     >
-                      <Icon className="size-4" />
+                      <Icon className="size-6" />
                     </span>
                     {label}
                   </button>

@@ -38,9 +38,9 @@ export function PbSectionRow({
     <button
       type="button"
       onClick={onClick}
-      className={`flex w-full items-center gap-3.5 rounded-2xl border border-pb-border bg-pb-surface p-3.5 text-left transition-[background,border-color] duration-200 hover:border-pb-ink hover:bg-pb-surface-2 ${className}`}
+      className={`flex w-full items-center gap-3.5 rounded-2xl border border-pb-ink bg-pb-surface p-3.5 text-left transition-[background,border-color] duration-200 hover:border-pb-ink hover:bg-pb-surface-2 ${className}`}
     >
-      <span className="flex size-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-pb-border">
+      <span className="flex size-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-pb-ink">
         <span className="text-[10px] font-bold text-pb-green-700">{domainCode}</span>
         <span className="text-[15px] font-bold text-pb-ink">{sectionNumber}</span>
       </span>

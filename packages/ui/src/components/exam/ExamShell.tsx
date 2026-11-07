@@ -12,7 +12,7 @@ export interface ExamShellProps {
   footerStart?: React.ReactNode;
   /** Footer, centered — e.g. `ExamQuestionDots`. */
   footerCenter?: React.ReactNode;
-  /** Footer, bottom-right — e.g. the Finish button. */
+  /** Footer, bottom-right — e.g. the End session button. */
   footerEnd?: React.ReactNode;
   /** Docked tool panels, shown between the question area and the footer (`useExamTools().docks`). */
   dock?: React.ReactNode;

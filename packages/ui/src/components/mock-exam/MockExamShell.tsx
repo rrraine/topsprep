@@ -57,10 +57,10 @@ export interface MockExamShellProps {
 /**
  * @description The Mock Exam test interface (prototype `isExam`, mock mode; SCREEN_SPECS.md §S8):
  * header (timer, zoom, test date, session no.), the left question list + tracking table, the
- * dotted problem-solving area, the right-edge M1–M4 tabs, and a footer with the Calculator/
- * Compiler/Diagram tools (the latter two docked under the question area), Previous/Next and
- * Finish session. Owns the current index, text size, the
- * exit/submit dialogs and the debounced autosave draft for the question on screen. Finish submits
+ * dotted problem-solving area, the right-edge M1–M4 tabs, and a footer with the Diagram tool
+ * (docked under the question area), Previous/Next and
+ * End session. Owns the current index, text size, the
+ * exit/submit dialogs and the debounced autosave draft for the question on screen. End session submits
  * straight away when everything is answered and asks first otherwise. Answer persistence, flag persistence, and
  * submission are all delegated to the caller via props — this component never calls an API
  * directly.
@@ -88,7 +88,7 @@ export function MockExamShell({
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [draft, setDraft] = useState('');
-  const tools = useExamTools(runScratchCode);
+  const tools = useExamTools(runScratchCode, ['diagram']);
 
   const debounceHandle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const totalQuestions = questions.length;
@@ -203,7 +203,7 @@ export function MockExamShell({
           onJumpTo={jumpTo}
         />
 
-        {/* Main column: the question area, with the docked Compiler/Diagram panel (if open) under
+        {/* Main column: the question area, with the docked Diagram panel (if open) under
          * it. The panel lives here, not in the footer, so it never covers the list or the tabs. */}
         <div className="flex min-h-0 min-w-0 flex-col lg:col-start-2 lg:row-start-1">
           <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto bg-pb-surface-2 bg-[radial-gradient(rgba(53,53,53,0.1)_1px,transparent_1px)] bg-size-[16px_16px] px-[22px] pt-[18px] pb-[22px]">
@@ -240,8 +240,8 @@ export function MockExamShell({
           onSelect={(group) => jumpTo(group.indexes[0] ?? 0)}
         />
 
-        {/* 16px padding, 8px gap, nowrap buttons — "Finish session" never clips. Phones: compact
-         * "‹" / "›" / "Finish" labels and no divider, so the row fits a 375px screen. */}
+        {/* 16px padding, 8px gap, nowrap buttons — "End session" never clips. Phones: compact
+         * "‹" / "›" / "End" labels and no divider, so the row fits a 375px screen. */}
         <footer className="relative col-span-full flex items-center gap-2 border-t border-pb-border bg-pb-surface p-4 lg:col-span-1 lg:col-start-2 lg:col-end-[-1] lg:row-start-2">
           <div className="hidden md:block">{tools.buttons}</div>
           <div className="flex-1" />
@@ -278,14 +278,14 @@ export function MockExamShell({
             type="button"
             onClick={requestFinish}
             disabled={submitting}
-            className="h-9 shrink-0 rounded-full border-[1.5px] border-pb-action bg-pb-action px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-action-hover hover:bg-pb-action-hover disabled:cursor-not-allowed disabled:opacity-60 max-sm:px-4"
+            className="h-9 shrink-0 rounded-full border-[1.5px] border-pb-red-600 bg-pb-red-600 px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-red-700 hover:bg-pb-red-700 disabled:cursor-not-allowed disabled:opacity-60 max-sm:px-4"
           >
             {submitting ? (
               'Submitting…'
             ) : (
               <>
-                <span className="sm:hidden">Finish</span>
-                <span className="hidden sm:inline">Finish session</span>
+                <span className="sm:hidden">End</span>
+                <span className="hidden sm:inline">End session</span>
               </>
             )}
           </button>

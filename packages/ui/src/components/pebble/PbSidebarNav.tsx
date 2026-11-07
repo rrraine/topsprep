@@ -51,7 +51,7 @@ export function PbSidebarNav({
               }`}
             >
               <span className="flex size-[30px] shrink-0 items-center justify-center rounded-full">
-                <span className="size-5">{item.icon}</span>
+                <span className="size-6">{item.icon}</span>
               </span>
               {/* Stays rendered so collapsing only fades it (the row never re-flows); pebble.css
                * hides it from the first frame via `data-sidebar-label`. */}

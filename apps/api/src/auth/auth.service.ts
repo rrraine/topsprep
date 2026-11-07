@@ -158,6 +158,19 @@ export class AuthService {
   }
 
   /**
+   * @description Captures the dashboard "Up next" card's frozen first-suggested topic — the
+   * Study Roadmap's #1 priority the first time it's ever computed for this student. A no-op once
+   * already set: the `where` clause (not a read-then-write) makes this atomic against a
+   * concurrent request racing the same first-load capture.
+   */
+  async setFirstSuggestedTopicIfUnset(id: string, topicId: string): Promise<void> {
+    await this.prisma.user.updateMany({
+      where: { id, firstSuggestedTopicId: null },
+      data: { firstSuggestedTopicId: topicId },
+    });
+  }
+
+  /**
    * @description Routes a picked exam date onto the right `User` column: `targetExamDate` (the
    * `ExamDate` FK) when the date matches an admin-curated registration window, otherwise the
    * free-form `customTargetExamDate` fallback — never both, satisfying the `users` table's
@@ -824,6 +837,7 @@ export class AuthService {
       goalCompetencyLevel: user.goalCompetencyLevel,
       studyDays: user.studyDays,
       sessionLengthMinutes: user.sessionLengthMinutes,
+      firstSuggestedTopicId: user.firstSuggestedTopicId,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };

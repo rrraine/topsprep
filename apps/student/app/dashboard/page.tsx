@@ -21,6 +21,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
+import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
@@ -55,6 +56,12 @@ const RIGHT_TABS: Array<{ id: RightTab; label: string }> = [
   { id: 'month', label: 'Month' },
   { id: 'goal', label: 'Goal' },
 ];
+
+const RIGHT_TAB_TITLE: Record<RightTab, string> = {
+  week: 'This week',
+  month: 'This month',
+  goal: 'Your goal',
+};
 
 /** How many of the weakest subtopics the Focus area tab lists (prototype shows about this many
  *  domain rows; subtopics are finer-grained, so the list is capped rather than showing every
@@ -96,7 +103,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
   const { data, isLoading, error } = useStudentDashboardOverview();
   const countdown = useExamCountdown(data.countdown);
-  const [tourOpen, setTourOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useGuidedTour('dashboard', shellProps.identity.email);
   const [leftTab, setLeftTab] = useState<LeftTab>('focus-area');
   const [rightTab, setRightTab] = useState<RightTab>('week');
   const knowledgeMapQuery = useQuery({
@@ -155,7 +162,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
     <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         <div>
-          <h1 className="text-[30px] font-bold tracking-[-0.02em] text-pb-ink">
+          <h1 className="text-[37.5px] font-bold tracking-[-0.02em] text-pb-ink">
             {timeOfDayGreeting()}, {firstName}
           </h1>
           <p className="text-[13px] text-pb-muted">
@@ -181,16 +188,14 @@ export default function StudentDashboardPage(): React.JSX.Element {
 
           <div id="d-next" className="flex flex-[2_1_420px]">
             <UpNextCard
-              moduleLabel={data.mission.moduleLabel}
-              description={data.mission.description}
-              reasonText={data.mission.reasonText}
+              slides={data.missions}
               // The light illustration in both themes: the card itself stays a light sage in dark
               // mode, so the dark variant looked out of place on it.
-              illustrationSrc="/pebble/welcome.svg"
-              onStartSession={() => {
-                if (data.mission.topicId && data.mission.domainCode) {
+              illustrationSrc="/pebble/welcome_study.svg"
+              onStartSession={(slide) => {
+                if (slide.topicId && slide.domainCode) {
                   writePendingTargetedConfig(
-                    singleTopicPracticeConfig(data.mission.domainCode, data.mission.topicId),
+                    singleTopicPracticeConfig(slide.domainCode, slide.topicId),
                   );
                   router.push('/practice/targeted');
                 } else {
@@ -198,12 +203,14 @@ export default function StudentDashboardPage(): React.JSX.Element {
                 }
               }}
               onViewPlan={() => router.push('/study-plan')}
+              showDiagnosticCta={!data.hasTakenPreAssessment}
+              onStartDiagnostic={() => router.push('/pre-assessment')}
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_380px]">
-          <div id="d-weak">
+        <div className="flex flex-wrap items-start gap-5">
+          <div id="d-weak" className="min-w-0 flex-[2_1_420px]">
             <PbFileTabs
               aria-label="Focus area, study radar or benchmark"
               items={LEFT_TABS}
@@ -240,6 +247,8 @@ export default function StudentDashboardPage(): React.JSX.Element {
                   modules={data.competencyProfile.modules}
                   targetPercent={data.competencyProfile.targetPercent}
                   onOpenModule={(code) => router.push(`/progress?focus=${code}`)}
+                  onStartZen={() => router.push('/practice/zen')}
+                  onStartMockExam={() => router.push('/practice/mock-exam')}
                 />
               ) : data.benchmark ? (
                 <BenchmarkPanel
@@ -248,14 +257,27 @@ export default function StudentDashboardPage(): React.JSX.Element {
                   onEditProfile={() => router.push('/account/profile')}
                 />
               ) : (
-                <p className="py-6 text-center text-[12px] text-pb-muted">
-                  Take a Mock Exam to see how you compare.
-                </p>
+                <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-pb-border-strong px-6 py-8 text-center">
+                  <p className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+                    Your benchmark appears after your first Mock Exam
+                  </p>
+                  <p className="mt-1 max-w-sm text-[12px] text-pb-muted">
+                    Take a Mock Exam to see how your score compares against All users, your region,
+                    or your school.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => router.push('/practice/mock-exam')}
+                    className="mt-3 h-10 rounded-full bg-pb-green-700 px-5 text-sm font-semibold text-pb-surface hover:bg-pb-green-800"
+                  >
+                    Start Mock Exam
+                  </button>
+                </div>
               )}
             </div>
           </div>
 
-          <div id="d-week">
+          <div id="d-week" className="min-w-0 flex-[1_1_260px]">
             <PbFileTabs
               aria-label="Week, month or goal"
               items={RIGHT_TABS}
@@ -263,6 +285,9 @@ export default function StudentDashboardPage(): React.JSX.Element {
               onChange={(id) => setRightTab(id as RightTab)}
             />
             <div className={FILE_TAB_PANEL_CLASS}>
+              <h2 className="mb-1 text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+                {RIGHT_TAB_TITLE[rightTab]}
+              </h2>
               {rightTab === 'week' ? (
                 <WeekPanel
                   daysStudied={data.weeklyProgress.daysStudied}
@@ -287,7 +312,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
                   targetPoints={data.goal.targetPoints}
                   scoreChangePoints={data.goal.scoreChangePoints}
                   scoreChangeSinceLabel={data.goal.scoreChangeSinceLabel}
-                  weeklyCommitment={data.goal.weeklyCommitment}
+                  masteryProgress={data.goal.masteryProgress}
                 />
               )}
             </div>

@@ -1,7 +1,7 @@
 'use client';
 
 export type PbIconButtonSize = 48 | 44 | 36 | 32 | 30;
-export type PbIconButtonVariant = 'round' | 'toolbar';
+export type PbIconButtonVariant = 'round' | 'toolbar' | 'round-action' | 'round-action-outline';
 
 export interface PbIconButtonProps extends Omit<
   React.ButtonHTMLAttributes<HTMLButtonElement>,
@@ -19,6 +19,12 @@ const VARIANT_CLASSES: Record<PbIconButtonVariant, string> = {
   round:
     'rounded-full border border-pb-border-strong bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2',
   toolbar: 'rounded-xl border border-pb-border bg-pb-surface text-pb-ink hover:bg-pb-surface-3',
+  'round-action':
+    'rounded-full border border-pb-action bg-pb-action text-pb-surface hover:border-pb-action-hover hover:bg-pb-action-hover',
+  /** Ghost version of `round-action` — same green accent, no solid fill, for secondary/nested
+   *  practice triggers that sit alongside a primary solid-green action (Standards §6.16 v4.2). */
+  'round-action-outline':
+    'rounded-full border border-pb-action bg-transparent text-pb-action hover:bg-pb-action hover:text-pb-surface',
 };
 
 const ACTIVE_CLASSES = 'bg-pb-surface-3 border-pb-ink';

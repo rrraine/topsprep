@@ -1,11 +1,15 @@
 'use client';
 
 import { useId } from 'react';
+import { LockIcon } from '../icons/LockIcon';
 
 export interface PbInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
   containerClassName?: string;
+  /** Shows a lock glyph inside the field's trailing edge — for a `disabled` field that's locked
+   *  behind an Edit toggle rather than permanently read-only. */
+  locked?: boolean;
 }
 
 /**
@@ -22,6 +26,7 @@ export function PbInput({
   containerClassName = '',
   className = '',
   id,
+  locked = false,
   ...rest
 }: PbInputProps): React.JSX.Element {
   const generatedId = useId();
@@ -38,15 +43,20 @@ export function PbInput({
           {label}
         </label>
       ) : null}
-      <input
-        id={inputId}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
-        className={`h-12 w-full rounded-full border bg-pb-surface px-[22px] text-[13px] text-pb-ink transition-colors duration-200 placeholder:text-pb-faint focus:border-pb-ink ${
-          error ? 'border-pb-red-600' : 'border-pb-border'
-        } ${className}`}
-        {...rest}
-      />
+      <div className="relative">
+        <input
+          id={inputId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          className={`h-12 w-full rounded-full border bg-pb-surface px-[22px] text-[13px] text-pb-ink transition-colors duration-200 placeholder:text-pb-faint focus:border-pb-ink ${
+            error ? 'border-pb-red-600' : 'border-pb-border'
+          } ${locked ? 'pr-11' : ''} ${className}`}
+          {...rest}
+        />
+        {locked ? (
+          <LockIcon className="pointer-events-none absolute top-1/2 right-[18px] size-3.5 -translate-y-1/2 text-pb-muted" />
+        ) : null}
+      </div>
       {error ? (
         <p id={errorId} role="alert" className="mt-1.5 pl-3.5 text-[12px] text-pb-red-600">
           {error}

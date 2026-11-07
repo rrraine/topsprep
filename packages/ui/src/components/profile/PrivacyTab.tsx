@@ -2,10 +2,8 @@
 
 import { useState } from 'react';
 import { CheckIcon } from '../icons/CheckIcon';
-import { EyeIcon } from '../icons/EyeIcon';
-import { EyeOffIcon } from '../icons/EyeOffIcon';
 import { PbButton } from '../pebble/PbButton';
-import { PbIconButton } from '../pebble/PbIconButton';
+import { PbPasswordField } from '../pebble/PbPasswordField';
 
 export interface PrivacyTabProps {
   /** Resolves on a successful change (the host clears the fields); rejects with the on-form
@@ -35,7 +33,6 @@ export function PrivacyTab({ onUpdatePassword }: PrivacyTabProps): React.JSX.Ele
 
   const passwordsMatch = newPassword.length > 0 && newPassword === confirmPassword;
   const allRulesMet = RULES.every((rule) => rule.test(newPassword)) && passwordsMatch;
-  const inputType = visible ? 'text' : 'password';
 
   async function handleSubmit(): Promise<void> {
     if (!allRulesMet || currentPassword.length === 0 || updating) return;
@@ -59,50 +56,37 @@ export function PrivacyTab({ onUpdatePassword }: PrivacyTabProps): React.JSX.Ele
 
   return (
     <div className="flex flex-col gap-5 rounded-[20px] border border-pb-border bg-pb-surface p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-[15px] font-bold text-pb-ink">Change password</h2>
-          <p className="text-[12px] text-pb-muted">
-            Use at least 8 characters with a number and an uppercase letter.
-          </p>
-        </div>
-        <PbIconButton
-          aria-label={visible ? 'Hide passwords' : 'Show passwords'}
-          size={36}
-          onClick={() => setVisible((prev) => !prev)}
-        >
-          {visible ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
-        </PbIconButton>
+      <div>
+        <h2 className="text-[15px] font-bold text-pb-ink">Change password</h2>
+        <p className="text-[12px] text-pb-muted">
+          Use at least 8 characters with a number and an uppercase letter.
+        </p>
       </div>
 
+      <div className="border-t border-pb-border-strong" />
+
       <div className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1.5">
-          <span className="pl-3.5 text-[12px] font-semibold text-pb-ink">Current password</span>
-          <input
-            type={inputType}
-            value={currentPassword}
-            onChange={(event) => setCurrentPassword(event.target.value)}
-            className="h-12 w-full rounded-full border border-pb-border bg-pb-surface px-[22px] text-[13px] text-pb-ink focus:border-pb-ink focus:outline-none"
-          />
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="pl-3.5 text-[12px] font-semibold text-pb-ink">New password</span>
-          <input
-            type={inputType}
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            className="h-12 w-full rounded-full border border-pb-border bg-pb-surface px-[22px] text-[13px] text-pb-ink focus:border-pb-ink focus:outline-none"
-          />
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="pl-3.5 text-[12px] font-semibold text-pb-ink">Confirm new password</span>
-          <input
-            type={inputType}
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            className="h-12 w-full rounded-full border border-pb-border bg-pb-surface px-[22px] text-[13px] text-pb-ink focus:border-pb-ink focus:outline-none"
-          />
-        </label>
+        <PbPasswordField
+          label="Current password"
+          value={currentPassword}
+          onChange={(event) => setCurrentPassword(event.target.value)}
+          visible={visible}
+          onVisibleChange={setVisible}
+        />
+        <PbPasswordField
+          label="New password"
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+          visible={visible}
+          onVisibleChange={setVisible}
+        />
+        <PbPasswordField
+          label="Confirm new password"
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+          visible={visible}
+          onVisibleChange={setVisible}
+        />
       </div>
 
       <ul className="flex flex-col gap-1.5">
@@ -126,6 +110,7 @@ export function PrivacyTab({ onUpdatePassword }: PrivacyTabProps): React.JSX.Ele
 
       <div className="flex flex-col items-start gap-2">
         <PbButton
+          variant={allRulesMet && currentPassword.length > 0 ? 'green' : 'primary'}
           busy={updating}
           disabled={!allRulesMet || currentPassword.length === 0}
           onClick={handleSubmit}

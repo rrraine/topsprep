@@ -60,6 +60,7 @@ import {
 } from './dto/mock-exam.dto.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
 import { SubmitPreAssessmentDto } from './dto/submit-pre-assessment.dto.js';
+import { CompletePracticeSessionDto } from './dto/complete-practice-session.dto.js';
 import { NextPracticeItemsDto } from './dto/next-practice-items.dto.js';
 import { RevealPracticeItemDto } from './dto/reveal-practice-item.dto.js';
 import { SubmitPracticeResponseDto } from './dto/submit-practice-response.dto.js';
@@ -204,8 +205,9 @@ export class StudentController {
   completePracticeSession(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) sessionId: string,
+    @Body() dto: CompletePracticeSessionDto,
   ): Promise<void> {
-    return this.studentService.completePracticeSession(user.id, sessionId);
+    return this.studentService.completePracticeSession(user.id, sessionId, dto.viewedItemIds ?? []);
   }
 
   // The pre-assessment (Diagnostic Placement Assessment, SRS UC-2.1): the saved result if taken,

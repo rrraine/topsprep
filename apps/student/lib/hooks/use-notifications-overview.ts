@@ -66,11 +66,18 @@ export function useNotificationsOverview(): UseNotificationsOverviewResult {
     const arrived = query.data.items.filter((item) => !item.isRead && !seen.has(item.id));
     const [first] = arrived;
     if (arrived.length === 1 && first) {
-      toast.info(first.description, { title: first.title });
+      const href = first.href;
+      toast.info(first.description, {
+        title: first.title,
+        // e.g. "Your Mock Exam report is ready" → its result page — any notification with a
+        // destination (`notification-rules.util.ts`) gets the same click-through, not just this
+        // one kind.
+        action: href ? { label: 'View', onClick: () => router.push(href) } : undefined,
+      });
     } else if (arrived.length > 1) {
       toast.info('Open the bell to see them.', { title: `${arrived.length} new notifications` });
     }
-  }, [query.data, toast]);
+  }, [query.data, toast, router]);
 
   const optimistic = async (
     isTarget: (item: NotificationItem) => boolean,

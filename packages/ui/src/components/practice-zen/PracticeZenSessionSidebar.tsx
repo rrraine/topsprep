@@ -174,9 +174,9 @@ function SidebarContent({
         <button
           type="button"
           onClick={onExit}
-          className="h-9 w-full rounded-lg bg-pb-action text-xs font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-action-hover active:scale-[0.98]"
+          className="h-9 w-full rounded-lg bg-pb-red-600 text-xs font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-red-700 active:scale-[0.98]"
         >
-          Finish Session
+          End Session
         </button>
       </div>
     </div>

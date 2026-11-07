@@ -15,6 +15,7 @@ describe('ProgressSyncService', () => {
       findFirst: ReturnType<typeof vi.fn>;
       count: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
     };
     question: {
@@ -58,6 +59,7 @@ describe('ProgressSyncService', () => {
         findFirst: vi.fn(),
         count: vi.fn(),
         create: vi.fn(),
+        update: vi.fn(),
         updateMany: vi.fn(),
       },
       question: {
@@ -439,6 +441,7 @@ describe('ProgressSyncService', () => {
           mode: 'ZEN',
           completedAt: new Date('2026-10-09T00:00:00Z'),
           startedAt: new Date('2026-10-09T00:00:00Z'),
+          servedItemIds: [],
           mockExamReport: null,
         },
         {
@@ -446,6 +449,7 @@ describe('ProgressSyncService', () => {
           mode: 'MOCK_EXAM',
           completedAt: new Date('2026-10-08T00:00:00Z'),
           startedAt: new Date('2026-10-08T00:00:00Z'),
+          servedItemIds: [],
           mockExamReport: { projectedScore: 455, answeredCount: 70 },
         },
       ]);
@@ -465,6 +469,37 @@ describe('ProgressSyncService', () => {
           where: expect.objectContaining({ userId: 'user_1', status: 'SUBMITTED' }),
           take: 5,
         }),
+      );
+    });
+
+    it("counts a viewed-but-skipped item's full points toward possible, 0 toward earned", async () => {
+      prisma.practiceSession.findMany.mockResolvedValueOnce([
+        {
+          id: 's1',
+          mode: 'ZEN',
+          completedAt: new Date('2026-10-09T00:00:00Z'),
+          startedAt: new Date('2026-10-09T00:00:00Z'),
+          // 'skipped_item' was served and opened (so it's finalized into servedItemIds by
+          // completeSession) but never answered — no QuestionResponse row for it.
+          servedItemIds: ['answered_item', 'skipped_item'],
+          mockExamReport: null,
+        },
+      ]);
+      prisma.questionResponse.groupBy.mockResolvedValueOnce([
+        { sessionId: 's1', isCorrect: true, _count: { _all: 1 } },
+      ]);
+      prisma.questionResponse.findMany.mockResolvedValueOnce([
+        { sessionId: 's1', questionId: 'answered_item', pointsAwarded: 5, maxPoints: 5 },
+      ]);
+      prisma.question.findMany.mockResolvedValueOnce([
+        { id: 'skipped_item', type: 'MULTIPLE_CHOICE', criticalThinkingScore: null },
+      ]);
+
+      const [session] = await service.getRecentSessions('user_1', 5);
+
+      expect(session).toMatchObject({ points: { earned: 5, possible: 10 } });
+      expect(prisma.question.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: { in: ['skipped_item'] } } }),
       );
     });
   });

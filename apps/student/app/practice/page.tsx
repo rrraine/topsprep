@@ -1,17 +1,17 @@
 'use client';
 
 import {
-  LeafIcon,
   MockExamIcon,
   PageHeader,
   PbGuidedTour,
   PebbleStudentShell,
   PracticeModeCard,
   RecentSessionsList,
+  ZenIcon,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
+import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 
@@ -27,7 +27,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = usePracticeAreaOverview();
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
-  const [tourOpen, setTourOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useGuidedTour('review', shellProps.identity.email);
 
   return (
     <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
@@ -43,7 +43,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
         <div className="flex flex-col gap-4 sm:flex-row">
           <div id="r-zen" className="flex-1">
             <PracticeModeCard
-              icon={<LeafIcon className="size-6" />}
+              icon={<ZenIcon className="size-9" />}
               title="Zen Mode"
               eyebrow="No clock · no pressure"
               description="Untimed questions from your weak areas, with an explanation right after every answer."
@@ -54,7 +54,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
           </div>
           <div id="r-mock" className="flex-1">
             <PracticeModeCard
-              icon={<MockExamIcon className="size-6" />}
+              icon={<MockExamIcon className="size-9" />}
               title="Mock Exam"
               eyebrow="Real TOPCIT simulation"
               description="A full timed run across all four domains. You get an estimated TOPCIT score at the end."
@@ -65,12 +65,17 @@ export default function PracticeAreaPage(): React.JSX.Element {
           </div>
         </div>
 
-        <div id="r-recent" className="flex flex-col gap-3">
+        <div
+          id="r-recent"
+          className="flex flex-col gap-3 rounded-2xl border border-pb-border bg-pb-surface p-5"
+        >
           <RecentSessionsList
             sessions={data.recentSessions}
             onOpenSession={(session) => {
               if (session.href) router.push(session.href);
             }}
+            onStartZen={() => router.push('/practice/zen')}
+            onStartMockExam={() => router.push('/practice/mock-exam')}
           />
         </div>
       </div>

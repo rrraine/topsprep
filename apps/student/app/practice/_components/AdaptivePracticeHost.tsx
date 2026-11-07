@@ -88,7 +88,7 @@ function saveStateOf(slot: PracticeSlot | undefined): AnswerSaveState {
  * answering records a miss.
  *
  * Every mode renders inside one `<PracticeSessionFrame>` (header with elapsed time and zoom,
- * question boxes + tracking progress, tools, Previous/Next, Finish session), kept mounted across
+ * question boxes + tracking progress, tools, Previous/Next, End session), kept mounted across
  * questions; the per-type template inside it renders its question content only (`embedded`).
  */
 export function AdaptivePracticeHost({
@@ -121,6 +121,14 @@ export function AdaptivePracticeHost({
   useEffect(() => {
     if (session.status === 'success') ensureLookahead(currentIndex);
   }, [currentIndex, session.status, totalQuestions, ensureLookahead]);
+
+  // Marks the current slot "viewed" the first time it's opened, so a question the student looked
+  // at but moved past without answering reads as 'viewed' (grey tile) rather than 'unanswered'.
+  useEffect(() => {
+    if (session.status === 'success' && slot && !slot.viewed) {
+      session.updateSlot(slot.item.id, { viewed: true });
+    }
+  }, [session, slot, session.updateSlot]);
 
   function jumpTo(index: number): void {
     setCurrentIndex(Math.max(0, Math.min(totalQuestions - 1, index)));
@@ -201,7 +209,7 @@ export function AdaptivePracticeHost({
   // neutral "ungraded" tone, same as a response grading couldn't produce a right/wrong verdict
   // for, so the dots never leak an answer the student isn't supposed to see yet.
   const questionStatuses: QuestionDotStatus[] = slots.map((entry) => {
-    if (!entry.result) return 'unanswered';
+    if (!entry.result) return entry.viewed ? 'viewed' : 'unanswered';
     const isCorrect = entry.result.grading.isCorrect;
     if (!revealFeedback || isCorrect === null) return 'ungraded';
     return isCorrect ? 'correct' : 'wrong';

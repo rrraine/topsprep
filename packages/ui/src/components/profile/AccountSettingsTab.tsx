@@ -110,6 +110,8 @@ export function AccountSettingsTab({
           <p className="text-[12px] text-pb-muted">Choose what Pebble tells you about.</p>
         </div>
 
+        <div className="border-t border-pb-border-strong" />
+
         {[
           {
             key: 'studyReminders' as const,
@@ -140,7 +142,7 @@ export function AccountSettingsTab({
           </div>
         ))}
 
-        <div className="border-t border-pb-divider pt-4">
+        <div className="border-t border-pb-border-strong pt-4">
           <p className="text-[13px] font-semibold text-pb-ink">Reminders</p>
           <p className="text-[12px] text-pb-muted">A nudge at the time you usually study.</p>
           <div className="mt-3 flex flex-wrap items-center gap-4">
@@ -150,7 +152,11 @@ export function AccountSettingsTab({
               onChange={(event) =>
                 onPreferencesChange({ ...preferences, reminderTime: event.target.value })
               }
-              className="h-11 rounded-full border border-pb-border bg-pb-surface px-4 text-[13px] text-pb-ink focus:border-pb-ink focus:outline-none"
+              // Chrome only opens the native time picker when the tiny clock icon itself is
+              // clicked; `showPicker()` (supported since Chrome 121) makes the whole pill act as
+              // the trigger instead, matching every other button-shaped control on this page.
+              onClick={(event) => event.currentTarget.showPicker?.()}
+              className="h-11 cursor-pointer rounded-full border border-pb-border bg-pb-surface px-4 text-[13px] text-pb-ink focus:border-pb-ink focus:outline-none"
             />
             <div className="flex gap-1.5">
               {DAY_LABELS.map((label, index) => (
@@ -167,7 +173,7 @@ export function AccountSettingsTab({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-pb-divider pt-4">
+        <div className="flex items-center justify-between gap-3 border-t border-pb-border-strong pt-4">
           <div>
             <p className="text-[13px] font-semibold text-pb-ink">Dark mode</p>
             <p className="text-[12px] text-pb-muted">Easier on the eyes for late-night review.</p>
@@ -183,6 +189,7 @@ export function AccountSettingsTab({
             Download your scores, sessions and study plan.
           </p>
         </div>
+        <div className="border-t border-pb-border-strong" />
         <div className="flex flex-wrap items-center gap-3">
           <PbButton variant="secondary" onClick={onExportCsv}>
             Export as CSV
@@ -201,6 +208,7 @@ export function AccountSettingsTab({
             Found a bug or a wrong answer? Tell us and we&apos;ll look into it.
           </p>
         </div>
+        <div className="border-t border-pb-border-strong" />
         <div>
           <PbButton variant="secondary" onClick={() => setReportOpen(true)}>
             Report a bug

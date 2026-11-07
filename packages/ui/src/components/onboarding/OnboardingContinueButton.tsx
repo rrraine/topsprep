@@ -6,7 +6,7 @@ export interface OnboardingContinueButtonProps {
 
 /**
  * @description Full-width 48px pill CTA shared by the onboarding steps (prototype `obNext`): solid
- * ink once enabled, an inert `surface-3`/muted fill while `disabled` (no selection made yet).
+ * green once enabled, an inert `surface-3`/muted fill while `disabled` (no selection made yet).
  * @param props - Button label, disabled state, and click handler.
  */
 export function OnboardingContinueButton({
@@ -22,7 +22,7 @@ export function OnboardingContinueButton({
       className={`h-12 w-full rounded-full text-[14px] font-semibold transition-colors duration-150 ${
         disabled
           ? 'cursor-not-allowed bg-pb-surface-3 text-pb-muted'
-          : 'bg-pb-ink text-pb-surface hover:bg-pb-ink-hover'
+          : 'bg-pb-action text-pb-surface hover:bg-pb-action-hover'
       }`}
     >
       {label}

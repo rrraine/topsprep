@@ -31,7 +31,7 @@ export function StartingPointStep({
 
       <div className="flex flex-col gap-4 rounded-[24px] border border-pb-ink bg-pb-green-50 p-6">
         <div className="flex items-center gap-3.5">
-          <span className="flex size-[52px] shrink-0 items-center justify-center rounded-2xl bg-pb-surface text-pb-ink">
+          <span className="flex size-[52px] shrink-0 items-center justify-center rounded-2xl border border-pb-border-strong bg-pb-surface text-pb-ink">
             <DiagnosticIcon className="size-8" />
           </span>
           <div className="flex min-w-0 flex-col gap-2">
@@ -56,7 +56,7 @@ export function StartingPointStep({
         <button
           type="button"
           onClick={onTakePreTest}
-          className="h-12 w-full rounded-full bg-pb-ink text-[14px] font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-ink-hover"
+          className="h-12 w-full rounded-full bg-pb-action text-[14px] font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-action-hover"
         >
           Start assessment
         </button>

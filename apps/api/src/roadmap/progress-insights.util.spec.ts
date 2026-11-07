@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SyllabusTopicEntry } from '../content-bank/index.js';
 import {
-  aggregateStatus,
   baselineEstimates,
   buildKnowledgeMap,
   estimatesAsOf,
@@ -18,11 +17,13 @@ const topic = (
 ): SyllabusTopicEntry => ({
   id,
   name: `Topic ${id}`,
+  topicCode: `${sectionCode}.1.${syllabusOrder}`,
   syllabusOrder,
   areaCode,
   areaName: `${areaCode} Area`,
   sectionId: `s-${sectionCode}`,
   sectionName: `Section ${sectionCode}`,
+  sectionCode,
   subsectionName: `Subsection of ${sectionCode}`,
   itemCount: 5,
 });
@@ -47,41 +48,14 @@ const snap = (
   recordedAt: new Date(Date.UTC(2026, 9, day)),
 });
 
-describe('aggregateStatus', () => {
-  it('rolls topic statuses up to a group', () => {
-    expect(aggregateStatus([{ status: 'not-started', masteryPercent: null }], 70)).toBe(
-      'not-started',
-    );
-    expect(
-      aggregateStatus(
-        [
-          { status: 'strong', masteryPercent: 90 },
-          { status: 'priority', masteryPercent: 20 },
-        ],
-        70,
-      ),
-    ).toBe('priority');
-    expect(
-      aggregateStatus(
-        [
-          { status: 'strong', masteryPercent: 90 },
-          { status: 'developing', masteryPercent: 60 },
-        ],
-        70,
-      ),
-    ).toBe('strong'); // mean 75 ≥ 70
-    expect(aggregateStatus([{ status: 'developing', masteryPercent: 50 }], 70)).toBe('developing');
-  });
-});
-
 describe('buildKnowledgeMap', () => {
   it('nests subjects → sections → topics and averages only practiced topics', () => {
     const standing = new Map<string, TopicStanding>([
-      ['a', { status: 'strong', estimate: 0.9, observationCount: 6 }],
-      ['b', { status: 'priority', estimate: 0.3, observationCount: 2 }],
+      ['a', { isNext: false, estimate: 0.9, observationCount: 6, changeFromPrevious: null }],
+      ['b', { isNext: true, estimate: 0.3, observationCount: 2, changeFromPrevious: null }],
     ]);
 
-    const map = buildKnowledgeMap(TOPICS, standing, 70, new Date('2026-10-10T00:00:00Z'));
+    const map = buildKnowledgeMap(TOPICS, standing, 70, new Date('2026-10-10T00:00:00Z'), 3);
 
     expect(map.areas.map((area) => area.code)).toEqual(['M1', 'M3']);
     const m1 = map.areas[0]!;
@@ -89,18 +63,28 @@ describe('buildKnowledgeMap', () => {
       masteryPercent: 60,
       practicedTopicCount: 2,
       topicCount: 3,
-      status: 'priority',
+      hasNext: true,
       domain: 'Technology',
     });
     expect(
-      m1.sections.map((section) => [section.name, section.masteryPercent, section.status]),
+      m1.sections.map((section) => [
+        section.code,
+        section.name,
+        section.masteryPercent,
+        section.hasNext,
+      ]),
     ).toEqual([
-      ['Section 1.1', 60, 'priority'],
-      ['Section 1.2', null, 'not-started'],
+      ['1.1', 'Section 1.1', 60, true],
+      ['1.2', 'Section 1.2', null, false],
     ]);
-    expect(map.areas[1]).toMatchObject({ masteryPercent: null, status: 'not-started' });
+    expect(m1.sections[0]!.topics.map((topic) => [topic.code, topic.isNext])).toEqual([
+      ['1.1.1.0', false],
+      ['1.1.1.1', true],
+    ]);
+    expect(map.areas[1]).toMatchObject({ masteryPercent: null, hasNext: false });
     expect(map).toMatchObject({
       targetPercent: 70,
+      goalLevel: 3,
       overallPercent: 60,
       practicedTopicCount: 2,
       totalTopicCount: 4,

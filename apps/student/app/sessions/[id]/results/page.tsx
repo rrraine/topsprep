@@ -78,7 +78,7 @@ export default function SessionResultsPage(): React.JSX.Element {
             Couldn&apos;t load this session&apos;s results.
           </p>
           <PbButton variant="secondary" onClick={() => router.push('/dashboard')}>
-            Back to dashboard
+            Return to dashboard
           </PbButton>
         </div>
       </div>
@@ -132,7 +132,7 @@ export default function SessionResultsPage(): React.JSX.Element {
             </div>
             <div className="mt-1.5 flex items-center gap-4">
               <PbButton size="md" onClick={() => router.push('/dashboard')}>
-                Back to dashboard
+                Return to dashboard
               </PbButton>
               {canReview ? (
                 <PbButton

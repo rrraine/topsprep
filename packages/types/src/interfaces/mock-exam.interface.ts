@@ -49,7 +49,7 @@ export interface MockExamMeta {
   /** ISO 8601 — when this attempt started (the header's "Test date"). */
   startedAt: string;
   /** This student's Nth Mock Exam (the header's "Session no."), counted the same way as the
-   *  "Mock Session #N" results title. */
+   *  "Mock Exam #N" results title. */
   sessionNumber: number;
   /** The full paper's time limit in seconds (the timer's "/ 02:30:00"). */
   totalSeconds: number;
@@ -125,6 +125,10 @@ export interface MockExamResult {
   scorePercent: number;
   /** 0–1000 on TOPCIT's scale — an estimate from this app's own item bank, not a real-exam result. */
   projectedScore: number;
+  /** The likely-score band around `projectedScore` — same fixed margin as the Progress page's
+   *  score-card (`MOCK_EXAM_SCORE_RANGE_MARGIN`), for the Level meter's range band. */
+  rangeLow: number;
+  rangeHigh: number;
   /** `readinessEstimate`, 1–5. */
   readinessLevel: number;
   readinessLabel: string;

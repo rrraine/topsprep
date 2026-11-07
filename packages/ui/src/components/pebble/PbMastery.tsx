@@ -1,19 +1,10 @@
 'use client';
 
-import { useAfterFirstPaint } from '../progress/mastery-style';
+import { masteryFillVar, useAfterFirstPaint } from '../progress/mastery-style';
 
-/**
- * Mastery scale fill color (docs/UI Design Standards.md's "Design tokens" mastery-scale note —
- * distinct from the §2.3 status-chip bg/text pairs in `PbBadge`). Used for ring/bar *fills*:
- * below `weakThreshold` → red-300, threshold–74% → green-300, 75%+ → green-500,
- * not practiced (`pct === null`) → border-strong.
- */
-export function masteryFillVar(pct: number | null, weakThreshold = 55): string {
-  if (pct === null) return 'var(--pb-border-strong)';
-  if (pct < weakThreshold) return 'var(--pb-red-300)';
-  if (pct < 75) return 'var(--pb-green-300)';
-  return 'var(--pb-green-500)';
-}
+// Re-exported for existing consumers (`masteryFillVar` now lives in mastery-style.ts, alongside
+// the rest of the mastery-band color/label logic it shares with the Knowledge Map).
+export { masteryFillVar };
 
 export interface PbMasteryRingProps {
   /** `null` = not practiced yet. */
@@ -80,12 +71,7 @@ export interface PbMasteryBarProps {
   /** Default matches the Library section row's 320px cap (Standards §6.16). Pass `null` to let
    * the bar fill its container instead (e.g. the Knowledge Map's detail row). */
   maxWidthPx?: number | null;
-  /**
-   * Overrides the fill color that `pct` would otherwise pick via `masteryFillVar`. The Knowledge
-   * Map colors by a discrete `MasteryStatus` instead of the raw percentage (its "not started"
-   * status can have `pct === 0`, which `masteryFillVar` would otherwise read as "weak" and color
-   * red) — pass that status's color here rather than re-deriving a bar from scratch.
-   */
+  /** Overrides the fill color that `pct` would otherwise pick via `masteryFillVar`. */
   colorOverride?: string;
   /** Position (0–100) of a reference tick mark, e.g. the student's own target (design rule #1:
    * progress is only ever drawn against the student's own history, never a peer). */

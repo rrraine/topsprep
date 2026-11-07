@@ -150,7 +150,7 @@ export function ProfileTab({
                 <span className="text-[12px] font-semibold text-pb-green-700">Saved</span>
               ) : null}
               <PbButton
-                variant="secondary"
+                variant="danger"
                 size="sm"
                 onClick={() => {
                   setDraft(personalInfo);
@@ -159,7 +159,7 @@ export function ProfileTab({
               >
                 Cancel
               </PbButton>
-              <PbButton size="sm" busy={saving} onClick={handleSave}>
+              <PbButton variant="green" size="sm" busy={saving} onClick={handleSave}>
                 {saving ? 'Saving…' : 'Save'}
               </PbButton>
             </div>
@@ -169,7 +169,7 @@ export function ProfileTab({
                 <span className="text-[12px] font-semibold text-pb-green-700">Saved</span>
               ) : null}
               <PbButton
-                variant="secondary"
+                variant="primary"
                 size="sm"
                 iconLeft={<PencilIcon className="size-3.5" />}
                 onClick={() => setEditing(true)}
@@ -180,8 +180,10 @@ export function ProfileTab({
           )}
         </div>
 
+        <div className="border-t border-pb-border-strong" />
+
         <div className="flex items-center gap-3.5">
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-pb-avatar text-[18px] font-bold text-pb-nav-active-ink">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-pb-avatar text-[18px] font-bold text-pb-nav-active-ink">
             {initials}
           </span>
           <div>
@@ -202,11 +204,12 @@ export function ProfileTab({
 
         {errorMessage ? <p className="text-[12px] text-pb-red-600">{errorMessage}</p> : null}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4">
           <PbInput
             label="First name"
             value={editing ? draft.firstName : personalInfo.firstName}
             disabled={!editing}
+            locked={!editing}
             className={editing ? '' : LOCKED_FIELD_CLASS}
             onChange={(event) => setDraft((prev) => ({ ...prev, firstName: event.target.value }))}
           />
@@ -214,6 +217,7 @@ export function ProfileTab({
             label="Last name"
             value={editing ? draft.lastName : personalInfo.lastName}
             disabled={!editing}
+            locked={!editing}
             className={editing ? '' : LOCKED_FIELD_CLASS}
             onChange={(event) => setDraft((prev) => ({ ...prev, lastName: event.target.value }))}
           />
@@ -222,6 +226,7 @@ export function ProfileTab({
           label="Email"
           value={personalInfo.email}
           disabled
+          locked
           className={`${LOCKED_FIELD_CLASS} text-pb-muted!`}
           title="Email can't be changed here"
         />
@@ -244,6 +249,7 @@ export function ProfileTab({
               placeholder="Not set"
               value={personalInfo.school}
               disabled
+              locked
               className={LOCKED_FIELD_CLASS}
             />
           )}
@@ -266,6 +272,7 @@ export function ProfileTab({
               value={phRegionLabel(personalInfo.region) ?? ''}
               placeholder="Not set"
               disabled
+              locked
               className={LOCKED_FIELD_CLASS}
             />
           )}
@@ -282,9 +289,11 @@ export function ProfileTab({
           <p className="text-[12px] text-pb-muted">Sign-in and sessions.</p>
         </div>
 
+        <div className="border-t border-pb-border-strong" />
+
         <div className="flex items-center gap-3 rounded-2xl border border-pb-border px-3.5 py-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-pb-border-strong bg-pb-surface">
-            <GoogleIcon className="size-[18px]" />
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-pb-border-strong bg-pb-surface">
+            <GoogleIcon className="size-6" />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[13px] font-bold text-pb-ink">Google account</p>

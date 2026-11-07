@@ -47,6 +47,9 @@ export interface PracticeSlot {
   selfAssessment: PracticeSelfAssessment | null;
   result: PracticeResponseResult | null;
   pending: boolean;
+  /** Set once this slot has been the current question at least once — drives the "viewed"
+   *  question-box state for questions opened but not yet answered. */
+  viewed: boolean;
 }
 
 export interface AdaptivePracticeSession {
@@ -148,6 +151,7 @@ function toSlot(item: StudentPracticeItem): PracticeSlot {
     selfAssessment: null,
     result: null,
     pending: false,
+    viewed: false,
   };
 }
 
@@ -221,7 +225,11 @@ export function useAdaptivePracticeSession(
   // A tab close / hard refresh never runs the exit handlers — finish the session anyway.
   useEffect(() => {
     const handlePageHide = (): void => {
-      if (sessionIdRef.current) completePracticeSessionOnUnload(sessionIdRef.current);
+      if (!sessionIdRef.current) return;
+      const viewedItemIds = slotsRef.current
+        .filter((slot) => slot.viewed)
+        .map((slot) => slot.item.id);
+      completePracticeSessionOnUnload(sessionIdRef.current, viewedItemIds);
     };
     window.addEventListener('pagehide', handlePageHide);
     return () => window.removeEventListener('pagehide', handlePageHide);
@@ -296,7 +304,10 @@ export function useAdaptivePracticeSession(
     if (!sessionId) return;
     sessionIdRef.current = null;
     writeStoredSessionId(key, null);
-    completePracticeSession(sessionId).catch(() => {
+    const viewedItemIds = slotsRef.current
+      .filter((slot) => slot.viewed)
+      .map((slot) => slot.item.id);
+    completePracticeSession(sessionId, viewedItemIds).catch(() => {
       // Best-effort — the stale-session sweep closes it eventually either way.
     });
   }, [key]);

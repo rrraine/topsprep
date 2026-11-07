@@ -340,7 +340,7 @@ export class MockExamService {
         where: { sessionId: attemptId },
         orderBy: { position: 'asc' },
       }),
-      // Same rule as a session's "Mock Session #N" results title.
+      // Same rule as a session's "Mock Exam #N" results title.
       this.prisma.practiceSession.count({
         where: { userId, mode: SessionMode.MOCK_EXAM, startedAt: { lte: session.startedAt } },
       }),
@@ -520,11 +520,16 @@ export class MockExamService {
     const report = await this.prisma.mockExamReport.findUnique({ where: { sessionId: attemptId } });
     if (!report) throw new NotFoundException('No result for this Mock Exam yet');
 
+    // Same rule as the attempt header's "Session no." / the history's "Mock Session #N".
+    const sessionNumber = await this.prisma.practiceSession.count({
+      where: { userId, mode: SessionMode.MOCK_EXAM, startedAt: { lte: session.startedAt } },
+    });
+
     const subjects = (report.perDomainBreakdown as unknown as PaperScore['subjects']) ?? [];
     const endedAt = session.completedAt ?? report.generatedAt;
     return {
       attemptId,
-      title: MOCK_EXAM_TITLE,
+      title: `Mock Exam #${sessionNumber}`,
       submittedAt: endedAt.toISOString(),
       elapsedSeconds: Math.min(
         MOCK_EXAM_DURATION_SECONDS,
@@ -532,6 +537,11 @@ export class MockExamService {
       ),
       scorePercent: Math.round(report.projectedScore / 10),
       projectedScore: report.projectedScore,
+      rangeLow: Math.max(0, report.projectedScore - MOCK_EXAM_SCORE_RANGE_MARGIN),
+      rangeHigh: Math.min(
+        MOCK_EXAM_TOTAL_POINTS,
+        report.projectedScore + MOCK_EXAM_SCORE_RANGE_MARGIN,
+      ),
       readinessLevel: report.readinessEstimate,
       readinessLabel:
         topcitGoalLevelLabel(report.readinessEstimate) ?? `Level ${report.readinessEstimate}`,

@@ -22,6 +22,7 @@ export function DomainDeltaRow({ delta }: DomainDeltaRowProps): React.JSX.Elemen
           <p className="text-[13px] font-bold text-pb-muted">{delta.name}</p>
           <p className="text-[12px] text-pb-muted">Mastery {delta.to}%</p>
         </div>
+        <span className="shrink-0 text-right text-[12px] text-pb-muted">Not in this session</span>
         <div
           className="h-2 w-24 shrink-0 overflow-hidden rounded-full bg-pb-surface-3"
           role="meter"
@@ -35,7 +36,6 @@ export function DomainDeltaRow({ delta }: DomainDeltaRowProps): React.JSX.Elemen
             style={{ width: `${delta.to}%` }}
           />
         </div>
-        <span className="shrink-0 text-right text-[12px] text-pb-muted">Not in this session</span>
       </div>
     );
   }

@@ -44,6 +44,10 @@ validates this file in CI.
 
 - **Fixed: starting practice from a Study Plan lesson, the dashboard's Today's Mission card, or
   Progress's Biggest gain/Knowledge Map rows failed to open a session** (PR #58).
+- **Knowledge Map refresh**: your goal level now shows under the center Overall node, each
+  subject's chip shows its name instead of a Weak/Strong label, the legend is grouped into
+  colored chips, and picking a section opens a Practice shortcut for its topics right below the
+  map.
 
 ---
 

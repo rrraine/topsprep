@@ -20,9 +20,12 @@ export interface StudentDashboardGoal {
   scoreChangePoints: number | null;
   /** e.g. "since Oct 1" — paired with `scoreChangePoints`. */
   scoreChangeSinceLabel: string | null;
-  /** This week's practiced minutes against the student's weekly-hours goal. `null` until the
-   *  student has a weekly-hours goal set. */
-  weeklyCommitment: { practicedMinutes: number; targetMinutes: number } | null;
+  /** Overall mastery progress toward the goal level — average current mastery across the M1–M4
+   *  modules (`StudentDashboardCompetencyProfile.modules`) against the goal's required mastery
+   *  (`StudentDashboardCompetencyProfile.targetPercent`). `percent` is truthfully 0 — not `null`
+   *  — until the student has answered at least one question in any module; `targetPercent` is
+   *  always known, so the bar still renders in that empty state. */
+  masteryProgress: { percent: number; targetPercent: number };
 }
 
 /** "Today's Mission" card. */
@@ -39,6 +42,10 @@ export interface StudentDashboardMission {
   description: string | null;
   /** e.g. "Recommended because M3 is currently your weakest area." `null` when there's no basis for a recommendation yet. */
   reasonText: string | null;
+  /** This topic's current mastery estimate, 0-100 — shown alongside `reasonText` so a frozen
+   *  "Up next" pick still reflects live progress. `null` until the student has a gradable answer
+   *  on it. */
+  competencyPercent: number | null;
   activityCount: number;
   estimatedMinutes: number;
 }
@@ -118,7 +125,12 @@ export interface StudentDashboardCompetencyProfile {
 export interface StudentDashboardOverview {
   daysUntilExam: number | null;
   goal: StudentDashboardGoal;
-  mission: StudentDashboardMission;
+  /** Up to 3 topics for the "Up next" carousel, roadmap-priority order. Empty until the roadmap
+   *  has a pick. */
+  missions: StudentDashboardMission[];
+  /** Whether the student has submitted their Diagnostic Assessment (pre-assessment). Drives the
+   *  "Up next" carousel's extra Diagnostic Assessment CTA slide — only shown while `false`. */
+  hasTakenPreAssessment: boolean;
   weeklyProgress: StudentDashboardWeeklyProgress;
   countdown: StudentDashboardCountdown;
   streak: StudentDashboardStreak;

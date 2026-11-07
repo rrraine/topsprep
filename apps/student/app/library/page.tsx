@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { LIBRARY_TYPE_FILTER_OPTIONS } from '../constants/library.constant';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
+import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { useLibraryOverview } from '../../lib/hooks/use-library-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import {
@@ -63,7 +64,7 @@ export default function LibraryPage(): React.JSX.Element {
   // away from and back to.
   const [manualDomainCode, setManualDomainCode] = useState<string | null>(null);
   const [browseOpen, setBrowseOpen] = useState<Record<string, BrowseOpenState>>({});
-  const [tourOpen, setTourOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useGuidedTour('library', shellProps.identity.email);
   const [searchCollapse, setSearchCollapse] = useState<SearchCollapseState>({
     keyword: '',
     closedSectionIds: new Set(),
@@ -104,11 +105,9 @@ export default function LibraryPage(): React.JSX.Element {
       for (const id of activeSearchCollapse?.closedSectionIds ?? []) auto.delete(id);
       return auto;
     }
-    // A domain never visited opens its first section; once the student has collapsed
-    // everything (`sectionId: null`), it stays collapsed — `??` would treat that null as "never
-    // visited" and force the first section back open.
+    // Sections start collapsed by default; students manually expand them as they browse.
     const visited = browseOpen[activeDomain.code];
-    const sectionId = visited ? visited.sectionId : (activeDomain.sections[0]?.id ?? null);
+    const sectionId = visited ? visited.sectionId : null;
     return sectionId ? new Set([sectionId]) : new Set();
   }, [activeDomain, filtering, keyword, typeFilter, activeSearchCollapse, browseOpen]);
 
@@ -303,15 +302,16 @@ export default function LibraryPage(): React.JSX.Element {
             </div>
             <div
               id="l-topics"
-              className="rounded-b-2xl rounded-tr-2xl border border-pb-border bg-pb-surface px-6 py-1.5"
+              className="rounded-b-2xl rounded-tr-2xl border border-pb-border bg-pb-surface px-8 py-4"
             >
               {!activeDomain || activeDomain.sections.length === 0 || globalNoMatches ? (
                 <LibraryEmptyState keyword={keyword} onClear={handleClearSearch} />
               ) : (
-                activeDomain.sections.map((section) => (
+                activeDomain.sections.map((section, index) => (
                   <SectionRow
                     key={section.id}
                     section={section}
+                    alternate={index % 2 === 1}
                     open={openSectionIds.has(section.id)}
                     onToggleOpen={() => handleToggleSection(section.id)}
                     keyword={keyword}
