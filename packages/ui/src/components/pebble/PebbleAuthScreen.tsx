@@ -34,6 +34,8 @@ export interface PebbleAuthScreenProps {
   signInError?: string | null;
   /** A positive message shown on the Log in form, e.g. "Check your email to verify your account". */
   signInNotice?: string | null;
+  /** When set, a "Resend verification email" button shows under the Log in notice/error. */
+  onResendVerification?: () => void;
   /** Bump this to switch to the Log in tab (e.g. after a successful sign-up). */
   switchToSignInSignal?: number;
   signUpError?: string | null;
@@ -145,6 +147,7 @@ function validateSignUp(details: SignUpDetails): SignUpFieldErrors {
 export function PebbleAuthScreen({
   signInError,
   signInNotice,
+  onResendVerification,
   switchToSignInSignal = 0,
   signUpError,
   signInSubmitting = false,
@@ -167,6 +170,7 @@ export function PebbleAuthScreen({
         <PebbleSignInFormBody
           errorMessage={signInError}
           noticeMessage={signInNotice}
+          onResendVerification={onResendVerification}
           isSubmitting={signInSubmitting}
           onSignIn={onSignIn}
           onGoogleSignIn={onGoogleSignIn}
@@ -233,6 +237,7 @@ export function PebbleAuthShell({ children }: PebbleAuthShellProps): React.JSX.E
 function PebbleSignInFormBody({
   errorMessage,
   noticeMessage,
+  onResendVerification,
   isSubmitting,
   onSignIn,
   onGoogleSignIn,
@@ -241,6 +246,7 @@ function PebbleSignInFormBody({
 }: {
   errorMessage?: string | null;
   noticeMessage?: string | null;
+  onResendVerification?: () => void;
   isSubmitting: boolean;
   onSignIn?: (credentials: SignInCredentials) => void;
   onGoogleSignIn?: () => void;
@@ -316,6 +322,15 @@ function PebbleSignInFormBody({
           <p role="alert" className="text-center text-[12px] text-pb-red-600">
             {errorMessage}
           </p>
+        ) : null}
+        {onResendVerification && (noticeMessage || errorMessage) ? (
+          <button
+            type="button"
+            onClick={onResendVerification}
+            className="mx-auto text-[12px] font-medium text-pb-ink underline underline-offset-2 hover:text-pb-green-700"
+          >
+            Resend verification email
+          </button>
         ) : null}
 
         <PbButton type="submit" variant="cta" size="lg" fullWidth busy={isSubmitting}>

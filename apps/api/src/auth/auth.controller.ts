@@ -237,6 +237,21 @@ export class AuthController {
     return { message: 'Email verified. You can now sign in.' };
   }
 
+  // Public counterpart of resend-verification for a student who can't log in yet (login refuses
+  // unverified accounts). Same two-dimension throttle as forgot-password — per IP and per email
+  // (5 per 15 min), which also stops it being used to flood someone's inbox — and the same
+  // always-identical response so it can't be used to discover which emails are registered.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @UseGuards(AccountLoginThrottleGuard)
+  @Post('request-verification-email')
+  @HttpCode(HttpStatus.OK)
+  async requestVerificationEmail(
+    @Body() dto: RequestPasswordResetDto,
+  ): Promise<{ message: string }> {
+    await this.authService.requestVerificationEmail(dto.email);
+    return { message: 'If that account still needs verifying, a new link has been sent.' };
+  }
+
   // Same per-IP throttle config as changePassword()/updateProfile() — authenticated (a known
   // account via JwtAuthGuard), so no per-account dimension needed on top of that.
   @Throttle({ default: { limit: 5, ttl: 900_000 } })

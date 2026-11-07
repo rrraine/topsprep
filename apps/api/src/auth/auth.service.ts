@@ -473,6 +473,23 @@ export class AuthService {
   }
 
   /**
+   * @description Public "didn't get the link" recovery for someone who can't sign in yet (an
+   * unverified student is refused at login, so they have no token for the authenticated route).
+   * Sends a fresh link only to an existing, password-based, still-unverified account — and does
+   * nothing, silently, in every other case, so the caller learns nothing about which emails are
+   * registered (same anti-enumeration rule as `requestPasswordReset`). Not awaited by the
+   * controller's response for the same latency/timing reason.
+   * @param email - The address typed on the login screen.
+   */
+  async requestVerificationEmail(email: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user || !user.passwordHash || user.emailVerifiedAt || user.softDeletedAt) {
+      return;
+    }
+    void this.sendVerificationEmail(user.id, user.email);
+  }
+
+  /**
    * @description Re-sends the verification email for the signed-in user's own account — the
    * "didn't get the link" recovery path. Authenticated (the caller already has a valid access
    * token), so unlike `requestPasswordReset` there's no anti-enumeration concern: a already-

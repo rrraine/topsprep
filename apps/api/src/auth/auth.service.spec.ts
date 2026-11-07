@@ -1009,6 +1009,49 @@ describe('AuthService', () => {
     });
   });
 
+  describe('requestVerificationEmail (public)', () => {
+    const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+    it('sends a fresh link to an existing, unverified password account', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        passwordHash: 'hash',
+        emailVerifiedAt: null,
+        softDeletedAt: null,
+      });
+
+      await service.requestVerificationEmail(safeUser.email);
+      await flush();
+
+      expect(emailVerification.createVerificationToken).toHaveBeenCalledWith('user_1');
+      expect(mail.sendVerificationEmail).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an unknown email', null],
+      [
+        'an already-verified account',
+        { passwordHash: 'h', emailVerifiedAt: new Date(), softDeletedAt: null },
+      ],
+      [
+        'a Google-only account (no password)',
+        { passwordHash: null, emailVerifiedAt: null, softDeletedAt: null },
+      ],
+      [
+        'a deleted account',
+        { passwordHash: 'h', emailVerifiedAt: null, softDeletedAt: new Date() },
+      ],
+    ])('does nothing, and does not throw, for %s', async (_label, row) => {
+      prisma.user.findUnique.mockResolvedValue(row === null ? null : { ...safeUser, ...row });
+
+      await expect(service.requestVerificationEmail(safeUser.email)).resolves.toBeUndefined();
+      await flush();
+
+      expect(emailVerification.createVerificationToken).not.toHaveBeenCalled();
+      expect(mail.sendVerificationEmail).not.toHaveBeenCalled();
+    });
+  });
+
   describe('resendVerificationEmail', () => {
     it('mints and emails a fresh verification link for an unverified account', async () => {
       prisma.user.findUnique.mockResolvedValue({
