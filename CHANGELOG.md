@@ -42,6 +42,9 @@ validates this file in CI.
 
 ### Student
 
+- New accounts must verify their email before logging in; after signing up you're sent back to Log in with a reminder to check your inbox. Terms and setup now appear on your first login.
+- The Dashboard's Up next card asks new students to set up their study plan (default: every day, 30 minutes).
+- Practice sessions and the Diagnostic Assessment have a new Draw tool for sketching over the question area. The Mock Exam now only has the Diagram tool.
 - **Fixed: starting practice from a Study Plan lesson, the dashboard's Today's Mission card, or
   Progress's Biggest gain/Knowledge Map rows failed to open a session** (PR #58).
 - **Knowledge Map refresh**: your goal level now shows under the center Overall node, each

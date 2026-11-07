@@ -48,6 +48,8 @@ function toAuthErrorMessage(error: unknown, context: 'sign-in' | 'sign-up'): str
     if (context === 'sign-in') {
       if (error.status === 400) return 'Please enter a valid email address and password.';
       if (error.status === 401) return 'The email or password is incorrect.';
+      if (error.status === 403)
+        return 'Please verify your email first — check your inbox for the verification link.';
       if (error.status === 429)
         return 'Too many sign-in attempts. Please wait a few minutes and try again.';
     }
@@ -107,6 +109,8 @@ function SignInPage(): React.JSX.Element {
   const [signUpError, setSignUpError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isSigningUp, setIsSigningUp] = useState(false);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [switchToSignIn, setSwitchToSignIn] = useState(0);
   const googleError = toGoogleErrorMessage(searchParams.get('googleError'));
 
   function handleSignIn(credentials: SignInCredentials): void {
@@ -116,6 +120,7 @@ function SignInPage(): React.JSX.Element {
     if (isSigningIn) return;
     setIsSigningIn(true);
     setSignInError(null);
+    setVerifyNotice(null);
     login(credentials)
       .then(({ user, accessToken }) => {
         setAccessToken(accessToken);
@@ -164,15 +169,14 @@ function SignInPage(): React.JSX.Element {
       firstName: details.firstName,
       lastName: details.lastName,
     })
-      .then(({ accessToken }) => {
-        setAccessToken(accessToken);
-        setSessionCookie('student', {
-          email: details.email,
-          firstName: details.firstName,
-          lastName: details.lastName,
-        });
-        // Every new account reads the Terms & Conditions first — signing up means agreeing to them.
-        router.push('/terms?next=/onboarding');
+      .then(() => {
+        // The account exists but can't sign in until the emailed link is clicked, so no session
+        // is started here — send them back to Log in with a notice. Terms + onboarding show on
+        // their first verified sign-in.
+        setVerifyNotice(
+          `We sent a verification link to ${details.email}. Verify your email, then log in.`,
+        );
+        setSwitchToSignIn((count) => count + 1);
       })
       .catch((error: unknown) => {
         if (!(error instanceof AuthApiError)) console.error('Sign-up failed', error);
@@ -199,6 +203,8 @@ function SignInPage(): React.JSX.Element {
         dark={dark}
         signInError={signInError ?? googleError}
         signUpError={signUpError}
+        signInNotice={verifyNotice}
+        switchToSignInSignal={switchToSignIn}
         signInSubmitting={isSigningIn}
         signUpSubmitting={isSigningUp}
         onSignIn={handleSignIn}

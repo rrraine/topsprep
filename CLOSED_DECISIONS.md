@@ -564,3 +564,11 @@ practice-session,mock-exam}-item.interface.ts`, `constants/grading-rubric.consta
     `apps/api/src/progress-sync/progress-sync.service.ts`
   - `packages/ui/src/components/{practice-zen/*,mock-exam/*,content-bank/*}`, `packages/ui/src/index.ts`
   - `apps/student/lib/practice-routing-api.ts`, `apps/student/app/practice/mock-exam/[attemptId]/page.tsx`
+
+- **2026-11-06 — Study plan setup prompt + email-verified login.** Confirmed with the developer:
+  (1) add nullable `User.studyPlanConfiguredAt` (set when the student first saves study days or
+  session length; `null` = still on defaults) so the dashboard's Up next card prompts plan setup;
+  (2) `User.studyDays` default changes from Mon–Sat to every day (existing rows keep their values).
+  Migration `20261106083953_study_plan_configured_at_and_default_all_days`. Also: password student
+  accounts can't log in until `emailVerifiedAt` is set (403), and `/auth/register` no longer sets a
+  refresh cookie.

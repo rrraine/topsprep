@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ConflictException,
   ServiceUnavailableException,
+  ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -164,6 +165,7 @@ describe('AuthService', () => {
         studyDays: true,
         sessionLengthMinutes: true,
         firstSuggestedTopicId: true,
+        studyPlanConfiguredAt: true,
         createdAt: true,
         updatedAt: true,
       });
@@ -226,17 +228,29 @@ describe('AuthService', () => {
       passwordHash = await bcrypt.hash(dto.password, 4);
     });
 
-    it('verifies credentials and returns a signed session', async () => {
+    const verifiedAt = new Date('2026-11-01T00:00:00.000Z');
+
+    it('rejects a correct password on an unverified student account with ForbiddenException', async () => {
       prisma.user.findUnique.mockResolvedValue({
         ...safeUser,
         passwordHash,
         emailVerifiedAt: null,
       });
 
+      await expect(service.login(loginDto)).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('verifies credentials and returns a signed session', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        passwordHash,
+        emailVerifiedAt: verifiedAt,
+      });
+
       const result = await service.login(loginDto);
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email: loginDto.email } });
-      expect(result.user).toEqual({ ...safeUser, emailVerifiedAt: null });
+      expect(result.user).toEqual({ ...safeUser, emailVerifiedAt: verifiedAt });
       expect(result.user).not.toHaveProperty('passwordHash');
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(result.refreshToken).toBe('signed.jwt.token');
@@ -679,6 +693,7 @@ describe('AuthService', () => {
           studyDays: [true, true, true, true, true, false, false],
           targetExamDate: null,
           customTargetExamDate: pickedDate,
+          studyPlanConfiguredAt: expect.any(Date),
         },
         select: expect.objectContaining({ id: true }),
       });

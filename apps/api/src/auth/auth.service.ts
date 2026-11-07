@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -152,7 +153,14 @@ export class AuthService {
       targetExamDate !== undefined ? await this.resolveExamDateColumns(targetExamDate) : {};
     return this.prisma.user.update({
       where: { id },
-      data: { ...rest, ...examDateColumns },
+      data: {
+        ...rest,
+        ...examDateColumns,
+        // Saving days or session length counts as "set up"; an exam-date-only edit doesn't.
+        ...(rest.studyDays !== undefined || rest.sessionLengthMinutes !== undefined
+          ? { studyPlanConfiguredAt: new Date() }
+          : {}),
+      },
       select: userSafeSelect,
     });
   }
@@ -653,6 +661,11 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    // Checked after the password so an unverified status isn't revealed to someone guessing.
+    if (user.role === Role.STUDENT && !user.emailVerifiedAt) {
+      throw new ForbiddenException('Please verify your email before signing in');
+    }
+
     return this.issueSession(this.toSafeUser(user));
   }
 
@@ -838,6 +851,7 @@ export class AuthService {
       studyDays: user.studyDays,
       sessionLengthMinutes: user.sessionLengthMinutes,
       firstSuggestedTopicId: user.firstSuggestedTopicId,
+      studyPlanConfiguredAt: user.studyPlanConfiguredAt,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };

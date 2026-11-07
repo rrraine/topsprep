@@ -96,6 +96,8 @@ export const EMPTY_STUDENT_DASHBOARD_OVERVIEW: StudentDashboardOverview = {
   goal: EMPTY_GOAL,
   missions: [],
   hasTakenPreAssessment: false,
+  // Unknown (fetch failed) → don't nag with the setup prompt.
+  studyPlanConfigured: true,
   weeklyProgress: EMPTY_WEEKLY_PROGRESS,
   countdown: EMPTY_COUNTDOWN,
   streak: EMPTY_STREAK,
@@ -202,6 +204,10 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
     hasTakenPreAssessment: booleanOrDefault(
       body.hasTakenPreAssessment,
       EMPTY_STUDENT_DASHBOARD_OVERVIEW.hasTakenPreAssessment,
+    ),
+    studyPlanConfigured: booleanOrDefault(
+      body.studyPlanConfigured,
+      EMPTY_STUDENT_DASHBOARD_OVERVIEW.studyPlanConfigured,
     ),
     weeklyProgress: {
       daysStudied: numberOrDefault(weeklyProgress.daysStudied, EMPTY_WEEKLY_PROGRESS.daysStudied),

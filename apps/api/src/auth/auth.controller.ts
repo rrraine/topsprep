@@ -65,16 +65,9 @@ export class AuthController {
   @UseGuards(AccountLoginThrottleGuard)
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
-  async register(
-    @Body() dto: RegisterDto,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthSession> {
-    const { user, accessToken, refreshToken } = await this.authService.register(dto);
-    res.cookie(
-      REFRESH_TOKEN_COOKIE_NAME,
-      refreshToken,
-      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
-    );
+  async register(@Body() dto: RegisterDto): Promise<AuthSession> {
+    // No refresh cookie: a new password account must verify its email before it can sign in.
+    const { user, accessToken } = await this.authService.register(dto);
     return { user, accessToken };
   }
 

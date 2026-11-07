@@ -4,8 +4,8 @@ import { useRef } from 'react';
 import { XIcon } from '../icons/XIcon';
 
 /** The Mock Exam footer's tools. Calculator is a floating popover; the other two are docked. */
-export type MockExamTool = 'calculator' | 'compiler' | 'diagram';
-export type DockedTool = Exclude<MockExamTool, 'calculator'>;
+export type MockExamTool = 'calculator' | 'compiler' | 'diagram' | 'draw';
+export type DockedTool = 'compiler' | 'diagram';
 
 export const DOCK_MIN_HEIGHT = 140;
 /** Largest the dock may grow, as a fraction of the viewport height (`max-h-[70vh]`). */
@@ -79,6 +79,14 @@ export function DiagramGlyph({ className }: { className?: string }): React.JSX.E
   );
 }
 
+export function DrawGlyph({ className }: { className?: string }): React.JSX.Element {
+  return (
+    <svg {...GLYPH_PROPS} className={className}>
+      <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
 const TOOL_BUTTONS: ReadonlyArray<{
   id: MockExamTool;
   label: string;
@@ -87,6 +95,7 @@ const TOOL_BUTTONS: ReadonlyArray<{
   { id: 'calculator', label: 'Calculator', Glyph: CalculatorGlyph },
   { id: 'compiler', label: 'Compiler', Glyph: CodeGlyph },
   { id: 'diagram', label: 'Diagram', Glyph: DiagramGlyph },
+  { id: 'draw', label: 'Draw', Glyph: DrawGlyph },
 ];
 
 export interface MockExamToolButtonsProps {
@@ -94,7 +103,7 @@ export interface MockExamToolButtonsProps {
   tool: MockExamTool | null;
   /** Clicking the open tool's button closes it; clicking another opens that one instead. */
   onToggle: (tool: MockExamTool) => void;
-  /** Which tools to show. Defaults to all three. */
+  /** Which tools to show. Defaults to all four. */
   tools?: readonly MockExamTool[];
 }
 
@@ -107,7 +116,7 @@ export interface MockExamToolButtonsProps {
 export function MockExamToolButtons({
   tool,
   onToggle,
-  tools = ['calculator', 'compiler', 'diagram'],
+  tools = ['calculator', 'compiler', 'diagram', 'draw'],
 }: MockExamToolButtonsProps): React.JSX.Element {
   return (
     <div className="flex shrink-0 items-center gap-2">

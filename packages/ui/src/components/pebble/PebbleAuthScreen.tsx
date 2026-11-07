@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PASSWORD_REQUIREMENTS } from '../../constants/security.constant';
 import { AdaptiveReviewIcon } from '../icons/AdaptiveReviewIcon';
 import { CheckCircleFilledIcon } from '../icons/CheckCircleFilledIcon';
@@ -32,6 +32,10 @@ export interface PebbleAuthScreenProps {
    * theme toggle itself (Standards §S1: pinned top-left, 40px). */
   dark?: boolean;
   signInError?: string | null;
+  /** A positive message shown on the Log in form, e.g. "Check your email to verify your account". */
+  signInNotice?: string | null;
+  /** Bump this to switch to the Log in tab (e.g. after a successful sign-up). */
+  switchToSignInSignal?: number;
   signUpError?: string | null;
   signInSubmitting?: boolean;
   signUpSubmitting?: boolean;
@@ -140,6 +144,8 @@ function validateSignUp(details: SignUpDetails): SignUpFieldErrors {
  */
 export function PebbleAuthScreen({
   signInError,
+  signInNotice,
+  switchToSignInSignal = 0,
   signUpError,
   signInSubmitting = false,
   signUpSubmitting = false,
@@ -151,11 +157,16 @@ export function PebbleAuthScreen({
 }: PebbleAuthScreenProps): React.JSX.Element {
   const [tab, setTab] = useState<AuthTab>('sign-in');
 
+  useEffect(() => {
+    if (switchToSignInSignal > 0) setTab('sign-in');
+  }, [switchToSignInSignal]);
+
   return (
     <PebbleAuthShell>
       {tab === 'sign-in' ? (
         <PebbleSignInFormBody
           errorMessage={signInError}
+          noticeMessage={signInNotice}
           isSubmitting={signInSubmitting}
           onSignIn={onSignIn}
           onGoogleSignIn={onGoogleSignIn}
@@ -221,6 +232,7 @@ export function PebbleAuthShell({ children }: PebbleAuthShellProps): React.JSX.E
 
 function PebbleSignInFormBody({
   errorMessage,
+  noticeMessage,
   isSubmitting,
   onSignIn,
   onGoogleSignIn,
@@ -228,6 +240,7 @@ function PebbleSignInFormBody({
   onRegisterLinkClick,
 }: {
   errorMessage?: string | null;
+  noticeMessage?: string | null;
   isSubmitting: boolean;
   onSignIn?: (credentials: SignInCredentials) => void;
   onGoogleSignIn?: () => void;
@@ -294,6 +307,11 @@ function PebbleSignInFormBody({
           </div>
         </div>
 
+        {noticeMessage ? (
+          <p role="status" className="text-center text-[12px] text-pb-green-700">
+            {noticeMessage}
+          </p>
+        ) : null}
         {errorMessage ? (
           <p role="alert" className="text-center text-[12px] text-pb-red-600">
             {errorMessage}

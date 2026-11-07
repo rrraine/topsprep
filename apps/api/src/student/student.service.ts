@@ -764,6 +764,7 @@ export class StudentService {
       },
       missions,
       hasTakenPreAssessment: preAssessment !== null,
+      studyPlanConfigured: user.studyPlanConfiguredAt !== null,
       weeklyProgress: toWeeklyProgress(activity, weekStats, plan.todayQueue),
       countdown,
       streak: toDashboardStreak(activity),

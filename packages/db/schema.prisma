@@ -50,10 +50,11 @@ model User {
   goalCompetencyLevel  Int?              @map("goal_competency_level")
   goalCompetencyLevelRef CompetencyLevel? @relation(fields: [goalCompetencyLevel], references: [competencyCode], onDelete: SetNull)
   /// Study Plan's "My plan" card: which weekdays the student wants to study, Monday-first (index
-  /// 0 = Monday ... 6 = Sunday), matching STUDY_DAY_TIME_ZONE. Defaults to Mon-Sat on, Sun off —
-  /// the same "Sunday is always a rest day" assumption the week strip used before this was
-  /// user-editable — until the student customizes it via "Edit plan".
-  studyDays       Boolean[] @default([true, true, true, true, true, true, false]) @map("study_days")
+  /// 0 = Monday ... 6 = Sunday), matching STUDY_DAY_TIME_ZONE. Defaults to every day on until the student customizes it via "Edit plan".
+  studyDays       Boolean[] @default([true, true, true, true, true, true, true]) @map("study_days")
+  /// Set the first time the student saves their study days / session length. `null` = still on the
+  /// defaults (every day, 30 min), which the dashboard's Up next card uses to prompt plan setup.
+  studyPlanConfiguredAt DateTime? @map("study_plan_configured_at") @db.Timestamptz(3)
   /// "My plan" card: the student's preferred session length in minutes — one of 15/30/45/60,
   /// enforced in UpdateStudyPlanDto, not by a DB constraint; the default must stay one of those
   /// four so a freshly-created row always matches a selectable "Session length" option.

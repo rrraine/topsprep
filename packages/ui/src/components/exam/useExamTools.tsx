@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { MockExamCompilerTool } from '../mock-exam/MockExamCompilerTool';
+import { MockExamDrawTool } from '../mock-exam/MockExamDrawTool';
 import { MockExamDiagramTool } from '../mock-exam/MockExamDiagramTool';
 import {
   MockExamToolButtons,
@@ -22,7 +23,7 @@ export interface ExamTools {
   readonly popover: React.ReactNode;
 }
 
-const ALL_TOOLS: readonly MockExamTool[] = ['calculator', 'compiler', 'diagram'];
+const ALL_TOOLS: readonly MockExamTool[] = ['calculator', 'compiler', 'diagram', 'draw'];
 
 /**
  * @description The exam tools every question page shares (Mock Exam, Zen / Targeted practice, the
@@ -30,7 +31,8 @@ const ALL_TOOLS: readonly MockExamTool[] = ['calculator', 'compiler', 'diagram']
  * area, the calculator floating. Docked tools stay mounted (hidden) once opened, so closing a panel
  * never throws away the student's code or drawing. The page decides where the three pieces go.
  * @param onRunCode - Runs scratch code for the Compiler.
- * @param enabledTools - Which tools to offer. Defaults to all three; Mock Exam passes just
+ * @param enabledTools - Which tools to offer. Defaults to all four (incl. the Draw layer over the
+ * question area); Mock Exam passes just
  * `['diagram']` to drop Calculator/Compiler there only.
  */
 export function useExamTools(
@@ -46,7 +48,8 @@ export function useExamTools(
 
   function toggleTool(next: MockExamTool): void {
     setTool((current) => (current === next ? null : next));
-    if (next !== 'calculator') setOpenedDocks((current) => new Set(current).add(next));
+    if (next === 'compiler' || next === 'diagram')
+      setOpenedDocks((current) => new Set(current).add(next));
   }
 
   function changeDockHeight(dock: DockedTool, height: number): void {
@@ -84,9 +87,16 @@ export function useExamTools(
         ) : null}
       </>
     ),
-    popover:
-      enabledTools.includes('calculator') && tool === 'calculator' ? (
-        <ExamCalculatorPopover onClose={close} />
-      ) : null,
+    popover: (
+      <>
+        {enabledTools.includes('calculator') && tool === 'calculator' ? (
+          <ExamCalculatorPopover onClose={close} />
+        ) : null}
+        {/* Not offered in the Mock Exam. Stays mounted while hidden so strokes survive closing. */}
+        {enabledTools.includes('draw') ? (
+          <MockExamDrawTool active={tool === 'draw'} onClose={close} />
+        ) : null}
+      </>
+    ),
   };
 }

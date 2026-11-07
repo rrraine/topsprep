@@ -25,6 +25,7 @@ export const userSafeSelect = {
   studyDays: true,
   sessionLengthMinutes: true,
   firstSuggestedTopicId: true,
+  studyPlanConfiguredAt: true,
   createdAt: true,
   updatedAt: true,
 } as const satisfies Prisma.UserSelect;

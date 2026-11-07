@@ -41,6 +41,10 @@ export interface SignInScreenProps {
   signInError?: string | null;
   /** User-facing sign-up failure message, e.g. "An account with this email already exists." */
   signUpError?: string | null;
+  /** `'pebble'` only — positive notice on the Log in form (e.g. verify-your-email). */
+  signInNotice?: string | null;
+  /** `'pebble'` only — bump to switch to the Log in tab after a successful sign-up. */
+  switchToSignInSignal?: number;
   /** True while the host app's `onSignIn` call is in flight — disables the Sign In form's submit
    * button. */
   signInSubmitting?: boolean;
@@ -79,6 +83,8 @@ export function SignInScreen({
   lastNamePlaceholder = 'Dela Cruz',
   signInError,
   signUpError,
+  signInNotice,
+  switchToSignInSignal,
   signInSubmitting = false,
   signUpSubmitting = false,
   onSignIn,
@@ -96,6 +102,8 @@ export function SignInScreen({
         dark={dark}
         signInError={signInError}
         signUpError={signUpError}
+        signInNotice={signInNotice}
+        switchToSignInSignal={switchToSignInSignal}
         signInSubmitting={signInSubmitting}
         signUpSubmitting={signUpSubmitting}
         onSignIn={onSignIn}

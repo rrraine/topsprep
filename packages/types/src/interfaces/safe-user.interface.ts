@@ -17,6 +17,8 @@ export interface SafeUser {
   /** Monday-first (index 0 = Monday ... 6 = Sunday). Study Plan's "My plan" card. */
   studyDays: boolean[];
   sessionLengthMinutes: number;
+  /** `null` until the student first saves their study plan (still on the every-day / 30 min defaults). */
+  studyPlanConfiguredAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

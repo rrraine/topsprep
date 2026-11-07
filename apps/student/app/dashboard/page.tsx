@@ -202,6 +202,8 @@ export default function StudentDashboardPage(): React.JSX.Element {
                   router.push('/practice/zen');
                 }
               }}
+              needsPlanSetup={!data.studyPlanConfigured}
+              onSetUpPlan={() => router.push('/study-plan')}
               onViewPlan={() => router.push('/study-plan')}
               showDiagnosticCta={!data.hasTakenPreAssessment}
               onStartDiagnostic={() => router.push('/pre-assessment')}

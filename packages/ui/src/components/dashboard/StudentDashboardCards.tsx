@@ -46,6 +46,10 @@ export interface UpNextCardProps {
    *  (`!StudentDashboardOverview.hasTakenPreAssessment`); omit/`false` once they have. */
   showDiagnosticCta?: boolean;
   onStartDiagnostic?: () => void;
+  /** Prepends a leading carousel slide prompting the student to set up their study plan. Pass
+   *  `true` only while the plan is still on its defaults (`!StudentDashboardOverview.studyPlanConfigured`). */
+  needsPlanSetup?: boolean;
+  onSetUpPlan?: () => void;
 }
 
 const EMPTY_UP_NEXT_SLIDE: StudentDashboardMission = {
@@ -64,7 +68,9 @@ const EMPTY_UP_NEXT_SLIDE: StudentDashboardMission = {
  *  Assessment CTA — kept as a tagged union so the carousel's nav/dots/auto-advance can treat both
  *  the same way while their content renders differently. */
 type UpNextSlide =
-  { kind: 'mission'; mission: StudentDashboardMission } | { kind: 'diagnostic-cta' };
+  | { kind: 'mission'; mission: StudentDashboardMission }
+  | { kind: 'diagnostic-cta' }
+  | { kind: 'plan-setup' };
 
 /**
  * @description "Up next" (`screenshots/08-dashboard.jpg`, Standards §6.8's one primary action for
@@ -81,6 +87,8 @@ type UpNextSlide =
 export function UpNextCard({
   slides,
   illustrationSrc,
+  needsPlanSetup = false,
+  onSetUpPlan,
   onStartSession,
   onViewPlan,
   showDiagnosticCta = false,
@@ -89,9 +97,12 @@ export function UpNextCard({
   const missionSlides: UpNextSlide[] = (
     slides.length > 0 ? slides.slice(0, 3) : [EMPTY_UP_NEXT_SLIDE]
   ).map((mission) => ({ kind: 'mission', mission }));
-  const displaySlides: UpNextSlide[] = showDiagnosticCta
-    ? [{ kind: 'diagnostic-cta' }, ...missionSlides]
-    : missionSlides;
+  // Plan setup leads (first-time students), then the Diagnostic CTA, then the roadmap topics.
+  const displaySlides: UpNextSlide[] = [
+    ...(needsPlanSetup ? [{ kind: 'plan-setup' } as const] : []),
+    ...(showDiagnosticCta ? [{ kind: 'diagnostic-cta' } as const] : []),
+    ...missionSlides,
+  ];
   const [activeIndex, setActiveIndex] = useState(0);
   const hasMultipleSlides = displaySlides.length > 1;
   // Clamp rather than reset to 0 so a slide removed from under the student (e.g. `slides` shrinks
@@ -127,7 +138,31 @@ export function UpNextCard({
       {/* With nav arrows, the card's horizontal padding grows (`px-14` vs. the usual `px-6`) and
        * the bottom padding grows too (`pb-9` vs. `pb-6`), so the text and illustration never sit
        * under the rewind/forward buttons or the step indicator. */}
-      {slide.kind === 'diagnostic-cta' ? (
+      {slide.kind === 'plan-setup' ? (
+        <div className="flex min-w-0 flex-col justify-center gap-2">
+          <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
+            <DomainDataIcon className="size-5" />
+            Up next
+            <span className="text-[11px] font-semibold text-pb-muted">: Study plan</span>
+          </span>
+          <h2 className="line-clamp-2 text-[22px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
+            Set up your study plan
+          </h2>
+          <p className="line-clamp-2 max-w-[420px] text-[12px] leading-[1.5] text-pb-muted">
+            Choose which days you&apos;ll study and how long each session is. Until then we assume
+            every day, 30 minutes.
+          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+            <button
+              type="button"
+              onClick={onSetUpPlan}
+              className="flex h-10 shrink-0 items-center justify-center rounded-full bg-pb-green-700 px-5 text-[13px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:bg-pb-green-800"
+            >
+              Set up plan
+            </button>
+          </div>
+        </div>
+      ) : slide.kind === 'diagnostic-cta' ? (
         <div className="flex min-w-0 flex-col justify-center gap-2">
           <span className="flex items-center gap-1.5 text-[12px] font-medium text-pb-ink">
             <DiagnosticIcon className="size-5" />
@@ -219,13 +254,15 @@ export function UpNextCard({
       >
         <img
           src={
-            slide.kind === 'diagnostic-cta'
-              ? '/pebble/Exams-bro.svg'
-              : safeIndex === 1
-                ? '/pebble/Research paper-bro.svg'
-                : safeIndex === 2
-                  ? '/pebble/Exams-bro.svg'
-                  : illustrationSrc
+            slide.kind === 'plan-setup'
+              ? '/pebble/welcome_study.svg'
+              : slide.kind === 'diagnostic-cta'
+                ? '/pebble/Exams-bro.svg'
+                : safeIndex === 1
+                  ? '/pebble/Research paper-bro.svg'
+                  : safeIndex === 2
+                    ? '/pebble/Exams-bro.svg'
+                    : illustrationSrc
           }
           alt=""
           className="absolute inset-0 size-full -translate-x-15 -translate-y--5 scale-[1.60] object-contain"

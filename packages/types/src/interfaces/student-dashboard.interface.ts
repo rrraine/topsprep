@@ -131,6 +131,9 @@ export interface StudentDashboardOverview {
   /** Whether the student has submitted their Diagnostic Assessment (pre-assessment). Drives the
    *  "Up next" carousel's extra Diagnostic Assessment CTA slide — only shown while `false`. */
   hasTakenPreAssessment: boolean;
+  /** `false` until the student saves their study plan (still on the every-day / 30 min defaults) —
+   *  the "Up next" carousel then leads with a slide prompting them to set it up. */
+  studyPlanConfigured: boolean;
   weeklyProgress: StudentDashboardWeeklyProgress;
   countdown: StudentDashboardCountdown;
   streak: StudentDashboardStreak;
