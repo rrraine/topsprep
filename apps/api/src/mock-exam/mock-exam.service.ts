@@ -613,7 +613,17 @@ export class MockExamService {
     });
     if (!ownLatest) return null;
 
+    // Only each student's *latest* report counts toward the benchmark, so ask Postgres for just
+    // those ids (one row per student) instead of loading every report of every student on each
+    // view — that scan grew with students x attempts. `DISTINCT ON (user_id)` + newest-first
+    // keeps exactly one row per student. The fixed SQL has no user-supplied values.
+    const latestRows = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT DISTINCT ON (s.user_id) r.id
+      FROM mock_exam_reports r
+      JOIN practice_sessions s ON s.id = r.session_id
+      ORDER BY s.user_id, r.generated_at DESC`;
     const allReports = await this.prisma.mockExamReport.findMany({
+      where: { id: { in: latestRows.map((row) => row.id) } },
       orderBy: { generatedAt: 'desc' },
       select: reportSelect,
     });

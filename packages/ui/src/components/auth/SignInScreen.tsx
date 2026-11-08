@@ -43,6 +43,8 @@ export interface SignInScreenProps {
   signUpError?: string | null;
   /** `'pebble'` only — positive notice on the Log in form (e.g. verify-your-email). */
   signInNotice?: string | null;
+  /** `'pebble'` only — shows a "Resend verification email" button under the Log in message. */
+  onResendVerification?: () => void;
   /** `'pebble'` only — bump to switch to the Log in tab after a successful sign-up. */
   switchToSignInSignal?: number;
   /** True while the host app's `onSignIn` call is in flight — disables the Sign In form's submit
@@ -84,6 +86,7 @@ export function SignInScreen({
   signInError,
   signUpError,
   signInNotice,
+  onResendVerification,
   switchToSignInSignal,
   signInSubmitting = false,
   signUpSubmitting = false,
@@ -103,6 +106,7 @@ export function SignInScreen({
         signInError={signInError}
         signUpError={signUpError}
         signInNotice={signInNotice}
+        onResendVerification={onResendVerification}
         switchToSignInSignal={switchToSignInSignal}
         signInSubmitting={signInSubmitting}
         signUpSubmitting={signUpSubmitting}

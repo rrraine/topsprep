@@ -47,6 +47,7 @@ validates this file in CI.
 
 - New accounts must verify their email before logging in; after signing up you're sent back to Log in with a reminder to check your inbox. Terms and setup now appear on your first login.
 - The Dashboard's Up next card asks new students to set up their study plan (default: every day, 30 minutes).
+- The Benchmark tab loads faster as more students join.
 - Practice sessions and the Diagnostic Assessment have a new Draw tool for sketching over the question area. The Mock Exam now only has the Diagram tool.
 - **Fixed: starting practice from a Study Plan lesson, the dashboard's Today's Mission card, or
   Progress's Biggest gain/Knowledge Map rows failed to open a session** (PR #58).
@@ -54,6 +55,11 @@ validates this file in CI.
   subject's chip shows its name instead of a Weak/Strong label, the legend is grouped into
   colored chips, and picking a section opens a Practice shortcut for its topics right below the
   map.
+
+### Security
+
+- Stronger protection for your account: the site now sends standard browser security headers, and each student's request limit is counted per account, so a whole classroom on one school network no longer shares a single limit.
+- Login screen: if you didn't get the verification email, you can now request a new one with "Resend verification email".
 
 ---
 

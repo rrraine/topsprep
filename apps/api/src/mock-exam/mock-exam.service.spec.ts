@@ -51,6 +51,7 @@ describe('MockExamService', () => {
       findMany: ReturnType<typeof vi.fn>;
     };
     $executeRaw: ReturnType<typeof vi.fn>;
+    $queryRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
   };
   let contentBank: {
@@ -98,6 +99,7 @@ describe('MockExamService', () => {
         findMany: vi.fn().mockResolvedValue([]),
       },
       $executeRaw: vi.fn(),
+      $queryRaw: vi.fn(),
       $transaction: vi.fn((callback: (tx: unknown) => unknown) => callback(prisma)),
     };
     contentBank = {
@@ -499,16 +501,13 @@ describe('MockExamService', () => {
         ],
         session: { userId: 'user_1', user },
       });
+      // The SQL hands back exactly one (latest) report id per student; the service then loads
+      // only those.
+      prisma.$queryRaw.mockResolvedValue([{ id: 'r2' }, { id: 'r3' }, { id: 'r1' }]);
       prisma.mockExamReport.findMany.mockResolvedValue([
         {
           projectedScore: 900,
           perDomainBreakdown: [{ code: 'M1', percent: 95 }],
-          session: { userId: 'user_2', user },
-        },
-        {
-          // An older attempt from user_2 — must be ignored in favor of their later 900 above.
-          projectedScore: 300,
-          perDomainBreakdown: [{ code: 'M1', percent: 30 }],
           session: { userId: 'user_2', user },
         },
         {
@@ -527,6 +526,10 @@ describe('MockExamService', () => {
       const result = await service.getBenchmark('user_1');
       const all = result?.groups.find((group) => group.scope === 'all');
 
+      // Loads only the ids the SQL picked, never the whole table.
+      expect(prisma.mockExamReport.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: { in: ['r2', 'r3', 'r1'] } } }),
+      );
       expect(result?.yourScore).toBe(600);
       expect(all?.sampleSize).toBe(2);
       // 600 beats user_3's 500 but not user_2's 900 → 1 of 2 at-or-below → 50th percentile.
