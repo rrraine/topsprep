@@ -388,6 +388,11 @@ export { PebbleMarkIcon } from './components/icons/PebbleMarkIcon';
 
 export { PEBBLE_STUDENT_NAV_ITEMS } from './constants/nav.constant';
 
+export { PebbleVerifyEmailScreen } from './components/pebble/PebbleVerifyEmailScreen';
+export type {
+  PebbleVerifyEmailScreenProps,
+  VerifyEmailScreenStatus,
+} from './components/pebble/PebbleVerifyEmailScreen';
 export { PbButton } from './components/pebble/PbButton';
 export type { PbButtonProps, PbButtonVariant, PbButtonSize } from './components/pebble/PbButton';
 export { PbIconButton } from './components/pebble/PbIconButton';

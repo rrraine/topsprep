@@ -183,6 +183,24 @@ export async function requestVerificationEmail(email: string): Promise<void> {
 }
 
 /**
+ * @description Calls the real backend `GET /auth/verify-email`, which consumes the single-use
+ * token from the emailed link and marks the account verified. Throws `AuthApiError` on a
+ * bad/used/expired token (400) or the rate limit (429), or `Error` on a network failure.
+ */
+export async function verifyEmail(token: string): Promise<void> {
+  const response = await fetch(
+    `${API_BASE_URL}/auth/verify-email?token=${encodeURIComponent(token)}`,
+  );
+
+  if (!response.ok) {
+    throw new AuthApiError(
+      response.status,
+      await readApiErrorMessage(response, (res) => `Email verification failed: ${res.status}`),
+    );
+  }
+}
+
+/**
  * @description Calls the real backend `POST /auth/reset-password`, which sets the new password
  * and signs the account out everywhere. Never returns a session — the user logs in afterwards.
  * Throws `AuthApiError` on a bad/used/expired token or weak password (both 400 — told apart by
