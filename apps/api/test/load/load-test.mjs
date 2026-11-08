@@ -26,9 +26,11 @@ const base = arg('base', 'http://localhost:3333/api/v1');
 const virtualUsers = Number(arg('users', '100'));
 const durationMs = Number(arg('duration', '60')) * 1000;
 const secret = process.env.JWT_ACCESS_SECRET;
-if (!secret) throw new Error('Set JWT_ACCESS_SECRET to the API\'s access secret.');
+if (!secret) throw new Error("Set JWT_ACCESS_SECRET to the API's access secret.");
 if (!/localhost|127\.0\.0\.1/.test(base) && process.env.LOAD_TEST_ALLOW_REMOTE !== '1') {
-  throw new Error('Refusing to load-test a non-local API. Set LOAD_TEST_ALLOW_REMOTE=1 if you own it.');
+  throw new Error(
+    'Refusing to load-test a non-local API. Set LOAD_TEST_ALLOW_REMOTE=1 if you own it.',
+  );
 }
 
 const userIds = JSON.parse(
@@ -40,8 +42,14 @@ function mint(sub) {
   const now = Date.now();
   const header = b64({ alg: 'HS256', typ: 'JWT' });
   const payload = b64({
-    sub, role: 'STUDENT', type: 'access', jti: randomUUID(), sid: randomUUID(),
-    iatMs: now, iat: Math.floor(now / 1000), exp: Math.floor(now / 1000) + 3600,
+    sub,
+    role: 'STUDENT',
+    type: 'access',
+    jti: randomUUID(),
+    sid: randomUUID(),
+    iatMs: now,
+    iat: Math.floor(now / 1000),
+    exp: Math.floor(now / 1000) + 3600,
   });
   const sig = createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
   return `${header}.${payload}.${sig}`;
@@ -91,19 +99,40 @@ console.warn(`Load test: ${virtualUsers} students for ${durationMs / 1000}s agai
 const deadline = Date.now() + durationMs;
 await Promise.all(Array.from({ length: virtualUsers }, (_, i) => student(i, deadline)));
 
-const pct = (arr, p) => arr.sort((a, b) => a - b)[Math.min(arr.length - 1, Math.floor(arr.length * p))] ?? 0;
-let total = 0, failed = 0, worstP95 = 0;
-console.log('\nendpoint'.padEnd(36), 'reqs'.padStart(6), 'p50'.padStart(7), 'p95'.padStart(7), 'p99'.padStart(7), '  errors');
+const pct = (arr, p) =>
+  arr.sort((a, b) => a - b)[Math.min(arr.length - 1, Math.floor(arr.length * p))] ?? 0;
+let total = 0,
+  failed = 0,
+  worstP95 = 0;
+console.log(
+  '\nendpoint'.padEnd(36),
+  'reqs'.padStart(6),
+  'p50'.padStart(7),
+  'p95'.padStart(7),
+  'p99'.padStart(7),
+  '  errors',
+);
 for (const [path, s] of stats) {
-  const n = s.ms.length, e = Object.values(s.errs).reduce((a, b) => a + b, 0);
-  total += n; failed += e;
-  const p95 = pct(s.ms, 0.95); worstP95 = Math.max(worstP95, p95);
-  console.log(path.padEnd(35), String(n).padStart(6), pct(s.ms, 0.5).toFixed(0).padStart(6) + 'ms',
-    p95.toFixed(0).padStart(6) + 'ms', pct(s.ms, 0.99).toFixed(0).padStart(6) + 'ms', ' ',
-    e ? JSON.stringify(s.errs) : '-');
+  const n = s.ms.length,
+    e = Object.values(s.errs).reduce((a, b) => a + b, 0);
+  total += n;
+  failed += e;
+  const p95 = pct(s.ms, 0.95);
+  worstP95 = Math.max(worstP95, p95);
+  console.log(
+    path.padEnd(35),
+    String(n).padStart(6),
+    pct(s.ms, 0.5).toFixed(0).padStart(6) + 'ms',
+    p95.toFixed(0).padStart(6) + 'ms',
+    pct(s.ms, 0.99).toFixed(0).padStart(6) + 'ms',
+    ' ',
+    e ? JSON.stringify(s.errs) : '-',
+  );
 }
 const errRate = total ? failed / total : 1;
-console.log(`\ntotal ${total} requests, ${(errRate * 100).toFixed(2)}% errors, worst p95 ${worstP95.toFixed(0)}ms`);
+console.log(
+  `\ntotal ${total} requests, ${(errRate * 100).toFixed(2)}% errors, worst p95 ${worstP95.toFixed(0)}ms`,
+);
 const pass = errRate <= 0.01 && worstP95 <= 1500;
 console.log(pass ? 'PASS' : 'FAIL (thresholds: errors <= 1%, p95 <= 1500ms)');
 process.exit(pass ? 0 : 1);
