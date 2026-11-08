@@ -32,6 +32,14 @@ compose() {
 
 echo "==> Deploying ${1:-prod} at $(git rev-parse --short HEAD): $(git log -1 --format=%s)"
 
+# Prod and dev share one 29 GB disk, and every API build leaves ~4 GB of cache behind; a full disk
+# fails the build ("no space left on device"). Cap the build cache by size (not age, since several
+# deploys a day would still fill the disk) so the build has room, while keeping the most recent
+# layers so rebuilds stay fast. --max-used-space needs Docker 28+ (the server runs 29).
+BUILD_CACHE_MAX=3gb
+echo "==> Pruning build cache down to ${BUILD_CACHE_MAX}"
+docker builder prune -f --max-used-space "$BUILD_CACHE_MAX"
+
 echo "==> Building images"
 compose build
 
@@ -41,8 +49,10 @@ compose run --rm migrate
 echo "==> Restarting services"
 compose up -d --remove-orphans
 
-echo "==> Pruning old images"
+echo "==> Pruning old images and build cache"
 docker image prune -f
+docker builder prune -f --max-used-space "$BUILD_CACHE_MAX"
+df -h / | tail -1
 
 echo "==> Waiting for the API to report healthy"
 for _ in $(seq 1 30); do
