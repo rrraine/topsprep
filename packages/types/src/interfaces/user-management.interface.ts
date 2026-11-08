@@ -31,12 +31,14 @@ export interface UserManagementListResponse {
   stats: UserManagementStats;
 }
 
-/** Which tab of the Add User modal was used — decides which optional fields below apply. */
-export type NewUserRole = 'student' | 'admin';
+/** Which tab of the Add User modal was used — decides which optional fields below apply.
+ *  `admin-reviewer` maps to `Role.ADMIN_REVIEWER`. */
+export type NewUserRole = 'student' | 'admin' | 'admin-reviewer';
 
 /**
  * Payload for creating a new account from the Add User modal. `studentId`/`yearLevel`/`program`
- * only apply when `role` is `'student'` — the Administrator tab has no equivalent fields.
+ * only apply when `role` is `'student'` — the Administrator and Admin reviewer tabs have no
+ * equivalent fields.
  */
 export interface CreateUserInput {
   role: NewUserRole;

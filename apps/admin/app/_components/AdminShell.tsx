@@ -22,7 +22,9 @@ import {
   settingsHref,
   type AdminNavId,
 } from '../constants/nav-routes.constant';
+import { ADMIN_APP_ROLE_LABEL, canAccessPath } from '../constants/role-access.constant';
 import { AdminNotificationBell } from './AdminNotificationBell';
+import { useAdminRole } from './AdminRoleProvider';
 import { PebbleIcon } from './brand/PebbleIcon';
 import { PebbleLogo } from './brand/PebbleLogo';
 
@@ -56,7 +58,8 @@ export interface AdminShellProps {
  * page title, and a one-`h1` page header. Below `lg` the sidebar becomes an off-canvas drawer
  * behind a top bar that holds the menu button, logo, and the same two header buttons.
  *
- * Owns sign-out and nav routing, so pages only pass their content.
+ * Owns sign-out and nav routing, so pages only pass their content. The nav lists only the pages
+ * the signed-in role can open (`canAccessPath`), so an Admin reviewer never sees User Management.
  * @param props - Active nav item, page header copy, optional identity override, and content.
  */
 export function AdminShell({
@@ -72,8 +75,11 @@ export function AdminShell({
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  const role = useAdminRole();
+  const navItems = ADMIN_NAV_ITEMS.filter((item) => canAccessPath(role, item.href));
+  const roleLabel = ADMIN_APP_ROLE_LABEL[role];
   const sessionIdentity = useSessionIdentity();
-  const sessionSidebar = deriveSidebarIdentity(sessionIdentity, 'Administrator');
+  const sessionSidebar = deriveSidebarIdentity(sessionIdentity, roleLabel);
   const identity: AdminShellIdentity = {
     name: identityOverride?.name || sessionSidebar.name,
     initials: identityOverride?.initials || sessionSidebar.initials,
@@ -162,7 +168,7 @@ export function AdminShell({
         </div>
 
         <nav aria-label="Admin" className="flex flex-col gap-1.5">
-          {ADMIN_NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = item.id === activeNavId;
             return (
               <Link
@@ -197,7 +203,7 @@ export function AdminShell({
          * title (top 40px, right 32px) from lg up. */}
         <div className="fixed top-2.5 right-4 z-30 flex items-center gap-2.5 lg:absolute lg:top-10 lg:right-8 lg:z-20 lg:gap-3">
           <AdminNotificationBell />
-          <ProfileMenu identity={identity} onLogout={handleLogout} />
+          <ProfileMenu identity={identity} roleLabel={roleLabel} onLogout={handleLogout} />
         </div>
 
         <div
@@ -225,6 +231,8 @@ export function AdminShell({
 
 interface ProfileMenuProps {
   identity: AdminShellIdentity;
+  /** "Administrator" or "Admin reviewer", shown under the name. */
+  roleLabel: string;
   onLogout: () => void;
 }
 
@@ -232,7 +240,7 @@ interface ProfileMenuProps {
  * @description The green initials avatar with a chevron badge, opening the account menu (identity,
  * the Settings tabs, Log out), like the Pebble reference's profile button.
  */
-function ProfileMenu({ identity, onLogout }: ProfileMenuProps): React.JSX.Element {
+function ProfileMenu({ identity, roleLabel, onLogout }: ProfileMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   useClickOutside(rootRef, () => setOpen(false), open);
@@ -273,9 +281,10 @@ function ProfileMenu({ identity, onLogout }: ProfileMenuProps): React.JSX.Elemen
             </span>
             <div className="min-w-0">
               <p className="truncate text-[13px] font-bold">{identity.name}</p>
-              <p className="truncate text-[11px] text-pb-muted">
-                {identity.email ?? 'Administrator'}
-              </p>
+              <p className="truncate text-[11px] text-pb-muted">{identity.email ?? roleLabel}</p>
+              {identity.email ? (
+                <p className="truncate text-[11px] font-semibold text-pb-green-700">{roleLabel}</p>
+              ) : null}
             </div>
           </div>
           {SETTINGS_TABS.map((tab) => (

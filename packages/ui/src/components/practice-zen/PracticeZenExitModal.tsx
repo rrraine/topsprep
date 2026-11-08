@@ -1,57 +1,56 @@
 'use client';
 
-import { InfoIcon } from '../icons/InfoIcon';
-import { Modal } from '../Modal';
+import { PbDialog } from '../pebble/PbDialog';
 
 export interface PracticeZenExitModalProps {
   readonly open: boolean;
+  readonly unansweredCount: number;
   readonly onClose: () => void;
   readonly onConfirm: () => void;
 }
 
 /**
- * @description Confirms leaving a Study Area/Zen Mode session. Lighter copy than Mock Exam's exit
- * modal (`<MockExamExitModal />`) since every answer autosaves per item here — there's no timer
- * or attempt state at risk, just a reminder that this ends the session.
+ * @description End-session confirmation (SCREEN_SPECS.md §S7b, `screenshots/13-finish-confirm-
+ * dialog.jpg`): plain title, an unanswered-question-count warning, and two side-by-side buttons —
+ * green-outline "Keep working" (safe) and danger-filled "End session" (destructive). Every
+ * answer still autosaves per item, same as before. Note: §S7 separately specs a distinct "Leave
+ * Zen Mode?" wording for the exit button (vs. this end-session wording) — not split out yet,
+ * tracked for the Zen/Mock Exam template pass.
  */
 export function PracticeZenExitModal({
   open,
+  unansweredCount,
   onClose,
   onConfirm,
 }: PracticeZenExitModalProps): React.JSX.Element {
   return (
-    <Modal
+    <PbDialog
       open={open}
       onClose={onClose}
-      panelClassName="flex w-full max-w-[400px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-    >
-      <div className="flex flex-col items-center px-6 pt-8 pb-2 text-center">
-        <div className="flex size-14 items-center justify-center rounded-full bg-[#eff6ff]">
-          <InfoIcon className="size-7 text-[#155dfc]" />
-        </div>
-        <p className="pt-4 font-heading text-lg font-bold text-[#101828]">Finish Session?</p>
-        <p className="pt-1.5 text-sm text-[#6a7282]">
-          Your answers are saved as you go, so nothing is lost — you can pick this session back up
-          later.
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-2 px-6 pt-4 pb-6">
-        <button
-          type="button"
-          onClick={onConfirm}
-          className="rounded-xl bg-navy py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-navy-dark active:scale-[0.98]"
-        >
-          Finish Session
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-xl border border-[#e5e7eb] py-2.5 text-sm font-medium text-[#364153] transition-colors duration-150 hover:bg-[#f9fafb] active:scale-[0.98]"
-        >
-          Cancel
-        </button>
-      </div>
-    </Modal>
+      title="Are you sure you want to end?"
+      description={
+        unansweredCount > 0
+          ? `You have ${unansweredCount} unanswered question${unansweredCount === 1 ? '' : 's'}. Unanswered questions are scored as incorrect, and you can't change answers after ending.`
+          : "You've answered every question. You can't change your answers after ending."
+      }
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-12 rounded-full border-[1.5px] border-pb-green-700 bg-pb-green-700 px-[22px] text-[14px] font-bold text-pb-surface transition-colors duration-200 hover:border-pb-green-800 hover:bg-pb-green-800"
+          >
+            Keep working
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="h-12 rounded-full border-[1.5px] border-pb-red-600 bg-pb-red-600 px-[22px] text-[14px] font-bold text-pb-surface transition-colors duration-200 hover:bg-pb-red-700 hover:border-pb-red-700"
+          >
+            End session
+          </button>
+        </>
+      }
+    />
   );
 }

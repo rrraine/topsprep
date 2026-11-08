@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NotificationItem, NotificationsOverview } from '@topsprep/types';
 import { useToast } from '@topsprep/ui';
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { NOTIFICATIONS_POLL_INTERVAL_MS } from '../../app/constants/notifications.constant';
 import {
@@ -21,8 +20,9 @@ export interface UseNotificationsOverviewResult {
   error: Error | null;
   /** Marks every notification read — optimistic, rolled back if the request fails. */
   markAllRead: () => void;
-  /** Marks the notification read and opens its `href`, if it has one. */
-  openItem: (item: NotificationItem) => void;
+  /** Marks one notification read (no-op if it already is). Opening it is the bell's job: it shows
+   *  the message in a modal rather than navigating to `href`. */
+  markItemRead: (item: NotificationItem) => void;
 }
 
 function setAllRead(
@@ -42,7 +42,6 @@ function setAllRead(
  * until the first fetch resolves or when it fails.
  */
 export function useNotificationsOverview(): UseNotificationsOverviewResult {
-  const router = useRouter();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -111,9 +110,8 @@ export function useNotificationsOverview(): UseNotificationsOverviewResult {
     markAllRead: () => {
       if (query.data?.items.some((item) => !item.isRead)) markAllMutation.mutate();
     },
-    openItem: (item) => {
+    markItemRead: (item) => {
       if (!item.isRead) markOneMutation.mutate(item.id);
-      if (item.href) router.push(item.href);
     },
   };
 }

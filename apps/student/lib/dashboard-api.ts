@@ -1,4 +1,8 @@
 import type {
+  MockExamBenchmark,
+  MockExamBenchmarkGroup,
+  MockExamBenchmarkRow,
+  MockExamBenchmarkScope,
   StudentDashboardCompetencyProfile,
   StudentDashboardCountdown,
   StudentDashboardGoal,
@@ -13,19 +17,26 @@ import { STUDENT_DASHBOARD_OVERVIEW_ENDPOINT } from '../app/constants/dashboard.
 import { API_BASE_URL } from './env';
 import { booleanOrDefault, numberOrDefault, numberOrNull, stringOrNull } from './parse-utils';
 
+const VALID_MODULE_CODES = new Set(['M1', 'M2', 'M3', 'M4']);
+
 const EMPTY_GOAL: StudentDashboardGoal = {
   levelLabel: null,
   currentPoints: 0,
   targetPoints: 0,
   pointsToNextLevel: 0,
+  scoreChangePoints: null,
+  scoreChangeSinceLabel: null,
+  masteryProgress: { percent: 0, targetPercent: 0 },
 };
 
 const EMPTY_MISSION: StudentDashboardMission = {
   topicId: null,
+  domainCode: null,
   moduleLabel: null,
   isPriority: false,
   description: null,
   reasonText: null,
+  competencyPercent: null,
   activityCount: 0,
   estimatedMinutes: 0,
 };
@@ -36,6 +47,8 @@ const EMPTY_WEEKLY_PROGRESS: StudentDashboardWeeklyProgress = {
   questionsPracticed: 0,
   accuracyPercent: null,
   days: ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label) => ({ label, active: false })),
+  todayLessonsDone: 0,
+  todayLessonsPlanned: 0,
 };
 
 const EMPTY_COUNTDOWN: StudentDashboardCountdown = {
@@ -81,12 +94,76 @@ const EMPTY_COMPETENCY_PROFILE: StudentDashboardCompetencyProfile = {
 export const EMPTY_STUDENT_DASHBOARD_OVERVIEW: StudentDashboardOverview = {
   daysUntilExam: null,
   goal: EMPTY_GOAL,
-  mission: EMPTY_MISSION,
+  missions: [],
+  hasTakenPreAssessment: false,
+  // Unknown (fetch failed) → don't nag with the setup prompt.
+  studyPlanConfigured: true,
   weeklyProgress: EMPTY_WEEKLY_PROGRESS,
   countdown: EMPTY_COUNTDOWN,
   streak: EMPTY_STREAK,
   competencyProfile: EMPTY_COMPETENCY_PROFILE,
+  benchmark: null,
 };
+
+const BENCHMARK_SCOPES: readonly MockExamBenchmarkScope[] = ['all', 'region', 'school'];
+const BENCHMARK_STATUSES: readonly MockExamBenchmarkGroup['status'][] = [
+  'ready',
+  'too-few',
+  'not-set',
+];
+
+function parseBenchmarkGroup(raw: unknown): MockExamBenchmarkGroup | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Partial<MockExamBenchmarkGroup>;
+  if (!value.scope || !BENCHMARK_SCOPES.includes(value.scope)) return null;
+  const rows: MockExamBenchmarkRow[] = Array.isArray(value.rows)
+    ? value.rows.filter(
+        (row): row is MockExamBenchmarkRow =>
+          !!row &&
+          typeof row.code === 'string' &&
+          typeof row.yourPercent === 'number' &&
+          typeof row.benchmarkPercent === 'number',
+      )
+    : [];
+  return {
+    scope: value.scope,
+    label: typeof value.label === 'string' ? value.label : null,
+    status: value.status && BENCHMARK_STATUSES.includes(value.status) ? value.status : 'too-few',
+    percentile: numberOrDefault(value.percentile, 0),
+    sampleSize: numberOrDefault(value.sampleSize, 0),
+    curve: Array.isArray(value.curve) ? value.curve.filter((n) => typeof n === 'number') : [],
+    rows,
+  };
+}
+
+function parseBenchmark(raw: unknown): MockExamBenchmark | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Partial<MockExamBenchmark>;
+  if (typeof value.yourScore !== 'number') return null;
+  const groups = Array.isArray(value.groups)
+    ? value.groups
+        .map(parseBenchmarkGroup)
+        .filter((group): group is MockExamBenchmarkGroup => group !== null)
+    : [];
+  return { yourScore: value.yourScore, groups };
+}
+
+function parseMission(raw: unknown): StudentDashboardMission {
+  const mission = (raw ?? {}) as Partial<StudentDashboardMission>;
+  return {
+    topicId: stringOrNull(mission.topicId),
+    domainCode: VALID_MODULE_CODES.has(mission.domainCode as string)
+      ? (mission.domainCode as StudentDashboardMission['domainCode'])
+      : null,
+    moduleLabel: stringOrNull(mission.moduleLabel),
+    isPriority: booleanOrDefault(mission.isPriority, EMPTY_MISSION.isPriority),
+    description: stringOrNull(mission.description),
+    reasonText: stringOrNull(mission.reasonText),
+    competencyPercent: numberOrNull(mission.competencyPercent),
+    activityCount: numberOrDefault(mission.activityCount, EMPTY_MISSION.activityCount),
+    estimatedMinutes: numberOrDefault(mission.estimatedMinutes, EMPTY_MISSION.estimatedMinutes),
+  };
+}
 
 /**
  * @description Narrows an unknown JSON value to a typed `StudentDashboardOverview`, defaulting
@@ -98,7 +175,6 @@ export const EMPTY_STUDENT_DASHBOARD_OVERVIEW: StudentDashboardOverview = {
 function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
   const body = (raw ?? {}) as Partial<StudentDashboardOverview>;
   const goal: Partial<StudentDashboardGoal> = body.goal ?? {};
-  const mission: Partial<StudentDashboardMission> = body.mission ?? {};
   const weeklyProgress: Partial<StudentDashboardWeeklyProgress> = body.weeklyProgress ?? {};
   const countdown: Partial<StudentDashboardCountdown> = body.countdown ?? {};
   const streak: Partial<StudentDashboardStreak> = body.streak ?? {};
@@ -112,16 +188,27 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
       currentPoints: numberOrDefault(goal.currentPoints, EMPTY_GOAL.currentPoints),
       targetPoints: numberOrDefault(goal.targetPoints, EMPTY_GOAL.targetPoints),
       pointsToNextLevel: numberOrDefault(goal.pointsToNextLevel, EMPTY_GOAL.pointsToNextLevel),
+      scoreChangePoints: numberOrNull(goal.scoreChangePoints),
+      scoreChangeSinceLabel: stringOrNull(goal.scoreChangeSinceLabel),
+      masteryProgress:
+        goal.masteryProgress &&
+        typeof goal.masteryProgress.percent === 'number' &&
+        typeof goal.masteryProgress.targetPercent === 'number'
+          ? {
+              percent: goal.masteryProgress.percent,
+              targetPercent: goal.masteryProgress.targetPercent,
+            }
+          : EMPTY_GOAL.masteryProgress,
     },
-    mission: {
-      topicId: stringOrNull(mission.topicId),
-      moduleLabel: stringOrNull(mission.moduleLabel),
-      isPriority: booleanOrDefault(mission.isPriority, EMPTY_MISSION.isPriority),
-      description: stringOrNull(mission.description),
-      reasonText: stringOrNull(mission.reasonText),
-      activityCount: numberOrDefault(mission.activityCount, EMPTY_MISSION.activityCount),
-      estimatedMinutes: numberOrDefault(mission.estimatedMinutes, EMPTY_MISSION.estimatedMinutes),
-    },
+    missions: Array.isArray(body.missions) ? body.missions.map(parseMission) : [],
+    hasTakenPreAssessment: booleanOrDefault(
+      body.hasTakenPreAssessment,
+      EMPTY_STUDENT_DASHBOARD_OVERVIEW.hasTakenPreAssessment,
+    ),
+    studyPlanConfigured: booleanOrDefault(
+      body.studyPlanConfigured,
+      EMPTY_STUDENT_DASHBOARD_OVERVIEW.studyPlanConfigured,
+    ),
     weeklyProgress: {
       daysStudied: numberOrDefault(weeklyProgress.daysStudied, EMPTY_WEEKLY_PROGRESS.daysStudied),
       totalDaysInWeek: numberOrDefault(
@@ -134,6 +221,14 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
       ),
       accuracyPercent: numberOrNull(weeklyProgress.accuracyPercent),
       days: Array.isArray(weeklyProgress.days) ? weeklyProgress.days : EMPTY_WEEKLY_PROGRESS.days,
+      todayLessonsDone: numberOrDefault(
+        weeklyProgress.todayLessonsDone,
+        EMPTY_WEEKLY_PROGRESS.todayLessonsDone,
+      ),
+      todayLessonsPlanned: numberOrDefault(
+        weeklyProgress.todayLessonsPlanned,
+        EMPTY_WEEKLY_PROGRESS.todayLessonsPlanned,
+      ),
     },
     countdown: {
       days: numberOrDefault(countdown.days, EMPTY_COUNTDOWN.days),
@@ -166,6 +261,7 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
       focusModuleLabel: stringOrNull(competencyProfile.focusModuleLabel),
       strongestModuleLabel: stringOrNull(competencyProfile.strongestModuleLabel),
     },
+    benchmark: parseBenchmark(body.benchmark),
   };
 }
 

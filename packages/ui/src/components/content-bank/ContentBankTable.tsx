@@ -1,46 +1,26 @@
-import type {
-  ContentBankDifficulty,
-  ContentBankItem,
-  ContentBankStatus,
-  PerformanceSubtype,
-} from '@topsprep/types';
+import type { ContentBankItem, ContentBankStatus } from '@topsprep/types';
 import { CONTENT_BANK_TOGGLEABLE_COLUMNS } from '../../constants/content-bank.constant';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
+import { EyeIcon } from '../icons/EyeIcon';
 import { PencilIcon } from '../icons/PencilIcon';
 import { TrashIcon } from '../icons/TrashIcon';
 import { DashboardEmptyState } from '../dashboard/DashboardEmptyState';
 
 type TypeMeta = { code: string; label: string };
 
-const TYPE_META: Record<'multiple-choice' | 'short-answer' | 'description', TypeMeta> = {
+const TYPE_META: Record<
+  'multiple-choice' | 'short-answer' | 'description' | 'critical-thinking',
+  TypeMeta
+> = {
   'multiple-choice': { code: 'MC', label: 'MCQ' },
   'short-answer': { code: 'SA', label: 'Short Answer' },
   description: { code: 'DE', label: 'Description' },
+  'critical-thinking': { code: 'CT', label: 'Critical Thinking' },
 };
-
-// Performance's three sub-formats keep distinct badges, same as before the Coding/Diagramming
-// flat types were merged into one Performance `ItemType` — see `PerformanceSubtype`.
-const PERFORMANCE_SUBTYPE_META: Record<PerformanceSubtype, TypeMeta> = {
-  CODING: { code: '{ }', label: 'Coding' },
-  UML_DIAGRAM: { code: '∿', label: 'UML/Diagram' },
-  CASE_ANALYSIS: { code: 'CA', label: 'Case Analysis' },
-};
-const PERFORMANCE_FALLBACK_META: TypeMeta = { code: 'PF', label: 'Performance' };
 
 function typeMetaFor(item: ContentBankItem): TypeMeta {
-  if (item.type === 'performance') {
-    return item.performanceSubtype
-      ? PERFORMANCE_SUBTYPE_META[item.performanceSubtype]
-      : PERFORMANCE_FALLBACK_META;
-  }
   return TYPE_META[item.type];
 }
-
-const DIFFICULTY_META: Record<ContentBankDifficulty, { label: string; classes: string }> = {
-  easy: { label: 'Easy', classes: 'bg-pb-green-50 text-pb-green-700' },
-  medium: { label: 'Medium', classes: 'bg-pb-surface-3 text-pb-ink' },
-  hard: { label: 'Hard', classes: 'bg-pb-red-50 text-pb-red-700' },
-};
 
 const STATUS_META: Record<ContentBankStatus, { label: string; classes: string }> = {
   published: { label: 'Published', classes: 'bg-pb-green-100 text-pb-green-700' },
@@ -65,6 +45,8 @@ export interface ContentBankTableProps {
   visibleColumnIds: string[];
   isLoading: boolean;
   emptyMessage?: string;
+  /** Opens the question in full. Each action button only renders when its handler is passed. */
+  onViewItem?: (item: ContentBankItem) => void;
   onEditItem?: (item: ContentBankItem) => void;
   onDeleteItem?: (item: ContentBankItem) => void;
   onShowMore?: () => void;
@@ -85,6 +67,7 @@ export function ContentBankTable({
   visibleColumnIds,
   isLoading,
   emptyMessage = 'No questions match yet.',
+  onViewItem,
   onEditItem,
   onDeleteItem,
   onShowMore,
@@ -132,7 +115,6 @@ export function ContentBankTable({
             ) : (
               items.map((item) => {
                 const typeMeta = typeMetaFor(item);
-                const difficultyMeta = DIFFICULTY_META[item.difficulty];
                 const statusMeta = STATUS_META[item.status];
 
                 return (
@@ -162,15 +144,6 @@ export function ContentBankTable({
                         </div>
                       </td>
                     ) : null}
-                    {visibleColumnIds.includes('difficulty') ? (
-                      <td className="px-5 py-3 align-top whitespace-nowrap">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${difficultyMeta.classes}`}
-                        >
-                          {difficultyMeta.label}
-                        </span>
-                      </td>
-                    ) : null}
                     {visibleColumnIds.includes('status') ? (
                       <td className="px-5 py-3 align-top whitespace-nowrap">
                         <span
@@ -187,22 +160,39 @@ export function ContentBankTable({
                     ) : null}
                     <td className="px-5 py-3 align-top whitespace-nowrap">
                       <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onEditItem?.(item)}
-                          aria-label={`Edit "${item.question}"`}
-                          className="pb-hit flex size-8 items-center justify-center rounded-full transition-colors duration-200 text-pb-muted hover:bg-pb-surface-3"
-                        >
-                          <PencilIcon className="size-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteItem?.(item)}
-                          aria-label={`Delete "${item.question}"`}
-                          className="pb-hit flex size-8 items-center justify-center rounded-full transition-colors duration-200 text-pb-red-700 hover:bg-pb-red-50"
-                        >
-                          <TrashIcon className="size-3.5" />
-                        </button>
+                        {onViewItem ? (
+                          <button
+                            type="button"
+                            onClick={() => onViewItem(item)}
+                            aria-label={`View "${item.question}"`}
+                            title="View question"
+                            className="pb-hit flex size-8 items-center justify-center rounded-full text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3"
+                          >
+                            <EyeIcon className="size-4" />
+                          </button>
+                        ) : null}
+                        {onEditItem ? (
+                          <button
+                            type="button"
+                            onClick={() => onEditItem(item)}
+                            aria-label={`Edit "${item.question}"`}
+                            title="Edit question"
+                            className="pb-hit flex size-8 items-center justify-center rounded-full text-pb-muted transition-colors duration-200 hover:bg-pb-surface-3"
+                          >
+                            <PencilIcon className="size-3.5" />
+                          </button>
+                        ) : null}
+                        {onDeleteItem ? (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteItem(item)}
+                            aria-label={`Delete "${item.question}"`}
+                            title="Delete question"
+                            className="pb-hit flex size-8 items-center justify-center rounded-full text-pb-red-700 transition-colors duration-200 hover:bg-pb-red-50"
+                          >
+                            <TrashIcon className="size-3.5" />
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>

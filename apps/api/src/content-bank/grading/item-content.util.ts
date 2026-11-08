@@ -1,95 +1,145 @@
 import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
-import { ItemType } from '@topsprep/db';
+import { QuestionType } from '@topsprep/db';
 import {
-  CODING_SAMPLE_TEST_CASE_COUNT,
-  DESCRIPTION_MAX_WORDS,
-  DESCRIPTION_POINTS,
-  DIAGRAMMING_RUBRIC,
-  MAX_REFERENCE_DIAGRAM_CHARS,
+  DESCRIPTIVE_MAX_WORDS,
+  DESCRIPTIVE_POINTS,
   MCQ_POINTS,
   SHORT_ANSWER_POINTS,
-  WRITTEN_SHORT_ANSWER_MAX_WORDS,
-  type DescriptionContentData,
+  type CriticalThinkingContentData,
+  type DescriptiveContentData,
   type ItemAnswerReveal,
   type McqContentData,
-  type PerformanceContentData,
   type PracticeItemAnswer,
   type ShortAnswerContentData,
   type StudentItemContent,
 } from '@topsprep/types';
-import { fromItemRubric, fromStaticRubric } from './rubric-score.util.js';
-import { roundPoints } from './text-match.util.js';
 
 // Every cap sits under Express's default 100kb JSON body limit (main.ts sets no override), so an
 // over-long answer gets this module's clear 400 rather than an opaque 413 from the body parser.
 const MAX_TEXT_ANSWER_CHARS = 10_000;
-const MAX_SOURCE_CODE_CHARS = 50_000;
 const MAX_SHORT_ANSWER_ENTRIES = 20;
 const MAX_SHORT_ANSWER_ENTRY_CHARS = 500;
-const MAX_OPTION_ID_CHARS = 4;
-const MAX_LANGUAGE_CHARS = 32;
+// An option is its own text now (no separate short id) — bounded the same as the admin DTO's
+// `McqOptionDto.text`, not the old 4-char letter-id cap.
+const MAX_SELECTED_OPTION_CHARS = 2_000;
 
-/** An item's `contentData`, narrowed by its `ItemType` — the grader's view (answer keys intact). */
+/** A question's content, narrowed by its `QuestionType` — the grader's view (answer keys
+ *  intact). Reads from `MCQOption`/`ModelAnswer`, not a single JSON blob. */
 export type GradableContent =
   | { type: 'multiple-choice'; data: McqContentData }
   | { type: 'short-answer'; data: ShortAnswerContentData }
-  | { type: 'description'; data: DescriptionContentData }
-  | { type: 'performance'; data: PerformanceContentData };
+  | { type: 'description'; data: DescriptiveContentData }
+  /** `score` is `Question.criticalThinkingScore` — a dedicated column, not part of the stored
+   *  content array. */
+  | { type: 'critical-thinking'; data: CriticalThinkingContentData; score: number };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
+/** The DB row shape `readGradableContent` needs — `ContentBankService` selects exactly this via
+ *  `include: { mcqOption: true, modelAnswer: true }`. */
+export interface QuestionContentRow {
+  type: QuestionType;
+  criticalThinkingScore: number | null;
+  mcqOption: { options: string[]; correctAnswer: string[] } | null;
+  modelAnswer: { modelText: string[] } | null;
 }
 
 /**
- * @description Narrows a stored `contentData` JSON value by its row's `ItemType`. Trusts the
- * detailed shape (`ContentBankService.createItem` validated it on write) but checks the fields a
- * grader dereferences, so a malformed legacy row fails loudly here — as a 500, since it's bad
- * server data, never the student's fault — instead of mis-grading.
+ * @description An option is its own text everywhere downstream (grading compares the picked option
+ * text; the UI highlights by text), but the bulk-imported bank stores the MCQ key as the option's
+ * letter (`"B"`). Resolves a single-letter key (`A`–`Z`, case-insensitive) to the option at that
+ * position; a key that already is an option's text — or doesn't map to any option — is returned
+ * unchanged.
  */
-export function readGradableContent(type: ItemType, contentData: unknown): GradableContent {
-  const malformed = (): never => {
-    throw new InternalServerErrorException('Practice item content is malformed');
-  };
-  if (!isRecord(contentData)) return malformed();
+export function resolveMcqAnswerText(options: string[], key: string): string {
+  if (options.includes(key)) return key;
+  const trimmed = key.trim();
+  if (/^[A-Za-z]$/.test(trimmed)) {
+    const byLetter = options[trimmed.toUpperCase().charCodeAt(0) - 'A'.charCodeAt(0)];
+    if (byLetter !== undefined) return byLetter;
+  }
+  return key;
+}
 
-  switch (type) {
-    case ItemType.MCQ:
-      if (!Array.isArray(contentData.options) || typeof contentData.answer !== 'string') {
+/**
+ * @description Narrows a question's `MCQOption`/`ModelAnswer` row into a typed `GradableContent`
+ * by its `QuestionType`. Trusts the detailed shape (`ContentBankService.createItem` validated it
+ * on write) but checks the fields a grader dereferences, so a malformed legacy row fails loudly
+ * here — as a 500, since it's bad server data, never the student's fault — instead of
+ * mis-grading. `MCQOption` now backs both `MULTIPLE_CHOICE` (`options` set, one `correctAnswer`)
+ * and `SHORT_ANSWER` (`options` empty, one `correctAnswer` entry per blank named in the question
+ * text); `ModelAnswer` backs only `DESCRIPTIVE`/`CRITICAL_THINKING`.
+ */
+export function readGradableContent(row: QuestionContentRow): GradableContent {
+  const malformed = (): never => {
+    throw new InternalServerErrorException('Question content is malformed');
+  };
+
+  switch (row.type) {
+    case QuestionType.MULTIPLE_CHOICE: {
+      const mcq = row.mcqOption;
+      if (!mcq || mcq.options.length === 0 || mcq.correctAnswer.length !== 1) {
         return malformed();
       }
-      return { type: 'multiple-choice', data: contentData as unknown as McqContentData };
-    case ItemType.SHORT_ANSWER: {
-      const valid =
-        (contentData.subtype === 'IDENTIFICATION' &&
-          typeof contentData.requiredCount === 'number' &&
-          Array.isArray(contentData.answers)) ||
-        contentData.subtype === 'WRITTEN';
-      if (!valid) return malformed();
-      return { type: 'short-answer', data: contentData as unknown as ShortAnswerContentData };
+      return {
+        type: 'multiple-choice',
+        data: {
+          options: mcq.options,
+          answer: resolveMcqAnswerText(mcq.options, mcq.correctAnswer[0]!),
+        },
+      };
     }
-    case ItemType.DESCRIPTION:
-      if (typeof contentData.leniencyLevel !== 'string') return malformed();
-      return { type: 'description', data: contentData as unknown as DescriptionContentData };
-    case ItemType.PERFORMANCE: {
-      const valid =
-        (contentData.subtype === 'CODING' &&
-          Array.isArray(contentData.testCases) &&
-          typeof contentData.totalScore === 'number') ||
-        (contentData.subtype === 'UML_DIAGRAM' &&
-          isRecord(contentData.referenceDiagram) &&
-          typeof contentData.referenceDiagram.content === 'string' &&
-          typeof contentData.totalScore === 'number') ||
-        (contentData.subtype === 'CASE_ANALYSIS' &&
-          isRecord(contentData.rubric) &&
-          Array.isArray(contentData.rubric.criteria));
-      if (!valid) return malformed();
-      return { type: 'performance', data: contentData as unknown as PerformanceContentData };
+    case QuestionType.SHORT_ANSWER: {
+      const mcq = row.mcqOption;
+      if (!mcq || mcq.correctAnswer.length === 0) return malformed();
+      return { type: 'short-answer', data: { answers: mcq.correctAnswer } };
+    }
+    case QuestionType.DESCRIPTIVE: {
+      const modelText = row.modelAnswer?.modelText;
+      if (!modelText || modelText.length === 0) return malformed();
+      if (modelText.length > 1) {
+        // One model answer per sub-question — grade the whole answer against all of them, labelled
+        // the same way the student's answer is ("Question 1: …").
+        return {
+          type: 'description',
+          data: {
+            modelAnswerText: modelText
+              .map((text, index) => `Question ${index + 1}: ${text}`)
+              .join('\n\n'),
+            subQuestionCount: modelText.length,
+          },
+        };
+      }
+      return { type: 'description', data: { modelAnswerText: modelText[0]! } };
+    }
+    case QuestionType.CRITICAL_THINKING: {
+      const modelText = row.modelAnswer?.modelText;
+      if (!modelText || modelText.length === 0 || typeof row.criticalThinkingScore !== 'number') {
+        return malformed();
+      }
+      if (modelText.length > 1) {
+        // Same convention as Descriptive above: one model answer per sub-question, graded as a
+        // whole against all of them, labelled the same way the student's answer is.
+        return {
+          type: 'critical-thinking',
+          data: {
+            modelAnswerText: modelText
+              .map((text, index) => `Question ${index + 1}: ${text}`)
+              .join('\n\n'),
+            subQuestionCount: modelText.length,
+          },
+          score: row.criticalThinkingScore,
+        };
+      }
+      return {
+        type: 'critical-thinking',
+        data: { modelAnswerText: modelText[0]! },
+        score: row.criticalThinkingScore,
+      };
     }
   }
 }
 
 /** Points an item is worth — fixed for MCQ (5) / short-answer (10) / description (30), admin-set
- *  (40–100) for Performance. */
+ *  {40,60,80,100} for Critical Thinking. */
 export function maxPointsFor(content: GradableContent): number {
   switch (content.type) {
     case 'multiple-choice':
@@ -97,71 +147,44 @@ export function maxPointsFor(content: GradableContent): number {
     case 'short-answer':
       return SHORT_ANSWER_POINTS;
     case 'description':
-      return DESCRIPTION_POINTS;
-    case 'performance':
-      return content.data.subtype === 'CASE_ANALYSIS'
-        ? content.data.rubric.maxPoints
-        : content.data.totalScore;
+      return DESCRIPTIVE_POINTS;
+    case 'critical-thinking':
+      return content.score;
   }
 }
 
 /**
  * @description The student-safe projection — strips every answer key before an item leaves the
- * server: MCQ `answer`, Identification `answers`, Written concepts/reasons/`referenceAnswer`, all
- * but the sample Coding test cases, and rubric level wording/model answers.
+ * server: MCQ `answer`, Short Answer's accepted answers, the rubric model answers.
  */
 export function toStudentItemContent(content: GradableContent): StudentItemContent {
   switch (content.type) {
     case 'multiple-choice':
-      return {
-        type: 'multiple-choice',
-        options: content.data.options.map(({ id, text }) => ({ id, text })),
-      };
+      return { type: 'multiple-choice', options: content.data.options };
     case 'short-answer':
-      return content.data.subtype === 'IDENTIFICATION'
-        ? {
-            type: 'short-answer',
-            subtype: 'IDENTIFICATION',
-            requiredCount: content.data.requiredCount,
-          }
-        : { type: 'short-answer', subtype: 'WRITTEN', maxWords: WRITTEN_SHORT_ANSWER_MAX_WORDS };
+      return { type: 'short-answer', requiredCount: content.data.answers.length };
     case 'description':
       return {
         type: 'description',
-        scenario: content.data.scenario,
-        maxWords: DESCRIPTION_MAX_WORDS,
+        maxWords: DESCRIPTIVE_MAX_WORDS,
+        ...(content.data.subQuestionCount
+          ? { subQuestionCount: content.data.subQuestionCount }
+          : {}),
       };
-    case 'performance': {
-      const data = content.data;
-      if (data.subtype === 'CODING') {
-        return {
-          type: 'performance',
-          subtype: 'CODING',
-          scenario: data.scenario,
-          sampleTestCases: data.testCases.slice(0, CODING_SAMPLE_TEST_CASE_COUNT),
-        };
-      }
-      const criteria =
-        data.subtype === 'UML_DIAGRAM'
-          ? fromStaticRubric(DIAGRAMMING_RUBRIC, data.totalScore)
-          : fromItemRubric(data.rubric);
+    case 'critical-thinking':
       return {
-        type: 'performance',
-        subtype: data.subtype,
-        scenario: data.scenario,
-        rubric: criteria.map(({ id, label, points }) => ({
-          id,
-          label,
-          points: roundPoints(points),
-        })),
+        type: 'critical-thinking',
+        maxWords: DESCRIPTIVE_MAX_WORDS,
+        totalScore: content.score,
+        ...(content.data.subQuestionCount
+          ? { subQuestionCount: content.data.subQuestionCount }
+          : {}),
       };
-    }
   }
 }
 
-/** The answer key shown after a Study Area/Zen response. Hidden Coding test cases stay hidden —
- *  revealing them would let the next attempt hardcode outputs. */
-export function toAnswerReveal(content: GradableContent, explanation: string): ItemAnswerReveal {
+/** The answer key shown after a Zen/Targeted response. */
+export function toAnswerReveal(content: GradableContent): ItemAnswerReveal {
   const reveal: ItemAnswerReveal = {
     correctOptionId: null,
     acceptedAnswers: [],
@@ -171,31 +194,11 @@ export function toAnswerReveal(content: GradableContent, explanation: string): I
     case 'multiple-choice':
       return { ...reveal, correctOptionId: content.data.answer };
     case 'short-answer':
-      return content.data.subtype === 'IDENTIFICATION'
-        ? {
-            ...reveal,
-            acceptedAnswers: content.data.answers.map((answer) =>
-              answer.aliases.length > 0
-                ? `${answer.text} (${answer.aliases.join(', ')})`
-                : answer.text,
-            ),
-          }
-        : // Written doubles `explanation` as its model answer, same as Description below.
-          { ...reveal, modelAnswer: explanation };
+      return { ...reveal, acceptedAnswers: content.data.answers };
     case 'description':
-      // `explanation` doubles as the Description model answer (DescriptionContentData doc comment).
-      return { ...reveal, modelAnswer: explanation };
-    case 'performance':
-      switch (content.data.subtype) {
-        case 'CODING':
-          return reveal;
-        case 'UML_DIAGRAM':
-          // `explanation` doubles as the UML/Diagram model answer (DiagramContentData doc comment);
-          // the reference diagram itself stays server-side.
-          return { ...reveal, modelAnswer: explanation };
-        case 'CASE_ANALYSIS':
-          return { ...reveal, modelAnswer: content.data.modelAnswer };
-      }
+      return { ...reveal, modelAnswer: content.data.modelAnswerText };
+    case 'critical-thinking':
+      return { ...reveal, modelAnswer: content.data.modelAnswerText };
   }
 }
 
@@ -211,8 +214,8 @@ function boundedString(value: unknown, field: string, maxChars: number): string 
 
 /**
  * @description Validates a raw `answer` body against the item it answers and narrows it to the
- * matching `PracticeItemAnswer` member. Rejects (400) an answer whose `type`/`subtype` doesn't
- * match the item — a Description essay can't be submitted against an MCQ item.
+ * matching `PracticeItemAnswer` member. Rejects (400) an answer whose `type` doesn't match the
+ * item — a Description essay can't be submitted against an MCQ item.
  */
 export function parsePracticeItemAnswer(
   content: GradableContent,
@@ -229,55 +232,32 @@ export function parsePracticeItemAnswer(
         selectedOptionId: boundedString(
           raw.selectedOptionId,
           'selectedOptionId',
-          MAX_OPTION_ID_CHARS,
+          MAX_SELECTED_OPTION_CHARS,
         ),
       };
     case 'short-answer': {
       const entries = raw.answers;
+      const expected = content.data.answers.length;
       if (
         !Array.isArray(entries) ||
         entries.length === 0 ||
-        entries.length > MAX_SHORT_ANSWER_ENTRIES ||
+        entries.length > Math.min(expected, MAX_SHORT_ANSWER_ENTRIES) ||
         entries.some(
           (entry) => typeof entry !== 'string' || entry.length > MAX_SHORT_ANSWER_ENTRY_CHARS,
         )
       ) {
         throw new BadRequestException(
-          `answer.answers must be 1-${MAX_SHORT_ANSWER_ENTRIES} strings of at most ${MAX_SHORT_ANSWER_ENTRY_CHARS} characters`,
+          `answer.answers must be 1-${expected} strings (one per blank) of at most ${MAX_SHORT_ANSWER_ENTRY_CHARS} characters`,
         );
-      }
-      if (content.data.subtype === 'WRITTEN' && entries.length !== 1) {
-        throw new BadRequestException('answer.answers must hold exactly one entry for this item');
       }
       return { type: 'short-answer', answers: entries as string[] };
     }
     case 'description':
       return { type: 'description', text: boundedString(raw.text, 'text', MAX_TEXT_ANSWER_CHARS) };
-    case 'performance': {
-      const subtype = content.data.subtype;
-      if (raw.subtype !== subtype) {
-        throw new BadRequestException(`answer.subtype must be "${subtype}" for this item`);
-      }
-      if (subtype === 'CODING') {
-        return {
-          type: 'performance',
-          subtype,
-          language: boundedString(raw.language, 'language', MAX_LANGUAGE_CHARS),
-          sourceCode: boundedString(raw.sourceCode, 'sourceCode', MAX_SOURCE_CODE_CHARS),
-        };
-      }
-      if (subtype === 'UML_DIAGRAM') {
-        return {
-          type: 'performance',
-          subtype,
-          diagramXml: boundedString(raw.diagramXml, 'diagramXml', MAX_REFERENCE_DIAGRAM_CHARS),
-        };
-      }
+    case 'critical-thinking':
       return {
-        type: 'performance',
-        subtype,
+        type: 'critical-thinking',
         text: boundedString(raw.text, 'text', MAX_TEXT_ANSWER_CHARS),
       };
-    }
   }
 }

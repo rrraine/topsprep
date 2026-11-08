@@ -15,6 +15,7 @@ import {
   SIGN_IN_PATH,
 } from '../constants/auth-routes.constant';
 import { AuthApiError, resetPassword } from '../../lib/auth-api';
+import { useTheme } from '../../lib/hooks/use-theme';
 
 /**
  * @description Landing page for the emailed `/reset-password?token=...` link (UC-1.3). Wrapped in
@@ -38,6 +39,7 @@ export default function ResetPasswordPage(): React.JSX.Element {
  */
 function ResetPasswordContent(): React.JSX.Element {
   const router = useRouter();
+  const { dark } = useTheme();
   const searchParams = useSearchParams();
   // Lazy initial state: captured on the first render, before the effect below clears the URL
   // (which also empties `searchParams` on the next render).
@@ -81,6 +83,8 @@ function ResetPasswordContent(): React.JSX.Element {
 
   return (
     <ResetPasswordScreen
+      brand="pebble"
+      dark={dark}
       status={status}
       errorMessage={errorMessage}
       isSubmitting={isSubmitting}

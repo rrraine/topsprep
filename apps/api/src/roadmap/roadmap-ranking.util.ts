@@ -44,10 +44,11 @@ export interface RankedRoadmapTopic<T extends RoadmapTopicInput> {
   priorityRank: number | null;
 }
 
-export function targetMasteryFor(goalLevel: number | null): number {
+export function targetMasteryFor(goalCompetencyLevel: number | null): number {
   return (
-    (goalLevel !== null ? TARGET_MASTERY_BY_GOAL_LEVEL[goalLevel] : undefined) ??
-    DEFAULT_TARGET_MASTERY
+    (goalCompetencyLevel !== null
+      ? TARGET_MASTERY_BY_GOAL_LEVEL[goalCompetencyLevel]
+      : undefined) ?? DEFAULT_TARGET_MASTERY
   );
 }
 
@@ -69,9 +70,9 @@ export function targetMasteryFor(goalLevel: number | null): number {
 export function rankRoadmapTopics<T extends RoadmapTopicInput>(
   topics: T[],
   masteryByTopicId: Map<string, RoadmapMasteryInput>,
-  goalLevel: number | null,
+  goalCompetencyLevel: number | null,
 ): RankedRoadmapTopic<T>[] {
-  const target = targetMasteryFor(goalLevel);
+  const target = targetMasteryFor(goalCompetencyLevel);
   const bySyllabus = (a: T, b: T): number => a.syllabusOrder - b.syllabusOrder;
 
   const weak: Array<{ topic: T; mastery: RoadmapMasteryInput }> = [];
@@ -80,7 +81,8 @@ export function rankRoadmapTopics<T extends RoadmapTopicInput>(
 
   for (const topic of topics) {
     const mastery = masteryByTopicId.get(topic.id);
-    if (!mastery || mastery.observationCount === 0) notStarted.push(topic);
+    // A row with 0 answers is a pre-assessment-seeded estimate — real data, ranked by its value.
+    if (!mastery) notStarted.push(topic);
     else if (mastery.estimate >= target) strong.push({ topic, mastery });
     else weak.push({ topic, mastery });
   }

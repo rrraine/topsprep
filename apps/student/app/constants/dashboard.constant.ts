@@ -11,12 +11,16 @@ export const STUDENT_DASHBOARD_OVERVIEW_ENDPOINT = '/student/dashboard/overview'
 export const STUDENT_EXAM_GOAL_ENDPOINT = '/student/profile/exam-goal';
 
 /**
- * Maps `AppSidebar` nav item ids to their route.
+ * Maps `PebbleStudentShell`/`PEBBLE_STUDENT_NAV_ITEMS` nav item ids to their route. `settings`
+ * opens the Settings tab of `/account/:tab` (Standards §G: "the sidebar's Settings item opens the
+ * Settings tab"). The old `concepts` route (superseded by Pebble's Library) was removed — see
+ * `CLOSED_DECISIONS.md` § BACKEND.
  */
 export const STUDENT_NAV_ROUTES: Partial<Record<string, string>> = {
   home: '/dashboard',
   'study-plan': '/study-plan',
-  concepts: '/concepts',
+  library: '/library',
   practice: '/practice',
   progress: '/progress',
+  settings: '/account/settings',
 };

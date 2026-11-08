@@ -8,14 +8,25 @@ those when a task needs more than what's here.
 
 ## Default behavior
 
-Use the `explain-simply` skill on every invocation for clear, accessible explanations throughout
-all interactions and explanations.
+1. Use the `explain-simply` skill on every invocation for clear, accessible explanations throughout
+   all interactions and explanations.
+
+2. **Schema modifications require confirmation and reporting:**
+   - Before modifying `packages/db/schema.prisma` or creating/applying migrations, explicitly ask
+     the user to confirm the changes with a summary of what will change.
+   - After any schema modification is completed, provide a detailed report including:
+     - What tables/columns/relations were added, modified, or removed
+     - Any migrations created and their status
+     - Rebuild/regenerate commands that were run
+     - Any downstream impacts on generated types (`@topsprep/db`) or dependent apps/modules
+   - This ensures schema changes are deliberate and fully tracked.
 
 ## What this is
 
 Web app (not mobile), two client surfaces (Student PWA + Admin panel) sharing one NestJS backend
 and one PostgreSQL database, helping Filipino BSIT/BSCS students review for TOPCIT via AI-adaptive
-practice. Full spec: `PREPCIT.md` (Software Proposal) and `PREPCIT-SRS.md` (SRS).
+practice. **Currently online-only** (PWA installability retained, no offline sync). Item types: MCQ, short answer,
+descriptive, critical thinking. Full spec: `PREPCIT.md` (Software Proposal) and `PREPCIT-SRS.md` (SRS).
 
 ## Stack (confirmed — don't change without flagging it)
 
@@ -32,7 +43,7 @@ practice. Full spec: `PREPCIT.md` (Software Proposal) and `PREPCIT-SRS.md` (SRS)
 - **Auth**: Passport (local email/password + bcrypt, optional Google OAuth 2.0); backend is sole
   JWT issuer; stateless backend (session state in JWT + Redis, never server memory)
 - **Code execution**: self-hosted Judge0 (Docker), reached only through the Execution Service module
-- **Diagramming**: draw.io/diagrams.net, embedded client-side, self-assessed (no backend grading)
+- **Diagramming**: draw.io/diagrams.net, embedded client-side (retained for future diagram-item features)
 - **AI**: external AI API (e.g. Claude API), reached only through the AI Gateway module
 - **Pre-commit**: Husky, enforced (see Commands below) — lint/format, no `console.log`, commit
   message format, type-check on staged packages
@@ -48,17 +59,17 @@ Don't nest Auth's public routes under `/student` or `/admin`, and don't model Au
 — both are wrong for the same reason (see `docs/ARCHITECTURE.md` §3). Everything else below is
 internal-only, called module-to-module:
 
-| Module           | Owns                                                                                                                                                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth/`          | `users` table; login, JWT issue/verify, role checks, rate limiting                                                                                                                                                                                            |
-| `content-bank/`  | `items` table (JSONB across MCQ/coding/diagram types)                                                                                                                                                                                                         |
-| `progress-sync/` | Response history + mastery estimates; BKT recompute; offline reconciliation (server response log is canonical, never trusts client-calculated mastery); also owns real-time adaptive item-selection/routing (Zen Mode difficulty/topic-mix, two-tier routing) |
-| `roadmap/`       | Roadmap generation/re-ranking; calls `ai-gateway/`                                                                                                                                                                                                            |
-| `execution/`     | Judge0 client only — no DB, no AI access, context-agnostic (always returns pass/fail; caller suppresses feedback during Mock Exam)                                                                                                                            |
-| `review-queue/`  | Admin approval workflow for AI-drafted/edited items before they go live in `content-bank/`                                                                                                                                                                    |
-| `ai-gateway/`    | Single choke point for all external AI API calls — explanations, item drafts, Mock Exam reports, roadmap generation                                                                                                                                           |
-| `mock-exam/`     | Weekly Mock Exam (one per Mon–Sun week, Asia/Manila): official TOPCIT paper assembly (75 items, 1000 pts), autosave, submission grading, `MockExamReport`; uses `content-bank/`, `progress-sync/`, `ai-gateway/`                                              |
-| `notifications/` | In-app notifications (header bell) for students and admins: `notifications` table, notification rules; `student/`/`admin/` gather signals and expose the routes                                                                                               |
+| Module           | Owns                                                                                                                                                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth/`          | `users` table; login, JWT issue/verify, role checks, rate limiting                                                                                                                                                          |
+| `content-bank/`  | `items` table (MCQ, short answer, descriptive, critical thinking; coding/diagram schema retained for future features)                                                                                                       |
+| `progress-sync/` | Response history + mastery estimates; BKT recompute (server response log is canonical, never trusts client-calculated mastery); real-time adaptive item-selection/routing (Zen Mode difficulty/topic-mix, two-tier routing) |
+| `roadmap/`       | Roadmap generation/re-ranking; calls `ai-gateway/`                                                                                                                                                                          |
+| `execution/`     | Judge0 client only — no DB, no AI access, context-agnostic (retained for future coding-item features)                                                                                                                       |
+| `review-queue/`  | Admin approval workflow for AI-drafted/edited items before they go live in `content-bank/`                                                                                                                                  |
+| `ai-gateway/`    | Single choke point for all external AI API calls — explanations, item drafts, Mock Exam reports, roadmap generation                                                                                                         |
+| `mock-exam/`     | Mock Exam (unlimited attempts, one open at a time): official TOPCIT paper assembly (75 items, 1000 pts), autosave, submission grading, `MockExamReport`; uses `content-bank/`, `progress-sync/`, `ai-gateway/`              |
+| `notifications/` | In-app notifications (header bell) for students and admins: `notifications` table, notification rules; `student/`/`admin/` gather signals and expose the routes                                                             |
 
 **Decided:** the real-time adaptive item-routing logic (Zen Mode difficulty/topic-mix, two-tier
 domain+item routing) lives in `progress-sync/`, not split with `student/` — implemented in
@@ -67,16 +78,20 @@ domain+item routing) lives in `progress-sync/`, not split with `student/` — im
 ## Non-negotiable design rules
 
 1. **No gamification** — no leaderboards, rankings, peer/cohort comparison, ever. Progress views
-   (Knowledge Map, Study Profile Radar) compare a student only to their own history.
+   (Knowledge Map, Study Profile Radar) compare a student only to their own history. **One sanctioned
+   exception:** the Dashboard Benchmark tab (`MockExamService.getBenchmark`) — aggregate-only
+   (percentile rank, score distribution, mean score per All users/My region/My school group),
+   never another student's identity or individual score; region/school groups below
+   `MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE` show no numbers. See `CLOSED_DECISIONS.md` (BACKEND,
+   2026-10-30, 2026-11-02, 2026-11-05) — don't flag this tab again as a rule violation.
 2. **No real TOPCIT exam items anywhere.** Every item is originally authored against the official
    syllabus — never sourced/derived from real exam questions.
 3. **AI-drafted items always route through `review-queue/`** before publishing — no auto-publish
    path, ever.
 4. **Reference-lesson content**: TOPCIT syllabus excerpt redistribution rights are unverified —
    link out to the official source, don't reproduce excerpts in-app.
-5. **Mock Exam gives zero feedback during the attempt.** `execution/` still returns pass/fail per
-   test case as usual — `student/` (the caller) is responsible for withholding it until after
-   submission.
+5. **Mock Exam gives zero feedback during the attempt.** Students see no answer key, explanations,
+   or correctness indicators until after final submission.
 6. **Judge0 only through `execution/`, AI API only through `ai-gateway/`** — never called directly
    from another module.
 7. **`/auth/*` is a public, unauthenticated-by-design surface** — rate limiting (per-IP _and_
@@ -163,7 +178,14 @@ pnpm release <patch|minor|major|X.Y.Z> [--title "…"] [--dry-run]
 - `masteryEstimate` — the knowledge-tracing model's per-domain probability (not "score")
 - `readinessEstimate` — Mock Exam's post-attempt estimate vs. TOPCIT's 5-level scale
 - `contentBank` / `practiceItem` — authored items (never "exam questions" or "past items")
-- `competencyDomain` — Technology vs. Business/Strategy routing tier (not "category")
+- `domain` — the M1–M4 TOPCIT subject (not "area" — `Domain` is the topmost syllabus level;
+  `competencyDomain`/the old Technology/Business-Strategy axis above it is removed)
+
+## Logging developer decisions
+
+If you (the agentic AI) ask the user to decide on something, log that decision in
+`CLOSED_DECISIONS.md` under the matching section (`BACKEND`, `API-ENDPOINTS`, or `DATABASE`) once
+they decide.
 
 ## When something looks off
 
@@ -174,6 +196,11 @@ decided constraints, not open questions.
 
 ## Related files
 
+- `docs/CODE-MAP.md` — **check this first** for what's actually real vs. mocked and which module
+  owns which route — verified against the code, not aspirational. `TO-RESOLVE.md`/
+  `API-ENDPOINTS.md` drift out of date; update `CODE-MAP.md` whenever you wire something real.
+- `CLOSED_DECISIONS.md` — log of developer decisions made when asked to choose, by section
+  (`BACKEND`, `API-ENDPOINTS`, `DATABASE`)
 - `PREPCIT.md`, `PREPCIT-SRS.md` — source-of-truth proposal and SRS
 - `docs/ARCHITECTURE.md` — full system diagram, module responsibilities, data flows
 - `docs/CONVENTIONS.md` — full backend/frontend conventions, PR checklist, Husky hook detail

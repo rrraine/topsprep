@@ -8,10 +8,11 @@ import type {
   PracticeSessionSummary,
   StudentPracticeItem,
 } from '@topsprep/types';
+import { readApiErrorMessage } from '@topsprep/ui/api-error';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import { PRACTICE_SESSIONS_ENDPOINT } from '../app/constants/study-plan.constant';
-import { PRACTICE_CODE_LANGUAGES, RUN_CODE_ENDPOINT } from '../app/constants/practice.constant';
+import { RUN_CODE_ENDPOINT } from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
@@ -22,9 +23,7 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    const detail = (await response.json().catch(() => null)) as { message?: unknown } | null;
-    const message = typeof detail?.message === 'string' ? detail.message : null;
-    throw new Error(message ?? `Request failed: ${response.status}`);
+    throw new Error(await readApiErrorMessage(response, (res) => `Request failed: ${res.status}`));
   }
   return (await response.json()) as T;
 }
@@ -81,17 +80,12 @@ export function runSampleTests(
   return postJson(RUN_CODE_ENDPOINT, { language, sourceCode, testCases });
 }
 
-/** Scenario (if any) above the question — how every template expects a single prompt string. */
-function promptOf(item: StudentPracticeItem): string {
-  const scenario = 'scenario' in item.content ? item.content.scenario : null;
-  return scenario ? `${scenario}\n\n${item.question}` : item.question;
-}
-
 /**
  * @description Maps a routed item onto the practice templates' question shape, with every answer
  * field left empty — the templates treat an empty key (`correctOptionId`/`modelAnswer`) as "not
- * graded yet" and the host fills it in from `applyGradedResult`. Description and Case Analysis
- * render in the Short Answer template (free text); UML in Diagramming; Coding in Programming.
+ * graded yet" and the host fills it in from `applyGradedResult`. Description and Critical Thinking
+ * each keep their own `type` (so the UI can label/color them apart from Short Answer) but still
+ * render through the same free-text template (`ShortAnswerPractice`/`PracticeFreeTextQuestion`).
  */
 export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion {
   const meta = {
@@ -100,7 +94,7 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
     isNewTopic: false,
     isTeacherReviewed: false,
     reviewer: null,
-    referenceLessonUrl: item.referenceLessonUrl,
+    context: item.context,
   };
   const content = item.content;
 
@@ -115,61 +109,60 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
       wrongOptionReasons: {},
     };
   }
-  if (content.type === 'performance' && content.subtype === 'CODING') {
+  if (content.type === 'short-answer') {
     return {
       ...meta,
-      type: 'programming',
-      prompt: promptOf(item),
-      constraints: [],
-      languages: [...PRACTICE_CODE_LANGUAGES],
-      starterCodeByLanguage: {},
-      testCases: content.sampleTestCases,
-      rationale: 'Submit your solution to see how it scored.',
+      type: 'short-answer',
+      prompt: item.question,
+      // Several answers → the template shows one labelled blank (A, B, C…) per answer, so the old
+      // "(Give N answers, one per line.)" hint is no longer needed.
+      requiredCount: content.requiredCount,
+      modelAnswer: '',
+      keyPoints: [],
+      explanation: '',
     };
   }
-  if (content.type === 'performance' && content.subtype === 'UML_DIAGRAM') {
+  if (content.type === 'description') {
     return {
       ...meta,
-      type: 'diagramming',
-      prompt: promptOf(item),
-      rationale: 'Mark your diagram as done to have it graded.',
-      referenceDiagramUrl: null,
+      type: 'description',
+      prompt: item.question,
+      ...(content.subQuestionCount ? { subQuestionCount: content.subQuestionCount } : {}),
+      modelAnswer: '',
+      keyPoints: [],
+      explanation: '',
     };
   }
-
-  const hint =
-    content.type === 'short-answer' &&
-    content.subtype === 'IDENTIFICATION' &&
-    content.requiredCount > 1
-      ? `\n\n(Give ${content.requiredCount} answers, one per line.)`
-      : '';
   return {
     ...meta,
-    type: 'short-answer',
-    prompt: `${promptOf(item)}${hint}`,
+    type: 'critical-thinking',
+    prompt: item.question,
+    ...(content.subQuestionCount ? { subQuestionCount: content.subQuestionCount } : {}),
     modelAnswer: '',
     keyPoints: [],
+    explanation: '',
   };
 }
 
 /**
- * @description Builds the answer payload for a free-text template value. Identification answers
- * split on new lines, commas, or semicolons; every other free-text type is sent whole.
+ * @description Builds the answer payload for a free-text template value. Short-answer (always
+ * Identification style now) splits entries on new lines, commas, or semicolons; Description and
+ * Critical Thinking are each sent whole, tagged with their own matching type — the backend's
+ * `parsePracticeItemAnswer` rejects an `answer.type` that doesn't match `content.type`.
  */
 export function toFreeTextAnswer(item: StudentPracticeItem, value: string): PracticeItemAnswer {
   const content = item.content;
   if (content.type === 'short-answer') {
-    const answers =
-      content.subtype === 'IDENTIFICATION'
-        ? value
-            .split(/[\n,;]+/)
-            .map((entry) => entry.trim())
-            .filter(Boolean)
-        : [value];
+    // Several-answer questions keep one answer per line (an answer may itself contain a comma);
+    // single-answer ones also accept comma/semicolon-separated entries.
+    const answers = value
+      .split(content.requiredCount > 1 ? /\n+/ : /[\n,;]+/)
+      .map((entry) => entry.trim())
+      .filter(Boolean);
     return { type: 'short-answer', answers: answers.length > 0 ? answers : [value] };
   }
-  if (content.type === 'performance' && content.subtype === 'CASE_ANALYSIS') {
-    return { type: 'performance', subtype: 'CASE_ANALYSIS', text: value };
+  if (content.type === 'critical-thinking') {
+    return { type: 'critical-thinking', text: value };
   }
   return { type: 'description', text: value };
 }
@@ -187,8 +180,9 @@ export function gradeSummaryOf(result: PracticeResponseResult): string {
 
 /**
  * @description Fills a question's answer fields in from a graded result, so the templates show
- * their normal feedback (MCQ colors + rationale, Short Answer model answer, Diagramming/Programming
- * rationale).
+ * their normal feedback (MCQ colors + rationale, model answer for the three free-text types). The
+ * non-MCQ branch is shared across Short Answer/Description/Critical Thinking — all three only
+ * ever fill the same `modelAnswer`/`keyPoints`/`explanation` fields.
  */
 export function applyGradedResult(
   question: PracticeQuestion,
@@ -199,42 +193,23 @@ export function applyGradedResult(
     reveal.modelAnswer ??
     (reveal.acceptedAnswers.length > 0 ? reveal.acceptedAnswers.join('; ') : '');
 
-  switch (question.type) {
-    case 'mcq':
-      return {
-        ...question,
-        correctOptionId: reveal.correctOptionId ?? '',
-        explanation: result.explanation,
-      };
-    case 'short-answer':
-      return {
-        ...question,
-        // Never left empty once graded — an empty model answer reads as "still grading".
-        modelAnswer: modelAnswer || result.explanation || '—',
-        keyPoints: [
-          ...grading.matchedAnswers.map((answer) => `You covered: ${answer}`),
-          ...grading.rubric.map(
-            (row) => `${row.label}: ${row.pointsAwarded} / ${row.maxPoints} (${row.level})`,
-          ),
-        ],
-      };
-    case 'diagramming':
-    case 'programming': {
-      const parts = [gradeSummaryOf(result)];
-      if (grading.testCases) {
-        parts.push(
-          `Test cases: ${grading.testCases.passedCount} / ${grading.testCases.totalCount} passed.`,
-        );
-      }
-      parts.push(
-        ...grading.rubric.map(
-          (row) => `${row.label}: ${row.pointsAwarded} / ${row.maxPoints} (${row.level}).`,
-        ),
-      );
-      if (modelAnswer) parts.push(`Model answer: ${modelAnswer}`);
-      // Not `result.explanation` here too — the AI Explanation panel already shows it (authored
-      // or AI-generated), so appending it to `rationale` would just duplicate it above that panel.
-      return { ...question, rationale: parts.join('\n') };
-    }
+  if (question.type === 'mcq') {
+    return {
+      ...question,
+      correctOptionId: reveal.correctOptionId ?? '',
+      explanation: result.explanation,
+    };
   }
+  return {
+    ...question,
+    // Never left empty once graded — an empty model answer reads as "still grading".
+    modelAnswer: modelAnswer || result.explanation || '—',
+    keyPoints: [
+      ...grading.matchedAnswers.map((answer) => `You covered: ${answer}`),
+      ...grading.rubric.map(
+        (row) => `${row.label}: ${row.pointsAwarded} / ${row.maxPoints} (${row.level})`,
+      ),
+    ],
+    explanation: result.explanation,
+  };
 }

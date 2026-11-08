@@ -24,7 +24,7 @@ describe('AdminService — own profile', () => {
         role: 'ADMIN',
         emailVerifiedAt: null,
         targetExamDate: null,
-        goalLevel: null,
+        goalCompetencyLevel: null,
         createdAt: new Date('2026-01-15T00:00:00Z'),
         updatedAt: new Date('2026-01-15T00:00:00Z'),
       }),
@@ -123,6 +123,21 @@ describe('AdminService — own profile', () => {
     expect(authService.createAccount).toHaveBeenCalledWith(
       expect.objectContaining({ email: 'ana@example.com' }),
       Role.ADMIN,
+    );
+  });
+
+  it('creates an Admin reviewer account when the Admin reviewer tab is used', async () => {
+    await service.createUser({
+      role: 'admin-reviewer',
+      firstName: 'Ben',
+      lastName: 'Santos',
+      email: 'ben@example.com',
+      password: 'Sup3rSecret',
+    });
+
+    expect(authService.createAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'ben@example.com' }),
+      Role.ADMIN_REVIEWER,
     );
   });
 });

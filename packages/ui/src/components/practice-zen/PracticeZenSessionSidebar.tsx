@@ -18,24 +18,27 @@ function questionNavState(
 }
 
 const NAV_BUTTON_CLASSES: Record<PracticeQuestionNavState, string> = {
-  current: 'bg-gold text-white shadow-sm',
-  flagged: 'bg-[#fffbeb] text-[#8a6a1f] border border-[#fee685] hover:bg-[#fef3c7]',
-  answered: 'bg-[#fff1c9] text-[#8a6a1f] border border-gold/30 hover:bg-[#ffe9a8]',
-  unanswered: 'bg-[#f3f4f6] text-[#99a1af] hover:bg-[#e5e7eb]',
+  current: 'bg-pb-track-current text-pb-surface',
+  flagged: 'bg-pb-red-50 text-pb-red-700 border border-pb-red-300 hover:brightness-95',
+  answered:
+    'bg-pb-track-fill text-pb-track-fill-ink border border-pb-track-fill-border hover:brightness-95',
+  unanswered: 'bg-pb-surface-3 text-pb-faint hover:bg-pb-border',
 };
 
+// Decorative item-type dots, not TOPCIT domains — reuses the same non-themed chart palette
+// (`--pb-domain-*`) that marks a question's answer type apart from its academic subject.
 const ITEM_TYPE_DOT_CLASSES: Record<PracticeQuestionType, string> = {
-  mcq: 'bg-[#00d492]',
-  'short-answer': 'bg-[#00d3f3]',
-  diagramming: 'bg-[#c27aff]',
-  programming: 'bg-[#51a2ff]',
+  mcq: 'bg-pb-domain-sw',
+  'short-answer': 'bg-pb-domain-arch',
+  description: 'bg-pb-domain-data',
+  'critical-thinking': 'bg-pb-domain-sec',
 };
 
 const ITEM_TYPE_LABELS: Record<PracticeQuestionType, string> = {
   mcq: 'Multiple Choice',
   'short-answer': 'Short Answer',
-  diagramming: 'Diagramming',
-  programming: 'Programming',
+  description: 'Descriptive',
+  'critical-thinking': 'Critical Thinking',
 };
 
 export interface PracticeZenSessionSidebarProps {
@@ -72,7 +75,7 @@ export function PracticeZenSessionSidebar(
 
   return (
     <>
-      <aside className="hidden h-full w-[200px] shrink-0 flex-col border-l border-[#f3f4f6] bg-white lg:flex">
+      <aside className="hidden h-full w-[200px] shrink-0 flex-col border-l border-pb-border bg-pb-surface lg:flex">
         <SidebarContent {...props} />
       </aside>
 
@@ -98,23 +101,23 @@ function SidebarContent({
 
   return (
     <div className="flex h-full w-full flex-col">
-      <div className="flex h-[52px] shrink-0 items-end border-b border-[#f3f4f6] px-4 pb-3">
-        <p className="text-[10px] font-bold tracking-wider text-[#d1d5dc] uppercase">Session</p>
+      <div className="flex h-[52px] shrink-0 items-end border-b border-pb-border px-4 pb-3">
+        <p className="text-[10px] font-bold tracking-wider text-pb-faint uppercase">Session</p>
       </div>
 
-      <div className="flex shrink-0 flex-col border-b border-[#f3f4f6] px-4 py-3">
-        <p className="text-xs font-semibold text-navy">{sessionTitle}</p>
-        <p className="pt-0.5 text-[11px] text-[#99a1af]">
+      <div className="flex shrink-0 flex-col border-b border-pb-border px-4 py-3">
+        <p className="text-xs font-semibold text-pb-ink">{sessionTitle}</p>
+        <p className="pt-0.5 text-[11px] text-pb-faint">
           {modeLabel} · Session {sessionNumber}
         </p>
-        <p className="pt-2 text-[10px] text-[#99a1af]">
-          <span className="font-semibold text-navy">{answeredQuestionIds.size}</span> /{' '}
+        <p className="pt-2 text-[10px] text-pb-faint">
+          <span className="font-semibold text-pb-ink">{answeredQuestionIds.size}</span> /{' '}
           {questions.length} answered
         </p>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
-        <p className="text-[10px] font-bold tracking-wider text-[#99a1af] uppercase">Questions</p>
+        <p className="text-[10px] font-bold tracking-wider text-pb-faint uppercase">Questions</p>
 
         <div className="grid grid-cols-5 gap-1.5 pt-3">
           {questions.map((question, index) => {
@@ -144,18 +147,21 @@ function SidebarContent({
         </div>
 
         <div className="flex flex-col gap-1.5 pt-4">
-          <LegendRow swatchClassName="bg-gold" label="Current" />
-          <LegendRow swatchClassName="border border-gold/30 bg-[#fff1c9]" label="Answered" />
-          <LegendRow swatchClassName="border border-[#fee685] bg-[#fffbeb]" label="Flagged" />
+          <LegendRow swatchClassName="bg-pb-track-current" label="Current" />
+          <LegendRow
+            swatchClassName="border border-pb-track-fill-border bg-pb-track-fill"
+            label="Answered"
+          />
+          <LegendRow swatchClassName="border border-pb-red-300 bg-pb-red-50" label="Flagged" />
         </div>
 
         {presentTypes.length > 0 ? (
-          <div className="flex flex-col gap-1.5 border-t border-[#f3f4f6] pt-3 mt-3">
-            <p className="text-[10px] font-bold tracking-wider text-[#d1d5dc] uppercase">
+          <div className="mt-3 flex flex-col gap-1.5 border-t border-pb-border pt-3">
+            <p className="text-[10px] font-bold tracking-wider text-pb-faint uppercase">
               Item types
             </p>
             {presentTypes.map((type) => (
-              <span key={type} className="flex items-center gap-2 text-[10px] text-[#99a1af]">
+              <span key={type} className="flex items-center gap-2 text-[10px] text-pb-faint">
                 <span className={`size-1.5 rounded-full ${ITEM_TYPE_DOT_CLASSES[type]}`} />
                 {ITEM_TYPE_LABELS[type]}
               </span>
@@ -164,13 +170,13 @@ function SidebarContent({
         ) : null}
       </div>
 
-      <div className="shrink-0 border-t border-[#f3f4f6] p-4">
+      <div className="shrink-0 border-t border-pb-border p-4">
         <button
           type="button"
           onClick={onExit}
-          className="h-9 w-full rounded-lg bg-[#16a34a] text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#15803d] active:scale-[0.98]"
+          className="h-9 w-full rounded-lg bg-pb-red-600 text-xs font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-red-700 active:scale-[0.98]"
         >
-          Finish Session
+          End Session
         </button>
       </div>
     </div>
@@ -185,7 +191,7 @@ function LegendRow({
   label: string;
 }): React.JSX.Element {
   return (
-    <span className="flex items-center gap-2 text-[10px] text-[#99a1af]">
+    <span className="flex items-center gap-2 text-[10px] text-pb-faint">
       <span className={`size-3 rounded ${swatchClassName}`} />
       {label}
     </span>

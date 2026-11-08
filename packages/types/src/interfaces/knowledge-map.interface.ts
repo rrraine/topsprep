@@ -9,57 +9,60 @@ import type { StudyPlanTopicStatus } from './study-plan.interface.js';
  */
 export interface TopicMasteryEstimate {
   topicId: string;
-  topicCode: string;
   topicName: string;
-  /** `CompetencyDomain.code`, e.g. `"TECHNOLOGY"` — the two-tier routing's domain axis. */
+  /** `M${Domain.id}`, e.g. `"M1"` — the two-tier routing's domain axis. `Domain.code` was removed
+   *  from the schema; see `LibraryDomain.code`'s doc comment for the derivation. */
   domainCode: string;
   estimate: number;
   observationCount: number;
 }
 
 /**
- * Response to submitting a completed Diagnostic Placement Assessment: the Initial Knowledge Graph
- * Calculation's output — one `TopicMasteryEstimate` per syllabus topic the assessment covered.
- * This is the baseline that seeds the Knowledge Map, Study Roadmap, and adaptive engine starting
- * state (SRS UC-2.1).
- */
-export interface DiagnosticBaselineResult {
-  topics: TopicMasteryEstimate[];
-}
-
-/**
- * A Knowledge Map node's standing against the student's own goal — the Study Plan's statuses,
- * aggregated upward: a section/subject is `priority` if it holds a priority topic, `strong` when
- * its practiced topics average at or above target, `developing` otherwise, and `not-started` until
- * any of its topics has an answer.
+ * The Study Plan's own per-topic standing against the student's goal (priority/developing/strong/
+ * not-started) — drives the Study Plan list and roadmap ranking. The Knowledge Map no longer uses
+ * this for color (see `KnowledgeMapTopic`'s doc comment); it only reads the roadmap's #1 pick via
+ * `isNext`/`hasNext`, so the two screens still agree on what's recommended next even though they
+ * color differently.
  */
 export type MasteryStatus = StudyPlanTopicStatus;
 
-/** A topic on the Knowledge Map — the leaf level, shown in a section's detail panel. */
+/** A topic on the Knowledge Map — the leaf level, shown in a section's detail panel.
+ *  `masteryPercent` is the single source of truth for color: the UI bands it Weak/Building/Strong
+ *  (Std §2.3, `toMasteryBand`/`masteryFillVar`) rather than reading a separately-stored status, so
+ *  it can never drift from the number shown next to it. */
 export interface KnowledgeMapTopic {
   id: string;
-  code: string;
   name: string;
+  /** The topic's real syllabus code, e.g. "1.1.1.1" (`Topic.code`) — never a synthetic position. */
+  code: string;
   subsectionName: string;
   /** `null` until the student has a graded answer on this topic. */
   masteryPercent: number | null;
   observationCount: number;
-  status: MasteryStatus;
   /** Published items — a topic with none can't be practiced yet. */
   itemCount: number;
+  /** Percentage points vs. a week ago — `null` without both a current estimate and a snapshot
+   *  from that far back. Dashboard Focus area's "+3"-style delta. */
+  changeFromPrevious: number | null;
+  /** This topic is the Study Roadmap's #1 priority pick right now — drives the map's "Next"
+   *  marker. Independent of `masteryPercent`'s color (design rule #1's own-goal comparison stays
+   *  purely percentage-driven; this is a separate "what to do next" signal, same source the Study
+   *  Plan and Dashboard already use). */
+  isNext: boolean;
 }
 
 /** A syllabus section — the map's outer ring. */
 export interface KnowledgeMapSection {
   id: string;
-  /** e.g. `3.4`. */
+  /** Syllabus section code, e.g. "1.1" (`Section.code`). */
   code: string;
   name: string;
   /** Mean over practiced topics; `null` before any. */
   masteryPercent: number | null;
   practicedTopicCount: number;
   topicCount: number;
-  status: MasteryStatus;
+  /** Any topic in this section is the roadmap's #1 pick. */
+  hasNext: boolean;
   topics: KnowledgeMapTopic[];
 }
 
@@ -71,14 +74,20 @@ export interface KnowledgeMapArea {
   masteryPercent: number | null;
   practicedTopicCount: number;
   topicCount: number;
-  status: MasteryStatus;
+  /** Any section in this subject has the roadmap's #1 pick. */
+  hasNext: boolean;
   sections: KnowledgeMapSection[];
 }
 
 /** `GET /student/progress/knowledge-map` — the student's own mastery over the whole syllabus. */
 export interface KnowledgeMapOverview {
-  /** Mastery the student's goal level asks for — the `strong` threshold. */
+  /** Mastery the student's goal level asks for, shown as a reference tick — no longer the
+   *  Weak/Building/Strong color cutoff, which is the fixed Std §2.3 bands instead. */
   targetPercent: number;
+  /** `User.goalCompetencyLevel` (1–5), `null` until the student sets one — shown as the map's
+   *  center "Level X" chip. Independent of `overallPercent`'s color; this is the goal, not a
+   *  grade. */
+  goalLevel: number | null;
   /** Mean over every practiced topic; `null` before any. */
   overallPercent: number | null;
   practicedTopicCount: number;

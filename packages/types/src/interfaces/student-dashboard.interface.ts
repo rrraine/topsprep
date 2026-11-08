@@ -1,3 +1,5 @@
+import type { MockExamBenchmark } from './mock-exam.interface.js';
+
 /** One weekday cell in the Weekly Progress strip (Mon–Sun). */
 export interface StudentDashboardWeeklyDay {
   /** Single-letter weekday label, e.g. "M", "T". */
@@ -6,30 +8,49 @@ export interface StudentDashboardWeeklyDay {
   active: boolean;
 }
 
-/** "Your Goal" widget inside the welcome card. */
+/** "Your Goal" widget inside the welcome card, and the Dashboard's Goal tab (SCREEN_SPECS S4). */
 export interface StudentDashboardGoal {
   /** e.g. "Level 3 — Competent". `null` until the student has a goal level set. */
   levelLabel: string | null;
   currentPoints: number;
   targetPoints: number;
   pointsToNextLevel: number;
+  /** +42 / −10 vs an earlier Mock Exam score — `null` together with `scoreChangeSinceLabel`
+   *  until there's an earlier attempt to compare with. */
+  scoreChangePoints: number | null;
+  /** e.g. "since Oct 1" — paired with `scoreChangePoints`. */
+  scoreChangeSinceLabel: string | null;
+  /** Overall mastery progress toward the goal level — average current mastery across the M1–M4
+   *  modules (`StudentDashboardCompetencyProfile.modules`) against the goal's required mastery
+   *  (`StudentDashboardCompetencyProfile.targetPercent`). `percent` is truthfully 0 — not `null`
+   *  — until the student has answered at least one question in any module; `targetPercent` is
+   *  always known, so the bar still renders in that empty state. */
+  masteryProgress: { percent: number; targetPercent: number };
 }
 
 /** "Today's Mission" card. */
 export interface StudentDashboardMission {
-  /** The mission's topic — starts its Study Area session. `null` when there's no pick yet. */
+  /** The mission's topic — starts a one-topic TARGETED practice session. `null` when there's no
+   *  pick yet. */
   topicId: string | null;
+  /** The mission topic's domain code, e.g. "M3" — pairs with `topicId` to build that session's
+   *  `PracticeConfig`. `null` alongside `topicId`. */
+  domainCode: TopcitModuleCode | null;
   /** e.g. "M3 · Networking Fundamentals". `null` until the AI recommender has a pick. */
   moduleLabel: string | null;
   isPriority: boolean;
   description: string | null;
   /** e.g. "Recommended because M3 is currently your weakest area." `null` when there's no basis for a recommendation yet. */
   reasonText: string | null;
+  /** This topic's current mastery estimate, 0-100 — shown alongside `reasonText` so a frozen
+   *  "Up next" pick still reflects live progress. `null` until the student has a gradable answer
+   *  on it. */
+  competencyPercent: number | null;
   activityCount: number;
   estimatedMinutes: number;
 }
 
-/** "Weekly Progress" card. */
+/** "Weekly Progress" card / Dashboard "Week" tab (SCREEN_SPECS S4). */
 export interface StudentDashboardWeeklyProgress {
   daysStudied: number;
   totalDaysInWeek: number;
@@ -37,6 +58,9 @@ export interface StudentDashboardWeeklyProgress {
   /** `null` until at least one question has been answered this week. */
   accuracyPercent: number | null;
   days: StudentDashboardWeeklyDay[];
+  /** Today's Study Plan queue (`StudyPlanOverview.todayQueue`) — "N / M lessons done today". */
+  todayLessonsDone: number;
+  todayLessonsPlanned: number;
 }
 
 /** "TOPCIT Countdown" card. */
@@ -101,9 +125,20 @@ export interface StudentDashboardCompetencyProfile {
 export interface StudentDashboardOverview {
   daysUntilExam: number | null;
   goal: StudentDashboardGoal;
-  mission: StudentDashboardMission;
+  /** Up to 3 topics for the "Up next" carousel, roadmap-priority order. Empty until the roadmap
+   *  has a pick. */
+  missions: StudentDashboardMission[];
+  /** Whether the student has submitted their Diagnostic Assessment (pre-assessment). Drives the
+   *  "Up next" carousel's extra Diagnostic Assessment CTA slide — only shown while `false`. */
+  hasTakenPreAssessment: boolean;
+  /** `false` until the student saves their study plan (still on the every-day / 30 min defaults) —
+   *  the "Up next" carousel then leads with a slide prompting them to set it up. */
+  studyPlanConfigured: boolean;
   weeklyProgress: StudentDashboardWeeklyProgress;
   countdown: StudentDashboardCountdown;
   streak: StudentDashboardStreak;
   competencyProfile: StudentDashboardCompetencyProfile;
+  /** Dashboard Benchmark tab (v4.1) — `null` until the student has submitted a Mock Exam. See
+   *  `MockExamBenchmark` (mock-exam.interface.ts) and `CLOSED_DECISIONS.md`. */
+  benchmark: MockExamBenchmark | null;
 }

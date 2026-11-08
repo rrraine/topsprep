@@ -54,22 +54,30 @@ called: `AuthService` (`users` table), `ContentBankService` (`practice_items`/`i
 
 Returns `AdminDashboardOverview` (`packages/types/src/interfaces/admin-dashboard.interface.ts`).
 
-| Field                                                                                | Source                                                                                                     | Notes                                                               |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `kpis[total-users]`                                                                  | `User.count({role: STUDENT})`                                                                              |                                                                     |
-| `kpis[total-questions]`                                                              | `PracticeItem.count()`                                                                                     |                                                                     |
-| `kpis[awaiting-review]`                                                              | `ItemDraft.count({status: PENDING})`                                                                       |                                                                     |
-| `kpis[active-this-week]`                                                             | **omitted**                                                                                                | `PracticeSession` now shipped (D4 resolved) — query not written yet |
-| `userGrowth`                                                                         | `User.createdAt` bucketed by trailing 6 months                                                             | Real data — registration timestamps exist today                     |
-| `weeklySessions`                                                                     | **empty array**                                                                                            | `PracticeSession` now shipped (D4 resolved) — query not written yet |
-| `contentDistribution`                                                                | `SyllabusTopic` × published `PracticeItem` count, topics with 0 items dropped                              | Real data                                                           |
-| `recentActivity`                                                                     | Merge of 5 most-recent registrations + 5 most-recent `ItemDraft` submit/review events, sorted, capped at 8 | Real data                                                           |
-| `quickStats[content-published]`                                                      | `PracticeItem.count()`                                                                                     |                                                                     |
-| `quickStats[mock-exam-questions, avg-study-sessions-per-user, active-roadmap-users]` | **omitted**                                                                                                | No item/mock-exam split, no sessions, no `Roadmap` table yet        |
+| Field                                    | Source                                                                                                     | Notes                                                       |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `summary.students.total`                 | `User.count({role: STUDENT})`                                                                              |                                                             |
+| `summary.students.activeThisWeek`        | Distinct students with a `PracticeSession` started this study week                                         | `ProgressSyncService.getPlatformActivity`                   |
+| `summary.students.withRoadmap`           | Distinct students with an answer-backed `MasteryEstimate`                                                  | The roadmap is computed from these on read                  |
+| `summary.questionBank.published`         | `PracticeItem.count()`                                                                                     |                                                             |
+| `summary.questionBank.mockExamPool`      | Same as `published`                                                                                        | Every published item is eligible for Mock Exam papers today |
+| `summary.questionBank.mockExamsThisWeek` | Submitted `MOCK_EXAM` sessions this study week                                                             |                                                             |
+| `summary.review.pending`                 | `ItemDraft.count({status: PENDING})`                                                                       |                                                             |
+| `summary.avgSessionsPerStudent`          | Submitted sessions ÷ registered students, one decimal                                                      |                                                             |
+| `userGrowth`                             | `User.createdAt` bucketed by trailing 6 months                                                             |                                                             |
+| `weeklySessions`                         | Sessions started per day, Mon–Sun of the study week                                                        |                                                             |
+| `contentDistribution`                    | `SyllabusTopic` × published `PracticeItem` count, topics with 0 items dropped                              |                                                             |
+| `recentActivity`                         | Merge of 5 most-recent registrations + 5 most-recent `ItemDraft` submit/review events, sorted, capped at 8 |                                                             |
+| `studentMastery`                         | Answer-backed `MasteryEstimate`s of Student accounts, banded per topic and per module (Area)               | `ProgressSyncService.getCohortMastery`, see below           |
 
-An omitted `kpis`/`quickStats` id is not an oversight — the frontend already renders a per-id
-empty state for exactly this case (`mergeAdminDashboardKpis`/`mergeAdminDashboardQuickStats` in
-`apps/admin/lib/dashboard-api.ts`), so omission is the correct signal, not a fabricated `0`.
+`studentMastery` is the cohort-wide strengths and weaknesses view. Each estimate is labelled Weak
+(< 55%), Building (55–74%) or Strong (≥ 75%) via `MASTERY_BAND_THRESHOLDS` in `@topsprep/types`.
+A topic's split counts each student's estimate on that topic; a module's split counts each student
+once, by the average of their estimates across the module's topics. Every module and topic is
+always returned in syllabus order. `bands` stays `null` until `MIN_STUDENTS_FOR_COHORT_STATS` (5)
+students are behind it, so a small group's numbers can't point back to one student. Aggregate
+only: no student names or per-student values are returned. Each topic also carries its Content
+Bank `itemCount`, so a weak topic with few questions stands out.
 
 ### `GET /admin/content-bank/items`
 
@@ -103,6 +111,37 @@ Returns `ContentBankListResponse`. Merges two tables per D1 (`practice_items` = 
 - Merge-and-paginate happens in application code (fetch up to 1000 rows per table, merge-sort,
   slice) rather than one cross-table SQL query — correct at this project's pilot scale (NFR
   target: ≥600 items), not built to scale past it.
+
+### Content Bank actions: view, status, delete, import
+
+All `ADMIN`-only, on `AdminController`, served by `AdminContentBankService`
+(`apps/api/src/admin/admin-content-bank.service.ts`), which calls `ContentBankService`.
+
+| Route                                        | Body                                              | Returns                                                                                                           |
+| -------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `POST /admin/content-bank/items`             | `CreateContentBankItemInput`                      | 201, empty                                                                                                        |
+| `POST /admin/content-bank/items/import`      | `{ items: CreateContentBankItemInput[] }` (1–500) | 201 `{ created, failed: { row, message }[] }` (rows saved one by one)                                             |
+| `GET /admin/content-bank/items/:id`          |                                                   | `ContentBankItemDetail`: every answer key, `allowedStatuses`, `statusNote`, `deleteBlockedReason`; 404 if missing |
+| `PATCH /admin/content-bank/items/:id/status` | `{ status }`                                      | `{ id, status }`; `id` is new after an approval (see below)                                                       |
+| `DELETE /admin/content-bank/items/:id`       |                                                   | 204; 409 with the reason if it can't be deleted; 404 if missing                                                   |
+
+**Status moves** (`content-bank/content-bank-rules.util.ts`, `statusMovesFor`):
+
+- Draft ↔ Under review: any admin, any time (only `ItemDraft.status` changes).
+- Under review → Published is an **approval**, by an admin other than the submitter (403
+  otherwise, matching the `reviewer_id ≠ submitted_by_id` DB check). In one transaction the draft
+  becomes `APPROVED` with this admin as reviewer and is copied into a new `PracticeItem`
+  (`draftId` links back), so the response carries the live item's new `id`. AI drafts therefore
+  only go live through a second admin (design rule #3).
+- Draft → Published directly: 400. Published → anything: 409 (students may have answered it).
+
+**Delete:** drafts can always be deleted. A published item only while no `ItemResponse` or
+`MockExamItem` references it (both FKs are `Restrict`), otherwise 409 with the reason.
+
+**Notifications:** every successful add, import, status change and delete pushes one
+`QUESTION_BANK_ACTIVITY` notification to every other admin (not the one who made it), naming who
+did it and quoting the question (`admin/question-bank-notice.util.ts`). An import is one
+notification for the whole file. Pushing is best-effort: a failure is logged, never returned.
 
 ### `GET /admin/profile` / `PATCH /admin/profile` — the Admin's own Profile page
 
@@ -337,7 +376,7 @@ refuses `MOCK_EXAM` — Mock Exams start only through the routes below.
 | `POST /student/mock-exam/attempts/:id/submit`         | → `SubmitMockExamResult` (grades everything)      |
 | `GET /student/mock-exam/attempts/:id/result`          | → `MockExamResult`                                |
 
-One attempt per calendar week (Mon–Sun, Asia/Manila), counted from the start; an open attempt is
+Unlimited attempts (weekly limit removed 2026-10-31, see CLOSED_DECISIONS.md); an open attempt is
 resumed, not duplicated (per-student advisory lock). Papers fill the official per-subject counts
 (M1 21, M2 19, M3 18, M4 17) aiming at the official type mix (MCQ 19% / SA 12% / Description 21% /
 Performance 48% of points, as question counts via typical item points), spread across topics,
@@ -388,9 +427,12 @@ from current data — at most once a minute per user (Redis) — idempotently by
 client polls every 60 s and toasts new arrivals. Student notifications are about the student's own
 study (welcome, diagnostic/study reminders, Mock Exam open/result, exam countdown, topic goal
 reached, weekly summary, new items) — never a comparison with others. Admin notifications are
-daily digests of platform events (items added, students registered, Mock Exams submitted —
-aggregate scores only, no student named — review queue pending, AI grading failures, Mock Exam
-pool too thin). Schema: `docs/SCHEMA-CHANGES.md` §7.
+daily digests of platform events (students registered, Mock Exams submitted — aggregate scores
+only, no student named — review queue pending, AI grading failures, Mock Exam pool too thin), plus
+one pushed `QUESTION_BANK_ACTIVITY` notification per Content Bank change by another admin (see
+"Content Bank actions" above; this replaced the admin "items added" digest). The Admin bell opens a
+notification's full message in a modal and never navigates to `href`. Schema:
+`docs/SCHEMA-CHANGES.md` §7.
 
 ### `GET /student/practice/items/:id`
 
@@ -410,7 +452,7 @@ items from its own topic. Correctness is **never** client-supplied here.
 | MCQ                         | exact option match                                                          | 5      | yes     |
 | Short Answer/Identification | normalize → exact/alias → fuzzy; `10 / requiredCount × hits`                | 10     | yes     |
 | Short Answer/Written        | concept checker; AI concept check only if that can't confirm full credit    | 10     | yes     |
-| Description                 | AI rubric (static `DESCRIPTION_RUBRIC`) vs. `explanation`, at item leniency | 30     | no      |
+| Description                 | AI rubric (static `DESCRIPTIVE_RUBRIC`) vs. `explanation`, at item leniency | 30     | no      |
 | Performance/Case Analysis   | AI rubric (item's own rubric) vs. `modelAnswer`                             | 40–100 | no      |
 | Performance/UML Diagram     | draw.io XML → Mermaid text → AI rubric vs. `modelAnswer`                    | 40–100 | no      |
 | Performance/Coding          | Judge0 test cases (40%) + AI `PROGRAMMING_RUBRIC` (60%)                     | 40–100 | no      |

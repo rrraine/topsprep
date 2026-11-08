@@ -3,20 +3,24 @@ import { CheckIcon } from '../icons/CheckIcon';
 export interface OnboardingOptionCardProps {
   selected: boolean;
   onClick: () => void;
-  /** Left-hand badge/number slot — its own selected-state styling is the caller's responsibility. */
+  /** Left-hand 48px tile — see `OnboardingOptionTile`. */
   leading: React.ReactNode;
   title: string;
-  /** Optional small pill next to the title, e.g. "Common goal". */
-  tag?: string;
-  subtitleLines: string[];
-  /** Optional status pill shown above the radio, e.g. "Registration Open". */
-  trailingStatus?: { label: string; tone: 'success' | 'neutral' };
+  description?: string;
+  /** Optional trailing chip before the check, e.g. "Registration Open", "Common goal". */
+  chip?: { label: string; tone: 'success' | 'neutral' };
 }
 
+const CHIP_TONE_CLASSES: Record<'success' | 'neutral', string> = {
+  success: 'bg-pb-green-100 text-pb-green-700',
+  neutral: 'bg-pb-surface-3 text-pb-muted',
+};
+
 /**
- * @description Selectable card row used across onboarding steps: a leading badge, a title (with
- * an optional inline tag), one or two lines of supporting copy, and a trailing radio indicator.
- * Selected state swaps the card to a gold-tinted background and border and fills the radio.
+ * @description Selectable onboarding row (prototype `obDates`/`obLevels`): a leading 48px tile,
+ * a 14px/700 title over a 12px muted description, an optional trailing chip, and a trailing
+ * check indicator. The chosen card is marked by an ink outline and the filled check only — no
+ * green fill on the card or its tile.
  * @param props - Content slots plus selection state/handler.
  */
 export function OnboardingOptionCard({
@@ -24,56 +28,63 @@ export function OnboardingOptionCard({
   onClick,
   leading,
   title,
-  tag,
-  subtitleLines,
-  trailingStatus,
+  description,
+  chip,
 }: OnboardingOptionCardProps): React.JSX.Element {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`flex w-full items-center gap-3.5 rounded-2xl border px-4 py-3.5 text-left transition-colors duration-150 ${
-        selected ? 'border-gold/40 bg-gold/15' : 'border-[#f3f4f6] bg-white hover:border-[#e5e7eb]'
+      aria-pressed={selected}
+      className={`flex w-full items-center gap-3.5 rounded-2xl border bg-pb-surface py-3 pr-4 pl-3 text-left text-pb-ink transition-colors duration-150 hover:border-pb-ink ${
+        selected ? 'border-pb-ink' : 'border-pb-border'
       }`}
     >
       {leading}
 
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-semibold text-[#101828]">{title}</p>
-          {tag ? (
-            <span className="rounded-full bg-gold/30 px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#7a5a12] uppercase">
-              {tag}
-            </span>
-          ) : null}
-        </div>
-        {subtitleLines.map((line, index) => (
-          <p key={index} className={`text-xs ${index === 0 ? 'text-[#6a7282]' : 'text-[#99a1af]'}`}>
-            {line}
-          </p>
-        ))}
-      </div>
-
-      <div className="flex shrink-0 flex-col items-end gap-2">
-        {trailingStatus ? (
-          <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-              trailingStatus.tone === 'success'
-                ? 'bg-[#dcfce7] text-[#15803d]'
-                : 'bg-[#f3f4f6] text-[#6a7282]'
-            }`}
-          >
-            {trailingStatus.label}
-          </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-[14px] font-bold">{title}</span>
+        {description ? (
+          <span className="text-[12px] leading-normal text-pb-muted">{description}</span>
         ) : null}
+      </span>
+
+      {chip ? (
         <span
-          className={`flex size-5 items-center justify-center rounded-full border transition-colors duration-150 ${
-            selected ? 'border-gold bg-gold text-white' : 'border-[#d1d5dc] bg-white'
-          }`}
+          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${CHIP_TONE_CLASSES[chip.tone]}`}
         >
-          {selected ? <CheckIcon className="size-2.5" /> : null}
+          {chip.label}
         </span>
-      </div>
+      ) : null}
+
+      <span
+        className={`flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-150 ${
+          selected
+            ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
+            : 'border-pb-border-strong bg-pb-surface'
+        }`}
+      >
+        {selected ? <CheckIcon className="size-2.5" /> : null}
+      </span>
     </button>
+  );
+}
+
+/**
+ * @description The 48px leading tile for an `OnboardingOptionCard` (prototype): a small green
+ * eyebrow (e.g. "NOV", "LVL", "TBD") over a 17px/700 value (the day, the level, "?").
+ */
+export function OnboardingOptionTile({
+  eyebrow,
+  value,
+}: {
+  eyebrow: string;
+  value: string;
+}): React.JSX.Element {
+  return (
+    <span className="flex size-12 shrink-0 flex-col items-center justify-center rounded-xl border border-pb-border bg-pb-surface leading-none">
+      <span className="text-[10px] font-semibold text-pb-green-700">{eyebrow}</span>
+      <span className="mt-[3px] text-[17px] font-bold">{value}</span>
+    </span>
   );
 }

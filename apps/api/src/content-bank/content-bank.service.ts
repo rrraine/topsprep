@@ -1,30 +1,48 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { ItemOrigin, ItemType, ReviewStatus, type Prisma } from '@topsprep/db';
 import {
-  CODING_TEST_CASE_COUNT,
-  DESCRIPTION_POINTS,
-  MAX_CODING_TOTAL_SCORE,
-  MAX_REFERENCE_DIAGRAM_CHARS,
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  ContextType,
+  PUBLISHED_QUESTION_FILTER,
+  QuestionType,
+  ReviewStatus,
+  type Prisma,
+} from '@topsprep/db';
+import {
+  CRITICAL_THINKING_SCORE_TIERS,
+  DESCRIPTIVE_POINTS,
   MCQ_POINTS,
-  MIN_CODING_TOTAL_SCORE,
   SHORT_ANSWER_POINTS,
   type StudentPracticeItem,
-  type ContentBankDifficulty,
   type ContentBankItem,
+  type ContentBankItemContent,
+  type ContentBankItemDetail,
   type ContentBankItemType,
   type ContentBankStatus,
   type CreateContentBankItemInput,
-  type PerformanceContentData,
-  type PerformanceSubtype,
+  type LibraryQuestionType,
+  type PracticeItemContext,
   type ShortAnswerContentData,
-  type SyllabusTaxonomyArea,
+  type SyllabusTaxonomyDomain,
 } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
+import {
+  CONTENT_BANK_STATUS_LABEL,
+  deleteBlockedReason,
+  statusMovesFor,
+} from './content-bank-rules.util.js';
 import type { GradableItem } from './grading/grading.service.js';
 import {
   maxPointsFor,
   readGradableContent,
   toStudentItemContent,
+  type QuestionContentRow,
 } from './grading/item-content.util.js';
 
 interface ModuleStatus {
@@ -34,11 +52,10 @@ interface ModuleStatus {
 
 export interface TopicSummary {
   id: string;
-  code: string;
   name: string;
-  domainCode: string;
-  domainName: string;
-  /** Count of published (safe-to-serve) `PracticeItem` rows only — never `ItemDraft` rows, so a
+  /** The dotted syllabus number, e.g. `1.4.1` — used to disambiguate a repeated Topic name. */
+  code: string;
+  /** Count of published (safe-to-serve) `Question` rows only — never `QuestionDraft` rows, so a
    * student-facing caller never learns about unapproved content (design rule #3). */
   itemCount: number;
 }
@@ -52,44 +69,79 @@ export interface DraftActivityEvent {
   id: string;
   topicName: string;
   status: ReviewStatus;
-  submittedAt: Date;
-  reviewedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 /** See `ContentBankService.getGradableItem`. */
 export interface GradableItemRecord extends GradableItem {
   id: string;
   topicId: string;
-  type: ItemType;
+  type: QuestionType;
+  /** Shown after answering/revealing — `Question.aiExplanationText`. */
+  aiExplanationText: string;
 }
 
 /** See `ContentBankService.listMockExamCandidates`. */
 export interface MockExamCandidate {
   id: string;
   topicId: string;
-  type: ItemType;
-  /** Area code, `M1`–`M4`. */
+  type: QuestionType;
+  /** Domain code, `M1`–`M4`. */
   subjectCode: string;
 }
 
 /** See `ContentBankService.listSyllabusTopicsInOrder`. */
 export interface SyllabusTopicEntry {
   id: string;
-  code: string;
   name: string;
-  /** 0-based position in the official syllabus, across all Areas. */
+  /** The topic's own dotted syllabus code, e.g. `1.4.1.2` (`Topic.code`) — the Knowledge Map's
+   *  leaf-node label; truthful even though it's one segment longer than the Std doc's 3-level
+   *  `1.1.1` numbering, since the schema later grew a Subsection layer the Std doc predates. */
+  topicCode: string;
+  /** 0-based position in the official syllabus, across all Domains. */
   syllabusOrder: number;
   /** e.g. `M1` — the TOPCIT module code. */
   areaCode: string;
   areaName: string;
-  domainCode: string;
-  /** The Knowledge Map's second ring groups topics by Section (e.g. `3.4 Network Technologies`). */
+  /** The Knowledge Map's second ring groups topics by Section (e.g. `Network Technologies`). */
   sectionId: string;
-  sectionCode: string;
   sectionName: string;
+  /** The dotted syllabus number, e.g. `1.4`. */
+  sectionCode: string;
   subsectionName: string;
   /** Published items only (design rule #3). */
   itemCount: number;
+}
+
+/** One item under a Topic, Library-safe (no answer key) — see `ContentBankService.listLibraryTopics`. */
+export interface RawLibraryItem {
+  id: string;
+  type: LibraryQuestionType;
+  question: string;
+  createdAt: Date;
+}
+
+/** One Topic (the Library's "Subtopic" — see `library.interface.ts`) with its Domain/Section
+ *  context and published items, in syllabus order. Consumed by `student/library-overview.util.ts`. */
+export interface RawLibraryTopic {
+  topicId: string;
+  topicName: string;
+  /** The Topic's official syllabus code, e.g. `1.1.1__SOFTWARE_REUSE`. */
+  topicCode: string;
+  sectionId: string;
+  sectionName: string;
+  /** The Section's official syllabus code, e.g. `1.1`. */
+  sectionCode: string;
+  /** `Section.description` (Markdown source) — shown when the Section row is expanded. */
+  sectionDescription: string;
+  areaCode: string;
+  areaName: string;
+  /** The Topic's parent `Subsection.description` (Markdown source) — `Topic` itself has no
+   *  description column, and the Subsection layer is otherwise flattened away here, but its text
+   *  is still the closest real syllabus description a Subtopic card has to show. */
+  subsectionDescription: string;
+  items: RawLibraryItem[];
 }
 
 export interface PendingReviewSummary {
@@ -108,10 +160,12 @@ export interface ContentBankTotals {
   totalPoints: number;
 }
 
-const FIXED_POINTS_BY_TYPE: Record<Exclude<ItemType, 'PERFORMANCE'>, number> = {
-  [ItemType.MCQ]: MCQ_POINTS,
-  [ItemType.SHORT_ANSWER]: SHORT_ANSWER_POINTS,
-  [ItemType.DESCRIPTION]: DESCRIPTION_POINTS,
+// CRITICAL_THINKING is excluded too — its points are the admin-set `criticalThinkingScore`
+// column, not a fixed amount.
+const FIXED_POINTS_BY_TYPE: Record<Exclude<QuestionType, 'CRITICAL_THINKING'>, number> = {
+  [QuestionType.MULTIPLE_CHOICE]: MCQ_POINTS,
+  [QuestionType.SHORT_ANSWER]: SHORT_ANSWER_POINTS,
+  [QuestionType.DESCRIPTIVE]: DESCRIPTIVE_POINTS,
 };
 
 interface ListItemsQuery {
@@ -119,7 +173,6 @@ interface ListItemsQuery {
   pageSize: number;
   topic?: string;
   type?: ContentBankItemType;
-  difficulty?: ContentBankDifficulty;
   status?: ContentBankStatus;
 }
 
@@ -139,42 +192,12 @@ interface FetchedItems {
 // query — bounded by this at each source table, well past the pilot's ≥600-item scale target.
 const MAX_MERGE_FETCH = 1000;
 
-// Spreadsheet sentinels for "no value in this column" (see docs/question_bank/scripts' `usable()`
-// helpers). Every importer but the MCQ one filters these out before writing `explanation` — the
-// MCQ importer doesn't, so ~301 MCQ rows have the literal string "N/A" as their `explanation`,
-// not a real one. `getAuthoredExplanation` must not hand a student "N/A" as their explanation.
-const NO_AUTHORED_EXPLANATION = new Set(['N/A', 'No additional explanation provided.']);
-
-// A2 (item difficulty tier naming) is deferred in DATA-MODEL.md — `difficulty` stays a bare 1-5
-// integer with no agreed tier names. This bucketing into the frontend's three-tier
-// `ContentBankDifficulty` is provisional until A2 is resolved.
-function toContentBankDifficulty(difficulty: number): ContentBankDifficulty {
-  if (difficulty <= 2) return 'easy';
-  if (difficulty === 3) return 'medium';
-  return 'hard';
-}
-
-function difficultyBucketRange(bucket: ContentBankDifficulty): { gte: number; lte: number } {
-  if (bucket === 'easy') return { gte: 1, lte: 2 };
-  if (bucket === 'medium') return { gte: 3, lte: 3 };
-  return { gte: 4, lte: 5 };
-}
-
-// A2 (item difficulty tier naming) is deferred — same caveat as `toContentBankDifficulty`. Picks
-// one representative int per bucket, chosen to fall inside that bucket's own
-// `difficultyBucketRange` so a freshly-created item round-trips through the Content Bank filter.
-function fromContentBankDifficulty(bucket: ContentBankDifficulty): number {
-  if (bucket === 'easy') return 2;
-  if (bucket === 'medium') return 3;
-  return 4;
-}
-
 /**
  * Hand-rolled runtime check for `shortAnswer` — see `CreateContentBankItemDto`'s doc comment for
  * why this isn't a class-validator nested DTO tree. Deliberately structural/shallow (right shape,
- * right primitive types) rather than re-deriving every authoring rule (e.g. alias uniqueness) the
- * Admin UI already enforces — this exists to reject garbage, not to re-validate a trusted admin's
- * already-checked form.
+ * right primitive types) — this exists to reject garbage, not to re-validate a trusted admin's
+ * already-checked form. Identification style only now — one accepted answer per blank already
+ * named in the question text.
  */
 function assertValidShortAnswerContentData(
   value: unknown,
@@ -185,136 +208,99 @@ function assertValidShortAnswerContentData(
   if (!value || typeof value !== 'object') invalid();
   const record = value as Record<string, unknown>;
 
-  if (record.subtype === 'IDENTIFICATION') {
-    if (typeof record.requiredCount !== 'number') invalid();
-    if (!Array.isArray(record.answers) || record.answers.length === 0) invalid();
-    for (const answer of record.answers as unknown[]) {
-      if (!answer || typeof answer !== 'object') invalid();
-      const a = answer as Record<string, unknown>;
-      if (typeof a.id !== 'number' || typeof a.text !== 'string' || !Array.isArray(a.aliases)) {
-        invalid();
-      }
-    }
-    return;
+  if (
+    !Array.isArray(record.answers) ||
+    record.answers.length === 0 ||
+    record.answers.some((answer) => typeof answer !== 'string' || !answer.trim())
+  ) {
+    invalid();
   }
-
-  // Written has nothing to validate beyond the subtype — graded like Description, against the
-  // item's shared `explanation` column (see WrittenContentData's doc comment).
-  if (record.subtype === 'WRITTEN') return;
-
-  invalid();
 }
 
-/** Coding and UML/Diagram share the admin-set 40–100 `totalScore` range. */
-function isValidTotalScore(value: unknown): boolean {
-  return (
-    typeof value === 'number' &&
-    Number.isFinite(value) &&
-    value >= MIN_CODING_TOTAL_SCORE &&
-    value <= MAX_CODING_TOTAL_SCORE
-  );
-}
-
-/** A UML/Diagram reference diagram must be draw.io XML or Mermaid text — the Add Question modal
- *  already rejects other files, this is the server-side backstop. draw.io content has to look
- *  like a draw.io file, or the grader's `parseDrawioXml` would find nothing to compare against. */
-function isValidReferenceDiagram(value: unknown): boolean {
-  if (!value || typeof value !== 'object') return false;
-  const diagram = value as Record<string, unknown>;
-  if (diagram.format !== 'drawio' && diagram.format !== 'mermaid') return false;
-  if (typeof diagram.fileName !== 'string') return false;
-  if (typeof diagram.content !== 'string') return false;
-  const content = diagram.content.trim();
-  if (!content || content.length > MAX_REFERENCE_DIAGRAM_CHARS) return false;
-  return diagram.format === 'mermaid' || /<mxfile|<mxGraphModel/.test(content);
-}
-
-/**
- * Hand-rolled runtime check for `performance` — same reasoning as
- * `assertValidShortAnswerContentData`: Coding's 25-test-case array and the rubric-graded
- * subtypes' open-ended criteria don't map cleanly onto a class-validator nested DTO tree.
- */
-function assertValidPerformanceContentData(
+/** Hand-rolled runtime check for `description`/`criticalThinking` — same reasoning as
+ *  `assertValidShortAnswerContentData`. No leniency pick anymore (removed; a redesigned rubric is
+ *  deferred, see `TO-RESOLVE.md`). */
+function assertValidModelAnswerContentData(
   value: unknown,
-): asserts value is PerformanceContentData {
+): asserts value is { modelAnswerText: string } {
   const invalid = (): never => {
-    throw new BadRequestException('Invalid performance content');
+    throw new BadRequestException('Invalid content: expected a modelAnswerText');
   };
   if (!value || typeof value !== 'object') invalid();
   const record = value as Record<string, unknown>;
-  if (record.scenario !== null && typeof record.scenario !== 'string') invalid();
+  if (typeof record.modelAnswerText !== 'string' || !record.modelAnswerText.trim()) invalid();
+}
 
-  if (record.subtype === 'CODING') {
-    if (!Array.isArray(record.testCases) || record.testCases.length !== CODING_TEST_CASE_COUNT) {
-      invalid();
-    }
-    for (const testCase of record.testCases as unknown[]) {
-      if (!testCase || typeof testCase !== 'object') invalid();
-      const t = testCase as Record<string, unknown>;
-      if (typeof t.stdin !== 'string' || typeof t.expectedOutput !== 'string') invalid();
-    }
-    if (!isValidTotalScore(record.totalScore)) invalid();
+/** Hand-rolled runtime check for an item's shared `context` block — any item type may set one. */
+function assertValidContext(value: unknown): asserts value is PracticeItemContext | null {
+  if (value === null || value === undefined) return;
+  const invalid = (): never => {
+    throw new BadRequestException('Invalid context block');
+  };
+  if (typeof value !== 'object') invalid();
+  const record = value as Record<string, unknown>;
+  if (record.type === 'text') {
+    if (typeof record.markdown !== 'string' || !record.markdown.trim()) invalid();
     return;
   }
-
-  if (record.subtype === 'UML_DIAGRAM') {
-    if (!isValidTotalScore(record.totalScore)) invalid();
-    if (!isValidReferenceDiagram(record.referenceDiagram)) invalid();
+  if (record.type === 'image') {
+    if (typeof record.imageUrl !== 'string' || !record.imageUrl.trim()) invalid();
+    if (typeof record.altText !== 'string') invalid();
     return;
   }
-
-  if (record.subtype === 'CASE_ANALYSIS') {
-    if (typeof record.modelAnswer !== 'string' || !record.modelAnswer) invalid();
-    if (!record.rubric || typeof record.rubric !== 'object') invalid();
-    return;
-  }
-
   invalid();
 }
 
-function fromContentBankItemType(type: ContentBankItemType): ItemType {
+function isValidCriticalThinkingScore(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    (CRITICAL_THINKING_SCORE_TIERS as readonly number[]).includes(value)
+  );
+}
+
+function fromContentBankItemType(type: ContentBankItemType): QuestionType {
   switch (type) {
     case 'multiple-choice':
-      return ItemType.MCQ;
+      return QuestionType.MULTIPLE_CHOICE;
     case 'short-answer':
-      return ItemType.SHORT_ANSWER;
+      return QuestionType.SHORT_ANSWER;
     case 'description':
-      return ItemType.DESCRIPTION;
-    case 'performance':
-      return ItemType.PERFORMANCE;
+      return QuestionType.DESCRIPTIVE;
+    case 'critical-thinking':
+      return QuestionType.CRITICAL_THINKING;
   }
 }
 
-function toContentBankItemType(type: ItemType): ContentBankItemType {
+function toContentBankItemType(type: QuestionType): ContentBankItemType {
   switch (type) {
-    case ItemType.MCQ:
+    case QuestionType.MULTIPLE_CHOICE:
       return 'multiple-choice';
-    case ItemType.SHORT_ANSWER:
+    case QuestionType.SHORT_ANSWER:
       return 'short-answer';
-    case ItemType.DESCRIPTION:
+    case QuestionType.DESCRIPTIVE:
       return 'description';
-    case ItemType.PERFORMANCE:
-      return 'performance';
+    case QuestionType.CRITICAL_THINKING:
+      return 'critical-thinking';
   }
 }
 
-/** `type === ItemType.PERFORMANCE` only — reads `contentData.subtype` back out for the Content
- *  Bank list's `performanceSubtype` column. Trusts the stored shape (written by `buildContentData`
- *  via `assertValidPerformanceContentData`) rather than re-validating it on every read. */
-function toPerformanceSubtype(contentData: unknown): PerformanceSubtype | undefined {
-  const subtype = (contentData as Record<string, unknown> | null)?.subtype;
-  return subtype === 'CODING' || subtype === 'UML_DIAGRAM' || subtype === 'CASE_ANALYSIS'
-    ? subtype
-    : undefined;
+/** The nested-create inputs `createItem` builds for `Question.mcqOption`/`modelAnswer`/
+ *  `contextBlock` — shared between the `published` (`Question`) and draft (`QuestionDraft`)
+ *  paths, since both attach the same child rows. */
+interface ChildCreates {
+  mcqOption?: Prisma.MCQOptionCreateWithoutQuestionInput;
+  modelAnswer?: Prisma.ModelAnswerCreateWithoutQuestionInput;
+  contextBlock?: Prisma.ContextBlockCreateWithoutQuestionInput;
+  criticalThinkingScore: number | null;
 }
 
-/** Builds `PracticeItem`/`ItemDraft.contentData` from the type-specific fields on a create
- *  request — mirrors exactly what each `AddQuestionModal` branch sends, per `schema.prisma`'s
- *  `contentData` doc comment. Throws `BadRequestException` on a missing/malformed payload for the
- *  chosen `type` rather than silently persisting an incomplete item. Returns `unknown`, cast to
- *  `Prisma.InputJsonValue` at the single Prisma call site — Prisma's JSON input type requires an
- *  index signature that plain typed interfaces don't have, the standard escape hatch for this. */
-function buildContentData(input: CreateContentBankItemInput): unknown {
+/** Builds the type-specific child rows from a create request's type-specific fields — mirrors
+ *  exactly what each `AddQuestionModal` branch sends. Throws `BadRequestException` on a
+ *  missing/malformed payload for the chosen `type` rather than silently persisting an incomplete
+ *  item. */
+function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
+  const contextBlock = buildContextBlockCreate(input.context ?? null);
+
   switch (input.type) {
     case 'multiple-choice': {
       if (!input.options || input.options.length < 2 || !input.correctAnswer) {
@@ -322,49 +308,143 @@ function buildContentData(input: CreateContentBankItemInput): unknown {
           'Multiple-choice items need at least 2 options and a correctAnswer',
         );
       }
-      return { options: input.options, answer: input.correctAnswer };
+      return {
+        mcqOption: { options: input.options, correctAnswer: [input.correctAnswer] },
+        contextBlock,
+        criticalThinkingScore: null,
+      };
     }
     case 'short-answer': {
       if (!input.shortAnswer) {
         throw new BadRequestException('Short-answer items need shortAnswer content');
       }
       assertValidShortAnswerContentData(input.shortAnswer);
-      return input.shortAnswer;
+      return {
+        mcqOption: { options: [], correctAnswer: input.shortAnswer.answers },
+        contextBlock,
+        criticalThinkingScore: null,
+      };
     }
     case 'description': {
       if (!input.description) {
         throw new BadRequestException('Description items need description content');
       }
+      assertValidModelAnswerContentData(input.description);
       return {
-        scenario: input.description.scenario,
-        leniencyLevel: input.description.leniencyLevel,
+        modelAnswer: { modelText: [input.description.modelAnswerText] },
+        contextBlock,
+        criticalThinkingScore: null,
       };
     }
-    case 'performance': {
-      if (!input.performance) {
-        throw new BadRequestException('Performance items need performance content');
+    case 'critical-thinking': {
+      if (!input.criticalThinking) {
+        throw new BadRequestException('Critical-thinking items need criticalThinking content');
       }
-      assertValidPerformanceContentData(input.performance);
-      if (input.performance.subtype === 'UML_DIAGRAM') {
-        // `explanation` doubles as the UML/Diagram model answer, same as Description.
-        if (!input.explanation.trim()) {
-          throw new BadRequestException('UML/Diagram items need an explanation');
-        }
-        const { scenario, referenceDiagram, totalScore } = input.performance;
-        return {
-          subtype: 'UML_DIAGRAM',
-          scenario,
-          referenceDiagram: {
-            format: referenceDiagram.format,
-            fileName: referenceDiagram.fileName,
-            content: referenceDiagram.content,
-          },
-          totalScore,
-        } satisfies PerformanceContentData;
+      assertValidModelAnswerContentData(input.criticalThinking);
+      if (!isValidCriticalThinkingScore(input.criticalThinkingScore)) {
+        throw new BadRequestException(
+          `criticalThinkingScore must be one of ${CRITICAL_THINKING_SCORE_TIERS.join(', ')}`,
+        );
       }
-      return input.performance;
+      return {
+        modelAnswer: { modelText: [input.criticalThinking.modelAnswerText] },
+        contextBlock,
+        criticalThinkingScore: input.criticalThinkingScore,
+      };
     }
   }
+}
+
+/** What a Content Bank change was about, for the other admins' notification. */
+export interface ContentBankEventSubject {
+  question: string;
+  topicName: string;
+  status: ContentBankStatus;
+}
+
+export interface CreatedContentBankItem extends ContentBankEventSubject {
+  id: string;
+}
+
+export interface ContentBankStatusChange extends ContentBankEventSubject {
+  id: string;
+  from: ContentBankStatus;
+}
+
+/** The stored body with its answer key, in the Admin detail shape — same variants as
+ *  `GradableContent`, just re-tagged to the `@topsprep/types` shape the View modal expects. */
+function toItemContent(row: QuestionContentRow): ContentBankItemContent {
+  const content = readGradableContent(row);
+  switch (content.type) {
+    case 'multiple-choice':
+      return {
+        type: 'multiple-choice',
+        options: content.data.options,
+        answer: content.data.answer,
+      };
+    case 'short-answer':
+      return { type: 'short-answer', shortAnswer: content.data };
+    case 'description':
+      return { type: 'description', description: content.data };
+    case 'critical-thinking':
+      return {
+        type: 'critical-thinking',
+        criticalThinking: content.data,
+        criticalThinkingScore: content.score,
+      };
+  }
+}
+
+function draftStatus(status: ReviewStatus): ContentBankStatus {
+  return status === ReviewStatus.REJECTED ? 'draft' : 'under-review';
+}
+
+function buildContextBlockCreate(
+  context: PracticeItemContext | null,
+): Prisma.ContextBlockCreateWithoutQuestionInput | undefined {
+  assertValidContext(context);
+  if (!context) return undefined;
+  if (context.type === 'text') {
+    return { contextType: 'TEXTCODE', contextTextcode: context.markdown };
+  }
+  return {
+    contextType: 'IMAGE',
+    image: { create: { imagePath: context.imageUrl, altText: context.altText } },
+  };
+}
+
+/** Shape `toPracticeItemContext` needs from a fetched `Question.contextBlock` relation —
+ *  `include: { contextBlock: { include: { image: true } } }`. */
+interface ContextBlockRow {
+  contextType: ContextType;
+  contextTextcode: string | null;
+  image: { imagePath: string; altText: string } | null;
+}
+
+/**
+ * @description Reverse of `buildContextBlockCreate` — turns a fetched `ContextBlock` (+`image`)
+ * row back into the `PracticeItemContext` the frontend/grading prompt expects. `null` input (no
+ * context block — most questions have none) maps to `null`. Throws as a 500 (never silently
+ * drops) on a row that violates the app-enforced textcode/image split
+ * (`context_blocks_textcode_scoped` only covers the textcode half) — malformed server data is the
+ * server's fault, same posture as `readGradableContent`.
+ */
+function toPracticeItemContext(contextBlock: ContextBlockRow | null): PracticeItemContext | null {
+  if (!contextBlock) return null;
+  if (contextBlock.contextType === ContextType.TEXTCODE) {
+    if (!contextBlock.contextTextcode) {
+      throw new InternalServerErrorException('Context block is malformed');
+    }
+    return { type: 'text', markdown: contextBlock.contextTextcode };
+  }
+  if (!contextBlock.image) {
+    throw new InternalServerErrorException('Context block is malformed');
+  }
+  return {
+    type: 'image',
+    imageUrl: contextBlock.image.imagePath,
+    altText: contextBlock.image.altText,
+  };
 }
 
 @Injectable()
@@ -379,106 +459,289 @@ export class ContentBankService {
 
   /**
    * @description Authors a new Content Bank item directly (human-authored, never through
-   * `review-queue/` — design rule #3 only applies to AI-drafted items). `status: 'published'`
-   * writes a `PracticeItem` row immediately (D1: approved by construction); `'draft'`/
-   * `'under-review'` write an `ItemDraft` row instead, matching `listItems`'s reverse mapping
-   * (REJECTED ↔ draft, PENDING ↔ under-review).
+   * `review-queue/` — design rule #3 only applies to AI-drafted items). Always writes a
+   * `Question` row with its full content (shared regardless of lifecycle state — see
+   * `Question`'s doc comment); `status: 'published'` additionally attaches a `QuestionItem`
+   * marker (D1: approved by construction), while `'draft'`/`'under-review'` attach a
+   * `QuestionDraft` marker instead, matching `listItems`'s reverse mapping (REJECTED ↔ draft,
+   * PENDING ↔ under-review).
    * @param input - The authored item, shaped like the Admin `AddQuestionModal` form.
-   * @param authorId - The authenticated admin creating the item (`PracticeItem.authorId` /
-   * `ItemDraft.submittedById`).
    */
-  async createItem(input: CreateContentBankItemInput, authorId: string): Promise<void> {
-    // `topicId` (from the Add Question modal's Area → Section → Subsection → Topic selector) is
-    // unambiguous and preferred; `topic` (a name, CSV import's only option) is a fallback — a
+  async createItem(input: CreateContentBankItemInput): Promise<CreatedContentBankItem> {
+    // `topicId` (from the Add Question modal's Domain → Section → Subsection → Topic selector)
+    // is unambiguous and preferred; `topic` (a name, CSV import's only option) is a fallback — a
     // couple of real Topic names repeat across different Subsections, so name-matching alone
     // can't always tell which row is meant.
-    const topic = input.topicId
-      ? await this.prisma.topic.findUnique({ where: { id: input.topicId } })
-      : await this.prisma.topic.findFirst({ where: { name: input.topic } });
-    if (!topic) throw new NotFoundException(`No syllabus topic named "${input.topic}"`);
+    const topicWithDomain = input.topicId
+      ? await this.prisma.topic.findUnique({
+          where: { id: input.topicId },
+          include: { subsection: { select: { section: { select: { domainId: true } } } } },
+        })
+      : await this.prisma.topic.findFirst({
+          where: { name: input.topic },
+          include: { subsection: { select: { section: { select: { domainId: true } } } } },
+        });
+    if (!topicWithDomain) throw new NotFoundException(`No syllabus topic named "${input.topic}"`);
+    const topic = topicWithDomain;
+    const domainId = topicWithDomain.subsection.section.domainId;
 
-    if (input.subtopicId) {
-      const subtopic = await this.prisma.subtopic.findUnique({ where: { id: input.subtopicId } });
-      if (!subtopic || subtopic.topicId !== topic.id) {
-        throw new BadRequestException('subtopicId must belong to the chosen topic');
-      }
-    }
+    const { mcqOption, modelAnswer, contextBlock, criticalThinkingScore } =
+      buildChildCreates(input);
 
-    const shared = {
-      topicId: topic.id,
-      subtopicId: input.subtopicId ?? null,
-      type: fromContentBankItemType(input.type),
-      difficulty: fromContentBankDifficulty(input.difficulty),
-      question: input.question,
-      explanation: input.explanation,
-      contentData: buildContentData(input) as Prisma.InputJsonValue,
-      origin: ItemOrigin.HUMAN_AUTHORED,
-    };
-
-    if (input.status === 'published') {
-      await this.prisma.practiceItem.create({ data: { ...shared, authorId } });
-      return;
-    }
-
-    await this.prisma.itemDraft.create({
+    const created = await this.prisma.question.create({
       data: {
-        ...shared,
-        status: input.status === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED,
-        submittedById: authorId,
+        domainId,
+        topicId: topic.id,
+        type: fromContentBankItemType(input.type),
+        questionText: input.question,
+        aiExplanationText: input.aiExplanationText,
+        criticalThinkingScore,
+        ...(mcqOption ? { mcqOption: { create: mcqOption } } : {}),
+        ...(modelAnswer ? { modelAnswer: { create: modelAnswer } } : {}),
+        ...(contextBlock ? { contextBlock: { create: contextBlock } } : {}),
+        ...(input.status === 'published'
+          ? { questionItem: { create: {} } }
+          : {
+              questionDraft: {
+                create: {
+                  status:
+                    input.status === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED,
+                },
+              },
+            }),
       },
     });
+    return {
+      id: created.id,
+      question: created.questionText,
+      topicName: topic.name,
+      status: input.status,
+    };
+  }
+
+  /**
+   * @description One item in full for the Admin "View question" modal, with every answer key,
+   * plus what the viewer may do with it now (status moves and delete, each with its reason when
+   * not allowed). A `Question` row is "published" iff it has a `questionItem` marker, else
+   * "draft"/"under-review" per its `questionDraft` marker — never both at once (app-enforced, see
+   * `Question`'s doc comment).
+   * @param id - The item's id, as listed in the Content Bank table.
+   */
+  async getItemDetail(id: string): Promise<ContentBankItemDetail> {
+    const item = await this.prisma.question.findUnique({
+      where: { id },
+      include: {
+        topic: true,
+        domain: { select: { code: true } },
+        mcqOption: true,
+        modelAnswer: true,
+        questionItem: { select: { id: true } },
+        questionDraft: { select: { status: true } },
+        _count: { select: { responses: true, mockExamItems: true } },
+      },
+    });
+    if (!item || (!item.questionItem && !item.questionDraft)) {
+      throw new NotFoundException('Question not found');
+    }
+
+    const status: ContentBankStatus = item.questionItem
+      ? 'published'
+      : draftStatus(item.questionDraft!.status);
+    const moves = statusMovesFor(status);
+    return {
+      id: item.id,
+      question: item.questionText,
+      explanation: item.aiExplanationText,
+      type: toContentBankItemType(item.type),
+      status,
+      points: maxPointsFor(readGradableContent(item)),
+      topic: { code: item.topic.code, name: item.topic.name },
+      moduleCode: item.domain.code,
+      createdAt: item.createdAt.toISOString(),
+      lastUpdated: item.updatedAt.toISOString(),
+      content: toItemContent(item),
+      allowedStatuses: moves.allowed,
+      statusNote: moves.note,
+      deleteBlockedReason: item.questionItem
+        ? deleteBlockedReason('published', {
+            responses: item._count.responses,
+            mockExamUses: item._count.mockExamItems,
+          })
+        : null,
+    };
+  }
+
+  /**
+   * @description Moves an item to another status, following `statusMovesFor`. Draft ↔ Under
+   * review only flips the `QuestionDraft` marker's status. Under review → Published is an
+   * approval: in one transaction the `QuestionDraft` marker is deleted and a `QuestionItem`
+   * marker is attached to the same `Question` row instead — the id never changes (unlike the old
+   * `practiceItem`/`itemDraft` split), so AI drafts only ever go live through this one promotion
+   * path (design rule #3).
+   * @param id - The item's id.
+   * @param next - The status to move it to.
+   */
+  async updateItemStatus(id: string, next: ContentBankStatus): Promise<ContentBankStatusChange> {
+    const question = await this.prisma.question.findUnique({
+      where: { id },
+      include: {
+        topic: { select: { name: true } },
+        questionItem: { select: { id: true } },
+        questionDraft: { select: { status: true } },
+      },
+    });
+    if (!question || (!question.questionItem && !question.questionDraft)) {
+      throw new NotFoundException('Question not found');
+    }
+    if (question.questionItem) {
+      throw new ConflictException(
+        "Published questions can't be moved back, because students may already have answered them.",
+      );
+    }
+
+    const from = draftStatus(question.questionDraft!.status);
+    if (from === next) {
+      return {
+        id,
+        from,
+        status: next,
+        question: question.questionText,
+        topicName: question.topic.name,
+      };
+    }
+    const moves = statusMovesFor(from);
+    if (!moves.allowed.includes(next)) {
+      const reason =
+        next === 'published' && from === 'under-review'
+          ? moves.note
+          : `A question can't move from ${CONTENT_BANK_STATUS_LABEL[from]} to ${CONTENT_BANK_STATUS_LABEL[next]}.`;
+      throw next === 'published' && from === 'under-review'
+        ? new ForbiddenException(reason)
+        : new BadRequestException(reason);
+    }
+
+    if (next !== 'published') {
+      await this.prisma.questionDraft.update({
+        where: { id },
+        data: { status: next === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED },
+      });
+      return {
+        id,
+        from,
+        status: next,
+        question: question.questionText,
+        topicName: question.topic.name,
+      };
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.questionDraft.delete({ where: { id } }),
+      this.prisma.questionItem.create({ data: { id } }),
+    ]);
+    return {
+      id,
+      from,
+      status: 'published',
+      question: question.questionText,
+      topicName: question.topic.name,
+    };
+  }
+
+  /**
+   * @description Permanently deletes an item. Drafts can always go; a live item only while no
+   * student answer or Mock Exam paper references it (`deleteBlockedReason`, also enforced by the
+   * database). Returns what was deleted for the other admins' notification.
+   * @param id - The item's id.
+   */
+  async deleteItem(id: string): Promise<ContentBankEventSubject> {
+    const question = await this.prisma.question.findUnique({
+      where: { id },
+      include: {
+        topic: { select: { name: true } },
+        questionItem: { select: { id: true } },
+        questionDraft: { select: { status: true } },
+        _count: { select: { responses: true, mockExamItems: true } },
+      },
+    });
+    if (!question || (!question.questionItem && !question.questionDraft)) {
+      throw new NotFoundException('Question not found');
+    }
+
+    if (question.questionItem) {
+      const blocked = deleteBlockedReason('published', {
+        responses: question._count.responses,
+        mockExamUses: question._count.mockExamItems,
+      });
+      if (blocked) throw new ConflictException(blocked);
+      try {
+        await this.prisma.question.delete({ where: { id } });
+      } catch (error) {
+        // An answer or Mock Exam paper arrived between the check and the delete (FK Restrict).
+        if ((error as { code?: string }).code === 'P2003') {
+          throw new ConflictException(
+            "Students have already answered this question, so it can't be deleted.",
+          );
+        }
+        throw error;
+      }
+      return {
+        question: question.questionText,
+        topicName: question.topic.name,
+        status: 'published',
+      };
+    }
+
+    await this.prisma.question.delete({ where: { id } });
+    return {
+      question: question.questionText,
+      topicName: question.topic.name,
+      status: draftStatus(question.questionDraft!.status),
+    };
   }
 
   /** Every syllabus topic with its published-item count — safe for both the Admin Content
-   * Distribution chart and the Student dashboard's available-topics list. `domainCode`/
-   * `domainName` require walking up the Area → Section → Subsection → Topic chain (the domain
-   * is only recorded once, on `Area`) rather than a direct relation. */
+   * Distribution chart and the Student dashboard's available-topics list. */
   async listTopicsWithItemCounts(): Promise<TopicSummary[]> {
     const topics = await this.prisma.topic.findMany({
-      orderBy: { displayOrder: 'asc' },
+      orderBy: { id: 'asc' },
       include: {
-        subsection: { include: { section: { include: { area: { include: { domain: true } } } } } },
-        _count: { select: { practiceItems: true } },
+        _count: { select: { questions: { where: PUBLISHED_QUESTION_FILTER } } },
       },
     });
     return topics.map((topic) => ({
       id: topic.id,
-      code: topic.code,
       name: topic.name,
-      domainCode: topic.subsection.section.area.domain.code,
-      domainName: topic.subsection.section.area.domain.name,
-      itemCount: topic._count.practiceItems,
+      code: topic.code,
+      itemCount: topic._count.questions,
     }));
   }
 
-  /** The full Area → Section → Subsection → Topic → Subtopic tree, for the Admin Content Bank's
-   *  cascading selector (see `SyllabusTaxonomyArea`'s doc comment — an item only ever stores a
-   *  `topicId`/`subtopicId`, Area/Section/Subsection exist here purely to narrow down to that). */
-  async listSyllabusTaxonomy(): Promise<SyllabusTaxonomyArea[]> {
-    const areas = await this.prisma.area.findMany({
-      orderBy: { displayOrder: 'asc' },
+  /** The full Domain → Section → Subsection → Topic tree, for the Admin Content Bank's cascading
+   *  selector (see `SyllabusTaxonomyDomain`'s doc comment — an item only ever stores a `topicId`,
+   *  Domain/Section/Subsection exist here purely to narrow down to that). */
+  async listSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {
+    const domains = await this.prisma.domain.findMany({
+      orderBy: { id: 'asc' },
       include: {
         sections: {
-          orderBy: { displayOrder: 'asc' },
+          orderBy: { id: 'asc' },
           include: {
             subsections: {
-              orderBy: { displayOrder: 'asc' },
-              include: {
-                topics: {
-                  orderBy: { displayOrder: 'asc' },
-                  include: { subtopics: { orderBy: { displayOrder: 'asc' } } },
-                },
-              },
+              orderBy: { id: 'asc' },
+              include: { topics: { orderBy: { id: 'asc' } } },
             },
           },
         },
       },
     });
 
-    return areas.map((area) => ({
-      id: area.id,
-      name: area.name,
-      sections: area.sections.map((section) => ({
+    return domains.map((domain) => ({
+      // Domain.id is a plain autoincrement int (schema.prisma's Domain doc comment) — stringified
+      // to match every other level of this tree (Section/Subsection/Topic all keep uuid(7) ids),
+      // so the Admin selector treats every level's id as an opaque string alike.
+      id: String(domain.id),
+      name: domain.name,
+      sections: domain.sections.map((section) => ({
         id: section.id,
         name: section.name,
         subsections: section.subsections.map((subsection) => ({
@@ -487,10 +750,6 @@ export class ContentBankService {
           topics: subsection.topics.map((topic) => ({
             id: topic.id,
             name: topic.name,
-            subtopics: topic.subtopics.map((subtopic) => ({
-              id: subtopic.id,
-              name: subtopic.name,
-            })),
           })),
         })),
       })),
@@ -500,64 +759,60 @@ export class ContentBankService {
   /** Summary counts for the Admin dashboard's Total Questions / Awaiting Review KPI cards. */
   async getContentStats(): Promise<ContentStats> {
     const [totalPublished, totalPendingReview] = await Promise.all([
-      this.prisma.practiceItem.count(),
-      this.prisma.itemDraft.count({ where: { status: ReviewStatus.PENDING } }),
+      this.prisma.question.count({ where: PUBLISHED_QUESTION_FILTER }),
+      this.prisma.questionDraft.count({ where: { status: ReviewStatus.PENDING } }),
     ]);
     return { totalPublished, totalPendingReview };
   }
 
-  /** Drafts still awaiting review and when the newest was submitted — the admin's review-queue
+  /** Drafts still awaiting review and when the newest was created — the admin's review-queue
    *  notification. */
   async getPendingReviewSummary(): Promise<PendingReviewSummary> {
-    const { _count, _max } = await this.prisma.itemDraft.aggregate({
-      where: { status: ReviewStatus.PENDING },
-      _count: { _all: true },
-      _max: { submittedAt: true },
-    });
-    return { count: _count._all, latestSubmittedAt: _max.submittedAt };
+    const [count, newest] = await Promise.all([
+      this.prisma.questionDraft.count({ where: { status: ReviewStatus.PENDING } }),
+      this.prisma.questionDraft.findFirst({
+        where: { status: ReviewStatus.PENDING },
+        orderBy: { question: { createdAt: 'desc' } },
+        select: { question: { select: { createdAt: true } } },
+      }),
+    ]);
+    return { count, latestSubmittedAt: newest?.question.createdAt ?? null };
   }
 
-  /** Items published since `since`, with their TOPCIT subject (Area code) — the "new practice
+  /** Items published since `since`, with their TOPCIT subject (Domain code) — the "new practice
    *  items" notifications. Capped: only per-day and per-subject counts are shown. */
   async listItemsCreatedSince(since: Date): Promise<CreatedItemEvent[]> {
-    const items = await this.prisma.practiceItem.findMany({
-      where: { createdAt: { gte: since } },
+    const items = await this.prisma.question.findMany({
+      where: { ...PUBLISHED_QUESTION_FILTER, createdAt: { gte: since } },
       orderBy: { createdAt: 'desc' },
       take: 5000,
-      select: {
-        createdAt: true,
-        topic: {
-          select: {
-            subsection: { select: { section: { select: { area: { select: { code: true } } } } } },
-          },
-        },
-      },
+      select: { createdAt: true, domain: { select: { code: true } } },
     });
     return items.map((item) => ({
       createdAt: item.createdAt,
-      areaCode: item.topic.subsection.section.area.code,
+      areaCode: item.domain.code,
     }));
   }
 
   /** Most-recently-updated review-queue events, for the Admin dashboard's Recent Activity feed. */
   async getRecentDraftEvents(limit: number): Promise<DraftActivityEvent[]> {
-    const drafts = await this.prisma.itemDraft.findMany({
-      orderBy: { updatedAt: 'desc' },
+    const drafts = await this.prisma.questionDraft.findMany({
+      orderBy: { question: { updatedAt: 'desc' } },
       take: limit,
-      include: { topic: true },
+      include: { question: { include: { topic: true } } },
     });
     return drafts.map((draft) => ({
       id: draft.id,
-      topicName: draft.topic.name,
+      topicName: draft.question.topic.name,
       status: draft.status,
-      submittedAt: draft.submittedAt,
-      reviewedAt: draft.reviewedAt,
+      createdAt: draft.question.createdAt,
+      updatedAt: draft.question.updatedAt,
     }));
   }
 
   /**
-   * @description Lists Content Bank rows for the Admin table — published `PracticeItem` rows
-   * plus `ItemDraft` rows still in the review workflow (D1: two physically separate tables),
+   * @description Lists Content Bank rows for the Admin table — published `Question` rows plus
+   * `QuestionDraft` rows still in the review workflow (D1: two physically separate tables),
    * merged into one `ContentBankItem` shape and sorted by last update. Fetches a bounded slice
    * from each table and merges/paginates in application code rather than one query spanning both
    * tables — simplest correct thing at this project's pilot scale (NFR target: ≥600 items);
@@ -568,12 +823,12 @@ export class ContentBankService {
     const wantsDraftOnly = query.status === 'draft' || query.status === 'under-review';
     const emptyFetch: FetchedItems = { items: [], count: 0 };
 
-    const [practiceResult, draftResult] = await Promise.all([
-      wantsDraftOnly ? Promise.resolve(emptyFetch) : this.fetchPracticeItems(query),
-      wantsPublishedOnly ? Promise.resolve(emptyFetch) : this.fetchItemDrafts(query),
+    const [publishedResult, draftResult] = await Promise.all([
+      wantsDraftOnly ? Promise.resolve(emptyFetch) : this.fetchQuestions(query),
+      wantsPublishedOnly ? Promise.resolve(emptyFetch) : this.fetchQuestionDrafts(query),
     ]);
 
-    const merged = [...practiceResult.items, ...draftResult.items].sort(
+    const merged = [...publishedResult.items, ...draftResult.items].sort(
       (a, b) => new Date(b.lastUpdated).getTime() - new Date(a.lastUpdated).getTime(),
     );
 
@@ -583,37 +838,34 @@ export class ContentBankService {
       // The real count matching the query, independent of the MAX_MERGE_FETCH-capped fetch above
       // — see FetchedItems. Still doesn't make rows past the cap reachable (see the class doc
       // comment on `listItems`), only reports the correct total/last-page number.
-      total: practiceResult.count + draftResult.count,
+      total: publishedResult.count + draftResult.count,
     };
   }
 
-  private async fetchPracticeItems(query: ListItemsQuery): Promise<FetchedItems> {
+  private async fetchQuestions(query: ListItemsQuery): Promise<FetchedItems> {
     const mappedType = query.type ? fromContentBankItemType(query.type) : undefined;
-    const where: Prisma.PracticeItemWhereInput = {
+    const where: Prisma.QuestionWhereInput = {
+      ...PUBLISHED_QUESTION_FILTER,
       ...(query.topic ? { topic: { name: query.topic } } : {}),
       ...(mappedType ? { type: mappedType } : {}),
-      ...(query.difficulty ? { difficulty: difficultyBucketRange(query.difficulty) } : {}),
     };
 
     const [items, count] = await Promise.all([
-      this.prisma.practiceItem.findMany({
+      this.prisma.question.findMany({
         where,
         include: { topic: true },
         orderBy: { updatedAt: 'desc' },
         take: MAX_MERGE_FETCH,
       }),
-      this.prisma.practiceItem.count({ where }),
+      this.prisma.question.count({ where }),
     ]);
 
     return {
       items: items.map((item) => ({
         id: item.id,
-        question: item.question,
+        question: item.questionText,
         topic: item.topic.name,
         type: toContentBankItemType(item.type),
-        performanceSubtype:
-          item.type === ItemType.PERFORMANCE ? toPerformanceSubtype(item.contentData) : undefined,
-        difficulty: toContentBankDifficulty(item.difficulty),
         status: 'published',
         lastUpdated: item.updatedAt.toISOString(),
       })),
@@ -621,45 +873,43 @@ export class ContentBankService {
     };
   }
 
-  private async fetchItemDrafts(query: ListItemsQuery): Promise<FetchedItems> {
+  private async fetchQuestionDrafts(query: ListItemsQuery): Promise<FetchedItems> {
     const mappedType = query.type ? fromContentBankItemType(query.type) : undefined;
-    // APPROVED drafts are excluded by default — they're already promoted and represented as a
-    // `PracticeItem` row (via `PracticeItem.draftId`), so including them here would double-list.
-    const statusFilter: Prisma.ItemDraftWhereInput['status'] =
+    // APPROVED drafts never persist — `review-queue/` deletes the draft the moment it creates the
+    // matching `Question` row, so `status` is only ever PENDING or REJECTED here in practice.
+    const statusFilter: Prisma.QuestionDraftWhereInput['status'] =
       query.status === 'draft'
         ? ReviewStatus.REJECTED
         : query.status === 'under-review'
           ? ReviewStatus.PENDING
           : { not: ReviewStatus.APPROVED };
 
-    const where: Prisma.ItemDraftWhereInput = {
+    const where: Prisma.QuestionDraftWhereInput = {
       status: statusFilter,
-      ...(query.topic ? { topic: { name: query.topic } } : {}),
-      ...(mappedType ? { type: mappedType } : {}),
-      ...(query.difficulty ? { difficulty: difficultyBucketRange(query.difficulty) } : {}),
+      question: {
+        ...(query.topic ? { topic: { name: query.topic } } : {}),
+        ...(mappedType ? { type: mappedType } : {}),
+      },
     };
 
     const [drafts, count] = await Promise.all([
-      this.prisma.itemDraft.findMany({
+      this.prisma.questionDraft.findMany({
         where,
-        include: { topic: true },
-        orderBy: { updatedAt: 'desc' },
+        include: { question: { include: { topic: true } } },
+        orderBy: { question: { updatedAt: 'desc' } },
         take: MAX_MERGE_FETCH,
       }),
-      this.prisma.itemDraft.count({ where }),
+      this.prisma.questionDraft.count({ where }),
     ]);
 
     return {
       items: drafts.map((draft) => ({
         id: draft.id,
-        question: draft.question,
-        topic: draft.topic.name,
-        type: toContentBankItemType(draft.type),
-        performanceSubtype:
-          draft.type === ItemType.PERFORMANCE ? toPerformanceSubtype(draft.contentData) : undefined,
-        difficulty: toContentBankDifficulty(draft.difficulty),
+        question: draft.question.questionText,
+        topic: draft.question.topic.name,
+        type: toContentBankItemType(draft.question.type),
         status: draft.status === ReviewStatus.REJECTED ? 'draft' : 'under-review',
-        lastUpdated: draft.updatedAt.toISOString(),
+        lastUpdated: draft.question.updatedAt.toISOString(),
       })),
       count,
     };
@@ -667,7 +917,7 @@ export class ContentBankService {
 
   /**
    * @description One published item as a student sees it before answering — every answer key
-   * stripped (`toStudentItemContent`). Reads `PracticeItem` only, never `ItemDraft`, so unapproved
+   * stripped (`toStudentItemContent`). Reads `Question` only, never `QuestionDraft`, so unapproved
    * content can't be served (design rule #3).
    */
   async getStudentItem(itemId: string): Promise<StudentPracticeItem> {
@@ -679,24 +929,41 @@ export class ContentBankService {
   /** `getStudentItem` for a batch, in the order of `itemIds`; unknown ids are skipped. */
   async getStudentItems(itemIds: string[]): Promise<StudentPracticeItem[]> {
     if (itemIds.length === 0) return [];
-    const rows = await this.prisma.practiceItem.findMany({
-      where: { id: { in: itemIds } },
-      include: { topic: true },
+    const rows = await this.prisma.question.findMany({
+      where: { id: { in: itemIds }, ...PUBLISHED_QUESTION_FILTER },
+      include: {
+        topic: true,
+        mcqOption: true,
+        modelAnswer: true,
+        contextBlock: { include: { image: true } },
+        domain: { select: { code: true, name: true } },
+      },
     });
     const byId = new Map(rows.map((row) => [row.id, row]));
     return itemIds.flatMap((itemId) => {
       const item = byId.get(itemId);
       if (!item) return [];
-      const content = readGradableContent(item.type, item.contentData);
+      // One corrupt bank row (e.g. a Critical Thinking item with no model answer) must not take
+      // the whole session or exam down with it — leave it out and say so in the log.
+      let content: ReturnType<typeof readGradableContent>;
+      try {
+        content = readGradableContent(item);
+      } catch (error) {
+        this.logger.warn(
+          `Skipping question ${item.id}: ${error instanceof Error ? error.message : 'malformed content'}`,
+        );
+        return [];
+      }
       return [
         {
           id: item.id,
           topicId: item.topicId,
           topicName: item.topic.name,
-          difficulty: toContentBankDifficulty(item.difficulty),
-          question: item.question,
+          domainCode: item.domain.code,
+          domainName: item.domain.name,
+          question: item.questionText,
+          context: toPracticeItemContext(item.contextBlock),
           maxPoints: maxPointsFor(content),
-          referenceLessonUrl: item.referenceLessonUrl ?? item.topic.referenceUrl,
           content: toStudentItemContent(content),
         },
       ];
@@ -704,25 +971,26 @@ export class ContentBankService {
   }
 
   /**
-   * @description Every Topic flattened in official syllabus order (Area → Section → Subsection →
-   * Topic, each by `displayOrder` — a Topic's own `displayOrder` is only unique within its
-   * Subsection), with its Area and domain and its published-item count. The Study Roadmap's
-   * ranking input and tie-breaker.
+   * @description Every Topic flattened in official syllabus order (Domain → Section → Subsection
+   * → Topic, each by `id` — a `uuid(7)` id is itself time-ordered, so sorting by it approximates
+   * insertion/seed order now that `displayOrder` is gone from the schema), with its Domain and
+   * published-item count. The Study Roadmap's ranking input and tie-breaker.
    */
   async listSyllabusTopicsInOrder(): Promise<SyllabusTopicEntry[]> {
-    const areas = await this.prisma.area.findMany({
-      orderBy: { displayOrder: 'asc' },
+    const domains = await this.prisma.domain.findMany({
+      orderBy: { id: 'asc' },
       include: {
-        domain: true,
         sections: {
-          orderBy: { displayOrder: 'asc' },
+          orderBy: { id: 'asc' },
           include: {
             subsections: {
-              orderBy: { displayOrder: 'asc' },
+              orderBy: { id: 'asc' },
               include: {
                 topics: {
-                  orderBy: { displayOrder: 'asc' },
-                  include: { _count: { select: { practiceItems: true } } },
+                  orderBy: { id: 'asc' },
+                  include: {
+                    _count: { select: { questions: { where: PUBLISHED_QUESTION_FILTER } } },
+                  },
                 },
               },
             },
@@ -732,23 +1000,80 @@ export class ContentBankService {
     });
 
     const entries: SyllabusTopicEntry[] = [];
-    for (const area of areas) {
-      for (const section of area.sections) {
+    for (const domain of domains) {
+      for (const section of domain.sections) {
         for (const subsection of section.subsections) {
           for (const topic of subsection.topics) {
             entries.push({
               id: topic.id,
-              code: topic.code,
               name: topic.name,
+              topicCode: topic.code,
               syllabusOrder: entries.length,
-              areaCode: area.code,
-              areaName: area.name,
-              domainCode: area.domain.code,
+              areaCode: domain.code,
+              areaName: domain.name,
               sectionId: section.id,
-              sectionCode: section.code,
               sectionName: section.name,
+              sectionCode: section.code,
               subsectionName: subsection.name,
-              itemCount: topic._count.practiceItems,
+              itemCount: topic._count.questions,
+            });
+          }
+        }
+      }
+    }
+    return entries;
+  }
+
+  /** One published item, Library-safe (no answer key) — see `RawLibraryTopic`. */
+  async listLibraryTopics(): Promise<RawLibraryTopic[]> {
+    const domains = await this.prisma.domain.findMany({
+      orderBy: { id: 'asc' },
+      include: {
+        sections: {
+          orderBy: { id: 'asc' },
+          include: {
+            subsections: {
+              orderBy: { id: 'asc' },
+              include: {
+                topics: {
+                  orderBy: { id: 'asc' },
+                  include: {
+                    questions: {
+                      where: PUBLISHED_QUESTION_FILTER,
+                      orderBy: { createdAt: 'asc' },
+                      select: { id: true, type: true, questionText: true, createdAt: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const entries: RawLibraryTopic[] = [];
+    for (const domain of domains) {
+      for (const section of domain.sections) {
+        for (const subsection of section.subsections) {
+          for (const topic of subsection.topics) {
+            entries.push({
+              topicId: topic.id,
+              topicName: topic.name,
+              topicCode: topic.code,
+              sectionId: section.id,
+              sectionName: section.name,
+              sectionCode: section.code,
+              sectionDescription: section.description,
+              areaCode: domain.code,
+              areaName: domain.name,
+              subsectionDescription: subsection.description,
+              items: topic.questions.map((item) => ({
+                id: item.id,
+                type: toContentBankItemType(item.type),
+                question: item.questionText,
+                createdAt: item.createdAt,
+              })),
             });
           }
         }
@@ -768,51 +1093,55 @@ export class ContentBankService {
   /** `getGradableItem` for a batch, keyed by id; unknown ids are absent. */
   async getGradableItems(itemIds: string[]): Promise<GradableItemRecord[]> {
     if (itemIds.length === 0) return [];
-    const items = await this.prisma.practiceItem.findMany({ where: { id: { in: itemIds } } });
-    return items.map((item) => ({
-      id: item.id,
-      topicId: item.topicId,
-      type: item.type,
-      question: item.question,
-      explanation: item.explanation,
-      content: readGradableContent(item.type, item.contentData),
-    }));
-  }
-
-  /** Every published item's id, topic, type, and TOPCIT subject (Area code) — the Mock Exam
-   *  paper's assembly pool. No content, so it stays cheap at the full bank's size. */
-  async listMockExamCandidates(): Promise<MockExamCandidate[]> {
-    const items = await this.prisma.practiceItem.findMany({
-      select: {
-        id: true,
-        topicId: true,
-        type: true,
-        topic: {
-          select: {
-            subsection: { select: { section: { select: { area: { select: { code: true } } } } } },
-          },
-        },
+    const items = await this.prisma.question.findMany({
+      where: { id: { in: itemIds }, ...PUBLISHED_QUESTION_FILTER },
+      include: {
+        mcqOption: true,
+        modelAnswer: true,
+        contextBlock: { include: { image: true } },
       },
     });
     return items.map((item) => ({
       id: item.id,
       topicId: item.topicId,
       type: item.type,
-      subjectCode: item.topic.subsection.section.area.code,
+      question: item.questionText,
+      aiExplanationText: item.aiExplanationText,
+      context: toPracticeItemContext(item.contextBlock),
+      content: readGradableContent(item),
+    }));
+  }
+
+  /** Every published item's id, topic, type, and TOPCIT subject (Domain code) — the Mock Exam
+   *  paper's assembly pool. No content, so it stays cheap at the full bank's size. */
+  async listMockExamCandidates(): Promise<MockExamCandidate[]> {
+    const items = await this.prisma.question.findMany({
+      where: PUBLISHED_QUESTION_FILTER,
+      select: { id: true, topicId: true, type: true, domain: { select: { code: true } } },
+    });
+    return items.map((item) => ({
+      id: item.id,
+      topicId: item.topicId,
+      type: item.type,
+      subjectCode: item.domain.code,
     }));
   }
 
   /**
    * @description Published-item counts per topic plus the whole bank's item/point totals, for the
-   * Study Plan. Only Performance rows' `contentData` is read (their points are admin-set per item);
-   * every other type's points are fixed per type, so a grouped count is enough.
+   * Study Plan. Only Critical-Thinking rows' `criticalThinkingScore` is variable; every other
+   * type's points are fixed per type, so a grouped count is enough for them.
    */
   async getContentBankTotals(): Promise<ContentBankTotals> {
-    const [grouped, performanceItems] = await Promise.all([
-      this.prisma.practiceItem.groupBy({ by: ['topicId', 'type'], _count: { _all: true } }),
-      this.prisma.practiceItem.findMany({
-        where: { type: ItemType.PERFORMANCE },
-        select: { type: true, contentData: true },
+    const [grouped, variableScoreItems] = await Promise.all([
+      this.prisma.question.groupBy({
+        by: ['topicId', 'type'],
+        where: PUBLISHED_QUESTION_FILTER,
+        _count: { _all: true },
+      }),
+      this.prisma.question.findMany({
+        where: { ...PUBLISHED_QUESTION_FILTER, type: QuestionType.CRITICAL_THINKING },
+        select: { criticalThinkingScore: true },
       }),
     ]);
 
@@ -823,78 +1152,32 @@ export class ContentBankService {
       const count = row._count._all;
       itemCountByTopicId.set(row.topicId, (itemCountByTopicId.get(row.topicId) ?? 0) + count);
       totalItems += count;
-      if (row.type !== ItemType.PERFORMANCE) totalPoints += FIXED_POINTS_BY_TYPE[row.type] * count;
+      if (row.type !== QuestionType.CRITICAL_THINKING) {
+        totalPoints += FIXED_POINTS_BY_TYPE[row.type] * count;
+      }
     }
-    for (const item of performanceItems) {
-      totalPoints += maxPointsFor(readGradableContent(item.type, item.contentData));
+    for (const item of variableScoreItems) {
+      totalPoints += item.criticalThinkingScore ?? 0;
     }
 
     return { itemCountByTopicId, totalItems, totalPoints };
   }
 
   /**
-   * @description The item's own authored rationale (`PracticeItem.explanation` — the same text
-   * shown in the answer reveal). Checked before the AI Gateway (and its cache): an item that
-   * already has a real explanation never needs an AI call to explain itself. `null` when the
-   * item doesn't exist, `itemId` isn't a well-formed id (`ExplainItemDto.itemId` is still
-   * client-supplied at this demo/stepping-stone stage and may not reference a real
-   * `PracticeItem`), or the stored value is one of the import pipeline's "no value" sentinels
-   * (`NO_AUTHORED_EXPLANATION`) rather than a real authored explanation.
+   * @description The item's own AI-generated explanation (`Question.aiExplanationText`) — `null`
+   * when the item doesn't exist, or `itemId` isn't a well-formed id (`ExplainItemDto.itemId` is
+   * still client-supplied at this demo/stepping-stone stage and may not reference a real
+   * `Question`).
    */
-  async getAuthoredExplanation(itemId: string): Promise<string | null> {
+  async getExplanation(itemId: string): Promise<string | null> {
     try {
-      const item = await this.prisma.practiceItem.findUnique({
+      const item = await this.prisma.questionItem.findUnique({
         where: { id: itemId },
-        select: { explanation: true },
+        select: { question: { select: { aiExplanationText: true } } },
       });
-      const explanation = item?.explanation.trim();
-      if (!explanation || NO_AUTHORED_EXPLANATION.has(explanation)) return null;
-      return explanation;
-    } catch (error) {
-      this.logger.warn(
-        `Could not look up authored explanation for item ${itemId}: ${(error as Error).message}`,
-      );
+      return item?.question.aiExplanationText.trim() || null;
+    } catch {
       return null;
-    }
-  }
-
-  /**
-   * @description `ItemExplanation` cache lookup (DATA-MODEL.md A4 — one shared explanation per
-   * item, reused by every student, never regenerated per answer). `null` on a miss, including a
-   * cached row from a different `model` — an `AI_MODEL` change must not serve a stale explanation
-   * generated by the old model — or an `itemId` that isn't a well-formed id (same caveat as
-   * `getAuthoredExplanation`).
-   */
-  async getCachedExplanation(itemId: string, model: string): Promise<string | null> {
-    try {
-      const cached = await this.prisma.itemExplanation.findUnique({ where: { itemId } });
-      if (!cached || cached.model !== model) return null;
-      return cached.content;
-    } catch (error) {
-      this.logger.warn(
-        `Could not look up cached explanation for item ${itemId}: ${(error as Error).message}`,
-      );
-      return null;
-    }
-  }
-
-  /**
-   * @description Writes (or refreshes) the `ItemExplanation` cache row after a real AI Gateway
-   * generation. Best-effort only — `itemId` is still client-supplied at this demo/stepping-stone
-   * stage (see `ExplainItemDto`) and may not reference a real `PracticeItem`, so a cache write
-   * must never fail the explanation the student already received.
-   */
-  async cacheExplanation(itemId: string, content: string, model: string): Promise<void> {
-    try {
-      await this.prisma.itemExplanation.upsert({
-        where: { itemId },
-        create: { itemId, content, model },
-        update: { content, model, generatedAt: new Date() },
-      });
-    } catch (error) {
-      this.logger.warn(
-        `Could not cache explanation for item ${itemId}: ${(error as Error).message}`,
-      );
     }
   }
 }

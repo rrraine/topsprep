@@ -65,7 +65,9 @@ export default function AdminUserManagementPage(): React.JSX.Element {
     toast.success(
       input.role === 'admin'
         ? 'Admin account created. Admins aren’t listed here — they can sign in right away.'
-        : 'Student account created.',
+        : input.role === 'admin-reviewer'
+          ? 'Admin reviewer account created. Reviewers aren’t listed here — they can sign in right away.'
+          : 'Student account created.',
     );
   };
 

@@ -1,25 +1,24 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { TOPCIT_LEVEL_SCORE_FLOORS, topcitLevelForScore } from '@topsprep/types';
 import {
-  AppSidebar,
-  ChevronLeftIcon,
-  DEFAULT_STUDENT_NAV_GROUPS,
   DownloadIcon,
+  PbButton,
+  PbPageLoader,
+  PbScoreRing,
+  PbLevelMeter,
+  PebbleMinimalTopBar,
   useSessionIdentity,
 } from '@topsprep/ui';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { logout } from '../../../../../lib/auth-api';
 import { useStudentProfileOverview } from '../../../../../lib/hooks/use-student-profile-overview';
 import {
   fetchMockExamResult,
   type MockExamCompetencyResult,
   type MockExamResult,
 } from '../../../../../lib/mock-exam-api';
-import { STUDENT_NAV_ROUTES } from '../../../../constants/dashboard.constant';
 
 const AREA_ORDER: MockExamCompetencyResult['area'][] = [
   'Technology',
@@ -81,9 +80,9 @@ async function downloadResultPdf(
   const totalHeight = 10;
   const footerY = Math.max(totalY + totalHeight + 4, pageHeight - 17);
 
-  pdf.setFillColor(16, 61, 56);
+  pdf.setFillColor(53, 53, 53);
   pdf.rect(0, 0, pageWidth, 2.5, 'F');
-  pdf.setTextColor(16, 61, 56);
+  pdf.setTextColor(53, 53, 53);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8);
   pdf.text('TOPSPREP', margin, 11);
@@ -111,9 +110,9 @@ async function downloadResultPdf(
   const takerExtraDetails =
     [taker.email, taker.program, taker.university].filter(Boolean).join('  |  ') ||
     'Profile details unavailable';
-  pdf.setFillColor(217, 194, 126);
+  pdf.setFillColor(210, 233, 217);
   pdf.circle(margin + 8, 43, 7, 'F');
-  pdf.setTextColor(16, 61, 56);
+  pdf.setTextColor(53, 53, 53);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(11);
   pdf.text(taker.initials, margin + 8, 43, { align: 'center', baseline: 'middle' });
@@ -208,7 +207,7 @@ async function downloadResultPdf(
       const barWidth = bandWidth - 10;
       pdf.setFillColor(229, 236, 232);
       pdf.rect(barX, y + 3.1, barWidth, 2.2, 'F');
-      pdf.setFillColor(8, 127, 112);
+      pdf.setFillColor(53, 53, 53);
       pdf.rect(barX, y + 3.1, (barWidth * competency.scorePercent) / 100, 2.2, 'F');
       rowIndex += 1;
     }
@@ -231,7 +230,7 @@ async function downloadResultPdf(
   const totalBarWidth = bandWidth - 10;
   pdf.setFillColor(214, 224, 219);
   pdf.rect(totalBarX, totalY + 3.9, totalBarWidth, 2.2, 'F');
-  pdf.setFillColor(8, 127, 112);
+  pdf.setFillColor(53, 53, 53);
   pdf.rect(totalBarX, totalY + 3.9, (totalBarWidth * result.scorePercent) / 100, 2.2, 'F');
   pdf.setDrawColor(171, 187, 180);
   for (const x of tableX.slice(1, -1)) {
@@ -277,12 +276,23 @@ function competenciesByAreaForPdf(result: MockExamResult): {
   })).filter((group) => group.results.length > 0);
 }
 
+/**
+ * @description One competency row in the "This session" card — same visual pattern as the shared
+ * Session Results page's `DomainDeltaRow`, but without an up/down delta: a Mock Exam competency
+ * score is a single percentage, not a before/after mastery change.
+ */
 function CompetencyRow({ result }: { result: MockExamCompetencyResult }): React.JSX.Element {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(7rem,0.7fr)_3.5rem]">
-      <span className="truncate text-sm font-medium text-[#27343a]">{result.name}</span>
+    <div className="flex items-center gap-3 py-2">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-pb-green-100 text-[11px] font-bold text-pb-green-700">
+        {result.scorePercent}%
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-bold text-pb-ink">{result.name}</p>
+        <p className="text-[12px] text-pb-muted">Score {result.scorePercent}%</p>
+      </div>
       <div
-        className="col-start-1 row-start-2 col-span-2 h-2 overflow-hidden rounded-full bg-[#e7eeeb] sm:col-start-2 sm:row-start-1 sm:col-span-1"
+        className="h-2 w-24 shrink-0 overflow-hidden rounded-full bg-pb-surface-3"
         role="meter"
         aria-label={`${result.name} score`}
         aria-valuemin={0}
@@ -290,13 +300,28 @@ function CompetencyRow({ result }: { result: MockExamCompetencyResult }): React.
         aria-valuenow={result.scorePercent}
       >
         <div
-          className="h-full rounded-full bg-[#087f70]"
+          className="h-full rounded-full bg-pb-green-500"
           style={{ width: `${result.scorePercent}%` }}
         />
       </div>
-      <span className="col-start-2 row-start-1 text-right text-sm font-bold tabular-nums text-[#172b2a] sm:col-start-3">
-        {result.scorePercent}%
-      </span>
+    </div>
+  );
+}
+
+function ResultPageShell({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return (
+    <div className="flex min-h-screen w-full flex-col bg-pb-surface">
+      <PebbleMinimalTopBar label="Mock Exam" />
+      <div
+        className="mx-auto flex w-full max-w-[820px] flex-col gap-4 px-6 pt-6 pb-10"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(53,53,53,0.1) 1.2px, transparent 1.7px)',
+          backgroundSize: '26px 26px',
+          backgroundPosition: '13px 13px',
+        }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -316,7 +341,6 @@ export default function MockExamResultPage(): React.JSX.Element {
     program: profile.program,
     university: profile.university,
   };
-  const sidebarIdentity = deriveSidebarIdentity({ firstName, lastName }, 'Student');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [exportError, setExportError] = useState(false);
   const resultQuery = useQuery({
@@ -324,20 +348,7 @@ export default function MockExamResultPage(): React.JSX.Element {
     queryFn: () => fetchMockExamResult(attemptId),
   });
 
-  const handleLogout = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
-
-  const handleNavigate = (id: string): void => {
-    const route = STUDENT_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
+  const result = resultQuery.data;
 
   const handleExportPdf = async (): Promise<void> => {
     if (!result || isExportingPdf) return;
@@ -352,238 +363,181 @@ export default function MockExamResultPage(): React.JSX.Element {
     }
   };
 
-  const result = resultQuery.data;
+  if (resultQuery.isPending) {
+    return (
+      <ResultPageShell>
+        <PbPageLoader label="Loading your result…" />
+      </ResultPageShell>
+    );
+  }
+
+  if (resultQuery.isError) {
+    return (
+      <ResultPageShell>
+        <div className="flex flex-col items-center gap-3 py-16 text-center" role="alert">
+          <p className="text-[15px] font-bold text-pb-ink">
+            We couldn&apos;t load this result. Check your connection and try again.
+          </p>
+          <PbButton variant="secondary" onClick={() => void resultQuery.refetch()}>
+            Retry
+          </PbButton>
+        </div>
+      </ResultPageShell>
+    );
+  }
+
+  if (!result) {
+    return (
+      <ResultPageShell>
+        <div className="flex flex-col items-center gap-3 py-16 text-center">
+          <p className="text-[15px] font-bold text-pb-ink">Result unavailable</p>
+          <p className="max-w-sm text-[13px] text-pb-muted">
+            We couldn&apos;t find a result for this attempt. Take a Mock Exam to generate a new
+            report.
+          </p>
+          <PbButton variant="primary" onClick={() => router.push('/practice/mock-exam')}>
+            Return to Mock Exam
+          </PbButton>
+        </div>
+      </ResultPageShell>
+    );
+  }
+
   const competenciesByArea = AREA_ORDER.map((area) => ({
     area,
-    results: result?.competencies.filter((competency) => competency.area === area) ?? [],
+    results: result.competencies.filter((competency) => competency.area === area),
   })).filter((group) => group.results.length > 0);
 
+  const unansweredCount = result.totalCount - result.answeredCount;
+  const currentLevel = topcitLevelForScore(result.projectedScore);
+  const nextLevelFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel];
+  const pointsToNextLevel =
+    nextLevelFloor !== undefined ? nextLevelFloor - result.projectedScore : null;
+
   return (
-    <div className="flex min-h-screen w-full bg-[#f3f6f4]">
-      <div className="print:hidden">
-        <AppSidebar
-          role="student"
-          navGroups={DEFAULT_STUDENT_NAV_GROUPS}
-          activeItemId="practice"
-          onNavigate={handleNavigate}
-          onProfileClick={() => router.push('/profile')}
-          onLogoutClick={() => void handleLogout()}
-          user={{ ...sidebarIdentity, subtitle: '' }}
-        />
+    <ResultPageShell>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[12px] text-pb-muted">
+          {takerDetails.name}
+          {takerDetails.program ? ` · ${takerDetails.program}` : ''} · Submitted{' '}
+          {formatDate(result.submittedAt)}
+        </p>
+        <div className="flex items-center gap-3">
+          {exportError ? (
+            <span className="text-[12px] font-semibold text-pb-red-700" role="alert">
+              PDF export failed.
+            </span>
+          ) : null}
+          <PbButton
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleExportPdf()}
+            disabled={isExportingPdf}
+            busy={isExportingPdf}
+            iconLeft={<DownloadIcon className="size-4" />}
+          >
+            Export PDF
+          </PbButton>
+        </div>
       </div>
 
-      <main className="mock-exam-result-page min-w-0 flex-1 px-4 pb-10 pt-20 sm:px-7 lg:px-10 lg:pt-9 print:p-0">
-        <div className="mx-auto max-w-5xl">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
-            <button
-              type="button"
-              onClick={() => router.push('/practice')}
-              className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#3d5552] hover:text-[#087f70]"
-            >
-              <ChevronLeftIcon className="size-4" />
-              Practice area
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleExportPdf()}
-              disabled={!result || isExportingPdf}
-              aria-busy={isExportingPdf}
-              className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#087f70] px-4 text-sm font-semibold text-white transition hover:bg-[#06685d] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <DownloadIcon className="size-4" />
-              {isExportingPdf ? 'Generating PDF...' : 'Export PDF'}
-            </button>
-          </div>
+      {/* Hero card */}
+      <div className="flex items-center gap-6 rounded-[24px] border border-pb-border bg-pb-surface p-7">
+        <PbScoreRing
+          fraction={result.projectedScore / 1000}
+          value={`${result.projectedScore}`}
+          caption="score"
+          ariaLabel={`Score ${result.projectedScore} out of 1000`}
+        />
 
-          {exportError ? (
-            <p className="mb-4 text-sm font-medium text-[#a12b22]" role="alert">
-              PDF export failed. Please try again.
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">
+            {result.title} complete!
+          </h1>
+          <div className="flex flex-wrap gap-2">
+            <span className="rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold text-pb-green-700">
+              {result.answeredCount} answered
+            </span>
+            {unansweredCount > 0 ? (
+              <span className="rounded-full bg-pb-red-50 px-2.5 py-1 text-[11px] font-semibold text-pb-red-700">
+                {unansweredCount} unanswered
+              </span>
+            ) : null}
+          </div>
+          {result.ungradedCount > 0 ? (
+            <p className="text-[12px] text-pb-muted">
+              {result.ungradedCount} answer{result.ungradedCount === 1 ? '' : 's'} couldn&apos;t be
+              graded automatically and {result.ungradedCount === 1 ? 'was' : 'were'} left out of
+              this score.
             </p>
           ) : null}
-
-          {resultQuery.isPending ? (
-            <div
-              className="rounded-md border border-[#d9e2de] bg-white p-8 text-sm text-[#596a66]"
-              aria-live="polite"
-            >
-              Loading your result…
-            </div>
-          ) : resultQuery.isError ? (
-            <div
-              className="rounded-md border border-[#efd0ce] bg-white p-8 text-sm text-[#a12b22]"
-              role="alert"
-            >
-              We couldn&apos;t load this result. Check your connection and try again.
-              <button
-                type="button"
-                onClick={() => void resultQuery.refetch()}
-                className="ml-3 font-bold underline underline-offset-2"
-              >
-                Retry
-              </button>
-            </div>
-          ) : !result ? (
-            <div className="rounded-md border border-[#d9e2de] bg-white p-8">
-              <h1 className="font-heading text-xl font-bold text-[#172b2a]">Result unavailable</h1>
-              <p className="mt-2 text-sm text-[#596a66]">
-                We couldn&apos;t find a result for this attempt. Take a Mock Exam to generate a new
-                report.
-              </p>
-              <button
-                type="button"
-                onClick={() => router.push('/practice/mock-exam')}
-                className="mt-5 rounded-md bg-[#087f70] px-4 py-2.5 text-sm font-semibold text-white"
-              >
-                Return to Mock Exam
-              </button>
-            </div>
-          ) : (
-            <article className="mock-exam-report overflow-hidden border border-[#cfdad5] bg-white shadow-[0_18px_55px_-35px_rgba(20,45,39,0.4)] print:border-0 print:shadow-none">
-              <header className="relative overflow-hidden bg-[#103d38] px-6 py-7 text-white sm:px-10 sm:py-9">
-                <div
-                  className="absolute -right-10 -top-16 size-56 rounded-full border border-white/10"
-                  aria-hidden="true"
-                />
-                <div
-                  className="absolute -right-1 top-5 size-36 rounded-full border border-[#e2bd67]/35"
-                  aria-hidden="true"
-                />
-                <div className="relative flex flex-wrap items-start justify-between gap-6">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#d9c27e]">
-                      TOPSPREP · Practice record
-                    </p>
-                    <h1 className="mt-3 font-heading text-2xl font-bold sm:text-3xl">
-                      Mock Exam Result
-                    </h1>
-                    <p className="mt-1 text-sm text-white/75">{result.title}</p>
-                  </div>
-                  <div className="relative border border-white/25 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#f0d98f]">
-                    Practice estimate
-                  </div>
-                </div>
-                <div className="relative mt-7 grid gap-4 border-t border-white/15 pt-4 text-xs text-white/70 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span
-                      className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#d9c27e] text-sm font-bold text-[#103d38]"
-                      aria-hidden="true"
-                    >
-                      {takerDetails.initials}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#d9c27e]">
-                        Result for
-                      </p>
-                      <p className="truncate text-sm font-bold text-white">{takerDetails.name}</p>
-                      <p className="break-words text-[11px] text-white/70">
-                        {[takerDetails.email, takerDetails.program, takerDetails.university]
-                          .filter(Boolean)
-                          .join(' · ') || 'Profile details unavailable'}
-                      </p>
-                    </div>
-                  </div>
-                  <span>Submitted {formatDate(result.submittedAt)}</span>
-                </div>
-              </header>
-
-              <div className="grid gap-7 px-6 py-7 sm:px-10 sm:py-9 lg:grid-cols-[0.85fr_1.15fr] print:grid-cols-[0.85fr_1.15fr] print:gap-6 print:px-8 print:py-7">
-                <section aria-labelledby="overall-result-heading">
-                  <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#75837f]">
-                    Overall practice score
-                  </p>
-                  <h2
-                    id="overall-result-heading"
-                    className="mt-2 flex items-baseline gap-2 text-[#103d38]"
-                  >
-                    <span className="font-heading text-6xl font-bold tabular-nums">
-                      {result.projectedScore}
-                    </span>
-                    <span className="text-xl font-semibold">/ 1000</span>
-                  </h2>
-                  <div className="mt-4 inline-flex items-center gap-2 border-l-[3px] border-[#d3ad50] bg-[#faf7eb] px-3 py-2">
-                    <span className="size-2 rounded-full bg-[#d3ad50]" aria-hidden="true" />
-                    <span className="text-sm font-semibold text-[#4d4734]">
-                      Readiness estimate: {result.readinessLabel}
-                    </span>
-                  </div>
-                  <p className="mt-4 max-w-md text-sm leading-6 text-[#5f706b]">
-                    {result.narrative}
-                  </p>
-                  {result.ungradedCount > 0 ? (
-                    <p className="mt-2 max-w-md text-xs leading-5 text-[#75837f]">
-                      {result.ungradedCount} answer{result.ungradedCount === 1 ? '' : 's'}{' '}
-                      couldn&apos;t be graded automatically and{' '}
-                      {result.ungradedCount === 1 ? 'was' : 'were'} left out of this score.
-                    </p>
-                  ) : null}
-
-                  <dl className="mt-7 grid grid-cols-3 divide-x divide-[#dce5e1] border-y border-[#dce5e1] py-4">
-                    <div className="pr-3">
-                      <dt className="text-xs text-[#75837f]">Answered</dt>
-                      <dd className="mt-1 font-heading text-lg font-bold text-[#172b2a]">
-                        {result.answeredCount}
-                        <span className="text-sm font-medium text-[#75837f]">
-                          /{result.totalCount}
-                        </span>
-                      </dd>
-                    </div>
-                    <div className="px-3">
-                      <dt className="text-xs text-[#75837f]">Unanswered</dt>
-                      <dd className="mt-1 font-heading text-lg font-bold text-[#172b2a]">
-                        {result.totalCount - result.answeredCount}
-                      </dd>
-                    </div>
-                    <div className="pl-3">
-                      <dt className="text-xs text-[#75837f]">Time used</dt>
-                      <dd className="mt-1 font-heading text-lg font-bold text-[#172b2a]">
-                        {formatElapsed(result.elapsedSeconds)}
-                      </dd>
-                    </div>
-                  </dl>
-                </section>
-
-                <section aria-labelledby="competency-heading">
-                  <div className="flex items-end justify-between gap-3 border-b-2 border-[#103d38] pb-3">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#75837f]">
-                        Personal breakdown
-                      </p>
-                      <h2
-                        id="competency-heading"
-                        className="mt-1 font-heading text-lg font-bold text-[#172b2a]"
-                      >
-                        Competency areas
-                      </h2>
-                    </div>
-                    <span className="text-xs text-[#75837f]">Score / 100</span>
-                  </div>
-
-                  <div className="divide-y divide-[#e5ebe8]">
-                    {competenciesByArea.map((group) => (
-                      <div key={group.area} className="py-2">
-                        <h3 className="py-2 text-xs font-bold uppercase tracking-[0.1em] text-[#087f70]">
-                          {group.area}
-                        </h3>
-                        {group.results.map((competency) => (
-                          <CompetencyRow key={competency.name} result={competency} />
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              </div>
-
-              <footer className="flex flex-col gap-2 border-t border-[#dce5e1] bg-[#f6f8f6] px-6 py-4 text-[11px] leading-5 text-[#657570] sm:flex-row sm:items-center sm:justify-between sm:px-10 print:px-8">
-                <p>
-                  Estimated from TOPSPREP&apos;s own practice items. This is not an official TOPCIT
-                  score or certificate.
-                </p>
-                <p>Generated by TOPSPREP · {new Date(result.submittedAt).getFullYear()}</p>
-              </footer>
-            </article>
-          )}
+          <div className="mt-1.5 flex items-center gap-4">
+            <PbButton size="md" onClick={() => router.push('/dashboard')}>
+              Return to dashboard
+            </PbButton>
+            <span className="text-[13px] text-pb-muted">
+              {formatElapsed(result.elapsedSeconds)} used
+            </span>
+          </div>
         </div>
-      </main>
-    </div>
+      </div>
+
+      {/* This session card */}
+      <div className="rounded-[20px] border border-pb-border bg-pb-surface p-7">
+        <h2 className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
+          Your Estimated TOPCIT Score
+        </h2>
+
+        <div className="mt-3">
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-[48px] leading-[0.95] font-bold tracking-[-0.02em] text-pb-ink tabular-nums">
+              {result.projectedScore}
+            </span>
+            <span className="text-[16px] font-semibold text-pb-muted">/ 1000</span>
+          </div>
+          <div className="mt-1 flex items-start justify-between gap-3">
+            <p className="text-[13px] font-semibold text-pb-green-700">{result.readinessLabel}</p>
+            <PbButton variant="secondary" size="sm" onClick={() => router.push('/progress')}>
+              View in Progress →
+            </PbButton>
+          </div>
+
+          <div className="mt-5 flex items-baseline justify-between">
+            <p className="text-[11px] font-bold tracking-[0.16em] text-pb-muted uppercase">
+              Level progress
+            </p>
+            <p className="text-[12px] font-semibold text-pb-ink">
+              {pointsToNextLevel !== null
+                ? `${pointsToNextLevel} pts to Level ${currentLevel + 1}`
+                : result.readinessLabel}
+            </p>
+          </div>
+          <PbLevelMeter
+            className="mt-2"
+            score={result.projectedScore}
+            rangeLow={result.rangeLow}
+            rangeHigh={result.rangeHigh}
+            goalLevel={profile.examGoal.goalCompetencyLevel}
+          />
+        </div>
+
+        <div className="my-4 border-t border-pb-divider" />
+
+        <div className="flex flex-col divide-y divide-pb-divider">
+          {competenciesByArea.map((group) => (
+            <div key={group.area} className="py-2">
+              <h3 className="py-2 text-[11px] font-bold tracking-[0.08em] text-pb-green-700 uppercase">
+                {group.area}
+              </h3>
+              <div className="flex flex-col divide-y divide-pb-divider">
+                {group.results.map((competency) => (
+                  <CompetencyRow key={competency.name} result={competency} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </ResultPageShell>
   );
 }

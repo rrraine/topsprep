@@ -1,0 +1,444 @@
+/**
+ * Pebble design tokens (docs/UI Design Standards.md §2.5) — student app only.
+ *
+ * Every color token is defined once here as a `--pb-*` CSS variable, light value on `:root` and
+ * dark value under `:root[data-theme="dark"]` (toggled by the Account → Dark mode switch, see
+ * `useTheme` in apps/student/lib/hooks). Components MUST reference colors through these tokens
+ * (via the `@theme inline` Tailwind mappings below, e.g. `bg-pb-surface`) and MUST NOT hard-code
+ * hex literals — see Standards §2.5.
+ *
+ * Domain chart colors and `--pb-green-accent` are NOT themed (Standards §2.5) — same value in
+ * both modes, fills only, never text.
+ */
+
+:root {
+  /* Neutrals */
+  --pb-surface: #f9f9f7;
+  --pb-surface-2: #f3f3f1;
+  --pb-surface-3: #eeeeec;
+  --pb-border: #eaeaea;
+  --pb-border-strong: #dcdcdc;
+  --pb-divider: #f0f0f0;
+  --pb-ink: #353535;
+  --pb-ink-hover: #474747;
+  --pb-muted: #696969;
+  --pb-faint: #a3a3a3;
+  --pb-disabled: #bdbdbd;
+
+  /* Green */
+  --pb-green-700: #137a3c;
+  --pb-green-800: #0f6531;
+  --pb-green-500: #6cc487;
+  --pb-green-300: #a8d5b0;
+  --pb-green-200: #cde8d2;
+  --pb-green-150: #d3eedb;
+  --pb-green-100: #ddf7e7;
+  --pb-green-50: #eef8f0;
+  --pb-green-accent: #25d366; /* decorative only — not themed */
+
+  /* Auth screen: the main call-to-action button (ink in light mode, sage in dark) and the brand
+   * panel's fill (green-50 in light mode, off-white in dark). */
+  --pb-cta: #353535;
+  --pb-cta-hover: #474747;
+  --pb-cta-ink: #f9f9f7;
+  --pb-auth-panel: #eef8f0;
+
+  /* A chosen answer option (exam/practice MCQ): mint fill and ink outline in light mode; a muted
+   * dark green fill and sage outline in dark mode instead of the bright sage green-50 block. */
+  --pb-choice: #eef8f0;
+  --pb-choice-hover: #ddf7e7;
+  --pb-choice-border: #353535;
+
+  /* Sidebar active tab and the profile avatar: mint in light mode; in dark mode the dark army
+   * green the "Start session" button shows on a sage card, with light text. */
+  --pb-nav-active: #eef8f0;
+  --pb-nav-active-ink: #353535;
+  --pb-avatar: #cde8d2;
+  /* A selected day/card (Study Plan week strip and calendar): green-200 in light mode; dark army
+   * green in dark mode, where green-200 turns pale sage under near-white text. */
+  --pb-selected: #cde8d2;
+
+  /* Practice / Mock Exam / pre-assessment test screens. `action`: their green buttons (light:
+   * green-700/800; dark: one shade darker than the dark green-700 sage, which glared).
+   * `track-*`: progress tracking and the question list (timer fill, progress dots, question
+   * tiles, totals rows) — green in light mode, neutral greys in dark mode so the tracking stays
+   * quiet. Flagged/wrong keep their red in both. */
+  --pb-action: #137a3c;
+  --pb-action-hover: #0f6531;
+  --pb-track-current: #137a3c;
+  --pb-track-fill: #ddf7e7;
+  --pb-track-fill-ink: #137a3c;
+  --pb-track-fill-border: #a8d5b0;
+  --pb-track-done: #6cc487;
+  --pb-track-ungraded: #a8d5b0;
+  --pb-track-answered-dot: #cde8d2;
+  --pb-track-row: #eef8f0;
+  --pb-track-row-border: #cde8d2;
+
+  /* The green parts of the sidebar and account icons: the fill shapes and the accent strokes.
+   * Light mode keeps the original green-200 fill and green-accent stroke; dark mode uses dark army
+   * green, a step lighter than the active tab (#2b3a2d) so the fill still shows on it. */
+  --pb-icon-fill: #cde8d2;
+  --pb-icon-accent: #25d366;
+
+  /* The level meter's "Your goal" tick: ink in light mode. Kept as its own token (not `--pb-ink`)
+   * so the sage re-scoping rule below — which only overrides `--pb-ink` inside a green-50/100/200
+   * card — can't darken it back down in dark mode; it stays explicitly white there instead. */
+  --pb-goal-marker: #353535;
+
+  /* The level meter's own fill: `--pb-track-row` is literally the same hex as `--pb-green-50`
+   * (the card it always sits in), so the unfilled track vanished into the card. The track itself
+   * now reuses `bg-pb-surface-3` — same light-gray token the "By domain" mastery bars use for
+   * their own unfilled track — so the fill (green-700) is solid and prominent against it. */
+  --pb-meter-fill: #137a3c;
+
+  /* Red */
+  --pb-red-600: #d3253f;
+  --pb-red-700: #b03a4d;
+  --pb-red-300: #e0848f;
+  --pb-red-50: #fdf0f2;
+
+  /* Domain chart colors (fills only, not themed) */
+  --pb-domain-sw: #25d366;
+  --pb-domain-data: #c98ad6;
+  --pb-domain-arch: #7cc6d6;
+  --pb-domain-sec: #e3b36a;
+  --pb-domain-biz: #8ea3df;
+  --pb-domain-comm: #a8d5b0;
+  --pb-domain-mix: #dcdcdc;
+
+  /* Shadow/scrim rgb triplet, consumed as rgba(var(--pb-shade), <alpha>) */
+  --pb-shade: 53, 53, 53;
+
+  --pb-shadow-pop: 0 12px 32px rgba(var(--pb-shade), 0.08);
+  --pb-shadow-modal: 0 24px 64px rgba(var(--pb-shade), 0.16);
+}
+
+:root[data-theme='dark'] {
+  --pb-surface: #1b1b1a;
+  --pb-surface-2: #232322;
+  --pb-surface-3: #2b2b2a;
+  --pb-border: #333332;
+  --pb-border-strong: #444443;
+  --pb-divider: #2a2a29;
+  --pb-ink: #ececea;
+  --pb-ink-hover: #d4d4d2;
+  --pb-muted: #a6a6a4;
+  --pb-faint: #8a8a88;
+  --pb-disabled: #5c5c5b;
+
+  /* v4.1: the dark-mode green family is sage, not a darkened green-700 (Standards §10 "Dark-mode
+   * green = sage"). Any element with a green-50/green-100 *background* is a sage surface — see the
+   * `.bg-pb-green-50`/`.bg-pb-green-100` re-scoping rule below, which swaps in dark-green content
+   * tokens for everything nested inside so text stays readable on the pale sage fill. */
+  --pb-green-700: #c5d8c5;
+  --pb-green-800: #d8e6d8;
+  --pb-green-500: #a9c4ab;
+  --pb-green-300: #6f8a71;
+  --pb-green-200: #a9c0aa;
+  --pb-green-150: #b3c9b4;
+  --pb-green-100: #b8cfb9;
+  --pb-green-50: #c5d8c5;
+
+  /* Sage — the brand panel's original dark fill (green-50), with the sage re-scope's dark ink. */
+  --pb-cta: #c5d8c5;
+  --pb-cta-hover: #d8e6d8;
+  --pb-cta-ink: #2b3a2d;
+  --pb-auth-panel: #f2f1ec;
+
+  --pb-choice: #263028;
+  --pb-choice-hover: #2d3a30;
+  --pb-choice-border: #a9c4ab;
+
+  --pb-nav-active: #2b3a2d;
+  --pb-nav-active-ink: #e3ede3;
+  --pb-avatar: #2b3a2d;
+  --pb-selected: #2b3a2d;
+
+  --pb-action: #a9c4ab;
+  --pb-action-hover: #b8cfb9;
+  --pb-track-current: #d4d4d2;
+  --pb-track-fill: #2b2b2a;
+  --pb-track-fill-ink: #d4d4d2;
+  --pb-track-fill-border: #4a4a48;
+  --pb-track-done: #a6a6a4;
+  --pb-track-ungraded: #6b6b69;
+  --pb-track-answered-dot: #6b6b69;
+  --pb-track-row: #262625;
+  --pb-track-row-border: #3a3a39;
+
+  --pb-icon-fill: #3a4d3c;
+  --pb-icon-accent: #5c7a5f;
+
+  --pb-goal-marker: #000000;
+
+  /* Unchanged from the original `--pb-track-fill` dark value. */
+  --pb-meter-fill: #2b2b2a;
+
+  --pb-red-600: #f0707f;
+  --pb-red-700: #f59aa5;
+  --pb-red-300: #a8505c;
+  --pb-red-50: #3a2226;
+
+  --pb-shade: 6, 6, 6;
+
+  /* Native controls (the date picker's calendar pop-up, scrollbars) follow the dark theme. */
+  color-scheme: dark;
+}
+
+/* Sage surface re-scoping (Standards §10, end of file): in dark mode, any element whose
+ * background utility is green-50 or green-100 re-derives the generic content tokens so ink/muted
+ * text, borders and nested green-700/500 accents stay legible on the pale sage fill, instead of
+ * rendering near-white ink on a light background. One rule, keyed on the background class, per
+ * the Standards' own guidance — no component needs to opt in separately. */
+:root[data-theme='dark'] .bg-pb-green-50,
+:root[data-theme='dark'] .bg-pb-green-100,
+:root[data-theme='dark'] .bg-pb-green-200 {
+  --pb-ink: #2b3a2d;
+  --pb-ink-hover: #1f2b21;
+  --pb-muted: #4e5f50;
+  --pb-faint: #5e6f60;
+  --pb-green-700: #2b3a2d;
+  --pb-green-800: #2b3a2d;
+  --pb-green-500: #4f7a57;
+  --pb-surface: #e3ede3;
+  --pb-surface-2: #d6e3d6;
+  --pb-surface-3: #ccdacc;
+  --pb-border: #a9c0aa;
+  --pb-border-strong: #8fa991;
+  --pb-divider: #b3c9b4;
+}
+
+/* The auth brand panel keeps `bg-pb-green-50` so the sage re-scoping above still gives its content
+ * dark, readable tokens — this only swaps the fill itself (off-white in dark mode). Unlayered, so
+ * it wins over the Tailwind utility. */
+.pb-auth-panel {
+  background-color: var(--pb-auth-panel);
+}
+
+/* Tailwind v4 theme mappings — lets components use e.g. `bg-pb-surface`, `text-pb-muted`,
+ * `border-pb-border-strong`, `rounded-pb-pill` instead of arbitrary-value hex/px. */
+@theme inline {
+  --color-pb-surface: var(--pb-surface);
+  --color-pb-surface-2: var(--pb-surface-2);
+  --color-pb-surface-3: var(--pb-surface-3);
+  --color-pb-border: var(--pb-border);
+  --color-pb-border-strong: var(--pb-border-strong);
+  --color-pb-divider: var(--pb-divider);
+  --color-pb-ink: var(--pb-ink);
+  --color-pb-ink-hover: var(--pb-ink-hover);
+  --color-pb-muted: var(--pb-muted);
+  --color-pb-faint: var(--pb-faint);
+  --color-pb-disabled: var(--pb-disabled);
+
+  --color-pb-green-700: var(--pb-green-700);
+  --color-pb-green-800: var(--pb-green-800);
+  --color-pb-green-500: var(--pb-green-500);
+  --color-pb-green-300: var(--pb-green-300);
+  --color-pb-green-200: var(--pb-green-200);
+  --color-pb-green-150: var(--pb-green-150);
+  --color-pb-green-100: var(--pb-green-100);
+  --color-pb-green-50: var(--pb-green-50);
+  --color-pb-green-accent: var(--pb-green-accent);
+
+  --color-pb-cta: var(--pb-cta);
+  --color-pb-cta-hover: var(--pb-cta-hover);
+  --color-pb-cta-ink: var(--pb-cta-ink);
+
+  --color-pb-choice: var(--pb-choice);
+  --color-pb-choice-hover: var(--pb-choice-hover);
+  --color-pb-choice-border: var(--pb-choice-border);
+
+  --color-pb-nav-active: var(--pb-nav-active);
+  --color-pb-nav-active-ink: var(--pb-nav-active-ink);
+  --color-pb-avatar: var(--pb-avatar);
+  --color-pb-selected: var(--pb-selected);
+  --color-pb-action: var(--pb-action);
+  --color-pb-action-hover: var(--pb-action-hover);
+  --color-pb-track-current: var(--pb-track-current);
+  --color-pb-track-fill: var(--pb-track-fill);
+  --color-pb-track-fill-ink: var(--pb-track-fill-ink);
+  --color-pb-track-fill-border: var(--pb-track-fill-border);
+  --color-pb-track-done: var(--pb-track-done);
+  --color-pb-track-ungraded: var(--pb-track-ungraded);
+  --color-pb-track-answered-dot: var(--pb-track-answered-dot);
+  --color-pb-track-row: var(--pb-track-row);
+  --color-pb-track-row-border: var(--pb-track-row-border);
+  --color-pb-icon-fill: var(--pb-icon-fill);
+  --color-pb-icon-accent: var(--pb-icon-accent);
+  --color-pb-goal-marker: var(--pb-goal-marker);
+  --color-pb-meter-fill: var(--pb-meter-fill);
+
+  --color-pb-red-600: var(--pb-red-600);
+  --color-pb-red-700: var(--pb-red-700);
+  --color-pb-red-300: var(--pb-red-300);
+  --color-pb-red-50: var(--pb-red-50);
+
+  --color-pb-domain-sw: var(--pb-domain-sw);
+  --color-pb-domain-data: var(--pb-domain-data);
+  --color-pb-domain-arch: var(--pb-domain-arch);
+  --color-pb-domain-sec: var(--pb-domain-sec);
+  --color-pb-domain-biz: var(--pb-domain-biz);
+  --color-pb-domain-comm: var(--pb-domain-comm);
+  --color-pb-domain-mix: var(--pb-domain-mix);
+
+  /* Radii (Standards §4.4) */
+  --radius-pb-pill: 999px;
+  --radius-pb-xl: 24px;
+  --radius-pb-icon: 18px;
+  --radius-pb-lg: 22px;
+  --radius-pb-md: 16px;
+  --radius-pb-sm: 12px;
+  --radius-pb-xs: 10px;
+  --radius-pb-2xs: 4px;
+
+  /* Type scale (Standards §3.2) */
+  --text-pb-display: 38px;
+  --text-pb-page-title: 30px;
+  --text-pb-metric: 48px;
+  --text-pb-stat: 22px;
+  --text-pb-section-title: 17px;
+  --text-pb-lead: 18px;
+  --text-pb-card-title: 15px;
+  --text-pb-body-lg: 14px;
+  --text-pb-body: 13px;
+  --text-pb-small: 12px;
+  --text-pb-caption: 11px;
+  --text-pb-micro: 10px;
+
+  --font-pb-sans: 'Inter', system-ui, sans-serif;
+  --font-pb-wordmark: 'Sour Gummy', 'Inter', system-ui, sans-serif;
+  --font-pb-mono: ui-monospace, Menlo, Consolas, monospace;
+}
+
+/* Global interaction rules (Standards §6.1, §8, §9) — apply once, never per-component. */
+
+:focus-visible {
+  outline: 2px solid var(--pb-ink);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible {
+  outline-offset: 1px;
+}
+
+button:disabled,
+[aria-disabled='true'] {
+  opacity: 0.4;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+/* Browser autofill paints its own light background and dark text over inputs, which turned
+ * prefilled fields (e.g. a saved email) into white pills in dark mode. Keep the field on the theme's
+ * surface and ink instead: an inset shadow covers the autofill fill, and the long transition stops
+ * the browser's own background from ever showing. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--pb-ink);
+  caret-color: var(--pb-ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--pb-surface) inset;
+  box-shadow: 0 0 0 1000px var(--pb-surface) inset;
+  transition: background-color 9999s ease-out 0s;
+}
+
+.pb-link {
+  color: var(--pb-ink);
+  text-decoration: none;
+  transition:
+    color 0.2s,
+    background 0.2s,
+    border-color 0.2s;
+}
+
+.pb-link:hover {
+  color: var(--pb-green-700);
+}
+
+@keyframes pbspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pb-spinner {
+  animation: pbspin 0.6s linear infinite;
+}
+
+@keyframes pbGlassTip {
+  0%,
+  86%,
+  100% {
+    transform: rotate(0);
+  }
+  90% {
+    transform: rotate(-8deg);
+  }
+  94% {
+    transform: rotate(5deg);
+  }
+  97% {
+    transform: rotate(-2deg);
+  }
+}
+
+@keyframes pbSandFall {
+  to {
+    stroke-dashoffset: -9;
+  }
+}
+
+@keyframes pbtoast {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pb-toast-in {
+  animation: pbtoast 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Student shell sidebar: sized off `<html data-sidebar-collapsed>` (set synchronously by the
+ * init script in apps/student/app/layout.tsx, before paint), not off PebbleStudentShell's own
+ * React state. That shell remounts on every page navigation (no shared layout across routes), so
+ * its `collapsed` state starts over each time and only resyncs from storage a tick later — late
+ * enough that the sidebar visibly opened and snapped shut again on every navigation. `<html>`
+ * itself never remounts, so this attribute is already correct before any page's sidebar mounts.
+ * `overflow-x: hidden` guards the one real first-load case (a fresh document load renders the
+ * uncollapsed 236px markup server-side before this rule narrows it) so nav labels/wordmark clip
+ * instead of poking out for that frame.
+ *
+ * Only the width changes — the padding stays the shell's own 16px in both states, so the logo and
+ * nav icons never move. The labels (and the "Pebble" wordmark) are hidden off the same attribute
+ * rather than React state, so they're already gone on the first frame of every page. Collapsed,
+ * each nav row shrinks to a 46px circle around its icon (same icon center as expanded). */
+html[data-sidebar-collapsed='1'] [data-pebble-sidebar] {
+  width: 80px !important;
+  overflow-x: hidden;
+}
+
+html[data-sidebar-collapsed='1'] [data-pebble-sidebar] [data-sidebar-label] {
+  opacity: 0 !important;
+}
+
+html[data-sidebar-collapsed='1'] [data-pebble-sidebar] [data-sidebar-row] {
+  width: 46px;
+}

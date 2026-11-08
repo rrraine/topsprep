@@ -1,14 +1,11 @@
 'use client';
 
 import type {
-  ContentBankDifficulty,
   ContentBankItemType,
   ContentBankStatus,
   CreateContentBankItemInput,
-  LeniencyLevel,
-  PerformanceSubtype,
-  PracticeMcqOption,
 } from '@topsprep/types';
+import { CRITICAL_THINKING_SCORE_TIERS } from '@topsprep/types';
 import { useRef, useState } from 'react';
 import { parseCsvRecords } from '../../lib/csv';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
@@ -18,29 +15,23 @@ import { WarningIcon } from '../icons/WarningIcon';
 import { XCircleIcon } from '../icons/XCircleIcon';
 import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
-import { MAX_OPTIONS, optionLetterAt } from './mcq-options.constant';
+import { MAX_OPTIONS } from './mcq-options.constant';
 import { useToast } from '../toast/ToastProvider';
 
 const VALID_TYPES: ContentBankItemType[] = [
   'multiple-choice',
   'short-answer',
   'description',
-  'performance',
+  'critical-thinking',
 ];
-const VALID_DIFFICULTIES: ContentBankDifficulty[] = ['easy', 'medium', 'hard'];
 const VALID_STATUSES: ContentBankStatus[] = ['draft', 'under-review', 'published'];
 const DEFAULT_STATUS: ContentBankStatus = 'under-review';
-const VALID_LENIENCY_LEVELS: LeniencyLevel[] = ['lenient', 'standard', 'strict'];
-const DEFAULT_LENIENCY_LEVEL: LeniencyLevel = 'standard';
-// Accepts the admin form's own casing ("UML_DIAGRAM") as well as a friendlier hyphenated cell
-// ("uml-diagram") — same tolerance `normalizeStatus` gives the status column.
-const PERFORMANCE_SUBTYPE_ALIASES: Record<string, PerformanceSubtype> = {
-  coding: 'CODING',
-  'uml-diagram': 'UML_DIAGRAM',
-  uml_diagram: 'UML_DIAGRAM',
-  'uml/diagram': 'UML_DIAGRAM',
-  'case-analysis': 'CASE_ANALYSIS',
-  case_analysis: 'CASE_ANALYSIS',
+const DEFAULT_CRITICAL_THINKING_SCORE = CRITICAL_THINKING_SCORE_TIERS[0];
+
+const STATUS_LABEL: Record<ContentBankStatus, string> = {
+  draft: 'Draft',
+  'under-review': 'Under review',
+  published: 'Published',
 };
 
 const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
@@ -53,10 +44,10 @@ const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
 const OPTION_SEPARATOR = '|';
 
 const TEMPLATE_CSV = [
-  'question,topic,type,performanceSubtype,difficulty,status,options,correctAnswer,modelAnswer,explanation,scenario,leniencyLevel',
-  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,,easy,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,',
-  '"Recommend how a bakery should respond to a supplier that keeps delivering late.","IT Business Fundamentals",performance,case-analysis,medium,under-review,,,"Identify the root cause, compare switching vs. renegotiating, and recommend one with its trade-offs.",,',
-  '"Explain how you would design a rate limiter for a public API.","Software Engineering",description,,hard,under-review,,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A public API is receiving abusive traffic from a small number of clients.",standard',
+  'question,topic,type,status,options,correctAnswer,modelAnswer,aiExplanationText,context,criticalThinkingScore',
+  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,',
+  '"Explain how you would design a rate limiter for a public API.","Software Engineering",description,under-review,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A rate limiter caps how many requests a client can make in a window.","A public API is receiving abusive traffic from a small number of clients.",',
+  '"Weigh the trade-offs of normalizing vs. denormalizing a reporting database.","Data Management",critical-thinking,under-review,,,"Normalizing reduces redundancy but costs join performance; denormalizing speeds reads but risks inconsistency — the right call depends on read/write ratio.","There is no single correct answer — explain your reasoning.",,60',
 ].join('\n');
 
 /** @description Maps a raw `status` cell to a `ContentBankStatus`, tolerating spaces/underscores in place of the hyphen (`"Under Review"`, `under_review`); falls back to `DEFAULT_STATUS` when blank or unrecognized. */
@@ -77,8 +68,10 @@ interface ParsedRow {
   question: string;
   topic: string;
   typeLabel: string;
-  difficultyLabel: string;
   status: ContentBankStatus;
+  /** Set when the file's status isn't one this author may use and the row was moved, e.g.
+   *  "Published isn't available to you, so it imports as Under review." */
+  statusNote: string | null;
 }
 
 /**
@@ -91,106 +84,92 @@ interface ParsedRow {
  * @param rowNumber - 1-based row number as shown to the admin (row 1 is the first data row, after
  * the header).
  * @param raw - The record's normalized-header fields, from `parseCsvRecords`.
+ * @param allowedStatuses - Statuses this author may use. A row asking for another one (Published,
+ * for an Admin reviewer) imports as Under review, or the first allowed status, with a note.
  */
-function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedRow {
+function buildRowResult(
+  rowNumber: number,
+  raw: Record<string, string>,
+  allowedStatuses: ContentBankStatus[],
+): ParsedRow {
   const errors: string[] = [];
   const question = raw.question ?? '';
   const topic = raw.topic ?? '';
   const typeRaw = (raw.type ?? '').toLowerCase();
-  const difficultyRaw = (raw.difficulty ?? '').toLowerCase();
-  const status = normalizeStatus(raw.status ?? '');
+  const requestedStatus = normalizeStatus(raw.status ?? '');
+  const fallbackStatus: ContentBankStatus = allowedStatuses.includes('under-review')
+    ? 'under-review'
+    : (allowedStatuses[0] ?? DEFAULT_STATUS);
+  const status = allowedStatuses.includes(requestedStatus) ? requestedStatus : fallbackStatus;
+  const statusNote =
+    status === requestedStatus
+      ? null
+      : `${STATUS_LABEL[requestedStatus]} isn't available to you, so it imports as ${STATUS_LABEL[status]}.`;
+  const aiExplanationText = raw.aiexplanationtext ?? '';
+  const context = raw.context?.trim() || null;
 
   if (!question) errors.push('Missing question');
   if (!topic) errors.push('Missing topic');
+  if (!aiExplanationText.trim()) errors.push('Missing aiExplanationText');
 
   const type = VALID_TYPES.includes(typeRaw as ContentBankItemType)
     ? (typeRaw as ContentBankItemType)
     : null;
   if (!type) {
     errors.push(
-      `Invalid type "${raw.type ?? ''}" — expected multiple-choice, short-answer, description, or performance`,
+      `Invalid type "${raw.type ?? ''}" — expected multiple-choice, short-answer, description, or critical-thinking`,
     );
-  }
-
-  const difficulty = VALID_DIFFICULTIES.includes(difficultyRaw as ContentBankDifficulty)
-    ? (difficultyRaw as ContentBankDifficulty)
-    : null;
-  if (!difficulty) {
-    errors.push(`Invalid difficulty "${raw.difficulty ?? ''}" — expected easy, medium, or hard`);
   }
 
   let typeSpecific: Partial<CreateContentBankItemInput> = {};
   if (type === 'multiple-choice') {
-    const optionTexts = (raw.options ?? '')
+    const options = (raw.options ?? '')
       .split(OPTION_SEPARATOR)
       .map((option) => option.trim())
       .filter((option) => option.length > 0)
       .slice(0, MAX_OPTIONS);
-    const options: PracticeMcqOption[] = optionTexts.map((text, index) => ({
-      id: optionLetterAt(index),
-      text,
-    }));
     const correctAnswerText = (raw.correctanswer ?? '').trim();
-    const correctOption = options.find((option) => option.text === correctAnswerText);
     if (options.length < 2)
       errors.push(`Needs at least 2 options (separate with "${OPTION_SEPARATOR}")`);
     if (!correctAnswerText) errors.push('Missing correct answer');
-    else if (!correctOption) errors.push('Correct answer must match one of the options exactly');
-    typeSpecific = { options, correctAnswer: correctOption?.id ?? '' };
+    else if (!options.includes(correctAnswerText))
+      errors.push('Correct answer must match one of the options exactly');
+    typeSpecific = { options, correctAnswer: correctAnswerText };
   } else if (type === 'short-answer') {
-    // Identification's nested structure (model answers + aliases) doesn't fit a flat CSV row.
-    // Written has nothing nested (graded like Description, against `explanation`) but there's no
-    // per-subtype branching here yet — both subtypes route through Add Question instead for now.
+    // A flat CSV row doesn't fit Short Answer's own-ordered accepted-answers list well enough
+    // yet (no separator convention agreed) — not importable via CSV yet.
     errors.push('Short Answer isn’t importable via CSV yet — use Add Question instead');
-  } else if (type === 'description') {
-    // `explanation` doubles as the model answer here, unlike other types where it's optional
-    // supplementary feedback — an empty one would leave nothing for grading to compare against.
-    if (!(raw.explanation ?? '').trim())
-      errors.push('Missing explanation (used as the model answer)');
-    const leniencyRaw = (raw.leniencylevel ?? '').trim().toLowerCase();
-    const leniencyLevel = VALID_LENIENCY_LEVELS.includes(leniencyRaw as LeniencyLevel)
-      ? (leniencyRaw as LeniencyLevel)
-      : DEFAULT_LENIENCY_LEVEL;
-    typeSpecific = {
-      description: { scenario: raw.scenario?.trim() || null, leniencyLevel },
-    };
-  } else if (type === 'performance') {
-    const subtypeRaw = (raw.performancesubtype ?? '').trim().toLowerCase();
-    const subtype = PERFORMANCE_SUBTYPE_ALIASES[subtypeRaw];
-    if (!subtype) {
-      errors.push(
-        `Invalid performanceSubtype "${raw.performancesubtype ?? ''}" — expected coding, uml-diagram, or case-analysis`,
-      );
-    } else if (subtype === 'CODING') {
-      // Test cases are a 25-entry JSON file upload in the Add Question form, not a flat CSV cell
-      // — author these through Add Question instead.
-      errors.push('Coding isn’t importable via CSV yet — use Add Question instead');
-    } else if (subtype === 'UML_DIAGRAM') {
-      // Needs a reference diagram file (draw.io XML or Mermaid), which a CSV cell can't hold.
-      errors.push('UML/Diagram needs a reference diagram file — use Add Question instead');
+  } else if (type === 'description' || type === 'critical-thinking') {
+    const modelAnswerText = (raw.modelanswer ?? '').trim();
+    if (!modelAnswerText) errors.push('Missing modelAnswer');
+    if (type === 'description') {
+      typeSpecific = { description: { modelAnswerText } };
     } else {
-      const modelAnswer = raw.modelanswer ?? '';
-      if (!modelAnswer) errors.push('Missing model answer');
+      const scoreRaw = Number((raw.criticalthinkingscore ?? '').trim());
+      const score = (CRITICAL_THINKING_SCORE_TIERS as readonly number[]).includes(scoreRaw)
+        ? scoreRaw
+        : null;
+      if (!score) {
+        errors.push(
+          `Invalid criticalThinkingScore "${raw.criticalthinkingscore ?? ''}" — expected one of ${CRITICAL_THINKING_SCORE_TIERS.join(', ')}`,
+        );
+      }
       typeSpecific = {
-        performance: {
-          subtype,
-          scenario: raw.scenario?.trim() || null,
-          modelAnswer,
-          rubric: { gradingLevel: 'standard', maxPoints: 10, criteria: [] },
-        },
+        criticalThinking: { modelAnswerText },
+        criticalThinkingScore: score ?? DEFAULT_CRITICAL_THINKING_SCORE,
       };
     }
   }
 
   const input: CreateContentBankItemInput | null =
-    errors.length === 0 && type && difficulty
+    errors.length === 0 && type
       ? {
           question,
           topic,
           type,
-          difficulty,
           status,
-          explanation: raw.explanation ?? '',
+          aiExplanationText,
+          context: context ? { type: 'text', markdown: context } : null,
           ...typeSpecific,
         }
       : null;
@@ -202,8 +181,8 @@ function buildRowResult(rowNumber: number, raw: Record<string, string>): ParsedR
     question,
     topic,
     typeLabel: raw.type ?? '—',
-    difficultyLabel: raw.difficulty ?? '—',
     status,
+    statusNote,
   };
 }
 
@@ -224,24 +203,31 @@ export interface ImportCsvModalProps {
   /** Called with every row that parsed successfully — the caller owns submitting each one and
    * reporting the outcome (toast, refetch, etc). */
   onImport: (inputs: CreateContentBankItemInput[]) => Promise<void>;
+  /** Statuses this author may import as. Defaults to all three; the Admin reviewer gets Draft and
+   *  Under review, so a `published` row imports as Under review instead. */
+  allowedStatuses?: ContentBankStatus[];
 }
+
+const ALL_STATUSES: ContentBankStatus[] = ['draft', 'under-review', 'published'];
 
 /**
  * @description The Content Bank CSV import modal: a drag-and-drop/browse dropzone, a downloadable
  * template, and — once a file is chosen — a per-row validation preview (question/topic/type/
- * difficulty/status plus a reason for any row that can't be imported) before anything is
- * submitted. A row's `status` comes straight from the file (defaulting to Under Review when left
- * blank) — the same free choice the Add Question modal already gives one question at a time, not
- * a forced review gate. Submission itself is the caller's responsibility via `onImport`; this
- * component only parses, validates, and previews, and toasts its own file-level problems (unread
- * file, empty file) since those never reach the caller.
+ * status plus a reason for any row that can't be imported) before anything is submitted. A row's
+ * `status` comes straight from the file (defaulting to Under Review when left blank) — the same
+ * free choice the Add Question modal already gives one question at a time, not a forced review
+ * gate. Submission itself is the caller's responsibility via `onImport`; this component only
+ * parses, validates, and previews, and toasts its own file-level problems (unread file, empty
+ * file) since those never reach the caller.
  * @param props - Open state, close handler, and the import handler for valid rows.
  */
 export function ImportCsvModal({
   open,
   onClose,
   onImport,
+  allowedStatuses = ALL_STATUSES,
 }: ImportCsvModalProps): React.JSX.Element {
+  const canPublish = allowedStatuses.includes('published');
   const toast = useToast();
   const [fileName, setFileName] = useState<string | null>(null);
   const [rows, setRows] = useState<ParsedRow[]>([]);
@@ -280,7 +266,7 @@ export function ImportCsvModal({
         toast.warning(message);
         return;
       }
-      setRows(records.map((record, index) => buildRowResult(index + 1, record)));
+      setRows(records.map((record, index) => buildRowResult(index + 1, record, allowedStatuses)));
     } catch {
       setRows([]);
       const message = "Couldn't read that file — make sure it's a plain CSV export.";
@@ -303,6 +289,8 @@ export function ImportCsvModal({
       await onImport(validRows.map((row) => row.input!));
       reset();
       onClose();
+    } catch {
+      // The caller reports the failure; keep the file and preview so the admin can retry.
     } finally {
       setIsSubmitting(false);
     }
@@ -320,7 +308,10 @@ export function ImportCsvModal({
           <h2 className="text-[17px] font-bold text-pb-ink">Import questions from CSV</h2>
           <p className="pt-0.5 text-xs text-pb-muted">
             For Mock Exam, Practice, or Zen Mode questions. Rows without a status default to Under
-            Review.
+            review.
+            {canPublish
+              ? ''
+              : ' Published rows import as Under review, for a second person to approve.'}
           </p>
         </div>
         <button
@@ -380,9 +371,9 @@ export function ImportCsvModal({
               </p>
               <ul className="mt-2 list-disc space-y-1 pl-5">
                 <li>
-                  <span className="font-semibold">question, topic, type, difficulty</span> — all
-                  required (type: multiple-choice / short-answer / description / performance;
-                  difficulty: easy / medium / hard)
+                  <span className="font-semibold">question, topic, type, aiExplanationText</span> —
+                  all required (type: multiple-choice / short-answer / description /
+                  critical-thinking)
                 </li>
                 <li>
                   Multiple choice also needs <span className="font-semibold">options</span>{' '}
@@ -390,33 +381,26 @@ export function ImportCsvModal({
                   <span className="font-semibold">correctAnswer</span>
                 </li>
                 <li>
-                  Performance also needs <span className="font-semibold">performanceSubtype</span>{' '}
-                  (coding / uml-diagram / case-analysis). Case Analysis also needs a{' '}
-                  <span className="font-semibold">modelAnswer</span> — rubric criteria aren&apos;t
-                  importable yet, so add those after import
+                  <span className="font-semibold">short-answer</span> rows aren&apos;t importable
+                  via CSV yet (nested model answers don&apos;t fit a flat row) — use Add Question
+                  instead
                 </li>
                 <li>
-                  <span className="font-semibold">short-answer</span> and{' '}
-                  <span className="font-semibold">performance</span> rows with performanceSubtype{' '}
-                  <span className="font-semibold">coding</span> or{' '}
-                  <span className="font-semibold">uml-diagram</span> aren&apos;t importable via CSV
-                  yet (nested model answers, a 25-case test JSON, or a reference diagram file
-                  don&apos;t fit a flat row) — use Add Question instead
+                  <span className="font-semibold">description</span> and{' '}
+                  <span className="font-semibold">critical-thinking</span> need{' '}
+                  <span className="font-semibold">modelAnswer</span>; critical-thinking also needs{' '}
+                  <span className="font-semibold">criticalThinkingScore</span> (one of{' '}
+                  {CRITICAL_THINKING_SCORE_TIERS.join(', ')})
                 </li>
                 <li>
-                  <span className="font-semibold">description</span> needs{' '}
-                  <span className="font-semibold">explanation</span> (used as the model answer) and
-                  optionally <span className="font-semibold">scenario</span> and{' '}
-                  <span className="font-semibold">leniencyLevel</span> (lenient / standard / strict
-                  — defaults to standard)
+                  <span className="font-semibold">context</span> is optional for every type — shown
+                  above the question
                 </li>
                 <li>
-                  <span className="font-semibold">status</span> is optional (draft / under-review /
-                  published) — blank or unrecognized values default to Under Review
-                </li>
-                <li>
-                  <span className="font-semibold">explanation</span> is optional for every type
-                  except description, where it doubles as the model answer
+                  <span className="font-semibold">status</span> is optional (
+                  {allowedStatuses.join(' / ')}) — blank or unrecognized values default to Under
+                  review
+                  {canPublish ? null : ', and published rows import as Under review'}
                 </li>
               </ul>
               <button
@@ -463,7 +447,6 @@ export function ImportCsvModal({
                     <th className="w-10 px-3 py-2">Row</th>
                     <th className="px-3 py-2">Question</th>
                     <th className="px-3 py-2">Type</th>
-                    <th className="px-3 py-2">Difficulty</th>
                     <th className="px-3 py-2">Status</th>
                     <th className="px-3 py-2">Result</th>
                   </tr>
@@ -475,16 +458,20 @@ export function ImportCsvModal({
                       <td className="max-w-[220px] px-3 py-2 text-pb-ink">
                         <p className="line-clamp-2">{row.question || '—'}</p>
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap text-pb-muted">{row.typeLabel}</td>
-                      <td className="px-3 py-2 whitespace-nowrap text-pb-muted">
-                        {row.difficultyLabel}
+                      <td className="px-3 py-2 whitespace-nowrap text-[#6a7282]">
+                        {row.typeLabel}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_BADGE_CLASSES[row.status]}`}
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${STATUS_BADGE_CLASSES[row.status]}`}
                         >
-                          {row.status}
+                          {STATUS_LABEL[row.status]}
                         </span>
+                        {row.statusNote ? (
+                          <p className="mt-1 max-w-[160px] text-[11px] text-pb-muted">
+                            {row.statusNote}
+                          </p>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2">
                         {row.input ? (

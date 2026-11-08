@@ -22,7 +22,9 @@ function isValidRecentSession(value: unknown): value is PracticeRecentSession {
     typeof session.label === 'string' &&
     typeof session.mode === 'string' &&
     VALID_SESSION_MODES.has(session.mode) &&
+    typeof session.scoreLabel === 'string' &&
     typeof session.dateLabel === 'string' &&
+    typeof session.timeLabel === 'string' &&
     typeof session.questionCount === 'number' &&
     (session.accuracyPercent === null || typeof session.accuracyPercent === 'number') &&
     (session.href === null || typeof session.href === 'string')

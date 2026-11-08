@@ -16,7 +16,7 @@ import {
   PASSWORD_MIN_LENGTH,
 } from '../../auth/index.js';
 
-const NEW_USER_ROLES: NewUserRole[] = ['student', 'admin'];
+const NEW_USER_ROLES: NewUserRole[] = ['student', 'admin', 'admin-reviewer'];
 
 /**
  * Payload for `POST /admin/users` — mirrors `CreateUserInput` (the Add User modal). Same

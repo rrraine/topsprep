@@ -1,18 +1,21 @@
-import type {
-  KnowledgeMapArea,
-  KnowledgeMapSection,
-  KnowledgeMapTopic,
-  MasteryStatus,
-} from '@topsprep/types';
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import type { KnowledgeMapArea, KnowledgeMapSection } from '@topsprep/types';
+import { useEffect } from 'react';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
+import { PlayIcon } from '../icons/PlayIcon';
 import { XIcon } from '../icons/XIcon';
-import { MASTERY_STATUS_ORDER, MASTERY_STATUS_STYLE, useAfterFirstPaint } from './mastery-style';
+import { PbButton } from '../pebble/PbButton';
+import { PbMasteryBar } from '../pebble/PbMastery';
+import {
+  masteryBandFor,
+  MASTERY_BAND_ORDER,
+  MASTERY_BAND_RANGE_LABEL,
+  MASTERY_BAND_STYLE,
+} from './mastery-style';
 
-/** "Priority", "Strong", … as a small colored pill. */
-export function MasteryStatusPill({ status }: { status: MasteryStatus }): React.JSX.Element {
-  const style = MASTERY_STATUS_STYLE[status];
+/** "Weak", "Strong", … as a small colored pill, banded from a raw mastery percent (Std §2.3) —
+ *  never a separately-stored status, so the pill can't disagree with the number next to it. */
+export function MasteryStatusPill({ percent }: { percent: number | null }): React.JSX.Element {
+  const style = MASTERY_BAND_STYLE[masteryBandFor(percent)];
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold"
@@ -26,37 +29,28 @@ export function MasteryStatusPill({ status }: { status: MasteryStatus }): React.
 
 /**
  * A mastery bar that grows from 0 on first paint, with a tick at the student's own target — the
- * only reference line progress is ever drawn against (design rule #1).
+ * only reference line progress is ever drawn against (design rule #1). Thin wrapper around the
+ * shared `PbMasteryBar` (packages/ui/src/components/pebble/PbMastery.tsx) that just sets the
+ * Knowledge Map's taller height and un-capped width; coloring is `PbMasteryBar`'s own
+ * percent-threshold default (Std §2.3), the same bands `MasteryStatusPill` labels.
  */
 export function MasteryBar({
   percent,
-  status,
   targetPercent,
   delayMs = 0,
 }: {
   percent: number | null;
-  status: MasteryStatus;
   targetPercent: number;
   delayMs?: number;
 }): React.JSX.Element {
-  const ready = useAfterFirstPaint();
   return (
-    <div className="relative h-1.5 w-full rounded-full bg-[#f1eee9]">
-      <div
-        className="h-full rounded-full motion-safe:transition-[width] motion-safe:duration-700"
-        style={{
-          width: `${ready ? (percent ?? 0) : 0}%`,
-          backgroundColor: MASTERY_STATUS_STYLE[status].color,
-          transitionTimingFunction: 'cubic-bezier(0.22,1,0.36,1)',
-          transitionDelay: `${delayMs}ms`,
-        }}
-      />
-      <span
-        aria-hidden="true"
-        className="absolute -top-0.5 h-2.5 w-px bg-[#101828]/40"
-        style={{ left: `${targetPercent}%` }}
-      />
-    </div>
+    <PbMasteryBar
+      pct={percent}
+      targetPct={targetPercent}
+      delayMs={delayMs}
+      heightClassName="h-1.5"
+      maxWidthPx={null}
+    />
   );
 }
 
@@ -66,145 +60,27 @@ export function KnowledgeMapLegend({
   targetPercent: number;
 }): React.JSX.Element {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#6a7282]">
-      {MASTERY_STATUS_ORDER.map((status) => (
-        <span key={status} className="inline-flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-2">
+      {MASTERY_BAND_ORDER.map((band) => {
+        const style = MASTERY_BAND_STYLE[band];
+        return (
           <span
-            className="size-2.5 rounded-full"
-            style={{ backgroundColor: MASTERY_STATUS_STYLE[status].color }}
-          />
-          {MASTERY_STATUS_STYLE[status].label}
-        </span>
-      ))}
-      <span className="inline-flex items-center gap-1.5">
-        <span className="h-2.5 w-px bg-[#101828]/40" />
+            key={band}
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs"
+            style={{ backgroundColor: style.softBg, color: style.text }}
+          >
+            <span className="size-2 rounded-full" style={{ backgroundColor: style.color }} />
+            <span className="font-semibold">{style.label}</span>
+            {band === 'not-started' ? null : (
+              <span className="opacity-80">{MASTERY_BAND_RANGE_LABEL[band]}</span>
+            )}
+          </span>
+        );
+      })}
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-pb-surface-3 px-3 py-1 text-xs font-semibold text-pb-ink">
+        <span className="h-2.5 w-px bg-pb-ink/40" />
         Your goal: {targetPercent}%
       </span>
-    </div>
-  );
-}
-
-function TopicRow({
-  topic,
-  targetPercent,
-  index,
-  onPracticeTopic,
-}: {
-  topic: KnowledgeMapTopic;
-  targetPercent: number;
-  index: number;
-  onPracticeTopic: (topicId: string) => void;
-}): React.JSX.Element {
-  const canPractice = topic.itemCount > 0;
-  return (
-    <li
-      className="flex flex-col gap-2 rounded-xl border border-[#f3f4f6] bg-white px-3 py-3 motion-safe:animate-[progress-fade-up_320ms_ease-out_both]"
-      style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm leading-snug font-semibold text-[#101828]">{topic.name}</p>
-          <p className="mt-0.5 text-[11px] text-[#99a1af]">
-            {topic.observationCount > 0
-              ? `${topic.observationCount} answer${topic.observationCount === 1 ? '' : 's'}`
-              : 'Not practiced yet'}
-          </p>
-        </div>
-        <span className="shrink-0 text-sm font-bold text-[#101828] tabular-nums">
-          {topic.masteryPercent === null ? '—' : `${topic.masteryPercent}%`}
-        </span>
-      </div>
-      <MasteryBar
-        percent={topic.masteryPercent}
-        status={topic.status}
-        targetPercent={targetPercent}
-        delayMs={120 + Math.min(index, 12) * 35}
-      />
-      <div className="flex items-center justify-between gap-2">
-        <MasteryStatusPill status={topic.status} />
-        <button
-          type="button"
-          disabled={!canPractice}
-          onClick={() => onPracticeTopic(topic.id)}
-          className="rounded-full bg-gold px-3 py-1.5 text-xs font-semibold text-[#101828] transition-colors hover:bg-gold/90 disabled:cursor-not-allowed disabled:bg-[#f3f4f6] disabled:text-[#99a1af]"
-        >
-          {canPractice ? 'Practice' : 'No items yet'}
-        </button>
-      </div>
-    </li>
-  );
-}
-
-function SectionDetail({
-  section,
-  area,
-  targetPercent,
-  onClose,
-  onPracticeTopic,
-}: {
-  section: KnowledgeMapSection;
-  area: KnowledgeMapArea | null;
-  targetPercent: number;
-  onClose: () => void;
-  onPracticeTopic: (topicId: string) => void;
-}): React.JSX.Element {
-  const subsections = new Map<string, KnowledgeMapTopic[]>();
-  for (const topic of section.topics) {
-    const group = subsections.get(topic.subsectionName) ?? [];
-    group.push(topic);
-    subsections.set(topic.subsectionName, group);
-  }
-  let rowIndex = 0;
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold tracking-wide text-[#99a1af] uppercase">
-            {area ? `${area.code} · ${area.name}` : 'Section'}
-          </p>
-          <h2 className="mt-1 font-heading text-lg leading-snug font-bold text-[#101828]">
-            {section.name}
-          </h2>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close section details"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full text-[#6a7282] transition-colors hover:bg-[#f3f4f6]"
-        >
-          <XIcon className="size-4" />
-        </button>
-      </div>
-
-      <div className="flex items-end justify-between gap-4 rounded-2xl bg-[#f8f8f7] p-4">
-        <div>
-          <p className="font-heading text-3xl font-bold text-[#101828] tabular-nums">
-            {section.masteryPercent === null ? '—' : `${section.masteryPercent}%`}
-          </p>
-          <p className="text-xs text-[#6a7282]">
-            {section.practicedTopicCount} of {section.topicCount} topics practiced
-          </p>
-        </div>
-        <MasteryStatusPill status={section.status} />
-      </div>
-
-      {[...subsections.entries()].map(([subsectionName, topics]) => (
-        <div key={subsectionName} className="flex flex-col gap-2">
-          <p className="text-xs font-bold text-[#364153]">{subsectionName}</p>
-          <ul className="flex flex-col gap-2">
-            {topics.map((topic) => (
-              <TopicRow
-                key={topic.id}
-                topic={topic}
-                targetPercent={targetPercent}
-                index={rowIndex++}
-                onPracticeTopic={onPracticeTopic}
-              />
-            ))}
-          </ul>
-        </div>
-      ))}
     </div>
   );
 }
@@ -214,29 +90,23 @@ export interface KnowledgeMapSectionPanelProps {
   readonly area: KnowledgeMapArea | null;
   readonly targetPercent: number;
   readonly onClose: () => void;
-  readonly onPracticeTopic: (topicId: string) => void;
+  readonly onPracticeSection: (sectionId: string) => void;
 }
 
 /**
- * @description A selected section's topics, grouped by subsection, each with its mastery bar
- * (ticked at the student's goal) and a "Practice" shortcut into a Study Area session. A sticky
- * side panel from `lg` up; below that, a bottom sheet that slides up over a dimmed backdrop and
- * closes on backdrop tap or Escape.
+ * @description A selected section's own card, rendered inline at the bottom of the Knowledge Map
+ * (not a sidebar or a modal sheet) — its code/name, question/topic stats and mastery bar, and one
+ * "Practice" shortcut for the whole section, mirroring the Library's Section row (code + name +
+ * stats + an ink "Practice" button with a Play icon) rather than listing every topic separately.
+ * Renders nothing once no section is selected.
  */
 export function KnowledgeMapSectionPanel({
   section,
   area,
   targetPercent,
   onClose,
-  onPracticeTopic,
-}: KnowledgeMapSectionPanelProps): React.JSX.Element {
-  // `document` only exists after mount (this renders on the server first).
-  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setPortalTarget(document.body));
-    return () => cancelAnimationFrame(frame);
-  }, []);
-
+  onPracticeSection,
+}: KnowledgeMapSectionPanelProps): React.JSX.Element | null {
   useEffect(() => {
     if (!section) return;
     const handleKey = (event: KeyboardEvent): void => {
@@ -246,72 +116,66 @@ export function KnowledgeMapSectionPanel({
     return () => window.removeEventListener('keydown', handleKey);
   }, [section, onClose]);
 
-  return (
-    <>
-      {/* lg+: side panel */}
-      <aside className="hidden lg:block">
-        <div className="sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto rounded-2xl border border-[#e8e4df] bg-white p-5">
-          {section ? (
-            <div
-              key={section.id}
-              className="motion-safe:animate-[progress-panel-in_260ms_ease-out_both]"
-            >
-              <SectionDetail
-                section={section}
-                area={area}
-                targetPercent={targetPercent}
-                onClose={onClose}
-                onPracticeTopic={onPracticeTopic}
-              />
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-              <p className="text-sm font-semibold text-[#101828]">Pick a section</p>
-              <p className="text-xs leading-relaxed text-[#99a1af]">
-                Select any node on the outer ring to see its topics and jump straight into practice.
-              </p>
-            </div>
-          )}
-        </div>
-      </aside>
+  if (!section) return null;
 
-      {/* below lg: bottom sheet — portaled to <body>, so an animated (transformed) ancestor can't
-          turn `position: fixed` into "fixed to that ancestor". */}
-      {section && portalTarget
-        ? createPortal(
-            <div
-              className="fixed inset-0 z-40 lg:hidden"
-              role="dialog"
-              aria-modal="true"
-              aria-label={section.name}
-            >
-              <button
-                type="button"
-                aria-label="Close section details"
-                onClick={onClose}
-                className="absolute inset-0 bg-[#101828]/30 motion-safe:animate-[modal-backdrop-in_200ms_ease-out_both]"
-              />
-              <div
-                key={section.id}
-                className="absolute inset-x-0 bottom-0 max-h-[82vh] overflow-y-auto overscroll-contain rounded-t-3xl bg-cream px-4 pt-3 pb-8 shadow-2xl motion-safe:animate-[progress-sheet-up_320ms_cubic-bezier(0.22,1,0.36,1)_both]"
-              >
-                <div
-                  className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#d1d5dc]"
-                  aria-hidden="true"
-                />
-                <SectionDetail
-                  section={section}
-                  area={area}
-                  targetPercent={targetPercent}
-                  onClose={onClose}
-                  onPracticeTopic={onPracticeTopic}
-                />
-              </div>
-            </div>,
-            portalTarget,
-          )
-        : null}
-    </>
+  const questionCount = section.topics.reduce((sum, topic) => sum + topic.itemCount, 0);
+  const canPractice = questionCount > 0;
+
+  return (
+    <div
+      key={section.id}
+      className="rounded-2xl border border-pb-ink bg-pb-surface p-4 sm:p-5 motion-safe:animate-[progress-panel-in_260ms_ease-out_both]"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold tracking-wide text-pb-faint uppercase">
+            {area ? `${area.code} · ${area.name}` : 'Section'}
+          </p>
+          <h2 className="mt-1 text-lg leading-snug font-bold text-pb-ink">
+            <span className="mr-1.5 text-pb-faint">{section.code}</span>
+            {section.name}
+            {section.hasNext ? (
+              <span className="ml-2 inline-flex items-center rounded-full bg-pb-ink px-2 py-0.5 text-[10px] font-semibold text-pb-surface align-middle">
+                Next
+              </span>
+            ) : null}
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close section details"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full text-pb-muted transition-colors hover:bg-pb-surface-3"
+        >
+          <XIcon className="size-4" />
+        </button>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-pb-muted">
+            {questionCount} question{questionCount === 1 ? '' : 's'} · {section.topicCount} topic
+            {section.topicCount === 1 ? '' : 's'}
+          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <MasteryBar percent={section.masteryPercent} targetPercent={targetPercent} />
+            <span className="min-w-10 text-sm font-bold text-pb-ink tabular-nums">
+              {section.masteryPercent === null ? '—' : `${section.masteryPercent}%`}
+            </span>
+          </div>
+        </div>
+        <PbButton
+          variant="green"
+          size="sm"
+          onClick={() => onPracticeSection(section.id)}
+          disabled={!canPractice}
+          iconLeft={<PlayIcon className="size-3.5" />}
+          title={canPractice ? undefined : 'No items yet'}
+        >
+          Practice
+        </PbButton>
+      </div>
+    </div>
   );
 }
 
@@ -338,18 +202,18 @@ export function KnowledgeMapSubjectList({
       {areas.map((area) => (
         <details
           key={area.code}
-          open={area.status === 'priority' || undefined}
-          className="group rounded-2xl border border-[#e8e4df] bg-white"
+          open={area.hasNext || undefined}
+          className="group rounded-2xl border border-pb-border bg-pb-surface"
         >
           <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
-            <span className="font-heading text-sm font-bold text-[#101828]">{area.code}</span>
-            <span className="min-w-0 flex-1 truncate text-sm text-[#364153]">{area.name}</span>
-            <span className="text-sm font-bold text-[#101828] tabular-nums">
+            <span className="text-sm font-bold text-pb-ink">{area.code}</span>
+            <span className="min-w-0 flex-1 truncate text-sm text-pb-ink">{area.name}</span>
+            <span className="text-sm font-bold text-pb-ink tabular-nums">
               {area.masteryPercent === null ? '—' : `${area.masteryPercent}%`}
             </span>
-            <ChevronDownIcon className="size-4 shrink-0 text-[#99a1af] transition-transform duration-200 group-open:rotate-180" />
+            <ChevronDownIcon className="size-4 shrink-0 text-pb-faint transition-transform duration-200 group-open:rotate-180" />
           </summary>
-          <ul className="flex flex-col gap-1 border-t border-[#f3f4f6] p-2">
+          <ul className="flex flex-col gap-1 border-t border-pb-border p-2">
             {area.sections.map((section) => {
               const selected = section.id === selectedSectionId;
               return (
@@ -359,21 +223,24 @@ export function KnowledgeMapSubjectList({
                     onClick={() => onSelectSection(section.id)}
                     aria-pressed={selected}
                     className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                      selected ? 'bg-gold/15' : 'hover:bg-[#f8f8f7]'
+                      selected ? 'bg-pb-green-50' : 'hover:bg-pb-surface-2'
                     }`}
                   >
-                    <span className="w-8 shrink-0 text-xs font-bold text-[#6a7282]">
+                    <span className="w-10 shrink-0 text-xs font-bold text-pb-muted">
                       {section.code}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <span className="truncate text-sm text-[#101828]">{section.name}</span>
-                      <MasteryBar
-                        percent={section.masteryPercent}
-                        status={section.status}
-                        targetPercent={targetPercent}
-                      />
+                      <span className="truncate text-sm text-pb-ink">
+                        {section.name}
+                        {section.hasNext ? (
+                          <span className="ml-2 inline-flex items-center rounded-full bg-pb-ink px-1.5 py-0.5 text-[9px] font-semibold text-pb-surface align-middle">
+                            Next
+                          </span>
+                        ) : null}
+                      </span>
+                      <MasteryBar percent={section.masteryPercent} targetPercent={targetPercent} />
                     </span>
-                    <span className="w-10 shrink-0 text-right text-xs font-semibold text-[#364153] tabular-nums">
+                    <span className="w-10 shrink-0 text-right text-xs font-semibold text-pb-ink tabular-nums">
                       {section.masteryPercent === null ? '—' : `${section.masteryPercent}%`}
                     </span>
                   </button>

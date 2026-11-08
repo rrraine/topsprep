@@ -12,10 +12,21 @@ export const PRACTICE_CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascrip
 export const PRACTICE_INITIAL_BATCH = 5;
 export const PRACTICE_LOOKAHEAD = 2;
 export const PRACTICE_REFILL_BATCH = 3;
+/** `POST .../next-items` returns at most this many items per call (the API DTO's cap). */
+export const PRACTICE_MAX_FETCH_BATCH = 10;
+/** The API accepts at most this many held-item ids per call (`servedItemIds` cap). */
+export const PRACTICE_MAX_HELD_ITEMS = 100;
 
 /** Mock Exam routes (`student/` → `mock-exam/`). */
 export const MOCK_EXAM_ELIGIBILITY_ENDPOINT = '/student/mock-exam/eligibility';
 export const MOCK_EXAM_ATTEMPTS_ENDPOINT = '/student/mock-exam/attempts';
+export const MOCK_EXAM_HISTORY_ENDPOINT = '/student/mock-exam/history';
+
+/** Pre-assessment route (`GET` the view, `POST` the submit). Replaces the Diagnostic items route. */
+export const PRE_ASSESSMENT_ENDPOINT = '/student/pre-assessment';
+export const PRE_ASSESSMENT_REVIEW_ENDPOINT = '/student/pre-assessment/review';
+/** The student page that reviews a taken pre-assessment. */
+export const PRE_ASSESSMENT_REVIEW_PATH = '/pre-assessment/review';
 
 /** Progress views (`roadmap/` → Knowledge Map, Study Profile Radar). */
 export const KNOWLEDGE_MAP_ENDPOINT = '/student/progress/knowledge-map';

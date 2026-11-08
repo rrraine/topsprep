@@ -21,12 +21,39 @@ validates this file in CI.
 
 ### Admin
 
+- Admins can now create Admin reviewer accounts from User Management's Create new user window.
+- **Admin reviewers can now sign in to the Admin app.** Before, their account was treated like a
+  student's and was turned away at sign-in.
 - **The Admin app has the new Pebble look**: new sign-in screens, sidebar, dashboard, Content Bank,
   User Management and student profile pages, all of which work on phones too.
 - New Settings page (Profile, Privacy and Settings tabs), reachable from the sidebar and the profile
   menu.
 - Dark mode for the Admin app, switched on from Settings or the sign-in screen and remembered on
   each device.
+- **New on the dashboard: student strengths and weaknesses.** See which modules and topics most
+  students are weak or strong in (across everyone, never per student), filter by M1–M4, and spot
+  weak topics with few questions.
+- The dashboard's eight number cards are now three: Students, Question bank and Awaiting review.
+  Every dashboard section shows a clear message and a Try again button if its data can't load.
+- **View any question in the Content Bank** without leaving the page: the question, its correct
+  answer, explanation and topic, in a pop-up.
+- **Delete questions**, always after a "Delete this question?" check. Questions students have
+  already answered can't be deleted, and the pop-up says why.
+- **Move a question between Draft and Under review, or approve it.**
+- **Admins are notified when another admin adds, imports, moves or deletes a question.** Clicking
+  any notification opens its full message in a pop-up instead of leaving the page.
+
+### Student
+
+- New accounts must verify their email before logging in; after signing up you're sent back to Log in with a reminder to check your inbox. Terms and setup now appear on your first login.
+- The Dashboard's Up next card asks new students to set up their study plan (default: every day, 30 minutes).
+- Practice sessions and the Diagnostic Assessment have a new Draw tool for sketching over the question area. The Mock Exam now only has the Diagram tool.
+- **Fixed: starting practice from a Study Plan lesson, the dashboard's Today's Mission card, or
+  Progress's Biggest gain/Knowledge Map rows failed to open a session** (PR #58).
+- **Knowledge Map refresh**: your goal level now shows under the center Overall node, each
+  subject's chip shows its name instead of a Weak/Strong label, the legend is grouped into
+  colored chips, and picking a section opens a Practice shortcut for its topics right below the
+  map.
 
 ---
 

@@ -1,9 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type {
-  StudyPlanModuleSummary,
-  StudyPlanOverview,
-  StudyPlanTopic,
-  TopcitModuleCode,
+import {
+  MOCK_EXAM_SUBJECTS,
+  type StudyPlanLesson,
+  type StudyPlanModuleSummary,
+  type StudyPlanOverview,
+  type StudyPlanTopic,
+  type StudyPlanWeeklyFocusSegment,
+  type TopcitModuleCode,
 } from '@topsprep/types';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { ContentBankService, type SyllabusTopicEntry } from '../content-bank/index.js';
@@ -24,7 +27,7 @@ interface ModuleStatus {
 /** The student-profile facts the ranking depends on — passed in by `student/`, which owns the
  *  user lookup, so this module never reads `users` directly. */
 export interface RoadmapStudentContext {
-  goalLevel: number | null;
+  goalCompetencyLevel: number | null;
   daysUntilExam: number | null;
 }
 
@@ -77,7 +80,10 @@ export class RoadmapService {
     return { module: 'roadmap', ready: true };
   }
 
-  async buildStudyPlan(userId: string, student: RoadmapStudentContext): Promise<StudyPlanOverview> {
+  async buildStudyPlan(
+    userId: string,
+    student: RoadmapStudentContext,
+  ): Promise<Omit<StudyPlanOverview, 'studyPlanPreferences'>> {
     const [topics, estimates, answeredByTopicId, totals] = await Promise.all([
       this.contentBank.listSyllabusTopicsInOrder(),
       this.progressSync.getMasteryEstimates(userId),
@@ -88,15 +94,22 @@ export class RoadmapService {
     // Only topics under a real TOPCIT module (M1–M4) can render in the Study Plan's module-keyed UI.
     const syllabusTopics = topics.filter((topic) => isTopcitModuleCode(topic.areaCode));
     const masteryByTopicId = new Map(estimates.map((row) => [row.topicId, row]));
-    const ranked = rankRoadmapTopics(syllabusTopics, masteryByTopicId, student.goalLevel);
+    const ranked = rankRoadmapTopics(syllabusTopics, masteryByTopicId, student.goalCompetencyLevel);
     const priorities = ranked.filter((entry) => entry.status === 'priority');
     const top = priorities[0];
+
+    const completedToday = await this.progressSync.getTopicsCompletedToday(
+      userId,
+      priorities.map((entry) => entry.topic.id),
+      new Date(),
+    );
 
     return {
       priority: {
         topicId: top?.topic.id ?? null,
         topicName: top?.topic.name ?? null,
         moduleLabel: top ? `${top.topic.areaCode} · ${areaTitle(top.topic)}` : null,
+        domainCode: top ? (top.topic.areaCode as TopcitModuleCode) : null,
         competencyPercent: top && top.estimate !== null ? toPercent(top.estimate) : null,
         reasonText: top ? await this.reasonFor(userId, top, student) : null,
         recommendedTopicCount: priorities.length,
@@ -106,6 +119,11 @@ export class RoadmapService {
       topics: ranked.map(toStudyPlanTopic),
       totalQuestions: totals.totalItems,
       totalPoints: totals.totalPoints,
+      todayQueue: priorities.map((entry) =>
+        toStudyPlanLesson(entry, completedToday, student.goalCompetencyLevel),
+      ),
+      weekdayLessonCount: Math.max(1, priorities.length),
+      weeklyFocus: weeklyFocusSegments(priorities),
     };
   }
 
@@ -139,12 +157,12 @@ export class RoadmapService {
     entry: RankedRoadmapTopic<SyllabusTopicEntry>,
     student: RoadmapStudentContext,
   ): Promise<string> {
-    const template = templateReason(entry, student.goalLevel);
+    const template = templateReason(entry, student.goalCompetencyLevel);
     const bucket =
       entry.estimate === null
         ? 'new'
         : String(Math.floor(toPercent(entry.estimate) / REASON_BUCKET_PERCENT));
-    const cacheKey = `${REASON_CACHE_PREFIX}:${userId}:${entry.topic.id}:${student.goalLevel ?? 0}:${bucket}`;
+    const cacheKey = `${REASON_CACHE_PREFIX}:${userId}:${entry.topic.id}:${student.goalCompetencyLevel ?? 0}:${bucket}`;
 
     try {
       const cached = await this.redis.get(cacheKey);
@@ -175,7 +193,7 @@ export class RoadmapService {
         topicName: entry.topic.name,
         areaName: areaTitle(entry.topic),
         estimatePercent: entry.estimate === null ? 0 : toPercent(entry.estimate),
-        targetPercent: toPercent(targetMasteryFor(student.goalLevel)),
+        targetPercent: toPercent(targetMasteryFor(student.goalCompetencyLevel)),
         observationCount: entry.observationCount,
         daysUntilExam: student.daysUntilExam,
       });
@@ -189,12 +207,12 @@ export class RoadmapService {
 /** The deterministic reason line — always available, and what the AI line replaces once cached. */
 export function templateReason(
   entry: RankedRoadmapTopic<SyllabusTopicEntry>,
-  goalLevel: number | null,
+  goalCompetencyLevel: number | null,
 ): string {
   if (entry.estimate === null) {
     return "Recommended because you haven't practiced this topic yet — a few items will show where you stand.";
   }
-  const target = toPercent(targetMasteryFor(goalLevel));
+  const target = toPercent(targetMasteryFor(goalCompetencyLevel));
   return `Recommended because your estimated mastery here is ${toPercent(entry.estimate)}%, below the ${target}% your goal calls for.`;
 }
 
@@ -207,4 +225,39 @@ function toStudyPlanTopic(entry: RankedRoadmapTopic<SyllabusTopicEntry>): StudyP
     status: entry.status,
     competencyPercent: entry.estimate === null ? null : toPercent(entry.estimate),
   };
+}
+
+/** One priority topic reshaped into the Day panel's lesson row. */
+function toStudyPlanLesson(
+  entry: RankedRoadmapTopic<SyllabusTopicEntry>,
+  completedToday: Set<string>,
+  goalCompetencyLevel: number | null,
+): StudyPlanLesson {
+  return {
+    id: entry.topic.id,
+    // Callers pass only M1–M4 topics (see `buildStudyPlan`).
+    domainCode: entry.topic.areaCode as TopcitModuleCode,
+    category: entry.topic.subsectionName,
+    title: entry.topic.name,
+    whyText: templateReason(entry, goalCompetencyLevel),
+    completed: completedToday.has(entry.topic.id),
+    topicId: entry.topic.id,
+  };
+}
+
+/** Planned minutes per domain for "this week's focus" — weighted to the domains currently
+ *  holding a priority topic. A domain with none shows 0, not a fabricated minimum. */
+function weeklyFocusSegments(
+  priorities: RankedRoadmapTopic<SyllabusTopicEntry>[],
+): StudyPlanWeeklyFocusSegment[] {
+  const minutesByDomain = new Map<TopcitModuleCode, number>();
+  for (const entry of priorities) {
+    const code = entry.topic.areaCode as TopcitModuleCode;
+    minutesByDomain.set(code, (minutesByDomain.get(code) ?? 0) + ESTIMATED_MINUTES_PER_TOPIC);
+  }
+  return MOCK_EXAM_SUBJECTS.map((subject) => ({
+    code: subject.code,
+    label: subject.name,
+    minutes: minutesByDomain.get(subject.code) ?? 0,
+  }));
 }

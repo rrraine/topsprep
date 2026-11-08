@@ -1,12 +1,10 @@
 import type { StudyPlanModuleSummary } from '@topsprep/types';
 
-/**
- * Path of the Study Plan overview endpoint, relative to `API_BASE_URL`. Not yet implemented on
- * the backend, so requests currently 404 and the page falls back to its all-empty overview. See
- * `StudyPlanOverview` in `@topsprep/types` for the exact response shape backend devs should
- * target.
- */
+/** Path of the Study Plan overview endpoint, relative to `API_BASE_URL`. */
 export const STUDY_PLAN_OVERVIEW_ENDPOINT = '/student/study-plan/overview';
+
+/** Path of the "My plan" card's save endpoint (`PATCH`), relative to `API_BASE_URL`. */
+export const STUDY_PLAN_UPDATE_ENDPOINT = '/student/profile/study-plan';
 
 /** Base path for the practice-session start/complete endpoints — see `lib/practice-session-api.ts`. */
 export const PRACTICE_SESSIONS_ENDPOINT = '/student/practice/sessions';

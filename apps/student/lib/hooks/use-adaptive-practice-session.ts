@@ -1,6 +1,7 @@
 'use client';
 
 import type {
+  PracticeConfig,
   PracticeItemAnswer,
   PracticeQuestion,
   PracticeResponseResult,
@@ -13,6 +14,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   PRACTICE_INITIAL_BATCH,
   PRACTICE_LOOKAHEAD,
+  PRACTICE_MAX_FETCH_BATCH,
+  PRACTICE_MAX_HELD_ITEMS,
   PRACTICE_REFILL_BATCH,
 } from '../../app/constants/practice.constant';
 import {
@@ -25,12 +28,11 @@ import {
   fetchNextPracticeItems,
   fetchPracticeSession,
   revealPracticeItem,
-  runSampleTests,
   submitPracticeAnswer,
   toPracticeQuestion,
 } from '../practice-routing-api';
 
-export type AdaptivePracticeMode = 'ZEN' | 'STUDY_AREA';
+export type AdaptivePracticeMode = 'ZEN' | 'TARGETED';
 
 /** One routed question and everything the student has done with it this session. */
 export interface PracticeSlot {
@@ -39,13 +41,15 @@ export interface PracticeSlot {
   question: PracticeQuestion;
   /** Selected option id, free-text answer, or source code. */
   draft: string;
-  diagramXml: string | null;
   /** Private notes, flags, and self-ratings stay on this device — no backend for them yet. */
   notes: string;
   flagged: boolean;
   selfAssessment: PracticeSelfAssessment | null;
   result: PracticeResponseResult | null;
   pending: boolean;
+  /** Set once this slot has been the current question at least once — drives the "viewed"
+   *  question-box state for questions opened but not yet answered. */
+  viewed: boolean;
 }
 
 export interface AdaptivePracticeSession {
@@ -61,13 +65,14 @@ export interface AdaptivePracticeSession {
   updateSlot: (itemId: string, patch: Partial<Omit<PracticeSlot, 'item'>>) => void;
   /** Grades an answer server-side (or records a peek when `answer` is `null`). */
   grade: (itemId: string, answer: PracticeItemAnswer | null) => Promise<PracticeResponseResult>;
-  runSampleCode: (itemId: string, language: string, source: string) => Promise<void>;
   /** Ends the session (counts toward the Study Streak) — call once, on exit. */
   complete: () => void;
 }
 
-const storageKey = (mode: AdaptivePracticeMode, topicId: string | null): string =>
-  `topsprep_practice_session:${mode}:${topicId ?? 'all'}`;
+/** ZEN has no `PracticeConfig` to key by — TARGETED's stands in for one, so reloading the same
+ *  setup resumes the same session instead of starting a fresh one. */
+const storageKey = (mode: AdaptivePracticeMode, config?: PracticeConfig): string =>
+  `topsprep_practice_session:${mode}:${config ? JSON.stringify(config) : 'all'}`;
 
 function readStoredSessionId(key: string): string | null {
   try {
@@ -102,7 +107,7 @@ const inflightStarts = new Map<string, Promise<InitialSession>>();
 async function resumeOrStart(
   key: string,
   mode: AdaptivePracticeMode,
-  topicId: string | null,
+  config?: PracticeConfig,
 ): Promise<InitialSession> {
   let session: PracticeSessionSummary | null = null;
   const storedId = readStoredSessionId(key);
@@ -111,12 +116,29 @@ async function resumeOrStart(
     if (session?.status !== 'IN_PROGRESS') session = null;
   }
   if (!session) {
-    const started = await startPracticeSession(mode, topicId ?? undefined);
+    const started = await startPracticeSession(mode, config);
     writeStoredSessionId(key, started.id);
     session = await fetchPracticeSession(started.id);
   }
-  const first = await fetchNextPracticeItems(session.id, PRACTICE_INITIAL_BATCH, []);
-  return { session, items: first.items, exhausted: first.exhausted };
+  // Zen starts with a small batch and keeps routing ahead. TARGETED (Library practice) has a
+  // fixed count, so the whole set is loaded up front — the question panel can then list every
+  // question — fetched in API-sized batches.
+  if (!config) {
+    const first = await fetchNextPracticeItems(session.id, PRACTICE_INITIAL_BATCH, []);
+    return { session, items: first.items, exhausted: first.exhausted };
+  }
+  const items: StudentPracticeItem[] = [];
+  let exhausted = false;
+  while (items.length < config.count && !exhausted && items.length < PRACTICE_MAX_HELD_ITEMS) {
+    const next = await fetchNextPracticeItems(
+      session.id,
+      Math.min(PRACTICE_MAX_FETCH_BATCH, config.count - items.length),
+      items.map((item) => item.id),
+    );
+    items.push(...next.items);
+    exhausted = next.exhausted || next.items.length === 0;
+  }
+  return { session, items, exhausted: exhausted || items.length >= config.count };
 }
 
 function toSlot(item: StudentPracticeItem): PracticeSlot {
@@ -124,27 +146,29 @@ function toSlot(item: StudentPracticeItem): PracticeSlot {
     item,
     question: toPracticeQuestion(item),
     draft: '',
-    diagramXml: null,
     notes: '',
     flagged: false,
     selfAssessment: null,
     result: null,
     pending: false,
+    viewed: false,
   };
 }
 
 /**
- * @description Drives an adaptive Study Area/Zen session against the real backend: resumes this
- * tab's in-progress session for the same mode/topic (or starts one), keeps a short look-ahead of
+ * @description Drives an adaptive Zen/Targeted session against the real backend: resumes this
+ * tab's in-progress session for the same mode (or starts one), keeps a short look-ahead of
  * routed items (`progress-sync/` re-routes every refill against freshly updated mastery), and
  * grades every answer server-side. Answer keys never reach the client before an answer or a
  * reveal — `grade(itemId, null)` is reveal-as-miss.
- * @param mode - `ZEN` (whole syllabus) or `STUDY_AREA` (one topic).
- * @param topicId - Required for `STUDY_AREA`, ignored for `ZEN`.
+ * @param mode - `ZEN` (whole syllabus) or `TARGETED` (the Library Practice setup's fixed pool,
+ * also used for the Study Plan/dashboard/Progress's single-topic practice picks).
+ * @param config - Required for `TARGETED` (see `library.interface.ts`'s `PracticeConfig`),
+ * ignored otherwise.
  */
 export function useAdaptivePracticeSession(
   mode: AdaptivePracticeMode,
-  topicId: string | null,
+  config?: PracticeConfig,
 ): AdaptivePracticeSession {
   const toast = useToast();
   const [status, setStatus] = useState<'pending' | 'error' | 'success'>('pending');
@@ -163,17 +187,17 @@ export function useAdaptivePracticeSession(
     slotsRef.current = slots;
     exhaustedRef.current = exhausted;
   }, [slots, exhausted]);
-  const missingTopic = mode === 'STUDY_AREA' && !topicId;
-  const key = storageKey(mode, mode === 'STUDY_AREA' ? topicId : null);
+  const blocked = mode === 'TARGETED' && !config;
+  const key = storageKey(mode, config);
 
   useEffect(() => {
-    if (missingTopic) return;
+    if (blocked) return;
     let cancelled = false;
 
     const inflightKey = `${key}#${attempt}`;
     let start = inflightStarts.get(inflightKey);
     if (!start) {
-      start = resumeOrStart(key, mode, mode === 'STUDY_AREA' ? topicId : null);
+      start = resumeOrStart(key, mode, config);
       inflightStarts.set(inflightKey, start);
       void start.finally(() => inflightStarts.delete(inflightKey)).catch(() => undefined);
     }
@@ -196,12 +220,16 @@ export function useAdaptivePracticeSession(
     return () => {
       cancelled = true;
     };
-  }, [mode, topicId, key, attempt, missingTopic]);
+  }, [mode, config, key, attempt, blocked]);
 
   // A tab close / hard refresh never runs the exit handlers — finish the session anyway.
   useEffect(() => {
     const handlePageHide = (): void => {
-      if (sessionIdRef.current) completePracticeSessionOnUnload(sessionIdRef.current);
+      if (!sessionIdRef.current) return;
+      const viewedItemIds = slotsRef.current
+        .filter((slot) => slot.viewed)
+        .map((slot) => slot.item.id);
+      completePracticeSessionOnUnload(sessionIdRef.current, viewedItemIds);
     };
     window.addEventListener('pagehide', handlePageHide);
     return () => window.removeEventListener('pagehide', handlePageHide);
@@ -271,33 +299,23 @@ export function useAdaptivePracticeSession(
     [toast, updateSlot],
   );
 
-  const runSampleCode = useCallback(
-    async (itemId: string, language: string, source: string): Promise<void> => {
-      const slot = slotsRef.current.find((candidate) => candidate.item.id === itemId);
-      const content = slot?.item.content;
-      if (!content || content.type !== 'performance' || content.subtype !== 'CODING') return;
-      const run = await runSampleTests(language, source, content.sampleTestCases);
-      if (run.verdict === 'compilation-error') toast.error('Compilation error — check your code.');
-      else if (run.verdict === 'queued') toast.info('The runner is busy — try again in a moment.');
-      else toast.info(`${run.passedCount} / ${run.totalCount} sample tests passed.`);
-    },
-    [toast],
-  );
-
   const complete = useCallback((): void => {
     const sessionId = sessionIdRef.current;
     if (!sessionId) return;
     sessionIdRef.current = null;
     writeStoredSessionId(key, null);
-    completePracticeSession(sessionId).catch(() => {
+    const viewedItemIds = slotsRef.current
+      .filter((slot) => slot.viewed)
+      .map((slot) => slot.item.id);
+    completePracticeSession(sessionId, viewedItemIds).catch(() => {
       // Best-effort — the stale-session sweep closes it eventually either way.
     });
   }, [key]);
 
-  if (missingTopic) {
+  if (blocked) {
     return {
       status: 'error',
-      error: new Error('Pick a topic from your Study Plan to start a Study Area session.'),
+      error: new Error('No practice setup found — start one from the Library.'),
       summary: null,
       slots: [],
       exhausted: true,
@@ -305,7 +323,6 @@ export function useAdaptivePracticeSession(
       ensureLookahead,
       updateSlot,
       grade,
-      runSampleCode,
       complete,
     };
   }
@@ -324,7 +341,6 @@ export function useAdaptivePracticeSession(
     ensureLookahead,
     updateSlot,
     grade,
-    runSampleCode,
     complete,
   };
 }

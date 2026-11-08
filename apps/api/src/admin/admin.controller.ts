@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -14,10 +15,13 @@ import {
 import type {
   AdminDashboardOverview,
   AdminProfileOverview,
+  ContentBankItemDetail,
   ContentBankListResponse,
+  ImportContentBankItemsResponse,
   NotificationsOverview,
-  SyllabusTaxonomyArea,
+  SyllabusTaxonomyDomain,
   UserManagementListResponse,
+  UpdateContentBankItemStatusResponse,
   UserProfileDetail,
 } from '@topsprep/types';
 import {
@@ -27,14 +31,17 @@ import {
   RolesGuard,
   type AuthenticatedUser,
 } from '../auth/index.js';
+import { AdminContentBankService } from './admin-content-bank.service.js';
 import { AdminNotificationsService } from './admin-notifications.service.js';
 import { AdminService } from './admin.service.js';
 import { AdminUserProfileService } from './admin-user-profile.service.js';
 import { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
+import { ImportContentBankItemsDto } from './dto/import-content-bank-items.dto.js';
 import { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import { ListUsersDto } from './dto/list-users.dto.js';
 import { UpdateAdminProfileDto } from './dto/update-admin-profile.dto.js';
+import { UpdateContentBankItemStatusDto } from './dto/update-content-bank-item-status.dto.js';
 
 @Controller('admin')
 export class AdminController {
@@ -42,6 +49,7 @@ export class AdminController {
     private readonly adminService: AdminService,
     private readonly adminNotifications: AdminNotificationsService,
     private readonly adminUserProfile: AdminUserProfileService,
+    private readonly adminContentBank: AdminContentBankService,
   ) {}
 
   @Get('status')
@@ -98,13 +106,58 @@ export class AdminController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateContentBankItemDto,
   ): Promise<void> {
-    return this.adminService.createContentBankItem(dto, user.id);
+    return this.adminContentBank.createItem(dto, user.id);
+  }
+
+  // Content Bank changes below (and the create above) each notify the other admins.
+  /** Bulk CSV import: rows are saved one by one, so `failed` lists the rows that didn't make it. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('content-bank/items/import')
+  @HttpCode(HttpStatus.CREATED)
+  importContentBankItems(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ImportContentBankItemsDto,
+  ): Promise<ImportContentBankItemsResponse> {
+    return this.adminContentBank.importItems(dto.items, user.id);
+  }
+
+  /** One question in full, with answer keys and what this admin may do with it. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('content-bank/items/:id')
+  getContentBankItem(@Param('id', ParseUUIDPipe) id: string): Promise<ContentBankItemDetail> {
+    return this.adminContentBank.getItem(id);
+  }
+
+  /** Publishing is gated by role (the Admin reviewer approves) — the id never changes when a
+   *  draft is published; it just gains a `QuestionItem` marker on the same `Question` row. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Patch('content-bank/items/:id/status')
+  updateContentBankItemStatus(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateContentBankItemStatusDto,
+  ): Promise<UpdateContentBankItemStatusResponse> {
+    return this.adminContentBank.updateItemStatus(id, dto.status, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Delete('content-bank/items/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteContentBankItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    return this.adminContentBank.deleteItem(id, user.id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @Get('content-bank/taxonomy')
-  getSyllabusTaxonomy(): Promise<SyllabusTaxonomyArea[]> {
+  getSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {
     return this.adminService.getSyllabusTaxonomy();
   }
 

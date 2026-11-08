@@ -15,9 +15,9 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /**
  * @description The admin's notification bell (`/admin/notifications/*`): platform events gathered
- * from the modules that own them — new items, new students, Mock Exam submissions (aggregate
+ * from the modules that own them — new students, Mock Exam submissions (aggregate
  * scores only), the review queue, AI grading failures, and whether the Mock Exam pool can still
- * assemble a paper.
+ * assemble a paper. Content Bank changes arrive separately, pushed by `QuestionBankNotifier`.
  */
 @Injectable()
 export class AdminNotificationsService {
@@ -43,19 +43,16 @@ export class AdminNotificationsService {
 
   private async buildPlan(now: Date): Promise<NotificationPlan> {
     const since = new Date(now.getTime() - NOTIFICATION_LOOKBACK_DAYS * MS_PER_DAY);
-    const [itemsAdded, registrations, mockExamReports, pendingReview, ungraded, poolReady] =
-      await Promise.all([
-        this.contentBank.listItemsCreatedSince(since),
-        this.authService.listStudentsRegisteredSince(since),
-        this.mockExam.listReportsSince(since),
-        this.contentBank.getPendingReviewSummary(),
-        this.progressSync.listUngradedResponseTimesSince(since),
-        this.mockExam.isPaperPoolReady(),
-      ]);
+    const [registrations, mockExamReports, pendingReview, ungraded, poolReady] = await Promise.all([
+      this.authService.listStudentsRegisteredSince(since),
+      this.mockExam.listReportsSince(since),
+      this.contentBank.getPendingReviewSummary(),
+      this.progressSync.listUngradedResponseTimesSince(since),
+      this.mockExam.isPaperPoolReady(),
+    ]);
 
     return planAdminNotifications({
       now,
-      itemsAdded,
       registrations: registrations.map((student) => ({
         createdAt: student.createdAt,
         displayName:

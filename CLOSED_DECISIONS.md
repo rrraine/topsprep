@@ -1,0 +1,574 @@
+# CLOSED_DECISIONS
+
+Log of decisions the developer made when the agentic AI asked them to choose. See
+`.claude/CLAUDE.md` ("Logging developer decisions").
+
+## OPEN
+
+Decisions flagged to the developer but not yet settled either way — revisit before closing them
+out into the dated sections below.
+
+- **Study Plan's Week/All session lists paginate client-side only; a paginated `topics` endpoint
+  is still an open option, not decided against.** The Week/All scopes (`study-plan/page.tsx`)
+  project every future day from `StudyPlanOverview.topics` (the full ranked plan, already fetched
+  whole in one `study-plan/overview` call). Asked the developer whether to also add backend
+  pagination (a new/changed endpoint returning `topics` page-by-page, so the client only fetches
+  what it renders) versus UI-only paging (render a page of day-groups at a time from data already
+  in memory, with numbered page buttons — 3 day-groups per page via `PbPagination` — and no
+  network change). For now: **UI-only paging** —
+  `topics` is bounded by the whole TOPCIT syllabus (not large), and backend pagination only pays
+  off once the list grows enough to matter, or once `topics` is split out of the overview payload
+  so paginating it actually reduces bytes/DB work (today it's needed in full anyway for
+  `priority`/the Roadmap page's `plan.topics`). Reopen if the syllabus/topic count grows
+  materially, or if `RoadmapService.buildStudyPlan`'s `topics` query becomes a real backend cost.
+
+## BACKEND
+
+- **2026-11-06 — Critical Thinking now gets sub-question tabs, matching Descriptive.** Follow-up
+  to the Zen-routing fix below: the user noticed Critical Thinking lacked the "Question 1 |
+  Question 2 …" tabs Descriptive items get. Root cause was in `item-content.util.ts`'s
+  `readGradableContent` — `ModelAnswer.modelText` is a `String[]` for both `DESCRIPTIVE` and
+  `CRITICAL_THINKING` (same column, same import path), and Descriptive's branch already handled
+  more than one entry as labelled sub-questions, but Critical Thinking's branch only ever read
+  `modelText[0]`, silently dropping every other part. Checked the dev DB: **48 of 49 published
+  Critical Thinking items have 2 model-answer parts** — so this wasn't cosmetic, it was a live
+  grading bug (AI rubric scoring was only ever comparing against part 1's model answer) on top of
+  the missing tabs. Fixed by mirroring Descriptive's handling exactly: added
+  `subQuestionCount?: number` to `CriticalThinkingContentData`/`StudentItemContent`'s
+  `critical-thinking` variant/`PracticeCriticalThinkingQuestion`, multi-part labelling in
+  `readGradableContent`, and threaded `subQuestionCount` through `toStudentItemContent` →
+  `toPracticeQuestion` → `ShortAnswerPractice`'s tab logic. Added test coverage mirroring
+  Descriptive's existing "sub-questions" spec block.
+
+- **2026-11-06 — Reversed the 2026-10-31/11-03 exclusion: Critical Thinking is now routed in Zen
+  Mode/Study Area, and Descriptive gets its own distinct label.** Investigating a report that
+  Descriptive and Critical Thinking "don't show in Zen Mode" surfaced two separate issues: (1)
+  Critical Thinking was deliberately excluded from `ROUTING_ITEM_TYPES`/Zen's candidate pool
+  (`item-routing.util.ts`, `progress-sync.service.ts#routeNextItemIds`) — confirmed with the
+  developer this exclusion is revoked; Critical Thinking now rotates through Zen/Targeted routing
+  like the other three `QuestionType`s. Mock Exam's own paper-type weighting
+  (`mock-exam-blueprint.util.ts#PAPER_TYPE_ORDER`) was left untouched — still no slot for it there,
+  a separate decision not in scope. (2) Descriptive items were being routed already, but rendered
+  pixel-identical to Short Answer (`PracticeQuestionType` only had `'mcq' | 'short-answer'`,
+  collapsing both Descriptive and Critical Thinking into the Short Answer shape) — fixed by giving
+  both their own `type` (`'description'`/`'critical-thinking'`) end to end: `packages/types`
+  (`PracticeDescriptiveQuestion`/`PracticeCriticalThinkingQuestion`/`PracticeFreeTextQuestion`),
+  `practice-routing-api.ts` (`toPracticeQuestion`/`toFreeTextAnswer`), the Zen host and read-only
+  Results review page's render branches, and the sidebar's Item Types legend (new dot colors/
+  labels). While fixing the answer-type split, found and fixed a pre-existing bug: the frontend's
+  `toFreeTextAnswer` always sent `{ type: 'description' }` for any non-short-answer free-text
+  answer, which the backend's `parsePracticeItemAnswer` would reject for a real Critical Thinking
+  item (`answer.type must be "critical-thinking"`) — this silently broke answering a Critical
+  Thinking item even before today's routing change, since it was already reachable via
+  TARGETED/Library practice.
+
+- **2026-11-05 — Single-topic practice (Study Plan, dashboard "Today's Mission", Progress's
+  "Biggest gain"/Knowledge Map) runs as a one-topic TARGETED session, not a reintroduced
+  STUDY_AREA mode.** Clicking into any of these entry points 400'd at `POST
+/student/practice/sessions`: they all sent `mode: 'STUDY_AREA'` via `/study-plan/session?
+topicId=...`, a leftover from before `SessionMode.STUDY_AREA`/`PracticeSession.topicId` were cut
+  from the schema (2026-10-31/11-03 DATABASE entries below) — the backend's `@IsEnum(SessionMode)`
+  rejects it outright. Confirmed with the developer: fix by routing all four entry points through
+  the same `TARGETED` + `PracticeConfig` pattern the dashboard's Focus Area card and Library
+  Practice setup already use, scoped to just the one clicked topic (`singleTopicPracticeConfig`,
+  `subtopicIds: [topicId]`, `count: 10`, untimed, feedback each question) — not restoring a
+  separate Study Area session type. Removed the now-fully-dead `/study-plan/session` page and the
+  `STUDY_AREA` member of `AdaptivePracticeMode`/`PracticeSessionMode` and their related plumbing.
+  Required threading a `domainCode` through `StudyPlanPriority` and `StudentDashboardMission`
+  (types + `roadmap.service.ts`/`student.service.ts` + frontend response mappers), since the
+  dashboard mission card had `topicId` but no paired domain code to build the config from.
+
+- **2026-11-04 — `merge/rebrand-to-dev` ← `feat/rebrand` conflict resolution: origin/createdBy
+  tracking dropped; admin content-bank CRUD ported to the new schema.** Merging `feat/rebrand`
+  (124 commits past the `ddedb5f` merge-base — the Question/Option/Answer schema rebrand, Pebble
+  UI, pre-assessment/school modules) into this branch's independent 43-commit admin-reviewer-UI
+  line (review queue, content-bank CRUD, notifications, cohort mastery) surfaced that incoming's
+  schema-rebrand migration (`20261031060000_rebrand_questions_schema`) had already dropped
+  `practice_items.author_id` and the `ItemOrigin` enum — columns this branch's "Made with AI"
+  checkbox, CSV `origin` column, and the View modal's "Added by" field all depended on, with no
+  equivalent on the new `Question` table. Asked the developer to choose: **(1)** drop
+  origin/author tracking entirely rather than add a migration to restore it — removed
+  `ContentBankItemOrigin`, `CreateContentBankItemInput.origin`, `ContentBankItemDetail.origin`/
+  `createdBy`, the "Made with AI" checkbox (`AddQuestionModal`), the CSV `origin` column/AI-drafted
+  badge (`ImportCsvModal`), and every `ReviewQueueItem.origin`/AI-drafted chip in the Review Queue
+  UI; **(2)** still port `getItemDetail`/`updateItemStatus`/`deleteItem` (plus `createItem`) onto
+  the new `Question`/`QuestionItem`/`QuestionDraft` class-table-inheritance tables rather than
+  leave them stubbed, since `admin.controller.ts`'s 5 content-bank endpoints and the frontend
+  (`ContentBankTable`, `ImportCsvModal`, delete-confirm modal) already call them. Net effect:
+  `ContentBankService.createItem` drops its `authorId` param (no column to write it to) but still
+  returns `CreatedContentBankItem` for `AdminContentBankService`'s other-admins notification,
+  which only ever needed the acting admin's _name_ for the notification text, not a stored
+  authorship link. Publishing a draft no longer changes the item's `id` (the old
+  `practiceItem`/`itemDraft` table split required a new row; the new schema just attaches a
+  `QuestionItem` marker to the same `Question` row). Dropping submitter tracking also retired the
+  old "a different admin must approve than who submitted it" same-person check in
+  `statusMovesFor` — confirmed with the developer that this was never the intended long-term
+  mechanism anyway: approval is meant to be gated by role (`ADMIN_REVIEWER` approves), not by
+  submitter identity. That role split isn't wired to any content-bank route yet (every route still
+  guards `@Roles('ADMIN')` only, per the 2026-11-03 School-table entry below), so for now any
+  `ADMIN` can approve any `under-review` item, including their own — accepted as correct present
+  behavior, not a gap to flag. `statusMovesFor` was simplified to drop the now-pointless
+  `submittedById`/`viewerId` params entirely (along with `getItemDetail`'s `viewerId` and
+  `ContentBankService.updateItemStatus`'s `actorId`, neither used for anything else); re-add a
+  role parameter there once `ADMIN_REVIEWER` is actually wired to a route.
+  - Getting a clean `pnpm typecheck`/`lint`/`test` across the monorepo after this also required
+    fixing pre-existing staleness the merge's conflict markers didn't flag because neither branch's
+    diff touched the broken lines directly: `content-bank.constant.ts`'s `QUESTION_TYPE_LABEL`/
+    `PERFORMANCE_SUBTYPE_LABEL`/`QUESTION_DIFFICULTY_LABEL` still referenced the already-cut
+    `performance`/`difficulty` concepts; `QuestionContentView.tsx` (View modal's answer-key
+    renderer) and `review-queue.mock.ts` (Review Queue's sample-data generator) still built
+    `performance`/old MCQ-option-id/old Short-Answer-subtype shaped content; `review-queue/
+page.tsx`'s edit-prefill and `ProfileSections.tsx`'s `Role` label map were missing
+    `critical-thinking`/`ADMIN_REVIEWER` cases respectively; `progress-sync.service.ts`'s
+    `getCohortMastery` still queried the dropped `Area`/`displayOrder` concepts instead of
+    `Domain`/`id`-ordering; and the generated Prisma Client was stale (`NotificationKind
+.QUESTION_BANK_ACTIVITY` existed in `schema.prisma` but not yet in `.generated/prisma` —
+    fixed by `pnpm --filter @topsprep/db generate`). Added `criticalThinkingScore` to
+    `ContentBankItemContent`'s critical-thinking variant (it didn't carry the score before,
+    breaking the edit-round-trip) since both the Review Queue's edit flow and its mock generator
+    needed it.
+
+- **2026-11-03 — TO-RESOLVE #24: restore `PracticeSession` abandonment cleanup as a real scheduled
+  job.** Investigating the ticket found the lazy per-`startSession` sweep it described had actually
+  been silently deleted during the Oct 31 questions-schema rewrite (`c8b684f`), along with the
+  `ABANDONED` `SessionStatus` enum value it relied on (dropped in migration
+  `20261031060000_rebrand_questions_schema`) — collateral damage, not a deliberate change. So
+  before fixing the ticket's "not a scheduled job" complaint, there was briefly no cleanup at all.
+  Confirmed with the developer: (1) re-add `ABANDONED` to `SessionStatus` via a new migration
+  (`20261103130904_restore_session_status_abandoned`), and (2) use `@nestjs/schedule` (in-process
+  cron, no new infra) over an externally-triggered admin endpoint, since it needs no extra moving
+  parts and fits the modular-monolith decision. `ProgressSyncService.sweepAbandonedSessions()` now
+  runs hourly via `PracticeSessionCleanupTask`, fully decoupled from `startSession`. See
+  `docs/TO-RESOLVE.md` #24 for the full writeup.
+- **2026-11-03 — Open-items sweep: four flagged gaps resolved.** Asked the developer to resolve
+  four items flagged across `docs/TO-RESOLVE.md`/`docs/CODE-MAP.md` as needing a decision:
+  - **TO-RESOLVE #3 (email verification flow absent)** — build it now. **Done**, and with a
+    smaller footprint than first proposed: the developer initially confirmed a schema change
+    (two new `User` columns for the token/expiry), but `PasswordResetService` turned out to
+    already establish a Redis-only pattern for exactly this shape (single-use, short-expiry,
+    self-evicting), so the schema change was dropped in favor of mirroring that — no
+    `schema.prisma` edit, no migration. See `docs/TO-RESOLVE.md` #3 for the full writeup.
+  - **TO-RESOLVE #37 (`explain-item`/`run-code` trust client-supplied item content)** — stays
+    deferred; still genuinely blocked on the Content Bank import script being re-run against the
+    current `Question` shape (near-zero real seeded items today), same blocker named when this was
+    first flagged.
+  - **`review-queue/` module (CLAUDE.md rule 3 enforcement has no module behind it)** — deferred;
+    no AI-drafted items are being created yet (`ai-gateway/` isn't wired to draft creation), so
+    there's nothing for a review queue to gate today. Revisit once AI item-drafting is built.
+  - **TO-RESOLVE #40 (Admin Profile 2FA / Active Sessions revoke / Notification preferences)** —
+    all three stay deferred/disabled exactly as shipped ("Coming soon"). No schema work taken on
+    any of the three.
+
+- **2026-10-29 — Pebble handoff implementation: test interface architecture.** Build one shared
+  `QuestionRenderer` (question text, examples, answer types, feedback) plus two layouts — Zen
+  (covers Zen, the diagnostic, targeted sessions and the read-only view) and Mock — instead of a
+  single `TestSession` shell per `BUILD_SCREENS.md` §5.7. Chosen over a full single-shell rewrite
+  to limit regression risk while still removing the duplication between
+  `practice-zen/*`, `mock-exam/*` and the stand-alone diagnostic quiz.
+- **2026-10-29 — Pebble handoff implementation: legacy screen removal.** Delete `/concepts`, the
+  `/practice/zen/{mcq,short-answer,programming,diagramming}` demo pages (and their stub APIs/
+  hooks), `/mission` and `/practice/coming-soon` as part of the handoff build-out — all are
+  superseded by Library (S11) and the shared test interface, per `BUILD_SCREENS.md` Phase 0 rule
+  6 and the `README.md` open-items list.
+- **2026-10-30 — Dashboard Benchmark tab: overrides non-negotiable design rule #1.** The
+  prototype's Dashboard Benchmark tab ("Top 29% of all users", a score-distribution curve vs.
+  every student's Mock Exam score) is peer/cohort comparison, which
+  `.claude/CLAUDE.md` design rule #1 says never to build ("no leaderboards, rankings, peer/cohort
+  comparison, ever"). Flagged to the developer before building it; they explicitly chose to
+  implement it exactly as shown, overriding the rule for this one tab. Built as an aggregate-only
+  computation (a percentile rank and anonymized score distribution) — no other student's identity,
+  individual score, or any other per-student field is ever returned to the client.
+- **2026-11-02 — Benchmark tab gains "My region" and "My school" groups (further override of
+  design rule #1).** Flagged to the developer that this widens the peer comparison the
+  2026-10-30 entry allowed for one tab; they chose to add it, with the school and region
+  collected. Built as: optional `User.school` (free text, grouped case- and
+  spacing-insensitively) and `User.region` (one of the 18 `PH_REGIONS` codes), asked in a new,
+  skippable onboarding step 3 and editable in Account › Profile. The Benchmark tab switches between
+  All users / My region / My school. Region and school groups show no numbers until at least
+  `MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE` (5) other students are in them, so a small group's averages
+  can't give away one classmate's score; still aggregate-only, never another student's identity.
+- **2026-11-05 — Re-confirmed: the Benchmark tab's cross-student comparison stays a sanctioned
+  exception to design rule #1.** A code review flagged `MockExamService.getBenchmark` as a
+  possible rule-#1 violation (peer/cohort comparison), not having the 2026-10-30/11-02 entries
+  above in view. Developer re-confirmed it's allowed: the tab only ever surfaces the mean score
+  per school/region (plus the existing percentile/distribution), never any individual student's
+  data. No behavior change — `.claude/CLAUDE.md` rule #1 updated to reference this entry so it
+  stops getting re-flagged.
+- **2026-10-31 — Mock Exam weekly limit removed (behavior change).** The one-attempt-per-Mon–Sun
+  -week rule (SRS UC-3.3, `docs/FEATURES.md`, the prototype's "1 of 1 left this week" chip) is
+  dropped entirely: students can take as many Mock Exams as they want. The only remaining
+  constraint is that one attempt can be in progress at a time — starting again resumes the open
+  attempt. The developer was told the prototype itself shows the weekly limit and chose to remove
+  it anyway. The weekly "Mock Exam" notification stays as a once-a-week nudge (only when no
+  attempt started that week), reworded so it no longer implies a limit.
+- **Pre-assessment from a JSON file (2026-11-01):** the Diagnostic is a fixed 20-question MCQ
+  set in `apps/api/src/content-bank/pre-assessment/pre-assessment.json`, tagged by domain (M1–M4)
+  with per-question points; questions and options shuffled per student (stable across reloads);
+  an "I don't know" choice scores 0; taken once. Production serves it only when every item is
+  `reviewStatus: "approved"` (design rule 3); development serves pending items with a banner.
+  Each domain's clamped score (0.05–0.95) is the BKT prior for every topic in it.
+- **2026-11-01 — Official TOPCIT exam dates stay hard-coded (no scraping, no admin table yet).**
+  `DEFAULT_EXAM_DATE_OPTIONS` (`packages/ui/src/constants/onboarding.constant.ts`) holds one
+  official date, Nov 26, 2026, updated by hand when a new date is announced. Passed dates are
+  hidden automatically. Onboarding step 1 and Account → Study Goal also offer "Pick another date"
+  (any date from today up to 5 years ahead, saved to the same `User.targetExamDate`) and "Not sure
+  yet". Scraping the official site was rejected as fragile for ~2 dates a year; an admin-managed
+  exam-dates table remains the option if hand-editing becomes a burden.
+
+- **Library card descriptions + Targeted session names (2026-11-03):** a Library Subtopic
+  card's one-line description is built from the Topic's own Subtopic names (`Covers: A, B, C +2
+more`) instead of a new `Topic.description` column, so no new syllabus copy is written (rule
+  #4). A Targeted session in Recent sessions is named by its Topic name (`Name +N more` when
+  several), not its Subsection's; falls back to `Targeted practice`.
+
+- **2026-10-31 — apps/api fallout from the questions/review-queue/session schema rewrite.**
+  Rewrote `content-bank/`, `progress-sync/`, `mock-exam/`, `student/`, `roadmap/`, `admin/`,
+  `auth/`, `notifications/` to compile and pass against the new schema (0 `tsc` errors outside one
+  pre-existing, unrelated vitest-mock-typing issue in `prisma-exception.filter.spec.ts`; all 409
+  tests across 43 files pass). Notable judgment calls made while doing this, not separately
+  confirmed with the developer: `Domain.code` (`M1`–`M4`) is now always derived as `` `M${domain.id}` `` — relies on the seed script's fixed M1→4 insertion order, never stored; the Diagnostic
+  Assessment flow (`recordDiagnosticResponses`, `listDiagnosticItems`, the
+  `/practice/diagnostic-items` and `/practice/sessions/:id/diagnostic-responses` routes) is deleted
+  outright, not just disabled, since `SessionMode.DIAGNOSTIC` is gone; `explainItem`'s three-step
+  cascade (authored → `ItemExplanation` cache → AI Gateway) collapses to two steps (stored
+  `aiExplanationText` → AI Gateway), since there's no more cache table and explanations are meant
+  to be generated at authoring time now; Zen/Targeted item routing's difficulty-distance step
+  (`item-routing.util.ts`) is dropped entirely, since `Question.difficulty` no longer exists —
+  routing now only prefers items not answered recently; Mock Exam's paper-type weighting keeps only
+  MCQ/SHORT_ANSWER/DESCRIPTION (`CRITICAL_THINKING` still has no paper slot, same as before;
+  `PERFORMANCE`'s old 48% weight share is simply absorbed by the shortfall-redistribution the
+  blueprint already had, not reassigned to another type). **Known gap, not resolved:**
+  `QuestionDraft` has no `mcqOption`/`modelAnswer`/`contextBlock` relations (per the schema as
+  specified), so `ContentBankService.createItem` silently drops a draft's type-specific content
+  (options, model answer text, context block) when `status` isn't `'published'` — flagged in code
+  with a `KNOWN GAP` comment; revisit if/when the schema grows a place to stash that.
+
+- **2026-11-01 — apps/admin fallout from the questions schema rewrite.** `packages/ui`'s `main`/
+  `types` point straight at `./src/index.ts`, so any consumer (here, `apps/admin`) type-checks the
+  _entire_ barrel's dependency graph, not just what it imports — fixing `apps/admin` meant fixing
+  all of `packages/ui`, including student-only components (`practice-zen/*`), as a side effect
+  (confirmed with the developer before starting: "Fix apps/admin fully now"). Rewrote
+  `AddQuestionModal`/`ImportCsvModal`/`ContentBankTable` for the new type set (dropped `difficulty`
+  and `performance` entirely, added `critical-thinking` with its model-answer-text + score
+  fields); deleted `RubricEditor`/`ReferenceDiagramUpload`/`TestCasesUpload` (Performance-only,
+  unused elsewhere). `DiagrammingPractice`/`ProgrammingPractice` (student-only, Performance-only)
+  are now permanently unreachable — no question type routes to them — but were left in place
+  rather than deleted, since removing them would mean editing `apps/student`'s routing too, out of
+  scope for this pass; their `AiExplanationPanel` request now sends `itemType: 'description'` as a
+  placeholder, flagged in code. `KnowledgeMapGraph`/`KnowledgeMapPanels` show a topic/section's
+  1-based position within its parent now instead of `Section.code`/`Topic.code` (both removed from
+  the schema). 0 `tsc` errors in `apps/admin`/`packages/ui`; `apps/api`'s 409 tests still pass
+  unaffected. Side effect: `apps/student`'s own error count dropped from 104 to 43 just from the
+  shared `packages/ui` fixes, though student itself is still a separate, not-yet-done pass.
+
+## API-ENDPOINTS
+
+- **2026-10-29 — Pebble handoff implementation: route map.** Keep the student app's existing
+  routes (`/practice`, `/practice/zen`, `/sessions/[id]/results`, `/profile`) rather than renaming
+  to `SCREEN_SPECS.md`'s suggested paths (`/review`, `/session/zen`, `/session/:id/results`,
+  `/account/:tab`). Only new route added: `/account/[tab]` for S14 (Profile/Study Goal/Settings/
+  Privacy), since no existing route covers it. `/profile` redirects to `/account/profile`.
+- **2026-10-29 — Pebble handoff implementation: screens with no backing data.** Several S5/S13/S14
+  elements have no backend support yet (per-day study plan lessons, weekly focus, mock score
+  history/range/trend, focus-area storage, notification prefs/reminder time, report-a-problem,
+  delete account, CSV/PDF export). Decision: frontend only — ship these screens against typed mock
+  data in `apps/student/lib/mock-data/`, each file flagged `// MOCK: backend endpoint not built
+yet`, swappable for a real endpoint later without touching the component layer. No new Prisma
+  migrations or NestJS endpoints in this pass.
+- **2026-10-30 — Reopened for S5/S13/S14: real backend built.** Supersedes the 2026-10-29 entry
+  above for every item except CSV/PDF export (still a client-built CSV — no real "scores, sessions
+  and study plan" export endpoint). Mock Exam score history/range/trend and the biggest-gain-topic
+  card now come from `GET /student/mock-exam/history` (`MockExamService.getHistory`), sourced from
+  the existing `MockExamReport`/`MasterySnapshot` tables — no new schema. Study Plan's per-day
+  lessons and weekly focus are new fields (`todayQueue`, `weekdayLessonCount`, `weeklyFocus`) on
+  the already-real `StudyPlanOverview`/`RoadmapService.buildStudyPlan` — also no new schema; this
+  also wired `/study-plan` to that endpoint for the first time (the Pebble rebrand had left it
+  unconnected). The Diagnostic now starts a real `DIAGNOSTIC` session and fetches a stratified MCQ
+  sample via `GET /student/practice/diagnostic-items` (`ContentBankService.listDiagnosticItems`),
+  with `POST .../diagnostic-responses` grading server-side against the real answer key instead of
+  trusting a client-supplied `isCorrect` (closes docs/TO-RESOLVE.md #38) — real MCQ content import
+  (`pnpm import:mcq-items`) is a separate, deliberately deferred follow-up, so the Diagnostic stays
+  non-functional in practice until that runs. Account Settings: notification prefs are a new
+  **Student-only** `StudentNotificationPreference` table (`GET/PUT /student/notifications/
+preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40); report-a-problem
+  is a new, minimal, store-only `support/` module (`POST /student/report-problem`, no triage
+  workflow or Admin review UI); delete-account is a soft-delete/anonymize
+  (`DELETE /auth/account`, `User.deletedAt` — scrubs email/name/password/googleId, keeps
+  session/response history intact, since both are `onDelete: Restrict` from `User` by design).
+- **Mock Exam attempt payload for the prototype exam screen (2026-10-31):** header "Test date"
+  = the attempt's start date (`meta.startedAt`); "Session no." = the student's Nth Mock Exam,
+  counted like "Mock Session #N" (`meta.sessionNumber`); timer total = `meta.totalSeconds`; each
+  question carries its real content-bank `points`, `typeLabel`, `subjectCode`/`subjectName`.
+  Scope: the exam-taking screen only (`/practice/mock-exam/[attemptId]`).
+- **Practice Results — skipped questions and topic breakdown (2026-11-01):** a Zen/Study
+  Area/Targeted session's Results list every question the student was given, not just answered
+  ones — skipped ones show as `status: 'unanswered'` ("Not answered", 0 points, reviewable with
+  the answer key) and count toward the score ring's total at 0 points; mastery is untouched since
+  no response is recorded. TARGETED Results add `topicDeltas` — one row per chosen topic with its
+  mastery change (same rule as the domain rows) plus "N of M correct"; a chosen topic with
+  nothing answered is muted "Not answered in this session". Derived, no extra storage.
+- **`GET/POST /student/pre-assessment` (2026-11-01):** replaces `GET /student/practice/diagnostic-items`
+  and `POST /student/practice/sessions/:id/diagnostic-responses`. Error codes:
+  `PRE_ASSESSMENT_VERSION_CHANGED` (409), `PRE_ASSESSMENT_ALREADY_COMPLETED` (409),
+  `PRE_ASSESSMENT_NOT_REVIEWED` (503).
+
+## DATABASE
+
+- **2026-10-31 — Questions/review-queue/session schema rewrite.** Renamed `PracticeItem` →
+  `Question`, `ItemDraft` → `QuestionDraft`, `ItemResponse` → `QuestionResponse`, `ItemType` →
+  `QuestionType`; dropped `Subtopic`, `ItemExplanation`, `ItemOrigin`. Confirmed with the
+  developer: (1) `PERFORMANCE` (`CODING`/`UML_DIAGRAM`/`CASE_ANALYSIS`) is cut from
+  `QuestionType` — `execution/` (Judge0) and draw.io have no backing item type until/unless this
+  is revisited; (2) `QuestionDraft` drops the submitter/reviewer/notes/timestamp audit trail
+  `ItemDraft` had — `status` is now its only workflow state; (3) `User.password` stays nullable
+  (Google-only accounts still have no password) despite the pasted spec's `NOT NULL`; (4)
+  `User.firstName`/`lastName` are now required (changed from nullable-until-onboarding). Also
+  confirmed: `SessionMode` drops `DIAGNOSTIC` and `STUDY_AREA` (only `TARGETED`/`ZEN`/`MOCK_EXAM`
+  remain), and `PracticeSession` drops `topicId` (Study Area's attach point) and
+  `timeLimitSeconds` (Mock Exam's 150 min is now fixed in app code, never stored) — this directly
+  supersedes the 2026-10-30 BACKEND entry's real `DIAGNOSTIC` session flow, which is now dead
+  until/unless Diagnostic Assessment is reintroduced. `QuestionResponse` also drops
+  `countsTowardMastery`/`gradingDetail` (no developer confirmation sought on this one specifically
+  — inferred from the pasted full-table replacement, same as the draft audit-trail cut).
+  Syllabus taxonomy (`Domain`/`Section`/`Subsection`/`Topic`) drops `code`/`displayOrder`
+  throughout, drops `Topic.referenceUrl` (design rule #4's link-out has no column anywhere now),
+  and adds a placeholder `description` on `Section`/`Subsection` (`seed.ts`'s
+  `PLACEHOLDER_DESCRIPTION`, no real text exists yet). New `RegistrationDate`/`CompetencyLevel`
+  lookup tables back `User.targetExamDate`/`goalCompetencyLevel` (replacing a free date and a
+  1–5 CHECK). Also fixed two latent bugs in already-applied migrations
+  (`20261031040000`/`20261031050000`) that would have broken `migrate deploy` on any fresh
+  database — a `RENAME CONSTRAINT` that should have been `RENAME INDEX`, and a `DROP CONSTRAINT`
+  ordering issue — and reset the local dev DB (with developer consent) to pick up the fix.
+
+- **`execution/`/Judge0 and draw.io retention, confirmed (2026-11-03):** no `QuestionType`
+  backing exists for either (coding/diagram items stay cut), but both modules are kept in the
+  codebase on purpose — `execution/` for a future practice-compiler feature, draw.io for a future
+  diagramming-tool feature. Not dead code; don't remove as part of unrelated cleanup. Also
+  reconfirmed same day: Case Analysis (the third `PERFORMANCE` subtype, alongside Coding/
+  UML-Diagram) stays cut too — no partial revival. Several stale comments/docs still described
+  Performance/Case-Analysis/Coding/UML-Diagram as live (`bkt.util.ts`, `ai-grading.interface.ts`,
+  `practice-session.interface.ts`, `practice-routing-api.ts`, `topsprep-context` skill,
+  `docs/FEATURES.md`) — corrected to Description/Critical Thinking as the two current AI-rubric
+  types.
+- **Doc sync pass, `topsprep-context` skill + `docs/FEATURES.md` (2026-11-03).** Fixed several
+  more items that had drifted from already-decided/already-implemented state, none newly decided
+  today: (1) Mock Exam is unlimited attempts, one in progress at a time — the skill still said
+  "one attempt per calendar week" (that limit was removed 2026-10-31); (2) confirmed Zen Mode,
+  Study Area/`TARGETED`, and Mock Exam all count toward BKT mastery (`loadTopicObservations` has
+  no mode filter) — Mock Exam responses are evidence-only (skip the P(T) learning-transition step,
+  via `LEARNING_MODES` covering only Zen/`TARGETED`), consistent with "no feedback during the
+  attempt"; (3) the app is online-only (confirmed same day as the 2026-11-03 scope change below) —
+  no offline/IndexedDB/service-worker code exists anywhere in `apps/student`, so Session History
+  Log is server-persisted (`PracticeSession`/`QuestionResponse`), not local/PWA-cached as the docs
+  claimed; (4) the Diagnostic Placement Assessment was renamed Pre-Assessment 2026-11-01 (see
+  DATABASE below) — fixed count (20 MCQ from a fixed JSON file, not a random 15–25 sample — the
+  content-bank diagnostic sampler was cut 2026-10-31); (5) `Question.difficulty` was dropped
+  2026-10-31, so "two-tier routing" is domain (Zen only, M1–M4) + item (topic weight, then
+  recency) — no stored difficulty tier, and no Technology-vs-Business/Strategy axis above domain
+  (that axis was already removed per `CLAUDE.md`'s terminology section, but the skill still
+  described it).
+- **`PracticeSession.servedItemIds` (2026-11-01):** a `uuid[]` column (default empty) recording,
+  in order, every item the server handed out for a Zen/Targeted session (appended by
+  `next-items`). Results use it to list skipped questions; sessions from before the column just
+  list their answered items, as before. Chosen over recording skips as misses on finish, which
+  would have lowered mastery for questions never attempted.
+- **`DiagnosticResult` (2026-11-01):** one row per user (`@unique userId`) storing responses
+  (choice or idk, time per question), domain scores computed at submit, totals and the
+  question-set version/form. Replaces DIAGNOSTIC-mode practice sessions for the pre-assessment.
+
+- **2026-11-02 — `Question`/`QuestionItem`/`QuestionDraft` class-table-inheritance split.**
+  Requested by the developer to fix a known gap: `QuestionDraft` (the 2026-10-31 rewrite's shape)
+  duplicated `Question`'s content columns but had no `mcqOption`/`modelAnswer`/`contextBlock`
+  relations, so a draft silently lost its type-specific content until promoted. Restructured so
+  `Question` is the shared content parent for both published and in-review rows (no column
+  changes to `Question` itself, just two new reverse relations); added `QuestionItem` (`id` only,
+  shared PK) marking a `Question` as the real admin-approved/published bank item; trimmed
+  `QuestionDraft` to `id` + `status` only (shared PK, no more domain/topic/type/text/explanation/
+  score duplication, no own `createdAt`/`updatedAt` — `Question`'s cover both). Removed the
+  `questionDrafts` reverse relation from `Domain`/`Topic` (no longer has `domainId`/`topicId`).
+  `QuestionResponse`/`MockExamItem` deliberately keep pointing at `Question.id`, not
+  `QuestionItem.id` — a response/mock-exam-slot must stay valid historical data even if the
+  question's publish state later changes. Introduced `PUBLISHED_QUESTION_FILTER` (`@topsprep/db`,
+  `{ questionItem: { isNot: null } }`) as the one mechanism every "published-only" read of
+  `Question` spreads into its `where` — content-bank.service.ts's `fetchQuestions`/
+  `getStudentItems`/`getGradableItems`/`listMockExamCandidates`/`getContentBankTotals`/
+  `listItemsCreatedSince`/`getContentStats` and the Topic-relation-nested
+  `listTopicsWithItemCounts`/`listSyllabusTopicsInOrder`/`listLibraryTopics`, plus
+  progress-sync.service.ts's `routeNextItemIds`/`routeTargetedItemIds` — since `Question` now
+  physically holds draft/rejected content too and no longer implicitly means "published" by
+  virtue of being a separate table. One exception pivots instead of filtering:
+  `getExplanation` now queries `QuestionItem.findUnique` (a bare `findUnique` can't take a
+  relation filter). No `review-queue/` module exists yet — this is schema-only + the minimum
+  adaptation of existing `content-bank.service.ts`/`progress-sync.service.ts` code to keep
+  working correctly; no approve/reject endpoint was built. Both `questions`/`question_drafts`
+  tables were empty at migration time — no data migration needed. The generated migration
+  (`20261102201738_question_item_class_table_inheritance`) bundles this with several previously
+  un-migrated schema edits from the same session (the `code` columns on `Domain`/`Section`/
+  `Subsection`/`Topic`, `ReportedProblem.isResolved`, `MockExamReport`'s `narrative`/`model`
+  removal) — all confirmed empty tables, no data loss.
+
+- **2026-11-03 — Deleted dead migration `20261031195649_rename_goal_level_to_goal_competency_level`
+  and reset the local dev DB.** The local Docker DB (`topsprep_dev`) was built on 2026-11-02,
+  before this migration and five others (`20261030194249`, `20261030205759`, `20261031161222`,
+  `20261101054652`, `20261101202644`) existed on this branch, so none had run. Replaying them
+  cleanly exposed that `20261031195649` renamed `users.goal_level` → `goal_competency_level`, but
+  `20261031060000_rebrand_questions_schema` (which runs earlier and was already applied) already
+  does that same rename as a drop+add — confirmed in its originally-committed content, not just
+  the uncommitted school/country edit sitting on top of it. `20261031195649` was therefore fully
+  superseded and had never applied successfully anywhere (`goal_level`/`users_goal_level_range`
+  didn't exist to rename). Confirmed with the developer: deleted the migration folder outright
+  rather than patching it into a no-op, then ran `prisma migrate reset --force` (explicit consent
+  given — this wipes local dev data) to replay the full, now-consistent history. Net effect vs.
+  pre-reset schema: `users.country` dropped, `users.school` widened from `VARCHAR(100)` to `TEXT`,
+  `users.region` added, `practice_sessions.served_item_ids` added, `diagnostic_results` table
+  added — all already reflected in `schema.prisma`, no new modeling decisions. Local seed data was
+  lost; re-run `pnpm --filter @topsprep/db seed` if needed.
+
+- **2026-11-03 — Added `User.customTargetExamDate` + mutual-exclusivity CHECK constraint.**
+  Fixes a real onboarding bug: `User.targetExamDate` is an FK to `ExamDate.date`, so a student
+  picking a date outside the admin-curated `ExamDate` windows violated the FK during onboarding.
+  Added `customTargetExamDate DateTime? @db.Date` as a free-form fallback, with a Postgres CHECK
+  (`target_exam_date IS NULL OR custom_target_exam_date IS NULL`) enforcing that only one of the
+  two is ever set. Prisma 7.10 has no schema-level `@@check` attribute (confirmed via `prisma
+validate` — "Attribute not known: `@check`"), so the constraint can't be declared in
+  `schema.prisma`; the column was generated normally via `prisma migrate dev --create-only`, then
+  the CHECK constraint SQL was appended by hand to that generated migration
+  (`20261103074552_add_custom_target_exam_date`) before applying — the one exception to "schema
+  changes only via migrate dev/deploy, never hand-edited SQL" this repo has needed so far, since
+  Prisma has no other way to express it. Confirmed with the developer (chose this over app-layer-
+  only enforcement). Onboarding DTO/service wiring to actually populate `customTargetExamDate`
+  when the picked date has no matching `ExamDate` row was NOT done in this pass — schema only.
+
+- **2026-11-03 — Wired `customTargetExamDate` into the write path, entirely server-side.**
+  Resolves the bug the above schema change set up for: `AuthService.updateStudentExamGoal`/
+  `updateStudentStudyPlan` now run a new private `resolveExamDateColumns(date)` before writing —
+  it looks the picked date up against `ExamDate` and routes it onto `targetExamDate` (FK, official
+  window) or `customTargetExamDate` (free-form fallback) accordingly, clearing the other column so
+  the CHECK constraint from the prior entry is never violated. `undefined` (field omitted) still
+  skips the lookup entirely and leaves both columns untouched, preserving the existing "omitted
+  means untouched, `null` means clear" DTO convention. No DTO, controller, or frontend changes were
+  needed — `UpdateExamGoalDto`/`student.service.ts`'s `updateExamGoal`/`updateStudyPlan` already
+  passed a single resolved `Date | null` through to `AuthService`, so the routing decision could
+  live entirely behind that one call. All three pickers that funnel into it — onboarding's
+  `ExamDateStep`, Account → Study Goal's `StudyGoalTab`, and Study Plan's `MyPlanCard` free-date
+  input — are fixed by this alone. Read sites (`student.service.ts`'s dashboard/study-plan/profile
+  overviews, `student-notifications.service.ts`) now read `user.targetExamDate ??
+user.customTargetExamDate` so the countdown/profile/notification logic keeps working regardless
+  of which column holds the date; `userSafeSelect` and `AuthService.toSafeUser` both expose the new
+  column. Verified against the real local Postgres `topsprep_dev` DB (not just mocked unit tests):
+  a date absent from `ExamDate` writes to `customTargetExamDate` with no FK error, and attempting
+  to set both columns at once is rejected by the CHECK constraint as expected.
+
+- **2026-11-03 — Admin-curated `School` table, superseding the 2026-11-02/2026-11-03 free-text
+  `User.school` entries above.** Those entries deliberately kept `User.school` as ungoverned free
+  text, grouped only at read time via `normalizeSchoolName`; naming drift (e.g. "CIT-U" vs "Cebu
+  Institute of Technology" vs "Cebu Institute of Technology – University") was accepted as a
+  known gap. Requested by the developer to fix it: added `School` (`id`, `name` unique,
+  `normalizedName` unique — the `normalizeSchoolName` form, for exact-canonical lookup —, `status`
+  reusing the existing `ReviewStatus` enum, default `PENDING`) and replaced `User.school` with
+  `User.schoolId` (FK, `onDelete: SetNull`, same nullable-FK convention as
+  `targetExamDateRef`/`goalCompetencyLevelRef`). A new, internal-only `school/` module (mirrors
+  `content-bank/`'s shape, served by both `student/` and `auth/`) does deterministic matching only,
+  no AI: an exact-normalized hit short-circuits; otherwise fuzzy-ranks against `APPROVED` schools
+  via the Levenshtein pair already used for short-answer grading (now shared via
+  `@topsprep/types` as `levenshteinDistance`/`FUZZY_MATCH_THRESHOLD`, re-exported from
+  `content-bank/grading/text-match.util.ts` for its existing importers) — no trigram/Jaro-Winkler
+  added. A fallback name with no match creates a new `PENDING` row and links the student to it
+  immediately; that row _is_ the "send it to the admin for review" request, no separate queue
+  table. The migration (`20261103090000_add_school_table_replace_user_school_with_fk`) needed a
+  hand-written data-migration step before dropping the old column — the same documented exception
+  as the `customTargetExamDate` CHECK constraint, since `prisma migrate dev` only diffs schema, not
+  data: existing distinct `users.school` values were deduped by normalized form and backfilled as
+  `APPROVED` schools, then `users.school_id` was backfilled by matching normalized text, before
+  `users.school` was dropped. **Deliberately deferred, confirmed with the developer:** the actual
+  admin review page/endpoints (`listPendingSchools`/`approveSchool`/`rejectSchool` are provisioned
+  on `SchoolService` but wired to no controller route) and the matching `notifications/` signal —
+  a future pass wires both, following `content-bank/`'s `getPendingReviewSummary` →
+  `planAdminNotifications` pattern. Every existing admin route guards `@Roles('ADMIN')` only
+  (`ADMIN_REVIEWER` is a real, distinct `Role` enum value but wired into zero routes today), so
+  the request's "admin, not admin-reviewer" approval requirement needs no new guard — just the
+  same `@Roles('ADMIN')` the future admin route will use like everything else. The Dashboard
+  Benchmark tab's "My school" group (2026-11-02 entry above) now groups by `schoolId` equality
+  directly instead of re-normalizing text at read time — the FK is already the canonical key.
+
+- **2026-11-04 — `syllabus-taxonomy.json` discarded; `docs/question_bank/Pebble_Question_Bank_Partial.xlsx`
+  is now the sole source of truth for the Domain/Section/Subsection/Topic taxonomy.** Investigating
+  a question-bank import script surfaced that `syllabus-taxonomy.json`'s `sections` array order is
+  internally scrambled for Domains 2-4 relative to the TOPCIT numbering embedded in its own text
+  (e.g. Domain 3's array order is `3.3, 3.4, 3.5, 3.6, 3.7, 3.1, 3.2`), so every `seed.ts` run has
+  been stamping wrong `code` values on most of the tree — a latent bug, never caught because
+  nothing with real data depended on correct codes yet. Confirmed with the developer: rather than
+  fix the ordering and merge the spreadsheet's corrections into the existing 24-section/62-subsection/
+  391-topic tree, the old tree is being fully discarded (it's unrecoverable in-repo beyond git
+  history — the original `TOPSPREP_Question_Bank.xlsx` source is no longer in `docs/question_bank/`)
+  and replaced by only what the partial spreadsheet defines: 4 Domains, 16 Sections, 40 Subsections,
+  109 Topics. The syllabus tree will grow incrementally as future question-bank batches add more
+  sections/topics, rather than pre-existing for syllabus areas with no authored content yet.
+
+- **2026-11-04 — `MCQOption`/`ModelAnswer` simplified to flat `String[]` columns; `LeniencyLevel`
+  removed outright; Diagramming/Programming frontend scaffolding removed.** Also prompted by the
+  question-bank import: `MCQOption.options`/`correctAnswer` and `ModelAnswer.modelText` were `Json`
+  with a much richer shape than the spreadsheet needed (MCQ options as `{id,text}` objects, Short
+  Answer as a WRITTEN/IDENTIFICATION-with-aliases union, Descriptive/Critical Thinking with a
+  per-item `leniencyLevel`). Confirmed with the developer, in order:
+  1. **Schema**: `MCQOption.options: String[] @default([])` (empty for Short Answer, which now
+     shares this table — `correctAnswer: String[]` holds one element for MCQ, one per blank for
+     Short Answer, matched positionally). `ModelAnswer.modelText: String[]`, narrowed to
+     Descriptive/Critical Thinking only. Chosen over keeping `Json`: Postgres enforces the array
+     type at the column level, eliminating the defensive runtime shape-checking `Json` required;
+     `String[]` doesn't foreclose a richer shape later if the deferred rubric redesign (see
+     `TO-RESOLVE.md` #42) needs one — that's a migration either way, so `Json`'s "no migration
+     needed" advantage was never actually usable here.
+  2. **Short Answer is Identification-style only now** (the WRITTEN AI-graded subtype is gone) —
+     exact match only, position by position against `correctAnswer`, no fuzzy/alias matching
+     (`short-answer.grader.ts`'s `gradeShortAnswer`, replacing `gradeIdentification`) — the
+     candidates are already spelled out in the question text (e.g. "term for Ⓐ, Ⓑ, Ⓒ"), so
+     typo-tolerance was never needed for this format.
+  3. **`LeniencyLevel`/`LENIENCY_THRESHOLDS` removed absolutely** — "no more Leniency levels." AI
+     rubric grading for Descriptive/Critical Thinking **stays active** (not removed) — just graded
+     against one fixed standard (`RUBRIC_QUALITY_THRESHOLDS`, the old "standard" row) instead of a
+     per-item admin pick. `DESCRIPTIVE_RUBRIC`/`RubricCriterionScore`/`RUBRIC_QUALITY_CREDIT` all
+     kept as the AI-grading foundation. A redesigned rubric (what replaces leniency, if anything)
+     is an open, deferred decision — logged as `TO-RESOLVE.md` #42, not closed here.
+     `DescriptionGradingConfig` (the singleton table backing the old leniency-band picker) is now
+     unused but wasn't dropped — removing a whole model wasn't explicitly requested.
+  4. **`PracticeDiagrammingQuestion`/`PracticeProgrammingQuestion` (and the Mock Exam equivalents,
+     `MockExamDiagrammingQuestion`/`MockExamProgrammingQuestion`) removed outright** — "the Question
+     Types are now set in stone" at the 4 that exist (MCQ/Short Answer/Descriptive/Critical
+     Thinking); no 5th/6th coding/diagram type is coming. This reverses the presentation-layer half
+     of the 2026-11-03 "execution/Judge0 and draw.io retention" entry above — that entry was about
+     keeping the _backend_ `execution/`/draw.io modules for a future feature, which still stands
+     unchanged (not touched here); it's specifically the frontend's placeholder question-type
+     scaffolding that's no longer wanted, since there's no future type left for it to back. Removed
+     `DiagrammingPractice.tsx`/`ProgrammingPractice.tsx` and the now-fully-orphaned
+     `CodeExecutionPanelSlot`/`DiagramCanvasSlot` shared components (zero remaining consumers once
+     those two were gone), plus every `'diagramming'`/`'programming'` branch in
+     `MockExamShell.tsx`/`MockExamQuestionPanels.tsx`/the Mock Exam attempt page/
+     `PracticeZenSessionSidebar.tsx`. The Execution Service's real `/run-code` backend endpoint
+     (`student.controller.ts`, `run-code.dto.ts`, `MockExamRunResult`) was deliberately left alone —
+     separate, intentionally-retained surface, not frontend question-type scaffolding.
+  5. **An MCQ option is now its own text — no separate `id`.** `correctOptionId`/`selectedOptionId`/
+     `wrongOptionReasons` keep their field names but now hold/key by the option's exact text, not a
+     short letter id (the letters shown in the UI, e.g. "A"/"B", are purely positional display
+     labels now, recomputed from array index, never stored or compared against).
+     All affected backend tests (`content-bank.service.spec.ts`, `grading.service.spec.ts`,
+     `item-content.util.spec.ts`, `short-answer.grader.spec.ts`, `rubric-score.util.spec.ts`,
+     `ai-gateway.service.spec.ts`, `session-result.util.spec.ts`) updated to match; full monorepo
+     typecheck, lint, and test (519 API + 34 Student specs) all pass.
+  - `packages/db/schema.prisma`, migration `20261103195820_mcq_option_model_answer_to_string_array`
+  - `packages/types/src/interfaces/{short-answer,description,item-grading,content-bank-item,
+practice-session,mock-exam}-item.interface.ts`, `constants/grading-rubric.constant.ts`
+  - `apps/api/src/content-bank/{content-bank.service.ts,grading/*}`, `apps/api/src/ai-gateway/*`,
+    `apps/api/src/admin/dto/create-content-bank-item.dto.ts`, `apps/api/src/mock-exam/*`,
+    `apps/api/src/student/{student.service.ts,session-result.util.ts}`,
+    `apps/api/src/progress-sync/progress-sync.service.ts`
+  - `packages/ui/src/components/{practice-zen/*,mock-exam/*,content-bank/*}`, `packages/ui/src/index.ts`
+  - `apps/student/lib/practice-routing-api.ts`, `apps/student/app/practice/mock-exam/[attemptId]/page.tsx`
+
+- **2026-11-06 — Study plan setup prompt + email-verified login.** Confirmed with the developer:
+  (1) add nullable `User.studyPlanConfiguredAt` (set when the student first saves study days or
+  session length; `null` = still on defaults) so the dashboard's Up next card prompts plan setup;
+  (2) `User.studyDays` default changes from Mon–Sat to every day (existing rows keep their values).
+  Migration `20261106083953_study_plan_configured_at_and_default_all_days`. Also: password student
+  accounts can't log in until `emailVerifiedAt` is set (403), and `/auth/register` no longer sets a
+  refresh cookie.

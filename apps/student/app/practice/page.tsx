@@ -1,22 +1,19 @@
 'use client';
 
 import {
-  AppSidebar,
-  DEFAULT_STUDENT_NAV_GROUPS,
+  MockExamIcon,
   PageHeader,
+  PbGuidedTour,
+  PebbleStudentShell,
   PracticeModeCard,
-  PulseIcon,
   RecentSessionsList,
-  SquareCheckIcon,
-  useSessionIdentity,
+  ZenIcon,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
-import { STUDENT_NAV_ROUTES } from '../constants/dashboard.constant';
-import { logout } from '../../lib/auth-api';
+import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
+import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
-import { useNotificationsOverview } from '../../lib/hooks/use-notifications-overview';
-import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, deriveSidebarIdentity } from '@topsprep/ui/session';
+import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 
 const ACTIVE_ITEM_ID = 'practice';
 
@@ -29,92 +26,65 @@ const ACTIVE_ITEM_ID = 'practice';
 export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = usePracticeAreaOverview();
-  const {
-    data: notifications,
-    markAllRead,
-    openItem: openNotification,
-    error: notificationsError,
-  } = useNotificationsOverview();
-  const sessionIdentity = useSessionIdentity();
-  const sidebarIdentity = deriveSidebarIdentity(sessionIdentity, 'Student');
-
-  const handleNavigate = (id: string): void => {
-    const route = STUDENT_NAV_ROUTES[id];
-    if (route) router.push(route);
-  };
-
-  const handleLogoutClick = async (): Promise<void> => {
-    try {
-      await logout();
-    } finally {
-      clearAccessToken();
-      clearSessionCookie();
-      router.push('/');
-    }
-  };
+  const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
+  const [tourOpen, setTourOpen] = useGuidedTour('review', shellProps.identity.email);
 
   return (
-    <div className="flex min-h-screen w-full">
-      <AppSidebar
-        role="student"
-        navGroups={DEFAULT_STUDENT_NAV_GROUPS}
-        activeItemId={ACTIVE_ITEM_ID}
-        onNavigate={handleNavigate}
-        onProfileClick={() => router.push('/profile')}
-        onLogoutClick={handleLogoutClick}
-        user={{ ...sidebarIdentity, subtitle: '' }}
-      />
-
-      <div className="flex min-w-0 flex-1 flex-col gap-6 bg-cream p-4 pt-16 sm:p-6 lg:pt-6">
-        <PageHeader
-          title="Practice Area"
-          subtitle="Choose a mode to get started."
-          notificationItems={notifications.items}
-          onMarkAllRead={markAllRead}
-          onNotificationClick={openNotification}
-          notificationsHaveError={Boolean(notificationsError)}
-        />
+    <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
+      <div className="flex min-w-0 flex-1 flex-col gap-6">
+        <PageHeader title="Review" subtitle="Pick how you want to study today." />
 
         {error ? (
-          <p className="text-xs text-[#ef4444]">
+          <p className="text-[12px] text-pb-red-600">
             Couldn&apos;t reach the practice service — showing empty session history below.
           </p>
         ) : null}
 
         <div className="flex flex-col gap-4 sm:flex-row">
-          <PracticeModeCard
-            icon={<PulseIcon className="size-6" />}
-            title="Zen Mode"
-            tagLabel="Adaptive"
-            tagColorClasses="bg-[#e3f5e6] text-[#1f7a3d]"
-            description="Practice with a randomized mix of topics and competencies."
-            helperText="The system automatically mixes topics from all domains for a varied, adaptive practice session."
-            ctaLabel="Start Zen Mode"
-            recommended={data.isZenModeRecommended}
-            onStart={() => router.push('/practice/zen')}
-          />
-          <PracticeModeCard
-            icon={<SquareCheckIcon className="size-6" />}
-            title="Mock Exam"
-            tagLabel="Timed"
-            tagColorClasses="bg-[#f5ead9] text-[#8a5a24]"
-            description="Practice with an exam-like set of questions."
-            helperText="Simulate the actual TOPCIT exam experience with timed, full-length practice tests. One Mock Exam per week."
-            ctaLabel="Start Mock Exam"
-            onStart={() => router.push('/practice/mock-exam')}
-          />
+          <div id="r-zen" className="flex-1">
+            <PracticeModeCard
+              icon={<ZenIcon className="size-9" />}
+              title="Zen Mode"
+              eyebrow="No clock · no pressure"
+              description="Untimed questions from your weak areas, with an explanation right after every answer."
+              chips={['Untimed', 'Instant feedback']}
+              tone="green"
+              onStart={() => router.push('/practice/zen')}
+            />
+          </div>
+          <div id="r-mock" className="flex-1">
+            <PracticeModeCard
+              icon={<MockExamIcon className="size-9" />}
+              title="Mock Exam"
+              eyebrow="Real TOPCIT simulation"
+              description="A full timed run across all four domains. You get an estimated TOPCIT score at the end."
+              chips={['75 questions', '150 min', 'Scored']}
+              tone="surface"
+              onStart={() => router.push('/practice/mock-exam')}
+            />
+          </div>
         </div>
 
-        <div className="flex flex-col gap-3">
-          <p className="text-sm font-bold text-[#101828]">Recent Sessions</p>
+        <div
+          id="r-recent"
+          className="flex flex-col gap-3 rounded-2xl border border-pb-border bg-pb-surface p-5"
+        >
           <RecentSessionsList
             sessions={data.recentSessions}
             onOpenSession={(session) => {
               if (session.href) router.push(session.href);
             }}
+            onStartZen={() => router.push('/practice/zen')}
+            onStartMockExam={() => router.push('/practice/mock-exam')}
           />
         </div>
       </div>
-    </div>
+
+      <PbGuidedTour
+        steps={GUIDED_TOURS.review}
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+      />
+    </PebbleStudentShell>
   );
 }

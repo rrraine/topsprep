@@ -1,10 +1,8 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import {
-  CONTENT_BANK_DIFFICULTIES,
   CONTENT_BANK_ITEM_TYPES,
   CONTENT_BANK_STATUSES,
-  type ContentBankDifficulty,
   type ContentBankItemType,
   type ContentBankStatus,
 } from '@topsprep/types';
@@ -32,10 +30,6 @@ export class ListContentBankItemsDto {
   @IsOptional()
   @IsIn(CONTENT_BANK_ITEM_TYPES)
   type?: ContentBankItemType;
-
-  @IsOptional()
-  @IsIn(CONTENT_BANK_DIFFICULTIES)
-  difficulty?: ContentBankDifficulty;
 
   @IsOptional()
   @IsIn(CONTENT_BANK_STATUSES)

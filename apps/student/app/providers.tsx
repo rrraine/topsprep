@@ -15,7 +15,7 @@ export function Providers({ children }: { children: React.ReactNode }): React.JS
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ToastProvider>{children}</ToastProvider>
+      <ToastProvider brand="pebble">{children}</ToastProvider>
     </QueryClientProvider>
   );
 }

@@ -19,7 +19,44 @@
 export const AUTH_COOKIE_NAME = 'topsprep_session';
 export const AUTH_IDENTITY_COOKIE_NAME = 'topsprep_identity';
 
-export type SessionRole = 'student' | 'admin';
+/** `reviewer` is the Admin reviewer: signs in to the Admin app with fewer pages than `admin`. */
+export type SessionRole = 'student' | 'admin' | 'reviewer';
+
+const SESSION_ROLES: readonly SessionRole[] = ['student', 'admin', 'reviewer'];
+
+/**
+ * @description Maps the API's `User.role` (`STUDENT`, `ADMIN`, `ADMIN_REVIEWER`) to the session
+ * role. Anything unrecognised becomes `student`, the role with the least access to the Admin app.
+ * @param apiRole - `user.role` from a login, registration or OAuth response.
+ */
+export function toSessionRole(apiRole: string): SessionRole {
+  if (apiRole === 'ADMIN') return 'admin';
+  if (apiRole === 'ADMIN_REVIEWER') return 'reviewer';
+  return 'student';
+}
+
+/** True for the roles that use the Admin app (`admin`, `reviewer`). */
+export function isStaffRole(role: SessionRole | null | undefined): role is 'admin' | 'reviewer' {
+  return role === 'admin' || role === 'reviewer';
+}
+
+/**
+ * @description Narrows a raw cookie value to a `SessionRole`, or `null` when it's missing or not
+ * one of the known roles. Safe on the server (pass `cookies().get(...)?.value`) and in `proxy.ts`.
+ * @param value - The `topsprep_session` cookie's value.
+ */
+export function parseSessionRole(value: string | null | undefined): SessionRole | null {
+  return SESSION_ROLES.includes(value as SessionRole) ? (value as SessionRole) : null;
+}
+
+/** @description Reads the session role from `document.cookie`. Browser-only; `null` on the server. */
+export function getSessionRole(): SessionRole | null {
+  if (typeof document === 'undefined') return null;
+  const cookie = document.cookie
+    .split('; ')
+    .find((entry) => entry.startsWith(`${AUTH_COOKIE_NAME}=`));
+  return parseSessionRole(cookie?.slice(AUTH_COOKIE_NAME.length + 1));
+}
 
 export interface SessionIdentity {
   email: string;

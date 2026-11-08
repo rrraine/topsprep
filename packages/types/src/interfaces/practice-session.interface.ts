@@ -1,6 +1,13 @@
-import type { CodeTestCase } from './code-execution.interface.js';
+import type { PracticeItemContext } from './practice-item-context.interface.js';
 
-export type PracticeQuestionType = 'mcq' | 'short-answer' | 'diagramming' | 'programming';
+// Note: Descriptive and Critical Thinking each get their own `type` here (reinstated
+// 2026-11-06 — see `CLOSED_DECISIONS.md`) so the Zen/Study Area UI can label and color them
+// apart from a real Short Answer item, but all three render through the same free-text template
+// (see `toPracticeQuestion`/`toFreeTextAnswer` in apps/student/lib/practice-routing-api.ts and
+// `ShortAnswerPractice` in `packages/ui`). The four `QuestionType`s are fixed — no
+// Diagramming/Programming item type is coming, so those variants (and `CodeTestCase`'s import
+// here) were removed rather than kept as unreachable scaffolding.
+export type PracticeQuestionType = 'mcq' | 'short-answer' | 'description' | 'critical-thinking';
 
 /** Student's own self-rating for a question — distinct from the knowledge-tracing mastery
  *  estimate; this is a self-report tag, never compared across students (design rule #1). */
@@ -22,10 +29,8 @@ export interface PracticeReviewer {
 
 /**
  * Fields shared by every Study Area/Zen Mode question type — topic/New-topic tagging and the
- * Teacher-Reviewed/reference-lesson feedback metadata. Unlike Mock Exam (design rule #5),
- * Practice/Zen reveals feedback per item. `reviewer` is set only when `isTeacherReviewed` is
- * true. `referenceLessonUrl` links out to the official syllabus source rather than reproducing
- * excerpt text in-app (design rule #4) — omit it if none exists yet.
+ * Teacher-Reviewed feedback metadata. Unlike Mock Exam (design rule #5), Practice/Zen reveals
+ * feedback per item. `reviewer` is set only when `isTeacherReviewed` is true.
  */
 export interface PracticeQuestionMeta {
   id: string;
@@ -34,68 +39,81 @@ export interface PracticeQuestionMeta {
   isNewTopic: boolean;
   isTeacherReviewed: boolean;
   reviewer: PracticeReviewer | null;
-  referenceLessonUrl: string | null;
+  /** The "Example"/context block shown above the prompt (SCREEN_SPECS.md §S7: "Optional
+   *  'Example' blocks, which can be text, code, candidate chips, a table, or a diagram") —
+   *  backed by `StudentPracticeItem.context` (`PracticeItemContext`): a markdown block (prose,
+   *  table, or fenced code) or an image. Renamed from `exampleCode`, which only modeled the code
+   *  case and wasn't wired to any content-bank field. `null` when the item has none. */
+  context: PracticeItemContext | null;
 }
 
 export interface PracticeShortAnswerQuestion extends PracticeQuestionMeta {
   type: 'short-answer';
   prompt: string;
+  /** How many separate answers the question asks for (e.g. "name three…" = 3). Each gets its own
+   *  labelled blank; absent or 1 means a single free-text box. */
+  requiredCount?: number;
   modelAnswer: string;
   keyPoints: string[];
+  /** `Question.aiExplanationText` (Markdown source), filled in by `applyGradedResult` once this
+   *  question is graded — the AI Explanation panel reads it directly, never a live AI call. Empty
+   *  until graded. */
+  explanation: string;
 }
 
-export interface PracticeMcqOption {
-  id: string;
-  text: string;
+/**
+ * A Descriptive item as shown in Study Area/Zen Mode — renders through the same free-text
+ * template as Short Answer (`ShortAnswerPractice`), but keeps its own `type` so the UI can label
+ * and color it apart from a real Short Answer item (sidebar legend, header chip).
+ */
+export interface PracticeDescriptiveQuestion extends PracticeQuestionMeta {
+  type: 'description';
+  prompt: string;
+  /** How many sub-questions this item has (2 or more). The answer area shows
+   *  "Question 1 | Question 2 …" tabs; absent for a single-part question. */
+  subQuestionCount?: number;
+  modelAnswer: string;
+  keyPoints: string[];
+  /** `Question.aiExplanationText` (Markdown source), filled in by `applyGradedResult` once this
+   *  question is graded — the AI Explanation panel reads it directly, never a live AI call. Empty
+   *  until graded. */
+  explanation: string;
+}
+
+/**
+ * A Critical Thinking item as shown in Study Area/Zen Mode — same free-text template as Short
+ * Answer/Descriptive, own `type` for the same labeling reason.
+ */
+export interface PracticeCriticalThinkingQuestion extends PracticeQuestionMeta {
+  type: 'critical-thinking';
+  prompt: string;
+  /** How many sub-questions this item has (2 or more). The answer area shows
+   *  "Question 1 | Question 2 …" tabs; absent for a single-part question. */
+  subQuestionCount?: number;
+  modelAnswer: string;
+  keyPoints: string[];
+  /** `Question.aiExplanationText` (Markdown source), filled in by `applyGradedResult` once this
+   *  question is graded — the AI Explanation panel reads it directly, never a live AI call. Empty
+   *  until graded. */
+  explanation: string;
 }
 
 /**
  * An MCQ item as shown in Study Area/Zen Mode. `explanation` and `wrongOptionReasons` back the
- * feedback panel's "Correct: <letter> — <text>" header, its explanation paragraph, and the "Why
- * the other options are wrong" table — `wrongOptionReasons` is keyed by option id and should omit
- * `correctOptionId`.
+ * feedback panel's "Correct: <text>" header, the AI Explanation panel, and the "Why the other
+ * options are wrong" table — an option *is* its own text now (no separate id), so
+ * `correctOptionId`/`wrongOptionReasons` are keyed by that exact text; `wrongOptionReasons` should
+ * omit `correctOptionId`. `explanation` is `Question.aiExplanationText` (Markdown source), filled
+ * in by `applyGradedResult` once this question is graded — the AI Explanation panel reads it
+ * directly, never a live AI call. Empty until graded.
  */
 export interface PracticeMcqQuestion extends PracticeQuestionMeta {
   type: 'mcq';
   prompt: string;
-  options: PracticeMcqOption[];
+  options: string[];
   correctOptionId: string;
   explanation: string;
   wrongOptionReasons: Record<string, string>;
-}
-
-/**
- * A Diagramming item as shown in Study Area/Zen Mode. Self-assessed against
- * `referenceDiagramUrl`, never auto-graded (design rule) — `rationale` backs the Rationale tab's
- * explanation of what a well-structured diagram should include, not a pass/fail verdict.
- */
-export interface PracticeDiagrammingQuestion extends PracticeQuestionMeta {
-  type: 'diagramming';
-  prompt: string;
-  rationale: string;
-  /** Seeds `<DiagramCanvasSlot />`'s eventual "compare to reference" view. */
-  referenceDiagramUrl: string | null;
-}
-
-/**
- * A Programming item as shown in Study Area/Zen Mode. `rationale` backs the Rationale tab's
- * explanation (e.g. comparing approaches/complexity), same role as Diagramming's `rationale` —
- * neither of the three Programming Figma frames mock up a "Correct: ..." structure the way MCQ's
- * does, since there's no single correct option here. Unlike Mock Exam (design rule #5),
- * `<CodeExecutionPanelSlot />` may eventually reveal real per-test-case results here once Judge0
- * wiring lands — none of the three frames mock that state either, so it stays a documented stub
- * for now rather than an invented result list.
- */
-export interface PracticeProgrammingQuestion extends PracticeQuestionMeta {
-  type: 'programming';
-  prompt: string;
-  constraints: string[];
-  /** Backend's supported-language keys this item accepts (e.g. `['python', 'java']`). */
-  languages: string[];
-  /** Starter source keyed by language — falls back to an empty editor if a language has none. */
-  starterCodeByLanguage: Record<string, string>;
-  testCases: CodeTestCase[];
-  rationale: string;
 }
 
 /**
@@ -105,5 +123,11 @@ export interface PracticeProgrammingQuestion extends PracticeQuestionMeta {
 export type PracticeQuestion =
   | PracticeMcqQuestion
   | PracticeShortAnswerQuestion
-  | PracticeDiagrammingQuestion
-  | PracticeProgrammingQuestion;
+  | PracticeDescriptiveQuestion
+  | PracticeCriticalThinkingQuestion;
+
+/** The three question types that share the free-text template (`ShortAnswerPractice`) — Short
+ *  Answer, Descriptive, and Critical Thinking all answer into one text box (or sub-question tabs
+ *  for Descriptive), unlike MCQ's option list. */
+export type PracticeFreeTextQuestion =
+  PracticeShortAnswerQuestion | PracticeDescriptiveQuestion | PracticeCriticalThinkingQuestion;

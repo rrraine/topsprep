@@ -5,22 +5,30 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Patch,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type {
   CodeExecutionResult,
-  DiagnosticBaselineResult,
+  PreAssessmentResult,
+  PreAssessmentReview,
+  PreAssessmentView,
   ExplanationResult,
   KnowledgeMapOverview,
+  LibraryOverview,
   PracticeAreaOverview,
+  SessionResult,
+  SessionResultItemDetail,
   StudyProfileRadar,
   MockExamAttempt,
   MockExamEligibility,
+  MockExamHistoryOverview,
   MockExamResult,
   StartMockExamResult,
   SubmitMockExamResult,
@@ -30,6 +38,7 @@ import type {
   PracticeResponseResult,
   PracticeSessionSummary,
   StudentDashboardOverview,
+  StudentNotificationPreferences,
   StudentPracticeItem,
   StudentProfileOverview,
   StudyPlanOverview,
@@ -43,19 +52,24 @@ import {
   type AuthenticatedUser,
 } from '../auth/index.js';
 import { MockExamService } from '../mock-exam/index.js';
+import type { SchoolSuggestion } from '../school/index.js';
 import {
   FlagMockExamItemDto,
   SaveMockExamAnswerDto,
   StartMockExamDto,
 } from './dto/mock-exam.dto.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
-import { SubmitDiagnosticResponsesDto } from './dto/submit-diagnostic-responses.dto.js';
+import { SubmitPreAssessmentDto } from './dto/submit-pre-assessment.dto.js';
+import { CompletePracticeSessionDto } from './dto/complete-practice-session.dto.js';
 import { NextPracticeItemsDto } from './dto/next-practice-items.dto.js';
 import { RevealPracticeItemDto } from './dto/reveal-practice-item.dto.js';
 import { SubmitPracticeResponseDto } from './dto/submit-practice-response.dto.js';
+import { SubmitProblemReportDto } from './dto/submit-problem-report.dto.js';
 import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
+import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto.js';
+import { UpdateStudyPlanDto } from './dto/update-study-plan.dto.js';
 import { RunCodeThrottleGuard } from './guards/run-code-throttle.guard.js';
 import { StudentNotificationsService } from './student-notifications.service.js';
 import { StudentService } from './student.service.js';
@@ -103,6 +117,37 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @Get('notifications/preferences')
+  getNotificationPreferences(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<StudentNotificationPreferences> {
+    return this.studentNotifications.getPreferences(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Put('notifications/preferences')
+  updateNotificationPreferences(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateNotificationPreferencesDto,
+  ): Promise<StudentNotificationPreferences> {
+    return this.studentNotifications.updatePreferences(user.id, dto);
+  }
+
+  // Account Settings' "Report a problem" (S14) — store-only, no triage workflow (SupportService).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('report-problem')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  submitProblemReport(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: SubmitProblemReportDto,
+  ): Promise<void> {
+    return this.studentService.submitProblemReport(user.id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
   @Get('dashboard/overview')
   getDashboardOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudentDashboardOverview> {
     return this.studentService.getDashboardOverview(user.id);
@@ -113,6 +158,23 @@ export class StudentController {
   @Get('profile/overview')
   getProfileOverview(@CurrentUser() user: AuthenticatedUser): Promise<StudentProfileOverview> {
     return this.studentService.getProfileOverview(user.id);
+  }
+
+  // Onboarding step 3 and Account › Profile's school field typeahead. `q` is optional — a blank
+  // query returns a starter list of approved schools (alphabetical) rather than erroring, so the
+  // frontend can fire this on every keystroke, and on focus, without guarding the empty case itself.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('schools/suggest')
+  suggestSchools(@Query('q') q: string | undefined): Promise<SchoolSuggestion[]> {
+    return this.studentService.suggestSchools(q ?? '');
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('library')
+  getLibraryOverview(@CurrentUser() user: AuthenticatedUser): Promise<LibraryOverview> {
+    return this.studentService.getLibraryOverview(user.id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -133,7 +195,7 @@ export class StudentController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: StartPracticeSessionDto,
   ): Promise<{ id: string; startedAt: Date }> {
-    return this.studentService.startPracticeSession(user.id, dto.mode, dto.topicId);
+    return this.studentService.startPracticeSession(user.id, dto.mode, dto.config);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -143,25 +205,39 @@ export class StudentController {
   completePracticeSession(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) sessionId: string,
+    @Body() dto: CompletePracticeSessionDto,
   ): Promise<void> {
-    return this.studentService.completePracticeSession(user.id, sessionId);
+    return this.studentService.completePracticeSession(user.id, sessionId, dto.viewedItemIds ?? []);
   }
 
-  // The Initial Knowledge Graph Calculation (SRS UC-2.1): submitting a Diagnostic Placement
-  // Assessment's answers computes and persists the per-topic mastery baseline that seeds the
-  // Knowledge Map/Study Roadmap. This *is* the diagnostic session's completion — no separate
-  // `.../complete` call for this mode. `isCorrect` is client-supplied for now (see
-  // SubmitDiagnosticResponsesDto's doc comment / docs/TO-RESOLVE.md).
+  // The pre-assessment (Diagnostic Placement Assessment, SRS UC-2.1): the saved result if taken,
+  // else this student's shuffled questions from the content bank's question file.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
-  @Post('practice/sessions/:id/diagnostic-responses')
+  @Get('pre-assessment')
+  getPreAssessment(@CurrentUser() user: AuthenticatedUser): Promise<PreAssessmentView> {
+    return this.studentService.getPreAssessment(user.id);
+  }
+
+  // The taken pre-assessment's score and every question with the student's answer, the key and
+  // the explanation (the roadmap's "Review pre-assessment"). 404 until it's taken.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('pre-assessment/review')
+  getPreAssessmentReview(@CurrentUser() user: AuthenticatedUser): Promise<PreAssessmentReview> {
+    return this.studentService.getPreAssessmentReview(user.id);
+  }
+
+  // Grades and stores the pre-assessment once, seeding the Knowledge Map and Study Plan.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('pre-assessment')
   @HttpCode(HttpStatus.OK)
-  submitDiagnosticResponses(
+  submitPreAssessment(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseUUIDPipe) sessionId: string,
-    @Body() dto: SubmitDiagnosticResponsesDto,
-  ): Promise<DiagnosticBaselineResult> {
-    return this.studentService.submitDiagnosticResponses(user.id, sessionId, dto.responses);
+    @Body() dto: SubmitPreAssessmentDto,
+  ): Promise<PreAssessmentResult> {
+    return this.studentService.submitPreAssessment(user.id, dto);
   }
 
   // The AI-Guided Study Roadmap (SRS UC-4.1) — the shape `apps/student/lib/study-plan-api.ts`
@@ -174,6 +250,18 @@ export class StudentController {
     return this.studentService.getStudyPlanOverview(user.id);
   }
 
+  // "My plan" card's Save (Standards: My plan, v4.1).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Patch('profile/study-plan')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  updateStudyPlan(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateStudyPlanDto,
+  ): Promise<void> {
+    return this.studentService.updateStudyPlan(user.id, dto);
+  }
+
   // Session header + resume state (title, "Session N", already-answered items).
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
@@ -183,6 +271,30 @@ export class StudentController {
     @Param('id', ParseUUIDPipe) sessionId: string,
   ): Promise<PracticeSessionSummary> {
     return this.studentService.getPracticeSession(user.id, sessionId);
+  }
+
+  // Results page (Study Area/Zen/Targeted only — Mock Exam has its own result route).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/sessions/:id/results')
+  getSessionResults(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+  ): Promise<SessionResult> {
+    return this.studentService.getSessionResults(user.id, sessionId);
+  }
+
+  // The Results page's read-only question view (Standards §6.18) — one question, in the live
+  // session's own shape, so the client re-reveals it with the same functions a live session uses.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/sessions/:id/results/:index')
+  getSessionResultItemDetail(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+    @Param('index', ParseIntPipe) index: number,
+  ): Promise<SessionResultItemDetail> {
+    return this.studentService.getSessionResultItemDetail(user.id, sessionId, index);
   }
 
   // Adaptive item routing (progress-sync/): the next items for a Study Area/Zen session,
@@ -242,7 +354,7 @@ export class StudentController {
     return this.studentService.getPracticeAreaOverview(user.id);
   }
 
-  // --- Mock Exam (SRS UC-3.3) — one attempt per calendar week, official TOPCIT structure. No
+  // --- Mock Exam (SRS UC-3.3) — unlimited attempts, official TOPCIT structure. No
   // route here returns correctness before submission (design rule #5). ---
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -319,6 +431,13 @@ export class StudentController {
     @Param('id', ParseUUIDPipe) attemptId: string,
   ): Promise<MockExamResult> {
     return this.mockExamService.getResult(user.id, attemptId);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('mock-exam/history')
+  getMockExamHistory(@CurrentUser() user: AuthenticatedUser): Promise<MockExamHistoryOverview> {
+    return this.mockExamService.getHistory(user.id);
   }
 
   // One published item with every answer key stripped (StudentPracticeItem).

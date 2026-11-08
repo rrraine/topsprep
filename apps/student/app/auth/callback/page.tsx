@@ -2,8 +2,9 @@
 
 import { Suspense, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { PbPageLoader } from '@topsprep/ui';
 import { setAccessToken } from '@topsprep/ui/auth-token';
-import { setSessionCookie } from '@topsprep/ui/session';
+import { isStaffRole, setSessionCookie, toSessionRole } from '@topsprep/ui/session';
 import { exchangeGoogleCode } from '../../../lib/auth-api';
 import { onboardingEntryPath } from '../../../lib/terms-acceptance';
 
@@ -47,21 +48,23 @@ function GoogleAuthCallbackContent(): React.JSX.Element {
     exchangeGoogleCode(code)
       .then(({ user, accessToken }) => {
         setAccessToken(accessToken);
-        const role = user.role === 'ADMIN' ? 'admin' : 'student';
+        const role = toSessionRole(user.role);
         setSessionCookie(role, {
           email: user.email,
           firstName: user.firstName,
           lastName: user.lastName,
         });
 
-        if (role === 'admin') {
+        if (isStaffRole(role)) {
           window.location.href = ADMIN_APP_URL;
           return;
         }
 
         // No goal level yet means a new (or never-onboarded) Google account — Terms & Conditions
         // first unless this device already saw them accept, same rule as an email sign-in.
-        router.replace(user.goalLevel === null ? onboardingEntryPath(user.email) : '/onboarding');
+        router.replace(
+          user.goalCompetencyLevel === null ? onboardingEntryPath(user.email) : '/onboarding',
+        );
       })
       .catch((exchangeError: unknown) => {
         console.error('Google sign-in exchange failed', exchangeError);
@@ -73,9 +76,5 @@ function GoogleAuthCallbackContent(): React.JSX.Element {
 }
 
 function CallbackFallback(): React.JSX.Element {
-  return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-cream">
-      <p className="text-sm text-neutral-500">Finishing sign-in…</p>
-    </div>
-  );
+  return <PbPageLoader fullScreen label="Finishing sign-in…" />;
 }

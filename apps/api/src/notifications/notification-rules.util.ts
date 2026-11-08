@@ -50,6 +50,7 @@ export const NOTIFICATION_ICON_BY_KIND: Record<NotificationKind, NotificationIco
   [NotificationKind.MOCK_EXAM_SUBMITTED]: 'result',
   [NotificationKind.REVIEW_QUEUE_PENDING]: 'reminder',
   [NotificationKind.GRADING_FAILURES]: 'alert',
+  [NotificationKind.QUESTION_BANK_ACTIVITY]: 'content',
   [NotificationKind.MOCK_EXAM_POOL_LOW]: 'alert',
 };
 
@@ -149,8 +150,8 @@ export function planStudentNotifications(signals: StudentNotificationSignals): N
     drafts.push({
       kind: NotificationKind.MOCK_EXAM_OPEN,
       dedupeKey: `mock-exam-open:${weekKey}`,
-      title: "This week's Mock Exam is open",
-      body: '75 items in 150 minutes, scored on the TOPCIT structure. You can take one each week (Mon–Sun).',
+      title: 'Ready for a Mock Exam this week?',
+      body: '75 items in 150 minutes, scored on the TOPCIT structure. Take one whenever you want a fresh estimated score.',
       href: '/practice/mock-exam',
       occurredAt: laterOf(weekStart, signals.accountCreatedAt),
     });
@@ -286,7 +287,6 @@ function examCountdownDraft(targetExamDate: Date | null, now: Date): Notificatio
  *  pilot contexts (SRS security NFR), so no student is named alongside a score. */
 export interface AdminNotificationSignals {
   now: Date;
-  itemsAdded: { createdAt: Date; areaCode: string }[];
   registrations: { createdAt: Date; displayName: string }[];
   mockExamReports: { generatedAt: Date; projectedScore: number; readinessLevel: number }[];
   pendingReview: { count: number; latestSubmittedAt: Date | null };
@@ -294,9 +294,11 @@ export interface AdminNotificationSignals {
   mockExamPoolReady: boolean;
 }
 
-/** @description The admin's notifications: new content, new students, Mock Exam activity, and
- *  things that need an admin (the review queue, AI grading failures, a Mock Exam pool too thin to
- *  assemble). Daily digests rather than one row per event, so a bulk import is one notification. */
+/** @description The admin's derived notifications: new students, Mock Exam activity, and things
+ *  that need an admin (the review queue, AI grading failures, a Mock Exam pool too thin to
+ *  assemble). Daily digests rather than one row per event. Content Bank changes aren't derived
+ *  here: they're pushed per change (`QUESTION_BANK_ACTIVITY`, see `NotificationsService.push`),
+ *  since a deleted question leaves nothing behind to derive from. */
 export function planAdminNotifications(signals: AdminNotificationSignals): NotificationPlan {
   const { now } = signals;
   const drafts: NotificationDraft[] = [];
@@ -305,22 +307,6 @@ export function planAdminNotifications(signals: AdminNotificationSignals): Notif
   // the week's activity is relevant to them whenever they joined.
   const since = new Date(now.getTime() - NOTIFICATION_LOOKBACK_DAYS * MS_PER_DAY);
   const weekKey = toStudyDayKey(startOfStudyWeek(now));
-
-  for (const [day, items] of groupByStudyDay(signals.itemsAdded, (item) => item.createdAt, since)) {
-    const byArea = countBy(items.map((item) => item.areaCode));
-    drafts.push({
-      kind: NotificationKind.ITEMS_ADDED,
-      dedupeKey: `items-added:${day}`,
-      title: `${plural(items.length, 'new practice item')} added`,
-      body: `${[...byArea.entries()]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([area, count]) => `${area} · ${count}`)
-        .join(', ')} — now live in practice and the Mock Exam pool.`,
-      href: '/content-bank',
-      occurredAt: latest(items.map((item) => item.createdAt)),
-      refreshable: true,
-    });
-  }
 
   for (const [day, students] of groupByStudyDay(
     signals.registrations,

@@ -1,69 +1,109 @@
 import type {
-  AdminDashboardOverview,
+  AdminDashboardSummary,
   DashboardActivityItem,
   DashboardChartPoint,
-  DashboardKpiCard,
-  DashboardQuickStat,
   DashboardTopicDistribution,
+  StudentMasteryOverview,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
-import {
-  ADMIN_DASHBOARD_OVERVIEW_ENDPOINT,
-  type AdminDashboardKpiDefinition,
-  type AdminDashboardQuickStatDefinition,
-} from '../app/constants/dashboard.constant';
+import { ADMIN_DASHBOARD_OVERVIEW_ENDPOINT } from '../app/constants/dashboard.constant';
 import { API_BASE_URL } from './env';
 
-const EMPTY_OVERVIEW: AdminDashboardOverview = {
-  kpis: [],
+/**
+ * The Admin dashboard overview as the page uses it. `summary` and `studentMastery` are `null` when
+ * the response didn't include a usable value, so their cards show "couldn't load" instead of a
+ * misleading zero. Arrays fall back to empty, and each section shows its own empty state.
+ */
+export interface AdminDashboardView {
+  summary: AdminDashboardSummary | null;
+  userGrowth: DashboardChartPoint[];
+  weeklySessions: DashboardChartPoint[];
+  contentDistribution: DashboardTopicDistribution[];
+  recentActivity: DashboardActivityItem[];
+  studentMastery: StudentMasteryOverview | null;
+}
+
+/** Every section empty and both objects missing: what the page shows when the fetch fails. */
+export const EMPTY_DASHBOARD_VIEW: AdminDashboardView = {
+  summary: null,
   userGrowth: [],
   weeklySessions: [],
   contentDistribution: [],
   recentActivity: [],
-  quickStats: [],
+  studentMastery: null,
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
 /**
- * @description Narrows an unknown JSON value to a typed `AdminDashboardOverview`, defaulting any
- * missing or malformed field to an empty array. Keeps the component tree free of shape checks —
- * every dashboard section can assume it always receives an array and renders its own empty state
- * when that array happens to be empty.
+ * @description Accepts the summary only when every figure the three cards read is a real count.
+ * A partial object would render as a mix of numbers and blanks, so it's treated as missing.
+ * @param raw - The `summary` field of the response.
+ */
+function toSummary(raw: unknown): AdminDashboardSummary | null {
+  if (!isRecord(raw)) return null;
+  const { students, questionBank, review, avgSessionsPerStudent } = raw;
+  if (!isRecord(students) || !isRecord(questionBank) || !isRecord(review)) return null;
+  const counts = [
+    students.total,
+    students.activeThisWeek,
+    students.withRoadmap,
+    questionBank.published,
+    questionBank.mockExamPool,
+    questionBank.mockExamsThisWeek,
+    review.pending,
+    avgSessionsPerStudent,
+  ];
+  return counts.every(isCount) ? (raw as unknown as AdminDashboardSummary) : null;
+}
+
+/**
+ * @description Accepts the strengths-and-weaknesses block when its top-level shape is right. Rows
+ * with a missing `bands` already render as "not enough data", so they don't need deeper checks.
+ * @param raw - The `studentMastery` field of the response.
+ */
+function toStudentMastery(raw: unknown): StudentMasteryOverview | null {
+  if (!isRecord(raw)) return null;
+  if (!isCount(raw.totalStudents) || !Array.isArray(raw.modules) || !Array.isArray(raw.topics)) {
+    return null;
+  }
+  return raw as unknown as StudentMasteryOverview;
+}
+
+/**
+ * @description Narrows the parsed JSON body to an `AdminDashboardView`. Arrays default to empty;
+ * `summary` and `studentMastery` default to `null`. Keeps shape checks out of the components.
  * @param raw - The parsed JSON body of the dashboard overview response.
  */
-function mapDashboardOverviewResponse(raw: unknown): AdminDashboardOverview {
-  const body = (raw ?? {}) as Partial<AdminDashboardOverview>;
+function mapDashboardOverviewResponse(raw: unknown): AdminDashboardView {
+  const body = isRecord(raw) ? raw : {};
+  const arrayOr = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
   return {
-    kpis: Array.isArray(body.kpis) ? (body.kpis as DashboardKpiCard[]) : EMPTY_OVERVIEW.kpis,
-    userGrowth: Array.isArray(body.userGrowth)
-      ? (body.userGrowth as DashboardChartPoint[])
-      : EMPTY_OVERVIEW.userGrowth,
-    weeklySessions: Array.isArray(body.weeklySessions)
-      ? (body.weeklySessions as DashboardChartPoint[])
-      : EMPTY_OVERVIEW.weeklySessions,
-    contentDistribution: Array.isArray(body.contentDistribution)
-      ? (body.contentDistribution as DashboardTopicDistribution[])
-      : EMPTY_OVERVIEW.contentDistribution,
-    recentActivity: Array.isArray(body.recentActivity)
-      ? (body.recentActivity as DashboardActivityItem[])
-      : EMPTY_OVERVIEW.recentActivity,
-    quickStats: Array.isArray(body.quickStats)
-      ? (body.quickStats as DashboardQuickStat[])
-      : EMPTY_OVERVIEW.quickStats,
+    summary: toSummary(body.summary),
+    userGrowth: arrayOr<DashboardChartPoint>(body.userGrowth),
+    weeklySessions: arrayOr<DashboardChartPoint>(body.weeklySessions),
+    contentDistribution: arrayOr<DashboardTopicDistribution>(body.contentDistribution),
+    recentActivity: arrayOr<DashboardActivityItem>(body.recentActivity),
+    studentMastery: toStudentMastery(body.studentMastery),
   };
 }
 
 /**
- * @description Fetches the Admin dashboard overview (KPI cards, User Growth / Weekly Sessions
- * charts, Content Distribution, Recent Activity, and the bottom quick-stats row) from the backend.
- * Never throws on a missing/malformed payload — callers get an all-empty `AdminDashboardOverview`
- * instead, so the page can render its section-level empty states. It still throws on a network
- * failure or non-OK response, since those are distinct from "the backend has no data yet".
- * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
+ * @description Fetches the Admin dashboard overview: summary cards, User Growth / Weekly Sessions
+ * charts, student strengths and weaknesses, Content Distribution, and Recent Activity. Never
+ * throws on a missing or malformed payload (see `mapDashboardOverviewResponse`), but still throws
+ * on a network failure or non-OK response, since "couldn't reach the server" and "no data yet" are
+ * different states.
+ * @param signal - Optional `AbortSignal` to cancel the request, e.g. on unmount.
  */
 export async function fetchAdminDashboardOverview(
   signal?: AbortSignal,
-): Promise<AdminDashboardOverview> {
+): Promise<AdminDashboardView> {
   const response = await authorizedFetch(`${API_BASE_URL}${ADMIN_DASHBOARD_OVERVIEW_ENDPOINT}`, {
     credentials: 'include',
     headers: { ...authHeader() },
@@ -76,75 +116,4 @@ export async function fetchAdminDashboardOverview(
 
   const raw: unknown = await response.json();
   return mapDashboardOverviewResponse(raw);
-}
-
-export interface AdminDashboardKpiViewModel extends DashboardKpiCard {
-  /** True when the overview response had no entry for this card's `id`. */
-  isEmpty: boolean;
-}
-
-/**
- * @description Fills in the four fixed KPI card slots (`ADMIN_DASHBOARD_KPI_DEFINITIONS`) from
- * the fetched overview's `kpis` array, matched by `id`. A definition with no matching entry
- * renders as `value: 0` with its own `emptyMessage` instead of the backend's `deltaLabel` — so
- * the top row always shows all four cards, each degrading independently rather than as one
- * combined empty state.
- * @param definitions - The fixed card shells (label/icon/tone/emptyMessage), in display order.
- * @param kpis - The live KPI cards from the overview response, if any.
- */
-export function mergeAdminDashboardKpis(
-  definitions: AdminDashboardKpiDefinition[],
-  kpis: DashboardKpiCard[],
-): AdminDashboardKpiViewModel[] {
-  const kpiById = new Map(kpis.map((kpi) => [kpi.id, kpi]));
-
-  return definitions.map((definition) => {
-    const match = kpiById.get(definition.id);
-    if (match) return { ...match, isEmpty: false };
-
-    return {
-      id: definition.id,
-      label: definition.label,
-      value: 0,
-      deltaLabel: definition.emptyMessage,
-      icon: definition.icon,
-      tone: definition.tone,
-      isEmpty: true,
-    };
-  });
-}
-
-export interface AdminDashboardQuickStatViewModel extends DashboardQuickStat {
-  /** True when the overview response had no entry for this card's `id`. */
-  isEmpty: boolean;
-}
-
-/**
- * @description Fills in the four fixed bottom-row quick-stat slots
- * (`ADMIN_DASHBOARD_QUICK_STAT_DEFINITIONS`) from the fetched overview's `quickStats` array,
- * matched by `id`. A definition with no matching entry renders as `value: '0'` with its own
- * `emptyMessage` instead of the backend's `sublabel`, and drops the action link — so the bottom
- * row always shows all four cards, each degrading independently rather than as one combined
- * empty state.
- * @param definitions - The fixed card shells (label/emptyMessage/actionLabel), in display order.
- * @param quickStats - The live quick-stat cards from the overview response, if any.
- */
-export function mergeAdminDashboardQuickStats(
-  definitions: AdminDashboardQuickStatDefinition[],
-  quickStats: DashboardQuickStat[],
-): AdminDashboardQuickStatViewModel[] {
-  const statById = new Map(quickStats.map((stat) => [stat.id, stat]));
-
-  return definitions.map((definition) => {
-    const match = statById.get(definition.id);
-    if (match) return { ...match, isEmpty: false };
-
-    return {
-      id: definition.id,
-      label: definition.label,
-      value: '0',
-      sublabel: definition.emptyMessage,
-      isEmpty: true,
-    };
-  });
 }

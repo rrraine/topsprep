@@ -24,6 +24,7 @@ describe('NotificationsService', () => {
       'findMany' | 'createMany' | 'update' | 'updateMany' | 'deleteMany',
       ReturnType<typeof vi.fn>
     >;
+    studentNotificationPreference: Record<'findUnique' | 'upsert', ReturnType<typeof vi.fn>>;
     $transaction: ReturnType<typeof vi.fn>;
   };
   let redis: { exists: ReturnType<typeof vi.fn>; setWithTtl: ReturnType<typeof vi.fn> };
@@ -37,6 +38,10 @@ describe('NotificationsService', () => {
         update: vi.fn((args: unknown) => ({ op: 'update', args })),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         deleteMany: vi.fn((args: unknown) => ({ op: 'deleteMany', args })),
+      },
+      studentNotificationPreference: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        upsert: vi.fn(),
       },
       $transaction: vi.fn().mockResolvedValue([]),
     };
@@ -160,6 +165,63 @@ describe('NotificationsService', () => {
     expect(prisma.notification.updateMany).toHaveBeenCalledWith({
       where: { id: 'someone-elses', userId: 'u1' },
       data: { readAt: expect.any(Date) },
+    });
+  });
+
+  describe('getPreferences/updatePreferences', () => {
+    it('returns the all-default preferences before the student has ever saved a row', async () => {
+      const preferences = await service.getPreferences('u1');
+
+      expect(preferences).toEqual({
+        studyReminders: true,
+        weeklyProgressReport: true,
+        newQuestionSets: false,
+        reminderTime: '20:00',
+        reminderDays: [0, 1, 2, 3, 4],
+      });
+      expect(prisma.studentNotificationPreference.findUnique).toHaveBeenCalledWith({
+        where: { userId: 'u1' },
+      });
+    });
+
+    it("returns the student's own saved row once it exists", async () => {
+      prisma.studentNotificationPreference.findUnique.mockResolvedValue({
+        studyReminders: false,
+        weeklyProgressReport: false,
+        newQuestionSets: true,
+        reminderTime: '07:30',
+        reminderDays: [5, 6],
+      });
+
+      const preferences = await service.getPreferences('u1');
+
+      expect(preferences).toEqual({
+        studyReminders: false,
+        weeklyProgressReport: false,
+        newQuestionSets: true,
+        reminderTime: '07:30',
+        reminderDays: [5, 6],
+      });
+    });
+
+    it('upserts the submitted preferences wholesale', async () => {
+      const submitted = {
+        studyReminders: false,
+        weeklyProgressReport: true,
+        newQuestionSets: true,
+        reminderTime: '06:00',
+        reminderDays: [1, 3, 5],
+      };
+      prisma.studentNotificationPreference.upsert.mockResolvedValue(submitted);
+
+      const result = await service.updatePreferences('u1', submitted);
+
+      expect(prisma.studentNotificationPreference.upsert).toHaveBeenCalledWith({
+        where: { userId: 'u1' },
+        create: { userId: 'u1', ...submitted },
+        update: { ...submitted },
+      });
+      expect(result).toEqual(submitted);
     });
   });
 });

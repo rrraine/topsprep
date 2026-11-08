@@ -5,7 +5,8 @@ import type {
   AdminProfileOverview,
   ContentBankListResponse,
   DashboardActivityItem,
-  SyllabusTaxonomyArea,
+  NewUserRole,
+  SyllabusTaxonomyDomain,
   UserManagementListResponse,
   UserManagementRow,
 } from '@topsprep/types';
@@ -13,7 +14,6 @@ import { AuthService } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
 import { ProgressSyncService, startOfStudyWeek } from '../progress-sync/index.js';
 import { toContentDistribution } from './content-distribution.util.js';
-import type { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import type { CreateUserDto } from './dto/create-user.dto.js';
 import type { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import type { ListUsersDto } from './dto/list-users.dto.js';
@@ -27,6 +27,13 @@ interface AdminModuleStatus {
 const RECENT_ACTIVITY_LIMIT = 8;
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const RECENT_ACTIVITY_SOURCE_LIMIT = 5;
+
+/** Add User modal tab → the `User.role` the new account gets. */
+const NEW_USER_ROLE_TO_ROLE: Record<NewUserRole, Role> = {
+  student: Role.STUDENT,
+  admin: Role.ADMIN,
+  'admin-reviewer': Role.ADMIN_REVIEWER,
+};
 
 const MEMBER_SINCE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Manila',
@@ -49,60 +56,51 @@ export class AdminService {
 
   /**
    * @description Assembles the Admin dashboard overview. Practice figures come from Progress
-   * Sync's aggregate-only `getPlatformActivity` — counts across all students, never one student's
-   * data. "This week" is the Monday–Sunday study week (Asia/Manila), the same week the Mock
-   * Exam limit and the students' own weekly widgets use. "Users w/ Active Roadmap" counts students
-   * with answer-backed mastery estimates, since the roadmap is computed from them on read.
+   * Sync's aggregate-only `getPlatformActivity` and `getCohortMastery`: counts and splits across
+   * all students, never one student's data. "This week" is the Monday–Sunday study week
+   * (Asia/Manila), the same week the Mock Exam limit and the students' own weekly widgets use.
+   * "With roadmap" counts students with answer-backed mastery estimates, since the roadmap is
+   * computed from them on read. Every published item is eligible for Mock Exam papers, so the
+   * Mock Exam pool equals the published count.
    */
   async getDashboardOverview(): Promise<AdminDashboardOverview> {
     const weekStart = startOfStudyWeek(new Date());
-    const [userStats, contentStats, topics, monthlyRegistrations, recentActivity, activity] =
-      await Promise.all([
-        this.authService.getStudentStats(),
-        this.contentBankService.getContentStats(),
-        this.contentBankService.listTopicsWithItemCounts(),
-        this.authService.getMonthlyRegistrationCounts(6),
-        this.buildRecentActivity(),
-        this.progressSyncService.getPlatformActivity(weekStart),
-      ]);
-    const avgSessions =
+    const [
+      userStats,
+      contentStats,
+      topics,
+      monthlyRegistrations,
+      recentActivity,
+      activity,
+      cohortMastery,
+    ] = await Promise.all([
+      this.authService.getStudentStats(),
+      this.contentBankService.getContentStats(),
+      this.contentBankService.listTopicsWithItemCounts(),
+      this.authService.getMonthlyRegistrationCounts(6),
+      this.buildRecentActivity(),
+      this.progressSyncService.getPlatformActivity(weekStart),
+      this.progressSyncService.getCohortMastery(),
+    ]);
+    const avgSessionsPerStudent =
       userStats.totalUsers > 0 ? activity.completedSessions / userStats.totalUsers : 0;
+    const itemCountByTopic = new Map(topics.map((topic) => [topic.id, topic.itemCount]));
 
     return {
-      kpis: [
-        {
-          id: 'total-users',
-          label: 'Total Users',
-          value: userStats.totalUsers,
-          deltaLabel: 'Registered students',
-          icon: 'users',
-          tone: 'gold',
+      summary: {
+        students: {
+          total: userStats.totalUsers,
+          activeThisWeek: activity.activeStudentsThisWeek,
+          withRoadmap: activity.studentsWithMastery,
         },
-        {
-          id: 'active-this-week',
-          label: 'Active This Week',
-          value: activity.activeStudentsThisWeek,
-          deltaLabel: 'Students who practiced since Monday',
-          icon: 'active-users',
-          tone: 'indigo',
+        questionBank: {
+          published: contentStats.totalPublished,
+          mockExamPool: contentStats.totalPublished,
+          mockExamsThisWeek: activity.mockExamsSubmittedThisWeek,
         },
-        {
-          id: 'total-questions',
-          label: 'Total Questions',
-          value: contentStats.totalPublished,
-          deltaLabel: 'Published items',
-          icon: 'questions',
-          tone: 'amber',
-        },
-        {
-          id: 'awaiting-review',
-          label: 'Awaiting Review',
-          value: contentStats.totalPendingReview,
-          deltaLabel: 'Pending drafts',
-          icon: 'review',
-          tone: 'red',
-        },
-      ],
+        review: { pending: contentStats.totalPendingReview },
+        avgSessionsPerStudent: Math.round(avgSessionsPerStudent * 10) / 10,
+      },
       userGrowth: monthlyRegistrations.map((entry) => ({
         // `timeZone: 'UTC'` matches `monthStart`'s UTC-computed boundary (see
         // `getMonthlyRegistrationCounts`) — without it, `toLocaleString` labels in the server's
@@ -116,37 +114,13 @@ export class AdminService {
       })),
       contentDistribution: toContentDistribution(topics),
       recentActivity,
-      quickStats: [
-        {
-          id: 'mock-exam-questions',
-          label: 'Mock Exam Questions',
-          value: String(contentStats.totalPublished),
-          sublabel: `In the Mock Exam pool · ${activity.mockExamsSubmittedThisWeek} ${
-            activity.mockExamsSubmittedThisWeek === 1 ? 'exam' : 'exams'
-          } taken this week`,
-          actionLabel: 'View →',
-        },
-        {
-          id: 'avg-study-sessions-per-user',
-          label: 'Avg Study Sessions / User',
-          value: avgSessions.toFixed(1),
-          sublabel: 'Completed sessions per student',
-        },
-        {
-          id: 'active-roadmap-users',
-          label: 'Users w/ Active Roadmap',
-          value: String(activity.studentsWithMastery),
-          sublabel: 'Students with mastery data',
-          actionLabel: 'View →',
-        },
-        {
-          id: 'content-published',
-          label: 'Content Published',
-          value: String(contentStats.totalPublished),
-          sublabel: 'Live practice items',
-          actionLabel: 'View →',
-        },
-      ],
+      studentMastery: {
+        ...cohortMastery,
+        topics: cohortMastery.topics.map((topic) => ({
+          ...topic,
+          itemCount: itemCountByTopic.get(topic.id) ?? 0,
+        })),
+      },
     };
   }
 
@@ -154,11 +128,7 @@ export class AdminService {
     return this.contentBankService.listItems(query);
   }
 
-  async createContentBankItem(input: CreateContentBankItemDto, authorId: string): Promise<void> {
-    await this.contentBankService.createItem(input, authorId);
-  }
-
-  async getSyllabusTaxonomy(): Promise<SyllabusTaxonomyArea[]> {
+  async getSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {
     return this.contentBankService.listSyllabusTaxonomy();
   }
 
@@ -236,7 +206,7 @@ export class AdminService {
         firstName: dto.firstName.trim(),
         lastName: dto.lastName.trim(),
       },
-      dto.role === 'admin' ? Role.ADMIN : Role.STUDENT,
+      NEW_USER_ROLE_TO_ROLE[dto.role],
     );
   }
 
@@ -280,13 +250,17 @@ export class AdminService {
     }));
 
     const draftEvents: DashboardActivityItem[] = recentDrafts.map((draft) => {
-      if (draft.reviewedAt) {
+      // `QuestionDraft` has no `reviewedAt`/`submittedAt` (dropped with the review audit trail) —
+      // an APPROVED draft never persists (the row is deleted the moment it's promoted), so
+      // REJECTED is the only "reviewed" state left here; `updatedAt` stands in for when that
+      // happened, `createdAt` for when it was submitted.
+      if (draft.status === ReviewStatus.REJECTED) {
         return {
           id: `draft-reviewed-${draft.id}`,
           icon: 'review',
-          title: draft.status === ReviewStatus.APPROVED ? 'Draft approved' : 'Draft rejected',
+          title: 'Draft rejected',
           subtitle: draft.topicName,
-          timestamp: draft.reviewedAt.toISOString(),
+          timestamp: draft.updatedAt.toISOString(),
         };
       }
       return {
@@ -294,7 +268,7 @@ export class AdminService {
         icon: 'content',
         title: 'New draft submitted for review',
         subtitle: draft.topicName,
-        timestamp: draft.submittedAt.toISOString(),
+        timestamp: draft.createdAt.toISOString(),
       };
     });
 

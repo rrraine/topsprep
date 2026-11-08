@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -24,12 +25,14 @@ import {
 } from './constants/auth.constant.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { DeleteAccountDto } from './dto/delete-account.dto.js';
 import { ExchangeGoogleCodeDto } from './dto/exchange-google-code.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { GoogleOAuthRedirectFilter } from './filters/google-oauth-redirect.filter.js';
 import { GoogleOAuthExchangeService } from './google-oauth-exchange.service.js';
 import { AccountLoginThrottleGuard } from './guards/account-login-throttle.guard.js';
@@ -62,16 +65,9 @@ export class AuthController {
   @UseGuards(AccountLoginThrottleGuard)
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
-  async register(
-    @Body() dto: RegisterDto,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthSession> {
-    const { user, accessToken, refreshToken } = await this.authService.register(dto);
-    res.cookie(
-      REFRESH_TOKEN_COOKIE_NAME,
-      refreshToken,
-      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
-    );
+  async register(@Body() dto: RegisterDto): Promise<AuthSession> {
+    // No refresh cookie: a new password account must verify its email before it can sign in.
+    const { user, accessToken } = await this.authService.register(dto);
     return { user, accessToken };
   }
 
@@ -190,6 +186,18 @@ export class AuthController {
     return { user: updatedUser, accessToken };
   }
 
+  // Same tighter throttle rationale as changePassword() — this route takes a password guess too.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @UseGuards(JwtAuthGuard)
+  @Delete('account')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteAccount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: DeleteAccountDto,
+  ): Promise<void> {
+    return this.authService.deleteAccount(user.id, dto);
+  }
+
   // Same per-IP + per-account throttle rationale as register/login (docs/ARCHITECTURE.md §9
   // "Rate limiting granularity"). Reusing AccountLoginThrottleGuard here rather than a bespoke
   // guard: it keys on `context.getHandler().name` + the submitted email, so this route gets its
@@ -216,6 +224,28 @@ export class AuthController {
   async resetPassword(@Body() dto: ResetPasswordDto): Promise<{ message: string }> {
     await this.authService.resetPassword(dto);
     return { message: 'Password updated. Please log in.' };
+  }
+
+  // Same per-IP-only rationale as reset-password(): the token is itself the account-identifying
+  // credential, and this is a public GET (no email in the request) that AccountLoginThrottleGuard
+  // couldn't key on anyway.
+  @Throttle({ default: { limit: 10, ttl: 900_000 } })
+  @Get('verify-email')
+  @HttpCode(HttpStatus.OK)
+  async verifyEmail(@Query() dto: VerifyEmailDto): Promise<{ message: string }> {
+    await this.authService.verifyEmail(dto.token);
+    return { message: 'Email verified. You can now sign in.' };
+  }
+
+  // Same per-IP throttle config as changePassword()/updateProfile() — authenticated (a known
+  // account via JwtAuthGuard), so no per-account dimension needed on top of that.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @UseGuards(JwtAuthGuard)
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.OK)
+  async resendVerification(@CurrentUser() user: AuthenticatedUser): Promise<{ message: string }> {
+    await this.authService.resendVerificationEmail(user.id);
+    return { message: 'Verification email sent.' };
   }
 
   // Same per-IP throttle config as register/login (rule 7's blanket rate-limiting requirement

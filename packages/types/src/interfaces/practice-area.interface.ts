@@ -1,18 +1,24 @@
-export type PracticeSessionMode = 'Zen Mode' | 'Study Area' | 'Mock Exam';
+export type PracticeSessionMode = 'Zen Mode' | 'Mock Exam' | 'Practice';
 
 /** One row in the "Recent Sessions" list. */
 export interface PracticeRecentSession {
   id: string;
-  /** e.g. "Mixed Topics" or "Full Practice Test". */
+  /** e.g. "Zen Session #3", "Mock Exam #1", or a Targeted session's topic name. */
   label: string;
   mode: PracticeSessionMode;
-  /** Pre-formatted display date, e.g. "Aug 20, 2026". */
+  /** Pre-formatted score line shown directly under the title — e.g. "87%" (Zen/Targeted) or
+   *  "920 / 1000" (Mock Exam); `"—"` when nothing was graded yet. */
+  scoreLabel: string;
+  /** Pre-formatted display date — "Today", "Yesterday", or e.g. "Aug 20" otherwise. */
   dateLabel: string;
+  /** Pre-formatted display time, e.g. "9:12 AM". */
+  timeLabel: string;
   questionCount: number;
   /** Graded answers correct, or the projected score's share of 1000 for a Mock Exam; `null`
    *  when nothing in the session was graded. */
   accuracyPercent: number | null;
-  /** Where the row leads — a Mock Exam's result page; `null` for practice sessions. */
+  /** Where the row leads — a Mock Exam's result page, or the generic Results page
+   *  (`/sessions/:id/results`) for every other mode. */
   href: string | null;
 }
 

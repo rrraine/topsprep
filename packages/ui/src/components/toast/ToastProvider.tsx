@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { Toast, type ToastAction, type ToastData, type ToastProps } from './Toast';
+import { Toast, type ToastAction, type ToastBrand, type ToastData, type ToastProps } from './Toast';
 
 /**
  * Every toast — regardless of variant — auto-dismisses after this long, unless the user dismisses
@@ -58,11 +58,14 @@ export interface ToastProviderProps {
   /** Renders each toast card. Defaults to the shared `Toast`; an app can pass its own themed card
    *  that takes the same props (timer, pause/resume, dismiss) without changing the provider. */
   toastComponent?: React.ComponentType<ToastProps>;
+  /** `'pebble'` in the student app; Admin keeps the default. */
+  brand?: ToastBrand;
 }
 
 export function ToastProvider({
   children,
   toastComponent: ToastCard = Toast,
+  brand = 'topsprep',
 }: ToastProviderProps): React.JSX.Element {
   const [toasts, setToasts] = useState<ToastData[]>([]);
   const timerStates = useRef(new Map<string, TimerState>());
@@ -156,6 +159,7 @@ export function ToastProvider({
             <ToastCard
               {...toast}
               durationMs={AUTO_DISMISS_MS}
+              brand={brand}
               onDismiss={dismiss}
               onPause={pause}
               onResume={resume}

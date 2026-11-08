@@ -2,11 +2,19 @@
 
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { SignInScreen, type SignInCredentials, type SignUpDetails } from '@topsprep/ui';
+import {
+  MoonIcon,
+  SignInScreen,
+  SunIcon,
+  type SignInCredentials,
+  type SignUpDetails,
+} from '@topsprep/ui';
 import { buildHandoffHash, setAccessToken } from '@topsprep/ui/auth-token';
-import { setSessionCookie } from '@topsprep/ui/session';
+import { isStaffRole, setSessionCookie, toSessionRole } from '@topsprep/ui/session';
 import { FORGOT_PASSWORD_PATH } from './constants/auth-routes.constant';
+import { TERMS_SECTIONS } from './constants/terms.constant';
 import { AuthApiError, login, register, startGoogleSignIn } from '../lib/auth-api';
+import { useTheme } from '../lib/hooks/use-theme';
 import { onboardingEntryPath } from '../lib/terms-acceptance';
 
 const ADMIN_APP_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? 'http://localhost:3001';
@@ -33,13 +41,15 @@ const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
  */
 function toAuthErrorMessage(error: unknown, context: 'sign-in' | 'sign-up'): string {
   if (error instanceof TypeError && error.message === 'Failed to fetch') {
-    return 'Unable to connect to TOPSPREP right now. Please check that the server is running and try again.';
+    return 'Unable to connect to Pebble right now. Please check that the server is running and try again.';
   }
 
   if (error instanceof AuthApiError) {
     if (context === 'sign-in') {
       if (error.status === 400) return 'Please enter a valid email address and password.';
       if (error.status === 401) return 'The email or password is incorrect.';
+      if (error.status === 403)
+        return 'Please verify your email first — check your inbox for the verification link.';
       if (error.status === 429)
         return 'Too many sign-in attempts. Please wait a few minutes and try again.';
     }
@@ -60,8 +70,7 @@ function toAuthErrorMessage(error: unknown, context: 'sign-in' | 'sign-up'): str
       }
     }
 
-    if (error.status >= 500)
-      return 'TOPSPREP is temporarily unavailable. Please try again shortly.';
+    if (error.status >= 500) return 'Pebble is temporarily unavailable. Please try again shortly.';
   }
   return context === 'sign-in'
     ? 'We could not sign you in. Please check your details and try again.'
@@ -95,10 +104,13 @@ export default function Home(): React.JSX.Element {
 function SignInPage(): React.JSX.Element {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { dark, setDark } = useTheme();
   const [signInError, setSignInError] = useState<string | null>(null);
   const [signUpError, setSignUpError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isSigningUp, setIsSigningUp] = useState(false);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [switchToSignIn, setSwitchToSignIn] = useState(0);
   const googleError = toGoogleErrorMessage(searchParams.get('googleError'));
 
   function handleSignIn(credentials: SignInCredentials): void {
@@ -108,18 +120,19 @@ function SignInPage(): React.JSX.Element {
     if (isSigningIn) return;
     setIsSigningIn(true);
     setSignInError(null);
+    setVerifyNotice(null);
     login(credentials)
       .then(({ user, accessToken }) => {
         setAccessToken(accessToken);
-        const role = user.role === 'ADMIN' ? 'admin' : 'student';
+        const role = toSessionRole(user.role);
         setSessionCookie(role, {
           email: user.email,
           firstName: user.firstName,
           lastName: user.lastName,
         });
 
-        if (role === 'admin') {
-          // An Admin account signed in from the Student app — hand off to the Admin app instead
+        if (isStaffRole(role)) {
+          // An Admin or Admin reviewer account signed in from the Student app — hand off to the Admin app instead
           // of routing internally, since the Student app has no admin routes. The access token
           // rides along in the URL fragment since sessionStorage doesn't cross origins (see
           // `buildHandoffHash`'s docs).
@@ -129,7 +142,9 @@ function SignInPage(): React.JSX.Element {
 
         // No goal level yet = never finished onboarding. Terms come first only if this device
         // hasn't seen them accepted (e.g. they declined right after sign-up).
-        router.push(user.goalLevel === null ? onboardingEntryPath(user.email) : '/dashboard');
+        router.push(
+          user.goalCompetencyLevel === null ? onboardingEntryPath(user.email) : '/dashboard',
+        );
       })
       .catch((error: unknown) => {
         // AuthApiError (401/429/etc.) is an expected outcome already shown to the user — only log
@@ -154,15 +169,14 @@ function SignInPage(): React.JSX.Element {
       firstName: details.firstName,
       lastName: details.lastName,
     })
-      .then(({ accessToken }) => {
-        setAccessToken(accessToken);
-        setSessionCookie('student', {
-          email: details.email,
-          firstName: details.firstName,
-          lastName: details.lastName,
-        });
-        // Every new account reads the Terms & Conditions first — signing up means agreeing to them.
-        router.push('/terms?next=/onboarding');
+      .then(() => {
+        // The account exists but can't sign in until the emailed link is clicked, so no session
+        // is started here — send them back to Log in with a notice. Terms + onboarding show on
+        // their first verified sign-in.
+        setVerifyNotice(
+          `We sent a verification link to ${details.email}. Verify your email, then log in.`,
+        );
+        setSwitchToSignIn((count) => count + 1);
       })
       .catch((error: unknown) => {
         if (!(error instanceof AuthApiError)) console.error('Sign-up failed', error);
@@ -172,15 +186,33 @@ function SignInPage(): React.JSX.Element {
   }
 
   return (
-    <SignInScreen
-      signInError={signInError ?? googleError}
-      signUpError={signUpError}
-      signInSubmitting={isSigningIn}
-      signUpSubmitting={isSigningUp}
-      onSignIn={handleSignIn}
-      onGoogleSignIn={startGoogleSignIn}
-      onForgotPasswordClick={() => router.push(FORGOT_PASSWORD_PATH)}
-      onSignUp={handleSignUp}
-    />
+    <div className="relative">
+      {/* Standards §S1: a 44px sun/moon theme toggle pinned to the top-left, 40px inset. */}
+      <button
+        type="button"
+        onClick={() => setDark(!dark)}
+        aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        className="fixed top-10 left-10 z-10 flex size-11 items-center justify-center rounded-full border border-pb-border bg-pb-surface text-pb-ink transition-colors duration-200 hover:border-pb-ink"
+      >
+        {dark ? <SunIcon className="size-[18px]" /> : <MoonIcon className="size-[18px]" />}
+      </button>
+
+      <SignInScreen
+        brand="pebble"
+        dark={dark}
+        signInError={signInError ?? googleError}
+        signUpError={signUpError}
+        signInNotice={verifyNotice}
+        switchToSignInSignal={switchToSignIn}
+        signInSubmitting={isSigningIn}
+        signUpSubmitting={isSigningUp}
+        onSignIn={handleSignIn}
+        onGoogleSignIn={startGoogleSignIn}
+        onForgotPasswordClick={() => router.push(FORGOT_PASSWORD_PATH)}
+        onSignUp={handleSignUp}
+        termsSections={TERMS_SECTIONS}
+      />
+    </div>
   );
 }

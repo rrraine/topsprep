@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -14,8 +15,10 @@ import { Prisma, Role, userSafeSelect, type User } from '@topsprep/db';
 import type { AuthSession } from '@topsprep/types';
 import { PrismaService } from '../prisma/index.js';
 import { MailService } from '../mail/index.js';
+import { SchoolService } from '../school/index.js';
 import { BCRYPT_SALT_ROUNDS, DUMMY_BCRYPT_HASH } from './constants/auth.constant.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
+import type { DeleteAccountDto } from './dto/delete-account.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import { AppConfigService } from '../config/app-config.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
@@ -23,6 +26,7 @@ import type { ResetPasswordDto } from './dto/reset-password.dto.js';
 import type { UpdateProfileDto } from './dto/update-profile.dto.js';
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface.js';
 import type { GoogleProfile } from './interfaces/google-profile.interface.js';
+import { EmailVerificationService } from './email-verification.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { TokenRevocationService, tokenIssuedAtMs } from './token-revocation.service.js';
 
@@ -96,7 +100,9 @@ export class AuthService {
     private readonly appConfig: AppConfigService,
     private readonly tokenRevocation: TokenRevocationService,
     private readonly passwordReset: PasswordResetService,
+    private readonly emailVerification: EmailVerificationService,
     private readonly mail: MailService,
+    private readonly schoolService: SchoolService,
   ) {}
 
   getModuleStatus(): ModuleStatus {
@@ -122,26 +128,104 @@ export class AuthService {
    */
   async updateStudentExamGoal(
     id: string,
-    data: { targetExamDate?: Date | null; goalLevel?: number },
+    data: { targetExamDate?: Date | null; goalCompetencyLevel?: number },
   ): Promise<SafeUserRecord> {
-    return this.prisma.user.update({ where: { id }, data, select: userSafeSelect });
+    const { targetExamDate, ...rest } = data;
+    const examDateColumns =
+      targetExamDate !== undefined ? await this.resolveExamDateColumns(targetExamDate) : {};
+    return this.prisma.user.update({
+      where: { id },
+      data: { ...rest, ...examDateColumns },
+      select: userSafeSelect,
+    });
+  }
+
+  /**
+   * @description Persists the Study Plan "My plan" card's edit onto `User` — study days, session
+   * length, and (same column `updateStudentExamGoal` writes) the exam date.
+   */
+  async updateStudentStudyPlan(
+    id: string,
+    data: { studyDays?: boolean[]; sessionLengthMinutes?: number; targetExamDate?: Date | null },
+  ): Promise<SafeUserRecord> {
+    const { targetExamDate, ...rest } = data;
+    const examDateColumns =
+      targetExamDate !== undefined ? await this.resolveExamDateColumns(targetExamDate) : {};
+    return this.prisma.user.update({
+      where: { id },
+      data: {
+        ...rest,
+        ...examDateColumns,
+        // Saving days or session length counts as "set up"; an exam-date-only edit doesn't.
+        ...(rest.studyDays !== undefined || rest.sessionLengthMinutes !== undefined
+          ? { studyPlanConfiguredAt: new Date() }
+          : {}),
+      },
+      select: userSafeSelect,
+    });
+  }
+
+  /**
+   * @description Captures the dashboard "Up next" card's frozen first-suggested topic — the
+   * Study Roadmap's #1 priority the first time it's ever computed for this student. A no-op once
+   * already set: the `where` clause (not a read-then-write) makes this atomic against a
+   * concurrent request racing the same first-load capture.
+   */
+  async setFirstSuggestedTopicIfUnset(id: string, topicId: string): Promise<void> {
+    await this.prisma.user.updateMany({
+      where: { id, firstSuggestedTopicId: null },
+      data: { firstSuggestedTopicId: topicId },
+    });
+  }
+
+  /**
+   * @description Routes a picked exam date onto the right `User` column: `targetExamDate` (the
+   * `ExamDate` FK) when the date matches an admin-curated registration window, otherwise the
+   * free-form `customTargetExamDate` fallback — never both, satisfying the `users` table's
+   * mutual-exclusivity CHECK constraint. A date that used to be official but was removed from
+   * `ExamDate` falls back to `customTargetExamDate` rather than failing the FK.
+   */
+  private async resolveExamDateColumns(
+    date: Date | null,
+  ): Promise<{ targetExamDate: Date | null; customTargetExamDate: Date | null }> {
+    if (!date) return { targetExamDate: null, customTargetExamDate: null };
+    const officialMatch = await this.prisma.examDate.findUnique({ where: { date } });
+    return officialMatch
+      ? { targetExamDate: date, customTargetExamDate: null }
+      : { targetExamDate: null, customTargetExamDate: date };
   }
 
   /**
    * @description Updates the Personal Information fields this schema actually backs
-   * (docs/TO-RESOLVE.md #14) — `firstName`/`lastName`/`email`. Student ID/Course/Year & Section
-   * have no backend field and stay local-only on the frontend. Every field is independently
-   * optional, same "omitted means untouched" convention as `updateStudentExamGoal`. No session
-   * rotation needed — the JWT payload only carries `sub`/`role`, never email or name, so nothing
-   * issued before this call becomes stale.
+   * (docs/TO-RESOLVE.md #14) — `firstName`/`lastName`/`email`, plus `schoolId`/`region`. Student
+   * ID/Course/Year & Section have no backend field and stay local-only on the frontend. Every
+   * field is independently optional, same "omitted means untouched" convention as
+   * `updateStudentExamGoal`. `schoolId`/`schoolName` are mutually exclusive — `schoolId` is a pick
+   * from the suggest list, `schoolName` is manual/fallback entry resolved via
+   * `SchoolService.resolveForUser` (exact-canonical reuse, else a new `PENDING` row); either
+   * `null` clears `schoolId` directly, no service call needed. No session rotation needed — the
+   * JWT payload only carries `sub`/`role`, never email or name, so nothing issued before this call
+   * becomes stale.
    * @param id - The authenticated user's id.
    * @param dto - Validated `UpdateProfileDto`.
    */
   async updateProfile(id: string, dto: UpdateProfileDto): Promise<SafeUserRecord> {
+    if (dto.schoolId !== undefined && dto.schoolName !== undefined) {
+      throw new BadRequestException('schoolId and schoolName cannot both be set');
+    }
+
+    const schoolId = await this.resolveProfileSchoolId(dto);
+
     try {
       return await this.prisma.user.update({
         where: { id },
-        data: { firstName: dto.firstName, lastName: dto.lastName, email: dto.email },
+        data: {
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          email: dto.email,
+          schoolId,
+          region: dto.region,
+        },
         select: userSafeSelect,
       });
     } catch (error) {
@@ -150,6 +234,22 @@ export class AuthService {
       }
       throw error;
     }
+  }
+
+  /** `undefined` leaves `schoolId` untouched; `null` (on either field) clears it; a non-blank
+   *  `schoolId`/`schoolName` resolves through `SchoolService`. */
+  private async resolveProfileSchoolId(dto: UpdateProfileDto): Promise<string | null | undefined> {
+    if (dto.schoolId === null || dto.schoolName === null) return null;
+    if (dto.schoolId !== undefined) {
+      return this.schoolService.resolveForUser({ schoolId: dto.schoolId });
+    }
+    if (dto.schoolName !== undefined) {
+      // A blank string clears it too, same as `null` — avoids creating an empty PENDING row.
+      return dto.schoolName.trim()
+        ? this.schoolService.resolveForUser({ schoolName: dto.schoolName })
+        : null;
+    }
+    return undefined;
   }
 
   /**
@@ -164,17 +264,20 @@ export class AuthService {
    * @param dto - Validated `ChangePasswordDto`.
    */
   async changePassword(id: string, dto: ChangePasswordDto): Promise<IssuedSession> {
-    const user = await this.prisma.user.findUnique({ where: { id }, select: { password: true } });
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { passwordHash: true },
+    });
     if (!user) {
       throw new UnauthorizedException('Account no longer exists; sign in again');
     }
-    if (!user.password) {
+    if (!user.passwordHash) {
       throw new BadRequestException(
         'This account signed in with Google and has no password to change',
       );
     }
 
-    const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.password);
+    const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.passwordHash);
     if (!currentPasswordMatches) {
       // 400, not 401: the request *is* authenticated (JwtAuthGuard passed) — the form input is
       // wrong. Clients treat a 401 here as "session expired" and sign the user out, so a wrong
@@ -185,12 +288,62 @@ export class AuthService {
     const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);
     const updated = await this.prisma.user.update({
       where: { id },
-      data: { password: newPasswordHash },
+      data: { passwordHash: newPasswordHash },
       select: userSafeSelect,
     });
 
     const cutoffMs = await this.tokenRevocation.revokeAllSessionsForUser(id);
     return this.issueSession(updated, { issuedAfterMs: cutoffMs });
+  }
+
+  /**
+   * @description Account Settings' "Delete account" (S14) — soft-delete/anonymize, not a hard
+   * `DELETE`: `PracticeSession`/`ItemResponse` are `onDelete: Restrict` from `User` by design
+   * ("a user with history can't be deleted out from under it"), so a real row delete would always
+   * fail once a student has any session/response history, which is most students. Instead this
+   * scrubs `email`/`firstName`/`lastName`/`passwordHash`/`googleId` and stamps `deletedAt`; every
+   * session/response row stays intact for aggregate integrity, and `login()` rejects any row with
+   * `deletedAt` set. Revokes every session, same as `changePassword` — this is at least as
+   * sensitive.
+   *
+   * A password account must confirm `currentPassword`, mirroring `changePassword`'s guard
+   * (same 400-not-401 reasoning). A Google-only account has no password to verify and no
+   * lightweight way to re-prove a live Google session here, so it skips that check — the already
+   * -valid `JwtAuthGuard`-checked access token is the only proof of identity available for that
+   * case. Documented trade-off, not an oversight; revisit if a real re-auth mechanism exists.
+   */
+  async deleteAccount(id: string, dto: DeleteAccountDto): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { passwordHash: true },
+    });
+    if (!user) {
+      throw new UnauthorizedException('Account no longer exists; sign in again');
+    }
+
+    if (user.passwordHash) {
+      if (!dto.currentPassword) {
+        throw new BadRequestException('currentPassword is required');
+      }
+      const currentPasswordMatches = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+      if (!currentPasswordMatches) {
+        throw new BadRequestException('Current password is incorrect');
+      }
+    }
+
+    await this.prisma.user.update({
+      where: { id },
+      data: {
+        email: `deleted-${id}@deleted.topsprep.invalid`,
+        // firstName/lastName are NOT NULL — scrubbed to a fixed placeholder, not null.
+        firstName: '[deleted]',
+        lastName: '[deleted]',
+        passwordHash: null,
+        googleId: null,
+        softDeletedAt: new Date(),
+      },
+    });
+    await this.tokenRevocation.revokeAllSessionsForUser(id);
   }
 
   /**
@@ -210,7 +363,7 @@ export class AuthService {
    */
   async requestPasswordReset(email: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || !user.password) {
+    if (!user || !user.passwordHash) {
       return;
     }
 
@@ -264,8 +417,78 @@ export class AuthService {
     }
 
     const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);
-    await this.prisma.user.update({ where: { id: userId }, data: { password: newPasswordHash } });
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: newPasswordHash },
+    });
     await this.tokenRevocation.revokeAllSessionsForUser(userId);
+  }
+
+  /**
+   * @description The token-mint + email-send half of email verification — called fire-and-forget
+   * from `createAccount` and awaited directly from `resendVerificationEmail`. Never throws, same
+   * posture as `sendResetEmail`: `MailService` already never throws, and
+   * `EmailVerificationService`/Prisma failures here are logged rather than propagated.
+   */
+  private async sendVerificationEmail(userId: string, email: string): Promise<void> {
+    try {
+      const token = await this.emailVerification.createVerificationToken(userId);
+      const verifyLink = `${this.appConfig.frontendUrl}/verify-email?token=${token}`;
+      await this.mail.sendVerificationEmail(
+        email,
+        verifyLink,
+        this.appConfig.emailVerificationTokenTtlMinutes,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to prepare/send verification email: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * @description Completes the email-verification flow: consumes the single-use verification
+   * token and, if the account isn't already verified, stamps `emailVerifiedAt`. Idempotent — a
+   * second click on the same link (after it's already been consumed) fails with the same generic
+   * "invalid or expired" error as a genuinely bad token, since the token is gone either way.
+   * @param token - The raw token read from the verify-email link's query string.
+   */
+  async verifyEmail(token: string): Promise<void> {
+    const userId = await this.emailVerification.consumeVerificationToken(token);
+    if (!userId) {
+      throw new BadRequestException('This verification link is invalid or has expired');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new BadRequestException('This verification link is invalid or has expired');
+    }
+
+    if (!user.emailVerifiedAt) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { emailVerifiedAt: new Date() },
+      });
+    }
+  }
+
+  /**
+   * @description Re-sends the verification email for the signed-in user's own account — the
+   * "didn't get the link" recovery path. Authenticated (the caller already has a valid access
+   * token), so unlike `requestPasswordReset` there's no anti-enumeration concern: a already-
+   * verified account gets an explicit 400 rather than a generic response.
+   * @param userId - The authenticated caller's id (`request.user.id`).
+   */
+  async resendVerificationEmail(userId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    if (user.emailVerifiedAt) {
+      throw new BadRequestException('This email is already verified');
+    }
+
+    await this.sendVerificationEmail(user.id, user.email);
   }
 
   /**
@@ -314,6 +537,15 @@ export class AuthService {
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
+  }
+
+  /** Ids of every admin except `exceptId` — who hears about another admin's Content Bank change. */
+  async listAdminIdsExcept(exceptId: string): Promise<string[]> {
+    const admins = await this.prisma.user.findMany({
+      where: { role: Role.ADMIN, id: { not: exceptId } },
+      select: { id: true },
+    });
+    return admins.map((admin) => admin.id);
   }
 
   /** Summary counts for the User Management page's KPI cards. */
@@ -380,11 +612,12 @@ export class AuthService {
   ): Promise<SafeUserRecord> {
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS);
 
+    let user: SafeUserRecord;
     try {
-      return await this.prisma.user.create({
+      user = await this.prisma.user.create({
         data: {
           email: input.email,
-          password: passwordHash,
+          passwordHash,
           role,
           firstName: input.firstName,
           lastName: input.lastName,
@@ -397,6 +630,16 @@ export class AuthService {
       }
       throw error;
     }
+
+    // Fire-and-forget, same latency rationale as sendResetEmail: neither self-registration nor
+    // an Admin adding a user should wait on a Redis round trip + an outbound Resend call before
+    // responding. docs/ARCHITECTURE.md §9 "Require email verification before an account is fully
+    // active" — a password account starts unverified (emailVerifiedAt stays null) until the link
+    // is clicked; a Google account never reaches this method (it self-verifies on creation, see
+    // loginOrRegisterWithGoogle).
+    void this.sendVerificationEmail(user.id, user.email);
+
+    return user;
   }
 
   /**
@@ -409,10 +652,18 @@ export class AuthService {
   async login(dto: LoginDto): Promise<IssuedSession> {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
 
-    const passwordMatches = await bcrypt.compare(dto.password, user?.password ?? DUMMY_BCRYPT_HASH);
+    const passwordMatches = await bcrypt.compare(
+      dto.password,
+      user?.passwordHash ?? DUMMY_BCRYPT_HASH,
+    );
 
-    if (!user || !user.password || !passwordMatches) {
+    if (!user || !user.passwordHash || !passwordMatches || user.softDeletedAt) {
       throw new UnauthorizedException('Invalid email or password');
+    }
+
+    // Checked after the password so an unverified status isn't revealed to someone guessing.
+    if (user.role === Role.STUDENT && !user.emailVerifiedAt) {
+      throw new ForbiddenException('Please verify your email before signing in');
     }
 
     return this.issueSession(this.toSafeUser(user));
@@ -531,6 +782,11 @@ export class AuthService {
           email: profile.email,
           googleId: profile.googleId,
           role: Role.STUDENT,
+          // GoogleProfile carries no name yet (GoogleStrategy#validate doesn't extract one) —
+          // firstName/lastName are NOT NULL, so this is a placeholder the Profile page lets the
+          // student replace, not a real name.
+          firstName: profile.email.split('@')[0] ?? 'Student',
+          lastName: '',
           // Google already verified this email, so there's nothing left for us to verify.
           emailVerifiedAt: new Date(),
         },
@@ -585,10 +841,17 @@ export class AuthService {
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
+      schoolId: user.schoolId,
+      region: user.region,
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
       targetExamDate: user.targetExamDate,
-      goalLevel: user.goalLevel,
+      customTargetExamDate: user.customTargetExamDate,
+      goalCompetencyLevel: user.goalCompetencyLevel,
+      studyDays: user.studyDays,
+      sessionLengthMinutes: user.sessionLengthMinutes,
+      firstSuggestedTopicId: user.firstSuggestedTopicId,
+      studyPlanConfiguredAt: user.studyPlanConfiguredAt,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };
