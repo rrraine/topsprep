@@ -19,6 +19,12 @@ validates this file in CI.
 
 ## [Unreleased]
 
+Nothing yet. Add new work here until the next version is cut.
+
+---
+
+## [1.0.0] — 2026-11-09 — Pebble
+
 ### Everyone
 
 - New public **Privacy Policy** page at /privacy, explaining what Pebble collects and how it's
@@ -68,8 +74,6 @@ validates this file in CI.
 
 - Stronger protection for your account: the site now sends standard browser security headers, and each student's request limit is counted per account, so a whole classroom on one school network no longer shares a single limit.
 - Login screen: if you didn't get the verification email, you can now request a new one with "Resend verification email".
-
----
 
 ## [0.7.0] — 2026-10-16 → 2026-10-18 — Accounts, profiles & password recovery
 
@@ -234,7 +238,8 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/rrraine/topsprep/compare/v0.7.0...v1.0.0
 [0.7.0]: https://github.com/rrraine/topsprep/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/rrraine/topsprep/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rrraine/topsprep/compare/v0.4.0...v0.5.0
