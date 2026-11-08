@@ -13,5 +13,8 @@ export const OPEN_AUTH_PATHS = [FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH];
 /** Public release history, built from CHANGELOG.md. */
 export const CHANGELOG_PATH = '/changelog';
 
+/** Public Privacy Policy — linked from Google's OAuth consent screen, so it must stay public. */
+export const PRIVACY_PATH = '/privacy';
+
 /** Public pages anyone can read, signed in (either role) or not. */
-export const PUBLIC_PAGE_PATHS = [CHANGELOG_PATH];
+export const PUBLIC_PAGE_PATHS = [CHANGELOG_PATH, PRIVACY_PATH];
