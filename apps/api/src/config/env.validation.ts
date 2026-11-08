@@ -62,6 +62,16 @@ export class EnvironmentVariables {
   @IsString()
   REDIS_URL!: string;
 
+  // Max simultaneous Postgres connections *per API instance*. Each request that touches the
+  // database borrows one for the length of its query; when all are busy, further requests wait in
+  // line. With Neon's pooled endpoint (pgbouncer) in front, 20 is safe; raise it with load, but keep
+  // (instances x this) below the pooler's client limit.
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  DATABASE_POOL_MAX = 20;
+
   // Separate secrets for access vs. refresh tokens — a refresh token must never double as a
   // valid access token (docs/DEPLOYMENT.md §5).
   @IsString()

@@ -1,4 +1,5 @@
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -16,6 +17,12 @@ async function bootstrap(): Promise<void> {
   if (config.trustProxyHops > 0) {
     app.set('trust proxy', config.trustProxyHops);
   }
+
+  // Standard security headers on every response: HSTS (HTTPS only), `nosniff`, no framing,
+  // `Referrer-Policy: no-referrer`, and a locked-down CSP (this API only returns JSON, so the
+  // default `default-src 'self'` policy costs nothing). Registered first so even error responses
+  // and CORS preflights carry them.
+  app.use(helmet());
 
   // Auth API's CORS policy is locked to known client origins only — never wildcarded
   // (CONVENTIONS.md §4.8, ARCHITECTURE.md §9). `credentials: true` is required for the

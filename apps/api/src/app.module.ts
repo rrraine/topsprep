@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { UserAwareThrottlerGuard } from './common/guards/index.js';
 import { AppController } from './app.controller.js';
 import { AppConfigModule, AppConfigService } from './config/index.js';
 import { RedisModule, ThrottlerStorageRedisService } from './redis/index.js';
@@ -34,11 +36,16 @@ import { StudentModule } from './student/index.js';
       imports: [AppConfigModule, RedisModule],
       inject: [AppConfigService, ThrottlerStorageRedisService],
       useFactory: (config: AppConfigService, storage: ThrottlerStorageRedisService) => ({
-        throttlers: [{ ttl: 60_000, limit: 60 }],
+        // Per account when signed in, per IP otherwise (see UserAwareThrottlerGuard) — so a whole
+        // class sharing one campus IP doesn't share one bucket.
+        throttlers: [{ ttl: 60_000, limit: 120 }],
         storage,
         skipIf: () => config.isTest,
       }),
     }),
+    // Only provides JwtService (signature checks) to UserAwareThrottlerGuard; the secret is
+    // passed per call, and tokens are issued by AuthModule's own JwtModule.
+    JwtModule.register({}),
     PrismaModule,
     AiGatewayModule,
     AuthModule,
@@ -50,6 +57,6 @@ import { StudentModule } from './student/index.js';
     AdminModule,
   ],
   controllers: [AppController],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [{ provide: APP_GUARD, useClass: UserAwareThrottlerGuard }],
 })
 export class AppModule {}

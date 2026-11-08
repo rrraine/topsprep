@@ -19,6 +19,12 @@ validates this file in CI.
 
 ## [Unreleased]
 
+Nothing yet. Add new work here until the next version is cut.
+
+---
+
+## [1.0.0] — 2026-11-09 — Pebble
+
 ### Everyone
 
 - New public **Privacy Policy** page at /privacy, explaining what Pebble collects and how it's
@@ -51,8 +57,11 @@ validates this file in CI.
 
 ### Student
 
+- **The email verification link now works.** Before, clicking it opened a page that didn't exist,
+  so accounts stayed unverified and sign-in kept asking you to verify your email.
 - New accounts must verify their email before logging in; after signing up you're sent back to Log in with a reminder to check your inbox. Terms and setup now appear on your first login.
 - The Dashboard's Up next card asks new students to set up their study plan (default: every day, 30 minutes).
+- The Benchmark tab loads faster as more students join.
 - Practice sessions and the Diagnostic Assessment have a new Draw tool for sketching over the question area. The Mock Exam now only has the Diagram tool.
 - **Fixed: starting practice from a Study Plan lesson, the dashboard's Today's Mission card, or
   Progress's Biggest gain/Knowledge Map rows failed to open a session** (PR #58).
@@ -61,7 +70,10 @@ validates this file in CI.
   colored chips, and picking a section opens a Practice shortcut for its topics right below the
   map.
 
----
+### Security
+
+- Stronger protection for your account: the site now sends standard browser security headers, and each student's request limit is counted per account, so a whole classroom on one school network no longer shares a single limit.
+- Login screen: if you didn't get the verification email, you can now request a new one with "Resend verification email".
 
 ## [0.7.0] — 2026-10-16 → 2026-10-18 — Accounts, profiles & password recovery
 
@@ -226,7 +238,8 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/rrraine/topsprep/compare/v0.7.0...v1.0.0
 [0.7.0]: https://github.com/rrraine/topsprep/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/rrraine/topsprep/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rrraine/topsprep/compare/v0.4.0...v0.5.0

@@ -13,7 +13,13 @@ import { buildHandoffHash, setAccessToken } from '@topsprep/ui/auth-token';
 import { isStaffRole, setSessionCookie, toSessionRole } from '@topsprep/ui/session';
 import { FORGOT_PASSWORD_PATH } from './constants/auth-routes.constant';
 import { TERMS_SECTIONS } from './constants/terms.constant';
-import { AuthApiError, login, register, startGoogleSignIn } from '../lib/auth-api';
+import {
+  AuthApiError,
+  login,
+  register,
+  requestVerificationEmail,
+  startGoogleSignIn,
+} from '../lib/auth-api';
 import { useTheme } from '../lib/hooks/use-theme';
 import { onboardingEntryPath } from '../lib/terms-acceptance';
 
@@ -110,6 +116,9 @@ function SignInPage(): React.JSX.Element {
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isSigningUp, setIsSigningUp] = useState(false);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  // The address still waiting to be verified (just signed up, or refused at login). While set, the
+  // Log in form offers "Resend verification email" for it.
+  const [pendingVerifyEmail, setPendingVerifyEmail] = useState<string | null>(null);
   const [switchToSignIn, setSwitchToSignIn] = useState(0);
   const googleError = toGoogleErrorMessage(searchParams.get('googleError'));
 
@@ -147,12 +156,32 @@ function SignInPage(): React.JSX.Element {
         );
       })
       .catch((error: unknown) => {
+        if (error instanceof AuthApiError && error.status === 403) {
+          setPendingVerifyEmail(credentials.email);
+        }
         // AuthApiError (401/429/etc.) is an expected outcome already shown to the user — only log
         // unexpected failures, so Next.js's dev overlay doesn't flag a wrong password as a crash.
         if (!(error instanceof AuthApiError)) console.error('Sign-in failed', error);
         setSignInError(toAuthErrorMessage(error, 'sign-in'));
       })
       .finally(() => setIsSigningIn(false));
+  }
+
+  function handleResendVerification(): void {
+    if (!pendingVerifyEmail) return;
+    // The server answers the same whether or not the address exists, so the wording is neutral.
+    requestVerificationEmail(pendingVerifyEmail)
+      .then(() => {
+        setSignInError(null);
+        setVerifyNotice(`If ${pendingVerifyEmail} still needs verifying, we sent a new link.`);
+      })
+      .catch((error: unknown) => {
+        setSignInError(
+          error instanceof AuthApiError && error.status === 429
+            ? 'Too many requests. Please wait a few minutes and try again.'
+            : 'We could not send the email right now. Please try again shortly.',
+        );
+      });
   }
 
   function handleSignUp(details: SignUpDetails): void {
@@ -173,6 +202,7 @@ function SignInPage(): React.JSX.Element {
         // The account exists but can't sign in until the emailed link is clicked, so no session
         // is started here — send them back to Log in with a notice. Terms + onboarding show on
         // their first verified sign-in.
+        setPendingVerifyEmail(details.email);
         setVerifyNotice(
           `We sent a verification link to ${details.email}. Verify your email, then log in.`,
         );
@@ -204,6 +234,7 @@ function SignInPage(): React.JSX.Element {
         signInError={signInError ?? googleError}
         signUpError={signUpError}
         signInNotice={verifyNotice}
+        onResendVerification={pendingVerifyEmail ? handleResendVerification : undefined}
         switchToSignInSignal={switchToSignIn}
         signInSubmitting={isSigningIn}
         signUpSubmitting={isSigningUp}

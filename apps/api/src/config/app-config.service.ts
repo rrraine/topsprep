@@ -31,6 +31,10 @@ export class AppConfigService {
     return this.config.get('DATABASE_URL', { infer: true });
   }
 
+  get databasePoolMax(): number {
+    return this.config.get('DATABASE_POOL_MAX', { infer: true });
+  }
+
   get redisUrl(): string {
     return this.config.get('REDIS_URL', { infer: true });
   }

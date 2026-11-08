@@ -159,6 +159,48 @@ export async function requestPasswordReset(
 }
 
 /**
+ * @description Calls the public `POST /auth/request-verification-email`: asks for a fresh
+ * verification link for an account that can't log in yet. The backend answers identically whether
+ * or not the email is registered, so this never tells the caller anything about an account.
+ * Throws `AuthApiError` (429 when rate limited) or `Error` on a network failure.
+ * @param email - The address typed on the login form.
+ */
+export async function requestVerificationEmail(email: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/auth/request-verification-email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  if (!response.ok) {
+    throw new AuthApiError(
+      response.status,
+      await readApiErrorMessage(
+        response,
+        (res) => `Verification email request failed: ${res.status}`,
+      ),
+    );
+  }
+}
+
+/**
+ * @description Calls the real backend `GET /auth/verify-email`, which consumes the single-use
+ * token from the emailed link and marks the account verified. Throws `AuthApiError` on a
+ * bad/used/expired token (400) or the rate limit (429), or `Error` on a network failure.
+ */
+export async function verifyEmail(token: string): Promise<void> {
+  const response = await fetch(
+    `${API_BASE_URL}/auth/verify-email?token=${encodeURIComponent(token)}`,
+  );
+
+  if (!response.ok) {
+    throw new AuthApiError(
+      response.status,
+      await readApiErrorMessage(response, (res) => `Email verification failed: ${res.status}`),
+    );
+  }
+}
+
+/**
  * @description Calls the real backend `POST /auth/reset-password`, which sets the new password
  * and signs the account out everywhere. Never returns a session — the user logs in afterwards.
  * Throws `AuthApiError` on a bad/used/expired token or weak password (both 400 — told apart by
