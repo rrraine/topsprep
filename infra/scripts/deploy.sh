@@ -32,12 +32,6 @@ compose() {
 
 echo "==> Deploying ${1:-prod} at $(git rev-parse --short HEAD): $(git log -1 --format=%s)"
 
-# Prod and dev share one disk, and every build leaves cache behind; a full disk fails the build
-# ("no space left on device"). Drop cache older than 3 days first so the build has room, but keep
-# recent layers so rebuilds stay fast.
-echo "==> Pruning old build cache"
-docker builder prune -f --filter until=72h
-
 echo "==> Building images"
 compose build
 
@@ -47,10 +41,8 @@ compose run --rm migrate
 echo "==> Restarting services"
 compose up -d --remove-orphans
 
-echo "==> Pruning old images and build cache"
+echo "==> Pruning old images"
 docker image prune -f
-docker builder prune -f --filter until=72h
-df -h / | tail -1
 
 echo "==> Waiting for the API to report healthy"
 for _ in $(seq 1 30); do
