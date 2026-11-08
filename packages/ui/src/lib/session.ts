@@ -25,13 +25,13 @@ export type SessionRole = 'student' | 'admin' | 'reviewer';
 const SESSION_ROLES: readonly SessionRole[] = ['student', 'admin', 'reviewer'];
 
 /**
- * @description Maps the API's `User.role` (`STUDENT`, `ADMIN`, `REVIEWER`) to the session role.
- * Anything unrecognised becomes `student`, the role with the least access to the Admin app.
+ * @description Maps the API's `User.role` (`STUDENT`, `ADMIN`, `ADMIN_REVIEWER`) to the session
+ * role. Anything unrecognised becomes `student`, the role with the least access to the Admin app.
  * @param apiRole - `user.role` from a login, registration or OAuth response.
  */
 export function toSessionRole(apiRole: string): SessionRole {
   if (apiRole === 'ADMIN') return 'admin';
-  if (apiRole === 'REVIEWER') return 'reviewer';
+  if (apiRole === 'ADMIN_REVIEWER') return 'reviewer';
   return 'student';
 }
 

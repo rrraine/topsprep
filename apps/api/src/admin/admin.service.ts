@@ -5,6 +5,7 @@ import type {
   AdminProfileOverview,
   ContentBankListResponse,
   DashboardActivityItem,
+  NewUserRole,
   SyllabusTaxonomyDomain,
   UserManagementListResponse,
   UserManagementRow,
@@ -26,6 +27,13 @@ interface AdminModuleStatus {
 const RECENT_ACTIVITY_LIMIT = 8;
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const RECENT_ACTIVITY_SOURCE_LIMIT = 5;
+
+/** Add User modal tab → the `User.role` the new account gets. */
+const NEW_USER_ROLE_TO_ROLE: Record<NewUserRole, Role> = {
+  student: Role.STUDENT,
+  admin: Role.ADMIN,
+  'admin-reviewer': Role.ADMIN_REVIEWER,
+};
 
 const MEMBER_SINCE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Manila',
@@ -198,7 +206,7 @@ export class AdminService {
         firstName: dto.firstName.trim(),
         lastName: dto.lastName.trim(),
       },
-      dto.role === 'admin' ? Role.ADMIN : Role.STUDENT,
+      NEW_USER_ROLE_TO_ROLE[dto.role],
     );
   }
 

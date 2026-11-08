@@ -21,6 +21,9 @@ validates this file in CI.
 
 ### Admin
 
+- Admins can now create Admin reviewer accounts from User Management's Create new user window.
+- **Admin reviewers can now sign in to the Admin app.** Before, their account was treated like a
+  student's and was turned away at sign-in.
 - **The Admin app has the new Pebble look**: new sign-in screens, sidebar, dashboard, Content Bank,
   User Management and student profile pages, all of which work on phones too.
 - New Settings page (Profile, Privacy and Settings tabs), reachable from the sidebar and the profile

@@ -13,7 +13,14 @@ import { Modal } from '../Modal';
 const TABS: { value: NewUserRole; label: string }[] = [
   { value: 'student', label: 'Student' },
   { value: 'admin', label: 'Administrator' },
+  { value: 'admin-reviewer', label: 'Admin reviewer' },
 ];
+
+const SUBMIT_LABELS: Record<NewUserRole, string> = {
+  student: 'Create Student',
+  admin: 'Create Admin',
+  'admin-reviewer': 'Create Admin reviewer',
+};
 
 interface FormState {
   firstName: string;
@@ -46,7 +53,7 @@ export interface AddUserModalProps {
 }
 
 /**
- * @description The Add User modal: a Student/Administrator tab pill (sliding white indicator,
+ * @description The Add User modal: a Student/Administrator/Admin reviewer tab pill (sliding white indicator,
  * animated text color) over a shared "Account Details" section, with a Student-only "Academic
  * Info" section that smoothly expands/collapses (grid-template-rows + opacity, not a hard show/
  * hide) when the tab changes, so the layout never just snaps. Submission itself (success/failure)
@@ -79,6 +86,7 @@ export function AddUserModal({
   }, [open]);
 
   const isStudent = activeTab === 'student';
+  const activeTabIndex = TABS.findIndex((tab) => tab.value === activeTab);
 
   function updateForm<Key extends keyof FormState>(key: Key, value: FormState[Key]): void {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -146,7 +154,7 @@ export function AddUserModal({
           <div>
             <h2 className="text-[17px] font-bold text-pb-ink">Create new user</h2>
             <p className="text-[11px] text-pb-muted">
-              Fill in the details to register a new student or admin.
+              Fill in the details to register a new student, admin or admin reviewer.
             </p>
           </div>
         </div>
@@ -163,8 +171,8 @@ export function AddUserModal({
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
         <div className="relative flex rounded-full bg-pb-surface-3 p-1">
           <div
-            className="absolute inset-y-1 w-[calc(50%-4px)] rounded-full border border-pb-border bg-pb-surface transition-transform duration-200 ease-out"
-            style={{ transform: isStudent ? 'translateX(0)' : 'translateX(calc(100% + 8px))' }}
+            className="absolute inset-y-1 left-1 w-[calc((100%-8px)/3)] rounded-full border border-pb-border bg-pb-surface transition-transform duration-200 ease-out"
+            style={{ transform: `translateX(${activeTabIndex * 100}%)` }}
           />
           {TABS.map((tab) => (
             <button
@@ -313,7 +321,7 @@ export function AddUserModal({
           className="flex flex-1 items-center justify-center gap-2 rounded-full bg-pb-ink py-2.5 text-sm font-semibold text-pb-surface transition-[background-color] duration-200 hover:bg-pb-ink-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           <UserPlusIcon className="size-3.5" />
-          {submitting ? 'Creating…' : isStudent ? 'Create Student' : 'Create Admin'}
+          {submitting ? 'Creating…' : SUBMIT_LABELS[activeTab]}
         </button>
       </div>
     </Modal>

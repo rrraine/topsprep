@@ -125,4 +125,19 @@ describe('AdminService — own profile', () => {
       Role.ADMIN,
     );
   });
+
+  it('creates an Admin reviewer account when the Admin reviewer tab is used', async () => {
+    await service.createUser({
+      role: 'admin-reviewer',
+      firstName: 'Ben',
+      lastName: 'Santos',
+      email: 'ben@example.com',
+      password: 'Sup3rSecret',
+    });
+
+    expect(authService.createAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'ben@example.com' }),
+      Role.ADMIN_REVIEWER,
+    );
+  });
 });
