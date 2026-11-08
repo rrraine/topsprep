@@ -19,6 +19,12 @@ validates this file in CI.
 
 ## [Unreleased]
 
+### Everyone
+
+- New public **Privacy Policy** page at /privacy, explaining what Pebble collects and how it's
+  used. Anyone can open it without signing in.
+- Fixed **Continue with Google** sending you back to the sign-in page instead of into Pebble.
+
 ### Admin
 
 - Admins can now create Admin reviewer accounts from User Management's Create new user window.
