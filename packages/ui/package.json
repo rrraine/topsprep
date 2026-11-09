@@ -33,6 +33,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@iconify-json/lucide": "^1.2.152",
+    "@iconify/react": "^5.2.1",
     "@monaco-editor/react": "4.7.0",
     "@topsprep/types": "workspace:*",
     "mermaid": "11.4.1",
