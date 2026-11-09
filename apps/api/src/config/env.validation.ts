@@ -164,7 +164,7 @@ export class EnvironmentVariables {
 
   @IsOptional()
   @IsString()
-  MAIL_FROM_NAME = 'TOPSPREP';
+  MAIL_FROM_NAME = 'Pebble';
 
   // How long a forgot-password reset link stays valid (PasswordResetService). Same "short expiry,
   // single-use" requirement docs/ARCHITECTURE.md §9 states for refresh tokens.

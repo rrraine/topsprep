@@ -15,9 +15,9 @@ export function buildPasswordResetEmail(
   resetLink: string,
   expiryMinutes: number,
 ): PasswordResetEmailContent {
-  const subject = 'Reset your TOPSPREP password';
+  const subject = 'Reset your Pebble password';
   const text = [
-    'We received a request to reset your TOPSPREP password.',
+    'We received a request to reset your Pebble password.',
     '',
     `Reset it here: ${resetLink}`,
     '',
@@ -25,7 +25,7 @@ export function buildPasswordResetEmail(
     "If you didn't request this, you can safely ignore this email.",
   ].join('\n');
   const html = `
-    <p>We received a request to reset your TOPSPREP password.</p>
+    <p>We received a request to reset your Pebble password.</p>
     <p><a href="${resetLink}">Reset your password</a></p>
     <p>This link expires in ${expiryMinutes} minutes and can only be used once.</p>
     <p>If you didn't request this, you can safely ignore this email.</p>
