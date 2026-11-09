@@ -45,16 +45,24 @@ const PHONE_MEDIA_QUERY = '(max-width: 639.98px)';
 interface WeekDay {
   weekdayIndex: number;
   date: Date;
-  lessonCount: number;
   isRestDay: boolean;
 }
 
-/** Mon-Sun week around `referenceDate`. Every non-rest day shows the same `lessonCount` — the
- *  backend only models today's real queue, not a per-day history (see `StudyPlanOverview.
- *  weekdayLessonCount`'s doc comment). A rest day is one unchecked in the student's `studyDays`
+/** Midnight (local time) on `date`'s calendar day — lets day-level cutoffs (the exam date) compare
+ *  cleanly against dates that may carry a "now" time-of-day component. */
+function atMidnight(date: Date): Date {
+  const result = new Date(date);
+  result.setHours(0, 0, 0, 0);
+  return result;
+}
+
+/** Mon-Sun week around `referenceDate`. A rest day is one unchecked in the student's `studyDays`
  *  preference (index 0 = Mon … 6 = Sun), not just Sunday — matching `MyPlanCard`'s editable
- *  weekday toggles. */
-function buildWeekDays(referenceDate: Date, lessonCount: number, studyDays: boolean[]): WeekDay[] {
+ *  weekday toggles. Each day's actual lesson count is looked up separately at render time (from
+ *  `todayQueue`/`futureLessonsForDate`), not stored here — a flat per-week count would drift from
+ *  what's really scheduled on any given day (the last day before the plan or the exam date runs
+ *  out gets fewer, not the full count). */
+function buildWeekDays(referenceDate: Date, studyDays: boolean[]): WeekDay[] {
   const monday = new Date(referenceDate);
   const mondayOffset = (monday.getDay() + 6) % 7;
   monday.setDate(monday.getDate() - mondayOffset);
@@ -64,7 +72,7 @@ function buildWeekDays(referenceDate: Date, lessonCount: number, studyDays: bool
     const date = new Date(monday);
     date.setDate(monday.getDate() + weekdayIndex);
     const isRestDay = !studyDays[weekdayIndex];
-    return { weekdayIndex, date, lessonCount: isRestDay ? 0 : lessonCount, isRestDay };
+    return { weekdayIndex, date, isRestDay };
   });
 }
 
@@ -263,12 +271,11 @@ export default function StudyPlanPage(): React.JSX.Element {
   const examDate = examDateLabel
     ? new Date(new Date(today).setDate(today.getDate() + dashboardOverview.countdown.days))
     : null;
+  // Normalized to midnight once, up front — both the week strip and the future-day projection
+  // below need a pure calendar-day cutoff, not one that drifts with "now"'s time-of-day.
+  const examDateAtMidnight = examDate ? atMidnight(examDate) : null;
 
-  const weekDays = buildWeekDays(
-    weekAnchor,
-    overview.weekdayLessonCount,
-    overview.studyPlanPreferences.studyDays,
-  );
+  const weekDays = buildWeekDays(weekAnchor, overview.studyPlanPreferences.studyDays);
   const isCurrentWeek = weekDays.some((day) => isSameDay(day.date, today));
   const selectedDay = weekDays.find((day) => isSameDay(day.date, selectedDate)) ?? weekDays[0];
   const isSelectedToday = Boolean(selectedDay && isSameDay(selectedDay.date, today));
@@ -292,18 +299,26 @@ export default function StudyPlanPage(): React.JSX.Element {
 
   // `todayQueue` plus every future day's projected lessons, walking `remainingTopics` forward
   // from tomorrow and assigning `weekdayLessonCount` topics to each non-rest weekday until the
-  // suggested plan runs out — the complete captured plan, for the Week/All day-panel scopes and
-  // for a selected future day (the backend has no per-day history/schedule beyond today, so
-  // future days are projected client-side from the same ranked plan).
+  // suggested plan runs out, or until the exam date is reached — whichever comes first. Without
+  // that exam-date stop, a long remaining-topics list keeps getting projected onto weekdays well
+  // past the exam (the backend has no per-day history/schedule beyond today, so future days are
+  // projected client-side from the same ranked plan, with no cutoff of its own).
   const planGroups: { date: Date; lessons: StudyPlanLesson[] }[] = [];
   if (overview.todayQueue.length > 0)
     planGroups.push({ date: today, lessons: overview.todayQueue });
   if (overview.weekdayLessonCount > 0) {
+    const { studyDays } = overview.studyPlanPreferences;
     const cursor = new Date(today);
     cursor.setDate(cursor.getDate() + 1);
     let offset = 0;
-    while (offset < remainingTopics.length) {
-      if (cursor.getDay() !== 0) {
+    while (
+      offset < remainingTopics.length &&
+      (!examDateAtMidnight || atMidnight(cursor).getTime() < examDateAtMidnight.getTime())
+    ) {
+      // Monday-first, matching `studyDays`'s own indexing (and `buildWeekDays`'s `isRestDay`) —
+      // only an actual study day gets lessons assigned, not every non-Sunday day.
+      const weekdayIndex = (cursor.getDay() + 6) % 7;
+      if (studyDays[weekdayIndex]) {
         const slice = remainingTopics.slice(offset, offset + overview.weekdayLessonCount);
         if (slice.length > 0) {
           planGroups.push({
@@ -576,6 +591,17 @@ export default function StudyPlanPage(): React.JSX.Element {
               const isEmptyPastDay = isPast && !day.isRestDay && !pastIntensity;
               const isDone = isPast && !day.isRestDay && Boolean(pastIntensity);
               const isExamDay = Boolean(examDate && isSameDay(day.date, examDate));
+              // Strictly after the exam date — once the exam is over there's nothing left for the
+              // plan to suggest, so the tile shows no label at all (not "Rest", not "0 lessons").
+              const isPastExam = Boolean(
+                examDateAtMidnight && atMidnight(day.date).getTime() > examDateAtMidnight.getTime(),
+              );
+              // The real count for this specific day — `today`'s actual queue, or whatever the
+              // future-day projection actually assigned it (which can be fewer than a flat
+              // per-week count on the last day before the plan or the exam date runs out).
+              const dayLessonCount = isToday
+                ? overview.todayQueue.length
+                : futureLessonsForDate(day.date).length;
               return (
                 <button
                   key={day.date.toISOString()}
@@ -611,24 +637,28 @@ export default function StudyPlanPage(): React.JSX.Element {
                     className={`truncate text-[11px] font-semibold ${
                       isExamDay
                         ? 'text-pb-red-700'
-                        : day.isRestDay || isEmptyPastDay
+                        : isPastExam
                           ? 'text-pb-faint'
-                          : isDone
-                            ? 'text-pb-green-700'
-                            : selected
+                          : day.isRestDay || isEmptyPastDay
+                            ? 'text-pb-faint'
+                            : isDone
                               ? 'text-pb-green-700'
-                              : 'text-pb-muted'
+                              : selected
+                                ? 'text-pb-green-700'
+                                : 'text-pb-muted'
                     }`}
                   >
                     {isExamDay
                       ? 'TOPCIT exam'
-                      : day.isRestDay
-                        ? 'Rest'
-                        : isEmptyPastDay
-                          ? 'Empty'
-                          : isDone
-                            ? 'Done'
-                            : `${day.lessonCount} lesson${day.lessonCount === 1 ? '' : 's'}`}
+                      : isPastExam
+                        ? ''
+                        : day.isRestDay
+                          ? 'Rest'
+                          : isEmptyPastDay
+                            ? 'Empty'
+                            : isDone
+                              ? 'Done'
+                              : `${dayLessonCount} lesson${dayLessonCount === 1 ? '' : 's'}`}
                   </span>
                 </button>
               );
@@ -706,9 +736,11 @@ export default function StudyPlanPage(): React.JSX.Element {
               ) : (
                 <EmptyPanel
                   message={
-                    dayScope === 'week'
-                      ? 'Nothing planned this week yet.'
-                      : "You've worked through your entire suggested plan — nice work!"
+                    dashboardOverview.countdown.examHasPassed
+                      ? 'Your exam date has passed — set a new one below to get a new plan.'
+                      : dayScope === 'week'
+                        ? 'Nothing planned this week yet.'
+                        : "You've worked through your entire suggested plan — nice work!"
                   }
                 />
               )
@@ -724,7 +756,13 @@ export default function StudyPlanPage(): React.JSX.Element {
                   ))}
                 </div>
               ) : (
-                <EmptyPanel message="Nothing scheduled for today yet." />
+                <EmptyPanel
+                  message={
+                    dashboardOverview.countdown.examHasPassed
+                      ? 'Your exam date has passed — set a new one below to get a new plan.'
+                      : 'Nothing scheduled for today yet.'
+                  }
+                />
               )
             ) : isFutureDay && !selectedDay?.isRestDay ? (
               (() => {
@@ -740,7 +778,13 @@ export default function StudyPlanPage(): React.JSX.Element {
                     ))}
                   </div>
                 ) : (
-                  <EmptyPanel message="You've worked through your entire suggested plan — nice work!" />
+                  <EmptyPanel
+                    message={
+                      dashboardOverview.countdown.examHasPassed
+                        ? 'Your exam date has passed — set a new one below to get a new plan.'
+                        : "You've worked through your entire suggested plan — nice work!"
+                    }
+                  />
                 );
               })()
             ) : selectedDay?.isRestDay ? (
