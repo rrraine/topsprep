@@ -39,6 +39,8 @@ describe('StudentService', () => {
   let mockExamService: {
     getAggregateEstimatedScore: ReturnType<typeof vi.fn>;
     getBenchmark: ReturnType<typeof vi.fn>;
+    getHistory: ReturnType<typeof vi.fn>;
+    getRoadmapTopicCard: ReturnType<typeof vi.fn>;
   };
   let progressInsightsService: {
     getKnowledgeMap: ReturnType<typeof vi.fn>;
@@ -103,6 +105,8 @@ describe('StudentService', () => {
         scoreChangeSinceLabel: null,
       }),
       getBenchmark: vi.fn().mockResolvedValue(null),
+      getHistory: vi.fn(),
+      getRoadmapTopicCard: vi.fn(),
     };
     progressInsightsService = {
       getKnowledgeMap: vi.fn(),
@@ -535,6 +539,145 @@ describe('StudentService', () => {
       );
 
       vi.useRealTimers();
+    });
+  });
+
+  describe('getMockExamHistory', () => {
+    const emptyHistory = {
+      history: [],
+      latest: null,
+      biggestGainTopic: null,
+      bySectionChange: {},
+    };
+
+    it('keeps a real biggest-gain topic once the diagnostic is done', async () => {
+      const withGain = { ...emptyHistory, biggestGainTopic: { topicId: 'topic_gain' } };
+      mockExamService.getHistory.mockResolvedValue(withGain);
+      progressSyncService.getPreAssessmentResult.mockResolvedValue({ version: 1 });
+
+      const result = await service.getMockExamHistory('user_1');
+
+      expect(result).toBe(withGain);
+      expect(roadmapService.buildStudyPlan).not.toHaveBeenCalled();
+    });
+
+    it('forces biggestGainTopic to null when the diagnostic has not been taken, even if a real gain came back', async () => {
+      const withGain = { ...emptyHistory, biggestGainTopic: { topicId: 'topic_gain' } };
+      mockExamService.getHistory.mockResolvedValue(withGain);
+      progressSyncService.getPreAssessmentResult.mockResolvedValue(null);
+
+      const result = await service.getMockExamHistory('user_1');
+
+      expect(result.biggestGainTopic).toBeNull();
+      expect(roadmapService.buildStudyPlan).not.toHaveBeenCalled();
+    });
+
+    it('backfills even when Mock Exam history already exists, as long as no gain was found', async () => {
+      const withHistoryNoGain = {
+        ...emptyHistory,
+        history: [
+          {
+            attemptId: 'attempt_1',
+            submittedAt: '2026-10-01T00:00:00.000Z',
+            projectedScore: 500,
+            readinessLabel: 'Level 3',
+            changeFromPrevious: null,
+          },
+        ],
+        latest: {
+          estimatedScore: 500,
+          rangeLow: 450,
+          rangeHigh: 550,
+          changeFromPrevious: 0,
+        },
+      };
+      mockExamService.getHistory.mockResolvedValue(withHistoryNoGain);
+      progressSyncService.getPreAssessmentResult.mockResolvedValue({ version: 1 });
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        targetExamDate: null,
+        goalCompetencyLevel: 3,
+        firstSuggestedTopicId: 'topic_frozen',
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      roadmapService.buildStudyPlan.mockResolvedValue({
+        priority: { topicId: 'topic_live' },
+        topics: [],
+      });
+      mockExamService.getRoadmapTopicCard.mockResolvedValue({
+        domainCode: 'M1',
+        sectionNumber: '1.1',
+        title: 'Frozen Topic',
+        subline: 'M1 Software Development · Recommended starting point',
+        masteryPercent: 0,
+        topicId: 'topic_frozen',
+      });
+
+      const result = await service.getMockExamHistory('user_1');
+
+      expect(result.biggestGainTopic).toEqual(expect.objectContaining({ topicId: 'topic_frozen' }));
+      expect(result.latest).toEqual(withHistoryNoGain.latest);
+    });
+
+    it('backfills the roadmap priority topic once the diagnostic is done, freezing it as first-suggested', async () => {
+      mockExamService.getHistory.mockResolvedValue(emptyHistory);
+      progressSyncService.getPreAssessmentResult.mockResolvedValue({ version: 1 });
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        targetExamDate: null,
+        goalCompetencyLevel: 3,
+        firstSuggestedTopicId: null,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      roadmapService.buildStudyPlan.mockResolvedValue({
+        priority: { topicId: 'topic_1' },
+        topics: [],
+      });
+      mockExamService.getRoadmapTopicCard.mockResolvedValue({
+        domainCode: 'M1',
+        sectionNumber: '1.1',
+        title: 'Networking Fundamentals',
+        subline: 'M1 Software Development · Recommended starting point',
+        masteryPercent: 0,
+        topicId: 'topic_1',
+      });
+
+      const result = await service.getMockExamHistory('user_1');
+
+      expect(authService.setFirstSuggestedTopicIfUnset).toHaveBeenCalledWith('user_1', 'topic_1');
+      expect(mockExamService.getRoadmapTopicCard).toHaveBeenCalledWith('user_1', 'topic_1');
+      expect(result.biggestGainTopic).toEqual(
+        expect.objectContaining({ topicId: 'topic_1', title: 'Networking Fundamentals' }),
+      );
+    });
+
+    it('reuses the already-frozen first-suggested topic instead of the live priority pick', async () => {
+      mockExamService.getHistory.mockResolvedValue(emptyHistory);
+      progressSyncService.getPreAssessmentResult.mockResolvedValue({ version: 1 });
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        targetExamDate: null,
+        goalCompetencyLevel: 3,
+        firstSuggestedTopicId: 'topic_frozen',
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      roadmapService.buildStudyPlan.mockResolvedValue({
+        priority: { topicId: 'topic_live' },
+        topics: [],
+      });
+      mockExamService.getRoadmapTopicCard.mockResolvedValue({
+        domainCode: 'M1',
+        sectionNumber: '1.1',
+        title: 'Frozen Topic',
+        subline: 'M1 Software Development · Recommended starting point',
+        masteryPercent: 0,
+        topicId: 'topic_frozen',
+      });
+
+      await service.getMockExamHistory('user_1');
+
+      expect(authService.setFirstSuggestedTopicIfUnset).not.toHaveBeenCalled();
+      expect(mockExamService.getRoadmapTopicCard).toHaveBeenCalledWith('user_1', 'topic_frozen');
     });
   });
 

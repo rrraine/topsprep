@@ -381,11 +381,17 @@ describe('MockExamService', () => {
           changeFromPrevious: null,
         }),
       ]);
+      // `latest` is the same confidence-weighted blend the Dashboard shows, not attempt_3's raw
+      // 612 — see `getAggregateEstimatedScore`'s own tests for the blend math in isolation.
+      // currentPoints: examHistoryScore(492, 564, 612) = 1247.88 / 2.19 ≈ 569.81 → round 570
+      // (examConfidence 3/3 attempts = full trust in exam history, no mastery data mocked here).
+      // previousPoints (as of attempt_2): examHistoryScore(492, 564) = 908.4 / 1.7 ≈ 534.35,
+      // examConfidence 2/3 → round(2/3 * 534.35) = 356.
       expect(overview.latest).toEqual({
-        estimatedScore: 612,
-        rangeLow: 587,
-        rangeHigh: 637,
-        changeFromPrevious: 48,
+        estimatedScore: 570,
+        rangeLow: 545,
+        rangeHigh: 595,
+        changeFromPrevious: 214,
       });
     });
 

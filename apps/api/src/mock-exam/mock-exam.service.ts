@@ -728,7 +728,12 @@ export class MockExamService {
    * score-card headline; the single topic with the largest mastery gain since the previous
    * attempt (or since baseline, for the first); and each Knowledge Map section's mastery change
    * over that same window. The "likely range" has no statistical model behind it yet — a fixed
-   * margin around the latest score (`MOCK_EXAM_SCORE_RANGE_MARGIN`).
+   * margin around the latest score (`MOCK_EXAM_SCORE_RANGE_MARGIN`). The score-card headline
+   * (`latest.estimatedScore`) is the same confidence-weighted blend as the Dashboard's Total
+   * Estimated TOPCIT Score (`getAggregateEstimatedScore`/`aggregateEstimatedScore`), not just the
+   * newest attempt's raw `projectedScore` — the two must read identically everywhere. Each row in
+   * `history` still shows that attempt's own raw `projectedScore`, since those are a record of
+   * what each individual Mock Exam actually scored.
    */
   async getHistory(userId: string): Promise<MockExamHistoryOverview> {
     const reports = await this.prisma.mockExamReport.findMany({
@@ -758,16 +763,6 @@ export class MockExamService {
       return { history, latest: null, biggestGainTopic: null, bySectionChange: {} };
     }
 
-    const latest = {
-      estimatedScore: history[0]!.projectedScore,
-      rangeLow: Math.max(0, history[0]!.projectedScore - MOCK_EXAM_SCORE_RANGE_MARGIN),
-      rangeHigh: Math.min(
-        MOCK_EXAM_TOTAL_POINTS,
-        history[0]!.projectedScore + MOCK_EXAM_SCORE_RANGE_MARGIN,
-      ),
-      changeFromPrevious: history[0]!.changeFromPrevious ?? 0,
-    };
-
     // "Since the previous attempt" when there is one; otherwise since the diagnostic baseline.
     const previousAttemptAt = history[1] ? new Date(history[1]!.submittedAt) : null;
     const [topics, estimates, snapshots] = await Promise.all([
@@ -779,6 +774,26 @@ export class MockExamService {
     const beforeByTopic = previousAttemptAt
       ? estimatesAsOf(snapshots, previousAttemptAt)
       : baselineEstimates(snapshots).estimates;
+
+    // Same blend the Dashboard shows (`getAggregateEstimatedScore`): exam history (recency-
+    // weighted across every past attempt) blended with current practice-derived mastery.
+    const currentPoints = aggregateEstimatedScore(
+      masteryImpliedScore(subjectPercents(topics, currentByTopic)),
+      reports,
+    ).score;
+    const previousPoints = previousAttemptAt
+      ? aggregateEstimatedScore(
+          masteryImpliedScore(subjectPercents(topics, beforeByTopic)),
+          reports.filter((report) => report.generatedAt <= previousAttemptAt),
+        ).score
+      : null;
+
+    const latest = {
+      estimatedScore: currentPoints,
+      rangeLow: Math.max(0, currentPoints - MOCK_EXAM_SCORE_RANGE_MARGIN),
+      rangeHigh: Math.min(MOCK_EXAM_TOTAL_POINTS, currentPoints + MOCK_EXAM_SCORE_RANGE_MARGIN),
+      changeFromPrevious: previousPoints === null ? 0 : currentPoints - previousPoints,
+    };
 
     let biggestGainTopic: MockExamBiggestGainTopic | null = null;
     let bestDelta = 0;
@@ -811,6 +826,33 @@ export class MockExamService {
     }
 
     return { history, latest, biggestGainTopic, bySectionChange };
+  }
+
+  /**
+   * @description Builds a `MockExamBiggestGainTopic` card for an arbitrary syllabus topic —
+   * used by `student/` to fill Progress's "Biggest gain" slot with the Study Roadmap's first
+   * recommended topic once the diagnostic is done but no Mock Exam attempt (and so no gain data)
+   * exists yet. `null` if `topicId` isn't a real syllabus topic.
+   */
+  async getRoadmapTopicCard(
+    userId: string,
+    topicId: string,
+  ): Promise<MockExamBiggestGainTopic | null> {
+    const [topics, estimates] = await Promise.all([
+      this.contentBank.listSyllabusTopicsInOrder(),
+      this.progressSync.getMasteryEstimates(userId),
+    ]);
+    const topic = topics.find((candidate) => candidate.id === topicId);
+    if (!topic) return null;
+    const estimate = estimates.find((row) => row.topicId === topicId)?.estimate ?? 0;
+    return {
+      domainCode: topic.areaCode as TopcitModuleCode,
+      sectionNumber: topic.sectionCode,
+      title: topic.name,
+      subline: `${topic.areaCode} ${topic.areaName} · Recommended starting point`,
+      masteryPercent: Math.round(estimate * 100),
+      topicId: topic.id,
+    };
   }
 
   /** Every Mock Exam report generated since `since`, platform-wide — scores only, no student

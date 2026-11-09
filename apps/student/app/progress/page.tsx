@@ -378,7 +378,7 @@ function ProgressContent(): React.JSX.Element {
                     }
                   />
                 </div>
-              ) : !latest ? (
+              ) : (
                 <div className="mt-6">
                   <p className="mb-2 text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
                     Biggest gain
@@ -412,7 +412,7 @@ function ProgressContent(): React.JSX.Element {
                     </span>
                   </button>
                 </div>
-              ) : null}
+              )}
             </>
           )}
         </section>
