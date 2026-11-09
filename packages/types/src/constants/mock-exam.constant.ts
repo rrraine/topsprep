@@ -31,13 +31,17 @@ export const MOCK_EXAM_TOTAL_POINTS = 1000;
 export const MOCK_EXAM_DURATION_SECONDS = 150 * 60;
 
 /** Official score-weight share per question type (%), used to aim each subject's type mix.
- *  `PERFORMANCE` was dropped from the schema entirely, and `CRITICAL_THINKING` has no paper slot
- *  — these three don't sum to 100% on their own (the official exam's remaining 48% was
- *  Performance's share), but `typeQuotas` only ever normalizes by their own sum, so that's fine. */
+ *  `PERFORMANCE` (coding/UML/case analysis) was dropped from the schema entirely and has no
+ *  replacement weight. Critical Thinking isn't one of the official TOPCIT types either, but it's
+ *  this bank's own stand-in for the higher-order-reasoning item the real exam covers with
+ *  Performance — so it takes Performance's leftover 48% share, bringing the four live types back
+ *  to a full 100% (2026-11-10, reversing the 2026-11-06 "no paper slot" exclusion — see
+ *  `CLOSED_DECISIONS.md`). */
 export const MOCK_EXAM_TYPE_SCORE_WEIGHTS = {
   MCQ: 19,
   SHORT_ANSWER: 12,
   DESCRIPTION: 21,
+  CRITICAL_THINKING: 48,
 } as const;
 
 /** No confidence-interval model exists yet (DATA-MODEL.md has no basis for one) — the Progress
