@@ -1,212 +1,213 @@
-import type { IconProps } from '../icon-props';
-import {
-  BigDataIcon,
-  BlueprintIcon,
-  BrainIcon,
-  BuildIcon,
-  BuildingIcon,
-  BugIcon,
-  ChartBarIcon,
-  ChecklistIcon,
-  ChessIcon,
-  ClipboardOrganizeIcon,
-  ClockLockIcon,
-  CodeBracketsIcon,
-  CpuDiskIcon,
-  DataFlowIcon,
-  DiskIcon,
-  DrawingBoardIcon,
-  EngineeringIcon,
-  ErDiagramIcon,
-  FileCabinetIcon,
-  FlowchartIcon,
-  LayersIcon,
-  LockKeyIcon,
-  MagnifyIcon,
-  NetworkIcon,
-  OpenSourceIcon,
-  PaletteIcon,
-  RecoveryIcon,
-  RecycleIcon,
-  RefactorIcon,
-  ScaleIcon,
-  ServerStackIcon,
-  ShieldAlertIcon,
-  SparkleDataIcon,
-  SplitMergeIcon,
-  StackIcon,
-  SwapArrowsIcon,
-  TerminalIcon,
-  VennIcon,
-  CheckBadgeIcon,
-  WrenchIcon,
-} from './TopicConceptIcons';
+/**
+ * @description Automatic topic → icon assignment for subtopic/topic badges across the Student app
+ * (Study Plan's `StudyPlanLesson`, Dashboard's `FocusAreaItem`). Purely decorative, client-side —
+ * no DB column, no Prisma migration, no backend endpoint; resolved from whatever taxonomy name
+ * strings a given API response already carries.
+ *
+ * Icons are Lucide icon *names* (not components), rendered through `@iconify/react`'s `Icon` via
+ * `TopicIcon` (`./TopicIcon.tsx`), which resolves `lucide:<name>` from the Lucide collection
+ * bundled and registered in `./lucide-registry.ts` — never Iconify's hosted API, so resolving an
+ * icon never costs a network request.
+ *
+ * Resolution order (`resolveTopicIconName`): the topic's own name, then its parent Subsection's
+ * name, then its parent Section's name — each optional, since not every caller's data shape
+ * carries the full taxonomy chain — falling back to `DEFAULT_TOPIC_ICON` only once every level has
+ * been tried and nothing matched.
+ */
 
-type TopicIconComponent = React.ComponentType<IconProps>;
+/** Icon shown when nothing in the name hierarchy matches any rule below. */
+export const DEFAULT_TOPIC_ICON = 'book';
 
 /**
- * @description Exact-name lookup, one unique icon per syllabus subtopic (the 40 Subsections
- * currently in `packages/db/src/syllabus-taxonomy.json` — the grain the Study Plan's
- * `StudyPlanTopic.name` and the Dashboard's `FocusAreaItem.name` both carry). Keyed by the
- * lowercased name so a case difference in the data never misses. Checked before the keyword
- * fallback below, since an exact hit is always the more relevant icon than a substring guess.
+ * Ordered keyword → Lucide icon rules, most-specific phrase first. A name is tested against every
+ * rule in order and the first match wins, so a specific phrase (e.g. "physical database design")
+ * is listed before the generic one it would otherwise be swallowed by (e.g. "database design").
  */
-const EXACT_TOPIC_ICON: Record<string, TopicIconComponent> = {
-  'introduction to software engineering': EngineeringIcon,
-  'software reuse': RecycleIcon,
-  'data structures': StackIcon,
-  algorithms: FlowchartIcon,
-  'ai technologies': BrainIcon,
-  'software requirements analysis': ChecklistIcon,
-  'software design': BlueprintIcon,
-  'programming languages and development environments': CodeBracketsIcon,
-  'software implementation': BuildIcon,
-  'software testing': BugIcon,
-  'software management and maintenance': ClipboardOrganizeIcon,
-  'software change management': SwapArrowsIcon,
-  'software maintenance': WrenchIcon,
-  'software refactoring': RefactorIcon,
-  'open source software and emerging development trends': OpenSourceIcon,
-  'data fundamentals': DataFlowIcon,
-  'database fundamentals': FileCabinetIcon,
-  'understanding database systems': ServerStackIcon,
-  'understanding database types': LayersIcon,
-  'database design and implementation process': DrawingBoardIcon,
-  'data modeling': ErDiagramIcon,
-  'normalization and denormalization': SplitMergeIcon,
-  'physical database design': DiskIcon,
-  'database quality and standardization': CheckBadgeIcon,
-  'relational operations (relational algebra)': VennIcon,
-  'relational database language (sql)': TerminalIcon,
-  'database query applications': MagnifyIcon,
-  'concurrency control': ClockLockIcon,
-  'database recovery': RecoveryIcon,
-  'data analytics fundamentals': ChartBarIcon,
-  'big data fundamentals': BigDataIcon,
-  'understanding data-driven artificial intelligence': SparkleDataIcon,
-  'operating systems & storage': CpuDiskIcon,
-  'operating systems and storage': CpuDiskIcon,
-  networking: NetworkIcon,
-  'cryptography & access control': LockKeyIcon,
-  'cryptography and access control': LockKeyIcon,
-  'threats & defense': ShieldAlertIcon,
-  'threats and defense': ShieldAlertIcon,
-  'business strategy': ChessIcon,
-  'ux & emerging technology': PaletteIcon,
-  'ux and emerging technology': PaletteIcon,
-  'it service & enterprise systems': BuildingIcon,
-  'it service and enterprise systems': BuildingIcon,
-  'it finance & legal': ScaleIcon,
-  'it finance and legal': ScaleIcon,
-};
-
-/**
- * @description Keyword fallback for names that don't hit `EXACT_TOPIC_ICON` exactly — a later
- * syllabus batch's new topic, or a finer-grained `Topic` name rather than its parent Subsection's
- * (the taxonomy JSON is explicitly partial, see `packages/db/src/syllabus-taxonomy.json`). Order
- * matters: more specific phrases before the generic ones they'd otherwise be swallowed by.
- */
-const TOPIC_ICON_KEYWORD_RULES: Array<{ keywords: string[]; icon: TopicIconComponent }> = [
-  { keywords: ['software testing', 'test case'], icon: BugIcon },
-  { keywords: ['software reuse', 'reverse engineering'], icon: RecycleIcon },
-  {
-    keywords: ['software engineering', 'lifecycle', 'development methodology'],
-    icon: EngineeringIcon,
-  },
-  { keywords: ['algorithm'], icon: FlowchartIcon },
-  { keywords: ['data structures'], icon: StackIcon },
-  {
-    keywords: ['deep learning', 'generative ai', 'machine learning', 'artificial intelligence'],
-    icon: BrainIcon,
-  },
-  { keywords: ['requirements'], icon: ChecklistIcon },
+const TOPIC_ICON_KEYWORD_RULES: ReadonlyArray<{ keywords: readonly string[]; icon: string }> = [
+  // --- Software engineering & lifecycle (M1) ---
+  { keywords: ['test case', 'software testing', 'unit test'], icon: 'bug' },
+  { keywords: ['software reuse', 'reverse engineering'], icon: 'recycle' },
+  { keywords: ['uml diagram', 'uml'], icon: 'share-2' },
+  { keywords: ['algorithm', 'algorithms'], icon: 'workflow' },
+  { keywords: ['data structure', 'data structures'], icon: 'layers' },
+  // Checked before the generic AI rule below: "data-driven" AI is a more specific M2 concept
+  // than the M1 "AI Technologies" subsection, and both phrases can appear in the same name.
+  { keywords: ['data-driven artificial intelligence', 'data-driven ai'], icon: 'sparkles' },
   {
     keywords: [
-      'software design',
-      'architecture style',
-      'design pattern',
-      'ui/ux design',
-      'cohesion',
+      'deep learning',
+      'generative ai',
+      'machine learning',
+      'artificial intelligence',
+      'ai technologies',
+      'ai technology',
+      'ai solution implementation',
+      'ai',
     ],
-    icon: BlueprintIcon,
+    icon: 'brain-circuit',
+  },
+  { keywords: ['requirement', 'requirements'], icon: 'list-checks' },
+  {
+    keywords: [
+      'design pattern',
+      'architecture style',
+      'cohesion',
+      'coupling',
+      'object-oriented design',
+    ],
+    icon: 'component',
+  },
+  { keywords: ['user interface', 'user experience', 'ui/ux', 'ux design', 'ux'], icon: 'palette' },
+  { keywords: ['software design', 'software architecture'], icon: 'pencil-ruler' },
+  {
+    keywords: ['basic programming', 'application software development', 'software implementation'],
+    icon: 'terminal',
   },
   {
-    keywords: ['programming language', 'development environment', 'shell', 'linux command'],
-    icon: CodeBracketsIcon,
+    keywords: [
+      'programming language',
+      'programming languages',
+      'programming',
+      'development environment',
+      'development framework',
+      'linux command',
+      'shell',
+    ],
+    icon: 'code',
   },
-  { keywords: ['implementation'], icon: BuildIcon },
-  { keywords: ['change management'], icon: SwapArrowsIcon },
-  { keywords: ['maintenance'], icon: WrenchIcon },
-  { keywords: ['refactoring'], icon: RefactorIcon },
+  { keywords: ['change management', 'configuration management', 'scm'], icon: 'git-branch' },
+  // Checked before the generic "maintenance" rule below: the parent subsection's own name
+  // ("Software Management and Maintenance") should read as the organizational/process concept,
+  // leaving "maintenance" (wrench) for its child topics that are actually about maintenance work.
+  { keywords: ['software management'], icon: 'clipboard-list' },
+  { keywords: ['maintenance'], icon: 'wrench' },
+  { keywords: ['refactoring'], icon: 'refresh-cw' },
   {
-    keywords: ['open source', 'open-source', 'emerging development', 'development trends'],
-    icon: OpenSourceIcon,
+    keywords: [
+      'open source',
+      'open-source',
+      'emerging development',
+      'development trend',
+      'development trends',
+    ],
+    icon: 'git-fork',
   },
-  { keywords: ['data fundamentals', 'data processing', 'data, information'], icon: DataFlowIcon },
-  { keywords: ['file processing', 'database fundamentals'], icon: FileCabinetIcon },
+  { keywords: ['lifecycle', 'development methodology', 'software engineering'], icon: 'route' },
+
+  // --- Data management (M2) ---
+  { keywords: ['data warehouse', 'etl', 'olap', 'data analytics'], icon: 'bar-chart-3' },
+  { keywords: ['big data', 'nosql'], icon: 'database-zap' },
+  { keywords: ['normalization', 'denormalization', 'functional dependency'], icon: 'split' },
+  { keywords: ['concurrency', 'transaction isolation', 'transaction'], icon: 'clock' },
   {
-    keywords: ['database systems', 'dbms', 'three-level architecture', 'data independence'],
-    icon: ServerStackIcon,
+    keywords: ['database recovery', 'database backup', 'database failure'],
+    icon: 'database-backup',
   },
-  { keywords: ['database types', 'data models'], icon: LayersIcon },
-  {
-    keywords: ['database design and implementation', 'database design process'],
-    icon: DrawingBoardIcon,
-  },
+  { keywords: ['relational algebra', 'relational operations'], icon: 'sigma' },
+  { keywords: ['sql', 'relational database language'], icon: 'table-properties' },
+  { keywords: ['query optimization', 'dynamic sql', 'database query'], icon: 'search' },
   {
     keywords: [
       'data modeling',
       'entities',
       'attributes',
-      'relationships',
       'er notation',
       'er model',
+      'connection trap',
     ],
-    icon: ErDiagramIcon,
+    icon: 'boxes',
   },
-  { keywords: ['normalization', 'denormalization', 'functional dependency'], icon: SplitMergeIcon },
   {
     keywords: ['physical database design', 'index design', 'database view', 'distributed database'],
-    icon: DiskIcon,
+    icon: 'hard-drive',
   },
-  { keywords: ['database quality', 'standardization'], icon: CheckBadgeIcon },
-  { keywords: ['relational algebra', 'relational operations'], icon: VennIcon },
-  { keywords: ['sql', 'relational database language'], icon: TerminalIcon },
-  { keywords: ['query optimization', 'dynamic sql', 'database query'], icon: MagnifyIcon },
-  { keywords: ['concurrency', 'transaction isolation'], icon: ClockLockIcon },
-  { keywords: ['database recovery', 'database backup', 'database failure'], icon: RecoveryIcon },
-  { keywords: ['data analytics', 'data warehouse', 'etl', 'olap'], icon: ChartBarIcon },
-  { keywords: ['big data', 'nosql'], icon: BigDataIcon },
-  { keywords: ['data-driven artificial intelligence', 'data-driven ai'], icon: SparkleDataIcon },
-  { keywords: ['operating system', 'storage', 'raid'], icon: CpuDiskIcon },
-  { keywords: ['networking'], icon: NetworkIcon },
-  { keywords: ['cryptography', 'access control', 'authentication'], icon: LockKeyIcon },
-  { keywords: ['threat', 'defense'], icon: ShieldAlertIcon },
-  { keywords: ['business strategy'], icon: ChessIcon },
-  { keywords: ['ux design', 'emerging technology', 'cloud'], icon: PaletteIcon },
-  { keywords: ['it service', 'governance', 'enterprise systems'], icon: BuildingIcon },
+  { keywords: ['database quality', 'data standardization', 'data quality'], icon: 'badge-check' },
   {
-    keywords: ['investment evaluation', 'intellectual property', 'compliance', 'finance', 'legal'],
-    icon: ScaleIcon,
+    keywords: ['database systems', 'dbms', 'three-level architecture', 'data independence'],
+    icon: 'server',
+  },
+  { keywords: ['database types', 'data model', 'data models'], icon: 'layout-grid' },
+  { keywords: ['database design', 'database implementation'], icon: 'drafting-compass' },
+  { keywords: ['file processing', 'database fundamentals'], icon: 'folder' },
+  {
+    keywords: ['data fundamentals', 'data processing', 'data, information', 'knowledge'],
+    icon: 'binary',
+  },
+  { keywords: ['database', 'databases'], icon: 'database' },
+
+  // --- Systems architecture & security (M3) ---
+  { keywords: ['operating system', 'operating systems', 'storage', 'raid'], icon: 'server-cog' },
+  { keywords: ['networking', 'network'], icon: 'network' },
+  { keywords: ['cryptography'], icon: 'lock' },
+  { keywords: ['access control', 'authentication'], icon: 'key-round' },
+  { keywords: ['threat', 'threats', 'defense'], icon: 'shield-x' },
+  { keywords: ['security'], icon: 'shield-check' },
+
+  // --- IT business (M4) ---
+  { keywords: ['business strategy'], icon: 'target' },
+  { keywords: ['cloud'], icon: 'cloud' },
+  {
+    keywords: ['it service', 'governance', 'enterprise system', 'enterprise systems'],
+    icon: 'building',
   },
   {
-    keywords: ['management and maintenance', 'configuration management', 'scm'],
-    icon: ClipboardOrganizeIcon,
+    keywords: [
+      'investment evaluation',
+      'intellectual property',
+      'compliance',
+      'it finance',
+      'legal',
+    ],
+    icon: 'scale',
   },
 ];
 
-/**
- * @description Picks the concept icon for a subtopic/topic's name: an exact match first (every
- * current syllabus Subsection has one, see `EXACT_TOPIC_ICON`), then the best keyword match, then
- * `fallback` (the parent domain's icon) if nothing hits at all — e.g. for a new topic added by a
- * later syllabus batch before this table is extended for it.
- */
-export function getTopicIcon(name: string, fallback: TopicIconComponent): TopicIconComponent {
+function escapeForRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** True if `keyword` appears in `nameLower` as a standalone word/phrase, not merely as a substring
+ *  of a larger word — so the keyword `"ai"` matches "AI Technologies" but never "Maintenance" or
+ *  "Domain". */
+function hasKeyword(nameLower: string, keyword: string): boolean {
+  const pattern = new RegExp(`(?:^|[^a-z0-9])${escapeForRegExp(keyword)}(?:$|[^a-z0-9])`);
+  return pattern.test(nameLower);
+}
+
+function matchKeywordIcon(name: string | null | undefined): string | null {
+  if (!name) return null;
   const lower = name.toLowerCase().trim();
-  const exact = EXACT_TOPIC_ICON[lower];
-  if (exact) return exact;
-  const match = TOPIC_ICON_KEYWORD_RULES.find((rule) =>
-    rule.keywords.some((keyword) => lower.includes(keyword)),
+  if (!lower) return null;
+  const rule = TOPIC_ICON_KEYWORD_RULES.find((r) =>
+    r.keywords.some((keyword) => hasKeyword(lower, keyword)),
   );
-  return match?.icon ?? fallback;
+  return rule?.icon ?? null;
+}
+
+export interface TopicIconNameContext {
+  /** The topic/subtopic's own name — checked first. */
+  topicName?: string | null;
+  /** Its parent Subsection's name — checked if the topic name itself doesn't match anything. */
+  subsectionName?: string | null;
+  /** Its parent Section's name — checked last, before falling back to `DEFAULT_TOPIC_ICON`. */
+  sectionName?: string | null;
+}
+
+/**
+ * Resolves a Lucide icon name for a topic, falling back through its taxonomy ancestors and
+ * finally to `DEFAULT_TOPIC_ICON`. Every field is optional and an unmatched/blank name is skipped
+ * rather than erroring — the taxonomy linkage on a given API response isn't guaranteed to be fully
+ * populated, so this never throws on partial data.
+ */
+export function resolveTopicIconName({
+  topicName,
+  subsectionName,
+  sectionName,
+}: TopicIconNameContext): string {
+  return (
+    matchKeywordIcon(topicName) ??
+    matchKeywordIcon(subsectionName) ??
+    matchKeywordIcon(sectionName) ??
+    DEFAULT_TOPIC_ICON
+  );
 }

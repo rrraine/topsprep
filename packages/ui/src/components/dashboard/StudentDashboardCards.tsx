@@ -26,7 +26,7 @@ import { DomainBusinessIcon } from '../icons/DomainBusinessIcon';
 import { DomainDataIcon } from '../icons/DomainDataIcon';
 import { DomainSecurityIcon } from '../icons/DomainSecurityIcon';
 import { DomainSoftwareIcon } from '../icons/DomainSoftwareIcon';
-import { getTopicIcon } from '../icons/topic/topic-icon-map';
+import { TopicIcon } from '../icons/topic/TopicIcon';
 import { useAfterFirstPaint } from '../progress/mastery-style';
 import { PbHourglass } from '../pebble/PbHourglass';
 import { PbMasteryRing } from '../pebble/PbMastery';
@@ -872,7 +872,6 @@ export function FocusAreaPanel({
       {items.map((item, index) => {
         const percent = item.percent ?? 0;
         const weak = item.percent !== null && item.percent < WEAK_THRESHOLD_PERCENT;
-        const Icon = getTopicIcon(item.name, DOMAIN_ICON[item.areaCode]);
         const change = item.changeFromPrevious;
         const up = change !== null && change >= 0;
         return (
@@ -881,7 +880,7 @@ export function FocusAreaPanel({
             className="grid grid-cols-[44px_1fr_50px_44px] items-center gap-3.5"
           >
             <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-pb-surface-3">
-              <Icon className="size-7" />
+              <TopicIcon topicName={item.name} className="text-pb-ink" size={24} />
             </span>
             <div className="min-w-0">
               <div className="mb-2 flex items-center gap-2">

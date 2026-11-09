@@ -15,7 +15,7 @@ import {
   PbSegmented,
   PebbleStudentShell,
   PlayIcon,
-  TopicIconBadge,
+  TopicIcon,
   type PbSegmentedOption,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
@@ -195,7 +195,7 @@ function DaySessionRow({
       className="flex w-full items-start gap-3.5 rounded-2xl border border-pb-border bg-pb-surface p-4 text-left transition-[background,border-color] duration-200 hover:border-pb-ink hover:bg-pb-surface-2"
     >
       <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-pb-surface-3 text-pb-ink">
-        <TopicIconBadge name={lesson.title} domainCode={lesson.domainCode} className="size-5" />
+        <TopicIcon topicName={lesson.title} sectionName={lesson.category} size={20} />
       </span>
       <span className="min-w-0 flex-1 pt-0.5">
         <span className="block truncate text-[12px] text-pb-muted">
