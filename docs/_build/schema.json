@@ -1,0 +1,1220 @@
+{
+  "models": {
+    "User": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "email",
+        "type": "String",
+        "attrs": "@unique @db.Citext"
+      },
+      {
+        "name": "passwordHash",
+        "type": "String?",
+        "attrs": "@map(\"password_hash\")"
+      },
+      {
+        "name": "googleId",
+        "type": "String?",
+        "attrs": "@unique @map(\"google_id\")"
+      },
+      {
+        "name": "firstName",
+        "type": "String",
+        "attrs": "@map(\"first_name\")"
+      },
+      {
+        "name": "lastName",
+        "type": "String",
+        "attrs": "@map(\"last_name\")"
+      },
+      {
+        "name": "schoolId",
+        "type": "String?",
+        "attrs": "@map(\"school_id\") @db.Uuid"
+      },
+      {
+        "name": "schoolRef",
+        "type": "School?",
+        "attrs": "@relation(fields: [schoolId], references: [id], onDelete: SetNull)"
+      },
+      {
+        "name": "region",
+        "type": "String?",
+        "attrs": ""
+      },
+      {
+        "name": "role",
+        "type": "Role",
+        "attrs": "@default(STUDENT)"
+      },
+      {
+        "name": "emailVerifiedAt",
+        "type": "DateTime?",
+        "attrs": "@map(\"email_verified_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "targetExamDate",
+        "type": "DateTime?",
+        "attrs": "@map(\"target_exam_date\") @db.Date"
+      },
+      {
+        "name": "targetExamDateRef",
+        "type": "ExamDate?",
+        "attrs": "@relation(fields: [targetExamDate], references: [date], onDelete: SetNull)"
+      },
+      {
+        "name": "customTargetExamDate",
+        "type": "DateTime?",
+        "attrs": "@map(\"custom_target_exam_date\") @db.Date"
+      },
+      {
+        "name": "goalCompetencyLevel",
+        "type": "Int?",
+        "attrs": "@map(\"goal_competency_level\")"
+      },
+      {
+        "name": "goalCompetencyLevelRef",
+        "type": "CompetencyLevel?",
+        "attrs": "@relation(fields: [goalCompetencyLevel], references: [competencyCode], onDelete: SetNull)"
+      },
+      {
+        "name": "studyDays",
+        "type": "Boolean[]",
+        "attrs": "@default([true, true, true, true, true, true, true]) @map(\"study_days\")"
+      },
+      {
+        "name": "studyPlanConfiguredAt",
+        "type": "DateTime?",
+        "attrs": "@map(\"study_plan_configured_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "sessionLengthMinutes",
+        "type": "Int",
+        "attrs": "@default(30) @map(\"session_length_minutes\")"
+      },
+      {
+        "name": "firstSuggestedTopicId",
+        "type": "String?",
+        "attrs": "@map(\"first_suggested_topic_id\") @db.Uuid"
+      },
+      {
+        "name": "firstSuggestedTopic",
+        "type": "Topic?",
+        "attrs": "@relation(fields: [firstSuggestedTopicId], references: [id], onDelete: SetNull)"
+      },
+      {
+        "name": "createdAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"created_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "updatedAt",
+        "type": "DateTime",
+        "attrs": "@updatedAt @map(\"updated_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "softDeletedAt",
+        "type": "DateTime?",
+        "attrs": "@map(\"soft_deleted_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "practiceSessions",
+        "type": "PracticeSession[]",
+        "attrs": ""
+      },
+      {
+        "name": "questionResponses",
+        "type": "QuestionResponse[]",
+        "attrs": ""
+      },
+      {
+        "name": "masteryEstimates",
+        "type": "MasteryEstimate[]",
+        "attrs": ""
+      },
+      {
+        "name": "masterySnapshots",
+        "type": "MasterySnapshot[]",
+        "attrs": ""
+      },
+      {
+        "name": "diagnosticResult",
+        "type": "DiagnosticResult?",
+        "attrs": ""
+      },
+      {
+        "name": "notifications",
+        "type": "Notification[]",
+        "attrs": ""
+      },
+      {
+        "name": "notificationPreference",
+        "type": "StudentNotificationPreference?",
+        "attrs": ""
+      },
+      {
+        "name": "reportedProblems",
+        "type": "ReportedProblem[]",
+        "attrs": ""
+      },
+      {
+        "name": "sessionCounter",
+        "type": "UserSessionCounter?",
+        "attrs": ""
+      }
+    ],
+    "UserSessionCounter": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @db.Uuid @map(\"user_id\")"
+      },
+      {
+        "name": "user",
+        "type": "User",
+        "attrs": "@relation(fields: [id], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "zenCount",
+        "type": "Int",
+        "attrs": "@default(0) @map(\"zen_count\") @db.SmallInt"
+      },
+      {
+        "name": "mockExamCount",
+        "type": "Int",
+        "attrs": "@default(0) @map(\"mock_exam_count\") @db.SmallInt"
+      }
+    ],
+    "ExamDate": [
+      {
+        "name": "date",
+        "type": "DateTime",
+        "attrs": "@id @db.Date"
+      },
+      {
+        "name": "name",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "isOpen",
+        "type": "Boolean",
+        "attrs": "@default(false) @map(\"is_open\")"
+      },
+      {
+        "name": "isOver",
+        "type": "Boolean",
+        "attrs": "@default(false) @map(\"is_over\")"
+      },
+      {
+        "name": "users",
+        "type": "User[]",
+        "attrs": ""
+      }
+    ],
+    "CompetencyLevel": [
+      {
+        "name": "competencyCode",
+        "type": "Int",
+        "attrs": "@id @map(\"competency_code\")"
+      },
+      {
+        "name": "competencyName",
+        "type": "String",
+        "attrs": "@map(\"competency_name\") @db.VarChar(100)"
+      },
+      {
+        "name": "minScore",
+        "type": "Int",
+        "attrs": "@map(\"min_score\") @db.SmallInt"
+      },
+      {
+        "name": "maxScore",
+        "type": "Int",
+        "attrs": "@map(\"max_score\") @db.SmallInt"
+      },
+      {
+        "name": "users",
+        "type": "User[]",
+        "attrs": ""
+      }
+    ],
+    "School": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "name",
+        "type": "String",
+        "attrs": "@unique"
+      },
+      {
+        "name": "normalizedName",
+        "type": "String",
+        "attrs": "@unique @map(\"normalized_name\")"
+      },
+      {
+        "name": "status",
+        "type": "ReviewStatus",
+        "attrs": "@default(PENDING)"
+      },
+      {
+        "name": "createdAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"created_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "updatedAt",
+        "type": "DateTime",
+        "attrs": "@updatedAt @map(\"updated_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "users",
+        "type": "User[]",
+        "attrs": ""
+      }
+    ],
+    "Domain": [
+      {
+        "name": "id",
+        "type": "Int",
+        "attrs": "@id @default(autoincrement())"
+      },
+      {
+        "name": "code",
+        "type": "String",
+        "attrs": "@unique"
+      },
+      {
+        "name": "name",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "sections",
+        "type": "Section[]",
+        "attrs": ""
+      },
+      {
+        "name": "questions",
+        "type": "Question[]",
+        "attrs": ""
+      },
+      {
+        "name": "mockExamItems",
+        "type": "MockExamItem[]",
+        "attrs": ""
+      }
+    ],
+    "Section": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "domainId",
+        "type": "Int",
+        "attrs": "@map(\"domain_id\")"
+      },
+      {
+        "name": "domain",
+        "type": "Domain",
+        "attrs": "@relation(fields: [domainId], references: [id], onDelete: Restrict)"
+      },
+      {
+        "name": "code",
+        "type": "String",
+        "attrs": "@unique"
+      },
+      {
+        "name": "name",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "description",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "subsections",
+        "type": "Subsection[]",
+        "attrs": ""
+      }
+    ],
+    "Subsection": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "sectionId",
+        "type": "String",
+        "attrs": "@map(\"section_id\") @db.Uuid"
+      },
+      {
+        "name": "section",
+        "type": "Section",
+        "attrs": "@relation(fields: [sectionId], references: [id], onDelete: Restrict)"
+      },
+      {
+        "name": "code",
+        "type": "String",
+        "attrs": "@unique"
+      },
+      {
+        "name": "name",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "description",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "topics",
+        "type": "Topic[]",
+        "attrs": ""
+      }
+    ],
+    "Topic": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "subsectionId",
+        "type": "String",
+        "attrs": "@map(\"subsection_id\") @db.Uuid"
+      },
+      {
+        "name": "subsection",
+        "type": "Subsection",
+        "attrs": "@relation(fields: [subsectionId], references: [id], onDelete: Restrict)"
+      },
+      {
+        "name": "code",
+        "type": "String",
+        "attrs": "@unique"
+      },
+      {
+        "name": "name",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "questions",
+        "type": "Question[]",
+        "attrs": ""
+      },
+      {
+        "name": "masteryEstimates",
+        "type": "MasteryEstimate[]",
+        "attrs": ""
+      },
+      {
+        "name": "masterySnapshots",
+        "type": "MasterySnapshot[]",
+        "attrs": ""
+      },
+      {
+        "name": "firstSuggestedByUsers",
+        "type": "User[]",
+        "attrs": ""
+      }
+    ],
+    "DescriptionGradingConfig": [
+      {
+        "name": "id",
+        "type": "Int",
+        "attrs": "@id @default(autoincrement())"
+      },
+      {
+        "name": "bands",
+        "type": "Json",
+        "attrs": ""
+      }
+    ],
+    "Question": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "domainId",
+        "type": "Int",
+        "attrs": "@map(\"domain_id\")"
+      },
+      {
+        "name": "domain",
+        "type": "Domain",
+        "attrs": "@relation(fields: [domainId], references: [id], onDelete: Restrict)"
+      },
+      {
+        "name": "topicId",
+        "type": "String",
+        "attrs": "@map(\"topic_id\") @db.Uuid"
+      },
+      {
+        "name": "topic",
+        "type": "Topic",
+        "attrs": "@relation(fields: [topicId], references: [id], onDelete: Restrict)"
+      },
+      {
+        "name": "type",
+        "type": "QuestionType",
+        "attrs": ""
+      },
+      {
+        "name": "questionText",
+        "type": "String",
+        "attrs": "@map(\"question_text\")"
+      },
+      {
+        "name": "aiExplanationText",
+        "type": "String",
+        "attrs": "@map(\"ai_explanation_text\")"
+      },
+      {
+        "name": "criticalThinkingScore",
+        "type": "Int?",
+        "attrs": "@map(\"critical_thinking_score\") @db.SmallInt"
+      },
+      {
+        "name": "createdAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"created_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "updatedAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"updated_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "mcqOption",
+        "type": "MCQOption?",
+        "attrs": ""
+      },
+      {
+        "name": "modelAnswer",
+        "type": "ModelAnswer?",
+        "attrs": ""
+      },
+      {
+        "name": "contextBlock",
+        "type": "ContextBlock?",
+        "attrs": ""
+      },
+      {
+        "name": "responses",
+        "type": "QuestionResponse[]",
+        "attrs": ""
+      },
+      {
+        "name": "mockExamItems",
+        "type": "MockExamItem[]",
+        "attrs": ""
+      },
+      {
+        "name": "questionItem",
+        "type": "QuestionItem?",
+        "attrs": ""
+      },
+      {
+        "name": "questionDraft",
+        "type": "QuestionDraft?",
+        "attrs": ""
+      }
+    ],
+    "QuestionItem": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @db.Uuid"
+      },
+      {
+        "name": "question",
+        "type": "Question",
+        "attrs": "@relation(fields: [id], references: [id], onDelete: Cascade)"
+      }
+    ],
+    "MCQOption": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @db.Uuid"
+      },
+      {
+        "name": "question",
+        "type": "Question",
+        "attrs": "@relation(fields: [id], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "options",
+        "type": "String[]",
+        "attrs": "@default([])"
+      },
+      {
+        "name": "correctAnswer",
+        "type": "String[]",
+        "attrs": "@map(\"correct_ans\")"
+      }
+    ],
+    "ModelAnswer": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @db.Uuid"
+      },
+      {
+        "name": "question",
+        "type": "Question",
+        "attrs": "@relation(fields: [id], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "modelText",
+        "type": "String[]",
+        "attrs": "@map(\"model_text\")"
+      }
+    ],
+    "ContextBlock": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @db.Uuid"
+      },
+      {
+        "name": "question",
+        "type": "Question",
+        "attrs": "@relation(fields: [id], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "contextType",
+        "type": "ContextType",
+        "attrs": "@map(\"context_type\")"
+      },
+      {
+        "name": "contextTextcode",
+        "type": "String?",
+        "attrs": "@map(\"context_textcode\")"
+      },
+      {
+        "name": "image",
+        "type": "ContextBlockImage?",
+        "attrs": ""
+      }
+    ],
+    "ContextBlockImage": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @db.Uuid"
+      },
+      {
+        "name": "contextBlock",
+        "type": "ContextBlock",
+        "attrs": "@relation(fields: [id], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "imagePath",
+        "type": "String",
+        "attrs": "@map(\"image_path\")"
+      },
+      {
+        "name": "altText",
+        "type": "String",
+        "attrs": "@map(\"alt_text\")"
+      }
+    ],
+    "QuestionDraft": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @db.Uuid"
+      },
+      {
+        "name": "question",
+        "type": "Question",
+        "attrs": "@relation(fields: [id], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "status",
+        "type": "ReviewStatus",
+        "attrs": "@default(PENDING)"
+      }
+    ],
+    "PracticeSession": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "userId",
+        "type": "String",
+        "attrs": "@map(\"user_id\") @db.Uuid"
+      },
+      {
+        "name": "user",
+        "type": "User",
+        "attrs": "@relation(fields: [userId], references: [id], onDelete: Restrict)"
+      },
+      {
+        "name": "mode",
+        "type": "SessionMode",
+        "attrs": ""
+      },
+      {
+        "name": "status",
+        "type": "SessionStatus",
+        "attrs": "@default(IN_PROGRESS)"
+      },
+      {
+        "name": "scorePercent",
+        "type": "Decimal?",
+        "attrs": "@map(\"score_percent\") @db.Decimal(5, 2)"
+      },
+      {
+        "name": "config",
+        "type": "Json?",
+        "attrs": ""
+      },
+      {
+        "name": "servedItemIds",
+        "type": "String[]",
+        "attrs": "@default([]) @map(\"served_item_ids\") @db.Uuid"
+      },
+      {
+        "name": "startedAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"started_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "completedAt",
+        "type": "DateTime?",
+        "attrs": "@map(\"completed_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "questionResponses",
+        "type": "QuestionResponse[]",
+        "attrs": ""
+      },
+      {
+        "name": "masterySnapshots",
+        "type": "MasterySnapshot[]",
+        "attrs": ""
+      },
+      {
+        "name": "mockExamItems",
+        "type": "MockExamItem[]",
+        "attrs": ""
+      },
+      {
+        "name": "mockExamReport",
+        "type": "MockExamReport?",
+        "attrs": ""
+      }
+    ],
+    "QuestionResponse": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "sessionId",
+        "type": "String",
+        "attrs": "@map(\"session_id\") @db.Uuid"
+      },
+      {
+        "name": "session",
+        "type": "PracticeSession",
+        "attrs": "@relation(fields: [sessionId], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "userId",
+        "type": "String",
+        "attrs": "@map(\"user_id\") @db.Uuid"
+      },
+      {
+        "name": "user",
+        "type": "User",
+        "attrs": "@relation(fields: [userId], references: [id], onDelete: Restrict)"
+      },
+      {
+        "name": "questionId",
+        "type": "String",
+        "attrs": "@map(\"question_id\") @db.Uuid"
+      },
+      {
+        "name": "question",
+        "type": "Question",
+        "attrs": "@relation(fields: [questionId], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "isCorrect",
+        "type": "Boolean?",
+        "attrs": "@map(\"is_correct\")"
+      },
+      {
+        "name": "responsePayload",
+        "type": "Json?",
+        "attrs": "@map(\"response_payload\")"
+      },
+      {
+        "name": "pointsAwarded",
+        "type": "Decimal?",
+        "attrs": "@map(\"points_awarded\") @db.Decimal(6, 2)"
+      },
+      {
+        "name": "maxPoints",
+        "type": "Int?",
+        "attrs": "@map(\"max_points\") @db.SmallInt"
+      },
+      {
+        "name": "recordedAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"recorded_at\") @db.Timestamptz(3)"
+      }
+    ],
+    "MasteryEstimate": [
+      {
+        "name": "userId",
+        "type": "String",
+        "attrs": "@map(\"user_id\") @db.Uuid"
+      },
+      {
+        "name": "user",
+        "type": "User",
+        "attrs": "@relation(fields: [userId], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "topicId",
+        "type": "String",
+        "attrs": "@map(\"topic_id\") @db.Uuid"
+      },
+      {
+        "name": "topic",
+        "type": "Topic",
+        "attrs": "@relation(fields: [topicId], references: [id], onDelete: Restrict)"
+      },
+      {
+        "name": "estimate",
+        "type": "Float",
+        "attrs": ""
+      },
+      {
+        "name": "observationCount",
+        "type": "Int",
+        "attrs": "@default(0) @map(\"observation_count\")"
+      },
+      {
+        "name": "lastComputedAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"last_computed_at\") @db.Timestamptz(3)"
+      }
+    ],
+    "MasterySnapshot": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "userId",
+        "type": "String",
+        "attrs": "@map(\"user_id\") @db.Uuid"
+      },
+      {
+        "name": "user",
+        "type": "User",
+        "attrs": "@relation(fields: [userId], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "sessionId",
+        "type": "String?",
+        "attrs": "@map(\"session_id\") @db.Uuid"
+      },
+      {
+        "name": "session",
+        "type": "PracticeSession?",
+        "attrs": "@relation(fields: [sessionId], references: [id], onDelete: SetNull)"
+      },
+      {
+        "name": "topicId",
+        "type": "String",
+        "attrs": "@map(\"topic_id\") @db.Uuid"
+      },
+      {
+        "name": "topic",
+        "type": "Topic",
+        "attrs": "@relation(fields: [topicId], references: [id], onDelete: Restrict)"
+      },
+      {
+        "name": "estimate",
+        "type": "Float",
+        "attrs": ""
+      },
+      {
+        "name": "isBaseline",
+        "type": "Boolean",
+        "attrs": "@default(false) @map(\"is_baseline\")"
+      },
+      {
+        "name": "recordedAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"recorded_at\") @db.Timestamptz(3)"
+      }
+    ],
+    "DiagnosticResult": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "userId",
+        "type": "String",
+        "attrs": "@unique @map(\"user_id\") @db.Uuid"
+      },
+      {
+        "name": "user",
+        "type": "User",
+        "attrs": "@relation(fields: [userId], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "questionSetVersion",
+        "type": "Int",
+        "attrs": "@map(\"question_set_version\")"
+      },
+      {
+        "name": "form",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "responses",
+        "type": "Json",
+        "attrs": ""
+      },
+      {
+        "name": "domainScores",
+        "type": "Json",
+        "attrs": "@map(\"domain_scores\")"
+      },
+      {
+        "name": "totalEarned",
+        "type": "Int",
+        "attrs": "@map(\"total_earned\")"
+      },
+      {
+        "name": "totalPossible",
+        "type": "Int",
+        "attrs": "@map(\"total_possible\")"
+      },
+      {
+        "name": "submittedAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"submitted_at\") @db.Timestamptz(3)"
+      }
+    ],
+    "MockExamItem": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "sessionId",
+        "type": "String",
+        "attrs": "@map(\"session_id\") @db.Uuid"
+      },
+      {
+        "name": "session",
+        "type": "PracticeSession",
+        "attrs": "@relation(fields: [sessionId], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "questionId",
+        "type": "String",
+        "attrs": "@map(\"question_id\") @db.Uuid"
+      },
+      {
+        "name": "question",
+        "type": "Question",
+        "attrs": "@relation(fields: [questionId], references: [id], onDelete: Restrict)"
+      },
+      {
+        "name": "position",
+        "type": "Int",
+        "attrs": "@db.SmallInt"
+      },
+      {
+        "name": "domainId",
+        "type": "Int",
+        "attrs": "@map(\"domain_id\")"
+      },
+      {
+        "name": "domain",
+        "type": "Domain",
+        "attrs": "@relation(fields: [domainId], references: [id], onDelete: Restrict)"
+      },
+      {
+        "name": "answer",
+        "type": "Json?",
+        "attrs": ""
+      },
+      {
+        "name": "flagged",
+        "type": "Boolean",
+        "attrs": "@default(false)"
+      },
+      {
+        "name": "savedAt",
+        "type": "DateTime?",
+        "attrs": "@map(\"saved_at\") @db.Timestamptz(3)"
+      }
+    ],
+    "MockExamReport": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "sessionId",
+        "type": "String",
+        "attrs": "@unique @map(\"session_id\") @db.Uuid"
+      },
+      {
+        "name": "session",
+        "type": "PracticeSession",
+        "attrs": "@relation(fields: [sessionId], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "readinessEstimate",
+        "type": "Int",
+        "attrs": "@map(\"readiness_estimate\") @db.SmallInt"
+      },
+      {
+        "name": "projectedScore",
+        "type": "Int",
+        "attrs": "@map(\"projected_score\") @db.SmallInt"
+      },
+      {
+        "name": "perDomainBreakdown",
+        "type": "Json",
+        "attrs": "@map(\"per_domain_breakdown\")"
+      },
+      {
+        "name": "answeredCount",
+        "type": "Int",
+        "attrs": "@map(\"answered_count\") @db.SmallInt"
+      },
+      {
+        "name": "totalCount",
+        "type": "Int",
+        "attrs": "@map(\"total_count\") @db.SmallInt"
+      },
+      {
+        "name": "ungradedCount",
+        "type": "Int",
+        "attrs": "@default(0) @map(\"ungraded_count\") @db.SmallInt"
+      },
+      {
+        "name": "generatedAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"generated_at\") @db.Timestamptz(3)"
+      }
+    ],
+    "Notification": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "userId",
+        "type": "String",
+        "attrs": "@map(\"user_id\") @db.Uuid"
+      },
+      {
+        "name": "user",
+        "type": "User",
+        "attrs": "@relation(fields: [userId], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "kind",
+        "type": "NotificationKind",
+        "attrs": ""
+      },
+      {
+        "name": "title",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "body",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "href",
+        "type": "String?",
+        "attrs": ""
+      },
+      {
+        "name": "dedupeKey",
+        "type": "String",
+        "attrs": "@map(\"dedupe_key\")"
+      },
+      {
+        "name": "occurredAt",
+        "type": "DateTime",
+        "attrs": "@map(\"occurred_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "readAt",
+        "type": "DateTime?",
+        "attrs": "@map(\"read_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "createdAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"created_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "updatedAt",
+        "type": "DateTime",
+        "attrs": "@updatedAt @map(\"updated_at\") @db.Timestamptz(3)"
+      }
+    ],
+    "StudentNotificationPreference": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "userId",
+        "type": "String",
+        "attrs": "@unique @map(\"user_id\") @db.Uuid"
+      },
+      {
+        "name": "user",
+        "type": "User",
+        "attrs": "@relation(fields: [userId], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "studyReminders",
+        "type": "Boolean",
+        "attrs": "@default(true) @map(\"study_reminders\")"
+      },
+      {
+        "name": "weeklyProgressReport",
+        "type": "Boolean",
+        "attrs": "@default(true) @map(\"weekly_progress_report\")"
+      },
+      {
+        "name": "newQuestionSets",
+        "type": "Boolean",
+        "attrs": "@default(false) @map(\"new_question_sets\")"
+      },
+      {
+        "name": "reminderTime",
+        "type": "String",
+        "attrs": "@default(\"20:00\") @map(\"reminder_time\")"
+      },
+      {
+        "name": "reminderDays",
+        "type": "Int[]",
+        "attrs": "@default([0, 1, 2, 3, 4]) @map(\"reminder_days\")"
+      },
+      {
+        "name": "updatedAt",
+        "type": "DateTime",
+        "attrs": "@updatedAt @map(\"updated_at\") @db.Timestamptz(3)"
+      }
+    ],
+    "ReportedProblem": [
+      {
+        "name": "id",
+        "type": "String",
+        "attrs": "@id @default(uuid(7)) @db.Uuid"
+      },
+      {
+        "name": "userId",
+        "type": "String",
+        "attrs": "@map(\"user_id\") @db.Uuid"
+      },
+      {
+        "name": "user",
+        "type": "User",
+        "attrs": "@relation(fields: [userId], references: [id], onDelete: Cascade)"
+      },
+      {
+        "name": "type",
+        "type": "ReportProblemType",
+        "attrs": ""
+      },
+      {
+        "name": "page",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "description",
+        "type": "String",
+        "attrs": ""
+      },
+      {
+        "name": "createdAt",
+        "type": "DateTime",
+        "attrs": "@default(now()) @map(\"created_at\") @db.Timestamptz(3)"
+      },
+      {
+        "name": "isResolved",
+        "type": "Boolean",
+        "attrs": "@default(false) @map(\"is_resolved\")"
+      }
+    ]
+  },
+  "enums": {
+    "Role": ["STUDENT", "ADMIN", "ADMIN_REVIEWER"],
+    "QuestionType": ["MULTIPLE_CHOICE", "SHORT_ANSWER", "DESCRIPTIVE", "CRITICAL_THINKING"],
+    "ContextType": ["TEXTCODE", "IMAGE"],
+    "ReviewStatus": ["PENDING", "APPROVED", "REJECTED"],
+    "SessionMode": ["TARGETED", "ZEN", "MOCK_EXAM"],
+    "SessionStatus": ["IN_PROGRESS", "SUBMITTED", "ABANDONED"],
+    "NotificationKind": [
+      "WELCOME",
+      "DIAGNOSTIC_REMINDER",
+      "STUDY_REMINDER",
+      "MOCK_EXAM_OPEN",
+      "MOCK_EXAM_RESULT",
+      "EXAM_COUNTDOWN",
+      "TOPIC_GOAL_REACHED",
+      "WEEKLY_SUMMARY",
+      "NEW_PRACTICE_ITEMS",
+      "ITEMS_ADDED",
+      "STUDENTS_REGISTERED",
+      "MOCK_EXAM_SUBMITTED",
+      "REVIEW_QUEUE_PENDING",
+      "GRADING_FAILURES",
+      "MOCK_EXAM_POOL_LOW",
+      "QUESTION_BANK_ACTIVITY"
+    ],
+    "ReportProblemType": ["BUG", "WRONG_ANSWER", "CONTENT_ISSUE", "ACCOUNT", "OTHER"]
+  }
+}
