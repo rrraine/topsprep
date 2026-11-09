@@ -69,13 +69,22 @@ export function PbScoreTrendChart({
     return points.length <= 1 ? 50 : (index / (points.length - 1)) * 100;
   }
 
-  const polylinePoints = points
-    .map((point, index) => `${xPercent(index)},${yPercent(point.value)}`)
+  // A single real point gives an SVG `<polyline>` only one coordinate, which draws no visible
+  // segment at all — so the line (and its fill) silently vanishes for anyone with exactly one
+  // Mock Exam attempt. Draw the line/area across a synthetic flat 2-point duplicate of that one
+  // value instead; the actual dot/label below still renders from `points` (length 1, centered).
+  const linePoints = points.length === 1 ? [points[0]!, points[0]!] : points;
+  function lineXPercent(index: number): number {
+    return linePoints.length <= 1 ? 50 : (index / (linePoints.length - 1)) * 100;
+  }
+
+  const polylinePoints = linePoints
+    .map((point, index) => `${lineXPercent(index)},${yPercent(point.value)}`)
     .join(' ');
   // Closes the line into a filled shape against the chart's bottom edge (`yMin`).
   const areaPoints =
-    points.length > 0
-      ? `${xPercent(0)},100 ${polylinePoints} ${xPercent(points.length - 1)},100`
+    linePoints.length > 0
+      ? `${lineXPercent(0)},100 ${polylinePoints} ${lineXPercent(linePoints.length - 1)},100`
       : '';
 
   // Top-to-bottom, matching the gridlines below one-for-one.
