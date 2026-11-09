@@ -47,6 +47,9 @@ export interface ShortAnswerPracticeProps {
   /** e.g. "Zen Mode" or "Study Area". */
   readonly modeLabel: string;
   readonly sessionNumber: number;
+  /** The current question's topic, bare name only (no syllabus code) — shown under
+   *  "Question N". `question.topic` carries the trail shown above it instead. */
+  readonly topicName: string;
   readonly questions: readonly PracticeQuestionNavItem[];
   /** One entry per question, in `questions` order — the top bar's dot strip. */
   readonly questionStatuses: readonly QuestionDotStatus[];
@@ -128,6 +131,7 @@ export function ShortAnswerPractice({
   sessionTitle,
   modeLabel,
   sessionNumber,
+  topicName,
   questions,
   questionStatuses,
   currentMaxPoints,
@@ -278,6 +282,7 @@ export function ShortAnswerPractice({
     <div key={question.id} className={panelTransitionClass}>
       <QuestionHeaderCard
         categoryLabel={question.topic}
+        topicLabel={topicName}
         questionNumber={currentIndex + 1}
         typeAndPointsLabel={`${typeLabel}${currentMaxPoints > 0 ? ` · ${currentMaxPoints} pts` : ''}`}
         flagged={flagged}
@@ -299,11 +304,13 @@ export function ShortAnswerPractice({
         className="mt-4 text-base text-pb-ink sm:text-[17px] [&_p]:whitespace-pre-line"
       />
 
-      <SubQuestionNote count={subCount} />
-
       {question.context ? <ExampleCodeBlock context={question.context} className="mt-8" /> : null}
 
-      <div className="mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border-strong bg-pb-surface p-6 sm:p-7">
+      <div
+        className={`mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border-strong bg-pb-surface px-6 pb-6 sm:px-7 sm:pb-7 ${
+          subCount > 1 ? 'pt-3 sm:pt-4' : 'pt-6 sm:pt-7'
+        }`}
+      >
         <div className="flex flex-col gap-2">
           <div className={`flex items-center ${subCount > 1 ? 'justify-end' : 'justify-between'}`}>
             {subCount > 1 ? null : (
@@ -317,15 +324,18 @@ export function ShortAnswerPractice({
             <SaveIndicator state={displayAnswerSaveState} />
           </div>
           {subCount > 1 ? (
-            <SubQuestionAnswer
-              count={subCount}
-              totalPoints={currentMaxPoints}
-              value={answerDraft}
-              onChange={handleAnswerDraftChange}
-              readOnly={answerLocked || readOnly}
-              idPrefix={`answer-${question.id}`}
-              prompts={subPrompts}
-            />
+            <>
+              <SubQuestionNote count={subCount} />
+              <SubQuestionAnswer
+                count={subCount}
+                totalPoints={currentMaxPoints}
+                value={answerDraft}
+                onChange={handleAnswerDraftChange}
+                readOnly={answerLocked || readOnly}
+                idPrefix={`answer-${question.id}`}
+                prompts={subPrompts}
+              />
+            </>
           ) : blankCount > 1 ? (
             <ShortAnswerBlanks
               count={blankCount}

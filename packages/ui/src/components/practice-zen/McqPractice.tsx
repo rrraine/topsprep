@@ -50,6 +50,9 @@ export interface McqPracticeProps {
   /** e.g. "Zen Mode" or "Study Area". */
   readonly modeLabel: string;
   readonly sessionNumber: number;
+  /** The current question's topic, bare name only (no syllabus code) — shown under
+   *  "Question N". `question.topic` carries the trail shown above it instead. */
+  readonly topicName: string;
   readonly questions: readonly PracticeQuestionNavItem[];
   /** One entry per question, in `questions` order — the top bar's dot strip. */
   readonly questionStatuses: readonly QuestionDotStatus[];
@@ -133,6 +136,7 @@ export function McqPractice({
   sessionTitle,
   modeLabel,
   sessionNumber,
+  topicName,
   questions,
   questionStatuses,
   currentMaxPoints,
@@ -257,6 +261,7 @@ export function McqPractice({
     <div key={question.id} className={panelTransitionClass}>
       <QuestionHeaderCard
         categoryLabel={question.topic}
+        topicLabel={topicName}
         questionNumber={currentIndex + 1}
         typeAndPointsLabel={`Multiple choice${currentMaxPoints > 0 ? ` · ${currentMaxPoints} pts` : ''}`}
         flagged={flagged}
