@@ -243,13 +243,14 @@ export function UpNextCard({
       {/* Bleeds past the card's own padding entirely (prototype: `margin:-24px -24px -24px 0`) so
        * it reads larger than its column; the card's own `overflow-hidden` clips it back to the
        * rounded corners. The image is absolutely positioned inside this box, so it never sets the
-       * card's height: the box just stretches to whatever height the text needs (194px by
-       * default). Its column has a fixed width (180px, 220px from `lg`) because the box has no
+       * card's height. The box has a fixed 194px height (the card's default height) and does NOT
+       * stretch with the text: slides with longer text make the card taller, and a stretching box
+       * would resize the illustration every time the carousel changes slide. Its column has a fixed width (180px, 220px from `lg`) because the box has no
        * content width of its own — a content-sized column would collapse to nothing. Hidden on
        * phones, where the card is a single text column. */}
       <div
-        className={`relative -mt-6 ml-0 hidden sm:block ${
-          hasMultipleSlides ? '-mr-14 -mb-9' : '-mr-6 -mb-6'
+        className={`relative -mt-6 ml-0 hidden h-[194px] self-start sm:block ${
+          hasMultipleSlides ? '-mr-14' : '-mr-6'
         }`}
       >
         <img
