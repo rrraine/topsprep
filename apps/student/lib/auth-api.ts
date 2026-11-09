@@ -4,7 +4,11 @@ import type {
   PasswordResetResponse,
   ResetPasswordRequest,
 } from '@topsprep/types';
-import { ApiError as AuthApiError, readApiErrorMessage } from '@topsprep/ui/api-error';
+import {
+  ApiError as AuthApiError,
+  readApiErrorMessage,
+  readRetryAfterSeconds,
+} from '@topsprep/ui/api-error';
 import { logoutSession } from '@topsprep/ui/authorized-fetch';
 import { API_BASE_URL } from './env';
 
@@ -43,6 +47,7 @@ export async function login(credentials: LoginCredentials): Promise<AuthSession>
     throw new AuthApiError(
       response.status,
       await readApiErrorMessage(response, (res) => `Login failed: ${res.status}`),
+      readRetryAfterSeconds(response),
     );
   }
 

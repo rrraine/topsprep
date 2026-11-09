@@ -39,6 +39,18 @@ const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
 };
 
 /**
+ * @description Turns a `Retry-After` value into friendly wording ("5 minutes", "45 seconds"),
+ * rounding minutes up so the user never retries early. Falls back to the 15-minute window the
+ * backend uses when the header is missing.
+ */
+function formatWaitTime(seconds: number | undefined): string {
+  const wait = seconds ?? 15 * 60;
+  if (wait < 60) return `${wait} second${wait === 1 ? '' : 's'}`;
+  const minutes = Math.ceil(wait / 60);
+  return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+}
+
+/**
  * @description Maps an auth failure to copy shown directly on the sign-in/sign-up form. Falls
  * back to a generic message for network failures or unexpected statuses rather than leaking a
  * raw status code to the student.
@@ -57,7 +69,7 @@ function toAuthErrorMessage(error: unknown, context: 'sign-in' | 'sign-up'): str
       if (error.status === 403)
         return 'Please verify your email first — check your inbox for the verification link.';
       if (error.status === 429)
-        return 'Too many sign-in attempts. Please wait a few minutes and try again.';
+        return `Too many sign-in attempts. Please try again in ${formatWaitTime(error.retryAfterSeconds)}.`;
     }
 
     if (context === 'sign-up') {

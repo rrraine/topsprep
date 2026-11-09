@@ -10,6 +10,8 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    /** Seconds to wait before retrying, from a 429's `Retry-After` header (else `undefined`). */
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -45,4 +47,13 @@ export async function readApiErrorMessage(
   if (Array.isArray(body?.message)) return body.message.join(' ');
   if (typeof body?.message === 'string' && body.message) return body.message;
   return typeof fallback === 'function' ? fallback(response) : fallback;
+}
+
+/**
+ * @description Reads a response's `Retry-After` header as whole seconds, or `undefined` if it is
+ * missing or isn't a positive number (the backend always sends seconds, never an HTTP date).
+ */
+export function readRetryAfterSeconds(response: Response): number | undefined {
+  const seconds = Number(response.headers.get('Retry-After'));
+  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : undefined;
 }
