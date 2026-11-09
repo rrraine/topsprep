@@ -134,12 +134,12 @@ export function decodeSubAnswers(value: string, count: number): string[] {
 }
 
 /**
- * @description The red "(2 subquestions)" note. It belongs directly under the question text, above
- * the Context box — not in the answer area.
+ * @description The red "(2 subquestions)" note. It belongs in the answering panel, directly above
+ * the per-part tabs rendered by `SubQuestionAnswer`.
  */
 export function SubQuestionNote({ count }: { count: number }): React.JSX.Element | null {
   if (count < 2) return null;
-  return <p className="mt-2 text-xs font-semibold text-pb-red-600">({count} subquestions)</p>;
+  return <p className="text-xs font-semibold text-pb-red-600">({count} subquestions)</p>;
 }
 
 export interface SubQuestionAnswerProps {

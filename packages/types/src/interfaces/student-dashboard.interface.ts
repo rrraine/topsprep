@@ -72,6 +72,10 @@ export interface StudentDashboardCountdown {
   examDateLabel: string | null;
   /** e.g. "Level 3 — Competent". `null` until a goal level is set. */
   goalLevelLabel: string | null;
+  /** `true` once the exam's calendar date has fully elapsed (not just `days === 0`, which is also
+   *  true on the exam day itself) — the Study Roadmap stops recommending new topics once this
+   *  flips true. Always `false` when no exam date is set. */
+  examHasPassed: boolean;
 }
 
 /** "7 Day Streak" card. */

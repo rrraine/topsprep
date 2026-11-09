@@ -55,18 +55,20 @@ const EMPTY_MCQ_QUESTION: PracticeMcqQuestion = {
 };
 
 /** Each topic's heading for the question panel: its domain code, domain and section as the trail
- *  ("M1 › Software Development › 1.1 Software Fundamentals"), then the topic's own syllabus
- *  number and name. */
+ *  ("M1 › Software Development › 1.1 Software Fundamentals"), the topic's own syllabus number and
+ *  name combined (`title`, for the sidebar's topic box), and the topic's bare name with no
+ *  syllabus code (`name`, for the question heading's topic line). */
 function buildTopicHeadings(
   overview: LibraryOverview,
-): Map<string, { trail: string; title: string }> {
-  const headings = new Map<string, { trail: string; title: string }>();
+): Map<string, { trail: string; title: string; name: string }> {
+  const headings = new Map<string, { trail: string; title: string; name: string }>();
   for (const domain of overview.domains) {
     for (const section of domain.sections) {
       for (const topic of section.subtopics) {
         headings.set(topic.id, {
           trail: `${domain.code} › ${domain.name} › ${section.num} ${section.name}`,
           title: `${topic.num} ${topic.name}`,
+          name: topic.name,
         });
       }
     }
@@ -105,8 +107,8 @@ export function AdaptivePracticeHost({
   const slot = slots[currentIndex];
 
   // Every mode names the current question's topic. Syllabus practice shows it above the question
-  // list; Zen, which mixes the whole syllabus, shows the full path at the top of the question
-  // itself instead, since it changes from question to question.
+  // list; Zen, which mixes the whole syllabus, shows just the topic name under the question
+  // heading instead, since it changes from question to question.
   const libraryQuery = useQuery({
     queryKey: ['library-overview'],
     queryFn: ({ signal }) => fetchLibraryOverview(signal),
@@ -196,12 +198,18 @@ export function AdaptivePracticeHost({
   }
 
   const status = session.status;
-  // Zen's question heading: "M1 › Software Development › 1.1 Software Fundamentals › 1.1.1 …",
-  // falling back to the bare topic name until the syllabus lookup arrives.
+  // Zen's question heading keeps the domain/section trail above "Question N" (e.g. "M1 ›
+  // Software Development › 1.1 Software Fundamentals"), falling back to the bare topic name
+  // until the syllabus lookup arrives. Targeted's single-topic sessions have no trail to show
+  // here (the trail already appears once, above the question list) — only `topicName` below.
   const question =
-    mode === 'ZEN' && slot && topicHeading
-      ? { ...slot.question, topic: `${topicHeading.trail} › ${topicHeading.title}` }
-      : slot?.question;
+    slot &&
+    (mode === 'ZEN' && topicHeading
+      ? { ...slot.question, topic: topicHeading.trail }
+      : { ...slot.question, topic: '' });
+  // The topic name shown under "Question N", with no syllabus code — Targeted's comes straight
+  // off the slot; Zen's comes from the syllabus lookup instead, once loaded.
+  const topicName = mode === 'ZEN' ? (topicHeading?.name ?? '') : (slot?.question.topic ?? '');
   const sessionTitle = mode === 'ZEN' ? 'Mixed practice' : (slot?.item.topicName ?? '—');
 
   // Drives the top bar's per-question dot strip. Correctness only ever shows when feedback is
@@ -224,6 +232,7 @@ export function AdaptivePracticeHost({
     sessionNumber: session.summary?.sessionNumber ?? 1,
     questions: slots.map((entry) => ({ id: entry.question.id, type: entry.question.type })),
     questionStatuses,
+    topicName,
     currentMaxPoints: slot?.item.maxPoints ?? 0,
     currentIndex,
     answeredQuestionIds: slots.filter((entry) => entry.result).map((entry) => entry.item.id),

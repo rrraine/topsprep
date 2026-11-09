@@ -32,6 +32,7 @@ import type {
   TopicMasteryEstimate,
 } from '@topsprep/types';
 import {
+  MOCK_EXAM_SUBJECTS,
   TOPCIT_LEVEL_SCORE_FLOORS,
   topcitGoalLevelLabel,
   topcitLevelForScore,
@@ -67,6 +68,7 @@ import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 import { buildLibraryOverview } from './library-overview.util.js';
+import { studyDaysUntilExam } from './study-days-remaining.util.js';
 import {
   buildSessionResult,
   buildSessionResultItemDetail,
@@ -391,14 +393,13 @@ export class StudentService {
   async getStudyPlanOverview(userId: string): Promise<StudyPlanOverview> {
     const user = await this.authService.findSafeUserById(userId);
     const effectiveTargetExamDate = user.targetExamDate ?? user.customTargetExamDate;
-    const countdown = toExamCountdown(
-      effectiveTargetExamDate,
-      user.goalCompetencyLevel,
-      new Date(),
-    );
+    const now = new Date();
+    const countdown = toExamCountdown(effectiveTargetExamDate, user.goalCompetencyLevel, now);
     const plan = await this.roadmapService.buildStudyPlan(userId, {
       goalCompetencyLevel: user.goalCompetencyLevel,
       daysUntilExam: daysUntilExamFrom(countdown),
+      studyDaysUntilExam: studyDaysUntilExam(now, effectiveTargetExamDate, user.studyDays),
+      examHasPassed: countdown.examHasPassed,
     });
     return {
       ...plan,
@@ -661,29 +662,27 @@ export class StudentService {
   async getDashboardOverview(userId: string): Promise<StudentDashboardOverview> {
     const user = await this.authService.findSafeUserById(userId);
     const now = new Date();
-    const countdown = toExamCountdown(
-      user.targetExamDate ?? user.customTargetExamDate,
-      user.goalCompetencyLevel,
-      now,
-    );
+    const effectiveTargetExamDate = user.targetExamDate ?? user.customTargetExamDate;
+    const countdown = toExamCountdown(effectiveTargetExamDate, user.goalCompetencyLevel, now);
     const daysUntilExam = daysUntilExamFrom(countdown);
 
-    const [activity, plan, weekStats, latestScore, radar, scoreChange, benchmark, preAssessment] =
+    const [activity, plan, weekStats, aggregateScore, radar, benchmark, preAssessment] =
       await Promise.all([
         this.progressSyncService.getStudyActivitySummary(userId),
         this.roadmapService.buildStudyPlan(userId, {
           goalCompetencyLevel: user.goalCompetencyLevel,
           daysUntilExam,
+          studyDaysUntilExam: studyDaysUntilExam(now, effectiveTargetExamDate, user.studyDays),
+          examHasPassed: countdown.examHasPassed,
         }),
         this.progressSyncService.getAnswerStatsSince(userId, startOfStudyWeek(now)),
-        this.mockExamService.getLatestProjectedScore(userId),
+        this.mockExamService.getAggregateEstimatedScore(userId),
         this.progressInsightsService.getStudyProfileRadar(userId, user.goalCompetencyLevel),
-        this.mockExamService.getScoreChangeSincePrevious(userId),
         this.mockExamService.getBenchmark(userId),
         this.progressSyncService.getPreAssessmentResult(userId),
       ]);
 
-    const currentPoints = latestScore ?? 0;
+    const currentPoints = aggregateScore.currentPoints;
     const currentLevel = topcitLevelForScore(currentPoints);
     const nextFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? null;
     const goalFloor =
@@ -695,13 +694,16 @@ export class StudentService {
     // "Up next" freezes to the very first topic the roadmap ever suggested for this student —
     // diagnostic-takers and skippers alike — captured lazily the first time this ever loads,
     // rather than re-picked as mastery changes afterward (unlike `priority`, which re-ranks live).
+    // Once the exam date has passed there's nothing left to recommend at all, so this frozen pick
+    // is suppressed too — otherwise it would keep resurfacing a topic the roadmap itself has
+    // already stopped suggesting.
     let firstSuggestedTopicId = user.firstSuggestedTopicId ?? null;
     if (firstSuggestedTopicId === null && priority.topicId !== null) {
       await this.authService.setFirstSuggestedTopicIfUnset(userId, priority.topicId);
       firstSuggestedTopicId = priority.topicId;
     }
     const frozenTopic =
-      firstSuggestedTopicId !== null
+      firstSuggestedTopicId !== null && !countdown.examHasPassed
         ? plan.topics.find((topic) => topic.id === firstSuggestedTopicId)
         : undefined;
     // No frozen topic resolvable (nothing ever captured yet, or it's no longer a valid syllabus
@@ -758,8 +760,8 @@ export class StudentService {
         currentPoints,
         targetPoints: goalFloor,
         pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - currentPoints),
-        scoreChangePoints: scoreChange.changePoints,
-        scoreChangeSinceLabel: scoreChange.sinceLabel,
+        scoreChangePoints: aggregateScore.scoreChangePoints,
+        scoreChangeSinceLabel: aggregateScore.scoreChangeSinceLabel,
         masteryProgress: toMasteryProgress(radar),
       },
       missions,
@@ -875,19 +877,26 @@ const MODULE_LABELS: Record<TopcitModuleCode, string> = {
 };
 
 /**
- * Goal tab's mastery-progress bar: the student's average current mastery across M1–M4 against
- * the goal level's required mastery, both straight from the same radar the TOPCIT Profile card
- * uses so the two never disagree. `percent` is truthfully 0 — not omitted — until at least one
- * module has a current mastery; `targetPercent` (the goal level's requirement) is always known,
- * so the bar and its labels still render in that empty state instead of disappearing.
+ * Goal tab's mastery-progress bar: the student's mastery across M1–M4 against the goal level's
+ * required mastery, both straight from the same radar the TOPCIT Profile card uses so the two
+ * never disagree. Weighted by each subject's official TOPCIT point share (`MOCK_EXAM_SUBJECTS` —
+ * the same 365/265/235/135 split the Mock Exam itself scores against), not a plain average — a
+ * subject with no current estimate counts as 0 of its own weight rather than being excluded, so
+ * practicing only one subject can't make the bar read as if the whole syllabus were covered.
+ * `percent` is truthfully 0 — not omitted — until at least one module has a current mastery (the
+ * weighted sum is naturally 0 in that case); `targetPercent` (the goal level's requirement) is
+ * always known, so the bar and its labels still render in that empty state instead of
+ * disappearing.
  */
 function toMasteryProgress(
   radar: StudyProfileRadar,
 ): StudentDashboardOverview['goal']['masteryProgress'] {
-  const tracked = radar.axes.filter((axis) => axis.current !== null);
-  if (tracked.length === 0) return { percent: 0, targetPercent: radar.targetPercent };
-  const average = tracked.reduce((sum, axis) => sum + axis.current!, 0) / tracked.length;
-  return { percent: Math.round(average), targetPercent: radar.targetPercent };
+  const totalWeight = MOCK_EXAM_SUBJECTS.reduce((sum, subject) => sum + subject.points, 0);
+  const weightedSum = radar.axes.reduce((sum, axis) => {
+    const weight = MOCK_EXAM_SUBJECTS.find((subject) => subject.code === axis.code)?.points ?? 0;
+    return sum + weight * (axis.current ?? 0);
+  }, 0);
+  return { percent: Math.round(weightedSum / totalWeight), targetPercent: radar.targetPercent };
 }
 
 /**

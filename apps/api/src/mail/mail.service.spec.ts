@@ -12,7 +12,7 @@ describe('MailService', () => {
     appConfig = {
       resendApiKey: 'test-resend-key',
       mailFromAddress: 'no-reply@topsprep.app',
-      mailFromName: 'TOPSPREP',
+      mailFromName: 'Pebble',
     };
     fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -44,7 +44,7 @@ describe('MailService', () => {
       expect(init.headers.Authorization).toBe('Bearer test-resend-key');
 
       const body = JSON.parse(init.body as string);
-      expect(body.from).toBe('TOPSPREP <no-reply@topsprep.app>');
+      expect(body.from).toBe('Pebble <no-reply@topsprep.app>');
       expect(body.to).toEqual(['student@example.com']);
       expect(body.html).toContain('https://app.topsprep.io/reset-password?token=abc');
       expect(body.text).toContain('https://app.topsprep.io/reset-password?token=abc');
@@ -96,7 +96,7 @@ describe('MailService', () => {
       expect(init.headers.Authorization).toBe('Bearer test-resend-key');
 
       const body = JSON.parse(init.body as string);
-      expect(body.from).toBe('TOPSPREP <no-reply@topsprep.app>');
+      expect(body.from).toBe('Pebble <no-reply@topsprep.app>');
       expect(body.to).toEqual(['student@example.com']);
       expect(body.html).toContain('https://app.topsprep.io/verify-email?token=abc');
       expect(body.text).toContain('https://app.topsprep.io/verify-email?token=abc');

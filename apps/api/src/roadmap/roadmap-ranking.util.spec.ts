@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TARGET_MASTERY,
+  HARD_MAX_PRIORITY_TOPIC_COUNT,
   PRIORITY_TOPIC_COUNT,
+  priorityTopicCountFor,
   rankRoadmapTopics,
+  SOFT_MAX_PRIORITY_TOPIC_COUNT,
   targetMasteryFor,
   type RoadmapMasteryInput,
 } from './roadmap-ranking.util.js';
@@ -22,6 +25,37 @@ describe('targetMasteryFor', () => {
     expect(targetMasteryFor(5)).toBeGreaterThan(targetMasteryFor(1));
     expect(targetMasteryFor(null)).toBe(DEFAULT_TARGET_MASTERY);
     expect(targetMasteryFor(9)).toBe(DEFAULT_TARGET_MASTERY);
+  });
+});
+
+describe('priorityTopicCountFor', () => {
+  it('stays at the floor with no exam date, or when the floor already covers the work', () => {
+    expect(priorityTopicCountFor(null, 50)).toBe(PRIORITY_TOPIC_COUNT);
+    expect(priorityTopicCountFor(30, 2)).toBe(PRIORITY_TOPIC_COUNT);
+  });
+
+  it('scales up enough per day to cover every topic needing work by exam day', () => {
+    // 10 topics still need work, 4 days left — 3 topics/day leaves two topics with no day left,
+    // so it steps up to 3/day... concretely: ceil(10/4) = 3, already the floor; try a tighter one.
+    expect(priorityTopicCountFor(2, 10)).toBe(5); // ceil(10/2) = 5
+  });
+
+  it('scales smoothly up to the soft cap of 6', () => {
+    expect(SOFT_MAX_PRIORITY_TOPIC_COUNT).toBe(6);
+    // 6 study days needed exactly at the soft cap — ceil(6/1) = 6, not bumped to the hard cap.
+    expect(priorityTopicCountFor(1, 6)).toBe(6);
+  });
+
+  it('jumps straight to the aggressive hard cap of 8 once the soft cap is not enough', () => {
+    expect(HARD_MAX_PRIORITY_TOPIC_COUNT).toBe(8);
+    // ceil(7/1) = 7, one over the soft cap — jumps to 8, not clamped to 7 or 6.
+    expect(priorityTopicCountFor(1, 7)).toBe(8);
+    // Still 8 no matter how far past the soft cap the math goes.
+    expect(priorityTopicCountFor(1, 50)).toBe(8);
+  });
+
+  it('treats an exam that is today (0 days left) as still having one study day', () => {
+    expect(priorityTopicCountFor(0, 4)).toBe(4);
   });
 });
 
@@ -102,6 +136,33 @@ describe('rankRoadmapTopics', () => {
     expect(ranked.filter((entry) => entry.status === 'priority')).toHaveLength(
       PRIORITY_TOPIC_COUNT,
     );
+  });
+
+  it('recommends nothing once the exam date has passed, even with plenty still below target', () => {
+    const topics = [topic('a', 0), topic('b', 1)];
+    const estimates = new Map([
+      ['a', mastery(0.1)],
+      ['b', mastery(0.2)],
+    ]);
+
+    const ranked = rankRoadmapTopics(topics, estimates, null, {
+      studyDaysUntilExam: 0,
+      examHasPassed: true,
+    });
+
+    expect(ranked.filter((entry) => entry.status === 'priority')).toHaveLength(0);
+    expect(ranked.map((entry) => entry.status)).toEqual(['developing', 'developing']);
+  });
+
+  it('recommends more than the floor per session when study days are short and a lot is still uncovered', () => {
+    const topics = Array.from({ length: 8 }, (_, index) => topic(`t${index}`, index));
+    // All 8 unpracticed — 2 study days left needs ceil(8/2) = 4/session.
+    const ranked = rankRoadmapTopics(topics, new Map(), null, {
+      studyDaysUntilExam: 2,
+      examHasPassed: false,
+    });
+
+    expect(ranked.filter((entry) => entry.status === 'priority')).toHaveLength(4);
   });
 
   it('ranks a pre-assessment-seeded topic (0 answers) by its estimate, not as not-started', () => {

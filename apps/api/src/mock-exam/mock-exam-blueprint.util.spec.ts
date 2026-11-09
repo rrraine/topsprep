@@ -29,15 +29,21 @@ function bank(type: PaperItemType, topics: number, perTopic: number): PaperCandi
   );
 }
 
-const none = { MCQ: 0, SHORT_ANSWER: 0, DESCRIPTION: 0 };
+const none = { MCQ: 0, SHORT_ANSWER: 0, DESCRIPTION: 0, CRITICAL_THINKING: 0 };
 
 describe('typeQuotas', () => {
   it('aims at the official score-weight mix when every type is available', () => {
-    const quotas = typeQuotas(21, { MCQ: 99, SHORT_ANSWER: 99, DESCRIPTION: 99 });
+    const quotas = typeQuotas(21, {
+      MCQ: 99,
+      SHORT_ANSWER: 99,
+      DESCRIPTION: 99,
+      CRITICAL_THINKING: 99,
+    });
 
     expect(Object.values(quotas).reduce((sum, value) => sum + value, 0)).toBe(21);
     expect(quotas.MCQ).toBeGreaterThan(quotas.SHORT_ANSWER);
     expect(quotas.DESCRIPTION).toBeGreaterThanOrEqual(1);
+    expect(quotas.CRITICAL_THINKING).toBeGreaterThanOrEqual(1);
   });
 
   it('fills an MCQ-only bank with MCQ', () => {
@@ -80,17 +86,37 @@ describe('assemblePaper', () => {
     expect(reused).toHaveLength(0);
   });
 
-  it('orders each subject MCQ → Short Answer → Description', () => {
+  it('orders each subject MCQ → Short Answer → Description → Critical Thinking', () => {
     const paper = assemblePaper(
-      [...bank('DESCRIPTION', 2, 3), ...bank('MCQ', 3, 10), ...bank('SHORT_ANSWER', 2, 3)],
+      [
+        ...bank('DESCRIPTION', 2, 3),
+        ...bank('MCQ', 3, 10),
+        ...bank('SHORT_ANSWER', 2, 3),
+        ...bank('CRITICAL_THINKING', 2, 3),
+      ],
       new Set(),
       seeded(5),
     )!;
     const m1Types = paper.filter((slot) => slot.subjectCode === 'M1').map((slot) => slot.type);
-    const order = ['MCQ', 'SHORT_ANSWER', 'DESCRIPTION'];
+    const order = ['MCQ', 'SHORT_ANSWER', 'DESCRIPTION', 'CRITICAL_THINKING'];
     const ranks = m1Types.map((type) => order.indexOf(type));
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
     expect(m1Types).toContain('DESCRIPTION');
+    expect(m1Types).toContain('CRITICAL_THINKING');
+  });
+
+  it('gives Critical Thinking a slot when the bank holds all four types', () => {
+    const paper = assemblePaper(
+      [
+        ...bank('MCQ', 5, 10),
+        ...bank('SHORT_ANSWER', 5, 10),
+        ...bank('DESCRIPTION', 5, 10),
+        ...bank('CRITICAL_THINKING', 5, 10),
+      ],
+      new Set(),
+      seeded(7),
+    )!;
+    expect(paper.filter((slot) => slot.type === 'CRITICAL_THINKING').length).toBeGreaterThan(0);
   });
 
   it('refuses when a subject can’t be filled', () => {

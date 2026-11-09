@@ -59,6 +59,8 @@ Nothing yet. Add new work here until the next version is cut.
 
 - **The email verification link now works.** Before, clicking it opened a page that didn't exist,
   so accounts stayed unverified and sign-in kept asking you to verify your email.
+- **Sign-in now tells you exactly how long to wait** when you have tried too many times, instead
+  of a vague "wait a few minutes".
 - New accounts must verify their email before logging in; after signing up you're sent back to Log in with a reminder to check your inbox. Terms and setup now appear on your first login.
 - The Dashboard's Up next card asks new students to set up their study plan (default: every day, 30 minutes).
 - The Benchmark tab loads faster as more students join.

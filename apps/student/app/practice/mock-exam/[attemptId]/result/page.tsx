@@ -85,7 +85,7 @@ async function downloadResultPdf(
   pdf.setTextColor(53, 53, 53);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8);
-  pdf.text('TOPSPREP', margin, 11);
+  pdf.text('Pebble', margin, 11);
   pdf.setTextColor(117, 131, 127);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
@@ -244,7 +244,7 @@ async function downloadResultPdf(
   pdf.setFontSize(6.5);
   pdf.setFont('helvetica', 'normal');
   pdf.text(
-    "Estimated from TOPSPREP's own practice items. Not an official TOPCIT score or certificate.",
+    "Estimated from Pebble's own practice items. Not an official TOPCIT score or certificate.",
     margin,
     footerY + 5,
   );
@@ -497,7 +497,7 @@ export default function MockExamResultPage(): React.JSX.Element {
           </div>
           <div className="mt-1 flex items-start justify-between gap-3">
             <p className="text-[13px] font-semibold text-pb-green-700">{result.readinessLabel}</p>
-            <PbButton variant="secondary" size="sm" onClick={() => router.push('/progress')}>
+            <PbButton variant="green" size="sm" onClick={() => router.push('/progress')}>
               View in Progress →
             </PbButton>
           </div>

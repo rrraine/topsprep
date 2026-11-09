@@ -1,7 +1,14 @@
 'use client';
 
 import type { LibraryDomain } from '@topsprep/types';
-import { PbGuidedTour, PbSearchInput, PbSelect, PebbleStudentShell } from '@topsprep/ui';
+import {
+  LibraryIcon,
+  PB_CARD,
+  PbGuidedTour,
+  PbSearchInput,
+  PbSelect,
+  PebbleStudentShell,
+} from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { LIBRARY_TYPE_FILTER_OPTIONS } from '../constants/library.constant';
@@ -72,6 +79,22 @@ export default function LibraryPage(): React.JSX.Element {
   });
 
   const domains = data.domains;
+  // Total published questions across every domain/section/subtopic — the whole question bank
+  // this screen is browsing, not just what's visible in the active tab/filter.
+  const totalQuestions = domains.reduce(
+    (sum, domain) =>
+      sum +
+      domain.sections.reduce(
+        (sectionSum, section) =>
+          sectionSum +
+          section.subtopics.reduce(
+            (subtopicSum, subtopic) => subtopicSum + subtopic.questions.length,
+            0,
+          ),
+        0,
+      ),
+    0,
+  );
   const filtering = keyword.trim().length > 0 || typeFilter !== 'all';
   const baseDomainCode = manualDomainCode ?? domains[0]?.code ?? null;
 
@@ -261,6 +284,20 @@ export default function LibraryPage(): React.JSX.Element {
 
         {error ? (
           <p className="text-[13px] text-pb-red-600">Couldn&apos;t reach the library service.</p>
+        ) : null}
+
+        {domains.length > 0 ? (
+          <div className={`${PB_CARD} flex w-fit items-center gap-3 px-5 py-3`}>
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-pb-surface-3">
+              <LibraryIcon className="size-5 text-pb-ink" />
+            </span>
+            <p className="text-[13px] text-pb-ink">
+              <span className="font-bold tabular-nums">{totalQuestions.toLocaleString()}</span>{' '}
+              <span className="text-pb-muted">
+                question{totalQuestions === 1 ? '' : 's'} in the question bank
+              </span>
+            </p>
+          </div>
         ) : null}
 
         <div className="flex flex-wrap items-start gap-2.5">

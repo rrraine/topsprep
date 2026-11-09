@@ -37,8 +37,7 @@ describe('StudentService', () => {
     hasCompletedSessionSince: ReturnType<typeof vi.fn>;
   };
   let mockExamService: {
-    getLatestProjectedScore: ReturnType<typeof vi.fn>;
-    getScoreChangeSincePrevious: ReturnType<typeof vi.fn>;
+    getAggregateEstimatedScore: ReturnType<typeof vi.fn>;
     getBenchmark: ReturnType<typeof vi.fn>;
   };
   let progressInsightsService: {
@@ -98,10 +97,11 @@ describe('StudentService', () => {
       hasCompletedSessionSince: vi.fn().mockResolvedValue(false),
     };
     mockExamService = {
-      getLatestProjectedScore: vi.fn().mockResolvedValue(null),
-      getScoreChangeSincePrevious: vi
-        .fn()
-        .mockResolvedValue({ changePoints: null, sinceLabel: null }),
+      getAggregateEstimatedScore: vi.fn().mockResolvedValue({
+        currentPoints: 0,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+      }),
       getBenchmark: vi.fn().mockResolvedValue(null),
     };
     progressInsightsService = {
@@ -508,7 +508,33 @@ describe('StudentService', () => {
       expect(roadmapService.buildStudyPlan).toHaveBeenCalledWith('user_1', {
         goalCompetencyLevel: 4,
         daysUntilExam: null,
+        studyDaysUntilExam: null,
+        examHasPassed: false,
       });
+    });
+
+    it('paces the roadmap off actual remaining study days, not raw calendar days', async () => {
+      vi.useFakeTimers().setSystemTime(new Date('2026-10-07T16:00:00Z')); // 2026-10-08 00:00 Manila
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        targetExamDate: new Date('2026-10-17T00:00:00Z'), // a Saturday
+        goalCompetencyLevel: 4,
+        studyDays: [true, true, true, true, true, false, false], // weekdays only
+        sessionLengthMinutes: 30,
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+      });
+      roadmapService.buildStudyPlan.mockResolvedValue({ topics: [] });
+
+      await service.getStudyPlanOverview('user_1');
+
+      // Weekdays between 2026-10-08 (inclusive) and 2026-10-16 (inclusive) — the exam date itself,
+      // 2026-10-17, is excluded: Thu 8, Fri 9, Mon 12, Tue 13, Wed 14, Thu 15, Fri 16 = 7 days.
+      expect(roadmapService.buildStudyPlan).toHaveBeenCalledWith(
+        'user_1',
+        expect.objectContaining({ studyDaysUntilExam: 7 }),
+      );
+
+      vi.useRealTimers();
     });
   });
 
@@ -860,6 +886,7 @@ describe('StudentService', () => {
         role: 'STUDENT',
         targetExamDate: new Date('2026-10-10T00:00:00Z'),
         goalCompetencyLevel: 3,
+        studyDays: [true, true, true, true, true, true, true],
         createdAt: new Date('2026-09-01T00:00:00Z'),
         updatedAt: new Date('2026-09-01T00:00:00Z'),
       });
@@ -900,7 +927,11 @@ describe('StudentService', () => {
         graded: 10,
         correct: 7,
       });
-      mockExamService.getLatestProjectedScore.mockResolvedValue(455);
+      mockExamService.getAggregateEstimatedScore.mockResolvedValue({
+        currentPoints: 455,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+      });
       roadmapService.buildStudyPlan.mockResolvedValue({
         priority: {
           topicId: 'topic_x',
@@ -944,7 +975,7 @@ describe('StudentService', () => {
         pointsToNextLevel: 145,
         scoreChangePoints: null,
         scoreChangeSinceLabel: null,
-        masteryProgress: { percent: 50, targetPercent: 80 },
+        masteryProgress: { percent: 34, targetPercent: 80 },
       });
       expect(overview.missions[0]).toMatchObject({
         topicId: 'topic_x',
@@ -1090,6 +1121,59 @@ describe('StudentService', () => {
         isPriority: false,
       });
       expect(overview.missions[1]).toMatchObject({ topicId: 'topic_new', description: 'Queries' });
+    });
+
+    it('stops resurfacing the frozen first-suggested topic once the exam date has passed', async () => {
+      authService.findSafeUserById.mockResolvedValue({
+        id: 'user_1',
+        targetExamDate: new Date('2026-10-10T00:00:00Z'),
+        goalCompetencyLevel: null,
+        studyDays: [true, true, true, true, true, true, true],
+        createdAt: new Date('2026-09-01T00:00:00Z'),
+        firstSuggestedTopicId: 'topic_old',
+      });
+      vi.useFakeTimers().setSystemTime(new Date('2026-10-10T08:00:00Z')); // exam day itself
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+      roadmapService.buildStudyPlan.mockResolvedValue({
+        priority: {
+          topicId: null,
+          topicName: null,
+          moduleLabel: null,
+          domainCode: null,
+          competencyPercent: null,
+          reasonText: null,
+          recommendedTopicCount: 0,
+          estimatedMinutes: 0,
+        },
+        moduleSummaries: [],
+        topics: [
+          {
+            id: 'topic_old',
+            name: 'Normalization',
+            moduleCode: 'M2',
+            status: 'developing',
+            competencyPercent: 65,
+          },
+        ],
+        totalQuestions: 0,
+        totalPoints: 0,
+        todayQueue: [],
+        weekdayLessonCount: 0,
+        weeklyFocus: [],
+      });
+
+      const overview = await service.getDashboardOverview('user_1');
+
+      expect(authService.setFirstSuggestedTopicIfUnset).not.toHaveBeenCalled();
+      expect(overview.missions).toEqual([]);
+
+      vi.useRealTimers();
     });
 
     it('keeps daysUntilExam null when no exam date is set, even though countdown.days is 0', async () => {

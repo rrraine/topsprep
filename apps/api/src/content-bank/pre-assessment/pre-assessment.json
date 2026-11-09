@@ -46,7 +46,7 @@
       "points": 3,
       "id": "dx-a-m1-1",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -70,7 +70,7 @@
       "points": 5,
       "id": "dx-a-m1-2",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -99,7 +99,7 @@
       "points": 5,
       "id": "dx-a-m1-3",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -128,7 +128,7 @@
       "points": 5,
       "id": "dx-a-m1-4",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -152,7 +152,7 @@
       "points": 7,
       "id": "dx-a-m1-5",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -173,7 +173,7 @@
       "points": 3,
       "id": "dx-a-m2-1",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -202,7 +202,7 @@
       "points": 5,
       "id": "dx-a-m2-2",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -228,7 +228,7 @@
       "points": 7,
       "id": "dx-a-m2-3",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -254,7 +254,7 @@
       "points": 5,
       "id": "dx-a-m2-4",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -280,7 +280,7 @@
       "points": 5,
       "id": "dx-a-m2-5",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -301,7 +301,7 @@
       "points": 3,
       "id": "dx-a-m3-1",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -327,7 +327,7 @@
       "points": 5,
       "id": "dx-a-m3-2",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -348,7 +348,7 @@
       "points": 5,
       "id": "dx-a-m3-3",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -369,7 +369,7 @@
       "points": 5,
       "id": "dx-a-m3-4",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -390,7 +390,7 @@
       "points": 7,
       "id": "dx-a-m3-5",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -411,7 +411,7 @@
       "points": 3,
       "id": "dx-a-m4-1",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -437,7 +437,7 @@
       "points": 5,
       "id": "dx-a-m4-2",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -466,7 +466,7 @@
       "points": 5,
       "id": "dx-a-m4-3",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -492,7 +492,7 @@
       "points": 5,
       "id": "dx-a-m4-4",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1
@@ -518,7 +518,7 @@
       "points": 7,
       "id": "dx-a-m4-5",
       "form": "A",
-      "reviewStatus": "pending_review",
+      "reviewStatus": "approved",
       "source": "ai_drafted",
       "isDiagnostic": true,
       "version": 1

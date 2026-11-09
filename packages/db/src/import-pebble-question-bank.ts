@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
@@ -16,6 +16,20 @@ const WORKBOOK_PATH = resolve(
   '../../../docs/question_bank/Pebble_Question_Bank_Partial.xlsx',
 );
 const REPORT_PATH = resolve(__dirname, '../../../docs/question_bank/import-report.md');
+
+// Source images the user drops in by hand, named `question_id_<Question placeholder id>_image.png`
+// (the sheet's own `ContextBlockImage.id` is a separate, unrelated counter — don't key off it).
+// Copied into the Student app's `public/` so Next.js serves them at a stable same-origin URL —
+// this app has no real file-storage model yet (see `PracticeItemContext`'s doc comment).
+const QUESTION_IMAGES_SOURCE_DIR = resolve(
+  __dirname,
+  '../../../docs/question_bank/Question Images',
+);
+const QUESTION_IMAGES_PUBLIC_DIR = resolve(
+  __dirname,
+  '../../../apps/student/public/question-images',
+);
+const QUESTION_IMAGES_URL_PREFIX = '/question-images';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL }),
@@ -96,6 +110,25 @@ function sheetRows(workbook: XLSX.WorkBook, name: string): unknown[][] {
 const FALLBACK_ALT_TEXT = 'Reference image not available yet.';
 const PLACEHOLDER_SUFFIX = '-placeholder';
 
+/** Builds the Question-placeholder-id-keyed filename and copies every real image from
+ *  `docs/question_bank/Question Images/` into the Student app's `public/question-images/` so
+ *  they're reachable at `${QUESTION_IMAGES_URL_PREFIX}/<filename>`. Returns the set of filenames
+ *  actually found on disk — `buildChildren` uses this to tell a real image apart from a question
+ *  that merely claims `contextType = IMAGE` with nothing to back it yet. */
+function copyQuestionImages(): Set<string> {
+  mkdirSync(QUESTION_IMAGES_PUBLIC_DIR, { recursive: true });
+  const filenames = existsSync(QUESTION_IMAGES_SOURCE_DIR)
+    ? readdirSync(QUESTION_IMAGES_SOURCE_DIR)
+    : [];
+  for (const filename of filenames) {
+    copyFileSync(
+      resolve(QUESTION_IMAGES_SOURCE_DIR, filename),
+      resolve(QUESTION_IMAGES_PUBLIC_DIR, filename),
+    );
+  }
+  return new Set(filenames);
+}
+
 interface ImportReport {
   schoolsCreated: string[];
   schoolsSkippedAsDuplicate: Array<{ name: string; matchedExisting: string }>;
@@ -106,6 +139,7 @@ interface ImportReport {
    *  an image fell back to a placeholder path + default altText; missing text got no context
    *  block at all (`context_blocks_textcode_scoped` requires non-null text for TEXTCODE). */
   questionsWithIncompleteContext: number[];
+  imagesCopied: number;
   preTestQuestionsSkipped: number;
 }
 
@@ -172,6 +206,7 @@ function buildChildren(
   type: QuestionType,
   row: unknown[],
   contextBlockImagesById: Map<number, { imagePath: string | null; altText: string | null }>,
+  availableImageFilenames: Set<string>,
   report: ImportReport,
   placeholderId: number,
 ): QuestionChildren {
@@ -190,17 +225,33 @@ function buildChildren(
   } else if (contextTypeRaw === 2) {
     const imageId = toInt(row[7]);
     const image = imageId !== null ? contextBlockImagesById.get(imageId) : undefined;
-    const hadRealData = !!image?.imagePath || !!image?.altText;
-    const basePath = image?.imagePath ?? `question_${placeholderId}_image.png`;
-    if (!hadRealData) report.questionsWithIncompleteContext.push(placeholderId);
-    contextBlockCreate = {
-      contextType: ContextType.IMAGE,
-      contextTextcode: null,
-      image: {
-        imagePath: `${basePath}${PLACEHOLDER_SUFFIX}`,
-        altText: image?.altText ?? FALLBACK_ALT_TEXT,
-      },
-    };
+    // The real image file on disk is named after the Question's own placeholder id, not the
+    // sheet's unrelated `ContextBlockImage.id` counter — `image?.imagePath` (same convention) is
+    // only a secondary source for the placeholder fallback name below.
+    const filename = `question_id_${placeholderId}_image.png`;
+    const altText = image?.altText ?? null;
+    if (availableImageFilenames.has(filename)) {
+      if (!altText) report.questionsWithIncompleteContext.push(placeholderId);
+      contextBlockCreate = {
+        contextType: ContextType.IMAGE,
+        contextTextcode: null,
+        image: {
+          imagePath: `${QUESTION_IMAGES_URL_PREFIX}/${filename}`,
+          altText: altText ?? FALLBACK_ALT_TEXT,
+        },
+      };
+    } else {
+      report.questionsWithIncompleteContext.push(placeholderId);
+      const basePath = image?.imagePath ?? filename;
+      contextBlockCreate = {
+        contextType: ContextType.IMAGE,
+        contextTextcode: null,
+        image: {
+          imagePath: `${basePath}${PLACEHOLDER_SUFFIX}`,
+          altText: altText ?? FALLBACK_ALT_TEXT,
+        },
+      };
+    }
   }
 
   if (type === QuestionType.MULTIPLE_CHOICE) {
@@ -241,6 +292,7 @@ async function importQuestions(
   domainIdByPlaceholder: Map<number, number>,
   topicIdByPlaceholder: Map<number, string>,
   contextBlockImagesById: Map<number, { imagePath: string | null; altText: string | null }>,
+  availableImageFilenames: Set<string>,
   report: ImportReport,
 ): Promise<void> {
   for (const row of sheetRows(workbook, sheetName)) {
@@ -277,7 +329,14 @@ async function importQuestions(
     const aiExplanationText = cell(row[11]) ?? '';
     const createdAt = toDate(row[13]);
     const updatedAt = toDate(row[14]);
-    const children = buildChildren(type, row, contextBlockImagesById, report, placeholderId);
+    const children = buildChildren(
+      type,
+      row,
+      contextBlockImagesById,
+      availableImageFilenames,
+      report,
+      placeholderId,
+    );
     const questionId = deterministicUuid(`${ID_NAMESPACE}:question:${sheetName}:${placeholderId}`);
 
     const existing = await prisma.question.findUnique({
@@ -362,6 +421,9 @@ function writeReport(report: ImportReport): void {
       ({ name, matchedExisting }) => `  - "${name}" -> matched existing "${matchedExisting}"`,
     ),
     '',
+    '## Context block images',
+    `- Copied from docs/question_bank/Question Images/ into apps/student/public/question-images/: ${report.imagesCopied}`,
+    '',
     '## Questions',
     `- Created: ${report.questionsCreated}`,
     `- Updated (already imported from a prior run): ${report.questionsUpdated}`,
@@ -394,6 +456,7 @@ async function main(): Promise<void> {
     questionsUpdated: 0,
     questionsSkipped: [],
     questionsWithIncompleteContext: [],
+    imagesCopied: 0,
     preTestQuestionsSkipped: rawSheetRows(workbook, 'Pre-Test Questions').length,
   };
 
@@ -430,6 +493,9 @@ async function main(): Promise<void> {
     }
   }
 
+  const availableImageFilenames = copyQuestionImages();
+  report.imagesCopied = availableImageFilenames.size;
+
   await importSchools(workbook, report);
   await importQuestions(
     workbook,
@@ -437,6 +503,7 @@ async function main(): Promise<void> {
     domainIdByPlaceholder,
     topicIdByPlaceholder,
     contextBlockImagesById,
+    availableImageFilenames,
     report,
   );
 

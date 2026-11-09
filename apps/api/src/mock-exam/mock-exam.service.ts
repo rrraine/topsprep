@@ -42,7 +42,12 @@ import {
   type MockExamResponseInput,
 } from '../progress-sync/index.js';
 import { PrismaService } from '../prisma/index.js';
-import { baselineEstimates, estimatesAsOf, sectionPercents } from '../roadmap/index.js';
+import {
+  baselineEstimates,
+  estimatesAsOf,
+  sectionPercents,
+  subjectPercents,
+} from '../roadmap/index.js';
 import {
   assemblePaper,
   canAssemblePaper,
@@ -52,6 +57,7 @@ import {
   type ScoredSlot,
 } from './mock-exam-blueprint.util.js';
 import { buildBenchmark, type BenchmarkReport } from './mock-exam-benchmark.util.js';
+import { aggregateEstimatedScore, masteryImpliedScore } from './score-aggregation.util.js';
 
 /** Answers arriving this long after the deadline still count — network latency on the last save. */
 const SUBMISSION_GRACE_MS = 60_000;
@@ -149,7 +155,8 @@ function toMockExamQuestion(item: StudentPracticeItem, subjectCode: string): Moc
     ...(content.type === 'short-answer' && content.requiredCount > 1
       ? { requiredCount: content.requiredCount }
       : {}),
-    ...(content.type === 'description' && content.subQuestionCount
+    ...((content.type === 'description' || content.type === 'critical-thinking') &&
+    content.subQuestionCount
       ? { subQuestionCount: content.subQuestionCount }
       : {}),
   };
@@ -171,9 +178,6 @@ function toRawAnswer(item: GradableItemRecord, stored: StoredAnswer): Record<str
     case 'description':
       return { type: 'description', text: stored.value };
     case 'critical-thinking':
-      // Unreachable in practice — Critical Thinking has no Mock Exam paper slot (see
-      // `toPaperItemType` in mock-exam-blueprint.util.ts) — kept only so this switch stays
-      // exhaustive against `GradableContent`.
       return { type: 'critical-thinking', text: stored.value };
   }
 }
@@ -556,34 +560,57 @@ export class MockExamService {
     };
   }
 
-  /** The student's most recent Mock Exam projected score (0–1000), or `null` before their first. */
-  async getLatestProjectedScore(userId: string): Promise<number | null> {
-    const report = await this.prisma.mockExamReport.findFirst({
-      where: { session: { userId } },
-      orderBy: { generatedAt: 'desc' },
-      select: { projectedScore: true },
-    });
-    return report?.projectedScore ?? null;
-  }
-
   /**
-   * @description The Dashboard Goal tab's score-change row (SCREEN_SPECS S4 v4.1): the latest
-   * Mock Exam's projected score against the one right before it. `null` together until there are
-   * at least two attempts to compare.
+   * @description The Dashboard Goal tab's Total Estimated TOPCIT Score (SCREEN_SPECS S4 v4.1) and
+   * its score-change row — aggregated across every session the student has ever answered, not
+   * just their newest Mock Exam attempt. `currentPoints` blends a recency-weighted average of all
+   * past Mock Exam attempts with a mastery-implied score from current per-topic BKT mastery
+   * (`masteryImpliedScore`/`aggregateEstimatedScore` in `score-aggregation.util.ts`) — practice
+   * between exams moves this number instead of it only changing on the next full attempt.
+   * `scoreChangePoints`/`scoreChangeSinceLabel` compare that against the same aggregate
+   * reconstructed as of the student's previous Mock Exam attempt (via `estimatesAsOf`'s existing
+   * point-in-time snapshot lookup); `null` together until there are at least two attempts.
    */
-  async getScoreChangeSincePrevious(
-    userId: string,
-  ): Promise<{ changePoints: number | null; sinceLabel: string | null }> {
-    const [latest, previous] = await this.prisma.mockExamReport.findMany({
+  async getAggregateEstimatedScore(userId: string): Promise<{
+    currentPoints: number;
+    scoreChangePoints: number | null;
+    scoreChangeSinceLabel: string | null;
+  }> {
+    const reports = await this.prisma.mockExamReport.findMany({
       where: { session: { userId } },
-      orderBy: { generatedAt: 'desc' },
-      take: 2,
+      orderBy: { generatedAt: 'asc' },
       select: { projectedScore: true, generatedAt: true },
     });
-    if (!latest || !previous) return { changePoints: null, sinceLabel: null };
+    const [topics, estimates, snapshots] = await Promise.all([
+      this.contentBank.listSyllabusTopicsInOrder(),
+      this.progressSync.getMasteryEstimates(userId),
+      this.progressSync.getMasterySnapshots(userId),
+    ]);
+
+    const currentByTopic = new Map(estimates.map((row) => [row.topicId, row.estimate]));
+    const currentPoints = aggregateEstimatedScore(
+      masteryImpliedScore(subjectPercents(topics, currentByTopic)),
+      reports,
+    ).score;
+
+    if (reports.length < 2) {
+      return { currentPoints, scoreChangePoints: null, scoreChangeSinceLabel: null };
+    }
+
+    const previous = reports[reports.length - 2]!;
+    const beforeByTopic = estimatesAsOf(snapshots, previous.generatedAt);
+    const reportsAsOfPrevious = reports.filter(
+      (report) => report.generatedAt <= previous.generatedAt,
+    );
+    const previousPoints = aggregateEstimatedScore(
+      masteryImpliedScore(subjectPercents(topics, beforeByTopic)),
+      reportsAsOfPrevious,
+    ).score;
+
     return {
-      changePoints: latest.projectedScore - previous.projectedScore,
-      sinceLabel: `since ${SCORE_CHANGE_DATE_FORMATTER.format(previous.generatedAt)}`,
+      currentPoints,
+      scoreChangePoints: currentPoints - previousPoints,
+      scoreChangeSinceLabel: `since ${SCORE_CHANGE_DATE_FORMATTER.format(previous.generatedAt)}`,
     };
   }
 
@@ -835,11 +862,9 @@ export class MockExamService {
   }
 }
 
-/** Maps `QuestionType` to `PaperItemType` (the official TOPCIT paper's own type labels) — the two
- *  diverge: `CRITICAL_THINKING` isn't one of the official question types the real exam
- *  structure/score weights are defined over (`MOCK_EXAM_TYPE_SCORE_WEIGHTS`), so it has no paper
- *  slot and is filtered out by callers before this runs (see `toPaperCandidates`). */
-function toPaperItemType(type: Exclude<QuestionType, 'CRITICAL_THINKING'>): PaperItemType {
+/** Maps `QuestionType` to `PaperItemType` (the official TOPCIT paper's own type labels, plus
+ *  Critical Thinking's own slot — see `PAPER_TYPE_ORDER`). */
+function toPaperItemType(type: QuestionType): PaperItemType {
   switch (type) {
     case QuestionType.MULTIPLE_CHOICE:
       return 'MCQ';
@@ -847,25 +872,24 @@ function toPaperItemType(type: Exclude<QuestionType, 'CRITICAL_THINKING'>): Pape
       return 'SHORT_ANSWER';
     case QuestionType.DESCRIPTIVE:
       return 'DESCRIPTION';
+    case QuestionType.CRITICAL_THINKING:
+      return 'CRITICAL_THINKING';
   }
 }
 
 function toPaperCandidate(candidate: {
   id: string;
   topicId: string;
-  type: Exclude<QuestionType, 'CRITICAL_THINKING'>;
+  type: QuestionType;
   subjectCode: string;
 }): { id: string; topicId: string; type: PaperItemType; subjectCode: string } {
   return { ...candidate, type: toPaperItemType(candidate.type) };
 }
 
-/** Drops Critical Thinking candidates (no paper slot — see `toPaperItemType`) before mapping the
- *  rest onto `PaperCandidate`. The one place every `listMockExamCandidates()` result must pass
- *  through before reaching `canAssemblePaper`/`assemblePaper`. */
+/** Maps every `listMockExamCandidates()` result onto `PaperCandidate` — the one place every
+ *  result must pass through before reaching `canAssemblePaper`/`assemblePaper`. */
 function toPaperCandidates(
   candidates: Array<{ id: string; topicId: string; type: QuestionType; subjectCode: string }>,
 ): Array<{ id: string; topicId: string; type: PaperItemType; subjectCode: string }> {
-  return candidates
-    .filter((candidate) => candidate.type !== QuestionType.CRITICAL_THINKING)
-    .map((candidate) => toPaperCandidate(candidate as Parameters<typeof toPaperCandidate>[0]));
+  return candidates.map((candidate) => toPaperCandidate(candidate));
 }

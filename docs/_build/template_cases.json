@@ -1,0 +1,1835 @@
+[
+  {
+    "n": 1,
+    "id": "REG-01",
+    "purpose": "Register with valid, nominal data.",
+    "inputs": "email juan.delacruz@cit.edu, password PebbleReview2026",
+    "expected": "Expected: 201; body has accessToken; refresh cookie set; row has role STUDENT, bcrypt hash (not plain text).",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.1.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.1.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): classes EM1, PV1 ●​ Boundary Value Analysis (BVA): nominal ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 2,
+    "id": "REG-02",
+    "purpose": "Reject a duplicate email.",
+    "inputs": "email maria.santos@cit.edu, password PebbleReview2026",
+    "expected": "Expected: 409 \"An account with this email already exists\"; still 1 row for that email.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.2.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.2.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class EMI4 ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 3,
+    "id": "REG-03",
+    "purpose": "Duplicate check ignores letter case.",
+    "inputs": "email MARIA.Santos@CIT.edu, password PebbleReview2026",
+    "expected": "Expected: 409; no new row.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.3.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.3.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class EMI4 ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 4,
+    "id": "REG-04",
+    "purpose": "Reject a malformed email.",
+    "inputs": "email juan.delacruz.cit.edu",
+    "expected": "Expected: 400, message mentions email; no row.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.4.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.4.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class EMI1 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 5,
+    "id": "REG-05",
+    "purpose": "Reject a missing email.",
+    "inputs": "body without email",
+    "expected": "Expected: 400; no row.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.5.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.5.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class EMI2 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 6,
+    "id": "REG-06",
+    "purpose": "Accept email one below max.",
+    "inputs": "253-char email",
+    "expected": "Expected: 201.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.6.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.6.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max−1 ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 7,
+    "id": "REG-07",
+    "purpose": "Accept email at max.",
+    "inputs": "254-char email",
+    "expected": "Expected: 201.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.7.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.7.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 8,
+    "id": "REG-08",
+    "purpose": "Reject email one above max.",
+    "inputs": "255-char email",
+    "expected": "Expected: 400; no row.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.8.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.8.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class EMI3 ●​ Boundary Value Analysis (BVA): max+1 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 9,
+    "id": "REG-09",
+    "purpose": "Reject email below shortest valid form.",
+    "inputs": "a@b.c (5 chars)",
+    "expected": "Expected: 400.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.9.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.9.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): min−1 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 10,
+    "id": "REG-10",
+    "purpose": "Accept shortest valid email.",
+    "inputs": "a@b.co (6 chars)",
+    "expected": "Expected: 201.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.10.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.10.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): min ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 11,
+    "id": "REG-11",
+    "purpose": "Accept email one above min.",
+    "inputs": "ab@b.co (7 chars)",
+    "expected": "Expected: 201.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.11.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.11.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): min+1 ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 12,
+    "id": "REG-12",
+    "purpose": "Reject a missing password.",
+    "inputs": "body without password",
+    "expected": "Expected: 400; no row.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.12.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.12.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PI1 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 13,
+    "id": "REG-13",
+    "purpose": "Reject password one below min.",
+    "inputs": "Pebble1 (7)",
+    "expected": "Expected: 400 \"password must be longer than or equal to 8 characters\".",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.13.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.13.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PI2 ●​ Boundary Value Analysis (BVA): min−1 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 14,
+    "id": "REG-14",
+    "purpose": "Accept password at min.",
+    "inputs": "Pebble12 (8)",
+    "expected": "Expected: 201.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.14.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.14.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): min ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 15,
+    "id": "REG-15",
+    "purpose": "Accept password one above min.",
+    "inputs": "Pebble123 (9)",
+    "expected": "Expected: 201.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.15.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.15.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): min+1 ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 16,
+    "id": "REG-16",
+    "purpose": "Accept password one below max.",
+    "inputs": "Pebble1 + 64 × a (71)",
+    "expected": "Expected: 201.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.16.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.16.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max−1 ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 17,
+    "id": "REG-17",
+    "purpose": "Accept password at max.",
+    "inputs": "Pebble1 + 65 × a (72)",
+    "expected": "Expected: 201; login with the same 72 chars succeeds.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.17.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.17.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 18,
+    "id": "REG-18",
+    "purpose": "Reject password one above max.",
+    "inputs": "Pebble1 + 66 × a (73)",
+    "expected": "Expected: 400 \"…shorter than or equal to 72 characters\".",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.18.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.18.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PI3 ●​ Boundary Value Analysis (BVA): max+1 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 19,
+    "id": "REG-19",
+    "purpose": "Complexity: uppercase required.",
+    "inputs": "pebblereview2026",
+    "expected": "Expected: 400 \"password must contain an uppercase letter, a lowercase letter, and a number\".",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.19.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.19.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PI4 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 20,
+    "id": "REG-20",
+    "purpose": "Complexity: lowercase required.",
+    "inputs": "PEBBLEREVIEW2026",
+    "expected": "Expected: 400, same message.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.20.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.20.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PI5 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 21,
+    "id": "REG-21",
+    "purpose": "Complexity: digit required.",
+    "inputs": "PebbleReviewNow",
+    "expected": "Expected: 400, same message.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.21.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.21.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PI6 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 22,
+    "id": "REG-22",
+    "purpose": "Client cannot choose Admin role.",
+    "inputs": "valid body + \"role\": \"ADMIN\"",
+    "expected": "Expected: 201; stored role = STUDENT; JWT role claim = STUDENT.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.22.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.22.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class RV2 ●​ Decision Table: Rule 1 (role note)"
+  },
+  {
+    "n": 23,
+    "id": "REG-23",
+    "purpose": "Accept first name at max length.",
+    "inputs": "valid body + firstName of 100 chars",
+    "expected": "Expected: 201; firstName stored.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.23.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.23.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class NV2 ●​ Boundary Value Analysis (BVA): max ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 24,
+    "id": "REG-24",
+    "purpose": "Reject first name over max.",
+    "inputs": "valid body + firstName of 101 chars",
+    "expected": "Expected: 400; no row.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.24.2.",
+      "Record the HTTP status and response body.",
+      "Query the users table for the email and compare the row (or its absence) with 3.24.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class NI1 ●​ Boundary Value Analysis (BVA): max+1 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 25,
+    "id": "REG-25",
+    "purpose": "Register a new Google account.",
+    "inputs": "profile { id: \"g-2002\", email: \"pedro@gmail.com\", email_verified: true }",
+    "expected": "Expected: Redirect to /auth/callback?code=…; new row: role STUDENT, googleId g-2002, password null, emailVerifiedAt set.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Stub GoogleStrategy so the OAuth callback receives the Google profile in 3.25.2.",
+      "Call GET /api/v1/auth/google/callback.",
+      "Record the redirect URL, then query the users table and compare with 3.25.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): classes GV1, GID1, GE1 ●​ Decision Table: Rule 8"
+  },
+  {
+    "n": 26,
+    "id": "REG-26",
+    "purpose": "Google email already used by a local account.",
+    "inputs": "profile { id: \"g-3003\", email: \"maria.santos@cit.edu\", email_verified: true }",
+    "expected": "Expected: Redirect with ?googleError=account_conflict; no new row; Maria's row unchanged.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Stub GoogleStrategy so the OAuth callback receives the Google profile in 3.26.2.",
+      "Call GET /api/v1/auth/google/callback.",
+      "Record the redirect URL, then query the users table and compare with 3.26.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class GE2 ●​ Decision Table: Rule 7"
+  },
+  {
+    "n": 27,
+    "id": "REG-27",
+    "purpose": "Returning Google user signs in, not re-registered.",
+    "inputs": "profile { id: \"g-1001\", email: \"ana.google@gmail.com\", email_verified: true }",
+    "expected": "Expected: Redirect to /auth/callback?code=…; row count unchanged.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Stub GoogleStrategy so the OAuth callback receives the Google profile in 3.27.2.",
+      "Call GET /api/v1/auth/google/callback.",
+      "Record the redirect URL, then query the users table and compare with 3.27.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class GID2 ●​ Decision Table: Rule 6"
+  },
+  {
+    "n": 28,
+    "id": "REG-28",
+    "purpose": "Reject unverified Google email.",
+    "inputs": "profile { id: \"g-4004\", email: \"x@gmail.com\", email_verified: false }",
+    "expected": "Expected: Redirect with ?googleError=email_not_verified; no row.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Stub GoogleStrategy so the OAuth callback receives the Google profile in 3.28.2.",
+      "Call GET /api/v1/auth/google/callback.",
+      "Record the redirect URL, then query the users table and compare with 3.28.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class GI2 ●​ Decision Table: Rule 5"
+  },
+  {
+    "n": 29,
+    "id": "REG-29",
+    "purpose": "Reject Google profile with no email.",
+    "inputs": "profile { id: \"g-5005\", emails: [] }",
+    "expected": "Expected: Redirect with ?googleError=missing_email; loginOrRegisterWithGoogle never called.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Stub GoogleStrategy so the OAuth callback receives the Google profile in 3.29.2.",
+      "Call GET /api/v1/auth/google/callback.",
+      "Record the redirect URL, then query the users table and compare with 3.29.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class GI1 ●​ Decision Table: Rule 4"
+  },
+  {
+    "n": 30,
+    "id": "REG-30",
+    "purpose": "Unexpected DB error is not hidden as 409.",
+    "inputs": "register() with create throwing new Error(\"connection lost\")",
+    "expected": "Expected: The same error is rethrown (API returns 500), not a ConflictException.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Instantiate AuthService with PrismaService mocked (vi.fn()) as described in 3.30.2.",
+      "Call the method named in 3.30.2 and capture the thrown error.",
+      "Compare the error type and message with 3.30.3."
+    ],
+    "tech": "●​ Statement/Branch Coverage: closes auth.service 348 false"
+  },
+  {
+    "n": 31,
+    "id": "REG-31",
+    "purpose": "Race: Google email taken between lookup and insert.",
+    "inputs": "loginOrRegisterWithGoogle(), both lookups return null, create throws Prisma P2002",
+    "expected": "Expected: ConflictException (409).",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Instantiate AuthService with PrismaService mocked (vi.fn()) as described in 3.31.2.",
+      "Call the method named in 3.31.2 and capture the thrown error.",
+      "Compare the error type and message with 3.31.3."
+    ],
+    "tech": "●​ Decision Table: Rule 7 ●​ Statement/Branch Coverage: closes auth.service 478 true"
+  },
+  {
+    "n": 32,
+    "id": "REG-32",
+    "purpose": "Unexpected DB error on Google create.",
+    "inputs": "as REG-31, create throws new Error(\"connection lost\")",
+    "expected": "Expected: The same error is rethrown.",
+    "steps": [
+      "Set up Fixture A (Section 3 introduction).",
+      "Instantiate AuthService with PrismaService mocked (vi.fn()) as described in 3.32.2.",
+      "Call the method named in 3.32.2 and capture the thrown error.",
+      "Compare the error type and message with 3.32.3."
+    ],
+    "tech": "●​ Statement/Branch Coverage: closes auth.service 478 false Module B - Exam Goal & Countdown"
+  },
+  {
+    "n": 33,
+    "id": "EXM-01",
+    "purpose": "Set a nominal goal level only.",
+    "inputs": "{ \"goalLevel\": 3 }",
+    "expected": "Expected: 204; goalLevel = 3; targetExamDate still 2026-11-15.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.33.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.33.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): classes GL1, TD3 ●​ Boundary Value Analysis (BVA): nominal ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 34,
+    "id": "EXM-02",
+    "purpose": "Reject goal level below min.",
+    "inputs": "{ \"goalLevel\": 0 }",
+    "expected": "Expected: 400 \"goalLevel must not be less than 1\"; goalLevel still 2.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.34.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.34.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class GLI1 ●​ Boundary Value Analysis (BVA): min−1"
+  },
+  {
+    "n": 35,
+    "id": "EXM-03",
+    "purpose": "Accept goal level at min.",
+    "inputs": "{ \"goalLevel\": 1 }",
+    "expected": "Expected: 204; goalLevel = 1.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.35.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.35.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): min"
+  },
+  {
+    "n": 36,
+    "id": "EXM-04",
+    "purpose": "Accept goal level one above min.",
+    "inputs": "{ \"goalLevel\": 2 }",
+    "expected": "Expected: 204; goalLevel = 2.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.36.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.36.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): min+1"
+  },
+  {
+    "n": 37,
+    "id": "EXM-05",
+    "purpose": "Accept goal level one below max.",
+    "inputs": "{ \"goalLevel\": 4 }",
+    "expected": "Expected: 204; goalLevel = 4.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.37.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.37.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max−1"
+  },
+  {
+    "n": 38,
+    "id": "EXM-06",
+    "purpose": "Accept goal level at max.",
+    "inputs": "{ \"goalLevel\": 5 }",
+    "expected": "Expected: 204; goalLevel = 5.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.38.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.38.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max"
+  },
+  {
+    "n": 39,
+    "id": "EXM-07",
+    "purpose": "Reject goal level above max.",
+    "inputs": "{ \"goalLevel\": 6 }",
+    "expected": "Expected: 400 \"goalLevel must not be greater than 5\".",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.39.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.39.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class GLI2 ●​ Boundary Value Analysis (BVA): max+1"
+  },
+  {
+    "n": 40,
+    "id": "EXM-08",
+    "purpose": "Reject a non-integer goal level.",
+    "inputs": "{ \"goalLevel\": 3.5 }",
+    "expected": "Expected: 400 \"goalLevel must be an integer number\".",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.40.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.40.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class GLI3"
+  },
+  {
+    "n": 41,
+    "id": "EXM-09",
+    "purpose": "Reject a non-date string.",
+    "inputs": "{ \"targetExamDate\": \"next month\" }",
+    "expected": "Expected: 400 (DTO); date still 2026-11-15.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.41.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.41.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TDI1 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 42,
+    "id": "EXM-10",
+    "purpose": "Reject yesterday.",
+    "inputs": "{ \"targetExamDate\": \"2026-10-04\" }",
+    "expected": "Expected: 400 \"targetExamDate cannot be in the past\".",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.42.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.42.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TDI2 ●​ Boundary Value Analysis (BVA): min−1 ●​ Decision Table: Rule 4"
+  },
+  {
+    "n": 43,
+    "id": "EXM-11",
+    "purpose": "Accept today.",
+    "inputs": "{ \"targetExamDate\": \"2026-10-05\" }",
+    "expected": "Expected: 204; stored 2026-10-05; goalLevel still 2.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.43.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.43.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): classes TD1, GL2 ●​ Boundary Value Analysis (BVA): min ●​ Decision Table: Rule 6"
+  },
+  {
+    "n": 44,
+    "id": "EXM-12",
+    "purpose": "Accept tomorrow.",
+    "inputs": "{ \"targetExamDate\": \"2026-10-06\" }",
+    "expected": "Expected: 204; stored 2026-10-06.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.44.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.44.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): min+1 ●​ Decision Table: Rule 6"
+  },
+  {
+    "n": 45,
+    "id": "EXM-13",
+    "purpose": "Accept a nominal date.",
+    "inputs": "{ \"targetExamDate\": \"2026-12-04\" }",
+    "expected": "Expected: 204; stored 2026-12-04.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.45.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.45.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TD1 ●​ Boundary Value Analysis (BVA): nominal ●​ Decision Table: Rule 6"
+  },
+  {
+    "n": 46,
+    "id": "EXM-14",
+    "purpose": "Accept one day before the 5-year limit.",
+    "inputs": "{ \"targetExamDate\": \"2031-10-04\" }",
+    "expected": "Expected: 204.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.46.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.46.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max−1 ●​ Decision Table: Rule 6"
+  },
+  {
+    "n": 47,
+    "id": "EXM-15",
+    "purpose": "Accept the 5-year limit.",
+    "inputs": "{ \"targetExamDate\": \"2031-10-05\" }",
+    "expected": "Expected: 204.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.47.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.47.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max ●​ Decision Table: Rule 6"
+  },
+  {
+    "n": 48,
+    "id": "EXM-16",
+    "purpose": "Reject one day past the limit.",
+    "inputs": "{ \"targetExamDate\": \"2031-10-06\" }",
+    "expected": "Expected: 400 \"targetExamDate cannot be more than 5 years out\".",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.48.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.48.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TDI3 ●​ Boundary Value Analysis (BVA): max+1 ●​ Decision Table: Rule 5"
+  },
+  {
+    "n": 49,
+    "id": "EXM-17",
+    "purpose": "Clear the exam date.",
+    "inputs": "{ \"targetExamDate\": null }",
+    "expected": "Expected: 204; targetExamDate = null; dashboard daysUntilExam = null.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.49.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.49.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TD2 ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 50,
+    "id": "EXM-18",
+    "purpose": "Empty update changes nothing.",
+    "inputs": "{}",
+    "expected": "Expected: 204; both fields unchanged.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Send PATCH /api/v1/student/profile/exam-goal with the body in 3.50.2 and the student's token.",
+      "Record the HTTP status and message.",
+      "Read the user row and compare targetExamDate and goalLevel with 3.50.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): classes TD3, GL2 ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 51,
+    "id": "EXM-19",
+    "purpose": "Service rejects an unparseable date that skipped the DTO.",
+    "inputs": "updateExamGoal(id, { targetExamDate: \"not-a-date\" })",
+    "expected": "Expected: BadRequestException \"targetExamDate must be a valid date\".",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Call StudentService.updateExamGoal directly with the input in 3.51.2 (bypassing the DTO).",
+      "Capture the thrown error and compare with 3.51.3."
+    ],
+    "tech": "●​ Decision Table: Rule 3 ●​ Statement/Branch Coverage: closes student.service 154 true"
+  },
+  {
+    "n": 52,
+    "id": "EXM-20",
+    "purpose": "No exam date: countdown hidden.",
+    "inputs": "date = null, goalLevel = null, now = reference",
+    "expected": "Expected: { days: 0, hours: 0, minutes: 0, examDateLabel: null, goalLevelLabel: null }; daysUntilExam = null.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Call toExamCountdown(date, goalLevel, now) with the values in 3.52.2.",
+      "Call daysUntilExamFrom(result).",
+      "Compare both results with 3.52.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class CD1 ●​ Decision Table (countdown): Rule 1"
+  },
+  {
+    "n": 53,
+    "id": "EXM-21",
+    "purpose": "Countdown to a future exam.",
+    "inputs": "date = 2026-12-04, goalLevel = 4, now = reference",
+    "expected": "Expected: 59 days, 14 hours, 0 minutes; label \"December 4, 2026\"; goalLevelLabel \"Level 4 — Proficient\"; daysUntilExam = 59.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Call toExamCountdown(date, goalLevel, now) with the values in 3.53.2.",
+      "Call daysUntilExamFrom(result).",
+      "Compare both results with 3.53.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class CD2 ●​ Decision Table (countdown): Rule 2"
+  },
+  {
+    "n": 54,
+    "id": "EXM-22",
+    "purpose": "One minute before exam start.",
+    "inputs": "date = 2026-10-06, now = 2026-10-05T15:59:00Z (23:59 Manila)",
+    "expected": "Expected: 0 days, 0 hours, 1 minute; daysUntilExam = 0.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Call toExamCountdown(date, goalLevel, now) with the values in 3.54.2.",
+      "Call daysUntilExamFrom(result).",
+      "Compare both results with 3.54.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): 1 min before ●​ Decision Table (countdown): Rule 2"
+  },
+  {
+    "n": 55,
+    "id": "EXM-23",
+    "purpose": "Exactly at exam start.",
+    "inputs": "date = 2026-10-06, now = 2026-10-05T16:00:00Z (00:00 Manila, Oct 6)",
+    "expected": "Expected: 0, 0, 0; label \"October 6, 2026\"; daysUntilExam = 0.",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Call toExamCountdown(date, goalLevel, now) with the values in 3.55.2.",
+      "Call daysUntilExamFrom(result).",
+      "Compare both results with 3.55.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): at start ●​ Decision Table (countdown): Rule 3"
+  },
+  {
+    "n": 56,
+    "id": "EXM-24",
+    "purpose": "Past exam is clamped, not negative.",
+    "inputs": "date = 2026-10-04, now = reference",
+    "expected": "Expected: 0, 0, 0 (no negative values); label \"October 4, 2026\".",
+    "steps": [
+      "Set up Fixture B (Section 3 introduction).",
+      "Call toExamCountdown(date, goalLevel, now) with the values in 3.56.2.",
+      "Call daysUntilExamFrom(result).",
+      "Compare both results with 3.56.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class CD3 ●​ Boundary Value Analysis (BVA): after start ●​ Decision Table (countdown): Rule 3 ●​ Statement/Branch Coverage: closes countdown 85 Module C - Practice Session & Study Streak"
+  },
+  {
+    "n": 57,
+    "id": "STK-01",
+    "purpose": "Start a Study Area session on a topic.",
+    "inputs": "{ \"mode\": \"STUDY_AREA\", \"topicId\": \"T1\" }",
+    "expected": "Expected: 201; new row IN_PROGRESS, mode STUDY_AREA, topicId T1, completedAt null.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.57.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.57.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.57.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): classes MV1, TV1 ●​ Decision Table (starting a session): Rule 1"
+  },
+  {
+    "n": 58,
+    "id": "STK-02",
+    "purpose": "Start a Zen session with no topic.",
+    "inputs": "{ \"mode\": \"ZEN\" }",
+    "expected": "Expected: 201; row IN_PROGRESS, topicId null.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.58.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.58.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.58.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): classes MV2, TV2 ●​ Decision Table (starting a session): Rule 4"
+  },
+  {
+    "n": 59,
+    "id": "STK-03",
+    "purpose": "Topic not allowed outside Study Area.",
+    "inputs": "{ \"mode\": \"ZEN\", \"topicId\": \"T1\" }",
+    "expected": "Expected: 400 \"topicId is only valid for STUDY_AREA sessions\"; no row.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.59.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.59.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.59.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TI1 ●​ Decision Table (starting a session): Rule 3"
+  },
+  {
+    "n": 60,
+    "id": "STK-04",
+    "purpose": "Reject an unknown mode.",
+    "inputs": "{ \"mode\": \"PRACTICE\" }",
+    "expected": "Expected: 400 (DTO); no row.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.60.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.60.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.60.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class MI1"
+  },
+  {
+    "n": 61,
+    "id": "STK-05",
+    "purpose": "Reject a missing mode.",
+    "inputs": "{}",
+    "expected": "Expected: 400 (DTO); no row.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.61.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.61.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.61.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class MI2"
+  },
+  {
+    "n": 62,
+    "id": "STK-06",
+    "purpose": "Reject a non-UUID topic.",
+    "inputs": "{ \"mode\": \"STUDY_AREA\", \"topicId\": \"abc\" }",
+    "expected": "Expected: 400 \"topicId must be a UUID\".",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.62.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.62.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.62.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TI2"
+  },
+  {
+    "n": 63,
+    "id": "STK-07",
+    "purpose": "Abandon a session idle over 6 h.",
+    "inputs": "Existing Juan session IN_PROGRESS, startedAt = now − 6 h 01 min; then start { \"mode\": \"STUDY_AREA\" }",
+    "expected": "Expected: Old row → ABANDONED; new row IN_PROGRESS.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.63.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.63.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.63.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max+1 ●​ Decision Table (starting a session): Rule 2"
+  },
+  {
+    "n": 64,
+    "id": "STK-08",
+    "purpose": "Keep a session idle exactly 6 h.",
+    "inputs": "As STK-07 with startedAt = now − 6 h 00 min",
+    "expected": "Expected: Old row stays IN_PROGRESS.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.64.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.64.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.64.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max ●​ Decision Table (starting a session): Rule 2"
+  },
+  {
+    "n": 65,
+    "id": "STK-09",
+    "purpose": "Keep a session idle under 6 h.",
+    "inputs": "As STK-07 with startedAt = now − 5 h 59 min",
+    "expected": "Expected: Old row stays IN_PROGRESS.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.65.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.65.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.65.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max−1 ●​ Decision Table (starting a session): Rule 2"
+  },
+  {
+    "n": 66,
+    "id": "STK-10",
+    "purpose": "Complete own session.",
+    "inputs": "Juan's IN_PROGRESS session S1; complete S1",
+    "expected": "Expected: 204; S1 = SUBMITTED, completedAt = now.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.66.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.66.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.66.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SV1"
+  },
+  {
+    "n": 67,
+    "id": "STK-11",
+    "purpose": "Completing twice is rejected.",
+    "inputs": "S1 already SUBMITTED; complete S1",
+    "expected": "Expected: 404 \"Practice session not found\"; completedAt unchanged.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.67.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.67.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.67.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SI1"
+  },
+  {
+    "n": 68,
+    "id": "STK-12",
+    "purpose": "Cannot complete another student's session.",
+    "inputs": "Maria's IN_PROGRESS session S2; Juan completes S2",
+    "expected": "Expected: 404; S2 still IN_PROGRESS.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.68.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.68.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.68.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SI2"
+  },
+  {
+    "n": 69,
+    "id": "STK-13",
+    "purpose": "Reject a non-UUID session id.",
+    "inputs": "complete /sessions/123/complete",
+    "expected": "Expected: 400 (ParseUUIDPipe).",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed any sessions listed in 3.69.2.",
+      "Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as Juan, as described in 3.69.2.",
+      "Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 3.69.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SI3"
+  },
+  {
+    "n": 70,
+    "id": "STK-14",
+    "purpose": "No sessions at all.",
+    "inputs": "none",
+    "expected": "Expected: streak 0; completedSessionCount 0; hasData false.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.70.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.70.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SH3 ●​ Boundary Value Analysis (BVA): min ●​ Decision Table (streak): Rule 1"
+  },
+  {
+    "n": 71,
+    "id": "STK-15",
+    "purpose": "One session today.",
+    "inputs": "completed today",
+    "expected": "Expected: streak 1; hasData true.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.71.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.71.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class DV1 ●​ Boundary Value Analysis (BVA): min+1 ●​ Decision Table (streak): Rule 2"
+  },
+  {
+    "n": 72,
+    "id": "STK-16",
+    "purpose": "Streak survives until today is done.",
+    "inputs": "completed yesterday only",
+    "expected": "Expected: streak 1.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.72.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.72.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SH2 ●​ Decision Table (streak): Rule 3"
+  },
+  {
+    "n": 73,
+    "id": "STK-17",
+    "purpose": "Last session two days ago.",
+    "inputs": "completed 2026-10-03 only",
+    "expected": "Expected: streak 0.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.73.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.73.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SH3 ●​ Decision Table (streak): Rule 4"
+  },
+  {
+    "n": 74,
+    "id": "STK-18",
+    "purpose": "Two consecutive days.",
+    "inputs": "completed today and yesterday",
+    "expected": "Expected: streak 2.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.74.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.74.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): min+2 ●​ Decision Table (streak): Rule 2"
+  },
+  {
+    "n": 75,
+    "id": "STK-19",
+    "purpose": "Nominal week-long streak.",
+    "inputs": "completed each day 2026-09-29 to 2026-10-05",
+    "expected": "Expected: streak 7.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.75.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.75.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SH1 ●​ Boundary Value Analysis (BVA): nominal ●​ Decision Table (streak): Rule 2"
+  },
+  {
+    "n": 76,
+    "id": "STK-20",
+    "purpose": "A missed day breaks the streak.",
+    "inputs": "completed today and 2026-10-03 (not yesterday)",
+    "expected": "Expected: streak 1.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.76.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.76.3."
+    ],
+    "tech": "●​ Decision Table (streak): Rule 2"
+  },
+  {
+    "n": 77,
+    "id": "STK-21",
+    "purpose": "One below the lookback limit.",
+    "inputs": "completed each of the 399 days ending today, at 08:00 Manila",
+    "expected": "Expected: streak 399.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.77.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.77.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max−1 ●​ Decision Table (streak): Rule 2"
+  },
+  {
+    "n": 78,
+    "id": "STK-22",
+    "purpose": "At the lookback limit.",
+    "inputs": "400 days ending today, at 08:00 Manila",
+    "expected": "Expected: streak 400.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.78.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.78.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max ●​ Decision Table (streak): Rule 2 ●​ Statement/Branch Coverage: closes service 160"
+  },
+  {
+    "n": 79,
+    "id": "STK-23",
+    "purpose": "Over the lookback limit is capped.",
+    "inputs": "401 days ending today, at 08:00 Manila",
+    "expected": "Expected: streak 400 (not 401).",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.79.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.79.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max+1 ●​ Decision Table (streak): Rule 2"
+  },
+  {
+    "n": 80,
+    "id": "STK-24",
+    "purpose": "23:59:59 Manila belongs to that day.",
+    "inputs": "one session, completedAt = 2026-10-04T15:59:59Z",
+    "expected": "Expected: streak 1 (counts as yesterday); activeDaysThisWeek 0.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.80.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.80.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): just before midnight ●​ Decision Table (streak): Rule 3"
+  },
+  {
+    "n": 81,
+    "id": "STK-25",
+    "purpose": "00:00:00 Manila starts the next day.",
+    "inputs": "one session, completedAt = 2026-10-04T16:00:00Z",
+    "expected": "Expected: streak 1 (counts as today); activeDaysThisWeek 1.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.81.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.81.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): at midnight ●​ Decision Table (streak): Rule 2"
+  },
+  {
+    "n": 82,
+    "id": "STK-26",
+    "purpose": "Unfinished sessions do not count.",
+    "inputs": "today: one IN_PROGRESS and one ABANDONED, none SUBMITTED",
+    "expected": "Expected: streak 0; hasData false.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.82.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.82.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class DI1 ●​ Decision Table (streak): Rule 1"
+  },
+  {
+    "n": 83,
+    "id": "STK-27",
+    "purpose": "Several sessions on one day count once.",
+    "inputs": "three sessions completed today",
+    "expected": "Expected: streak 1; completedSessionCount 3.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.83.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.83.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class DV2 ●​ Decision Table (streak): Rule 2 ●​ Statement/Branch Coverage: closes service 90"
+  },
+  {
+    "n": 84,
+    "id": "STK-28",
+    "purpose": "Defensive: SUBMITTED row with no completedAt is skipped.",
+    "inputs": "query mocked to return one row with completedAt: null; count = 1",
+    "expected": "Expected: streak 0; completedSessionCount 1; hasData true.",
+    "steps": [
+      "Set up Fixture C (Section 3 introduction).",
+      "Seed Juan's practice sessions as listed in 3.84.2.",
+      "Call ProgressSyncService.getStudyActivitySummary(juanId).",
+      "Compare currentStreakDays and the other fields named in 3.84.3."
+    ],
+    "tech": "●​ Decision Table (streak): Rule 1 ●​ Statement/Branch Coverage: closes service 88 true Module D - Content Bank Browsing & Filtering"
+  },
+  {
+    "n": 85,
+    "id": "CB-01",
+    "purpose": "Default listing merges both tables.",
+    "inputs": "(none)",
+    "expected": "Expected: 200; D1, P2, P1, D2, P3; D1 under-review, D2 draft, P rows published; D3 absent; total 5.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.85.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.85.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): classes PG2, PS2, TY3, DF4, ST4, TP3 ●​ Boundary Value Analysis (BVA): nominal ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 86,
+    "id": "CB-02",
+    "purpose": "Published only.",
+    "inputs": "status=published",
+    "expected": "Expected: P2, P1, P3 (all published); total 3.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.86.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.86.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class ST1 ●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 87,
+    "id": "CB-03",
+    "purpose": "Under review only.",
+    "inputs": "status=under-review",
+    "expected": "Expected: D1 (under-review); total 1.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.87.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.87.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class ST2 ●​ Decision Table: Rule 4"
+  },
+  {
+    "n": 88,
+    "id": "CB-04",
+    "purpose": "Rejected drafts shown as \"draft\".",
+    "inputs": "status=draft",
+    "expected": "Expected: D2 with status \"draft\"; total 1.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.88.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.88.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class ST3 ●​ Decision Table: Rule 5"
+  },
+  {
+    "n": 89,
+    "id": "CB-05",
+    "purpose": "\"approved\" is not a filter value.",
+    "inputs": "status=approved",
+    "expected": "Expected: 400 \"status must be one of the following values: published, draft, under-review\".",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.89.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.89.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class STI1"
+  },
+  {
+    "n": 90,
+    "id": "CB-06",
+    "purpose": "Filter by type.",
+    "inputs": "type=multiple-choice",
+    "expected": "Expected: D1, P1, D2; total 3.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.90.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.90.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TY1 ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 91,
+    "id": "CB-07",
+    "purpose": "Short-answer returns nothing.",
+    "inputs": "type=short-answer",
+    "expected": "Expected: 200; { items: [], total: 0 }; no DB query made.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.91.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.91.3. Also confirm, with a Prisma spy, that no database query was made."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TY2 ●​ Decision Table: Rule 1"
+  },
+  {
+    "n": 92,
+    "id": "CB-08",
+    "purpose": "Reject an unknown type.",
+    "inputs": "type=essay",
+    "expected": "Expected: 400.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.92.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.92.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TYI1"
+  },
+  {
+    "n": 93,
+    "id": "CB-09",
+    "purpose": "Easy = difficulty 1–2.",
+    "inputs": "difficulty=easy",
+    "expected": "Expected: D1 (2), P1 (1), both labelled easy; total 2.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.93.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.93.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class DF1 ●​ Boundary Value Analysis (BVA): edge of easy ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 94,
+    "id": "CB-10",
+    "purpose": "Medium = 3; approved draft still hidden.",
+    "inputs": "difficulty=medium",
+    "expected": "Expected: P2 only (D3 is also 3 but APPROVED); total 1.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.94.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.94.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class DF2 ●​ Boundary Value Analysis (BVA): medium ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 95,
+    "id": "CB-11",
+    "purpose": "Hard = difficulty 4–5.",
+    "inputs": "difficulty=hard",
+    "expected": "Expected: D2 (4), P3 (5), both labelled hard; total 2.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.95.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.95.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class DF3 ●​ Boundary Value Analysis (BVA): edge of hard ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 96,
+    "id": "CB-12",
+    "purpose": "Reject an unknown difficulty.",
+    "inputs": "difficulty=extreme",
+    "expected": "Expected: 400.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.96.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.96.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class DFI1"
+  },
+  {
+    "n": 97,
+    "id": "CB-13",
+    "purpose": "Filter by topic name.",
+    "inputs": "topic=Database Normalization",
+    "expected": "Expected: D1, P1; total 2.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.97.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.97.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TP1 ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 98,
+    "id": "CB-14",
+    "purpose": "Unknown topic gives an empty list.",
+    "inputs": "topic=Quantum Computing",
+    "expected": "Expected: 200; items []; total 0.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.98.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.98.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class TP2 ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 99,
+    "id": "CB-15",
+    "purpose": "Reject page below min.",
+    "inputs": "page=0",
+    "expected": "Expected: 400 \"page must not be less than 1\".",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.99.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.99.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PGI1 ●​ Boundary Value Analysis (BVA): min−1"
+  },
+  {
+    "n": 100,
+    "id": "CB-16",
+    "purpose": "First page.",
+    "inputs": "page=1&pageSize=2",
+    "expected": "Expected: D1, P2; total 5.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.100.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.100.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PG1 ●​ Boundary Value Analysis (BVA): page min, pageSize min+1 ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 101,
+    "id": "CB-17",
+    "purpose": "Second page.",
+    "inputs": "page=2&pageSize=2",
+    "expected": "Expected: P1, D2; total 5.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.101.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.101.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): page min+1 ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 102,
+    "id": "CB-18",
+    "purpose": "Page past the end.",
+    "inputs": "page=4&pageSize=2",
+    "expected": "Expected: 200; items []; total 5.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.102.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.102.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PG3 ●​ Boundary Value Analysis (BVA): page max+1 ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 103,
+    "id": "CB-19",
+    "purpose": "Reject page size below min.",
+    "inputs": "pageSize=0",
+    "expected": "Expected: 400 \"pageSize must not be less than 1\".",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.103.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.103.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PSI1 ●​ Boundary Value Analysis (BVA): min−1"
+  },
+  {
+    "n": 104,
+    "id": "CB-20",
+    "purpose": "Page size at min.",
+    "inputs": "pageSize=1",
+    "expected": "Expected: D1 only; total 5.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.104.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.104.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PS1 ●​ Boundary Value Analysis (BVA): min ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 105,
+    "id": "CB-21",
+    "purpose": "Page size one below max.",
+    "inputs": "pageSize=99",
+    "expected": "Expected: all 5 rows; total 5.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.105.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.105.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max−1 ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 106,
+    "id": "CB-22",
+    "purpose": "Page size at max.",
+    "inputs": "pageSize=100",
+    "expected": "Expected: all 5 rows; total 5.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.106.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.106.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 107,
+    "id": "CB-23",
+    "purpose": "Reject page size above max.",
+    "inputs": "pageSize=101",
+    "expected": "Expected: 400 \"pageSize must not be greater than 100\".",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.107.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.107.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PSI2 ●​ Boundary Value Analysis (BVA): max+1"
+  },
+  {
+    "n": 108,
+    "id": "CB-24",
+    "purpose": "Last page.",
+    "inputs": "page=3&pageSize=2",
+    "expected": "Expected: P3 only; total 5.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.108.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.108.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): page max ●​ Decision Table: Rule 2"
+  },
+  {
+    "n": 109,
+    "id": "CB-25",
+    "purpose": "Reject a non-integer page.",
+    "inputs": "page=1.5",
+    "expected": "Expected: 400 \"page must be an integer number\".",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.109.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.109.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class PGI2"
+  },
+  {
+    "n": 110,
+    "id": "CB-26",
+    "purpose": "Combined filters.",
+    "inputs": "status=published&type=coding&difficulty=medium",
+    "expected": "Expected: P2 only; total 1.",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.110.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.110.3."
+    ],
+    "tech": "●​ Decision Table: Rule 3"
+  },
+  {
+    "n": 111,
+    "id": "CB-27",
+    "purpose": "Question text fallback.",
+    "inputs": "add practice items P4 payload: {}, P5 payload: [\"x\"], P6 payload: { question: \" \", prompt: \"Explain 3NF\" }; query status=published",
+    "expected": "Expected: P4 and P5 question = \"(no question text set)\"; P6 question = \"Explain 3NF\" (blank question skipped).",
+    "steps": [
+      "Set up Fixture D (Section 3 introduction).",
+      "Send GET /api/v1/admin/content-bank/items with the query string in 3.111.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare items (row ids in order, each row's status and difficulty label) and total with 3.111.3."
+    ],
+    "tech": "●​ Statement/Branch Coverage: closes service 72 false, 76 false ●​ Decision Table: Rule 3 Module E - Admin Student Account Management"
+  },
+  {
+    "n": 112,
+    "id": "USR-01",
+    "purpose": "Default list shows students only, newest first.",
+    "inputs": "(none)",
+    "expected": "Expected: 200; pedro, maria, juan; total 3; the Admin never appears.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.112.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.112.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SE4 ●​ Boundary Value Analysis (BVA): pageSize nominal ●​ Decision Table (list visibility): Rule 1, 2"
+  },
+  {
+    "n": 113,
+    "id": "USR-02",
+    "purpose": "Search by part of an email.",
+    "inputs": "search=maria",
+    "expected": "Expected: maria only; total 1.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.113.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.113.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SE1 ●​ Decision Table (list visibility): Rule 3"
+  },
+  {
+    "n": 114,
+    "id": "USR-03",
+    "purpose": "Search ignores letter case.",
+    "inputs": "search=MARIA",
+    "expected": "Expected: maria only; total 1.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.114.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.114.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SE1 ●​ Decision Table (list visibility): Rule 3"
+  },
+  {
+    "n": 115,
+    "id": "USR-04",
+    "purpose": "Admin stays hidden even when the search matches.",
+    "inputs": "search=admin",
+    "expected": "Expected: 200; users []; total 0.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.115.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.115.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SE3 ●​ Decision Table (list visibility): Rule 1"
+  },
+  {
+    "n": 116,
+    "id": "USR-05",
+    "purpose": "Search with no match.",
+    "inputs": "search=zzz",
+    "expected": "Expected: 200; users []; total 0.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.116.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.116.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SE2 ●​ Decision Table (list visibility): Rule 4"
+  },
+  {
+    "n": 117,
+    "id": "USR-06",
+    "purpose": "Empty search = no filter.",
+    "inputs": "search=",
+    "expected": "Expected: pedro, maria, juan; total 3.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.117.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.117.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class SE4 ●​ Decision Table (list visibility): Rule 2 ●​ Statement/Branch Coverage: closes auth.service 261 false"
+  },
+  {
+    "n": 118,
+    "id": "USR-07",
+    "purpose": "Reject page below min.",
+    "inputs": "page=0",
+    "expected": "Expected: 400 \"page must not be less than 1\".",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.118.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.118.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class UPI1 ●​ Boundary Value Analysis (BVA): page min−1"
+  },
+  {
+    "n": 119,
+    "id": "USR-08",
+    "purpose": "First page of two.",
+    "inputs": "page=1&pageSize=2",
+    "expected": "Expected: pedro, maria; total 3.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.119.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.119.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class UP1 ●​ Boundary Value Analysis (BVA): page min, pageSize min+1"
+  },
+  {
+    "n": 120,
+    "id": "USR-09",
+    "purpose": "Last page.",
+    "inputs": "page=2&pageSize=2",
+    "expected": "Expected: juan only; total 3.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.120.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.120.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): page max"
+  },
+  {
+    "n": 121,
+    "id": "USR-10",
+    "purpose": "Page past the end.",
+    "inputs": "page=3&pageSize=2",
+    "expected": "Expected: 200; users []; total 3.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.121.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.121.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class UP2 ●​ Boundary Value Analysis (BVA): page max+1"
+  },
+  {
+    "n": 122,
+    "id": "USR-11",
+    "purpose": "Reject page size below min.",
+    "inputs": "pageSize=0",
+    "expected": "Expected: 400 \"pageSize must not be less than 1\".",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.122.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.122.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class USI1 ●​ Boundary Value Analysis (BVA): min−1"
+  },
+  {
+    "n": 123,
+    "id": "USR-12",
+    "purpose": "Page size at min.",
+    "inputs": "pageSize=1",
+    "expected": "Expected: pedro only; total 3.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.123.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.123.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class US1 ●​ Boundary Value Analysis (BVA): min"
+  },
+  {
+    "n": 124,
+    "id": "USR-13",
+    "purpose": "Page size at max.",
+    "inputs": "pageSize=100",
+    "expected": "Expected: all 3; total 3.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.124.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.124.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max"
+  },
+  {
+    "n": 125,
+    "id": "USR-14",
+    "purpose": "Reject page size above max.",
+    "inputs": "pageSize=101",
+    "expected": "Expected: 400 \"pageSize must not be greater than 100\".",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.125.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.125.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class USI2 ●​ Boundary Value Analysis (BVA): max+1"
+  },
+  {
+    "n": 126,
+    "id": "USR-15",
+    "purpose": "Page size one below max.",
+    "inputs": "pageSize=99",
+    "expected": "Expected: all 3; total 3.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.126.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.126.3."
+    ],
+    "tech": "●​ Boundary Value Analysis (BVA): max−1"
+  },
+  {
+    "n": 127,
+    "id": "USR-16",
+    "purpose": "Placeholder fields, not invented values.",
+    "inputs": "(none)",
+    "expected": "Expected: Maria's row: name = \"maria.santos@cit.edu\", program \"\", year \"\", level null, isRecentlyActive false, lastActiveLabel \"Not tracked yet\"; stats = { totalUsers: 3, activeLast48h: 0 }.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send GET /api/v1/admin/users with the query string in 3.127.2 and the Admin token.",
+      "Record the HTTP status.",
+      "Compare users (emails in order), total and stats with 3.127.3."
+    ],
+    "tech": "●​ Statement/Branch Coverage: closes admin.service 125–126"
+  },
+  {
+    "n": 128,
+    "id": "USR-17",
+    "purpose": "Revoke a student's sessions.",
+    "inputs": "id = Juan's UUID",
+    "expected": "Expected: 204; revoked:user:<juanId> set; Juan's old token now gets 401.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send POST /api/v1/admin/users/:id/revoke-sessions with the id in 3.128.2 and the Admin token.",
+      "Record the HTTP status and check the Redis key revoked:user:<id>. Then call a protected route with the target user's old token.",
+      "Compare with 3.128.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class RV1 ●​ Decision Table (revoke sessions): Rule 4"
+  },
+  {
+    "n": 129,
+    "id": "USR-18",
+    "purpose": "Reject a non-UUID id.",
+    "inputs": "id = 123",
+    "expected": "Expected: 400 \"Validation failed (uuid is expected)\"; no Redis write.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send POST /api/v1/admin/users/:id/revoke-sessions with the id in 3.129.2 and the Admin token.",
+      "Record the HTTP status and check the Redis key revoked:user:<id>.",
+      "Compare with 3.129.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class RVI1 ●​ Decision Table (revoke sessions): Rule 1"
+  },
+  {
+    "n": 130,
+    "id": "USR-19",
+    "purpose": "Unknown user id (current behaviour).",
+    "inputs": "id = random UUID not in users",
+    "expected": "Expected: 204; Redis key written; no error. Pass = matches current code; see open question.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send POST /api/v1/admin/users/:id/revoke-sessions with the id in 3.130.2 and the Admin token.",
+      "Record the HTTP status and check the Redis key revoked:user:<id>.",
+      "Compare with 3.130.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class RV2 ●​ Decision Table (revoke sessions): Rule 2"
+  },
+  {
+    "n": 131,
+    "id": "USR-20",
+    "purpose": "Admin id (current behaviour).",
+    "inputs": "id = the Admin's UUID",
+    "expected": "Expected: 204; Admin's old token now gets 401. Pass = matches current code; see open question.",
+    "steps": [
+      "Set up Fixture E (Section 3 introduction).",
+      "Send POST /api/v1/admin/users/:id/revoke-sessions with the id in 3.131.2 and the Admin token.",
+      "Record the HTTP status and check the Redis key revoked:user:<id>. Then call a protected route with the target user's old token.",
+      "Compare with 3.131.3."
+    ],
+    "tech": "●​ Equivalence Partitioning (EV): class RV3 ●​ Decision Table (revoke sessions): Rule 3 Appendix"
+  }
+]

@@ -37,15 +37,23 @@ export default function SessionResultsPage(): React.JSX.Element {
 
   const items = useMemo(() => data?.items ?? [], [data]);
   const correctCount = items.filter((item) => item.status === 'right').length;
-  const wrongCount = items.filter((item) => item.status === 'wrong').length;
   const unansweredCount = items.filter((item) => item.status === 'unanswered').length;
+  // A skipped-but-viewed question counts as wrong (it earned 0 points) — the gray "unanswered"
+  // tile color stays as its own status, only the Wrong count/filter folds it in.
+  const wrongCount = items.filter((item) => item.status === 'wrong').length + unansweredCount;
   const totalPoints = items.reduce((sum, item) => sum + item.maxPoints, 0);
   const earnedPoints = items.reduce((sum, item) => sum + item.points, 0);
 
   // v4.1: the question-order sort toggle was removed — rows are always in question order.
-  // Self-check and skipped questions have no filter of their own; they show under All.
+  // Self-check questions have no filter of their own; they show under All. The Wrong filter
+  // also surfaces unanswered questions, since those count as wrong (see `wrongCount` above).
   const filtered = useMemo(
-    () => items.filter((item) => filter === 'all' || item.status === filter),
+    () =>
+      items.filter((item) => {
+        if (filter === 'all') return true;
+        if (filter === 'wrong') return item.status === 'wrong' || item.status === 'unanswered';
+        return item.status === filter;
+      }),
     [items, filter],
   );
 
@@ -137,7 +145,7 @@ export default function SessionResultsPage(): React.JSX.Element {
               {canReview ? (
                 <PbButton
                   size="md"
-                  variant="secondary"
+                  variant="green"
                   onClick={handleReview}
                   iconLeft={<PlayIcon className="size-3.5" />}
                 >
