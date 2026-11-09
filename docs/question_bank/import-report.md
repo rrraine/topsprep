@@ -1,6 +1,6 @@
 # Pebble Question Bank import report
 
-Run at: 2026-11-05T17:46:40.411Z
+Run at: 2026-11-06T16:42:53.682Z
 Source: docs/question_bank/Pebble_Question_Bank_Partial.xlsx
 
 ## Schools
@@ -17,7 +17,7 @@ Source: docs/question_bank/Pebble_Question_Bank_Partial.xlsx
 
 ## Questions
 
-- Created: 0
+- Created: 255
 - Updated (already imported from a prior run): 758
 - Skipped (missing/unresolvable data): 0
 - Imported with incomplete context data (missing image/text, filled with a fallback or dropped): 21
