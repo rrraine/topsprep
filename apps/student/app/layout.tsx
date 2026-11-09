@@ -1,14 +1,8 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
 import localFont from 'next/font/local';
 import Script from 'next/script';
 import './globals.css';
 import { Providers } from './providers';
-
-const inter = Inter({
-  variable: '--font-inter',
-  subsets: ['latin'],
-});
 
 // Sour Gummy is loaded only for the "pebble" wordmark (Standards §3.1 — MUST NOT be used for
 // anything else). `PbWordmark` (packages/ui) reads this variable by name.
@@ -70,9 +64,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${sourGummy.variable} h-full antialiased`}
+      className={`${sourGummy.variable} h-full antialiased`}
       suppressHydrationWarning
+      style={{ '--font-inter': '"Inter", system-ui, sans-serif' } as React.CSSProperties}
     >
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body className="min-h-full flex flex-col font-sans">
         <Script
           id="theme-init"
