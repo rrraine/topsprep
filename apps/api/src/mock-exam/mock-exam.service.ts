@@ -828,33 +828,6 @@ export class MockExamService {
     return { history, latest, biggestGainTopic, bySectionChange };
   }
 
-  /**
-   * @description Builds a `MockExamBiggestGainTopic` card for an arbitrary syllabus topic —
-   * used by `student/` to fill Progress's "Biggest gain" slot with the Study Roadmap's first
-   * recommended topic once the diagnostic is done but no Mock Exam attempt (and so no gain data)
-   * exists yet. `null` if `topicId` isn't a real syllabus topic.
-   */
-  async getRoadmapTopicCard(
-    userId: string,
-    topicId: string,
-  ): Promise<MockExamBiggestGainTopic | null> {
-    const [topics, estimates] = await Promise.all([
-      this.contentBank.listSyllabusTopicsInOrder(),
-      this.progressSync.getMasteryEstimates(userId),
-    ]);
-    const topic = topics.find((candidate) => candidate.id === topicId);
-    if (!topic) return null;
-    const estimate = estimates.find((row) => row.topicId === topicId)?.estimate ?? 0;
-    return {
-      domainCode: topic.areaCode as TopcitModuleCode,
-      sectionNumber: topic.sectionCode,
-      title: topic.name,
-      subline: `${topic.areaCode} ${topic.areaName} · Recommended starting point`,
-      masteryPercent: Math.round(estimate * 100),
-      topicId: topic.id,
-    };
-  }
-
   /** Every Mock Exam report generated since `since`, platform-wide — scores only, no student
    *  identity (aggregate Admin view). */
   async listReportsSince(since: Date): Promise<PlatformMockExamReport[]> {

@@ -9,10 +9,10 @@ import {
 } from '@topsprep/types';
 import {
   ChevronDownIcon,
-  DiagnosticIcon,
   KnowledgeMapGraph,
   KnowledgeMapLegend,
   KnowledgeMapSectionPanel,
+  MockExamIcon,
   PageHeader,
   PbButton,
   PbFileTabs,
@@ -385,22 +385,22 @@ function ProgressContent(): React.JSX.Element {
                   </p>
                   <button
                     type="button"
-                    onClick={() => router.push('/pre-assessment')}
+                    onClick={() => router.push('/practice/mock-exam')}
                     className="flex w-full items-center gap-3.5 rounded-2xl border border-pb-ink bg-pb-surface p-3.5 text-left transition-[background,border-color] duration-200 hover:border-pb-ink hover:bg-pb-surface-2"
                   >
                     <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-pb-ink bg-pb-surface text-pb-ink">
-                      <DiagnosticIcon className="size-7" />
+                      <MockExamIcon className="size-7" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-bold text-pb-ink">
-                        Take a Diagnostic Assessment
+                        Take a Mock Exam
                       </span>
                       <span className="mt-1 flex flex-wrap gap-1.5">
                         <span className="rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-green-700">
                           Recommended
                         </span>
                         <span className="rounded-full bg-pb-surface-3 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-muted">
-                          20 questions
+                          75 items
                         </span>
                       </span>
                     </span>

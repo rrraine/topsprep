@@ -413,43 +413,12 @@ export class StudentService {
   }
 
   /**
-   * @description Progress page's Mock Exam history and "Biggest gain" slot. Priority order:
-   * (1) diagnostic not taken yet — `biggestGainTopic` stays `null` so the page prompts for it
-   * instead; (2) diagnostic done — the slot always shows something, real mastery gain if
-   * `mockExamService.getHistory` found one, otherwise the roadmap's very first recommended topic
-   * (same frozen pick Dashboard's "Up next" uses), since a real gain is `null` both before the
-   * first Mock Exam attempt and whenever no topic's mastery actually improved since the last one.
+   * @description Progress page's Mock Exam history and "Biggest gain" slot — always the real
+   * mastery-gain topic from `mockExamService.getHistory` (or `null` when no topic's mastery
+   * actually improved since the last attempt), never a roadmap fallback.
    */
   async getMockExamHistory(userId: string): Promise<MockExamHistoryOverview> {
-    const history = await this.mockExamService.getHistory(userId);
-
-    const preAssessment = await this.progressSyncService.getPreAssessmentResult(userId);
-    if (!preAssessment) return { ...history, biggestGainTopic: null };
-    if (history.biggestGainTopic !== null) return history;
-
-    const user = await this.authService.findSafeUserById(userId);
-    const effectiveTargetExamDate = user.targetExamDate ?? user.customTargetExamDate;
-    const now = new Date();
-    const countdown = toExamCountdown(effectiveTargetExamDate, user.goalCompetencyLevel, now);
-    const plan = await this.roadmapService.buildStudyPlan(userId, {
-      goalCompetencyLevel: user.goalCompetencyLevel,
-      daysUntilExam: daysUntilExamFrom(countdown),
-      studyDaysUntilExam: studyDaysUntilExam(now, effectiveTargetExamDate, user.studyDays),
-      examHasPassed: countdown.examHasPassed,
-    });
-
-    let firstSuggestedTopicId = user.firstSuggestedTopicId ?? null;
-    if (firstSuggestedTopicId === null && plan.priority.topicId !== null) {
-      await this.authService.setFirstSuggestedTopicIfUnset(userId, plan.priority.topicId);
-      firstSuggestedTopicId = plan.priority.topicId;
-    }
-    if (firstSuggestedTopicId === null) return history;
-
-    const biggestGainTopic = await this.mockExamService.getRoadmapTopicCard(
-      userId,
-      firstSuggestedTopicId,
-    );
-    return { ...history, biggestGainTopic };
+    return this.mockExamService.getHistory(userId);
   }
 
   /**
