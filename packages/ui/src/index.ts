@@ -363,6 +363,9 @@ export type {
 export { StudyProfileRadarCard } from './components/progress/StudyProfileRadarCard';
 export type { StudyProfileRadarCardProps } from './components/progress/StudyProfileRadarCard';
 export { NodesIcon } from './components/icons/NodesIcon';
+export { getTopicIcon } from './components/icons/topic/topic-icon-map';
+export { DOMAIN_ICON, getDomainIcon } from './components/icons/topic/domain-icon-map';
+export { TopicIconBadge } from './components/icons/topic/TopicIconBadge';
 export { useSessionIdentity } from './hooks/useSessionIdentity';
 export * from './constants/pebble.constant';
 export { XIcon } from './components/icons/XIcon';

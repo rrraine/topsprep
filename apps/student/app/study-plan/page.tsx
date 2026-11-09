@@ -9,16 +9,13 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
-  CodeIcon,
-  DatabaseIcon,
-  GearIcon,
-  LockIcon,
   PbGuidedTour,
   PbPagination,
   PbPopover,
   PbSegmented,
   PebbleStudentShell,
   PlayIcon,
+  TopicIconBadge,
   type PbSegmentedOption,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
@@ -100,16 +97,6 @@ const DAY_SCOPE_OPTIONS: PbSegmentedOption[] = [
   { id: 'week', label: 'Week' },
   { id: 'all', label: 'All' },
 ];
-
-const DOMAIN_ICON: Record<
-  StudyPlanLesson['domainCode'],
-  React.ComponentType<{ className?: string }>
-> = {
-  M1: CodeIcon,
-  M2: DatabaseIcon,
-  M3: LockIcon,
-  M4: GearIcon,
-};
 
 /** Maps one entry of the suggested plan's full ranked topic list (`StudyPlanOverview.topics`)
  *  into the Day panel's lesson-row shape, for future days — the backend only assigns real lesson
@@ -201,7 +188,6 @@ function DaySessionRow({
   lesson: StudyPlanLesson;
   onClick: () => void;
 }): React.JSX.Element {
-  const Icon = DOMAIN_ICON[lesson.domainCode];
   return (
     <button
       type="button"
@@ -209,7 +195,7 @@ function DaySessionRow({
       className="flex w-full items-start gap-3.5 rounded-2xl border border-pb-border bg-pb-surface p-4 text-left transition-[background,border-color] duration-200 hover:border-pb-ink hover:bg-pb-surface-2"
     >
       <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-pb-surface-3 text-pb-ink">
-        <Icon className="size-5" />
+        <TopicIconBadge name={lesson.title} domainCode={lesson.domainCode} className="size-5" />
       </span>
       <span className="min-w-0 flex-1 pt-0.5">
         <span className="block truncate text-[12px] text-pb-muted">
