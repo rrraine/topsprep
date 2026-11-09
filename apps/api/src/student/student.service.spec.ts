@@ -97,13 +97,11 @@ describe('StudentService', () => {
       hasCompletedSessionSince: vi.fn().mockResolvedValue(false),
     };
     mockExamService = {
-      getAggregateEstimatedScore: vi
-        .fn()
-        .mockResolvedValue({
-          currentPoints: 0,
-          scoreChangePoints: null,
-          scoreChangeSinceLabel: null,
-        }),
+      getAggregateEstimatedScore: vi.fn().mockResolvedValue({
+        currentPoints: 0,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+      }),
       getBenchmark: vi.fn().mockResolvedValue(null),
     };
     progressInsightsService = {
