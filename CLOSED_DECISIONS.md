@@ -71,6 +71,69 @@ out into the dated sections below.
   are initial defaults, not re-derived from any TOPCIT spec — revisit if the blend feels off in
   practice.
 
+- **2026-11-10 — Pre-Assessment's contribution to the estimated TOPCIT score is now capped at a
+  quarter of the full scale, scaled linearly by performance — not read at near-full confidence off
+  5 questions/domain.** The user flagged that right after the 20-question Pre-Assessment (5
+  MCQ/domain, 25 points/domain), the Dashboard's estimated score and the Roadmap's readiness gauge
+  could read unfairly high — a lucky 5/5 in a domain fed almost directly (only clamped to
+  [0.05, 0.95]) into every topic's starting `MasteryEstimate` in that domain, and from there into
+  the 0–1000 score. Fix: both the API's BKT seeding (`diagnosticPrior` in
+  `apps/api/src/progress-sync/bkt.util.ts`) and the Roadmap's independent client-side readiness
+  calc (`readinessFrom` in `apps/student/lib/roadmap-view.ts`, which doesn't read `MasteryEstimate`
+  at all) now call one shared function, `shrinkDiagnosticRatio`
+  (`packages/types/src/constants/pre-assessment.constant.ts`). First pass tried a Beta-Binomial
+  blend toward a neutral 0.3 prior, but the developer rejected it: it couldn't reach true 0 or 1,
+  flooring around 20% and ceiling around 53%. They confirmed the actual intent is a straight linear
+  scale: 0/20 correct → exactly 0, 20/20 correct → exactly a quarter of the full scale (250/1000),
+  nothing in between, no floor. `shrinkDiagnosticRatio` now just multiplies the raw ratio by
+  `PRE_ASSESSMENT_PRIOR_CEILING = 0.25`. This supersedes the "Each domain's clamped score
+  (0.05–0.95) is the BKT prior for every topic in it" line of the 2026-11-01 pre-assessment entry
+  above: every domain's seeded mastery now lands in [0, 0.25] in direct proportion to that domain's
+  score, so a flawless 20/20 diagnostic caps the Dashboard score at exactly 250/1000 and a 0/20
+  result is exactly 0. The Pre-Assessment review screen's raw per-domain points/percent display and
+  the Roadmap's per-domain `focusAreas` percent are deliberately untouched — those report the
+  student's actual quiz performance, not a TOPCIT projection, so they stay honest/unscaled.
+
+- **2026-11-10 — Pre-Assessment now seeds each syllabus Topic from the specific diagnostic item
+  that tests it (discounted by hierarchy distance), not a blanket domain-wide average for every
+  topic.** The user flagged that the Library's and Progress tab's per-domain/section/topic mastery
+  numbers had the same unfairness as the Dashboard score, right after the diagnostic — confirmed:
+  every topic in a domain was being seeded with that domain's identical average (`progress-
+sync.service.ts`'s `loadTopicPriors`/`recordPreAssessmentResult`, keyed only by
+  `topic.subsection.section.domain.code`), even topics the 5-question/domain diagnostic never
+  touched. Investigated whether true per-topic attribution was even possible: each item only had a
+  free-text `subtopic` "working label" (`pre-assessment.json` meta.rules literally says these
+  aren't yet checked against the syllabus), no real `Topic.id`. Hand-matched all 20 items against
+  the real syllabus (`packages/db/src/syllabus-taxonomy.json`, Domain → Section → Subsection →
+  Topic) by reading each item's actual stem content, not just its label — found 5 of 20 items
+  (M3-3, M3-5, M4-2, M4-3, M4-4) test content with **no matching Topic at all** in that domain
+  (M4's syllabus has zero Project Management topics; M3's has no architecture-pattern or
+  availability topic). Shown this gap directly, the user chose to force-map them to the nearest
+  loose topic anyway (M4-2/3/4 → "IT Service & Governance"; M3-5 → "Storage & RAID"; M3-3 → their
+  own pick, "Operating Systems", since Pipes-and-Filters traces back to Unix pipes) rather than
+  pausing to add new syllabus topics or leaving them domain-only.
+  **Implementation:** added `topicName` (the exact real `Topic.name`) to every `pre-
+assessment.json` item and to `GradedPreAssessmentResponse`/`PreAssessmentItem` (`@topsprep/
+types`, `pre-assessment.schema.ts`) — no DB schema change, just richer JSON content. New
+  `progress-sync/topic-proximity.util.ts` (`nearestTopicPrior`) walks the Domain → Section →
+  Subsection → Topic chain: a topic gets the nearest tested topic's own result (earned ÷ points,
+  scaled to the existing `PRE_ASSESSMENT_PRIOR_CEILING = 0.25`), discounted by `NEARBY_TOPIC_DECAY
+= [1, 0.6, 0.3]` for distance 0/1/2 (same topic / same Subsection / same Section); distance 3+
+  (different Section, or no nearby match at all) falls back to the existing domain-blanket average
+  (`diagnosticPrior`) unchanged. The 60%/30% decay (the "Moderate" option, over "Gentle" 75%/40%
+  and "Steep" 50%/25%) was picked after reviewing concrete before/after numbers. A wrong answer on
+  the exact or nearby tested topic propagates as a low score at every tier — it never floors back
+  up to the domain average once a nearby match exists, matching "grade it a little lower depending
+  on distance" literally rather than only ever boosting upward. Wired into both
+  `recordPreAssessmentResult` (diagnostic submission) and `loadTopicPriors` (first practice on a
+  topic with no seeded `MasteryEstimate` yet), so the two can't drift apart. The Library and
+  Progress tab needed no separate code change — both already read `MasteryEstimate` straight from
+  the DB (confirmed: no independent client-side recompute like the old `roadmap-view.ts` bug), so
+  the refined seeding flows through automatically. Separately confirmed: none of this touches the
+  BKT _update_ mechanics (`bktPosterior`/`bktUpdate`) — a wrong Zen/Targeted/Mock Exam answer after
+  the diagnostic still lowers a topic's estimate below wherever the diagnostic seeded it, and vice
+  versa; the diagnostic only ever sets the starting point.
+
 - **2026-11-06 — Critical Thinking now gets sub-question tabs, matching Descriptive.** Follow-up
   to the Zen-routing fix below: the user noticed Critical Thinking lacked the "Question 1 |
   Question 2 …" tabs Descriptive items get. Root cause was in `item-content.util.ts`'s
@@ -253,7 +316,8 @@ page.tsx`'s edit-prefill and `ProfileSections.tsx`'s `Role` label map were missi
   with per-question points; questions and options shuffled per student (stable across reloads);
   an "I don't know" choice scores 0; taken once. Production serves it only when every item is
   `reviewStatus: "approved"` (design rule 3); development serves pending items with a banner.
-  Each domain's clamped score (0.05–0.95) is the BKT prior for every topic in it.
+  Each domain's score is the BKT prior for every topic in it — **superseded 2026-11-10**: no
+  longer the raw clamped ratio, now shrunk toward a neutral prior first (see that entry below).
 - **2026-11-01 — Official TOPCIT exam dates stay hard-coded (no scraping, no admin table yet).**
   `DEFAULT_EXAM_DATE_OPTIONS` (`packages/ui/src/constants/onboarding.constant.ts`) holds one
   official date, Nov 26, 2026, updated by hand when a new date is announced. Passed dates are

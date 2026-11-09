@@ -110,6 +110,9 @@ describe('PreAssessmentService.grade', () => {
       choice: 1,
       timeMs: 4000,
       earned: 3,
+      points: 3,
+      module: 'M1',
+      topicName: 'Fixture Topic',
     });
     expect(graded.responses.find((r) => r.questionId === 'dx-t-m2-1')?.choice).toBe('idk');
     expect(graded.responses.find((r) => r.questionId === 'dx-t-m3-1')).toEqual({
@@ -117,6 +120,9 @@ describe('PreAssessmentService.grade', () => {
       choice: null,
       timeMs: 0,
       earned: 0,
+      points: 3,
+      module: 'M3',
+      topicName: 'Fixture Topic',
     });
   });
 

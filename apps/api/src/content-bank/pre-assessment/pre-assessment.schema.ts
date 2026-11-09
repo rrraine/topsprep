@@ -26,6 +26,11 @@ export interface PreAssessmentItem {
   slot: string;
   module: TopcitModuleCode;
   subtopic: string;
+  /** The real syllabus `Topic.name` this question tests — used to seed that specific topic's
+   *  starting mastery estimate (and nearby topics, discounted by distance) instead of just the
+   *  domain-wide average. Must exactly match a `Topic.name` in `packages/db/src/syllabus-taxonomy.json`
+   *  within this item's `module`. */
+  topicName: string;
   difficulty: PreAssessmentDifficulty;
   cognitive: string;
   format: string;
@@ -141,6 +146,7 @@ export function validatePreAssessmentFile(raw: unknown): PreAssessmentFile {
 
     for (const field of [
       'subtopic',
+      'topicName',
       'cognitive',
       'format',
       'source',

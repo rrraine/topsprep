@@ -424,7 +424,8 @@ describe('ProgressSyncService', () => {
 
       const result = await service.recordPracticeResponse(input);
 
-      const expected = bktUpdate(0.6, {
+      // M1's scaled prior: (15/25) * 0.25 = 0.15 (the raw ratio was 0.6).
+      const expected = bktUpdate(0.15, {
         isCorrect: true,
         guess: BKT_GUESS,
         isLearningOpportunity: true,
@@ -783,12 +784,14 @@ describe('ProgressSyncService', () => {
           totalPossible: 100,
         }),
       });
+      // Scaled linearly to the 0.25 diagnostic ceiling: (earned / possible) * 0.25, possible=25.
+      // M1 (15,25)→0.6*0.25=0.15, M2 (0,25)→0, M3 (25,25)→1.0*0.25=0.25.
       expect(prisma.masteryEstimate.createMany).toHaveBeenCalledWith(
         expect.objectContaining({
           data: [
-            expect.objectContaining({ topicId: 'topic_m1', estimate: 0.6, observationCount: 0 }),
-            expect.objectContaining({ topicId: 'topic_m2', estimate: 0.05, observationCount: 0 }),
-            expect.objectContaining({ topicId: 'topic_m3', estimate: 0.95, observationCount: 0 }),
+            expect.objectContaining({ topicId: 'topic_m1', estimate: 0.15, observationCount: 0 }),
+            expect.objectContaining({ topicId: 'topic_m2', estimate: 0, observationCount: 0 }),
+            expect.objectContaining({ topicId: 'topic_m3', estimate: 0.25, observationCount: 0 }),
           ],
         }),
       );
@@ -796,19 +799,19 @@ describe('ProgressSyncService', () => {
         data: [
           expect.objectContaining({
             topicId: 'topic_m1',
-            estimate: 0.6,
+            estimate: 0.15,
             isBaseline: true,
             sessionId: null,
           }),
           expect.objectContaining({
             topicId: 'topic_m2',
-            estimate: 0.05,
+            estimate: 0,
             isBaseline: true,
             sessionId: null,
           }),
           expect.objectContaining({
             topicId: 'topic_m3',
-            estimate: 0.95,
+            estimate: 0.25,
             isBaseline: true,
             sessionId: null,
           }),
@@ -817,7 +820,83 @@ describe('ProgressSyncService', () => {
       expect(stored).toMatchObject({ version: 1, form: 'A', totalEarned: 50, totalPossible: 100 });
     });
 
-    it('seeds 0.05 everywhere for an all-skipped attempt', async () => {
+    it('seeds a topic near a tested one from that item’s own result, not the domain blanket', async () => {
+      // M1 domain blanket: 10/25 * 0.25 = 0.1. One M1 item tested "SQL DDL" directly (5/5 correct).
+      const nearbyInput = {
+        ...input,
+        responses: [
+          {
+            questionId: 'dx-a-m1-1',
+            choice: 1,
+            timeMs: 4000,
+            earned: 5,
+            points: 5,
+            module: 'M1',
+            topicName: 'SQL DDL',
+          },
+        ],
+        domains: [
+          { code: 'M1' as const, earned: 10, possible: 25 },
+          { code: 'M2' as const, earned: 0, possible: 25 },
+          { code: 'M3' as const, earned: 0, possible: 25 },
+          { code: 'M4' as const, earned: 0, possible: 25 },
+        ],
+      };
+      const hierarchyTopics = [
+        // Exact match: same topic as the tested item.
+        {
+          id: 'topic_exact',
+          name: 'SQL DDL',
+          subsection: {
+            id: 'sub_sql',
+            section: { id: 'sec_db_programming', domain: { code: 'M1' } },
+          },
+        },
+        // Same Subsection as the tested item, different Topic: distance 1.
+        {
+          id: 'topic_neighbor',
+          name: 'SQL DML',
+          subsection: {
+            id: 'sub_sql',
+            section: { id: 'sec_db_programming', domain: { code: 'M1' } },
+          },
+        },
+        // Same Section, different Subsection: distance 2.
+        {
+          id: 'topic_farther',
+          name: 'Query Optimization',
+          subsection: {
+            id: 'sub_query_apps',
+            section: { id: 'sec_db_programming', domain: { code: 'M1' } },
+          },
+        },
+        // Different Section entirely: falls back to the domain blanket.
+        {
+          id: 'topic_distant',
+          name: 'What is a Transaction',
+          subsection: {
+            id: 'sub_concurrency',
+            section: { id: 'sec_db_operations', domain: { code: 'M1' } },
+          },
+        },
+      ];
+      prisma.topic.findMany.mockResolvedValue(hierarchyTopics);
+
+      await service.recordPreAssessmentResult(nearbyInput);
+
+      const seeded = prisma.masteryEstimate.createMany.mock.calls[0]![0].data as Array<{
+        topicId: string;
+        estimate: number;
+      }>;
+      const estimateFor = (topicId: string) =>
+        seeded.find((row) => row.topicId === topicId)?.estimate;
+      expect(estimateFor('topic_exact')).toBeCloseTo(0.25, 10); // 5/5 * 0.25 ceiling, full weight
+      expect(estimateFor('topic_neighbor')).toBeCloseTo(0.25 * 0.6, 10); // distance-1 decay
+      expect(estimateFor('topic_farther')).toBeCloseTo(0.25 * 0.3, 10); // distance-2 decay
+      expect(estimateFor('topic_distant')).toBeCloseTo(0.1, 10); // domain blanket: 10/25 * 0.25
+    });
+
+    it('seeds exactly 0 everywhere for an all-skipped attempt', async () => {
       await service.recordPreAssessmentResult({
         ...input,
         responses: [],
@@ -828,7 +907,8 @@ describe('ProgressSyncService', () => {
       const seeded = prisma.masteryEstimate.createMany.mock.calls[0]![0].data as Array<{
         estimate: number;
       }>;
-      expect(seeded.every((row) => row.estimate === 0.05)).toBe(true);
+      // 0/25 scales to 0/0.25 = 0 exactly — a zero diagnostic result is a true zero, not a floor.
+      expect(seeded.every((row) => row.estimate === 0)).toBe(true);
     });
 
     it('recomputes already-practised topics from the new prior instead of zeroing them', async () => {
@@ -847,7 +927,8 @@ describe('ProgressSyncService', () => {
         topicId: string;
       }>;
       expect(created.map((row) => row.topicId)).toEqual(['topic_m2', 'topic_m3']);
-      const expected = bktUpdate(0.6, {
+      // M1's scaled prior: (15/25) * 0.25 = 0.15 (the raw ratio was 0.6).
+      const expected = bktUpdate(0.15, {
         isCorrect: true,
         guess: BKT_GUESS,
         isLearningOpportunity: true,
