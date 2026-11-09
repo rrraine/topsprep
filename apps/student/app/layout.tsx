@@ -22,6 +22,22 @@ const sourGummy = localFont({
 export const metadata: Metadata = {
   title: 'Pebble — TOPCIT Reviewer',
   description: 'AI-adaptive TOPCIT exam-prep reviewer for Filipino BSIT/BSCS students.',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Pebble',
+  },
+  icons: {
+    icon: [
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [
+      { url: '/icon-192.png', sizes: '192x192' },
+      { url: '/icon-512.png', sizes: '512x512' },
+    ],
+  },
 };
 
 // Runs before paint so the first frame already has the right theme — avoids a flash of the

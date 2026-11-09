@@ -26,6 +26,22 @@ export const metadata: Metadata = {
   title: 'Pebble — Admin Sign In',
   description:
     'Admin panel for Pebble TOPCIT exam-prep reviewer content authoring, review queue, and student analytics.',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Pebble Admin',
+  },
+  icons: {
+    icon: [
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [
+      { url: '/icon-192.png', sizes: '192x192' },
+      { url: '/icon-512.png', sizes: '512x512' },
+    ],
+  },
 };
 
 export default async function RootLayout({
