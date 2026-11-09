@@ -6,7 +6,8 @@ Capstone project, team `2526-sem2-cs342-03`, Cebu Institute of Technology – Un
 Two client surfaces — a Student PWA and an Admin panel — share one NestJS backend and one
 PostgreSQL database. A knowledge-tracing engine estimates per-domain mastery from practice
 responses and drives an AI-guided study roadmap, adaptive item routing, and self-referential
-progress visualizations (never peer/leaderboard comparisons).
+progress visualizations (never peer/leaderboard comparisons). **Currently online-only**; PWA
+installability retained for future offline-capable features.
 
 For the full proposal and requirements, see [`docs/PREPCIT.md`](docs/PREPCIT.md) (Software
 Proposal) and [`docs/PREPCIT-SRS.md`](docs/PREPCIT-SRS.md) (SRS). For a condensed feature-by-feature
@@ -32,18 +33,18 @@ infra/        Local dev infrastructure (docker-compose: Postgres, Redis, Judge0)
 
 ### Backend module map (`apps/api/src/`)
 
-| Module           | Owns                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `auth/`          | `users` table; login, JWT issue/verify, role checks, rate limiting (public routes + internal verification service) |
-| `content-bank/`  | `items` table (JSONB across MCQ/short-answer/description/case-analysis/coding/diagram types)                       |
-| `progress-sync/` | Response history, mastery estimates, BKT recompute, offline reconciliation, real-time adaptive item routing        |
-| `roadmap/`       | Study roadmap generation/re-ranking (calls `ai-gateway/`)                                                          |
-| `execution/`     | Judge0 client only — self-hosted code execution sandbox, no DB/AI access                                           |
-| `review-queue/`  | Admin approval workflow for AI-drafted/edited items before they go live                                            |
-| `ai-gateway/`    | Sole choke point for the external AI API (explanations, item drafts, mock exam reports, roadmap generation)        |
-| `mock-exam/`     | Weekly official-structure mock exam: assembly, autosave, grading, performance report                               |
-| `notifications/` | In-app notifications (header bell) for students and admins                                                         |
-| `mail/`          | Sole choke point for the external email API (password-reset links)                                                 |
+| Module           | Owns                                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `auth/`          | `users` table; login, JWT issue/verify, role checks, rate limiting (public routes + internal verification service)  |
+| `content-bank/`  | `items` table (MCQ, short answer, descriptive, critical thinking active; coding/diagram schema retained for future) |
+| `progress-sync/` | Response history, mastery estimates, BKT recompute, real-time adaptive item routing (Zen Mode difficulty/topic-mix) |
+| `roadmap/`       | Study roadmap generation/re-ranking (calls `ai-gateway/`)                                                           |
+| `execution/`     | Judge0 client only — self-hosted code execution sandbox, no DB/AI access; retained for future coding-item features  |
+| `review-queue/`  | Admin approval workflow for AI-drafted/edited items before they go live                                             |
+| `ai-gateway/`    | Sole choke point for the external AI API (explanations, item drafts, mock exam reports, roadmap generation)         |
+| `mock-exam/`     | Official-structure mock exam (75 items, 1000 pts): unlimited attempts, one open at a time, autosave, grading        |
+| `notifications/` | In-app notifications (header bell) for students and admins                                                          |
+| `mail/`          | Sole choke point for the external email API (password-reset links)                                                  |
 
 `auth/` is the only module with public, unauthenticated routes (`/auth/*`); everything else is
 reached module-to-module. Full detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
@@ -60,7 +61,7 @@ reached module-to-module. Full detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTUR
 - **Auth**: Passport (local email/password + bcrypt, optional Google OAuth 2.0); backend is the
   sole JWT issuer; stateless (session state in JWT + Redis, never server memory)
 - **Code execution**: self-hosted Judge0, reached only through `execution/`
-- **AI**: Gemini API (`generateContent`), reached only through `ai-gateway/`
+- **AI**: External AI API, reached only through `ai-gateway/`
 - **Email**: Resend, reached only through `mail/`
 - **Diagramming**: draw.io/diagrams.net, embedded client-side
 - **Pre-commit**: Husky — lint/format, no `console.log`, commit message format, type-check on
@@ -156,6 +157,7 @@ pnpm build
 | [`docs/FEATURES.md`](docs/FEATURES.md)                                             | Condensed MVP feature reference                                          |
 | [`docs/API-ENDPOINTS.md`](docs/API-ENDPOINTS.md)                                   | Student/Admin endpoint contract against the schema                       |
 | [`docs/TO-RESOLVE.md`](docs/TO-RESOLVE.md)                                         | Open questions blocking further decisions                                |
+| [`CLOSED_DECISIONS.md`](CLOSED_DECISIONS.md)                                       | Log of developer decisions by section (BACKEND, API-ENDPOINTS, DATABASE) |
 | [`docs/instructions/`](docs/instructions)                                          | Setup walkthroughs: Docker Postgres, Judge0, DB connections, JWT testing |
 | [`docs/PREPCIT.md`](docs/PREPCIT.md), [`docs/PREPCIT-SRS.md`](docs/PREPCIT-SRS.md) | Source-of-truth Software Proposal and SRS                                |
 

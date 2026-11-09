@@ -378,9 +378,10 @@ refuses `MOCK_EXAM` — Mock Exams start only through the routes below.
 
 Unlimited attempts (weekly limit removed 2026-10-31, see CLOSED_DECISIONS.md); an open attempt is
 resumed, not duplicated (per-student advisory lock). Papers fill the official per-subject counts
-(M1 21, M2 19, M3 18, M4 17) aiming at the official type mix (MCQ 19% / SA 12% / Description 21% /
-Performance 48% of points, as question counts via typical item points), spread across topics,
-avoiding items from the student's earlier papers. Scoring: each subject's share of raw points
+(M1 21, M2 19, M3 18, M4 17) aiming at the bank's own type mix (MCQ 19% / SA 12% / Description 21%
+/ Critical Thinking 48% of points — Critical Thinking's share stands in for the real exam's
+Performance, which has no backing item type — as question counts via typical item points), spread
+across topics, avoiding items from the student's earlier papers. Scoring: each subject's share of raw points
 earned × its official points (365/265/235/135) → 0–1000 projected score → level (0–199 → 1 …
 800–1000 → 5). Unanswered = 0; AI-ungraded items are left out of their subject's scale. The
 deadline is server-enforced (60 s grace) and an expired attempt auto-submits the next time it's
