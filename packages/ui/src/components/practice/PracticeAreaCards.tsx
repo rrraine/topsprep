@@ -62,7 +62,6 @@ export function PracticeModeCard({
     <div
       role="button"
       tabIndex={disabled ? -1 : 0}
-      aria-disabled={disabled}
       onClick={disabled ? undefined : onStart}
       onKeyDown={(event) => {
         if (disabled) return;

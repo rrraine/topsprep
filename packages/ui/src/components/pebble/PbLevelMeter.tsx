@@ -28,6 +28,8 @@ export interface PbLevelMeterProps {
    *  drawn as a fainter `pb-green-200` fill inside each level segment, under the real `score`
    *  fill. Omit to skip it entirely. Always present even when `score` is `null`. */
   practiceProgressScore?: number;
+  /** Drop the "· Level N" suffix from the "You're here" marker, leaving just "You're here". */
+  hideMarkerLevel?: boolean;
   className?: string;
 }
 
@@ -72,12 +74,17 @@ export function PbLevelMeter({
   rangeHigh,
   goalLevel,
   practiceProgressScore,
+  hideMarkerLevel = false,
   className = '',
 }: PbLevelMeterProps): React.JSX.Element {
   const [hoveredLevel, setHoveredLevel] = useState<number | null>(null);
   const hasScore = score !== null;
   const currentLevel = hasScore ? topcitLevelForScore(score) : null;
   const markerLeftPct = hasScore ? Math.max(0, Math.min(100, (score / MAX_SCORE) * 100)) : 0;
+  const practiceLeftPct =
+    practiceProgressScore !== undefined
+      ? Math.max(0, Math.min(100, (practiceProgressScore / MAX_SCORE) * 100))
+      : null;
   const goalFloor = goalLevel != null ? TOPCIT_LEVEL_SCORE_FLOORS[goalLevel - 1] : undefined;
   const goalLeftPct =
     goalFloor !== undefined ? Math.max(0, Math.min(100, (goalFloor / MAX_SCORE) * 100)) : null;
@@ -132,7 +139,7 @@ export function PbLevelMeter({
           className="pointer-events-none absolute flex -translate-x-1/2 items-center gap-1 rounded-full bg-pb-ink px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-pb-surface"
           style={{ left: `${markerLeftPct}%`, top: 0 }}
         >
-          You&apos;re here · Level {currentLevel}
+          You&apos;re here{hideMarkerLevel ? '' : ` · Level ${currentLevel}`}
           <span className="absolute top-full left-1/2 h-0 w-0 -translate-x-1/2 border-x-4 border-t-4 border-x-transparent border-t-pb-ink" />
         </div>
       ) : null}
@@ -217,7 +224,7 @@ export function PbLevelMeter({
       {hovered ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -translate-x-1/2"
+          className="pointer-events-none absolute z-30 -translate-x-1/2"
           style={{ left: `${hovered.leftPct + hovered.widthPct / 2}%`, top: '28px' }}
         >
           <div className="absolute bottom-2 left-1/2 z-20 -translate-x-1/2">
@@ -235,6 +242,25 @@ export function PbLevelMeter({
           aria-hidden="true"
           className="pointer-events-none absolute z-10 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-pb-ink bg-pb-surface"
           style={{ left: `${markerLeftPct}%`, top: '34px' }}
+        />
+      ) : null}
+
+      {practiceLeftPct !== null ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute flex -translate-x-1/2 items-center gap-1 rounded-full bg-pb-green-700 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-pb-surface"
+          style={{ left: `${practiceLeftPct}%`, top: 0 }}
+        >
+          Your rough score
+          <span className="absolute top-full left-1/2 h-0 w-0 -translate-x-1/2 border-x-4 border-t-4 border-x-transparent border-t-pb-green-700" />
+        </div>
+      ) : null}
+
+      {practiceLeftPct !== null ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute z-10 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-pb-green-700 bg-pb-surface"
+          style={{ left: `${practiceLeftPct}%`, top: '34px' }}
         />
       ) : null}
 

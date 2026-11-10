@@ -778,11 +778,11 @@ export function GoalPanel({
         <div className="mt-1 flex items-center gap-3 text-[11px] text-pb-muted">
           <span className="inline-flex items-center gap-1">
             <span className="h-1.5 w-1.5 rounded-full bg-pb-green-700" aria-hidden="true" />
-            Mock Exam score
+            Estimated TOPCIT score
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-1.5 w-1.5 rounded-full bg-pb-green-200" aria-hidden="true" />
-            Rough Practice Progress — unofficial
+            Rough Practice score
           </span>
         </div>
         <div className="mt-1.5 flex items-center justify-between text-[12px] text-pb-muted">

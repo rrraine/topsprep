@@ -312,6 +312,12 @@ export function ShortAnswerPractice({
       ? splitBlanks(answerDraft, blankCount).some((blank) => blank.trim().length === 0)
       : false;
   const answerIsBlocked = freeTextValidation ? !freeTextValidation.valid : shortAnswerIsBlocked;
+  // Live "looks acceptable" hint for Description/Critical Thinking — `error === null` is exactly
+  // `validatePart`'s pass case, so this doubles as "clears the word/char floor right now",
+  // recomputed every render straight off the draft, same as `freeTextValidation` itself.
+  const validByIndex = freeTextValidation
+    ? new Map(freeTextValidation.parts.map((part) => [part.index, part.error === null]))
+    : null;
   // Points to exactly which blank(s) blocked the click — Description/Critical Thinking from the
   // AI gate's own error codes, Short Answer from the same empty-blank check as `answerIsBlocked`
   // — so the red border lands on the source of the error, not just the Submit button.
@@ -452,6 +458,7 @@ export function ShortAnswerPractice({
                 idPrefix={`answer-${question.id}`}
                 prompts={subPrompts}
                 blockedErrors={errorsByIndex}
+                validByIndex={validByIndex}
                 gradedByIndex={subQuestionsGradedByIndex}
                 ungraded={subCount > 1 && (answerLocked || readOnly) && isUngraded}
               />
@@ -482,7 +489,9 @@ export function ShortAnswerPractice({
                         ? 'border-pb-green-300 bg-pb-choice font-medium text-pb-green-700'
                         : singleBoxCorrect === false || isRevealedMiss
                           ? 'border-pb-red-300 bg-pb-red-50 font-medium text-pb-red-700'
-                          : 'border-pb-border bg-pb-surface text-pb-ink focus:border-pb-ink'
+                          : validByIndex?.get(0)
+                            ? 'border-pb-green-300 bg-pb-surface text-pb-ink focus:border-pb-green-300'
+                            : 'border-pb-border bg-pb-surface text-pb-ink focus:border-pb-ink'
                   }`}
                 />
                 {errorsByIndex?.get(0) ? (
@@ -722,6 +731,12 @@ function RationaleTab({
             <WarningIcon className="size-4 shrink-0 text-pb-amber-700" />
           ) : null}
           {gradeScore}
+        </p>
+      ) : null}
+
+      {isUngradedScore ? (
+        <p className="text-xs text-pb-faint">
+          AI is not available right now. Please try again later.
         </p>
       ) : null}
 

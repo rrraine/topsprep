@@ -1,7 +1,7 @@
 'use client';
 
 import { decodeSubAnswers, encodeSubAnswers, type FreeTextValidationError } from '@topsprep/types';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckIcon } from '../icons/CheckIcon';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { WarningIcon } from '../icons/WarningIcon';
@@ -184,13 +184,21 @@ export interface SubQuestionAnswerProps {
    *  — colors that part's tab and textarea border red and shows the matching label bottom-right
    *  inside the textarea. Jumps the open tab to the first blocked part whenever this changes. */
   readonly blockedErrors?: ReadonlyMap<number, FreeTextValidationError>;
+  /** Live, pre-grading signal from `validateFreeTextResponse` — `true` once that part's current
+   *  draft clears the word/char floor (Description/Critical Thinking only; Short Answer has no
+   *  such floor and omits this). Colors the tab and textarea border the same light transparent
+   *  green `ShortAnswerBlanks`/MCQ use for a correct answer — a part with *some* text that hasn't
+   *  cleared the floor yet gets no color at all, so the green only ever means "long enough", never
+   *  just "non-empty". Overridden by `blockedErrors`/`ungraded`/`gradedByIndex`, which all reflect
+   *  a later stage than this. */
+  readonly validByIndex?: ReadonlyMap<number, boolean> | null;
   /** Set once the item is graded (including a revealed-before-grading miss) — one entry per part,
    *  keyed by its 0-based index: `true` on that part's own non-zero score, `false` on exactly 0
    *  (or an empty/skipped part). Each tab (and the open textarea's border) colors off its *own*
    *  entry, not the whole item's total — same MCQ-style transparent green/red convention as the
    *  single-box case, and the same "partial credit never reads as a flat miss" rule as the
    *  session's per-question dot status, just applied per part instead of per item. A part with no
-   *  entry (not yet graded) keeps today's plain/"answered" styling. */
+   *  entry (not yet graded) falls back to `validByIndex`/plain styling. */
   readonly gradedByIndex?: ReadonlyMap<number, boolean> | null;
   /** Set once the whole item comes back `ungraded` (the AI rubric call itself failed, not a
    *  scored miss) — every tab and the open textarea border turn amber (still transparent, same
@@ -217,6 +225,7 @@ export function SubQuestionAnswer({
   idPrefix = 'sub',
   prompts,
   blockedErrors,
+  validByIndex = null,
   gradedByIndex = null,
   ungraded = false,
 }: SubQuestionAnswerProps): React.JSX.Element {
@@ -229,16 +238,34 @@ export function SubQuestionAnswer({
   const activeGradedMiss = !activeError && !ungraded && activeGraded === false;
   const activeGradedHit = !activeError && !ungraded && activeGraded === true;
   const activeUngraded = !activeError && ungraded;
+  // Live "looks acceptable" hint (`validByIndex`, Description/Critical Thinking only) — only
+  // shown once the part is otherwise untouched by blocking/grading, same precedence as `validLive`
+  // in the tab loop below.
+  const activeValid =
+    !activeError &&
+    !activeUngraded &&
+    !activeGradedMiss &&
+    !activeGradedHit &&
+    activeGraded === null
+      ? (validByIndex?.get(active) ?? false)
+      : false;
 
   // A fresh blocked-Submit attempt should put the first affected part in view, not whichever tab
-  // happened to be open.
+  // happened to be open — but only once, right when the block first appears. `errorsByIndex` is
+  // rebuilt fresh (new Map) on every keystroke while `attemptedBlockedSubmit` stays true, live off
+  // the current draft, so without this latch the effect would re-fire on every keystroke: fixing
+  // the open part's own error removes it from `blockedErrors`, which used to read as "the student
+  // left the blocked part" and bounce focus straight to whichever other part is still blocked —
+  // fighting the student out of the field they're actively typing in. `wasBlocked` only remembers
+  // whether *some* part was blocked last render, so the jump fires once per blocked-Submit attempt
+  // (the false → true edge) and never again while the student works through fixing the rest.
+  const wasBlocked = useRef(false);
   useEffect(() => {
-    if (!blockedErrors || blockedErrors.size === 0) return;
-    if (blockedErrors.has(active)) return;
-    const firstBlocked = Math.min(...blockedErrors.keys());
-    setActive(firstBlocked);
-    // Only reacts to a new validation result (`blockedErrors`), not to the student switching
-    // tabs themselves (`active` is read above, not a trigger).
+    const hasErrors = Boolean(blockedErrors && blockedErrors.size > 0);
+    if (hasErrors && !wasBlocked.current) {
+      setActive(Math.min(...blockedErrors!.keys()));
+    }
+    wasBlocked.current = hasErrors;
   }, [blockedErrors]);
 
   return (
@@ -246,32 +273,38 @@ export function SubQuestionAnswer({
       <div role="tablist" aria-label="Sub-questions" className="flex flex-wrap gap-1.5">
         {parts.map((part, index) => {
           const selected = index === active;
-          const answered = part.trim().length > 0;
           const blocked = blockedErrors?.has(index) ?? false;
           const partGraded = ungraded ? null : (gradedByIndex?.get(index) ?? null);
           const gradedMiss = partGraded === false;
           const gradedHit = !gradedMiss && partGraded === true;
-          // Answered stays green even when selected — the grey selection tone only applies to an
-          // unanswered tab, so picking an already-answered part never looks like it un-answered.
+          // Live "looks acceptable" hint (`validByIndex`, Description/Critical Thinking only) —
+          // only shown once the part is otherwise untouched by blocking/grading, same precedence
+          // as `activeValid` above.
+          const validLive =
+            !blocked && !ungraded && partGraded === null && (validByIndex?.get(index) ?? false);
           // A blocked part overrides every other tone — it needs attention regardless of whether
-          // it has text or is the open tab. Once graded, each tab colors off its own part's score
-          // (`gradedByIndex`), not the whole item's total — MCQ's transparent green/red
-          // convention, same as the single-box case, in place of the solid "answered" fill. An
-          // `ungraded` item (the AI call itself failed) overrides every tab to the same transparent
-          // amber tone instead — it's not a verdict on the answer, so it never reads red/green.
+          // it has text or is the open tab, but (like `validLive`) only ever reflects "does this
+          // look acceptable right now", not a verdict, so it gets the same transparent red tone as
+          // a graded miss rather than a solid fill — and only ever appears after a blocked Submit
+          // click set `blockedErrors` (never while the student is still typing). Once graded, each
+          // tab colors off its own part's score (`gradedByIndex`), not the whole item's total —
+          // MCQ's transparent green/red convention, same as the single-box case. An `ungraded`
+          // item (the AI call itself failed) overrides every tab to the same transparent amber
+          // tone instead — it's not a verdict on the answer, so it never reads red/green. A part
+          // that merely has *some* text typed gets no color at all — green only ever means the
+          // draft already clears the word/char floor (`validLive`) or is graded correct
+          // (`gradedHit`), never just "non-empty".
           const tone = blocked
-            ? 'border-pb-red-600 bg-pb-red-600 text-pb-surface'
+            ? 'border-pb-red-300 bg-pb-red-50 text-pb-red-700'
             : ungraded
               ? 'border-pb-amber-700 bg-pb-amber-100 text-pb-amber-700'
               : gradedMiss
                 ? 'border-pb-red-300 bg-pb-red-50 text-pb-red-700'
-                : gradedHit
+                : gradedHit || validLive
                   ? 'border-pb-green-300 bg-pb-choice text-pb-green-700'
-                  : answered
-                    ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
-                    : selected
-                      ? 'border-pb-disabled bg-pb-disabled text-pb-ink'
-                      : 'border-pb-border bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2';
+                  : selected
+                    ? 'border-pb-disabled bg-pb-disabled text-pb-ink'
+                    : 'border-pb-border bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2';
           return (
             <button
               key={index}
@@ -290,17 +323,8 @@ export function SubQuestionAnswer({
                 <CheckIcon className="size-3 shrink-0 text-pb-green-700" />
               ) : gradedMiss ? (
                 <XIcon className="size-3 shrink-0 text-pb-red-600" />
-              ) : answered && !blocked ? (
-                <svg viewBox="0 0 20 20" fill="none" className="size-3 shrink-0" aria-hidden="true">
-                  <circle cx="10" cy="10" r="10" fill="var(--pb-surface)" />
-                  <path
-                    d="M6.5 10.3l2.3 2.3L14 7.2"
-                    stroke="var(--pb-green-700)"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+              ) : validLive ? (
+                <CheckIcon className="size-3 shrink-0 text-pb-green-700" />
               ) : null}
             </button>
           );
@@ -342,7 +366,9 @@ export function SubQuestionAnswer({
                     ? 'border-pb-green-300 bg-pb-choice font-medium text-pb-green-700'
                     : activeGradedMiss
                       ? 'border-pb-red-300 bg-pb-red-50 font-medium text-pb-red-700'
-                      : 'border-pb-border bg-pb-surface text-pb-ink focus:border-pb-ink'
+                      : activeValid
+                        ? 'border-pb-green-300 bg-pb-surface text-pb-ink focus:border-pb-green-300'
+                        : 'border-pb-border bg-pb-surface text-pb-ink focus:border-pb-ink'
             }`}
           />
           {activeError ? (
