@@ -5,12 +5,11 @@ import type {
   ReviewQueueItem,
   SyllabusTaxonomyDomain,
 } from '@topsprep/types';
-import { AddQuestionModal, InfoIcon, PbGuidedTour, useToast } from '@topsprep/ui';
+import { AddQuestionModal, PbGuidedTour, useToast } from '@topsprep/ui';
 import { useEffect, useState } from 'react';
 import { fetchSyllabusTaxonomy } from '../../lib/content-bank-api';
 import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
 import { useReviewQueue, useReviewQueueActions } from '../../lib/hooks/use-review-queue';
-import { REVIEW_QUEUE_USES_SAMPLE_DATA } from '../../lib/review-queue-api';
 import { AdminShell } from '../_components/AdminShell';
 import { REVIEW_QUEUE_TABS, type ReviewQueueTabId } from '../constants/review-queue.constant';
 import { ActivityHistory } from './_components/ActivityHistory';
@@ -57,8 +56,6 @@ const errorMessage = (caught: unknown, fallback: string): string =>
  * A question opens in a pop-up with the actions the server allows: Approve & publish (never your
  * own question, nor one you edited last), Reject with a reason, Edit, Send for review. Reject and
  * Edit open their own pop-up in its place, and Cancel goes back to the question.
- *
- * Runs on sample data until the review-queue API ships (`REVIEW_QUEUE_USES_SAMPLE_DATA`).
  */
 export default function ReviewQueuePage(): React.JSX.Element {
   const toast = useToast();
@@ -167,17 +164,6 @@ export default function ReviewQueuePage(): React.JSX.Element {
       onHelpClick={tour.start}
     >
       <div className="flex flex-col gap-5">
-        {REVIEW_QUEUE_USES_SAMPLE_DATA ? (
-          <p className="flex items-start gap-2 rounded-2xl border border-pb-border bg-pb-surface px-4 py-3 text-xs text-pb-muted">
-            <InfoIcon className="mt-px size-3.5 shrink-0" />
-            <span>
-              <span className="font-semibold text-pb-ink">Preview with sample questions.</span> The
-              review service isn&apos;t connected yet, so changes here aren&apos;t saved and reset
-              when you reload the page.
-            </span>
-          </p>
-        ) : null}
-
         <div
           id="rq-tabs"
           role="tablist"
