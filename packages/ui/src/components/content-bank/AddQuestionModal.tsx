@@ -4,6 +4,7 @@ import type {
   ContentBankItemType,
   ContentBankStatus,
   CreateContentBankItemInput,
+  PracticeItemContext,
   ShortAnswerContentData,
   SyllabusTaxonomyDomain,
   SyllabusTaxonomySection,
@@ -16,6 +17,7 @@ import { FieldSelect } from '../FieldSelect';
 import { PlusIcon } from '../icons/PlusIcon';
 import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
+import { splitSubQuestionPrompt } from '../shared/AnswerInputs';
 import { MAX_OPTIONS, MIN_OPTIONS, optionLetterAt } from './mcq-options.constant';
 import {
   createBlankShortAnswer,
@@ -119,6 +121,30 @@ const STATUS_OPTIONS: { value: ContentBankStatus; label: string }[] = [
   { value: 'published', label: 'Published' },
 ];
 
+type ContextKind = 'none' | 'text' | 'image';
+
+const CONTEXT_KIND_OPTIONS: { value: ContextKind; label: string }[] = [
+  { value: 'none', label: 'No context' },
+  { value: 'text', label: 'Text, code or table (Markdown)' },
+  { value: 'image', label: 'Image (e.g. a UML diagram)' },
+];
+
+/** How the question bank's question text points at its context block — every context-backed item
+ *  says "the [Context]". The server enforces the same rule. */
+const CONTEXT_REFERENCE = '[Context]';
+
+/** A site path (the Student app's `/question-images/…`) or an https URL — matches the server. */
+const CONTEXT_IMAGE_URL_PATTERN = /^(\/[^/]|https:\/\/)/;
+
+const MIN_SUB_QUESTIONS = 2;
+const MAX_SUB_QUESTIONS = 6;
+
+/** One part of a multi-part Description/Critical Thinking question. */
+interface SubQuestionDraft {
+  prompt: string;
+  modelAnswer: string;
+}
+
 const CRITICAL_THINKING_SCORE_OPTIONS: { value: string; label: string }[] =
   CRITICAL_THINKING_SCORE_TIERS.map((score) => ({ value: String(score), label: String(score) }));
 
@@ -135,8 +161,17 @@ interface FormState {
   correctOptionIndex: number;
   /** Shown to the student after answering — every item type has one. */
   aiExplanationText: string;
-  /** Optional markdown shown above the question, e.g. a code snippet. */
+  /** Which kind of context block (if any) is shown above the question. */
+  contextKind: ContextKind;
+  /** `contextKind: 'text'` — Markdown: prose, a table, or a fenced code snippet. */
   context: string;
+  /** `contextKind: 'image'` — where the image is served from, e.g. `/question-images/q1.png`. */
+  contextImageUrl: string;
+  /** `contextKind: 'image'` — required; shown in the image's place when it doesn't load. */
+  contextImageAltText: string;
+  /** Description/Critical Thinking only — empty for a single-part question, otherwise one entry per
+   *  `///(n)` part, with `question` holding the shared stem. */
+  subQuestions: SubQuestionDraft[];
   shortAnswer: ShortAnswerContentData;
   descriptionModelAnswerText: string;
   criticalThinkingModelAnswerText: string;
@@ -153,8 +188,20 @@ function buildDefaultFormState(
     firstTaxonomyLocation(taxonomy);
   const options = initialValues?.options ?? ['', ''];
   const initialStatus = initialValues?.status ?? 'draft';
+  const context = initialValues?.context ?? null;
+  const modelAnswerText =
+    initialValues?.description?.modelAnswerText ??
+    initialValues?.criticalThinking?.modelAnswerText ??
+    '';
+  const { stem, parts } = splitSubQuestionPrompt(initialValues?.question ?? '');
+  const partAnswers =
+    parts.length > 1 ? splitLabelledModelAnswer(modelAnswerText, parts.length) : [];
+  const subQuestions =
+    parts.length > 1
+      ? parts.map((prompt, index) => ({ prompt, modelAnswer: partAnswers[index] ?? '' }))
+      : [];
   return {
-    question: initialValues?.question ?? '',
+    question: subQuestions.length > 0 ? stem : (initialValues?.question ?? ''),
     domainId: location.domainId,
     sectionId: location.sectionId,
     subsectionId: location.subsectionId,
@@ -168,15 +215,65 @@ function buildDefaultFormState(
       ? options.indexOf(initialValues.correctAnswer)
       : -1,
     aiExplanationText: initialValues?.aiExplanationText ?? '',
-    context:
-      initialValues?.context && initialValues.context.type === 'text'
-        ? initialValues.context.markdown
-        : '',
+    contextKind: context?.type ?? 'none',
+    context: context?.type === 'text' ? context.markdown : '',
+    contextImageUrl: context?.type === 'image' ? context.imageUrl : '',
+    contextImageAltText: context?.type === 'image' ? context.altText : '',
+    subQuestions,
     shortAnswer: initialValues?.shortAnswer ?? createBlankShortAnswer(),
-    descriptionModelAnswerText: initialValues?.description?.modelAnswerText ?? '',
-    criticalThinkingModelAnswerText: initialValues?.criticalThinking?.modelAnswerText ?? '',
+    descriptionModelAnswerText:
+      subQuestions.length > 0 ? '' : (initialValues?.description?.modelAnswerText ?? ''),
+    criticalThinkingModelAnswerText:
+      subQuestions.length > 0 ? '' : (initialValues?.criticalThinking?.modelAnswerText ?? ''),
     criticalThinkingScore: initialValues?.criticalThinkingScore ?? CRITICAL_THINKING_SCORE_TIERS[0],
   };
+}
+
+/** @description Reverse of `joinLabelledModelAnswer` — the "Question 1: …" parts of a stored
+ *  multi-part model answer, or an empty array when it isn't in that shape. */
+function splitLabelledModelAnswer(text: string, count: number): string[] {
+  const labels = [...text.matchAll(/^Question (\d+):[ \t]*/gm)];
+  if (labels.length !== count) return [];
+  return labels.map((label, position) =>
+    text.slice(label.index! + label[0].length, labels[position + 1]?.index ?? text.length).trim(),
+  );
+}
+
+/** One model answer per sub-question, labelled the way the server stores and grades them. */
+function joinLabelledModelAnswer(subQuestions: SubQuestionDraft[]): string {
+  return subQuestions
+    .map((part, index) => `Question ${index + 1}: ${part.modelAnswer.trim()}`)
+    .join('\n\n');
+}
+
+/** @description The question bank's multi-part layout: the stem, then `///SUBQUESTIONS`, then one
+ *  `///(n)` header per part — the shape `splitSubQuestionPrompt` reads back for students. */
+function buildQuestionText(stem: string, subQuestions: SubQuestionDraft[]): string {
+  if (subQuestions.length === 0) return stem;
+  const parts = subQuestions.map((part, index) => `///(${index + 1})\n${part.prompt.trim()}`);
+  return `${stem}\n\n///SUBQUESTIONS\n${parts.join('\n')}`;
+}
+
+function hasSubQuestions(form: FormState): boolean {
+  return (
+    (form.type === 'description' || form.type === 'critical-thinking') &&
+    form.subQuestions.length > 0
+  );
+}
+
+function toContext(form: FormState): PracticeItemContext | null {
+  if (form.contextKind === 'text') {
+    const markdown = form.context.trim();
+    return markdown ? { type: 'text', markdown } : null;
+  }
+  if (form.contextKind === 'image') {
+    return {
+      type: 'image',
+      imageUrl: form.contextImageUrl.trim(),
+      altText: form.contextImageAltText.trim(),
+    };
+  }
+  return null;
 }
 
 function toCreateInput(
@@ -186,9 +283,9 @@ function toCreateInput(
   const topic = topicsFor(taxonomy, form.domainId, form.sectionId, form.subsectionId).find(
     (candidate) => candidate.id === form.topicId,
   );
-  const context = form.context.trim();
+  const subQuestions = hasSubQuestions(form) ? form.subQuestions : [];
   const base: CreateContentBankItemInput = {
-    question: form.question.trim(),
+    question: buildQuestionText(form.question.trim(), subQuestions),
     // `topic` (name) is still sent alongside `topicId` — the Admin table's optimistic row has no
     // other way to show a topic name before the next refetch.
     topic: topic?.name ?? '',
@@ -196,8 +293,9 @@ function toCreateInput(
     type: form.type,
     status: form.status,
     aiExplanationText: form.aiExplanationText.trim(),
-    context: context.length > 0 ? { type: 'text', markdown: context } : null,
+    context: toContext(form),
   };
+  const subQuestionCount = subQuestions.length > 0 ? { subQuestionCount: subQuestions.length } : {};
 
   if (form.type === 'multiple-choice') {
     // Resolve correctness by value *before* filtering blanks, so a blank row earlier in the list
@@ -222,13 +320,25 @@ function toCreateInput(
   if (form.type === 'description') {
     return {
       ...base,
-      description: { modelAnswerText: form.descriptionModelAnswerText.trim() },
+      description: {
+        modelAnswerText:
+          subQuestions.length > 0
+            ? joinLabelledModelAnswer(subQuestions)
+            : form.descriptionModelAnswerText.trim(),
+        ...subQuestionCount,
+      },
     };
   }
 
   return {
     ...base,
-    criticalThinking: { modelAnswerText: form.criticalThinkingModelAnswerText.trim() },
+    criticalThinking: {
+      modelAnswerText:
+        subQuestions.length > 0
+          ? joinLabelledModelAnswer(subQuestions)
+          : form.criticalThinkingModelAnswerText.trim(),
+      ...subQuestionCount,
+    },
     criticalThinkingScore: form.criticalThinkingScore,
   };
 }
@@ -260,13 +370,46 @@ function isShortAnswerSectionValid(form: FormState): boolean {
 }
 
 function isDescriptionSectionValid(form: FormState): boolean {
-  if (form.type !== 'description') return true;
+  if (form.type !== 'description' || hasSubQuestions(form)) return true;
   return form.descriptionModelAnswerText.trim().length > 0;
 }
 
 function isCriticalThinkingSectionValid(form: FormState): boolean {
-  if (form.type !== 'critical-thinking') return true;
+  if (form.type !== 'critical-thinking' || hasSubQuestions(form)) return true;
   return form.criticalThinkingModelAnswerText.trim().length > 0;
+}
+
+/** Every part needs its own prompt and model answer — each is graded against its own. */
+function isSubQuestionsSectionValid(form: FormState): boolean {
+  if (!hasSubQuestions(form)) return true;
+  return form.subQuestions.every(
+    (part) => part.prompt.trim().length > 0 && part.modelAnswer.trim().length > 0,
+  );
+}
+
+/** @description Why the context block doesn't fit the question bank's format yet, or `null` when
+ *  it does — shown under the Context field, since it otherwise just disables the submit button. */
+function contextProblem(form: FormState): string | null {
+  const mentionsContext = form.question.includes(CONTEXT_REFERENCE);
+  if (form.contextKind === 'none') {
+    return mentionsContext
+      ? `The question mentions ${CONTEXT_REFERENCE} — add a context block, or remove the mention.`
+      : null;
+  }
+  if (form.contextKind === 'text' && !form.context.trim()) {
+    return 'Add the context text, or choose "No context".';
+  }
+  if (form.contextKind === 'image') {
+    if (!CONTEXT_IMAGE_URL_PATTERN.test(form.contextImageUrl.trim())) {
+      return 'Add the image path (e.g. /question-images/question_id_1_image.png) or an https link.';
+    }
+    if (!form.contextImageAltText.trim()) {
+      return 'Describe the image in the alt text — students see it if the image fails to load.';
+    }
+  }
+  return mentionsContext
+    ? null
+    : `Refer to the context in the question as ${CONTEXT_REFERENCE}, e.g. "Which line in the ${CONTEXT_REFERENCE} …?"`;
 }
 
 function FieldTextarea({
@@ -372,10 +515,126 @@ function McqOptionsEditor({
   );
 }
 
+/**
+ * @description The parts of a multi-part Description/Critical Thinking question — each with its own
+ * prompt (a `///(n)` part of the question text) and its own model answer (graded part by part).
+ */
+function SubQuestionsEditor({
+  subQuestions,
+  onChange,
+}: {
+  subQuestions: SubQuestionDraft[];
+  onChange: (subQuestions: SubQuestionDraft[]) => void;
+}): React.JSX.Element {
+  function updatePart(index: number, patch: Partial<SubQuestionDraft>): void {
+    onChange(subQuestions.map((part, i) => (i === index ? { ...part, ...patch } : part)));
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {subQuestions.map((part, index) => (
+        <div
+          key={index}
+          className="flex flex-col gap-3 rounded-2xl border border-pb-border bg-pb-surface-2 p-4"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-pb-ink">Sub-question ({index + 1})</span>
+            <button
+              type="button"
+              onClick={() => onChange(subQuestions.filter((_, i) => i !== index))}
+              disabled={subQuestions.length <= MIN_SUB_QUESTIONS}
+              aria-label={`Remove sub-question ${index + 1}`}
+              className="flex size-6 items-center justify-center rounded text-[#99a1af] hover:bg-[#f3f4f6] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          </div>
+          <FieldTextarea
+            label="Prompt"
+            value={part.prompt}
+            onChange={(prompt) => updatePart(index, { prompt })}
+            placeholder="e.g. Compare symmetric and asymmetric encryption. (15 pts)"
+            rows={2}
+          />
+          <FieldTextarea
+            label="Model Answer for this part (used for AI grading)"
+            value={part.modelAnswer}
+            onChange={(modelAnswer) => updatePart(index, { modelAnswer })}
+          />
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => onChange([...subQuestions, { prompt: '', modelAnswer: '' }])}
+        disabled={subQuestions.length >= MAX_SUB_QUESTIONS}
+        className="flex w-fit items-center gap-1.5 pb-hit rounded-full px-2.5 py-1.5 text-xs font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <PlusIcon className="size-3" />
+        Add sub-question
+      </button>
+    </div>
+  );
+}
+
+/**
+ * @description Model Answer for a Description/Critical Thinking item — one field for a single-part
+ * question, or the `SubQuestionsEditor` once the author splits it into parts (the bank's
+ * `///SUBQUESTIONS` layout).
+ */
+function ModelAnswerSection({
+  modelAnswerText,
+  onModelAnswerTextChange,
+  subQuestions,
+  onSubQuestionsChange,
+}: {
+  modelAnswerText: string;
+  onModelAnswerTextChange: (value: string) => void;
+  subQuestions: SubQuestionDraft[];
+  onSubQuestionsChange: (subQuestions: SubQuestionDraft[]) => void;
+}): React.JSX.Element {
+  const isMultiPart = subQuestions.length > 0;
+  return (
+    <div className="flex flex-col gap-3">
+      <label className="flex items-center gap-2 text-xs font-semibold text-pb-ink">
+        <input
+          type="checkbox"
+          checked={isMultiPart}
+          onChange={(event) =>
+            onSubQuestionsChange(
+              event.target.checked
+                ? [
+                    { prompt: '', modelAnswer: modelAnswerText },
+                    { prompt: '', modelAnswer: '' },
+                  ]
+                : [],
+            )
+          }
+          className="size-4 accent-[#f5b731]"
+        />
+        This question has sub-questions — the Question above becomes the shared intro
+      </label>
+      {isMultiPart ? (
+        <SubQuestionsEditor subQuestions={subQuestions} onChange={onSubQuestionsChange} />
+      ) : (
+        <FieldTextarea
+          label="Model Answer (used for AI grading)"
+          value={modelAnswerText}
+          onChange={onModelAnswerTextChange}
+        />
+      )}
+    </div>
+  );
+}
+
 export interface AddQuestionModalProps {
   open: boolean;
   onClose: () => void;
   onSubmit: (input: CreateContentBankItemInput) => Promise<void>;
+  /** Saves without closing, resolving `true` on success — shows "Save & add another with same
+   *  context", which then clears the form but keeps the syllabus location, type, status and context
+   *  block, for authoring related questions about the same code or diagram. Omit to hide it (and
+   *  it's always hidden in `edit` mode). */
+  onSubmitAndContinue?: (input: CreateContentBankItemInput) => Promise<boolean>;
   /** The full Domain → Section → Subsection → Topic tree backing the cascading selector — an
    *  empty array (e.g. still loading) disables submission until it arrives. */
   taxonomy: SyllabusTaxonomyDomain[];
@@ -397,9 +656,10 @@ const ALL_STATUSES: ContentBankStatus[] = STATUS_OPTIONS.map((option) => option.
  * list of accepted answers, one per blank already named in the question text (deterministic
  * positional exact-match, no AI); Description gets a Model Answer field (AI-graded against it, to
  * one fixed standard — no per-item leniency pick); Critical Thinking is the same as Description
- * plus an admin-adjustable Score ({40,60,80,100}). Every type also gets an optional Context field
- * (shown above the question) and a required AI Explanation (shown to the student after
- * answering). The AI grading pipeline for Description/Critical Thinking is authoring-only for now
+ * plus an admin-adjustable Score ({40,60,80,100}); both can be split into sub-questions (the bank's
+ * `///SUBQUESTIONS` layout, one model answer per part). Every type also gets an optional Context
+ * block — Markdown text/code/table or an image with alt text — which the question must refer to as
+ * "[Context]", and a required AI Explanation (shown to the student after answering). The AI grading pipeline for Description/Critical Thinking is authoring-only for now
  * — a redesigned rubric is deferred (see `TO-RESOLVE.md`). Submission itself (success/failure) is
  * the caller's responsibility — this component only collects and validates the form.
  * @param props - Open state, close/submit handlers, the topic list, and optional pre-fill values.
@@ -412,6 +672,7 @@ export function AddQuestionModal({
   initialValues,
   statusOptions = ALL_STATUSES,
   mode = 'add',
+  onSubmitAndContinue,
 }: AddQuestionModalProps): React.JSX.Element {
   const isEdit = mode === 'edit';
   const statusChoices = STATUS_OPTIONS.filter((option) => statusOptions.includes(option.value));
@@ -436,7 +697,10 @@ export function AddQuestionModal({
     isMcqSectionValid(form) &&
     isShortAnswerSectionValid(form) &&
     isDescriptionSectionValid(form) &&
-    isCriticalThinkingSectionValid(form);
+    isCriticalThinkingSectionValid(form) &&
+    isSubQuestionsSectionValid(form) &&
+    contextProblem(form) === null;
+  const contextHint = contextProblem(form);
 
   function updateForm<Key extends keyof FormState>(key: Key, value: FormState[Key]): void {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -509,6 +773,32 @@ export function AddQuestionModal({
     }
   }
 
+  // On success, start the next question from a blank form that still sits in the same syllabus
+  // spot with the same context block — on failure the form is left as-is to fix and retry.
+  async function handleSubmitAndContinue(): Promise<void> {
+    if (!onSubmitAndContinue || !isValid || submitting) return;
+    setSubmitting(true);
+    try {
+      if (await onSubmitAndContinue(toCreateInput(form, taxonomy))) {
+        setForm((prev) => ({
+          ...buildDefaultFormState(taxonomy, undefined, statusOptions),
+          domainId: prev.domainId,
+          sectionId: prev.sectionId,
+          subsectionId: prev.subsectionId,
+          topicId: prev.topicId,
+          type: prev.type,
+          status: prev.status,
+          contextKind: prev.contextKind,
+          context: prev.context,
+          contextImageUrl: prev.contextImageUrl,
+          contextImageAltText: prev.contextImageAltText,
+        }));
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <Modal
       open={open}
@@ -538,13 +828,43 @@ export function AddQuestionModal({
           placeholder="Type the question prompt…"
         />
 
-        <FieldTextarea
-          label="Context (optional, shown above the question)"
-          value={form.context}
-          onChange={(value) => updateForm('context', value)}
-          placeholder="e.g. a code snippet the question refers to…"
-          rows={2}
-        />
+        <div className="flex flex-col gap-3">
+          <FieldSelect
+            label="Context (optional, shown above the question)"
+            value={form.contextKind}
+            options={CONTEXT_KIND_OPTIONS}
+            onChange={(value) => updateForm('contextKind', value)}
+          />
+          {form.contextKind === 'text' ? (
+            <FieldTextarea
+              label="Context text (Markdown)"
+              value={form.context}
+              onChange={(value) => updateForm('context', value)}
+              placeholder={'e.g. a fenced code block:\n```java\nint[] arr = {1, 2, 3};\n```'}
+              rows={4}
+            />
+          ) : form.contextKind === 'image' ? (
+            <>
+              <label className="flex w-full flex-col gap-1.5">
+                <span className="text-xs font-semibold text-pb-ink">Image path or link</span>
+                <input
+                  type="text"
+                  value={form.contextImageUrl}
+                  onChange={(event) => updateForm('contextImageUrl', event.target.value)}
+                  placeholder="/question-images/question_id_1_image.png"
+                  className="h-11 w-full rounded-full border border-pb-border bg-pb-surface px-[18px] text-sm text-pb-ink placeholder:text-pb-faint outline-none transition-[border-color] duration-200 focus:border-pb-ink"
+                />
+              </label>
+              <FieldTextarea
+                label="Alt text (describe the image — shown if it fails to load)"
+                value={form.contextImageAltText}
+                onChange={(value) => updateForm('contextImageAltText', value)}
+                rows={2}
+              />
+            </>
+          ) : null}
+          {contextHint ? <p className="text-xs text-pb-red-600">{contextHint}</p> : null}
+        </div>
 
         <div className="flex flex-col gap-2">
           <span className="text-xs font-semibold text-pb-ink">Syllabus Location</span>
@@ -647,10 +967,11 @@ export function AddQuestionModal({
           </>
         ) : form.type === 'description' ? (
           <>
-            <FieldTextarea
-              label="Model Answer (used for AI grading)"
-              value={form.descriptionModelAnswerText}
-              onChange={(value) => updateForm('descriptionModelAnswerText', value)}
+            <ModelAnswerSection
+              modelAnswerText={form.descriptionModelAnswerText}
+              onModelAnswerTextChange={(value) => updateForm('descriptionModelAnswerText', value)}
+              subQuestions={form.subQuestions}
+              onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
             />
             <FieldTextarea
               label="AI Explanation (shown to the student after answering)"
@@ -660,17 +981,21 @@ export function AddQuestionModal({
             <div className="border-t border-pb-divider pt-5">
               <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
               <p className="pt-0.5 text-xs text-pb-muted">
-                Scored by AI against the Model Answer above, to one fixed standard (no per-item
-                leniency pick) — worth a fixed 30 points. A redesigned rubric is deferred.
+                Scored by AI against the Model Answer above (part by part when it has
+                sub-questions), to one fixed standard (no per-item leniency pick) — worth a fixed 30
+                points. A redesigned rubric is deferred.
               </p>
             </div>
           </>
         ) : (
           <>
-            <FieldTextarea
-              label="Model Answer (used for AI grading)"
-              value={form.criticalThinkingModelAnswerText}
-              onChange={(value) => updateForm('criticalThinkingModelAnswerText', value)}
+            <ModelAnswerSection
+              modelAnswerText={form.criticalThinkingModelAnswerText}
+              onModelAnswerTextChange={(value) =>
+                updateForm('criticalThinkingModelAnswerText', value)
+              }
+              subQuestions={form.subQuestions}
+              onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
             />
             <FieldTextarea
               label="AI Explanation (shown to the student after answering)"
@@ -694,7 +1019,7 @@ export function AddQuestionModal({
         )}
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-pb-divider px-6 py-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-pb-divider px-6 py-4">
         <button
           type="button"
           onClick={onClose}
@@ -702,6 +1027,16 @@ export function AddQuestionModal({
         >
           Cancel
         </button>
+        {!isEdit && onSubmitAndContinue ? (
+          <button
+            type="button"
+            onClick={handleSubmitAndContinue}
+            disabled={!isValid || submitting}
+            className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-[18px] py-2.5 text-sm font-semibold text-pb-ink transition-[background-color] duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Save &amp; add another with same context
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={handleSubmit}

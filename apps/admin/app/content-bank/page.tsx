@@ -186,6 +186,22 @@ export default function AdminContentBankPage(): React.JSX.Element {
     }
   };
 
+  // "Save & add another with same context": the modal stays open, so the outcome is a toast
+  // rather than the confirmation pop-up, and a failure leaves the form filled in to retry.
+  const handleSubmitQuestionAndContinue = async (
+    input: CreateContentBankItemInput,
+  ): Promise<boolean> => {
+    try {
+      await createContentBankItem(input);
+      toast.success('Question added. The next one keeps the same location and context.');
+      refetch();
+      return true;
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : "Couldn't add this question.");
+      return false;
+    }
+  };
+
   const handleAddAnotherQuestion = (): void => {
     setConfirmation(null);
     setPendingRetryValues(undefined);
@@ -314,6 +330,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
         open={isAddQuestionOpen}
         onClose={() => setIsAddQuestionOpen(false)}
         onSubmit={handleSubmitQuestion}
+        onSubmitAndContinue={handleSubmitQuestionAndContinue}
         taxonomy={taxonomy}
         initialValues={pendingRetryValues}
         statusOptions={authoringStatuses}
