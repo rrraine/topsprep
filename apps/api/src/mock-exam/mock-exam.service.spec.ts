@@ -149,15 +149,50 @@ describe('MockExamService', () => {
       });
     });
 
-    it('stays available after an earlier attempt was submitted — no weekly limit', async () => {
+    it('stays available after an earlier attempt was submitted and the cooldown has passed — no weekly limit', async () => {
       prisma.practiceSession.findFirst
         .mockResolvedValueOnce(null) // no open attempt
-        .mockResolvedValueOnce({ id: 'attempt_1' }); // last submitted result
+        .mockResolvedValueOnce({
+          id: 'attempt_1',
+          completedAt: new Date(NOW.getTime() - 31 * 60 * 1000), // just past the 30-min cooldown
+          mockExamReport: null,
+        });
 
       const eligibility = await service.getEligibility('user_1');
 
       expect(eligibility.availability).toBe('available');
       expect(eligibility.lastResultAttemptId).toBe('attempt_1');
+    });
+
+    it('reports a cooldown with the time remaining right after a submission', async () => {
+      prisma.practiceSession.findFirst
+        .mockResolvedValueOnce(null) // no open attempt
+        .mockResolvedValueOnce({
+          id: 'attempt_1',
+          completedAt: new Date(NOW.getTime() - 5 * 60 * 1000), // submitted 5 min ago
+          mockExamReport: null,
+        });
+
+      const eligibility = await service.getEligibility('user_1');
+
+      expect(eligibility.availability).toBe('cooldown');
+      expect(eligibility.cooldownEndsAt).toBe(
+        new Date(NOW.getTime() + 25 * 60 * 1000).toISOString(),
+      );
+    });
+
+    it('falls back to the report generation time when completedAt is unset', async () => {
+      prisma.practiceSession.findFirst
+        .mockResolvedValueOnce(null) // no open attempt
+        .mockResolvedValueOnce({
+          id: 'attempt_1',
+          completedAt: null,
+          mockExamReport: { generatedAt: new Date(NOW.getTime() - 5 * 60 * 1000) },
+        });
+
+      const eligibility = await service.getEligibility('user_1');
+
+      expect(eligibility.availability).toBe('cooldown');
     });
 
     it('points to the open attempt instead of offering a new one', async () => {
@@ -214,6 +249,42 @@ describe('MockExamService', () => {
           where: { userId: 'user_1', mode: 'MOCK_EXAM', status: 'IN_PROGRESS' },
         }),
       );
+    });
+
+    it('rejects starting a fresh attempt during the post-submission cooldown', async () => {
+      prisma.practiceSession.findFirst
+        .mockResolvedValueOnce(null) // no open attempt
+        .mockResolvedValueOnce({
+          completedAt: new Date(NOW.getTime() - 5 * 60 * 1000), // submitted 5 min ago
+          mockExamReport: null,
+        });
+
+      await expect(service.startAttempt('user_1', true)).rejects.toThrow(ConflictException);
+      expect(prisma.practiceSession.create).not.toHaveBeenCalled();
+    });
+
+    it('allows starting a fresh attempt once the cooldown has passed', async () => {
+      prisma.practiceSession.findFirst
+        .mockResolvedValueOnce(null) // no open attempt
+        .mockResolvedValueOnce({
+          completedAt: new Date(NOW.getTime() - 31 * 60 * 1000), // just past the 30-min cooldown
+          mockExamReport: null,
+        });
+
+      const result = await service.startAttempt('user_1', true);
+
+      expect(result).toEqual({ attemptId: 'attempt_new', resumed: false });
+    });
+
+    it('never applies the cooldown when resuming an open attempt', async () => {
+      // Only the first findFirst (the open-attempt check) is consulted; resuming returns before
+      // the cooldown lookup ever runs.
+      prisma.practiceSession.findFirst.mockResolvedValueOnce(session());
+
+      expect(await service.startAttempt('user_1', true)).toEqual({
+        attemptId: 'attempt_1',
+        resumed: true,
+      });
     });
   });
 
@@ -300,6 +371,7 @@ describe('MockExamService', () => {
         methods: ['exact-match'],
         rubric: [],
         matchedAnswers: [],
+        matchedByIndex: [],
         feedback: null,
       }));
 
