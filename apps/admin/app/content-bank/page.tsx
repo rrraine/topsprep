@@ -9,6 +9,7 @@ import {
   FilterPopover,
   ImportCsvModal,
   MIN_VISIBLE_CONTENT_BANK_COLUMNS,
+  PbGuidedTour,
   PlusIcon,
   QuestionConfirmationModal,
   SearchIcon,
@@ -37,6 +38,7 @@ import {
   fetchSyllabusTaxonomy,
   importContentBankItems,
 } from '../../lib/content-bank-api';
+import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
 import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
 import { useAdminRole } from '../_components/AdminRoleProvider';
 import {
@@ -64,6 +66,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
   // Admin reviewers add and import questions but can't delete them or publish directly: they
   // reject a question instead, and publishing needs a second person's approval.
   const isAdmin = useAdminRole() === 'admin';
+  const tour = useAdminGuidedTour('content-bank');
   const authoringStatuses = isAdmin ? undefined : REVIEWER_AUTHORING_STATUSES;
   const { data, isLoading, error, refetch } = useContentBankItems();
 
@@ -254,6 +257,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
       title="Content Bank"
       description="Every practice item, its status, and where it sits in the TOPCIT syllabus."
       fillHeight
+      onHelpClick={tour.start}
     >
       <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
         {error ? (
@@ -263,16 +267,18 @@ export default function AdminContentBankPage(): React.JSX.Element {
         ) : null}
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <FilterPopover
-            groups={filterGroups}
-            selected={selectedFilters}
-            onToggleOption={handleToggleFilterOption}
-            onClearAll={() => setSelectedFilters({})}
-          />
+          <div id="cb-filter">
+            <FilterPopover
+              groups={filterGroups}
+              selected={selectedFilters}
+              onToggleOption={handleToggleFilterOption}
+              onClearAll={() => setSelectedFilters({})}
+            />
+          </div>
 
           <div className="hidden h-0 sm:block sm:flex-1" />
 
-          <div className="relative w-full sm:w-[288px]">
+          <div id="cb-search" className="relative w-full sm:w-[288px]">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2 text-pb-muted" />
             <input
               type="text"
@@ -285,6 +291,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
           </div>
 
           <button
+            id="cb-add"
             type="button"
             onClick={handleOpenAddQuestion}
             className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.primary}`}
@@ -293,6 +300,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
             Add Question
           </button>
           <button
+            id="cb-import"
             type="button"
             onClick={() => setIsImportCsvOpen(true)}
             className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.secondary}`}
@@ -310,20 +318,22 @@ export default function AdminContentBankPage(): React.JSX.Element {
           />
         </div>
 
-        <ContentBankTable
-          items={filteredItems}
-          total={displayTotal}
-          visibleColumnIds={visibleColumnIds}
-          isLoading={isLoading}
-          emptyMessage={
-            isFiltering
-              ? 'No questions match these filters.'
-              : 'No questions in the Content Bank yet.'
-          }
-          className="min-h-0 flex-1"
-          onViewItem={(item) => setViewingId(item.id)}
-          onDeleteItem={isAdmin ? handleDeleteFromTable : undefined}
-        />
+        <div id="cb-table" className="flex min-h-0 flex-1 flex-col">
+          <ContentBankTable
+            items={filteredItems}
+            total={displayTotal}
+            visibleColumnIds={visibleColumnIds}
+            isLoading={isLoading}
+            emptyMessage={
+              isFiltering
+                ? 'No questions match these filters.'
+                : 'No questions in the Content Bank yet.'
+            }
+            className="min-h-0 flex-1"
+            onViewItem={(item) => setViewingId(item.id)}
+            onDeleteItem={isAdmin ? handleDeleteFromTable : undefined}
+          />
+        </div>
       </div>
 
       <AddQuestionModal
@@ -364,6 +374,8 @@ export default function AdminContentBankPage(): React.JSX.Element {
         onAddAnother={handleAddAnotherQuestion}
         onRetry={handleRetryQuestion}
       />
+
+      <PbGuidedTour steps={tour.steps} open={tour.open} onClose={tour.close} />
     </AdminShell>
   );
 }
