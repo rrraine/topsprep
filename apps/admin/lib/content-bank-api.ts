@@ -69,8 +69,7 @@ async function fetchContentBankItemsPage(
 /**
  * @description Fetches the whole Content Bank, a page at a time, so the page's client-side
  * search, filters and "Show More" cover every item rather than only the newest page. Stops at
- * `total` or at the first empty page (the backend only merges its newest 1000 rows per table, so
- * rows past that never come back). Never throws on a missing/malformed payload — callers get an
+ * `total`, or at the first empty page if questions were deleted while it was loading. Never throws on a missing/malformed payload — callers get an
  * all-empty `ContentBankListResponse` instead, so the table can render its empty state. Still
  * throws on a network failure or non-OK response, since those are distinct from "the backend has
  * no items yet".

@@ -183,16 +183,8 @@ interface ListItemsResult {
   total: number;
 }
 
-interface FetchedItems {
-  items: ContentBankItem[];
-  /** Total rows matching the query's `where` clause in this table — independent of `items.length`,
-   * which is capped at `MAX_MERGE_FETCH`. */
-  count: number;
-}
-
-// Merge-and-paginate in application code (see `listItems`) rather than a single cross-table SQL
-// query — bounded by this at each source table, well past the pilot's ≥600-item scale target.
-const MAX_MERGE_FETCH = 1000;
+/** Upper bound on the Review queue's list (every question not yet published). */
+const MAX_REVIEW_DRAFTS = 1000;
 
 /**
  * Hand-rolled runtime check for `shortAnswer` — see `CreateContentBankItemDto`'s doc comment for
@@ -520,6 +512,27 @@ function draftStatus(status: ReviewStatus): ContentBankStatus {
 /** The `QuestionDraft` statuses that make up the Content Bank's "Draft" filter. */
 const DRAFT_REVIEW_STATUSES = [ReviewStatus.DRAFT, ReviewStatus.REJECTED];
 
+/** Which `Question` rows the Content Bank list shows for a status filter. With no filter: every
+ *  published question and every one still in review. APPROVED drafts never persist — the draft
+ *  row is deleted the moment the question is published. */
+function listStatusFilter(status: ContentBankStatus | undefined): Prisma.QuestionWhereInput {
+  switch (status) {
+    case 'published':
+      return PUBLISHED_QUESTION_FILTER;
+    case 'draft':
+      return { questionDraft: { status: { in: DRAFT_REVIEW_STATUSES } } };
+    case 'under-review':
+      return { questionDraft: { status: ReviewStatus.PENDING } };
+    case undefined:
+      return {
+        OR: [
+          PUBLISHED_QUESTION_FILTER,
+          { questionDraft: { status: { not: ReviewStatus.APPROVED } } },
+        ],
+      };
+  }
+}
+
 /** Why `actorId` may not publish this draft: nobody approves their own question or their own
  *  edit. `null` when they may. Shared with the Review queue, so the Content Bank can't be used
  *  to get around it. */
@@ -686,7 +699,7 @@ export class ContentBankService {
     const rows = await this.prisma.question.findMany({
       where: { questionDraft: { status: { not: ReviewStatus.APPROVED } } },
       include: REVIEW_DRAFT_INCLUDE,
-      take: MAX_MERGE_FETCH,
+      take: MAX_REVIEW_DRAFTS,
     });
     return rows.flatMap((row) => {
       try {
@@ -1064,107 +1077,45 @@ export class ContentBankService {
   }
 
   /**
-   * @description Lists Content Bank rows for the Admin table — published `Question` rows plus
-   * `QuestionDraft` rows still in the review workflow (D1: two physically separate tables),
-   * merged into one `ContentBankItem` shape and sorted by last update. Fetches a bounded slice
-   * from each table and merges/paginates in application code rather than one query spanning both
-   * tables — simplest correct thing at this project's pilot scale (NFR target: ≥600 items);
-   * revisit if the content bank grows well past that.
+   * @description Lists Content Bank rows for the Admin table — published questions plus those
+   * still in the review workflow, newest change first, one page at a time. Every question's
+   * content lives on `Question` whatever its state (see `Question`'s doc comment), so this is one
+   * paged query with an exact total: no row is ever out of reach, however large the bank grows.
    */
   async listItems(query: ListItemsQuery): Promise<ListItemsResult> {
-    const wantsPublishedOnly = query.status === 'published';
-    const wantsDraftOnly = query.status === 'draft' || query.status === 'under-review';
-    const emptyFetch: FetchedItems = { items: [], count: 0 };
-
-    const [publishedResult, draftResult] = await Promise.all([
-      wantsDraftOnly ? Promise.resolve(emptyFetch) : this.fetchQuestions(query),
-      wantsPublishedOnly ? Promise.resolve(emptyFetch) : this.fetchQuestionDrafts(query),
-    ]);
-
-    const merged = [...publishedResult.items, ...draftResult.items].sort(
-      (a, b) => new Date(b.lastUpdated).getTime() - new Date(a.lastUpdated).getTime(),
-    );
-
-    const start = (query.page - 1) * query.pageSize;
-    return {
-      items: merged.slice(start, start + query.pageSize),
-      // The real count matching the query, independent of the MAX_MERGE_FETCH-capped fetch above
-      // — see FetchedItems. Still doesn't make rows past the cap reachable (see the class doc
-      // comment on `listItems`), only reports the correct total/last-page number.
-      total: publishedResult.count + draftResult.count,
-    };
-  }
-
-  private async fetchQuestions(query: ListItemsQuery): Promise<FetchedItems> {
     const mappedType = query.type ? fromContentBankItemType(query.type) : undefined;
     const where: Prisma.QuestionWhereInput = {
-      ...PUBLISHED_QUESTION_FILTER,
+      ...listStatusFilter(query.status),
       ...(query.topic ? { topic: { name: query.topic } } : {}),
       ...(mappedType ? { type: mappedType } : {}),
     };
 
-    const [items, count] = await Promise.all([
+    const [rows, total] = await Promise.all([
       this.prisma.question.findMany({
         where,
-        include: { topic: true },
-        orderBy: { updatedAt: 'desc' },
-        take: MAX_MERGE_FETCH,
+        include: {
+          topic: { select: { name: true } },
+          questionItem: { select: { id: true } },
+          questionDraft: { select: { status: true } },
+        },
+        // `id` breaks ties so a row can't appear on two pages (or none) when timestamps match.
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
       }),
       this.prisma.question.count({ where }),
     ]);
 
     return {
-      items: items.map((item) => ({
-        id: item.id,
-        question: item.questionText,
-        topic: item.topic.name,
-        type: toContentBankItemType(item.type),
-        status: 'published',
-        lastUpdated: item.updatedAt.toISOString(),
+      items: rows.map((row) => ({
+        id: row.id,
+        question: row.questionText,
+        topic: row.topic.name,
+        type: toContentBankItemType(row.type),
+        status: row.questionItem ? 'published' : draftStatus(row.questionDraft!.status),
+        lastUpdated: row.updatedAt.toISOString(),
       })),
-      count,
-    };
-  }
-
-  private async fetchQuestionDrafts(query: ListItemsQuery): Promise<FetchedItems> {
-    const mappedType = query.type ? fromContentBankItemType(query.type) : undefined;
-    // APPROVED drafts never persist — `review-queue/` deletes the draft the moment it creates the
-    // matching `Question` row, so `status` is only ever PENDING or REJECTED here in practice.
-    const statusFilter: Prisma.QuestionDraftWhereInput['status'] =
-      query.status === 'draft'
-        ? { in: DRAFT_REVIEW_STATUSES }
-        : query.status === 'under-review'
-          ? ReviewStatus.PENDING
-          : { not: ReviewStatus.APPROVED };
-
-    const where: Prisma.QuestionDraftWhereInput = {
-      status: statusFilter,
-      question: {
-        ...(query.topic ? { topic: { name: query.topic } } : {}),
-        ...(mappedType ? { type: mappedType } : {}),
-      },
-    };
-
-    const [drafts, count] = await Promise.all([
-      this.prisma.questionDraft.findMany({
-        where,
-        include: { question: { include: { topic: true } } },
-        orderBy: { question: { updatedAt: 'desc' } },
-        take: MAX_MERGE_FETCH,
-      }),
-      this.prisma.questionDraft.count({ where }),
-    ]);
-
-    return {
-      items: drafts.map((draft) => ({
-        id: draft.id,
-        question: draft.question.questionText,
-        topic: draft.question.topic.name,
-        type: toContentBankItemType(draft.question.type),
-        status: draftStatus(draft.status),
-        lastUpdated: draft.question.updatedAt.toISOString(),
-      })),
-      count,
+      total,
     };
   }
 
