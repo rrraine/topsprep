@@ -19,6 +19,22 @@ validates this file in CI.
 
 ## [Unreleased]
 
+Nothing yet. Add new work here until the next version is cut.
+
+---
+
+## [1.1.0] — 2026-11-10
+
+### Student
+
+- **Library progress now shows only after you've practised a topic**, instead of showing a number
+  before you've started. (PR #68)
+- School suggestions on sign-up and Settings now appear while you type, and open again when you
+  click the field. (PR #68)
+- The Up Next illustration on the dashboard keeps a fixed size. (PR #68)
+- Progress's Mock Exam score card now matches the Dashboard's score, and the Biggest gain panel
+  always shows your real Mock Exam gain. (PR #71)
+
 ### Admin
 
 - **Add Question can now attach an image** (like a UML diagram) or text, code or a table above
@@ -38,7 +54,11 @@ validates this file in CI.
   with the new **?** button.
 - Your name and email now show in the Admin app's profile menu.
 
----
+### Mastery
+
+- **Pre-Assessment results are weighted so they can't overstate your mastery.** (PR #71)
+- **The Estimated TOPCIT Score is now split in two**: a Mock-Exam-only score, plus a separate Rough
+  Practice Progress figure from your practice. (PR #71)
 
 ## [1.0.0] — 2026-11-09 — Pebble
 
@@ -257,7 +277,8 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/rrraine/topsprep/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/rrraine/topsprep/compare/v0.7.0...v1.0.0
 [0.7.0]: https://github.com/rrraine/topsprep/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/rrraine/topsprep/compare/v0.5.0...v0.6.0
