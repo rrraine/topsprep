@@ -37,6 +37,7 @@ export const EMPTY_MOCK_EXAM_HISTORY: MockExamHistoryOverview = {
   latest: null,
   biggestGainTopic: null,
   bySectionChange: {},
+  roughPracticeProgress: 0,
 };
 
 /** Thrown when an attempt is no longer open (submitted, or auto-submitted at the deadline) — the

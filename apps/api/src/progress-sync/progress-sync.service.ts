@@ -41,6 +41,11 @@ import {
   type RoutingItemType,
 } from './item-routing.util.js';
 import { startOfStudyDay, studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
+import {
+  nearestTopicPrior,
+  type DiagnosticTopicMatch,
+  type TopicHierarchyRef,
+} from './topic-proximity.util.js';
 
 interface ModuleStatus {
   module: string;
@@ -276,6 +281,68 @@ const TOPIC_DOMAIN_SELECT = {
   subsection: { select: { section: { select: { domain: { select: { code: true } } } } } },
 } as const satisfies Prisma.TopicSelect;
 
+// Same chain again, but keeping each level's own id (and this Topic's `name`) — what
+// `nearestTopicPrior` (`topic-proximity.util.ts`) needs to measure Subsection/Section distance,
+// and what the diagnostic's `topicName` values are matched against.
+const TOPIC_HIERARCHY_SELECT = {
+  id: true,
+  name: true,
+  subsection: {
+    select: {
+      id: true,
+      section: { select: { id: true, domain: { select: { code: true } } } },
+    },
+  },
+} as const satisfies Prisma.TopicSelect;
+
+/** `Topic` rows fetched with `TOPIC_HIERARCHY_SELECT`, as `nearestTopicPrior` needs them. */
+function toHierarchyRef(topic: {
+  id: string;
+  subsection: { id: string; section: { id: string; domain: { code: string } } };
+}): TopicHierarchyRef {
+  return {
+    id: topic.id,
+    subsectionId: topic.subsection.id,
+    sectionId: topic.subsection.section.id,
+    domainCode: topic.subsection.section.domain.code as TopcitModuleCode,
+  };
+}
+
+type TopicHierarchyRow = { id: string; name: string } & Parameters<typeof toHierarchyRef>[0];
+
+/** Indexes a list of `Topic` rows (fetched with `TOPIC_HIERARCHY_SELECT`) by `"{domainCode}::
+ *  {name}"`, for resolving a diagnostic response's `topicName` back to the real topic it names. */
+function indexTopicsByDomainAndName(
+  topics: readonly TopicHierarchyRow[],
+): Map<string, TopicHierarchyRef> {
+  const index = new Map<string, TopicHierarchyRef>();
+  for (const topic of topics) {
+    const ref = toHierarchyRef(topic);
+    index.set(`${ref.domainCode}::${topic.name}`, ref);
+  }
+  return index;
+}
+
+/** Groups a pre-assessment's graded responses by domain and resolves each one's real syllabus
+ *  topic (by exact `topicName` match, scoped to that response's own `module`) — the per-topic
+ *  evidence `nearestTopicPrior` discounts by distance. A response whose `topicName` doesn't match
+ *  any real topic in its module is silently skipped (defensive; shouldn't happen for valid content
+ *  — `pre-assessment.schema.ts` requires `topicName`, but nothing enforces it names a real Topic). */
+function toDomainMatches(
+  responses: readonly GradedPreAssessmentResponse[],
+  topicsByDomainAndName: Map<string, TopicHierarchyRef>,
+): Map<TopcitModuleCode, DiagnosticTopicMatch[]> {
+  const matches = new Map<TopcitModuleCode, DiagnosticTopicMatch[]>();
+  for (const response of responses) {
+    const matchedTopic = topicsByDomainAndName.get(`${response.module}::${response.topicName}`);
+    if (!matchedTopic) continue;
+    const list = matches.get(response.module) ?? [];
+    list.push({ matchedTopic, earned: response.earned, points: response.points });
+    matches.set(response.module, list);
+  }
+  return matches;
+}
+
 // Modes whose responses are followed by immediate feedback — the BKT learning transition applies
 // after them. Mock Exam (no feedback during the attempt) doesn't qualify. TARGETED (Library
 // Practice setup) does, regardless of its own check:'each'/'end' choice — it's deliberate
@@ -308,12 +375,14 @@ async function loadTopicObservations(
   tx: Prisma.TransactionClient,
   userId: string,
   topicIds: string[],
+  options?: { modes?: SessionMode[] },
 ): Promise<Map<string, BktObservation[]>> {
   const rows = await tx.questionResponse.findMany({
     where: {
       userId,
       question: { topicId: { in: topicIds } },
       isCorrect: { not: null },
+      ...(options?.modes ? { session: { mode: { in: options.modes } } } : {}),
     },
     orderBy: { recordedAt: 'asc' },
     select: {
@@ -385,23 +454,37 @@ function toGradedResponseList(value: Prisma.JsonValue): GradedPreAssessmentRespo
   const responses: GradedPreAssessmentResponse[] = [];
   for (const entry of value) {
     if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const { questionId, choice, timeMs, earned } = entry;
+    const { questionId, choice, timeMs, earned, points, module, topicName } = entry;
     const validChoice = choice === null || choice === 'idk' || typeof choice === 'number';
     if (
       typeof questionId === 'string' &&
       validChoice &&
       typeof timeMs === 'number' &&
-      typeof earned === 'number'
+      typeof earned === 'number' &&
+      typeof points === 'number' &&
+      typeof module === 'string' &&
+      typeof topicName === 'string'
     ) {
-      responses.push({ questionId, choice, timeMs, earned });
+      responses.push({
+        questionId,
+        choice,
+        timeMs,
+        earned,
+        points,
+        module: module as TopcitModuleCode,
+        topicName,
+      });
     }
   }
   return responses;
 }
 
 /**
- * @description Each topic's BKT starting point: its domain's pre-assessment score
- * (`diagnosticPrior`), or `BKT_PRIOR_L0` for a student without a `DiagnosticResult`.
+ * @description Each topic's BKT starting point: the nearest tested topic's own diagnostic result,
+ * discounted by distance (`nearestTopicPrior`), falling back to its domain's pre-assessment score
+ * (`diagnosticPrior`) when nothing nearby was tested — or `BKT_PRIOR_L0` for a student without a
+ * `DiagnosticResult` at all. Needs every `Topic`'s hierarchy (not just `topicIds`) because a
+ * requested topic's nearest match can be a topic outside that list.
  */
 async function loadTopicPriors(
   tx: Prisma.TransactionClient,
@@ -413,18 +496,27 @@ async function loadTopicPriors(
 
   const result = await tx.diagnosticResult.findUnique({
     where: { userId },
-    select: { domainScores: true },
+    select: { domainScores: true, responses: true },
   });
   if (!result) return priors;
 
   const scores = readDomainScores(result.domainScores);
-  const topics = await tx.topic.findMany({
-    where: { id: { in: topicIds } },
-    select: { id: true, ...TOPIC_DOMAIN_SELECT },
-  });
+  const requestedIds = new Set(topicIds);
+  const topics = await tx.topic.findMany({ select: TOPIC_HIERARCHY_SELECT });
+  const topicsByDomainAndName = indexTopicsByDomainAndName(topics);
+  const matchesByDomain = toDomainMatches(
+    toGradedResponseList(result.responses),
+    topicsByDomainAndName,
+  );
+
   for (const topic of topics) {
-    const score = scores.get(topic.subsection.section.domain.code);
-    if (score) priors.set(topic.id, diagnosticPrior(score.earned, score.possible));
+    if (!requestedIds.has(topic.id)) continue;
+    const ref = toHierarchyRef(topic);
+    const score = scores.get(ref.domainCode);
+    if (!score) continue;
+    const domainBlanketPrior = diagnosticPrior(score.earned, score.possible);
+    const matches = matchesByDomain.get(ref.domainCode) ?? [];
+    priors.set(topic.id, nearestTopicPrior(ref, matches, domainBlanketPrior));
   }
   return priors;
 }
@@ -1013,6 +1105,32 @@ export class ProgressSyncService {
       where: { userId },
       select: { topicId: true, estimate: true, observationCount: true, lastComputedAt: true },
     });
+  }
+
+  /**
+   * @description Practice-only mastery per topic — Zen/Targeted evidence only, deliberately
+   * excluding Mock Exam responses. Backs the Dashboard/Progress "Rough Practice Progress"
+   * indicator, kept separate from the stored, all-modes `MasteryEstimate` every other mastery
+   * display reads (Knowledge Map, Study Radar, Library, Roadmap, cohort mastery) — a pure
+   * on-the-fly recompute over `loadTopicObservations`'s mode-filtered query, nothing persisted.
+   */
+  async getPracticeOnlyMasteryEstimates(
+    userId: string,
+    topicIds: string[],
+  ): Promise<Map<string, number>> {
+    if (topicIds.length === 0) return new Map();
+    const [priors, observations] = await Promise.all([
+      loadTopicPriors(this.prisma, userId, topicIds),
+      loadTopicObservations(this.prisma, userId, topicIds, {
+        modes: [SessionMode.ZEN, SessionMode.TARGETED],
+      }),
+    ]);
+    const result = new Map<string, number>();
+    for (const topicId of topicIds) {
+      const prior = priors.get(topicId) ?? BKT_PRIOR_L0;
+      result.set(topicId, computeMasteryEstimate(observations.get(topicId) ?? [], prior));
+    }
+    return result;
   }
 
   /**
@@ -1656,10 +1774,16 @@ export class ProgressSyncService {
             diagnosticPrior(domain.earned, domain.possible),
           ]),
         );
-        const topics = await tx.topic.findMany({ select: { id: true, ...TOPIC_DOMAIN_SELECT } });
+        const topics = await tx.topic.findMany({ select: TOPIC_HIERARCHY_SELECT });
+        const topicsByDomainAndName = indexTopicsByDomainAndName(topics);
+        const matchesByDomain = toDomainMatches(input.responses, topicsByDomainAndName);
         const seeded = topics.flatMap((topic) => {
-          const prior = priorByDomain.get(topic.subsection.section.domain.code as TopcitModuleCode);
-          return prior === undefined ? [] : [{ topicId: topic.id, prior }];
+          const ref = toHierarchyRef(topic);
+          const domainBlanketPrior = priorByDomain.get(ref.domainCode);
+          if (domainBlanketPrior === undefined) return [];
+          const matches = matchesByDomain.get(ref.domainCode) ?? [];
+          const prior = nearestTopicPrior(ref, matches, domainBlanketPrior);
+          return [{ topicId: topic.id, prior }];
         });
 
         const existing = await tx.masteryEstimate.findMany({

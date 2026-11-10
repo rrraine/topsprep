@@ -39,8 +39,10 @@ import {
 } from './content-bank-rules.util.js';
 import type { GradableItem } from './grading/grading.service.js';
 import {
+  countSubQuestionParts,
   maxPointsFor,
   readGradableContent,
+  splitModelAnswerParts,
   toStudentItemContent,
   type QuestionContentRow,
 } from './grading/item-content.util.js';
@@ -244,11 +246,54 @@ function assertValidContext(value: unknown): asserts value is PracticeItemContex
     return;
   }
   if (record.type === 'image') {
-    if (typeof record.imageUrl !== 'string' || !record.imageUrl.trim()) invalid();
-    if (typeof record.altText !== 'string') invalid();
+    // A site path (the Student app's `/question-images/…`) or an https URL — nothing else is a
+    // safe `<img src>`. Alt text is required: it's what shows when the image doesn't load.
+    if (typeof record.imageUrl !== 'string' || !/^(\/[^/]|https:\/\/)/.test(record.imageUrl)) {
+      invalid();
+    }
+    if (typeof record.altText !== 'string' || !record.altText.trim()) invalid();
     return;
   }
   invalid();
+}
+
+/** How a question points at its context block — every context-backed item in
+ *  `Pebble_Question_Bank.xlsx` says "the [Context]" in its question text. */
+const CONTEXT_REFERENCE = '[Context]';
+
+/** A context block and a "[Context]" mention in the question text come together or not at all —
+ *  otherwise the student either sees a block nothing refers to, or is pointed at one that isn't
+ *  there. */
+function assertContextReference(question: string, context: PracticeItemContext | null): void {
+  const mentionsContext = question.includes(CONTEXT_REFERENCE);
+  if (context && !mentionsContext) {
+    throw new BadRequestException(
+      `A question with a context block must refer to it as "${CONTEXT_REFERENCE}" in the question text`,
+    );
+  }
+  if (!context && mentionsContext) {
+    throw new BadRequestException(
+      `The question refers to "${CONTEXT_REFERENCE}" but has no context block`,
+    );
+  }
+}
+
+/**
+ * @description `ModelAnswer.modelText` for a Description/Critical Thinking item: one entry per
+ * sub-question. A question with a `///SUBQUESTIONS` block of N parts needs its model answer
+ * written as N parts labelled "Question 1:" … "Question N:" (the shape `readGradableContent`
+ * joins them back into); a single-part question stores its model answer whole.
+ */
+function buildModelText(question: string, modelAnswerText: string): string[] {
+  const partCount = countSubQuestionParts(question);
+  if (partCount <= 1) return [modelAnswerText];
+  const parts = splitModelAnswerParts(modelAnswerText, partCount);
+  if (!parts) {
+    throw new BadRequestException(
+      `The question has ${partCount} sub-questions, so the model answer needs ${partCount} parts labelled "Question 1:" to "Question ${partCount}:"`,
+    );
+  }
+  return parts;
 }
 
 function isValidCriticalThinkingScore(value: unknown): value is number {
@@ -300,6 +345,7 @@ interface ChildCreates {
  *  item. */
 function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
   const contextBlock = buildContextBlockCreate(input.context ?? null);
+  assertContextReference(input.question, input.context ?? null);
 
   switch (input.type) {
     case 'multiple-choice': {
@@ -331,7 +377,9 @@ function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
       }
       assertValidModelAnswerContentData(input.description);
       return {
-        modelAnswer: { modelText: [input.description.modelAnswerText] },
+        modelAnswer: {
+          modelText: buildModelText(input.question, input.description.modelAnswerText),
+        },
         contextBlock,
         criticalThinkingScore: null,
       };
@@ -347,7 +395,9 @@ function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
         );
       }
       return {
-        modelAnswer: { modelText: [input.criticalThinking.modelAnswerText] },
+        modelAnswer: {
+          modelText: buildModelText(input.question, input.criticalThinking.modelAnswerText),
+        },
         contextBlock,
         criticalThinkingScore: input.criticalThinkingScore,
       };
@@ -535,6 +585,7 @@ export class ContentBankService {
         domain: { select: { code: true } },
         mcqOption: true,
         modelAnswer: true,
+        contextBlock: { include: { image: true } },
         questionItem: { select: { id: true } },
         questionDraft: { select: { status: true } },
         _count: { select: { responses: true, mockExamItems: true } },
@@ -551,6 +602,7 @@ export class ContentBankService {
     return {
       id: item.id,
       question: item.questionText,
+      context: toPracticeItemContext(item.contextBlock),
       explanation: item.aiExplanationText,
       type: toContentBankItemType(item.type),
       status,

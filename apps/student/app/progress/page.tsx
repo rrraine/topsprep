@@ -9,10 +9,10 @@ import {
 } from '@topsprep/types';
 import {
   ChevronDownIcon,
-  DiagnosticIcon,
   KnowledgeMapGraph,
   KnowledgeMapLegend,
   KnowledgeMapSectionPanel,
+  MockExamIcon,
   PageHeader,
   PbButton,
   PbFileTabs,
@@ -29,11 +29,11 @@ import {
   useClickOutside,
   type PbScoreTrendPoint,
   type PbTimelineEntry,
+  useGuidedTour,
 } from '@topsprep/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo, useRef, useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
-import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { fetchMockExamHistory } from '../../lib/mock-exam-api';
 import { fetchKnowledgeMap, fetchStudyProfileRadar } from '../../lib/progress-api';
@@ -162,6 +162,7 @@ function ProgressContent(): React.JSX.Element {
   const latest = historyQuery.data?.latest ?? null;
   const biggestGainTopic = historyQuery.data?.biggestGainTopic ?? null;
   const bySectionChange = historyQuery.data?.bySectionChange ?? {};
+  const roughPracticeProgress = historyQuery.data?.roughPracticeProgress ?? 0;
 
   const newestAttemptId = history[0]?.attemptId;
   const oldestAttemptId = history[history.length - 1]?.attemptId;
@@ -321,7 +322,7 @@ function ProgressContent(): React.JSX.Element {
                     Your estimated TOPCIT score
                   </p>
                   <p className="mt-1 text-[56px] leading-none font-extrabold tracking-[-0.02em] text-pb-ink tabular-nums">
-                    {latest ? latest.estimatedScore : 0}
+                    {latest ? latest.estimatedScore : '--'}
                     <span className="text-[18px] font-normal text-pb-muted"> / 1000</span>
                   </p>
                   <p className="text-[13px] font-semibold text-pb-green-700">
@@ -359,7 +360,21 @@ function ProgressContent(): React.JSX.Element {
                   rangeLow={latest?.rangeLow}
                   rangeHigh={latest?.rangeHigh}
                   goalLevel={map?.goalLevel ?? null}
+                  practiceProgressScore={roughPracticeProgress}
                 />
+                <div className="mt-1.5 flex items-center gap-3 text-[11px] text-pb-muted">
+                  <span className="inline-flex items-center gap-1">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-pb-meter-fill"
+                      aria-hidden="true"
+                    />
+                    Mock Exam score
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-pb-green-200" aria-hidden="true" />
+                    Rough Practice Progress — unofficial
+                  </span>
+                </div>
               </div>
 
               {biggestGainTopic ? (
@@ -378,29 +393,29 @@ function ProgressContent(): React.JSX.Element {
                     }
                   />
                 </div>
-              ) : !latest ? (
+              ) : (
                 <div className="mt-6">
                   <p className="mb-2 text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
                     Biggest gain
                   </p>
                   <button
                     type="button"
-                    onClick={() => router.push('/pre-assessment')}
+                    onClick={() => router.push('/practice/mock-exam')}
                     className="flex w-full items-center gap-3.5 rounded-2xl border border-pb-ink bg-pb-surface p-3.5 text-left transition-[background,border-color] duration-200 hover:border-pb-ink hover:bg-pb-surface-2"
                   >
                     <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-pb-ink bg-pb-surface text-pb-ink">
-                      <DiagnosticIcon className="size-7" />
+                      <MockExamIcon className="size-7" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-bold text-pb-ink">
-                        Take a Diagnostic Assessment
+                        Take a Mock Exam
                       </span>
                       <span className="mt-1 flex flex-wrap gap-1.5">
                         <span className="rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-green-700">
                           Recommended
                         </span>
                         <span className="rounded-full bg-pb-surface-3 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-muted">
-                          20 questions
+                          75 items
                         </span>
                       </span>
                     </span>
@@ -412,7 +427,7 @@ function ProgressContent(): React.JSX.Element {
                     </span>
                   </button>
                 </div>
-              ) : null}
+              )}
             </>
           )}
         </section>

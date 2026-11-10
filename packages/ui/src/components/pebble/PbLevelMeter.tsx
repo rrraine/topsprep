@@ -24,6 +24,10 @@ export interface PbLevelMeterProps {
    *  Draws a "Your goal" tick at that level's floor score. Omit/`null` to skip it (no goal set
    *  yet). */
   goalLevel?: number | null;
+  /** A separate, unofficial rough level from practice mastery alone (never Mock Exam evidence) —
+   *  drawn as a fainter `pb-green-200` fill inside each level segment, under the real `score`
+   *  fill. Omit to skip it entirely. Always present even when `score` is `null`. */
+  practiceProgressScore?: number;
   className?: string;
 }
 
@@ -34,6 +38,7 @@ interface LevelLayout {
   leftPct: number;
   widthPct: number;
   filledPctWithinBand: number;
+  practiceFilledPctWithinBand: number;
   status: string;
   statusTone: 'up' | 'neutral';
 }
@@ -50,8 +55,11 @@ interface LevelLayout {
  * `surface-3` background up to the current score (filled with `meter-fill`), an optional
  * likely-range band (`track-done` at low opacity), a "You're here · Level N" marker above the bar
  * (plus a white dot on the bar itself at
- * the exact score), and an optional "Your goal" tick at the student's targeted level's floor
- * score. Each level segment is focusable and shows a pop-up (`PbChartPopup`) with
+ * the exact score), an optional "Your goal" tick at the student's targeted level's floor score,
+ * and an optional `practiceProgressScore` fill (`pb-green-200`, fainter than `meter-fill`, drawn
+ * first so the real score's fill paints over it) — a separate, unofficial rough level from
+ * practice mastery alone, never Mock Exam evidence; see `CLOSED_DECISIONS.md`. Each level segment
+ * is focusable and shows a pop-up (`PbChartPopup`) with
  * its point range and status ("Reached" / "You're here · N pts into this level" / "N pts to go",
  * the first two in green). The pop-up is rendered as a sibling positioned outside the bar's own
  * `overflow-hidden` track (needed for its pill-shaped rounded corners) — nested inside it, the
@@ -63,6 +71,7 @@ export function PbLevelMeter({
   rangeLow,
   rangeHigh,
   goalLevel,
+  practiceProgressScore,
   className = '',
 }: PbLevelMeterProps): React.JSX.Element {
   const [hoveredLevel, setHoveredLevel] = useState<number | null>(null);
@@ -82,6 +91,11 @@ export function PbLevelMeter({
 
     const filledWithinBand = hasScore ? Math.max(0, Math.min(max - min + 1, score - min + 1)) : 0;
     const filledPctWithinBand = (filledWithinBand / (max - min + 1)) * 100;
+    const practiceFilledWithinBand =
+      practiceProgressScore !== undefined
+        ? Math.max(0, Math.min(max - min + 1, practiceProgressScore - min + 1))
+        : 0;
+    const practiceFilledPctWithinBand = (practiceFilledWithinBand / (max - min + 1)) * 100;
 
     // "Reached" and "You're here" are both good news (green, like the trend chart's "up" tone) —
     // only a future level still to go stays neutral. With no score yet, every level is simply
@@ -103,6 +117,7 @@ export function PbLevelMeter({
       leftPct,
       widthPct,
       filledPctWithinBand,
+      practiceFilledPctWithinBand,
       status,
       statusTone: reached || here ? 'up' : 'neutral',
     };
@@ -158,25 +173,42 @@ export function PbLevelMeter({
           />
         ) : null}
 
-        {levels.map(({ level, min, max, widthPct, filledPctWithinBand, status }) => (
-          <button
-            key={level}
-            type="button"
-            aria-label={`Level ${level}, ${min}–${max} pts, ${status}`}
-            onMouseEnter={() => setHoveredLevel(level)}
-            onMouseLeave={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
-            onFocus={() => setHoveredLevel(level)}
-            onBlur={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
-            className="relative h-full rounded-full border border-pb-ink bg-pb-surface-3"
-            style={{ width: `${widthPct}%` }}
-          >
-            <span
-              aria-hidden="true"
-              className="absolute inset-y-0 left-0 bg-pb-meter-fill"
-              style={{ width: `${filledPctWithinBand}%` }}
-            />
-          </button>
-        ))}
+        {levels.map(
+          ({
+            level,
+            min,
+            max,
+            widthPct,
+            filledPctWithinBand,
+            practiceFilledPctWithinBand,
+            status,
+          }) => (
+            <button
+              key={level}
+              type="button"
+              aria-label={`Level ${level}, ${min}–${max} pts, ${status}`}
+              onMouseEnter={() => setHoveredLevel(level)}
+              onMouseLeave={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
+              onFocus={() => setHoveredLevel(level)}
+              onBlur={() => setHoveredLevel((prev) => (prev === level ? null : prev))}
+              className="relative h-full rounded-full border border-pb-ink bg-pb-surface-3"
+              style={{ width: `${widthPct}%` }}
+            >
+              {practiceFilledPctWithinBand > 0 ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-y-0 left-0 bg-pb-green-200"
+                  style={{ width: `${practiceFilledPctWithinBand}%` }}
+                />
+              ) : null}
+              <span
+                aria-hidden="true"
+                className="absolute inset-y-0 left-0 bg-pb-meter-fill"
+                style={{ width: `${filledPctWithinBand}%` }}
+              />
+            </button>
+          ),
+        )}
       </div>
 
       {/* Rendered outside the track above (not as a child of it): the track's own

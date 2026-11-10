@@ -20,3 +20,8 @@ export const API_BASE_URL: string = `${requireEnv(
   'NEXT_PUBLIC_API_URL',
   process.env.NEXT_PUBLIC_API_URL,
 )}/api/v1`;
+
+/** The Student app's origin — question images (`/question-images/…`) are served from its
+ *  `public/` folder, so the admin panel has to load them from there, not from its own domain. */
+export const STUDENT_APP_URL: string =
+  process.env.NEXT_PUBLIC_STUDENT_APP_URL ?? 'http://localhost:3000';

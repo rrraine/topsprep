@@ -23,7 +23,12 @@ import {
   QUESTION_STATUS_META,
   QUESTION_TYPE_LABEL,
 } from '../../constants/content-bank.constant';
-import { QuestionContentView, QuestionProse, QuestionSection } from './QuestionContentView';
+import {
+  QuestionContentView,
+  QuestionContextView,
+  QuestionProse,
+  QuestionSection,
+} from './QuestionContentView';
 
 const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Manila',
@@ -200,6 +205,7 @@ export function QuestionDetailModal({
                   {item.question}
                 </p>
               </QuestionSection>
+              <QuestionContextView context={item.context} />
               <QuestionContentView content={item.content} />
               <QuestionSection
                 label={item.type === 'description' ? 'Model answer · explanation' : 'Explanation'}

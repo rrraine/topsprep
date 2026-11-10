@@ -176,6 +176,10 @@ export interface MockExamHistoryOverview {
   latest: MockExamScoreCard | null;
   biggestGainTopic: MockExamBiggestGainTopic | null;
   bySectionChange: Record<string, number>;
+  /** A separate, always-available rough estimate from practice mastery alone (Zen/Targeted
+   *  evidence only, never Mock Exam) — present even before the first attempt, unlike `latest`.
+   *  Unofficial; never blended into the Mock-Exam-only score above. */
+  roughPracticeProgress: number;
 }
 
 /** One M1–M4 row of the Dashboard Benchmark tab's domain comparison. */

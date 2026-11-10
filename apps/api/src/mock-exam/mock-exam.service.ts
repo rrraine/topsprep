@@ -57,7 +57,7 @@ import {
   type ScoredSlot,
 } from './mock-exam-blueprint.util.js';
 import { buildBenchmark, type BenchmarkReport } from './mock-exam-benchmark.util.js';
-import { aggregateEstimatedScore, masteryImpliedScore } from './score-aggregation.util.js';
+import { examHistoryScore, masteryImpliedScore } from './score-aggregation.util.js';
 
 /** Answers arriving this long after the deadline still count — network latency on the last save. */
 const SUBMISSION_GRACE_MS = 60_000;
@@ -562,55 +562,63 @@ export class MockExamService {
 
   /**
    * @description The Dashboard Goal tab's Total Estimated TOPCIT Score (SCREEN_SPECS S4 v4.1) and
-   * its score-change row — aggregated across every session the student has ever answered, not
-   * just their newest Mock Exam attempt. `currentPoints` blends a recency-weighted average of all
-   * past Mock Exam attempts with a mastery-implied score from current per-topic BKT mastery
-   * (`masteryImpliedScore`/`aggregateEstimatedScore` in `score-aggregation.util.ts`) — practice
-   * between exams moves this number instead of it only changing on the next full attempt.
-   * `scoreChangePoints`/`scoreChangeSinceLabel` compare that against the same aggregate
-   * reconstructed as of the student's previous Mock Exam attempt (via `estimatesAsOf`'s existing
-   * point-in-time snapshot lookup); `null` together until there are at least two attempts.
+   * its score-change row — Mock-Exam-only by design (see `CLOSED_DECISIONS.md`): `currentPoints`
+   * is `examHistoryScore`'s recency-weighted mean of every past attempt, `null` until the student
+   * has taken one. `scoreChangePoints`/`scoreChangeSinceLabel` diff that against the same
+   * exam-only aggregate reconstructed as of the student's previous attempt; `null` together until
+   * there are at least two. `roughPracticeProgress` is the separate, always-available
+   * practice-mastery signal (Zen/Targeted evidence only, never Mock Exam) that backs the
+   * "Rough Practice Progress" indicator shown alongside the official score, never blended into it.
    */
   async getAggregateEstimatedScore(userId: string): Promise<{
-    currentPoints: number;
+    currentPoints: number | null;
     scoreChangePoints: number | null;
     scoreChangeSinceLabel: string | null;
+    roughPracticeProgress: number;
   }> {
     const reports = await this.prisma.mockExamReport.findMany({
       where: { session: { userId } },
       orderBy: { generatedAt: 'asc' },
       select: { projectedScore: true, generatedAt: true },
     });
-    const [topics, estimates, snapshots] = await Promise.all([
-      this.contentBank.listSyllabusTopicsInOrder(),
-      this.progressSync.getMasteryEstimates(userId),
-      this.progressSync.getMasterySnapshots(userId),
-    ]);
+    const topics = await this.contentBank.listSyllabusTopicsInOrder();
+    const practiceEstimates = await this.progressSync.getPracticeOnlyMasteryEstimates(
+      userId,
+      topics.map((topic) => topic.id),
+    );
+    const roughPracticeProgress = masteryImpliedScore(subjectPercents(topics, practiceEstimates));
 
-    const currentByTopic = new Map(estimates.map((row) => [row.topicId, row.estimate]));
-    const currentPoints = aggregateEstimatedScore(
-      masteryImpliedScore(subjectPercents(topics, currentByTopic)),
-      reports,
-    ).score;
+    if (reports.length === 0) {
+      return {
+        currentPoints: null,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+        roughPracticeProgress,
+      };
+    }
+
+    const currentPoints = Math.round(examHistoryScore(reports)!);
 
     if (reports.length < 2) {
-      return { currentPoints, scoreChangePoints: null, scoreChangeSinceLabel: null };
+      return {
+        currentPoints,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+        roughPracticeProgress,
+      };
     }
 
     const previous = reports[reports.length - 2]!;
-    const beforeByTopic = estimatesAsOf(snapshots, previous.generatedAt);
     const reportsAsOfPrevious = reports.filter(
       (report) => report.generatedAt <= previous.generatedAt,
     );
-    const previousPoints = aggregateEstimatedScore(
-      masteryImpliedScore(subjectPercents(topics, beforeByTopic)),
-      reportsAsOfPrevious,
-    ).score;
+    const previousPoints = Math.round(examHistoryScore(reportsAsOfPrevious)!);
 
     return {
       currentPoints,
       scoreChangePoints: currentPoints - previousPoints,
       scoreChangeSinceLabel: `since ${SCORE_CHANGE_DATE_FORMATTER.format(previous.generatedAt)}`,
+      roughPracticeProgress,
     };
   }
 
@@ -728,7 +736,15 @@ export class MockExamService {
    * score-card headline; the single topic with the largest mastery gain since the previous
    * attempt (or since baseline, for the first); and each Knowledge Map section's mastery change
    * over that same window. The "likely range" has no statistical model behind it yet — a fixed
-   * margin around the latest score (`MOCK_EXAM_SCORE_RANGE_MARGIN`).
+   * margin around the latest score (`MOCK_EXAM_SCORE_RANGE_MARGIN`). The score-card headline
+   * (`latest.estimatedScore`) is Mock-Exam-only (`examHistoryScore`), same as the Dashboard's
+   * `getAggregateEstimatedScore` — the two must read identically everywhere. Each row in
+   * `history` still shows that attempt's own raw `projectedScore`, since those are a record of
+   * what each individual Mock Exam actually scored. `roughPracticeProgress` is the separate,
+   * always-available practice-mastery signal (never Mock Exam evidence) — present even with zero
+   * attempts, unlike `latest`, which is `null` until the first one. `biggestGainTopic`/
+   * `bySectionChange` deliberately keep reading the existing all-modes `MasteryEstimate`/
+   * snapshots — they describe syllabus mastery change itself, not a TOPCIT score estimate.
    */
   async getHistory(userId: string): Promise<MockExamHistoryOverview> {
     const reports = await this.prisma.mockExamReport.findMany({
@@ -754,24 +770,26 @@ export class MockExamService {
       };
     });
 
-    if (history.length === 0) {
-      return { history, latest: null, biggestGainTopic: null, bySectionChange: {} };
-    }
+    const topics = await this.contentBank.listSyllabusTopicsInOrder();
+    const practiceEstimates = await this.progressSync.getPracticeOnlyMasteryEstimates(
+      userId,
+      topics.map((topic) => topic.id),
+    );
+    const roughPracticeProgress = masteryImpliedScore(subjectPercents(topics, practiceEstimates));
 
-    const latest = {
-      estimatedScore: history[0]!.projectedScore,
-      rangeLow: Math.max(0, history[0]!.projectedScore - MOCK_EXAM_SCORE_RANGE_MARGIN),
-      rangeHigh: Math.min(
-        MOCK_EXAM_TOTAL_POINTS,
-        history[0]!.projectedScore + MOCK_EXAM_SCORE_RANGE_MARGIN,
-      ),
-      changeFromPrevious: history[0]!.changeFromPrevious ?? 0,
-    };
+    if (history.length === 0) {
+      return {
+        history,
+        latest: null,
+        biggestGainTopic: null,
+        bySectionChange: {},
+        roughPracticeProgress,
+      };
+    }
 
     // "Since the previous attempt" when there is one; otherwise since the diagnostic baseline.
     const previousAttemptAt = history[1] ? new Date(history[1]!.submittedAt) : null;
-    const [topics, estimates, snapshots] = await Promise.all([
-      this.contentBank.listSyllabusTopicsInOrder(),
+    const [estimates, snapshots] = await Promise.all([
       this.progressSync.getMasteryEstimates(userId),
       this.progressSync.getMasterySnapshots(userId),
     ]);
@@ -779,6 +797,22 @@ export class MockExamService {
     const beforeByTopic = previousAttemptAt
       ? estimatesAsOf(snapshots, previousAttemptAt)
       : baselineEstimates(snapshots).estimates;
+
+    // Estimated TOPCIT Score is Mock-Exam-only (see CLOSED_DECISIONS.md), same as the Dashboard's
+    // getAggregateEstimatedScore: a recency-weighted mean across every past attempt.
+    const currentPoints = Math.round(examHistoryScore(reports)!);
+    const previousPoints = previousAttemptAt
+      ? Math.round(
+          examHistoryScore(reports.filter((report) => report.generatedAt <= previousAttemptAt))!,
+        )
+      : null;
+
+    const latest = {
+      estimatedScore: currentPoints,
+      rangeLow: Math.max(0, currentPoints - MOCK_EXAM_SCORE_RANGE_MARGIN),
+      rangeHigh: Math.min(MOCK_EXAM_TOTAL_POINTS, currentPoints + MOCK_EXAM_SCORE_RANGE_MARGIN),
+      changeFromPrevious: previousPoints === null ? 0 : currentPoints - previousPoints,
+    };
 
     let biggestGainTopic: MockExamBiggestGainTopic | null = null;
     let bestDelta = 0;
@@ -810,7 +844,7 @@ export class MockExamService {
       }
     }
 
-    return { history, latest, biggestGainTopic, bySectionChange };
+    return { history, latest, biggestGainTopic, bySectionChange, roughPracticeProgress };
   }
 
   /** Every Mock Exam report generated since `since`, platform-wide — scores only, no student
