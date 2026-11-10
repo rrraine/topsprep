@@ -86,7 +86,13 @@ export default function Home(): React.JSX.Element {
       .then(({ user, accessToken }) => {
         setAccessToken(accessToken);
         const role = toSessionRole(user.role);
-        setSessionCookie(role);
+        // The identity (as the Student app stores it) names the profile menu and keys per-account
+        // device state such as which guided tours have already played.
+        setSessionCookie(role, {
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+        });
 
         if (!isStaffRole(role)) {
           // A Student account signed in from the Admin app: hand off to the Student app instead
