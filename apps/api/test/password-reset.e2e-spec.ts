@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { PrismaService } from '../src/prisma/index.js';
 import { MailService } from '../src/mail/index.js';
 import { AppModule } from './../src/app.module.js';
+import { verifyEmail } from './helpers/e2e-app.js';
 
 // Requires a running, Prisma-migrated Postgres reachable via DATABASE_URL and a running Redis
 // reachable via REDIS_URL (docs/CONVENTIONS.md §8), same as auth.e2e-spec.ts.
@@ -65,6 +66,8 @@ describe('Password reset (e2e)', () => {
       .post('/api/v1/auth/register')
       .send({ email, password, firstName: 'Test', lastName: 'Student' })
       .expect(201);
+    // Login needs a verified email; the reset flow itself does not, but the tests sign in after.
+    await verifyEmail(prisma, email);
     return email;
   };
 

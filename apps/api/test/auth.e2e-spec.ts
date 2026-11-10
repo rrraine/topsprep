@@ -7,6 +7,7 @@ import type { App } from 'supertest/types.js';
 import { AppConfigService } from '../src/config/app-config.service.js';
 import { PrismaService } from '../src/prisma/index.js';
 import { AppModule } from './../src/app.module.js';
+import { verifyEmail } from './helpers/e2e-app.js';
 
 // Requires a running, Prisma-migrated Postgres reachable via DATABASE_URL and a running Redis
 // reachable via REDIS_URL (docs/CONVENTIONS.md §8 — integration tests hit real infra, not a
@@ -60,10 +61,14 @@ describe('AuthController (e2e)', () => {
     expect(res.body.user).not.toHaveProperty('password');
     expect(typeof res.body.accessToken).toBe('string');
 
+    // A password account must verify its email before first sign-in, so registration sets no
+    // refresh cookie and the account starts unverified with a bcrypt hash (never plain text).
     const cookies = res.get('Set-Cookie') ?? [];
-    expect(cookies.some((c: string) => c.startsWith('refreshToken=') && /HttpOnly/i.test(c))).toBe(
-      true,
-    );
+    expect(cookies.some((c: string) => c.startsWith('refreshToken='))).toBe(false);
+    const row = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(row.role).toBe('STUDENT');
+    expect(row.emailVerifiedAt).toBeNull();
+    expect(row.passwordHash).toMatch(/^\$2[aby]\$/);
   });
 
   it('rejects a duplicate email with 409 Conflict', async () => {
@@ -132,7 +137,16 @@ describe('AuthController (e2e)', () => {
         .expect(201);
     });
 
+    it('rejects an unverified account with 403 Forbidden', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email, password })
+        .expect(403);
+    });
+
     it('verifies credentials and issues a JWT session', async () => {
+      await verifyEmail(prisma, email);
+
       const res = await request(app.getHttpServer())
         .post('/api/v1/auth/login')
         .send({ email, password })
@@ -180,10 +194,17 @@ describe('AuthController (e2e)', () => {
         .post('/api/v1/auth/register')
         .send({ email, password, firstName: 'Test', lastName: 'Student' })
         .expect(201);
+      void res;
+      // Registration sets no cookie (email must be verified first), so verify, then sign in.
+      await verifyEmail(prisma, email);
+      const login = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email, password })
+        .expect(200);
 
-      const cookies = res.get('Set-Cookie') ?? [];
+      const cookies = login.get('Set-Cookie') ?? [];
       const cookie = cookies.find((c: string) => c.startsWith('refreshToken='));
-      if (!cookie) throw new Error('register did not set a refresh-token cookie');
+      if (!cookie) throw new Error('login did not set a refresh-token cookie');
       return { email, refreshCookie: cookie.split(';')[0]! };
     };
 
@@ -254,13 +275,19 @@ describe('AuthController (e2e)', () => {
         .post('/api/v1/auth/register')
         .send({ email, password, firstName: 'Test', lastName: 'Student' })
         .expect(201);
-      const refreshCookie = (registerRes.get('Set-Cookie') ?? [])
+      void registerRes;
+      await verifyEmail(prisma, email);
+      const loginRes = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email, password })
+        .expect(200);
+      const refreshCookie = (loginRes.get('Set-Cookie') ?? [])
         .find((c: string) => c.startsWith('refreshToken='))!
         .split(';')[0]!;
 
       await request(app.getHttpServer())
         .post('/api/v1/auth/logout')
-        .set('Authorization', `Bearer ${registerRes.body.accessToken}`)
+        .set('Authorization', `Bearer ${loginRes.body.accessToken}`)
         .expect(204);
 
       await request(app.getHttpServer())
@@ -324,6 +351,7 @@ describe('AuthController (e2e)', () => {
         .post('/api/v1/auth/register')
         .send({ email, password, firstName: 'Test', lastName: 'Student' })
         .expect(201);
+      await verifyEmail(prisma, email);
       return { email, accessToken: res.body.accessToken as string };
     };
 
@@ -414,6 +442,7 @@ describe('AuthController (e2e)', () => {
         .post('/api/v1/auth/register')
         .send({ email, password, firstName: 'Test', lastName: 'Student' })
         .expect(201);
+      await verifyEmail(prisma, email);
       return res.body.accessToken as string;
     };
 

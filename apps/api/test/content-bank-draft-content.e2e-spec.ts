@@ -78,11 +78,8 @@ describe('ContentBankService.createItem draft content (e2e)', () => {
       type: 'multiple-choice',
       status: 'under-review',
       aiExplanationText: 'Because this is the test fixture.',
-      options: [
-        { id: 'A', text: 'Correct option' },
-        { id: 'B', text: 'Wrong option' },
-      ],
-      correctAnswer: 'A',
+      options: ['Correct option', 'Wrong option'],
+      correctAnswer: 'Correct option',
     });
 
     const draft = await prisma.questionDraft.findFirstOrThrow({
@@ -93,10 +90,8 @@ describe('ContentBankService.createItem draft content (e2e)', () => {
 
     expect(draft.status).toBe('PENDING');
     expect(draft.question.mcqOption).not.toBeNull();
-    expect(draft.question.mcqOption?.correctAnswer).toBe('A');
-    expect(draft.question.mcqOption?.options).toEqual([
-      { id: 'A', text: 'Correct option' },
-      { id: 'B', text: 'Wrong option' },
-    ]);
+    // Stored as an array: MCQ correctAnswer is a list so short-answer items can share the column.
+    expect(draft.question.mcqOption?.correctAnswer).toEqual(['Correct option']);
+    expect(draft.question.mcqOption?.options).toEqual(['Correct option', 'Wrong option']);
   });
 });

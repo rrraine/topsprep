@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 
 describe('toExamCountdown', () => {
+  it('shows 0 days 0 hours 1 minute one minute before the exam start (23:59 Manila)', () => {
+    const countdown = toExamCountdown(
+      new Date('2026-10-06T00:00:00Z'),
+      null,
+      new Date('2026-10-05T15:59:00Z'),
+    );
+
+    expect(countdown).toMatchObject({ days: 0, hours: 0, minutes: 1 });
+    expect(daysUntilExamFrom(countdown)).toBe(0);
+  });
+
   it('returns the all-zero/null empty state when no exam date is set', () => {
     const countdown = toExamCountdown(null, null, new Date('2026-09-10T12:00:00Z'));
 
