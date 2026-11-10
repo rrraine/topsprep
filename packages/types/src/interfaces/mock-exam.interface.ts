@@ -82,18 +82,21 @@ export interface MockExamStructure {
 
 /**
  * Whether the student can start a Mock Exam now. Attempts are unlimited, but only one can be in
- * progress at a time.
+ * progress at a time, and a short cooldown follows each submission.
  * - `available` — can start now.
  * - `in-progress` — an attempt is still open; resume it.
  * - `insufficient-items` — the question bank can't fill the official 75-item paper yet.
+ * - `cooldown` — a Mock Exam was just submitted; see `cooldownEndsAt`.
  */
-export type MockExamAvailability = 'available' | 'in-progress' | 'insufficient-items';
+export type MockExamAvailability = 'available' | 'in-progress' | 'insufficient-items' | 'cooldown';
 
 export interface MockExamEligibility {
   availability: MockExamAvailability;
   inProgressAttemptId: string | null;
   /** The most recent submitted attempt, for a "View last result" link. */
   lastResultAttemptId: string | null;
+  /** When `availability` is `cooldown`, when a new attempt may start — otherwise `null`. */
+  cooldownEndsAt: string | null;
   structure: MockExamStructure;
 }
 

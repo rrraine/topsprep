@@ -9,15 +9,17 @@ import {
 
 describe('toQualityLevel', () => {
   it('maps an AI percentage to a quality level against the one fixed standard', () => {
-    expect(toQualityLevel(92)).toBe('satisfactory');
-    expect(toQualityLevel(80)).toBe('unsatisfactory');
+    expect(toQualityLevel(92)).toBe('excellent');
+    expect(toQualityLevel(80)).toBe('satisfactory');
+    expect(toQualityLevel(60)).toBe('unsatisfactory');
     expect(toQualityLevel(45)).toBe('poor');
     expect(toQualityLevel(30)).toBe('incorrect');
   });
 
-  it('only gives excellent at 100', () => {
+  it('gives excellent at 90 and above, not just a perfect 100', () => {
     expect(toQualityLevel(100)).toBe('excellent');
-    expect(toQualityLevel(99)).toBe('satisfactory');
+    expect(toQualityLevel(90)).toBe('excellent');
+    expect(toQualityLevel(89)).toBe('satisfactory');
   });
 });
 
@@ -35,19 +37,18 @@ describe('scoreRubric', () => {
     const scores = scoreRubric(
       criteria,
       new Map([
-        ['conceptual-accuracy', { matchPercent: 100, comment: 'Precise.' }],
-        ['completeness', { matchPercent: 86, comment: null }],
-        ['application-justification', { matchPercent: 70, comment: null }],
+        ['conceptual-accuracy', { matchPercent: 100 }],
+        ['completeness', { matchPercent: 86 }],
+        ['application-justification', { matchPercent: 70 }],
       ]),
     );
 
     expect(scores.map((score) => [score.level, score.pointsAwarded])).toEqual([
       ['excellent', 12],
-      ['satisfactory', 7.65],
-      ['unsatisfactory', 4.2],
+      ['satisfactory', 7.2],
+      ['unsatisfactory', 3],
       ['incorrect', 0],
     ]);
-    expect(scores[0]?.comment).toBe('Precise.');
-    expect(sumRubricPoints(scores)).toBe(23.85);
+    expect(sumRubricPoints(scores)).toBe(22.2);
   });
 });

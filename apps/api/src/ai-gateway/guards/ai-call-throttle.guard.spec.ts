@@ -56,7 +56,7 @@ describe('AiCallThrottleGuard', () => {
         getRequest: () => ({ user: userId ? { id: userId } : undefined }),
         getResponse: () => ({ header: responseHeader }),
       }),
-      getHandler: () => ({ name: 'explainItem' }),
+      getHandler: () => ({ name: 'someAiRoute' }),
     }) as unknown as ExecutionContext;
 
   it('allows requests under the limit', async () => {
@@ -70,7 +70,7 @@ describe('AiCallThrottleGuard', () => {
 
     expect(rateLimiter.checkAndIncrement).toHaveBeenCalledWith(
       'ai-call',
-      'explainItem:user_1',
+      'someAiRoute:user_1',
       300_000,
       LIMIT,
       300_000,

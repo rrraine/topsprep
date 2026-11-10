@@ -65,6 +65,16 @@ const SUBMISSION_GRACE_MS = 60_000;
 /** Parallel grading calls at submit — bounded so one submission can't flood the AI API/Judge0. */
 const GRADING_CONCURRENCY = 4;
 
+/**
+ * Per-account cooldown after a submitted Mock Exam before another attempt can start. One
+ * submission can trigger an AI-grading call for every answered Description/Critical Thinking item
+ * at once — a volume no per-request throttle on `submit` can see — so this paces how soon the
+ * *next* batch can be triggered, rather than how many times `submit` itself can be called.
+ * Doesn't touch "unlimited attempts, one open at a time" (CLOSED_DECISIONS.md, 2026-10-31) — a
+ * student can still take as many Mock Exams as they want, just not back-to-back instantly.
+ */
+const MOCK_EXAM_COOLDOWN_MS = 30 * 60 * 1000;
+
 const MOCK_EXAM_TITLE = 'TOPCIT Mock Exam';
 
 /** "since Oct 1" style label for the Dashboard Goal tab's score-change row. */
@@ -249,18 +259,29 @@ export class MockExamService {
       this.prisma.practiceSession.findFirst({
         where: { userId, mode: SessionMode.MOCK_EXAM, mockExamReport: { isNot: null } },
         orderBy: { completedAt: 'desc' },
-        select: { id: true },
+        select: { id: true, completedAt: true, mockExamReport: { select: { generatedAt: true } } },
       }),
     ]);
 
     const base = {
       inProgressAttemptId: null,
       lastResultAttemptId: lastResult?.id ?? null,
+      cooldownEndsAt: null,
       structure: MOCK_EXAM_STRUCTURE,
     };
 
     if (open) {
       return { ...base, availability: 'in-progress', inProgressAttemptId: open.id };
+    }
+
+    if (lastResult) {
+      // Guaranteed present, not reflected in Prisma's generated type — the `isNot: null` filter
+      // above already requires it.
+      const submittedAt = lastResult.completedAt ?? lastResult.mockExamReport!.generatedAt;
+      const cooldownEndsAt = new Date(submittedAt.getTime() + MOCK_EXAM_COOLDOWN_MS);
+      if (cooldownEndsAt.getTime() > Date.now()) {
+        return { ...base, availability: 'cooldown', cooldownEndsAt: cooldownEndsAt.toISOString() };
+      }
     }
     const candidates = await this.contentBank.listMockExamCandidates();
     if (!canAssemblePaper(toPaperCandidates(candidates))) {
@@ -272,8 +293,9 @@ export class MockExamService {
   /**
    * @description Starts a new attempt — or returns the student's open one if they already have
    * one, so there's never more than one attempt in progress at a time. There's no weekly limit
-   * (CLOSED_DECISIONS.md). Serialized per student (advisory lock) so a double click can't create
-   * two attempts.
+   * (CLOSED_DECISIONS.md) — but a fresh start (not a resume) is rejected during the
+   * `MOCK_EXAM_COOLDOWN_MS` post-submission cooldown (CLOSED_DECISIONS.md, 2026-11-10). Serialized
+   * per student (advisory lock) so a double click can't create two attempts.
    * @param confirmed - The student accepted the confirmation (full-length, timed).
    */
   async startAttempt(userId: string, confirmed: boolean): Promise<StartMockExamResult> {
@@ -299,6 +321,25 @@ export class MockExamService {
       });
       if (open) {
         return { attemptId: open.id, resumed: true };
+      }
+
+      // Resuming an open attempt (above) never touches this — the cooldown only paces how soon a
+      // *new* AI-grading batch (a fresh attempt's eventual submit) can start.
+      const lastResult = await tx.practiceSession.findFirst({
+        where: { userId, mode: SessionMode.MOCK_EXAM, mockExamReport: { isNot: null } },
+        orderBy: { completedAt: 'desc' },
+        select: { completedAt: true, mockExamReport: { select: { generatedAt: true } } },
+      });
+      if (lastResult) {
+        // Guaranteed present, not reflected in Prisma's generated type — the `isNot: null` filter
+        // above already requires it.
+        const submittedAt = lastResult.completedAt ?? lastResult.mockExamReport!.generatedAt;
+        const remainingMs = MOCK_EXAM_COOLDOWN_MS - (Date.now() - submittedAt.getTime());
+        if (remainingMs > 0) {
+          throw new ConflictException(
+            `You can start another Mock Exam in ${Math.ceil(remainingMs / 60_000)} minute(s).`,
+          );
+        }
       }
 
       const paper = assemblePaper(
@@ -464,6 +505,7 @@ export class MockExamService {
           methods: [],
           rubric: [],
           matchedAnswers: [],
+          matchedByIndex: [],
           feedback: null,
         };
       }

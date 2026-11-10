@@ -423,28 +423,3 @@ describe('ContentBankService context block mapping', () => {
     expect(item?.context).toEqual({ type: 'text', markdown: 'See the snippet above.' });
   });
 });
-
-describe('ContentBankService.getExplanation', () => {
-  it("returns the item's aiExplanationText when it has one", async () => {
-    const findUnique = vi
-      .fn()
-      .mockResolvedValue({ question: { aiExplanationText: 'Because X is right.' } });
-    const service = new ContentBankService({ questionItem: { findUnique } } as never);
-
-    await expect(service.getExplanation('item-1')).resolves.toBe('Because X is right.');
-  });
-
-  it('returns null when the item has no matching row', async () => {
-    const findUnique = vi.fn().mockResolvedValue(null);
-    const service = new ContentBankService({ questionItem: { findUnique } } as never);
-
-    await expect(service.getExplanation('item-1')).resolves.toBeNull();
-  });
-
-  it('returns null instead of throwing when itemId is not a well-formed id', async () => {
-    const findUnique = vi.fn().mockRejectedValue(new Error('Inconsistent column data'));
-    const service = new ContentBankService({ questionItem: { findUnique } } as never);
-
-    await expect(service.getExplanation('not-a-uuid')).resolves.toBeNull();
-  });
-});

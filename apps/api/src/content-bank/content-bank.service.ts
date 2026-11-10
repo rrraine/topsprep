@@ -1366,22 +1366,4 @@ export class ContentBankService {
 
     return { itemCountByTopicId, totalItems, totalPoints };
   }
-
-  /**
-   * @description The item's own AI-generated explanation (`Question.aiExplanationText`) — `null`
-   * when the item doesn't exist, or `itemId` isn't a well-formed id (`ExplainItemDto.itemId` is
-   * still client-supplied at this demo/stepping-stone stage and may not reference a real
-   * `Question`).
-   */
-  async getExplanation(itemId: string): Promise<string | null> {
-    try {
-      const item = await this.prisma.questionItem.findUnique({
-        where: { id: itemId },
-        select: { question: { select: { aiExplanationText: true } } },
-      });
-      return item?.question.aiExplanationText.trim() || null;
-    } catch {
-      return null;
-    }
-  }
 }

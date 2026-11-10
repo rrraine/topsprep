@@ -41,8 +41,12 @@ export default function SessionResultsPage(): React.JSX.Element {
   // A skipped-but-viewed question counts as wrong (it earned 0 points) — the gray "unanswered"
   // tile color stays as its own status, only the Wrong count/filter folds it in.
   const wrongCount = items.filter((item) => item.status === 'wrong').length + unansweredCount;
-  const totalPoints = items.reduce((sum, item) => sum + item.maxPoints, 0);
-  const earnedPoints = items.reduce((sum, item) => sum + item.points, 0);
+  // A question the AI rubric couldn't grade (Description/Critical Thinking, `status: 'self'` —
+  // see `SessionResultItem`'s doc comment) drops its `maxPoints` out of the total: it never
+  // earned a verdict, so it shouldn't silently count against the score like a miss would.
+  const scored = items.filter((item) => item.status !== 'self');
+  const totalPoints = scored.reduce((sum, item) => sum + item.maxPoints, 0);
+  const earnedPoints = scored.reduce((sum, item) => sum + item.points, 0);
 
   // v4.1: the question-order sort toggle was removed — rows are always in question order.
   // Self-check questions have no filter of their own; they show under All. The Wrong filter

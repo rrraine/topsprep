@@ -15,11 +15,11 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type {
+  AiGradingBudgetStatus,
   CodeExecutionResult,
   PreAssessmentResult,
   PreAssessmentReview,
   PreAssessmentView,
-  ExplanationResult,
   KnowledgeMapOverview,
   LibraryOverview,
   PracticeAreaOverview,
@@ -43,7 +43,6 @@ import type {
   StudentProfileOverview,
   StudyPlanOverview,
 } from '@topsprep/types';
-import { AiCallThrottleGuard } from '../ai-gateway/index.js';
 import {
   CurrentUser,
   JwtAuthGuard,
@@ -65,7 +64,6 @@ import { NextPracticeItemsDto } from './dto/next-practice-items.dto.js';
 import { RevealPracticeItemDto } from './dto/reveal-practice-item.dto.js';
 import { SubmitPracticeResponseDto } from './dto/submit-practice-response.dto.js';
 import { SubmitProblemReportDto } from './dto/submit-problem-report.dto.js';
-import { ExplainItemDto } from './dto/explain-item.dto.js';
 import { RunCodeDto } from './dto/run-code.dto.js';
 import { UpdateExamGoalDto } from './dto/update-exam-goal.dto.js';
 import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto.js';
@@ -411,7 +409,12 @@ export class StudentController {
   }
 
   // Grading can make many AI/Judge0 calls — slow by nature, excluded from the 500ms target.
-  @Throttle({ default: { limit: 5, ttl: 300_000 } })
+  // Window matches MockExamService's 30-min per-account submission cooldown. The real brake on
+  // AI-grading volume is that per-account cooldown; this stays a secondary, per-IP abuse backstop,
+  // so the limit is sized to clear a school NAT's worth of real students (Pebble_STD.md §3.58's
+  // 50-simultaneous-submission burst test) plus a couple of client retries each, not to the
+  // per-account cadence itself.
+  @Throttle({ default: { limit: 100, ttl: 1_800_000 } })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
   @Post('mock-exam/attempts/:id/submit')
@@ -446,6 +449,15 @@ export class StudentController {
   @Get('practice/items/:id')
   getPracticeItem(@Param('id', ParseUUIDPipe) itemId: string): Promise<StudentPracticeItem> {
     return this.studentService.getPracticeItem(itemId);
+  }
+
+  // The tokens-left bar's data (Zen/Targeted session header, Dashboard, Review tab) — a read-only
+  // peek at the same per-account budget `submitPracticeResponse` charges, never a separate throttle.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/ai-budget')
+  getAiGradingBudget(@CurrentUser() user: AuthenticatedUser): Promise<AiGradingBudgetStatus> {
+    return this.studentService.getAiGradingBudget(user.id);
   }
 
   // Study Area/Zen answer submission — server-graded (never client-reported correctness), then
@@ -483,23 +495,5 @@ export class StudentController {
     return context === 'mock-exam'
       ? this.studentService.runCode(request, 'mock-exam')
       : this.studentService.runCode(request);
-  }
-
-  // Demo/stepping-stone for the AI Gateway (SP1-86) — same caveat as runCode: the item's
-  // question/correct-answer text is client-supplied for now rather than loaded from the Content
-  // Bank by itemId (blocked on Content Bank having real seeded items rather than frontend-only
-  // placeholders — see docs/API-ENDPOINTS.md). Never blocks/throws on an AI failure — see
-  // AiGatewayService.explainItem.
-  //
-  // Tighter per-IP throttle than the app-wide default, plus the per-account dimension
-  // (AiCallThrottleGuard) — each call is a real, billed Gemini request, not just an auth check
-  // away from abuse (same two-dimension rationale as /auth/register and /auth/login).
-  @Throttle({ default: { limit: 30, ttl: 300_000 } })
-  @UseGuards(JwtAuthGuard, RolesGuard, AiCallThrottleGuard)
-  @Roles('STUDENT')
-  @Post('practice/explain-item')
-  @HttpCode(HttpStatus.OK)
-  explainItem(@Body() dto: ExplainItemDto): Promise<ExplanationResult> {
-    return this.studentService.explainItem(dto);
   }
 }

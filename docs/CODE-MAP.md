@@ -53,7 +53,11 @@ internal-only, called module-to-module — see `.claude/CLAUDE.md`'s module tabl
   `mock-exam/history` GET — `attempts/:id` GET's questions carry `subjectCode`/`subjectName`/
   `points`/`typeLabel` and its meta `startedAt`/`sessionNumber`/`totalSeconds` (the exam
   screen's question list, tracking table, timer, Test date and Session no. — all real)
-- `practice/items/:id` GET, `practice/run-code` POST, `practice/explain-item` POST
+- `practice/items/:id` GET, `practice/run-code` POST
+- `practice/ai-budget` GET — the AI Grading Usage bar's data (`AiGradingBudgetStatus`): a
+  read-only peek (never a charge) at the same per-account `ai-grading` Redis budget
+  `submitPracticeResponse` charges, shown in the Zen/Targeted session header, Dashboard and Review
+  tab. Mock Exam's cooldown is a separate mechanism — see `mock-exam/eligibility` above.
 - `practice/sessions/:id/next-items`, `.../reveal`, `.../responses` — `next-items` also appends
   what it serves to `PracticeSession.servedItemIds`
 - `practice/sessions/:id/results` (+ `/:index`) — lists every served question, skipped ones as
@@ -138,7 +142,6 @@ Every `*-api.ts` file is real (calls the actual backend via `authorizedFetch`) u
 | Notifications        | `notifications-api.ts`                                                                      | Real                                                                                                                                                                                         |
 | Profile / exam goal  | `profile-api.ts`, `onboarding-api.ts`                                                       | Real                                                                                                                                                                                         |
 | Account Settings     | `account-api.ts`                                                                            | Real — notification prefs, report-a-problem, delete-account                                                                                                                                  |
-| Explain-item (AI)    | `explain-item-api.ts`                                                                       | Real, but `explain-item`/`run-code` still trust client-supplied item content (TO-RESOLVE #37 — unresolved)                                                                                   |
 
 Admin app (`apps/admin/lib/`): fully real, no `mock-data/` directory. The only gaps are the
 explicitly-disabled Admin Profile controls noted above (TO-RESOLVE #40) — not mocked, just off.
