@@ -10,6 +10,7 @@ import {
   PbLevelMeter,
   PebbleMinimalTopBar,
   useSessionIdentity,
+  WarningIcon,
 } from '@topsprep/ui';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -465,10 +466,11 @@ export default function MockExamResultPage(): React.JSX.Element {
             ) : null}
           </div>
           {result.ungradedCount > 0 ? (
-            <p className="text-[12px] text-pb-muted">
+            <p className="flex items-center gap-1.5 text-[12px] text-pb-amber-700">
+              <WarningIcon className="size-3.5 shrink-0 text-pb-amber-700" />
               {result.ungradedCount} answer{result.ungradedCount === 1 ? '' : 's'} couldn&apos;t be
               graded automatically and {result.ungradedCount === 1 ? 'was' : 'were'} left out of
-              this score.
+              this score. AI is not available right now. Please try again later.
             </p>
           ) : null}
           <div className="mt-1.5 flex items-center gap-4">

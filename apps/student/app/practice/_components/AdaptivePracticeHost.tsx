@@ -231,12 +231,19 @@ export function AdaptivePracticeHost({
 
   // Running total for the sidebar's live score — the numerator only counts points actually
   // graded so far, but the denominator covers every question already seen (`viewed`), not just
-  // the answered ones, so it reflects what's in play the moment a question opens.
+  // the answered ones, so it reflects what's in play the moment a question opens. A response the
+  // AI rubric failed to grade (Description/Critical Thinking only — `grading.status ===
+  // 'ungraded'`) drops out of the denominator too: it never earned a verdict, so it shouldn't
+  // silently count against the score like a wrong answer would.
   const scoreEarned = slots.reduce(
     (sum, entry) => sum + (entry.result?.grading.pointsAwarded ?? 0),
     0,
   );
-  const scoreMax = slots.reduce((sum, entry) => sum + (entry.viewed ? entry.item.maxPoints : 0), 0);
+  const scoreMax = slots.reduce((sum, entry) => {
+    if (!entry.viewed) return sum;
+    if (entry.result?.grading.status === 'ungraded') return sum;
+    return sum + entry.item.maxPoints;
+  }, 0);
 
   const sharedProps = {
     status,

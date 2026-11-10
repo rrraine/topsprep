@@ -199,11 +199,17 @@ const SUB_QUESTION_CRITERION_PREFIX = /^q(\d+)-/;
  * criterion per part. Every subquestion gets a row — including one that was never AI-graded
  * (too short/blank, scored 0 by `GradingService` without a rubric pass) — defaulted to 0 of its
  * even share of `maxPoints`, rather than silently dropped for having no rubric rows of its own.
+ *
+ * `ungraded` (the AI rubric call itself failed, not a scored miss — `GradingService`'s
+ * `withRubric` fails the *whole* response, never just one part) renders every row as
+ * "Question Z — null" instead of a 0/X score, since 0 would read as a verdict on an answer that
+ * was never actually graded.
  */
 function groupRubricBySubQuestion(
   rubric: readonly RubricCriterionScore[],
   subQuestionCount: number,
   maxPoints: number,
+  ungraded: boolean,
 ): string[] {
   const pointsPerPart = maxPoints / subQuestionCount;
   const totals = new Map<number, { awarded: number; max: number }>(
@@ -218,9 +224,10 @@ function groupRubricBySubQuestion(
   });
   return [...totals.entries()]
     .sort(([a], [b]) => a - b)
-    .map(
-      ([index, { awarded, max }]) =>
-        `Question ${index} — ${roundToHundredths(awarded)} / ${roundToHundredths(max || pointsPerPart)}`,
+    .map(([index, { awarded, max }]) =>
+      ungraded
+        ? `Question ${index} — null`
+        : `Question ${index} — ${roundToHundredths(awarded)} / ${roundToHundredths(max || pointsPerPart)}`,
     );
 }
 
@@ -256,7 +263,12 @@ export function applyGradedResult(
       : 1;
   const rubricKeyPoints =
     subQuestionCount > 1
-      ? groupRubricBySubQuestion(grading.rubric, subQuestionCount, grading.maxPoints)
+      ? groupRubricBySubQuestion(
+          grading.rubric,
+          subQuestionCount,
+          grading.maxPoints,
+          grading.status === 'ungraded',
+        )
       : grading.rubric.map(
           (row) => `${row.label}: ${row.pointsAwarded} / ${row.maxPoints} (${row.level})`,
         );
