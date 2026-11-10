@@ -5,9 +5,10 @@ import type {
   ReviewQueueItem,
   SyllabusTaxonomyDomain,
 } from '@topsprep/types';
-import { AddQuestionModal, InfoIcon, useToast } from '@topsprep/ui';
+import { AddQuestionModal, InfoIcon, PbGuidedTour, useToast } from '@topsprep/ui';
 import { useEffect, useState } from 'react';
 import { fetchSyllabusTaxonomy } from '../../lib/content-bank-api';
+import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
 import { useReviewQueue, useReviewQueueActions } from '../../lib/hooks/use-review-queue';
 import { REVIEW_QUEUE_USES_SAMPLE_DATA } from '../../lib/review-queue-api';
 import { AdminShell } from '../_components/AdminShell';
@@ -61,6 +62,7 @@ const errorMessage = (caught: unknown, fallback: string): string =>
  */
 export default function ReviewQueuePage(): React.JSX.Element {
   const toast = useToast();
+  const tour = useAdminGuidedTour('review-queue');
   const [tab, setTab] = useState<ReviewQueueTabId>('to-review');
   const listView = tab === 'activity' ? 'to-review' : tab;
   // The Activity tab still needs the lists' counts for the tab labels.
@@ -162,6 +164,7 @@ export default function ReviewQueuePage(): React.JSX.Element {
       activeNavId="review-queue"
       title="Review queue"
       description="Check questions before they go live. Nobody approves their own question or their own edits."
+      onHelpClick={tour.start}
     >
       <div className="flex flex-col gap-5">
         {REVIEW_QUEUE_USES_SAMPLE_DATA ? (
@@ -176,6 +179,7 @@ export default function ReviewQueuePage(): React.JSX.Element {
         ) : null}
 
         <div
+          id="rq-tabs"
           role="tablist"
           aria-label="Review queue"
           className="grid w-full grid-cols-2 gap-1 rounded-[22px] border border-pb-border bg-pb-surface p-1 sm:flex sm:w-fit sm:rounded-full"
@@ -212,12 +216,17 @@ export default function ReviewQueuePage(): React.JSX.Element {
         </div>
 
         {tab === 'activity' ? (
-          <div className="flex flex-col gap-5" role="tabpanel" aria-label="Activity">
+          <div id="rq-list" className="flex flex-col gap-5" role="tabpanel" aria-label="Activity">
             <ActivitySummaryCard />
             <ActivityHistory />
           </div>
         ) : (
-          <div className="flex flex-col gap-3" role="tabpanel" aria-label={activeTab.label}>
+          <div
+            id="rq-list"
+            className="flex flex-col gap-3"
+            role="tabpanel"
+            aria-label={activeTab.label}
+          >
             <p className="text-xs text-pb-muted">{activeTab.hint}</p>
             <ReviewQueueList
               items={items}
@@ -252,6 +261,8 @@ export default function ReviewQueuePage(): React.JSX.Element {
         initialValues={editing ? toEditInput(editing) : undefined}
         mode="edit"
       />
+
+      <PbGuidedTour steps={tour.steps} open={tour.open} onClose={tour.close} />
     </AdminShell>
   );
 }

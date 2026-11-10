@@ -33,6 +33,10 @@ validates this file in CI.
 - **Admin reviewers can now open the Content Bank and add questions** as Draft or Under review.
   Before, the page wouldn't load for them.
 - View question and Review question now show the question's image, code or table.
+- **Guided tours in the Admin app**: Dashboard, Content Bank, Review queue, User Management and
+  the Add Question form each walk you through the page on your first visit. Replay one anytime
+  with the new **?** button.
+- Your name and email now show in the Admin app's profile menu.
 
 ---
 

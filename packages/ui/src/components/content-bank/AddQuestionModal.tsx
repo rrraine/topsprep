@@ -13,10 +13,14 @@ import type {
 } from '@topsprep/types';
 import { CRITICAL_THINKING_SCORE_TIERS } from '@topsprep/types';
 import { useEffect, useState } from 'react';
+import { useGuidedTour } from '../../hooks/useGuidedTour';
+import { useSessionIdentity } from '../../hooks/useSessionIdentity';
 import { FieldSelect } from '../FieldSelect';
+import { HelpIcon } from '../icons/HelpIcon';
 import { PlusIcon } from '../icons/PlusIcon';
 import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
+import { PbGuidedTour, type PbGuidedTourStep } from '../pebble/PbGuidedTour';
 import { splitSubQuestionPrompt } from '../shared/AnswerInputs';
 import { MAX_OPTIONS, MIN_OPTIONS, optionLetterAt } from './mcq-options.constant';
 import {
@@ -626,6 +630,52 @@ function ModelAnswerSection({
   );
 }
 
+/**
+ * @description The modal's own guided tour — the question bank's format rules live here, so this
+ * is where authors need them spelled out. Only Admins can publish; reviewers see the two statuses
+ * they can pick, and an edit has no Status field or "Save & add another".
+ */
+function addQuestionTourSteps(isEdit: boolean, canPublish: boolean): PbGuidedTourStep[] {
+  return [
+    {
+      targetId: 'aq-question',
+      title: 'The question',
+      body: 'Write the prompt. If it uses code or an image, refer to it as [Context], e.g. "Which line in the [Context] fails?"',
+    },
+    {
+      targetId: 'aq-context',
+      title: 'Context',
+      body: 'Optional code, table or image shown above the question. An image needs its path (e.g. /question-images/…) and alt text describing it.',
+    },
+    {
+      targetId: 'aq-location',
+      title: 'Syllabus location',
+      body: 'Pick Domain, Section, Subsection, then the Topic this question tests.',
+    },
+    {
+      targetId: 'aq-type',
+      title: isEdit ? 'Type' : 'Type and status',
+      body: isEdit
+        ? 'MCQ, Short Answer, Description or Critical Thinking. Editing never changes where the question is in review.'
+        : canPublish
+          ? 'MCQ, Short Answer, Description or Critical Thinking. Draft keeps it to yourself, Under review sends it to another admin, Published makes it live.'
+          : 'MCQ, Short Answer, Description or Critical Thinking. Save it as a Draft, or Under review to send it to someone else for approval.',
+    },
+    {
+      targetId: 'aq-answer',
+      title: 'Answer key',
+      body: 'Changes with the type: options and the correct one for MCQ, one accepted answer per blank for Short Answer, a model answer for Description and Critical Thinking. Those two can be split into sub-questions, each with its own model answer.',
+    },
+    {
+      targetId: 'aq-actions',
+      title: 'Save',
+      body: isEdit
+        ? 'Save changes keeps the question where it is in review; someone else still has to approve it.'
+        : '"Add Question" saves and closes. "Save & add another with same context" keeps the topic, type and context, so you can write a related question (say, a Short Answer about the same diagram).',
+    },
+  ];
+}
+
 export interface AddQuestionModalProps {
   open: boolean;
   onClose: () => void;
@@ -680,6 +730,10 @@ export function AddQuestionModal({
     buildDefaultFormState(taxonomy, initialValues, statusOptions),
   );
   const [submitting, setSubmitting] = useState(false);
+  // Auto-plays the first time this account opens the Add form on this device: the email is
+  // withheld while the modal is closed (and when editing), so `useGuidedTour` decides on open.
+  const email = useSessionIdentity()?.email ?? '';
+  const [tourOpen, setTourOpen] = useGuidedTour('add-question', open && !isEdit ? email : '');
 
   // Only reset when the modal transitions open — not on every keystroke re-render, so `taxonomy`
   // and `initialValues` are deliberately left out of the dependency list.
@@ -800,258 +854,287 @@ export function AddQuestionModal({
   }
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      panelClassName="flex max-h-[85vh] w-full max-w-[672px] flex-col overflow-hidden rounded-[24px] border border-pb-border bg-pb-surface shadow-pb-modal"
-      backdropClassName="bg-[rgba(var(--pb-shade),0.32)]"
-    >
-      <div className="flex shrink-0 items-center justify-between border-b border-pb-divider px-6 py-5">
-        <h2 className="text-[17px] font-bold text-pb-ink">
-          {isEdit ? 'Edit question' : 'Add question'}
-        </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="pb-hit flex size-8 items-center justify-center rounded-full text-pb-muted transition-colors duration-200 hover:bg-pb-surface-3"
-        >
-          <XIcon className="size-4" />
-        </button>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
-        <FieldTextarea
-          label="Question"
-          value={form.question}
-          onChange={(value) => updateForm('question', value)}
-          placeholder="Type the question prompt…"
-        />
-
-        <div className="flex flex-col gap-3">
-          <FieldSelect
-            label="Context (optional, shown above the question)"
-            value={form.contextKind}
-            options={CONTEXT_KIND_OPTIONS}
-            onChange={(value) => updateForm('contextKind', value)}
-          />
-          {form.contextKind === 'text' ? (
-            <FieldTextarea
-              label="Context text (Markdown)"
-              value={form.context}
-              onChange={(value) => updateForm('context', value)}
-              placeholder={'e.g. a fenced code block:\n```java\nint[] arr = {1, 2, 3};\n```'}
-              rows={4}
-            />
-          ) : form.contextKind === 'image' ? (
-            <>
-              <label className="flex w-full flex-col gap-1.5">
-                <span className="text-xs font-semibold text-pb-ink">Image path or link</span>
-                <input
-                  type="text"
-                  value={form.contextImageUrl}
-                  onChange={(event) => updateForm('contextImageUrl', event.target.value)}
-                  placeholder="/question-images/question_id_1_image.png"
-                  className="h-11 w-full rounded-full border border-pb-border bg-pb-surface px-[18px] text-sm text-pb-ink placeholder:text-pb-faint outline-none transition-[border-color] duration-200 focus:border-pb-ink"
-                />
-              </label>
-              <FieldTextarea
-                label="Alt text (describe the image — shown if it fails to load)"
-                value={form.contextImageAltText}
-                onChange={(value) => updateForm('contextImageAltText', value)}
-                rows={2}
-              />
-            </>
-          ) : null}
-          {contextHint ? <p className="text-xs text-pb-red-600">{contextHint}</p> : null}
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <span className="text-xs font-semibold text-pb-ink">Syllabus Location</span>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <FieldSelect
-              label="Domain"
-              value={form.domainId}
-              options={taxonomy.map((domain) => ({ value: domain.id, label: domain.name }))}
-              onChange={selectDomain}
-            />
-            <FieldSelect
-              label="Section"
-              value={form.sectionId}
-              options={sectionsFor(taxonomy, form.domainId).map((section) => ({
-                value: section.id,
-                label: section.name,
-              }))}
-              onChange={selectSection}
-            />
-            <FieldSelect
-              label="Subsection"
-              value={form.subsectionId}
-              options={subsectionsFor(taxonomy, form.domainId, form.sectionId).map(
-                (subsection) => ({
-                  value: subsection.id,
-                  label: subsection.name,
-                }),
-              )}
-              onChange={selectSubsection}
-            />
-            <FieldSelect
-              label="Topic"
-              value={form.topicId}
-              options={topicsFor(taxonomy, form.domainId, form.sectionId, form.subsectionId).map(
-                (topic) => ({ value: topic.id, label: topic.name }),
-              )}
-              onChange={selectTopic}
-            />
+    <>
+      <Modal
+        open={open}
+        onClose={onClose}
+        panelClassName="flex max-h-[85vh] w-full max-w-[672px] flex-col overflow-hidden rounded-[24px] border border-pb-border bg-pb-surface shadow-pb-modal"
+        backdropClassName="bg-[rgba(var(--pb-shade),0.32)]"
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-pb-divider px-6 py-5">
+          <h2 className="text-[17px] font-bold text-pb-ink">
+            {isEdit ? 'Edit question' : 'Add question'}
+          </h2>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
+              aria-label="Help"
+              title="Show how this form works"
+              className="pb-hit flex size-8 items-center justify-center rounded-full text-pb-muted transition-colors duration-200 hover:bg-pb-surface-3"
+            >
+              <HelpIcon className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="pb-hit flex size-8 items-center justify-center rounded-full text-pb-muted transition-colors duration-200 hover:bg-pb-surface-3"
+            >
+              <XIcon className="size-4" />
+            </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FieldSelect
-            label="Question Type"
-            value={form.type}
-            options={TYPE_OPTIONS}
-            onChange={(value) => updateForm('type', value)}
-          />
-          {isEdit ? null : (
-            <FieldSelect
-              label="Status"
-              value={form.status}
-              options={statusChoices}
-              onChange={(value) => updateForm('status', value)}
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
+          <div id="aq-question">
+            <FieldTextarea
+              label="Question"
+              value={form.question}
+              onChange={(value) => updateForm('question', value)}
+              placeholder="Type the question prompt…"
             />
-          )}
+          </div>
+
+          <div id="aq-context" className="flex flex-col gap-3">
+            <FieldSelect
+              label="Context (optional, shown above the question)"
+              value={form.contextKind}
+              options={CONTEXT_KIND_OPTIONS}
+              onChange={(value) => updateForm('contextKind', value)}
+            />
+            {form.contextKind === 'text' ? (
+              <FieldTextarea
+                label="Context text (Markdown)"
+                value={form.context}
+                onChange={(value) => updateForm('context', value)}
+                placeholder={'e.g. a fenced code block:\n```java\nint[] arr = {1, 2, 3};\n```'}
+                rows={4}
+              />
+            ) : form.contextKind === 'image' ? (
+              <>
+                <label className="flex w-full flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-pb-ink">Image path or link</span>
+                  <input
+                    type="text"
+                    value={form.contextImageUrl}
+                    onChange={(event) => updateForm('contextImageUrl', event.target.value)}
+                    placeholder="/question-images/question_id_1_image.png"
+                    className="h-11 w-full rounded-full border border-pb-border bg-pb-surface px-[18px] text-sm text-pb-ink placeholder:text-pb-faint outline-none transition-[border-color] duration-200 focus:border-pb-ink"
+                  />
+                </label>
+                <FieldTextarea
+                  label="Alt text (describe the image — shown if it fails to load)"
+                  value={form.contextImageAltText}
+                  onChange={(value) => updateForm('contextImageAltText', value)}
+                  rows={2}
+                />
+              </>
+            ) : null}
+            {contextHint ? <p className="text-xs text-pb-red-600">{contextHint}</p> : null}
+          </div>
+
+          <div id="aq-location" className="flex flex-col gap-2">
+            <span className="text-xs font-semibold text-pb-ink">Syllabus Location</span>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FieldSelect
+                label="Domain"
+                value={form.domainId}
+                options={taxonomy.map((domain) => ({ value: domain.id, label: domain.name }))}
+                onChange={selectDomain}
+              />
+              <FieldSelect
+                label="Section"
+                value={form.sectionId}
+                options={sectionsFor(taxonomy, form.domainId).map((section) => ({
+                  value: section.id,
+                  label: section.name,
+                }))}
+                onChange={selectSection}
+              />
+              <FieldSelect
+                label="Subsection"
+                value={form.subsectionId}
+                options={subsectionsFor(taxonomy, form.domainId, form.sectionId).map(
+                  (subsection) => ({
+                    value: subsection.id,
+                    label: subsection.name,
+                  }),
+                )}
+                onChange={selectSubsection}
+              />
+              <FieldSelect
+                label="Topic"
+                value={form.topicId}
+                options={topicsFor(taxonomy, form.domainId, form.sectionId, form.subsectionId).map(
+                  (topic) => ({ value: topic.id, label: topic.name }),
+                )}
+                onChange={selectTopic}
+              />
+            </div>
+          </div>
+
+          <div id="aq-type" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FieldSelect
+              label="Question Type"
+              value={form.type}
+              options={TYPE_OPTIONS}
+              onChange={(value) => updateForm('type', value)}
+            />
+            {isEdit ? null : (
+              <FieldSelect
+                label="Status"
+                value={form.status}
+                options={statusChoices}
+                onChange={(value) => updateForm('status', value)}
+              />
+            )}
+          </div>
+
+          <div id="aq-answer" className="flex flex-col gap-5">
+            {form.type === 'multiple-choice' ? (
+              <>
+                <McqOptionsEditor
+                  options={form.options}
+                  correctOptionIndex={form.correctOptionIndex}
+                  onOptionTextChange={updateOptionText}
+                  onCorrectOptionChange={(index) => updateForm('correctOptionIndex', index)}
+                  onAddOption={addOption}
+                  onRemoveOption={removeOption}
+                />
+                <FieldTextarea
+                  label="AI Explanation (shown to the student after answering)"
+                  value={form.aiExplanationText}
+                  onChange={(value) => updateForm('aiExplanationText', value)}
+                />
+                <div className="border-t border-pb-divider pt-5">
+                  <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
+                  <p className="pt-0.5 text-xs text-pb-muted">
+                    Binary, all-or-nothing — an exact match on the correct option earns the full 5
+                    points, otherwise 0.
+                  </p>
+                </div>
+              </>
+            ) : form.type === 'short-answer' ? (
+              <>
+                <ShortAnswerAnswersEditor
+                  value={form.shortAnswer}
+                  onChange={(shortAnswer) => updateForm('shortAnswer', shortAnswer)}
+                />
+                <FieldTextarea
+                  label="AI Explanation (shown to the student after answering)"
+                  value={form.aiExplanationText}
+                  onChange={(value) => updateForm('aiExplanationText', value)}
+                />
+                <div className="border-t border-pb-divider pt-5">
+                  <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
+                  <p className="pt-0.5 text-xs text-pb-muted">
+                    Deterministic, no AI — exact match, position by position, against the accepted
+                    answers above; worth a fixed 10 points.
+                  </p>
+                </div>
+              </>
+            ) : form.type === 'description' ? (
+              <>
+                <ModelAnswerSection
+                  modelAnswerText={form.descriptionModelAnswerText}
+                  onModelAnswerTextChange={(value) =>
+                    updateForm('descriptionModelAnswerText', value)
+                  }
+                  subQuestions={form.subQuestions}
+                  onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
+                />
+                <FieldTextarea
+                  label="AI Explanation (shown to the student after answering)"
+                  value={form.aiExplanationText}
+                  onChange={(value) => updateForm('aiExplanationText', value)}
+                />
+                <div className="border-t border-pb-divider pt-5">
+                  <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
+                  <p className="pt-0.5 text-xs text-pb-muted">
+                    Scored by AI against the Model Answer above (part by part when it has
+                    sub-questions), to one fixed standard (no per-item leniency pick) — worth a
+                    fixed 30 points. A redesigned rubric is deferred.
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <ModelAnswerSection
+                  modelAnswerText={form.criticalThinkingModelAnswerText}
+                  onModelAnswerTextChange={(value) =>
+                    updateForm('criticalThinkingModelAnswerText', value)
+                  }
+                  subQuestions={form.subQuestions}
+                  onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
+                />
+                <FieldTextarea
+                  label="AI Explanation (shown to the student after answering)"
+                  value={form.aiExplanationText}
+                  onChange={(value) => updateForm('aiExplanationText', value)}
+                />
+                <FieldSelect
+                  label="Score"
+                  value={String(form.criticalThinkingScore)}
+                  options={CRITICAL_THINKING_SCORE_OPTIONS}
+                  onChange={(value) => updateForm('criticalThinkingScore', Number(value))}
+                />
+                <div className="border-t border-pb-divider pt-5">
+                  <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
+                  <p className="pt-0.5 text-xs text-pb-muted">
+                    Scored by AI against the Model Answer above, to one fixed standard (no per-item
+                    leniency pick) — worth the Score picked here. A redesigned rubric is deferred.
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
         </div>
 
-        {form.type === 'multiple-choice' ? (
-          <>
-            <McqOptionsEditor
-              options={form.options}
-              correctOptionIndex={form.correctOptionIndex}
-              onOptionTextChange={updateOptionText}
-              onCorrectOptionChange={(index) => updateForm('correctOptionIndex', index)}
-              onAddOption={addOption}
-              onRemoveOption={removeOption}
-            />
-            <FieldTextarea
-              label="AI Explanation (shown to the student after answering)"
-              value={form.aiExplanationText}
-              onChange={(value) => updateForm('aiExplanationText', value)}
-            />
-            <div className="border-t border-pb-divider pt-5">
-              <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
-              <p className="pt-0.5 text-xs text-pb-muted">
-                Binary, all-or-nothing — an exact match on the correct option earns the full 5
-                points, otherwise 0.
-              </p>
-            </div>
-          </>
-        ) : form.type === 'short-answer' ? (
-          <>
-            <ShortAnswerAnswersEditor
-              value={form.shortAnswer}
-              onChange={(shortAnswer) => updateForm('shortAnswer', shortAnswer)}
-            />
-            <FieldTextarea
-              label="AI Explanation (shown to the student after answering)"
-              value={form.aiExplanationText}
-              onChange={(value) => updateForm('aiExplanationText', value)}
-            />
-            <div className="border-t border-pb-divider pt-5">
-              <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
-              <p className="pt-0.5 text-xs text-pb-muted">
-                Deterministic, no AI — exact match, position by position, against the accepted
-                answers above; worth a fixed 10 points.
-              </p>
-            </div>
-          </>
-        ) : form.type === 'description' ? (
-          <>
-            <ModelAnswerSection
-              modelAnswerText={form.descriptionModelAnswerText}
-              onModelAnswerTextChange={(value) => updateForm('descriptionModelAnswerText', value)}
-              subQuestions={form.subQuestions}
-              onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
-            />
-            <FieldTextarea
-              label="AI Explanation (shown to the student after answering)"
-              value={form.aiExplanationText}
-              onChange={(value) => updateForm('aiExplanationText', value)}
-            />
-            <div className="border-t border-pb-divider pt-5">
-              <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
-              <p className="pt-0.5 text-xs text-pb-muted">
-                Scored by AI against the Model Answer above (part by part when it has
-                sub-questions), to one fixed standard (no per-item leniency pick) — worth a fixed 30
-                points. A redesigned rubric is deferred.
-              </p>
-            </div>
-          </>
-        ) : (
-          <>
-            <ModelAnswerSection
-              modelAnswerText={form.criticalThinkingModelAnswerText}
-              onModelAnswerTextChange={(value) =>
-                updateForm('criticalThinkingModelAnswerText', value)
-              }
-              subQuestions={form.subQuestions}
-              onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
-            />
-            <FieldTextarea
-              label="AI Explanation (shown to the student after answering)"
-              value={form.aiExplanationText}
-              onChange={(value) => updateForm('aiExplanationText', value)}
-            />
-            <FieldSelect
-              label="Score"
-              value={String(form.criticalThinkingScore)}
-              options={CRITICAL_THINKING_SCORE_OPTIONS}
-              onChange={(value) => updateForm('criticalThinkingScore', Number(value))}
-            />
-            <div className="border-t border-pb-divider pt-5">
-              <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
-              <p className="pt-0.5 text-xs text-pb-muted">
-                Scored by AI against the Model Answer above, to one fixed standard (no per-item
-                leniency pick) — worth the Score picked here. A redesigned rubric is deferred.
-              </p>
-            </div>
-          </>
-        )}
-      </div>
-
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-pb-divider px-6 py-4">
-        <button
-          type="button"
-          onClick={onClose}
-          className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-[18px] py-2.5 text-sm font-semibold text-pb-ink transition-[background-color] duration-200 hover:bg-pb-surface-3"
+        <div
+          id="aq-actions"
+          className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-pb-divider px-6 py-4"
         >
-          Cancel
-        </button>
-        {!isEdit && onSubmitAndContinue ? (
           <button
             type="button"
-            onClick={handleSubmitAndContinue}
-            disabled={!isValid || submitting}
-            className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-[18px] py-2.5 text-sm font-semibold text-pb-ink transition-[background-color] duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={onClose}
+            className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-[18px] py-2.5 text-sm font-semibold text-pb-ink transition-[background-color] duration-200 hover:bg-pb-surface-3"
           >
-            Save &amp; add another with same context
+            Cancel
           </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={handleSubmit}
-          disabled={!isValid || submitting}
-          className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-ink px-[18px] py-2.5 text-sm font-semibold text-pb-surface transition-[background-color] duration-200 hover:bg-pb-ink-hover disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isEdit
-            ? submitting
-              ? 'Saving…'
-              : 'Save changes'
-            : submitting
-              ? 'Adding…'
-              : 'Add Question'}
-        </button>
-      </div>
-    </Modal>
+          {!isEdit && onSubmitAndContinue ? (
+            <button
+              type="button"
+              onClick={handleSubmitAndContinue}
+              disabled={!isValid || submitting}
+              className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-[18px] py-2.5 text-sm font-semibold text-pb-ink transition-[background-color] duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Save &amp; add another with same context
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={!isValid || submitting}
+            className="pb-hit rounded-full border-[1.5px] border-pb-ink bg-pb-ink px-[18px] py-2.5 text-sm font-semibold text-pb-surface transition-[background-color] duration-200 hover:bg-pb-ink-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isEdit
+              ? submitting
+                ? 'Saving…'
+                : 'Save changes'
+              : submitting
+                ? 'Adding…'
+                : 'Add Question'}
+          </button>
+        </div>
+      </Modal>
+      {/* A sibling after the `Modal`, not inside its animated (transformed) panel — that would make
+       *  the panel, not the viewport, the tour's `position: fixed` frame. */}
+      <PbGuidedTour
+        steps={addQuestionTourSteps(isEdit, statusOptions.includes('published'))}
+        open={open && tourOpen}
+        onClose={() => setTourOpen(false)}
+      />
+    </>
   );
 }
