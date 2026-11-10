@@ -372,6 +372,7 @@ export type { TopicIconNameContext } from './components/icons/topic/topic-icon-m
 export { TopicIcon } from './components/icons/topic/TopicIcon';
 export type { TopicIconProps } from './components/icons/topic/TopicIcon';
 export { useSessionIdentity } from './hooks/useSessionIdentity';
+export { useGuidedTour } from './hooks/useGuidedTour';
 export * from './constants/pebble.constant';
 export { XIcon } from './components/icons/XIcon';
 export { LogoutIcon } from './components/icons/LogoutIcon';

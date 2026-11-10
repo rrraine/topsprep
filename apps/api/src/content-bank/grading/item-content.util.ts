@@ -103,9 +103,7 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
         return {
           type: 'description',
           data: {
-            modelAnswerText: modelText
-              .map((text, index) => `Question ${index + 1}: ${text}`)
-              .join('\n\n'),
+            modelAnswerText: joinModelAnswerParts(modelText),
             subQuestionCount: modelText.length,
             modelAnswerParts: modelText,
           },
@@ -124,9 +122,7 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
         return {
           type: 'critical-thinking',
           data: {
-            modelAnswerText: modelText
-              .map((text, index) => `Question ${index + 1}: ${text}`)
-              .join('\n\n'),
+            modelAnswerText: joinModelAnswerParts(modelText),
             subQuestionCount: modelText.length,
             modelAnswerParts: modelText,
           },
@@ -140,6 +136,41 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
       };
     }
   }
+}
+
+const SUBQUESTIONS_MARKER = '///SUBQUESTIONS';
+const SUB_PART_HEADER = /\/\/\/\(\d+\)/g;
+const SUB_ANSWER_LABEL = /^Question (\d+):[ \t]*/gm;
+
+/** How many `///(1)`, `///(2)`… parts follow a question's `///SUBQUESTIONS` marker — 0 when it
+ *  has none (a single-part question). Same convention `splitSubQuestionPrompt` (@topsprep/ui)
+ *  splits on for the student view. */
+export function countSubQuestionParts(questionText: string): number {
+  const markerIndex = questionText.indexOf(SUBQUESTIONS_MARKER);
+  if (markerIndex === -1) return 0;
+  return [...questionText.slice(markerIndex).matchAll(SUB_PART_HEADER)].length;
+}
+
+/** One model answer per sub-question, labelled the way the student's answer is ("Question 1: …"). */
+export function joinModelAnswerParts(parts: string[]): string {
+  return parts.map((text, index) => `Question ${index + 1}: ${text}`).join('\n\n');
+}
+
+/** Reverse of `joinModelAnswerParts` — `null` unless `text` is exactly `count` parts labelled
+ *  "Question 1:" … "Question {count}:" in order, with nothing before the first label. */
+export function splitModelAnswerParts(text: string, count: number): string[] | null {
+  const labels = [...text.matchAll(SUB_ANSWER_LABEL)];
+  if (labels.length !== count || text.slice(0, labels[0]?.index).trim()) return null;
+  const parts: string[] = [];
+  for (const [position, label] of labels.entries()) {
+    if (Number(label[1]) !== position + 1) return null;
+    const start = label.index! + label[0].length;
+    const end = labels[position + 1]?.index ?? text.length;
+    const part = text.slice(start, end).trim();
+    if (!part) return null;
+    parts.push(part);
+  }
+  return parts;
 }
 
 /** Points an item is worth — fixed for MCQ (5) / short-answer (10) / description (30), admin-set

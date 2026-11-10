@@ -11,12 +11,14 @@ import {
   PB_BUTTON_BASE,
   PB_BUTTON_SIZE,
   PB_BUTTON_VARIANT,
+  PbGuidedTour,
 } from '@topsprep/ui';
 import { consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import { useRouter } from 'next/navigation';
 import type { DashboardActivityItem } from '@topsprep/types';
 import { useEffect, type ReactNode } from 'react';
 import { useAdminDashboardOverview } from '../../lib/hooks/use-admin-dashboard-overview';
+import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
 import { AdminShell } from '../_components/AdminShell';
 import { useAdminRole } from '../_components/AdminRoleProvider';
 import { DashboardSectionError } from './_components/DashboardSectionError';
@@ -86,6 +88,7 @@ export default function AdminDashboardPage(): React.JSX.Element {
   useEffect(stripHandoffHash, []);
   const router = useRouter();
   const isAdmin = useAdminRole() === 'admin';
+  const tour = useAdminGuidedTour('dashboard');
   const { data, isLoading, error, retry } = useAdminDashboardOverview();
   const recentActivity = isAdmin
     ? (data?.recentActivity ?? [])
@@ -98,6 +101,7 @@ export default function AdminDashboardPage(): React.JSX.Element {
   return (
     <AdminShell
       activeNavId="dashboard"
+      onHelpClick={tour.start}
       title="Dashboard"
       description={
         isAdmin
@@ -127,14 +131,16 @@ export default function AdminDashboardPage(): React.JSX.Element {
           </div>
         ) : null}
 
-        <DashboardSummaryCards
-          summary={data?.summary ?? null}
-          isLoading={isLoading}
-          showStudentsLink={isAdmin}
-        />
+        <div id="ad-summary">
+          <DashboardSummaryCards
+            summary={data?.summary ?? null}
+            isLoading={isLoading}
+            showStudentsLink={isAdmin}
+          />
+        </div>
 
         {isAdmin ? (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
+          <div id="ad-growth" className="grid grid-cols-1 gap-5 lg:grid-cols-5">
             <div className="min-w-0 lg:col-span-3">
               <DashboardCard
                 title="User Growth"
@@ -174,15 +180,17 @@ export default function AdminDashboardPage(): React.JSX.Element {
           </div>
         ) : null}
 
-        <StudentMasteryCard
-          mastery={data?.studentMastery ?? null}
-          isLoading={isLoading}
-          hasError={hasError}
-          onRetry={retry}
-        />
+        <div id="ad-mastery">
+          <StudentMasteryCard
+            mastery={data?.studentMastery ?? null}
+            isLoading={isLoading}
+            hasError={hasError}
+            onRetry={retry}
+          />
+        </div>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
-          <div className="min-w-0 lg:col-span-2">
+          <div id="ad-content" className="min-w-0 lg:col-span-2">
             <DashboardCard
               title="Content Distribution"
               className="h-full"
@@ -201,7 +209,7 @@ export default function AdminDashboardPage(): React.JSX.Element {
               </SectionState>
             </DashboardCard>
           </div>
-          <div className="min-w-0 lg:col-span-3">
+          <div id="ad-activity" className="min-w-0 lg:col-span-3">
             <DashboardCard
               title="Recent Activity"
               subtitle={isAdmin ? undefined : 'Question bank changes'}
@@ -227,6 +235,8 @@ export default function AdminDashboardPage(): React.JSX.Element {
           </div>
         </div>
       </div>
+
+      <PbGuidedTour steps={tour.steps} open={tour.open} onClose={tour.close} />
     </AdminShell>
   );
 }

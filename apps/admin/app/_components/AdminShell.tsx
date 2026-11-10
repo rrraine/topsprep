@@ -2,10 +2,12 @@
 
 import {
   ChevronLeftIcon,
+  HelpIcon,
   LogoutIcon,
   MenuIcon,
   PB_MENU_ROW,
   PB_POPOVER,
+  PbIconButton,
   XIcon,
   useClickOutside,
   useSessionIdentity,
@@ -48,6 +50,9 @@ export interface AdminShellProps {
    * Content Bank and User Management tables) scrolls inside the page instead of the window.
    */
   fillHeight?: boolean;
+  /** Shows the header's "?" button, which opens this page's guided tour. Omit on pages without
+   *  one. */
+  onHelpClick?: () => void;
   children: ReactNode;
 }
 
@@ -69,6 +74,7 @@ export function AdminShell({
   titleLeading,
   identity: identityOverride,
   fillHeight = false,
+  onHelpClick,
   children,
 }: AdminShellProps): React.JSX.Element {
   const router = useRouter();
@@ -202,6 +208,11 @@ export function AdminShell({
         {/* One instance for both layouts: in the mobile top bar below lg, pinned beside the page
          * title (top 40px, right 32px) from lg up. */}
         <div className="fixed top-2.5 right-4 z-30 flex items-center gap-2.5 lg:absolute lg:top-10 lg:right-8 lg:z-20 lg:gap-3">
+          {onHelpClick ? (
+            <PbIconButton aria-label="Help" title="Show a tour of this page" onClick={onHelpClick}>
+              <HelpIcon className="size-[18px]" />
+            </PbIconButton>
+          ) : null}
           <AdminNotificationBell />
           <ProfileMenu identity={identity} roleLabel={roleLabel} onLogout={handleLogout} />
         </div>
@@ -211,7 +222,11 @@ export function AdminShell({
             fillHeight ? 'lg:min-h-0 lg:flex-1' : ''
           }`}
         >
-          <header className="flex shrink-0 items-center gap-3 lg:min-h-12 lg:pr-[140px]">
+          <header
+            className={`flex shrink-0 items-center gap-3 lg:min-h-12 ${
+              onHelpClick ? 'lg:pr-[196px]' : 'lg:pr-[140px]'
+            }`}
+          >
             {titleLeading}
             <div className="flex min-w-0 flex-col">
               <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em] sm:text-[30px]">

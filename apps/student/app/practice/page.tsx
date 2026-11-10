@@ -10,11 +10,11 @@ import {
   PracticeModeCard,
   RecentSessionsList,
   ZenIcon,
+  useGuidedTour,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { useAiGradingBudget } from '../../lib/hooks/use-ai-grading-budget';
-import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { useMockExamEligibility } from '../../lib/hooks/use-mock-exam-eligibility';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';

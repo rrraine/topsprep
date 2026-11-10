@@ -19,9 +19,55 @@ validates this file in CI.
 
 ## [Unreleased]
 
-Nothing yet. Add new work here until the next version is cut.
+### Admin
+
+- Fixed the Content Bank showing only the newest 1,000 questions. Every question now loads.
 
 ---
+
+## [1.1.0] — 2026-11-10
+
+### Student
+
+- **Library progress now shows only after you've practised a topic**, instead of showing a number
+  before you've started. (PR #68)
+- School suggestions on sign-up and Settings now appear while you type, and open again when you
+  click the field. (PR #68)
+- The Up Next illustration on the dashboard keeps a fixed size. (PR #68)
+- Progress's Mock Exam score card now matches the Dashboard's score, and the Biggest gain panel
+  always shows your real Mock Exam gain. (PR #71)
+
+### Admin
+
+- **Add Question can now attach an image** (like a UML diagram) or text, code or a table above
+  the question. Questions you added before this change lost that context block when saved; it is
+  now kept.
+- Questions with a context block must refer to it as **[Context]**, like every question in the
+  bank. The form tells you when it's missing.
+- Description and Critical Thinking questions can be **split into sub-questions**, each with its
+  own model answer, so each part is graded on its own.
+- New **Save & add another with same context** button, for writing several questions (say, an MCQ
+  and a Short Answer) about the same diagram or code without re-entering it.
+- **Admin reviewers can now open the Content Bank and add questions** as Draft or Under review.
+  Before, the page wouldn't load for them.
+- View question and Review question now show the question's image, code or table.
+- **Guided tours in the Admin app**: Dashboard, Content Bank, Review queue, User Management and
+  the Add Question form each walk you through the page on your first visit. Replay one anytime
+  with the new **?** button.
+- Your name and email now show in the Admin app's profile menu.
+- Fixed the Content Bank's **Show More** button, which did nothing. Search and filters now look
+  through every question, not just the 20 newest.
+- **The Review queue now works for real.** Approving, rejecting with a reason, editing and sending
+  questions for review are saved, and the Activity tab shows the real history. Before, it showed
+  sample questions and forgot every change on reload.
+- Nobody can approve their own question or a question they edited last, in the Review queue or
+  the Content Bank. Someone else has to check it.
+
+### Mastery
+
+- **Pre-Assessment results are weighted so they can't overstate your mastery.** (PR #71)
+- **The Estimated TOPCIT Score is now split in two**: a Mock-Exam-only score, plus a separate Rough
+  Practice Progress figure from your practice. (PR #71)
 
 ## [1.0.0] — 2026-11-09 — Pebble
 
@@ -240,7 +286,8 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/rrraine/topsprep/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/rrraine/topsprep/compare/v0.7.0...v1.0.0
 [0.7.0]: https://github.com/rrraine/topsprep/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/rrraine/topsprep/compare/v0.5.0...v0.6.0

@@ -17,13 +17,13 @@ import {
   UpNextCard,
   WeekPanel,
   type FocusAreaItem,
+  useGuidedTour,
 } from '@topsprep/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { useAiGradingBudget } from '../../lib/hooks/use-ai-grading-budget';
-import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
 import { useMockExamEligibility } from '../../lib/hooks/use-mock-exam-eligibility';

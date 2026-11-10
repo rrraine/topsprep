@@ -820,3 +820,24 @@ practice-session,mock-exam}-item.interface.ts`, `constants/grading-rubric.consta
   Migration `20261106083953_study_plan_configured_at_and_default_all_days`. Also: password student
   accounts can't log in until `emailVerifiedAt` is set (403), and `/auth/register` no longer sets a
   refresh cookie.
+
+- **2026-11-10 — No mixed-type sub-questions.** Confirmed with the developer: a `Question` keeps
+  exactly one `QuestionType`; sub-questions (`///SUBQUESTIONS` in `questionText`, one
+  `ModelAnswer.modelText` entry per part) stay Description/Critical Thinking only — matching the
+  bank, where all 153 multi-part items are type 3/4 and none mix types. Related parts of different
+  types (e.g. an MCQ and a Short Answer about the same diagram) are authored as separate questions
+  that share the same context block. No schema change; rejected alternative was a per-part
+  `SubQuestion` table with its own type/answer key, which would have rippled into grading,
+  fixed per-type points, every student answer screen, and the Mock Exam's 75-item/1000-pt paper.
+
+- **2026-11-10 — Review queue audit trail on `QuestionDraft` + new `QuestionActivity` table.**
+  Confirmed with the developer: the Review queue's who-wrote/who-edited/rejection data lives only
+  on `QuestionDraft` (new `submittedById`, `lastEditedById`, `submittedAt`, `rejectionReason`,
+  `rejectedById`, `rejectedAt`), leaving `Question` untouched — this partly reverses the
+  2026-10-31 cut of `QuestionDraft`'s audit trail. Accepted trade-off: the author is lost once a
+  question is published, since approval deletes the `QuestionDraft` row. `ReviewStatus` gains
+  `DRAFT` so a draft is no longer stored as `REJECTED`. The Activity tab's history gets its own
+  `QuestionActivity` table (one row per added/imported/edited/submitted/approved/rejected/
+  moved-to-draft/deleted event, with a question-text/topic snapshot so deleted questions still
+  read correctly), used only for that tab. Rejected alternative: author/editor columns on
+  `Question`.

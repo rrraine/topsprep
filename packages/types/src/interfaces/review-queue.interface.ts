@@ -1,4 +1,5 @@
 import type { ContentBankItemContent, ContentBankItemType } from './content-bank-item.interface.js';
+import type { PracticeItemContext } from './practice-item-context.interface.js';
 
 /**
  * Where a not-yet-published question is. `rejected` is new: a reviewer sent it back to its author
@@ -32,6 +33,8 @@ export interface ReviewActionPermission {
 export interface ReviewQueueItem {
   id: string;
   question: string;
+  /** The optional context block shown above `question` — carried so Edit doesn't drop it. */
+  context?: PracticeItemContext | null;
   explanation: string;
   type: ContentBankItemType;
   points: number;
