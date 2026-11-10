@@ -50,7 +50,6 @@ describe('StudentService', () => {
     getGradableItems: ReturnType<typeof vi.fn>;
     getStudentItem: ReturnType<typeof vi.fn>;
     getStudentItems: ReturnType<typeof vi.fn>;
-    getExplanation: ReturnType<typeof vi.fn>;
   };
   let preAssessmentService: {
     getStudentView: ReturnType<typeof vi.fn>;
@@ -58,13 +57,12 @@ describe('StudentService', () => {
   };
   let gradingService: { grade: ReturnType<typeof vi.fn> };
   let roadmapService: { buildStudyPlan: ReturnType<typeof vi.fn> };
-  let rateLimiter: { checkAndIncrement: ReturnType<typeof vi.fn> };
+  let rateLimiter: { checkAndIncrement: ReturnType<typeof vi.fn>; peek: ReturnType<typeof vi.fn> };
+  let appConfig: { isTest: boolean; aiModel: string };
   let executionService: { run: ReturnType<typeof vi.fn> };
-  let aiGatewayService: {
-    explainItem: ReturnType<typeof vi.fn>;
-  };
   let supportService: { submitProblemReport: ReturnType<typeof vi.fn> };
   let schoolService: { suggest: ReturnType<typeof vi.fn>; getSchoolById: ReturnType<typeof vi.fn> };
+  let aiGateway: { isAiAvailable: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     authService = {
@@ -129,7 +127,6 @@ describe('StudentService', () => {
       getGradableItems: vi.fn().mockResolvedValue([]),
       getStudentItem: vi.fn(),
       getStudentItems: vi.fn(),
-      getExplanation: vi.fn().mockResolvedValue(null),
     };
     gradingService = { grade: vi.fn() };
     preAssessmentService = { getStudentView: vi.fn(), grade: vi.fn() };
@@ -155,16 +152,16 @@ describe('StudentService', () => {
     };
     rateLimiter = {
       checkAndIncrement: vi.fn().mockResolvedValue({ isBlocked: false, timeToBlockExpire: 0 }),
+      peek: vi.fn().mockResolvedValue({ totalHits: 0, timeToExpire: 0 }),
     };
+    appConfig = { isTest: false, aiModel: 'test-model' };
     executionService = { run: vi.fn() };
-    aiGatewayService = {
-      explainItem: vi.fn(),
-    };
     supportService = { submitProblemReport: vi.fn() };
     schoolService = {
       suggest: vi.fn().mockResolvedValue([]),
       getSchoolById: vi.fn().mockResolvedValue(null),
     };
+    aiGateway = { isAiAvailable: vi.fn().mockResolvedValue(true) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -172,17 +169,17 @@ describe('StudentService', () => {
         { provide: AuthService, useValue: authService },
         { provide: ExecutionService, useValue: executionService },
         { provide: ProgressSyncService, useValue: progressSyncService },
-        { provide: AiGatewayService, useValue: aiGatewayService },
         { provide: ContentBankService, useValue: contentBankService },
         { provide: GradingService, useValue: gradingService },
         { provide: PreAssessmentService, useValue: preAssessmentService },
         { provide: RoadmapService, useValue: roadmapService },
         { provide: RedisRateLimiterService, useValue: rateLimiter },
-        { provide: AppConfigService, useValue: { isTest: false, aiModel: 'test-model' } },
+        { provide: AppConfigService, useValue: appConfig },
         { provide: MockExamService, useValue: mockExamService },
         { provide: ProgressInsightsService, useValue: progressInsightsService },
         { provide: SupportService, useValue: supportService },
         { provide: SchoolService, useValue: schoolService },
+        { provide: AiGatewayService, useValue: aiGateway },
       ],
     }).compile();
 
@@ -216,6 +213,7 @@ describe('StudentService', () => {
       methods: ['exact-match'],
       rubric: [],
       matchedAnswers: [],
+      matchedByIndex: [],
       feedback: null,
     };
 
@@ -301,6 +299,118 @@ describe('StudentService', () => {
       expect(gradingService.grade).not.toHaveBeenCalled();
     });
 
+    it('charges one AI budget use per subquestion, not one per response', async () => {
+      contentBankService.getGradableItem.mockResolvedValue({
+        ...mcqItem,
+        type: 'DESCRIPTIVE',
+        content: {
+          type: 'description',
+          data: {
+            modelAnswerText: 'Question 1: first\n\nQuestion 2: second\n\nQuestion 3: third',
+            subQuestionCount: 3,
+            modelAnswerParts: ['first', 'second', 'third'],
+          },
+        },
+      });
+
+      await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+        type: 'description',
+        text:
+          'Question 1:\nA full, well-developed answer for the first part\n\n' +
+          'Question 2:\nA full, well-developed answer for the second part\n\n' +
+          'Question 3:\nA full, well-developed answer for the third part',
+      });
+
+      // GradingService makes one AI call per subquestion (`buildRubricPasses`) — the budget charge
+      // mirrors that, 3 uses for a 3-part answer rather than 1.
+      expect(rateLimiter.checkAndIncrement).toHaveBeenCalledTimes(3);
+    });
+
+    it('charges the AI budget only for the subquestions that clear the floor, not the blank ones', async () => {
+      contentBankService.getGradableItem.mockResolvedValue({
+        ...mcqItem,
+        type: 'DESCRIPTIVE',
+        content: {
+          type: 'description',
+          data: {
+            modelAnswerText: 'Question 1: first\n\nQuestion 2: second',
+            subQuestionCount: 2,
+            modelAnswerParts: ['first', 'second'],
+          },
+        },
+      });
+
+      await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+        type: 'description',
+        text: 'Question 1:\nA full, well-developed answer for the first part\n\nQuestion 2:\n',
+      });
+
+      // Part 2 is blank and never reaches `GradingService`'s AI call, so it never spends a
+      // budgeted use either — only part 1 charges.
+      expect(rateLimiter.checkAndIncrement).toHaveBeenCalledTimes(1);
+      expect(gradingService.grade).toHaveBeenCalled();
+    });
+
+    it('stops charging further subquestions once the budget blocks mid-answer', async () => {
+      contentBankService.getGradableItem.mockResolvedValue({
+        ...mcqItem,
+        type: 'DESCRIPTIVE',
+        content: {
+          type: 'description',
+          data: {
+            modelAnswerText: 'Question 1: first\n\nQuestion 2: second',
+            subQuestionCount: 2,
+            modelAnswerParts: ['first', 'second'],
+          },
+        },
+      });
+      rateLimiter.checkAndIncrement.mockResolvedValue({ isBlocked: true, timeToBlockExpire: 90 });
+
+      await expect(
+        service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'description',
+          text:
+            'Question 1:\nA full, well-developed answer for the first part\n\n' +
+            'Question 2:\nA full, well-developed answer for the second part',
+        }),
+      ).rejects.toThrow(/try again/);
+
+      expect(rateLimiter.checkAndIncrement).toHaveBeenCalledTimes(1);
+      expect(gradingService.grade).not.toHaveBeenCalled();
+    });
+
+    it('never spends the AI budget on a response the deterministic gate would reject', async () => {
+      contentBankService.getGradableItem.mockResolvedValue({
+        ...mcqItem,
+        type: 'DESCRIPTIVE',
+        content: {
+          type: 'description',
+          data: { leniencyLevel: 'standard', modelAnswerText: 'Model answer.' },
+        },
+      });
+      gradingService.grade.mockResolvedValue({
+        status: 'graded',
+        pointsAwarded: 0,
+        maxPoints: 30,
+        isCorrect: false,
+        methods: ['too-short'],
+        rubric: [],
+        matchedAnswers: [],
+        matchedByIndex: [],
+        feedback: 'This response is empty or too short to grade.',
+      });
+
+      await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+        type: 'description',
+        text: 'too short',
+      });
+
+      expect(rateLimiter.checkAndIncrement).not.toHaveBeenCalled();
+      // Still reaches GradingService (the authoritative check, defense in depth) — this test only
+      // asserts the budget isn't spent on a response that gate will reject anyway.
+      expect(gradingService.grade).toHaveBeenCalled();
+    });
+
     it('records a Description response and reveals its stored model answer text', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
@@ -323,6 +433,71 @@ describe('StudentService', () => {
       expect(result.mastery).toBeNull();
       expect(result.reveal.modelAnswer).toBe('Covers X, Y and Z.');
       expect(result.explanation).toBe(mcqItem.aiExplanationText);
+    });
+  });
+
+  describe('getAiGradingBudget', () => {
+    it('reports the full budget when nothing has been charged yet', async () => {
+      rateLimiter.peek.mockResolvedValue({ totalHits: 0, timeToExpire: 0 });
+
+      const result = await service.getAiGradingBudget('user_1');
+
+      expect(rateLimiter.peek).toHaveBeenCalledWith('ai-grading', 'user_1');
+      expect(result).toEqual({
+        remaining: 30,
+        limit: 30,
+        percentRemaining: 100,
+        resetsInSeconds: 0,
+        available: true,
+      });
+    });
+
+    it('reflects hits already charged this window, with a live reset countdown', async () => {
+      rateLimiter.peek.mockResolvedValue({ totalHits: 12, timeToExpire: 180 });
+
+      const result = await service.getAiGradingBudget('user_1');
+
+      expect(result).toEqual({
+        remaining: 18,
+        limit: 30,
+        percentRemaining: 60,
+        resetsInSeconds: 180,
+        available: true,
+      });
+    });
+
+    it('never reports negative remaining once hits exceed the limit', async () => {
+      rateLimiter.peek.mockResolvedValue({ totalHits: 45, timeToExpire: 60 });
+
+      const result = await service.getAiGradingBudget('user_1');
+
+      expect(result.remaining).toBe(0);
+      expect(result.percentRemaining).toBe(0);
+    });
+
+    it('reports unavailable when the AI Gateway is quota-exhausted, regardless of remaining budget', async () => {
+      rateLimiter.peek.mockResolvedValue({ totalHits: 0, timeToExpire: 0 });
+      aiGateway.isAiAvailable.mockResolvedValue(false);
+
+      const result = await service.getAiGradingBudget('user_1');
+
+      expect(result.available).toBe(false);
+      expect(result.remaining).toBe(30);
+    });
+
+    it('never hits Redis and reads as full budget in test mode', async () => {
+      appConfig.isTest = true;
+
+      const result = await service.getAiGradingBudget('user_1');
+
+      expect(rateLimiter.peek).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        remaining: 30,
+        limit: 30,
+        percentRemaining: 100,
+        resetsInSeconds: 0,
+        available: true,
+      });
     });
   });
 
@@ -497,7 +672,7 @@ describe('StudentService', () => {
   });
 
   describe('getStudyPlanOverview', () => {
-    it("hands the roadmap the student's goal level and days to exam", async () => {
+    it("hands the roadmap the student's goal level", async () => {
       authService.findSafeUserById.mockResolvedValue({
         id: 'user_1',
         targetExamDate: null,
@@ -510,7 +685,6 @@ describe('StudentService', () => {
 
       expect(roadmapService.buildStudyPlan).toHaveBeenCalledWith('user_1', {
         goalCompetencyLevel: 4,
-        daysUntilExam: null,
         studyDaysUntilExam: null,
         examHasPassed: false,
       });
@@ -1392,46 +1566,6 @@ describe('StudentService', () => {
         ...graded,
       });
       expect(result.submittedAt).toBe('2026-11-01T05:00:00.000Z');
-    });
-  });
-
-  describe('explainItem', () => {
-    const request = {
-      itemId: 'item_1',
-      itemType: 'multiple-choice' as const,
-      question: 'Which HTTP status code means "Not Found"?',
-      correctAnswer: '404',
-      studentAnswer: '403',
-    };
-
-    it("returns the item's stored aiExplanationText without calling the AI Gateway", async () => {
-      contentBankService.getExplanation.mockResolvedValue(
-        'A 404 response means the server could not find the requested resource.',
-      );
-
-      await expect(service.explainItem(request)).resolves.toEqual({
-        succeeded: true,
-        explanation: 'A 404 response means the server could not find the requested resource.',
-      });
-      expect(contentBankService.getExplanation).toHaveBeenCalledWith('item_1');
-      expect(aiGatewayService.explainItem).not.toHaveBeenCalled();
-    });
-
-    it('falls through to the AI Gateway when the item has no stored explanation (not a real item)', async () => {
-      contentBankService.getExplanation.mockResolvedValue(null);
-      const result = { succeeded: true, explanation: '404 means the resource was not found.' };
-      aiGatewayService.explainItem.mockResolvedValue(result);
-
-      await expect(service.explainItem(request)).resolves.toEqual(result);
-      expect(aiGatewayService.explainItem).toHaveBeenCalledWith(request);
-    });
-
-    it('surfaces a failed AI Gateway result as-is', async () => {
-      contentBankService.getExplanation.mockResolvedValue(null);
-      const result = { succeeded: false, explanation: "We couldn't generate an explanation..." };
-      aiGatewayService.explainItem.mockResolvedValue(result);
-
-      await expect(service.explainItem(request)).resolves.toEqual(result);
     });
   });
 });
