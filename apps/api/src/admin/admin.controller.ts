@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -19,6 +20,10 @@ import type {
   ContentBankListResponse,
   ImportContentBankItemsResponse,
   NotificationsOverview,
+  QuestionBankActivityPage,
+  QuestionBankActivitySummary,
+  ReviewPerson,
+  ReviewQueueListResponse,
   SyllabusTaxonomyDomain,
   UserManagementListResponse,
   UpdateContentBankItemStatusResponse,
@@ -33,6 +38,7 @@ import {
 } from '../auth/index.js';
 import { AdminContentBankService } from './admin-content-bank.service.js';
 import { AdminNotificationsService } from './admin-notifications.service.js';
+import { AdminReviewQueueService } from './admin-review-queue.service.js';
 import { AdminService } from './admin.service.js';
 import { AdminUserProfileService } from './admin-user-profile.service.js';
 import { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
@@ -40,6 +46,9 @@ import { CreateUserDto } from './dto/create-user.dto.js';
 import { ImportContentBankItemsDto } from './dto/import-content-bank-items.dto.js';
 import { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import { ListUsersDto } from './dto/list-users.dto.js';
+import { QuestionBankActivityQueryDto } from './dto/question-bank-activity-query.dto.js';
+import { RejectReviewItemDto } from './dto/reject-review-item.dto.js';
+import { ReviewQueueQueryDto } from './dto/review-queue-query.dto.js';
 import { UpdateAdminProfileDto } from './dto/update-admin-profile.dto.js';
 import { UpdateContentBankItemStatusDto } from './dto/update-content-bank-item-status.dto.js';
 
@@ -50,6 +59,7 @@ export class AdminController {
     private readonly adminNotifications: AdminNotificationsService,
     private readonly adminUserProfile: AdminUserProfileService,
     private readonly adminContentBank: AdminContentBankService,
+    private readonly adminReviewQueue: AdminReviewQueueService,
   ) {}
 
   @Get('status')
@@ -158,6 +168,92 @@ export class AdminController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<void> {
     return this.adminContentBank.deleteItem(id, user.id);
+  }
+
+  // Review queue — open to Admins and Admin reviewers alike. Who may approve, reject, edit or
+  // send a question for review is decided per question (never your own question or own edit),
+  // not by role.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
+  @Get('review-queue')
+  getReviewQueue(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ReviewQueueQueryDto,
+  ): Promise<ReviewQueueListResponse> {
+    return this.adminReviewQueue.list(query.view, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
+  @Post('review-queue/:id/approve')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  approveReviewItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    return this.adminReviewQueue.approve(id, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
+  @Post('review-queue/:id/reject')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  rejectReviewItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RejectReviewItemDto,
+  ): Promise<void> {
+    return this.adminReviewQueue.reject(id, dto.reason, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
+  @Post('review-queue/:id/submit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  submitReviewItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    return this.adminReviewQueue.submit(id, user.id);
+  }
+
+  /** New content for a question not yet published. `status` in the body is ignored. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
+  @Put('review-queue/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  updateReviewItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateContentBankItemDto,
+  ): Promise<void> {
+    return this.adminReviewQueue.update(id, dto, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
+  @Get('question-bank/activity/summary')
+  getQuestionBankActivitySummary(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<QuestionBankActivitySummary> {
+    return this.adminReviewQueue.getActivitySummary(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
+  @Get('question-bank/activity/people')
+  getQuestionBankActivityPeople(@CurrentUser() user: AuthenticatedUser): Promise<ReviewPerson[]> {
+    return this.adminReviewQueue.listActivityPeople(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
+  @Get('question-bank/activity')
+  getQuestionBankActivity(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: QuestionBankActivityQueryDto,
+  ): Promise<QuestionBankActivityPage> {
+    return this.adminReviewQueue.getActivity(query, user.id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

@@ -14,6 +14,12 @@ import type {
  */
 export const CONTENT_BANK_ITEMS_ENDPOINT = '/admin/content-bank/items';
 
+/** Rows per request when loading the whole bank — the list endpoint's `pageSize` maximum. */
+export const CONTENT_BANK_FETCH_PAGE_SIZE = 100;
+
+/** Rows the table shows at first, and how many more each "Show More" reveals. */
+export const CONTENT_BANK_VISIBLE_STEP = 20;
+
 /**
  * Filter groups for the "Filter by" popover, minus Topic — Type/Status mirror
  * `ContentBankItemType` / `ContentBankStatus` from `@topsprep/types`. `difficulty` was removed
