@@ -20,10 +20,12 @@ export { CONTENT_BANK_STATUS_LABEL } from './content-bank-rules.util.js';
 export { GradingService } from './grading/grading.service.js';
 export type { GradableItem } from './grading/grading.service.js';
 export {
+  isFreeTextResponseValid,
   maxPointsFor,
   parsePracticeItemAnswer,
   readGradableContent,
   toAnswerReveal,
+  validFreeTextPartCount,
   type GradableContent,
 } from './grading/item-content.util.js';
 export { PreAssessmentService } from './pre-assessment/pre-assessment.service.js';
