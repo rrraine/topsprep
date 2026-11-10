@@ -40,6 +40,16 @@ describe('describeQuestionBankEvent', () => {
     expect(notice.title).toBe('Question moved to Under review');
   });
 
+  it('gives the reason for a rejection', () => {
+    const notice = describeQuestionBankEvent('Ben Reyes', {
+      kind: 'rejected',
+      subject: subject({ status: 'draft' }),
+      reason: 'The answer key names the wrong layer.',
+    });
+    expect(notice.title).toBe('Question rejected');
+    expect(notice.body).toContain('Reason: The answer key names the wrong layer.');
+  });
+
   it('keeps the deleted question readable, since it no longer exists', () => {
     const notice = describeQuestionBankEvent('Ana Cruz', {
       kind: 'deleted',

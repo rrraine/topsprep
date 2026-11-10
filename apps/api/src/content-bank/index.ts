@@ -1,5 +1,5 @@
 export { ContentBankModule } from './content-bank.module.js';
-export { ContentBankService } from './content-bank.service.js';
+export { ContentBankService, selfApprovalBlockedReason } from './content-bank.service.js';
 export type {
   ContentBankEventSubject,
   ContentBankStatusChange,
@@ -7,6 +7,8 @@ export type {
   CreatedContentBankItem,
   ContentStats,
   CreatedItemEvent,
+  DeletedContentBankItem,
+  ReviewDraftRecord,
   DraftActivityEvent,
   GradableItemRecord,
   MockExamCandidate,
