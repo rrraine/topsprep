@@ -401,6 +401,114 @@ more`) instead of a new `Topic.description` column, so no new syllabus copy is w
   unaffected. Side effect: `apps/student`'s own error count dropped from 104 to 43 just from the
   shared `packages/ui` fixes, though student itself is still a separate, not-yet-done pass.
 
+- **2026-11-10 — Descriptive/Critical Thinking AI-rubric: credit floors lowered, `excellent`
+  threshold loosened.** `docs/TO-RESOLVE.md` #42 tracked the rubric's quality-level structure
+  (`RUBRIC_QUALITY_THRESHOLDS`, `RUBRIC_QUALITY_CREDIT`, `DESCRIPTIVE_RUBRIC`) as an interim fixed
+  standard pending a later redesign. Reviewed with the developer (4 criteria, 5 levels,
+  threshold/credit tables unchanged in shape) — two numeric changes made in
+  `packages/types/src/constants/grading-rubric.constant.ts`:
+  - `RUBRIC_QUALITY_CREDIT`: `satisfactory` 85%→75%, `unsatisfactory` 70%→50%, `poor` 55%→25%
+    (`excellent` 100%, `incorrect` 0% unchanged) — the old floors let answers described as "mostly
+    inaccurate"/bare assertions still bank over half a criterion's points.
+  - `RUBRIC_QUALITY_THRESHOLDS.excellent`: 100→95 — a knife-edge 100% AI match was unreachable in
+    practice (LLM graders rarely output a clean 100), so a near-perfect answer always fell a full
+    tier to `satisfactory`.
+
+  Criteria/weights/level wording (`DESCRIPTIVE_RUBRIC`) and the other thresholds are untouched.
+  Updated `rubric-score.util.spec.ts` for the new numbers; `@topsprep/types` rebuilt
+  (`pnpm --filter @topsprep/types build`) since `apps/api` consumes the compiled output, not the
+  source — all 605 `apps/api` tests pass. `docs/question_bank/TOPCIT Rubric.md` updated to match
+  (credit columns on all four criteria tables — Description, Case Analysis, Programming,
+  Diagramming — and the Leniency table's `Standard` column, since all four share the same global
+  `RUBRIC_QUALITY_CREDIT`/`RUBRIC_QUALITY_THRESHOLDS` system; Case Analysis/Programming/Diagramming
+  have no live grading code yet, so this is spec-only for them today). `docs/TO-RESOLVE.md` #42
+  stays open (level _count_/wording redesign still deferred).
+
+- **2026-11-10 — Descriptive/Critical Thinking AI-rubric: thresholds and credit revised again,
+  superseding the same-day entry above.** After walking through a worked example showing the
+  prior revision could swing a fixed AI assessment from 50% to 80.5% of an item's points purely
+  from loosened thresholds stacking with raised credit, the developer specified new thresholds
+  directly and asked for credit to be set reasonably against them. Final values in
+  `packages/types/src/constants/grading-rubric.constant.ts`:
+  - `RUBRIC_QUALITY_THRESHOLDS`: `excellent` 95→90, `satisfactory` 85→75, `unsatisfactory` 65→50,
+    `poor` 40→35. Bands: Excellent 90-100 (10), Satisfactory 75-89 (15), Unsatisfactory 50-74 (25),
+    Poor 35-49 (15), Incorrect 0-34 (35) — `incorrect` kept as the widest zero-credit band, same
+    shape as the original spec.
+  - `RUBRIC_QUALITY_CREDIT`: `satisfactory` 75%→80%, `unsatisfactory` 50%→60%, `poor` 25%→40%
+    (`excellent` 100%, `incorrect` 0% unchanged). Each value is the approximate midpoint of its own
+    threshold band (e.g. Satisfactory 75-89 → mid ~82 → 80%), so credit tracks what a typical
+    answer in that band actually scored rather than being picked independently.
+
+  `rubric-score.util.spec.ts` updated for the new numbers; `@topsprep/types` rebuilt; all 605
+  `apps/api` tests pass. `docs/question_bank/TOPCIT Rubric.md` updated to match (same four tables
+  - Leniency table as the prior entry). `docs/TO-RESOLVE.md` #42 stays open.
+
+- **2026-11-10 — `RUBRIC_QUALITY_CREDIT` adjusted once more: even steps instead of per-band
+  midpoints.** The midpoint-derived credit above (100/80/60/40/0) jumped 40 points from
+  `incorrect`→`poor` but only 20 at every other boundary — the developer specified `poor` 25%,
+  `unsatisfactory` 50%, `satisfactory` 80%, `excellent` 100% instead, giving steps of 25/25/30/20.
+  No cliff at the bottom boundary anymore; this set is also stricter than the midpoint version
+  (below each band's own midpoint except `satisfactory`), which cuts further against the
+  mastery-overclaiming concern the whole rubric pass started from. `RUBRIC_QUALITY_THRESHOLDS`
+  unchanged (90/75/50/35) — only credit moved. `rubric-score.util.spec.ts` and
+  `docs/question_bank/TOPCIT Rubric.md` updated to match; `@topsprep/types` rebuilt; all 605
+  `apps/api` tests pass.
+
+- **2026-11-10 — Dropped the Study Roadmap's AI-written "why this topic" line; `templateReason`
+  (plain-number template) is now the only reason text, always.** Raised during an AI-prompt/
+  token-cost review: unlike rubric grading's free-text answers, the Roadmap's inputs
+  (`estimatePercent`, `targetPercent`, `observationCount`, `daysUntilExam`) are a handful of plain
+  numbers with no real judgement call for a model to make — the deterministic template already
+  existed and was already what every first page-load served (the AI line only replaced it
+  asynchronously, once cached). The developer confirmed cutting it rather than keeping the AI
+  "warmth" upgrade. Removed: `AiGatewayService.writeRoadmapReason`/`buildRoadmapReasonPrompt`,
+  `NO_PEER_COMPARISON_NOTICE`, `RoadmapReasonRequest` (`ai-grading.interface.ts`),
+  `AI_GATEWAY_TIMEOUT_MS`/`AI_GATEWAY_ROADMAP_REASON_MAX_OUTPUT_TOKENS` (now-unused constants);
+  `RoadmapService`'s Redis-backed cache/lock (`reasonFor`/`generateReason`,
+  `roadmap-reason:v1:*` keys) and its `AiGatewayService`/`RedisService` dependencies;
+  `AiGatewayModule` import from `roadmap.module.ts`; the now-unused `daysUntilExam` field on
+  `RoadmapStudentContext` (and the matching argument at its three call sites —
+  `student.service.ts` ×2, `admin-user-profile.service.ts` ×1). `docs/API-ENDPOINTS.md`'s Study
+  Roadmap section and `docs/TO-RESOLVE.md` #43 updated to match. All tests pass; the AI Gateway's
+  only remaining live caller is `gradeWithRubric`.
+
+- **2026-11-10 — Added a 30-minute per-account cooldown after a Mock Exam submission, before a
+  fresh attempt can start.** Raised in the same AI-prompt/token-cost review: `submitAttempt` grades
+  every answered item at once (`GRADING_CONCURRENCY`-bounded, but uncounted), so a submission can
+  trigger an AI call for every answered Description/Critical Thinking item — a volume the
+  per-request `@Throttle` on `POST /mock-exam/attempts/:id/submit` can't see, unlike the per-account
+  AI-grading budget Study Area/Zen already charges per answer (`StudentService
+.chargeAiGradingBudget`). The developer confirmed a 30-minute cooldown on the next _fresh_ start
+  (`startAttempt`, gated server-side inside its existing advisory-lock transaction, after the
+  open-attempt check — resuming an open attempt is never affected) rather than extending the
+  Zen/Study budget's shared pool to Mock Exam, to avoid one surface's AI usage throttling the
+  other. Does not reintroduce or touch the "no weekly limit — unlimited attempts" decision
+  (2026-10-31): attempts are still unlimited, just not instantly back-to-back. Backend:
+  `MOCK_EXAM_COOLDOWN_MS` (`mock-exam.service.ts`); `MockExamEligibility` gained
+  `availability: 'cooldown'` and `cooldownEndsAt` (`@topsprep/types`) so `getEligibility` can
+  report it ahead of a click, not just have `startAttempt` reject it after one. Frontend: every
+  button/card that leads to Mock Exam now disables while `availability === 'cooldown'` — the Review
+  tab's Mock Exam `PracticeModeCard` (grayed, with a live `MockExamCooldownChip` ticking MM:SS off
+  `cooldownEndsAt`, no extra network calls), the Recent Sessions empty-state and Study Radar
+  empty-state "Start Mock Exam" buttons, the Dashboard Benchmark empty-state CTA, Progress's
+  "Biggest gain"/"Score history" CTAs, and the Mock Exam onboarding page's own Start button (which
+  already disabled automatically once `cooldown` joined the `MockExamAvailability` union, but now
+  also shows the chip and an explanatory line). A new shared hook, `useMockExamEligibility`
+  (`apps/student/lib/hooks/`), wraps the eligibility query once (react-query, 30s poll) so every
+  one of those surfaces — including the onboarding page itself, refactored off its old one-shot
+  `useEffect` fetch — agrees and self-clears once the real cooldown passes, no manual reload
+  needed. `docs/API-ENDPOINTS.md`'s Mock Exam section updated to match. All tests pass.
+
+- **2026-11-10 — Hid the Zen Mode/Study Area Rationale tab's "Self-assessment" (Learning/
+  Reviewing/Mastered) buttons from MCQ and free-text questions.** The developer asked to hide
+  the feature rather than remove it. Implementation: a `SELF_ASSESSMENT_ENABLED = false` flag in
+  both `McqPractice.tsx` and `ShortAnswerPractice.tsx` (`packages/ui/src/components/
+practice-zen/`) gates the existing `<div>` block behind a conditional render — `
+SELF_ASSESSMENT_OPTIONS`, the `selfAssessment`/`onSelfAssessmentChange` props, and every caller
+  (`AdaptivePracticeHost.tsx`, `use-adaptive-practice-session.ts`, the Results read-only page) are
+  untouched, so the data plumbing still works end-to-end and the UI can be re-enabled later by
+  flipping the flag back to `true`. No backend/schema change.
+
 ## API-ENDPOINTS
 
 - **2026-10-29 — Pebble handoff implementation: route map.** Keep the student app's existing
