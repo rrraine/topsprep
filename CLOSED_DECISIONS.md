@@ -22,6 +22,18 @@ out into the dated sections below.
   `priority`/the Roadmap page's `plan.topics`). Reopen if the syllabus/topic count grows
   materially, or if `RoadmapService.buildStudyPlan`'s `topics` query becomes a real backend cost.
 
+- **Whether to add a secondary AI API as a fallback when the primary Gemini provider hits its
+  free-tier quota — not decided either way.** Raised by the developer after the 2026-11-10
+  AI-grading-budget/Mock-Exam-cooldown work landed. `ai-gateway.service.ts` already distinguishes
+  quota exhaustion from a transient failure (`isQuotaExhausted`) and degrades gracefully — it flips
+  an app-wide `AI_UNAVAILABLE_REDIS_KEY` flag and callers get `succeeded: false`, never a throw —
+  and the per-account `chargeAiGradingBudget` pool plus the Mock Exam submission cooldown already
+  throttle usage before the quota is hit. Recommended against adding a fallback provider for now:
+  a second provider means maintaining two response formats/rate-limit semantics inside
+  `ai-gateway/`'s single choke point, plus a second API key/cost line, for a 5-person capstone —
+  only worth it if the `AI_UNAVAILABLE` flag is actually observed flipping in practice, not just
+  theoretically possible. Reopen if that flag starts flipping in logs/testing.
+
 ## BACKEND
 
 - **2026-11-10 — Reversed the 2026-11-10 "confidence-weighted blend" entry below: the Dashboard/
