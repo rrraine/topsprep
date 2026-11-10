@@ -1,10 +1,16 @@
+import {
+  PRE_ASSESSMENT_NEUTRAL_PRIOR,
+  PRE_ASSESSMENT_PRIOR_CEILING,
+  shrinkDiagnosticRatio,
+} from '@topsprep/types';
+
 // Bayesian Knowledge Tracing constants. Standard literature defaults (Corbett & Anderson-style): a
 // modest prior that a student already knows a skill, and slip/guess rates tuned to this app's
 // 4-option MCQ items.
-export const BKT_PRIOR_L0 = 0.3;
-/** Lower/upper bounds for a pre-assessment prior — BKT can never move off exactly 0 or 1. */
-export const DIAGNOSTIC_PRIOR_MIN = 0.05;
-export const DIAGNOSTIC_PRIOR_MAX = 0.95;
+export const BKT_PRIOR_L0 = PRE_ASSESSMENT_NEUTRAL_PRIOR;
+/** A pre-assessment prior scales linearly from 0 (nothing earned) up to this ceiling (a flawless
+ *  diagnostic) — see `shrinkDiagnosticRatio`. */
+export const DIAGNOSTIC_PRIOR_MAX = PRE_ASSESSMENT_PRIOR_CEILING;
 export const BKT_SLIP = 0.1;
 export const BKT_GUESS = 0.25;
 
@@ -86,11 +92,12 @@ export function computeMasteryEstimate(
 
 /**
  * @description A domain's pre-assessment score as the BKT starting point for every topic in it:
- * points earned ÷ possible, clamped to [`DIAGNOSTIC_PRIOR_MIN`, `DIAGNOSTIC_PRIOR_MAX`].
+ * `shrinkDiagnosticRatio` scales the raw earned ÷ possible ratio linearly from 0 up to
+ * `DIAGNOSTIC_PRIOR_MAX` — a 5-item domain sample is only a broad, partial signal, so even a
+ * flawless result can't claim full confidence, and a zero result seeds a true 0, not a floor.
  */
 export function diagnosticPrior(earned: number, possible: number): number {
-  if (possible <= 0) return BKT_PRIOR_L0;
-  return Math.min(DIAGNOSTIC_PRIOR_MAX, Math.max(DIAGNOSTIC_PRIOR_MIN, earned / possible));
+  return shrinkDiagnosticRatio(earned, possible);
 }
 
 /**

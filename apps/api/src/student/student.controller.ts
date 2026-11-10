@@ -437,7 +437,7 @@ export class StudentController {
   @Roles('STUDENT')
   @Get('mock-exam/history')
   getMockExamHistory(@CurrentUser() user: AuthenticatedUser): Promise<MockExamHistoryOverview> {
-    return this.mockExamService.getHistory(user.id);
+    return this.studentService.getMockExamHistory(user.id);
   }
 
   // One published item with every answer key stripped (StudentPracticeItem).

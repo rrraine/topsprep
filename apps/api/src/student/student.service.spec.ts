@@ -39,6 +39,7 @@ describe('StudentService', () => {
   let mockExamService: {
     getAggregateEstimatedScore: ReturnType<typeof vi.fn>;
     getBenchmark: ReturnType<typeof vi.fn>;
+    getHistory: ReturnType<typeof vi.fn>;
   };
   let progressInsightsService: {
     getKnowledgeMap: ReturnType<typeof vi.fn>;
@@ -101,8 +102,10 @@ describe('StudentService', () => {
         currentPoints: 0,
         scoreChangePoints: null,
         scoreChangeSinceLabel: null,
+        roughPracticeProgress: 0,
       }),
       getBenchmark: vi.fn().mockResolvedValue(null),
+      getHistory: vi.fn(),
     };
     progressInsightsService = {
       getKnowledgeMap: vi.fn(),
@@ -538,6 +541,36 @@ describe('StudentService', () => {
     });
   });
 
+  describe('getMockExamHistory', () => {
+    const emptyHistory = {
+      history: [],
+      latest: null,
+      biggestGainTopic: null,
+      bySectionChange: {},
+    };
+
+    it('returns the Mock Exam history as-is, including its real biggest-gain topic', async () => {
+      const withGain = { ...emptyHistory, biggestGainTopic: { topicId: 'topic_gain' } };
+      mockExamService.getHistory.mockResolvedValue(withGain);
+
+      const result = await service.getMockExamHistory('user_1');
+
+      expect(result).toBe(withGain);
+      expect(roadmapService.buildStudyPlan).not.toHaveBeenCalled();
+    });
+
+    it('returns a null biggestGainTopic unchanged when no mastery improved, regardless of diagnostic status', async () => {
+      mockExamService.getHistory.mockResolvedValue(emptyHistory);
+      progressSyncService.getPreAssessmentResult.mockResolvedValue(null);
+
+      const result = await service.getMockExamHistory('user_1');
+
+      expect(result.biggestGainTopic).toBeNull();
+      expect(authService.setFirstSuggestedTopicIfUnset).not.toHaveBeenCalled();
+      expect(roadmapService.buildStudyPlan).not.toHaveBeenCalled();
+    });
+  });
+
   describe('runCode', () => {
     const request = {
       language: 'python',
@@ -931,6 +964,7 @@ describe('StudentService', () => {
         currentPoints: 455,
         scoreChangePoints: null,
         scoreChangeSinceLabel: null,
+        roughPracticeProgress: 300,
       });
       roadmapService.buildStudyPlan.mockResolvedValue({
         priority: {
@@ -976,6 +1010,7 @@ describe('StudentService', () => {
         scoreChangePoints: null,
         scoreChangeSinceLabel: null,
         masteryProgress: { percent: 34, targetPercent: 80 },
+        roughPracticeProgress: 300,
       });
       expect(overview.missions[0]).toMatchObject({
         topicId: 'topic_x',

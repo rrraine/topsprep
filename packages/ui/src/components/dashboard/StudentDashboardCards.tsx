@@ -695,7 +695,8 @@ export function MonthPanel({
 export interface GoalPanelProps {
   /** `null` until the student has a goal level set. */
   levelLabel: string | null;
-  currentPoints: number;
+  /** The Mock-Exam-only Estimated TOPCIT Score — `null` until the student's first attempt. */
+  currentPoints: number | null;
   targetPoints: number;
   /** +42 / −10 vs an earlier score — `null` until there's an earlier Mock Exam to compare with. */
   scoreChangePoints: number | null;
@@ -707,13 +708,20 @@ export interface GoalPanelProps {
    *  at least one question in any module — `targetPercent` is always known, so the bar still
    *  renders in that empty state. */
   masteryProgress: { percent: number; targetPercent: number };
+  /** A separate, always-available rough estimate from practice mastery alone (Zen/Targeted
+   *  evidence only, never Mock Exam) — rendered as a fainter fill behind the real score, never
+   *  blended into it. Unofficial. */
+  roughPracticeProgress: number;
 }
 
 /**
  * @description "Goal" tab content (v4.1, SCREEN_SPECS S4) of the Your week / Month / Goal card:
  * current vs. target score with a progress bar, overall mastery progress toward the goal level,
  * and the score change since an earlier date. Content only — no card shell, since the caller
- * renders it inside the shared file-tab panel (Standards §6.9).
+ * renders it inside the shared file-tab panel (Standards §6.9). The score bar layers two fills:
+ * a dark `currentPoints` fill (the real, Mock-Exam-only score) over a fainter
+ * `roughPracticeProgress` fill (an unofficial practice-based rough level) — see
+ * `CLOSED_DECISIONS.md` for why these are deliberately never blended into one number.
  */
 export function GoalPanel({
   currentPoints,
@@ -721,10 +729,15 @@ export function GoalPanel({
   scoreChangePoints,
   scoreChangeSinceLabel,
   masteryProgress,
+  roughPracticeProgress,
 }: Readonly<GoalPanelProps>): React.JSX.Element {
   const progressPercent =
-    targetPoints > 0 ? Math.min(100, (currentPoints / targetPoints) * 100) : 0;
-  const pointsToTarget = Math.max(0, targetPoints - currentPoints);
+    targetPoints > 0 && currentPoints !== null
+      ? Math.min(100, (currentPoints / targetPoints) * 100)
+      : 0;
+  const practiceProgressPercent =
+    targetPoints > 0 ? Math.min(100, (roughPracticeProgress / targetPoints) * 100) : 0;
+  const pointsToTarget = currentPoints === null ? null : Math.max(0, targetPoints - currentPoints);
   const masteryPercent =
     masteryProgress.targetPercent > 0
       ? Math.min(100, (masteryProgress.percent / masteryProgress.targetPercent) * 100)
@@ -735,7 +748,7 @@ export function GoalPanel({
       <div>
         <div className="flex items-baseline justify-between gap-3">
           <p className="text-[34px] leading-none font-bold tracking-[-0.02em] text-pb-ink tabular-nums">
-            {currentPoints}
+            {currentPoints === null ? '--' : currentPoints}
             <span className="ml-1.5 text-[13px] font-medium text-pb-muted">
               now · target: {targetPoints}
             </span>
@@ -751,17 +764,35 @@ export function GoalPanel({
             </span>
           ) : null}
         </div>
-        <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-pb-surface-3">
+        <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-pb-surface-3">
           <div
-            className="h-full rounded-full bg-pb-green-500 motion-safe:transition-[width] motion-safe:duration-700"
+            className="absolute inset-y-0 left-0 rounded-full bg-pb-green-200 motion-safe:transition-[width] motion-safe:duration-700"
+            style={{ width: `${practiceProgressPercent}%` }}
+          />
+          <div
+            className="absolute inset-y-0 left-0 rounded-full bg-pb-green-700 motion-safe:transition-[width] motion-safe:duration-700"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
+        <div className="mt-1 flex items-center gap-3 text-[11px] text-pb-muted">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-pb-green-700" aria-hidden="true" />
+            Mock Exam score
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-pb-green-200" aria-hidden="true" />
+            Rough Practice Progress — unofficial
+          </span>
+        </div>
         <div className="mt-1.5 flex items-center justify-between text-[12px] text-pb-muted">
           <span>Current standing</span>
-          <span className="font-semibold text-pb-ink">
-            {pointsToTarget} points <span className="font-medium text-pb-muted">to target</span>
-          </span>
+          {pointsToTarget === null ? (
+            <span className="font-semibold text-pb-ink">Take a Mock Exam to get your estimate</span>
+          ) : (
+            <span className="font-semibold text-pb-ink">
+              {pointsToTarget} points <span className="font-medium text-pb-muted">to target</span>
+            </span>
+          )}
         </div>
       </div>
 

@@ -13,6 +13,7 @@ import type {
   ItemGradingResult,
   KnowledgeMapOverview,
   LibraryOverview,
+  MockExamHistoryOverview,
   PracticeAreaOverview,
   PracticeConfig,
   PracticeRecentSession,
@@ -412,6 +413,15 @@ export class StudentService {
   }
 
   /**
+   * @description Progress page's Mock Exam history and "Biggest gain" slot — always the real
+   * mastery-gain topic from `mockExamService.getHistory` (or `null` when no topic's mastery
+   * actually improved since the last attempt), never a roadmap fallback.
+   */
+  async getMockExamHistory(userId: string): Promise<MockExamHistoryOverview> {
+    return this.mockExamService.getHistory(userId);
+  }
+
+  /**
    * @description Persists the "My plan" card's edit (Standards: My plan, v4.1) — study days,
    * session length, and (same column `updateExamGoal` writes) the exam date. Every field is
    * independently optional, same "omitted means untouched" convention as `updateExamGoal`.
@@ -683,7 +693,10 @@ export class StudentService {
       ]);
 
     const currentPoints = aggregateScore.currentPoints;
-    const currentLevel = topcitLevelForScore(currentPoints);
+    // Pre-Mock-Exam, there's no real score to bucket into a level yet — default the level-progress
+    // math to the bottom (0) rather than guessing from practice; the headline itself shows `--`
+    // separately via `currentPoints` staying `null`.
+    const currentLevel = topcitLevelForScore(currentPoints ?? 0);
     const nextFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? null;
     const goalFloor =
       user.goalCompetencyLevel !== null
@@ -759,10 +772,11 @@ export class StudentService {
         levelLabel: topcitGoalLevelLabel(user.goalCompetencyLevel),
         currentPoints,
         targetPoints: goalFloor,
-        pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - currentPoints),
+        pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - (currentPoints ?? 0)),
         scoreChangePoints: aggregateScore.scoreChangePoints,
         scoreChangeSinceLabel: aggregateScore.scoreChangeSinceLabel,
         masteryProgress: toMasteryProgress(radar),
+        roughPracticeProgress: aggregateScore.roughPracticeProgress,
       },
       missions,
       hasTakenPreAssessment: preAssessment !== null,

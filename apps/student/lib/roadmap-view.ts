@@ -1,5 +1,6 @@
 import {
   MOCK_EXAM_SUBJECTS,
+  shrinkDiagnosticRatio,
   TOPCIT_GOAL_LEVEL_LABELS,
   topcitLevelForScore,
   type PreAssessmentResult,
@@ -23,11 +24,13 @@ export interface RoadmapView {
 }
 
 /**
- * @description Builds the roadmap screen from real data. Readiness and focus areas come from the
- * pre-assessment's domain scores; the overall figure weights each domain by its official TOPCIT
- * points (M1 365, M2 265, M3 235, M4 135 of 1000) and maps the total to a level the same way the
- * Mock Exam does (`topcitLevelForScore`). The study sequence is the Study Plan's ranked topics
- * (priorities first), skipping topics already strong.
+ * @description Builds the roadmap screen from real data. Focus areas show each domain's raw
+ * pre-assessment percent (honest quiz feedback); the overall readiness figure instead scales each
+ * domain's ratio down to the diagnostic's confidence ceiling first (`shrinkDiagnosticRatio` — 5
+ * broad questions/domain can only ever prove so much), weights by official TOPCIT points (M1 365,
+ * M2 265, M3 235, M4 135 of 1000), and maps the total to a level the same way the Mock Exam does
+ * (`topcitLevelForScore`). The study sequence is the Study Plan's ranked topics (priorities
+ * first), skipping topics already strong.
  * @param preAssessment - The stored pre-assessment result, or `null` if not taken.
  * @param plan - The Study Plan overview.
  */
@@ -71,7 +74,7 @@ function readinessFrom(result: PreAssessmentResult): RoadmapReadiness {
   const projected = Math.round(
     result.domains.reduce((sum, domain) => {
       const weight = SUBJECT_BY_CODE.get(domain.code)?.points ?? 0;
-      return sum + (domain.possible > 0 ? (domain.earned / domain.possible) * weight : 0);
+      return sum + shrinkDiagnosticRatio(domain.earned, domain.possible) * weight;
     }, 0),
   );
   const level = topcitLevelForScore(projected) as TopcitGoalLevel;
