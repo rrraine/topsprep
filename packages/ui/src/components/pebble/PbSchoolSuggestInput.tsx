@@ -74,6 +74,11 @@ export function PbSchoolSuggestInput({
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>): void {
+    if (event.key === 'ArrowDown' && !isOpen) {
+      event.preventDefault();
+      setIsOpen(true);
+      return;
+    }
     if (!isOpen || suggestions.length === 0) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
@@ -125,6 +130,9 @@ export function PbSchoolSuggestInput({
             setIsOpen(true);
           }}
           onFocus={() => setIsOpen(true)}
+          // `focus` doesn't re-fire on an already-focused input (after Escape or a pick), so a
+          // click reopens the list too; otherwise it stays shut until the student tabs away.
+          onClick={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
           className="h-12 w-full rounded-full border border-pb-border bg-pb-surface pr-11 pl-[22px] text-[13px] text-pb-ink transition-colors duration-200 placeholder:text-pb-faint focus:border-pb-ink"
         />

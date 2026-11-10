@@ -68,7 +68,7 @@ import { MockExamService } from '../mock-exam/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
-import { buildLibraryOverview } from './library-overview.util.js';
+import { buildLibraryOverview, libraryPercentByTopic } from './library-overview.util.js';
 import { studyDaysUntilExam } from './study-days-remaining.util.js';
 import {
   buildSessionResult,
@@ -553,11 +553,7 @@ export class StudentService {
       this.progressSyncService.getLatestResultByItem(userId),
     ]);
 
-    const masteryPercentByTopic = new Map(
-      masteryEstimates.map((estimate) => [estimate.topicId, Math.round(estimate.estimate * 100)]),
-    );
-
-    return buildLibraryOverview(topics, masteryPercentByTopic, lastResultByItem);
+    return buildLibraryOverview(topics, libraryPercentByTopic(masteryEstimates), lastResultByItem);
   }
 
   /**
