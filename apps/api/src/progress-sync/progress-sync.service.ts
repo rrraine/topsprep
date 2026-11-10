@@ -1022,14 +1022,24 @@ export class ProgressSyncService {
 
     const responseRows = await this.prisma.questionResponse.findMany({
       where: { sessionId: { in: sessions.map((session) => session.id) } },
-      select: { sessionId: true, questionId: true, pointsAwarded: true, maxPoints: true },
+      select: {
+        sessionId: true,
+        questionId: true,
+        isCorrect: true,
+        pointsAwarded: true,
+        maxPoints: true,
+      },
     });
     const points = new Map<string, { earned: number; possible: number }>();
     const answeredIdsBySession = new Map<string, Set<string>>();
     for (const row of responseRows) {
       const entry = points.get(row.sessionId) ?? { earned: 0, possible: 0 };
       entry.earned += Number(row.pointsAwarded ?? 0);
-      entry.possible += row.maxPoints ?? 0;
+      // A response the AI rubric couldn't grade (`isCorrect: null` — Description/Critical
+      // Thinking only) drops its `maxPoints` out of `possible` too, same rule as the Results
+      // page's total (`student/session-result.util.ts`'s `buildSessionResultItems`) — it never
+      // earned a verdict, so it shouldn't silently count against the score like a miss would.
+      if (row.isCorrect !== null) entry.possible += row.maxPoints ?? 0;
       points.set(row.sessionId, entry);
       const ids = answeredIdsBySession.get(row.sessionId) ?? new Set<string>();
       ids.add(row.questionId);
