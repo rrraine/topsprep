@@ -57,6 +57,7 @@ const EMPTY_COUNTDOWN: StudentDashboardCountdown = {
   minutes: 0,
   examDateLabel: null,
   goalLevelLabel: null,
+  examHasPassed: false,
 };
 
 const EMPTY_STREAK: StudentDashboardStreak = {
@@ -236,6 +237,7 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
       minutes: numberOrDefault(countdown.minutes, EMPTY_COUNTDOWN.minutes),
       examDateLabel: stringOrNull(countdown.examDateLabel),
       goalLevelLabel: stringOrNull(countdown.goalLevelLabel),
+      examHasPassed: booleanOrDefault(countdown.examHasPassed, EMPTY_COUNTDOWN.examHasPassed),
     },
     streak: {
       currentStreakDays: numberOrDefault(streak.currentStreakDays, EMPTY_STREAK.currentStreakDays),

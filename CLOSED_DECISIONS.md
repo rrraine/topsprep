@@ -24,6 +24,53 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-11-10 — Reversed the 2026-11-06 Mock Exam exclusion: Critical Thinking now gets a paper
+  slot, like the other three live question types.** The developer asked for the Mock Exam to show
+  (and grade) all four item types the content bank holds, closing a doc/code gap —
+  `topsprep-context`/`docs/FEATURES.md` already described Mock Exam as using "whatever item types
+  the content bank currently holds (MCQ/short answer/descriptive/critical thinking)," but
+  `mock-exam-blueprint.util.ts#PAPER_TYPE_ORDER` still only had three slots, so `toPaperCandidates`
+  (`mock-exam.service.ts`) silently dropped every Critical Thinking item before paper assembly.
+  Grading/mastery recording needed no change — `maxPointsFor`, `GradingService.grade`, and
+  `recordMockExamResponses` already handled `critical-thinking` content generically (reachable via
+  Zen/Targeted since the 2026-11-06 routing reversal); only the paper-assembly gate was closed.
+  Fixed by: adding `CRITICAL_THINKING` to `PAPER_TYPE_ORDER` and giving it a 48% score weight in
+  `MOCK_EXAM_TYPE_SCORE_WEIGHTS` (Performance's old, otherwise-unused share — the official exam has
+  no Critical Thinking weight to inherit, since the type doesn't exist on the real TOPCIT paper);
+  typical per-item points for the weight→quota conversion use the average of
+  `CRITICAL_THINKING_SCORE_TIERS` (40/60/80/100 → 70), since Critical Thinking has no fixed point
+  value; `toPaperItemType`/`toPaperCandidate`/`toPaperCandidates` in `mock-exam.service.ts` no
+  longer filter/exclude the type; `toMockExamQuestion` now passes through `subQuestionCount` for
+  Critical Thinking the same way it already did for Descriptive (sub-question tabs). Mock Exam's
+  per-item score display, subject scaling, and BKT mastery recompute are all type-agnostic over
+  `ScoredSlot`/`QuestionResponse`, so no further changes were needed there.
+
+- **2026-11-10 — Dashboard's Total Estimated TOPCIT Score is now a confidence-weighted blend
+  across every session ever answered, not just the newest Mock Exam attempt.** The developer
+  flagged that `goal.currentPoints` was literally `MockExamReport.projectedScore` of the single
+  most recent Mock Exam attempt (`MockExamService.getLatestProjectedScore`), and the "+42 since
+  Oct 1" change row was a raw diff between the two newest attempts
+  (`getScoreChangeSincePrevious`) — Zen/Targeted practice between Mock Exams had zero effect on
+  either number. Asked the developer how to blend Mock Exam history with practice-derived mastery,
+  and what the change-since delta should compare against; they chose (both recommended):
+  **(1) Score** = `aggregateEstimatedScore` in the new `mock-exam/score-aggregation.util.ts`:
+  blends `examHistoryScore` (a recency-weighted mean of _every_ past Mock Exam `projectedScore`,
+  `EXAM_RECENCY_DECAY = 0.7` per attempt-age step) with `masteryImpliedScore` (current per-topic
+  BKT `MasteryEstimate` — already a full-history aggregate across Zen/Targeted/Mock Exam — averaged
+  per M1-M4 subject via `subjectPercents` and scaled by the official TOPCIT point weights
+  365/265/235/135). Blend weight (`examConfidence`) grows with attempt count, reaching full trust
+  in exam history at `FULL_CONFIDENCE_EXAM_COUNT = 3` attempts; zero attempts is practice-only.
+  **(2) Change-since** = today's blended score vs. the same blend reconstructed as of the
+  student's previous Mock Exam attempt, via the existing `MasterySnapshot`/`estimatesAsOf`
+  point-in-time lookup (already used by `getHistory`'s "biggest gain" calculation) — same "since
+  &lt;date&gt;" label, now computed on the aggregate instead of one attempt's raw score. Wired into
+  `MockExamService.getAggregateEstimatedScore` (replacing the two removed methods above) and
+  `StudentService.getDashboardOverview`. Deliberately left `MockExamService.getBenchmark`
+  untouched — it intentionally uses only each student's latest report so retaking can't skew the
+  benchmark, an unrelated anti-gaming decision. `EXAM_RECENCY_DECAY`/`FULL_CONFIDENCE_EXAM_COUNT`
+  are initial defaults, not re-derived from any TOPCIT spec — revisit if the blend feels off in
+  practice.
+
 - **2026-11-06 — Critical Thinking now gets sub-question tabs, matching Descriptive.** Follow-up
   to the Zen-routing fix below: the user noticed Critical Thinking lacked the "Question 1 |
   Question 2 …" tabs Descriptive items get. Root cause was in `item-content.util.ts`'s

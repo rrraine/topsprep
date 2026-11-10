@@ -28,7 +28,18 @@ interface ModuleStatus {
  *  user lookup, so this module never reads `users` directly. */
 export interface RoadmapStudentContext {
   goalCompetencyLevel: number | null;
+  /** Raw calendar days until the exam — only used to phrase the AI reason text
+   *  (`writeRoadmapReason`'s `daysUntilExam`), never for pacing (see `studyDaysUntilExam`). */
   daysUntilExam: number | null;
+  /** Remaining study days before the exam, respecting the student's own `studyDays` preference
+   *  (see `student/study-days-remaining.util.ts`) — what the roadmap actually paces its daily
+   *  topic count against (`rankRoadmapTopics`'s `pacing.studyDaysUntilExam`). */
+  studyDaysUntilExam: number | null;
+  /** `true` once the student's exam date has fully elapsed — the roadmap stops recommending new
+   *  priority topics once this is set (see `rankRoadmapTopics`'s `pacing.examHasPassed`).
+   *  Callers with no exam-date context of their own (e.g. the Admin profile view) pass `false`
+   *  to keep showing the full ranking regardless. */
+  examHasPassed: boolean;
 }
 
 const TOPCIT_MODULE_CODES: ReadonlySet<string> = new Set(['M1', 'M2', 'M3', 'M4']);
@@ -94,7 +105,15 @@ export class RoadmapService {
     // Only topics under a real TOPCIT module (M1–M4) can render in the Study Plan's module-keyed UI.
     const syllabusTopics = topics.filter((topic) => isTopcitModuleCode(topic.areaCode));
     const masteryByTopicId = new Map(estimates.map((row) => [row.topicId, row]));
-    const ranked = rankRoadmapTopics(syllabusTopics, masteryByTopicId, student.goalCompetencyLevel);
+    const ranked = rankRoadmapTopics(
+      syllabusTopics,
+      masteryByTopicId,
+      student.goalCompetencyLevel,
+      {
+        studyDaysUntilExam: student.studyDaysUntilExam,
+        examHasPassed: student.examHasPassed,
+      },
+    );
     const priorities = ranked.filter((entry) => entry.status === 'priority');
     const top = priorities[0];
 
@@ -122,7 +141,10 @@ export class RoadmapService {
       todayQueue: priorities.map((entry) =>
         toStudyPlanLesson(entry, completedToday, student.goalCompetencyLevel),
       ),
-      weekdayLessonCount: Math.max(1, priorities.length),
+      // Zero, not the usual floor of 1, once the exam date has passed — there's no "before the
+      // exam" left to schedule future days' projected lessons into (see `study-plan page.tsx`'s
+      // `planGroups`, which walks this count forward day by day).
+      weekdayLessonCount: student.examHasPassed ? 0 : Math.max(1, priorities.length),
       weeklyFocus: weeklyFocusSegments(priorities),
     };
   }

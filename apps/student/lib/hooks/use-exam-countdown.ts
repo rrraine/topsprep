@@ -48,5 +48,6 @@ export function useExamCountdown(snapshot: StudentDashboardCountdown): StudentDa
     minutes: remainingMinutes % MINUTES_PER_HOUR,
     examDateLabel: snapshot.examDateLabel,
     goalLevelLabel: snapshot.goalLevelLabel,
+    examHasPassed: snapshot.examHasPassed,
   };
 }

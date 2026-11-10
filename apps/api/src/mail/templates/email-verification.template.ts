@@ -14,10 +14,10 @@ export function buildEmailVerificationEmail(
   verifyLink: string,
   expiryMinutes: number,
 ): EmailVerificationEmailContent {
-  const subject = 'Verify your TOPSPREP email address';
+  const subject = 'Verify your Pebble email address';
   const expiryHours = Math.round(expiryMinutes / 60);
   const text = [
-    'Welcome to TOPSPREP! Please verify your email address to finish setting up your account.',
+    'Welcome to Pebble! Please verify your email address to finish setting up your account.',
     '',
     `Verify it here: ${verifyLink}`,
     '',
@@ -25,7 +25,7 @@ export function buildEmailVerificationEmail(
     "If you didn't create this account, you can safely ignore this email.",
   ].join('\n');
   const html = `
-    <p>Welcome to TOPSPREP! Please verify your email address to finish setting up your account.</p>
+    <p>Welcome to Pebble! Please verify your email address to finish setting up your account.</p>
     <p><a href="${verifyLink}">Verify your email</a></p>
     <p>This link expires in ${expiryHours} hours and can only be used once.</p>
     <p>If you didn't create this account, you can safely ignore this email.</p>

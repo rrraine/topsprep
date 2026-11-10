@@ -207,6 +207,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
               onViewPlan={() => router.push('/study-plan')}
               showDiagnosticCta={!data.hasTakenPreAssessment}
               onStartDiagnostic={() => router.push('/pre-assessment')}
+              examHasPassed={data.countdown.examHasPassed}
             />
           </div>
         </div>

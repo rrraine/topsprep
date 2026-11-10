@@ -136,6 +136,17 @@ export function MockExamCompilerTool({
         <textarea
           value={code}
           onChange={(event) => setCode(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Tab') return;
+            event.preventDefault();
+            const target = event.currentTarget;
+            const { selectionStart, selectionEnd } = target;
+            const next = `${code.slice(0, selectionStart)}\t${code.slice(selectionEnd)}`;
+            setCode(next);
+            requestAnimationFrame(() => {
+              target.selectionStart = target.selectionEnd = selectionStart + 1;
+            });
+          }}
           spellCheck={false}
           aria-label="Code"
           className="min-h-0 resize-none rounded-xl border border-pb-border bg-pb-surface-2 px-3.5 py-3 font-mono text-[12px] leading-[1.6] whitespace-pre text-pb-ink outline-none focus:border-pb-ink"

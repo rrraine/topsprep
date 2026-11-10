@@ -26,6 +26,7 @@ import { DomainBusinessIcon } from '../icons/DomainBusinessIcon';
 import { DomainDataIcon } from '../icons/DomainDataIcon';
 import { DomainSecurityIcon } from '../icons/DomainSecurityIcon';
 import { DomainSoftwareIcon } from '../icons/DomainSoftwareIcon';
+import { TopicIcon } from '../icons/topic/TopicIcon';
 import { useAfterFirstPaint } from '../progress/mastery-style';
 import { PbHourglass } from '../pebble/PbHourglass';
 import { PbMasteryRing } from '../pebble/PbMastery';
@@ -50,6 +51,10 @@ export interface UpNextCardProps {
    *  `true` only while the plan is still on its defaults (`!StudentDashboardOverview.studyPlanConfigured`). */
   needsPlanSetup?: boolean;
   onSetUpPlan?: () => void;
+  /** Swaps the "No mission yet" empty slide for an exam-specific one when there's nothing to
+   *  recommend because the goal's exam date has already gone by (`StudentDashboardOverview.
+   *  countdown.examHasPassed`), rather than just "caught up for now". */
+  examHasPassed?: boolean;
 }
 
 const EMPTY_UP_NEXT_SLIDE: StudentDashboardMission = {
@@ -62,6 +67,12 @@ const EMPTY_UP_NEXT_SLIDE: StudentDashboardMission = {
   competencyPercent: null,
   activityCount: 0,
   estimatedMinutes: 0,
+};
+
+const EXAM_PASSED_UP_NEXT_SLIDE: StudentDashboardMission = {
+  ...EMPTY_UP_NEXT_SLIDE,
+  description: 'Your exam date has passed',
+  reasonText: 'Set a new TOPCIT exam date in your study plan to get a fresh recommendation.',
 };
 
 /** One slide of the "Up next" carousel: either a roadmap topic, or the leading Diagnostic
@@ -93,10 +104,12 @@ export function UpNextCard({
   onViewPlan,
   showDiagnosticCta = false,
   onStartDiagnostic,
+  examHasPassed = false,
 }: Readonly<UpNextCardProps>): React.JSX.Element {
-  const missionSlides: UpNextSlide[] = (
-    slides.length > 0 ? slides.slice(0, 3) : [EMPTY_UP_NEXT_SLIDE]
-  ).map((mission) => ({ kind: 'mission', mission }));
+  const emptySlide = examHasPassed ? EXAM_PASSED_UP_NEXT_SLIDE : EMPTY_UP_NEXT_SLIDE;
+  const missionSlides: UpNextSlide[] = (slides.length > 0 ? slides.slice(0, 3) : [emptySlide]).map(
+    (mission) => ({ kind: 'mission', mission }),
+  );
   // Plan setup leads (first-time students), then the Diagnostic CTA, then the roadmap topics.
   const displaySlides: UpNextSlide[] = [
     ...(needsPlanSetup ? [{ kind: 'plan-setup' } as const] : []),
@@ -148,9 +161,8 @@ export function UpNextCard({
           <h2 className="line-clamp-2 text-[22px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
             Set up your study plan
           </h2>
-          <p className="line-clamp-2 max-w-[420px] text-[12px] leading-[1.5] text-pb-muted">
-            Choose which days you&apos;ll study and how long each session is. Until then we assume
-            every day, 30 minutes.
+          <p className="line-clamp-1 max-w-[420px] truncate text-[12px] leading-[1.5] text-pb-muted">
+            Choose your study days and session length
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
             <button
@@ -690,9 +702,11 @@ export interface GoalPanelProps {
   scoreChangePoints: number | null;
   /** e.g. "since Oct 1" — paired with `scoreChangePoints`, `null` together with it. */
   scoreChangeSinceLabel: string | null;
-  /** Average current mastery across M1–M4 vs. the goal level's required mastery. `percent` is
-   *  truthfully 0 until the student has answered at least one question in any module —
-   *  `targetPercent` is always known, so the bar still renders in that empty state. */
+  /** Current mastery across M1–M4 vs. the goal level's required mastery, weighted by each
+   *  subject's official TOPCIT point share — a subject not yet practiced counts as 0 of its own
+   *  weight rather than being left out. `percent` is truthfully 0 until the student has answered
+   *  at least one question in any module — `targetPercent` is always known, so the bar still
+   *  renders in that empty state. */
   masteryProgress: { percent: number; targetPercent: number };
 }
 
@@ -859,7 +873,6 @@ export function FocusAreaPanel({
       {items.map((item, index) => {
         const percent = item.percent ?? 0;
         const weak = item.percent !== null && item.percent < WEAK_THRESHOLD_PERCENT;
-        const Icon = DOMAIN_ICON[item.areaCode];
         const change = item.changeFromPrevious;
         const up = change !== null && change >= 0;
         return (
@@ -868,7 +881,7 @@ export function FocusAreaPanel({
             className="grid grid-cols-[44px_1fr_50px_44px] items-center gap-3.5"
           >
             <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-pb-surface-3">
-              <Icon className="size-7" />
+              <TopicIcon topicName={item.name} className="text-pb-ink" size={24} />
             </span>
             <div className="min-w-0">
               <div className="mb-2 flex items-center gap-2">
@@ -1303,12 +1316,12 @@ function BenchmarkGroupBody({
                 <div
                   aria-hidden="true"
                   className="absolute -top-[3px] h-[16px] w-0.5 rounded-sm bg-pb-ink"
-                  style={{ left: `${Math.min(100, Math.max(0, row.yourPercent))}%` }}
+                  style={{ left: `${Math.min(100, Math.max(0, row.benchmarkPercent))}%` }}
                 />
                 <div
                   aria-hidden="true"
                   className="absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full border-2 border-pb-surface bg-pb-green-500"
-                  style={{ left: `${Math.min(100, Math.max(0, row.benchmarkPercent))}%` }}
+                  style={{ left: `${Math.min(100, Math.max(0, row.yourPercent))}%` }}
                 />
               </div>
               <span className="text-right text-[15px] font-bold text-pb-ink">
@@ -1322,10 +1335,10 @@ function BenchmarkGroupBody({
         })}
         <div className="mt-1 flex flex-wrap gap-4 text-[11px] text-pb-muted">
           <span className="flex items-center gap-1.5">
-            <span className="h-0.5 w-2.5 bg-pb-ink" /> You ({yourScore})
+            <span className="h-0.5 w-2.5 bg-pb-ink" /> Benchmark
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-pb-green-500" /> Benchmark
+            <span className="size-2.5 rounded-full bg-pb-green-500" /> You ({yourScore})
           </span>
           <span>Delta = your score minus benchmark</span>
         </div>

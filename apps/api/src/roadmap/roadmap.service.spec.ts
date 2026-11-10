@@ -83,6 +83,8 @@ describe('RoadmapService', () => {
     const plan = await service.buildStudyPlan('user_1', {
       goalCompetencyLevel: 3,
       daysUntilExam: 30,
+      studyDaysUntilExam: 30,
+      examHasPassed: false,
     });
 
     expect(plan.priority).toMatchObject({
@@ -119,12 +121,49 @@ describe('RoadmapService', () => {
     ]);
   });
 
+  it('recommends nothing once the exam date has passed', async () => {
+    const plan = await service.buildStudyPlan('user_1', {
+      goalCompetencyLevel: 3,
+      daysUntilExam: 0,
+      studyDaysUntilExam: 0,
+      examHasPassed: true,
+    });
+
+    expect(plan.priority.topicId).toBeNull();
+    expect(plan.priority.recommendedTopicCount).toBe(0);
+    expect(plan.todayQueue).toEqual([]);
+    expect(plan.weekdayLessonCount).toBe(0);
+    expect(plan.topics.filter((topic) => topic.status === 'priority')).toHaveLength(0);
+  });
+
+  it('allocates more lessons per session when few study days are left and a lot is uncovered', async () => {
+    contentBank.listSyllabusTopicsInOrder.mockResolvedValue(
+      Array.from({ length: 8 }, (_, index) => entry(`t${index}`, index, 'M1')),
+    );
+    progressSync.getMasteryEstimates.mockResolvedValue([]);
+    progressSync.getAnsweredItemCountsByTopic.mockResolvedValue(new Map());
+
+    // 8 unpracticed topics, 2 study days left (e.g. the student only ticked Tue/Thu as study
+    // days) — ceil(8 / 2) = 4 lessons allocated per session, not the usual floor of 3.
+    const plan = await service.buildStudyPlan('user_1', {
+      goalCompetencyLevel: 3,
+      daysUntilExam: 10,
+      studyDaysUntilExam: 2,
+      examHasPassed: false,
+    });
+
+    expect(plan.priority.recommendedTopicCount).toBe(4);
+    expect(plan.todayQueue).toHaveLength(4);
+  });
+
   it("marks today's lesson completed once a real Study Area session finished it today", async () => {
     progressSync.getTopicsCompletedToday.mockResolvedValue(new Set(['b']));
 
     const plan = await service.buildStudyPlan('user_1', {
       goalCompetencyLevel: 3,
       daysUntilExam: 30,
+      studyDaysUntilExam: 30,
+      examHasPassed: false,
     });
 
     expect(plan.todayQueue.find((lesson) => lesson.id === 'b')?.completed).toBe(true);
@@ -135,6 +174,8 @@ describe('RoadmapService', () => {
     const plan = await service.buildStudyPlan('user_1', {
       goalCompetencyLevel: 3,
       daysUntilExam: 30,
+      studyDaysUntilExam: 30,
+      examHasPassed: false,
     });
     await vi.waitFor(() => expect(redis.setWithTtl).toHaveBeenCalled());
 
@@ -155,6 +196,8 @@ describe('RoadmapService', () => {
     const plan = await service.buildStudyPlan('user_1', {
       goalCompetencyLevel: 3,
       daysUntilExam: null,
+      studyDaysUntilExam: null,
+      examHasPassed: false,
     });
 
     expect(plan.priority.reasonText).toBe('Cached AI line.');
@@ -164,7 +207,12 @@ describe('RoadmapService', () => {
   it('skips generation while another request holds the lock for the same line', async () => {
     redis.setAndGetPrevious.mockResolvedValue('1');
 
-    await service.buildStudyPlan('user_1', { goalCompetencyLevel: 3, daysUntilExam: null });
+    await service.buildStudyPlan('user_1', {
+      goalCompetencyLevel: 3,
+      daysUntilExam: null,
+      studyDaysUntilExam: null,
+      examHasPassed: false,
+    });
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(aiGateway.writeRoadmapReason).not.toHaveBeenCalled();
@@ -176,6 +224,8 @@ describe('RoadmapService', () => {
     const plan = await service.buildStudyPlan('user_1', {
       goalCompetencyLevel: 3,
       daysUntilExam: null,
+      studyDaysUntilExam: null,
+      examHasPassed: false,
     });
 
     expect(plan.priority.reasonText).toMatch(/Recommended because/);
