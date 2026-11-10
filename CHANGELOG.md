@@ -19,7 +19,20 @@ validates this file in CI.
 
 ## [Unreleased]
 
-Nothing yet. Add new work here until the next version is cut.
+### Admin
+
+- **Add Question can now attach an image** (like a UML diagram) or text, code or a table above
+  the question. Questions you added before this change lost that context block when saved; it is
+  now kept.
+- Questions with a context block must refer to it as **[Context]**, like every question in the
+  bank. The form tells you when it's missing.
+- Description and Critical Thinking questions can be **split into sub-questions**, each with its
+  own model answer, so each part is graded on its own.
+- New **Save & add another with same context** button, for writing several questions (say, an MCQ
+  and a Short Answer) about the same diagram or code without re-entering it.
+- **Admin reviewers can now open the Content Bank and add questions** as Draft or Under review.
+  Before, the page wouldn't load for them.
+- View question and Review question now show the question's image, code or table.
 
 ---
 

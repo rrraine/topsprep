@@ -20,6 +20,7 @@ import {
   type CreateContentBankItemInput,
   type CriticalThinkingContentData,
   type DescriptiveContentData,
+  type PracticeItemContext,
   type ShortAnswerContentData,
 } from '@topsprep/types';
 
@@ -38,10 +39,11 @@ class CriticalThinkingContentDataDto implements CriticalThinkingContentData {
 }
 
 /**
- * Payload for `POST /admin/content-bank/items`. `shortAnswer` isn't decorator-validated
- * field-by-field — `ContentBankService.createItem` runtime-checks it by hand before persisting
- * (see `assertValidShortAnswerContentData`) — same trust boundary either way, since this route
- * already requires the ADMIN role (a trusted-caller surface, not a public one).
+ * Payload for `POST /admin/content-bank/items`. `shortAnswer` and `context` aren't
+ * decorator-validated field-by-field — `ContentBankService.createItem` runtime-checks them by hand
+ * before persisting (see `assertValidShortAnswerContentData`/`assertValidContext`) — same trust
+ * boundary either way, since this route already requires an admin role (a trusted-caller surface,
+ * not a public one).
  */
 export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @IsString()
@@ -65,6 +67,12 @@ export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @IsString()
   @MaxLength(10_000)
   aiExplanationText!: string;
+
+  // Without a decorator the global `whitelist: true` pipe strips this, silently dropping the
+  // context block (see class doc comment).
+  @IsOptional()
+  @IsObject()
+  context?: PracticeItemContext | null;
 
   // --- multiple-choice ---
   @IsOptional()

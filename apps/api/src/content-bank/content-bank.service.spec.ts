@@ -170,6 +170,99 @@ describe('ContentBankService.createItem', () => {
   });
 });
 
+describe('ContentBankService.createItem question-bank format', () => {
+  const descriptionInput = (
+    question: string,
+    modelAnswerText: string,
+  ): CreateContentBankItemInput =>
+    mcqInput({
+      question,
+      type: 'description',
+      options: undefined,
+      correctAnswer: undefined,
+      description: { modelAnswerText },
+    });
+
+  it('saves an image context block when the question refers to "[Context]"', async () => {
+    const { service, questionCreate } = setup();
+    await service.createItem(
+      mcqInput({
+        question: 'What relationship does the dashed line in the [Context] show?',
+        context: { type: 'image', imageUrl: '/question-images/q1.png', altText: 'A UML diagram' },
+      }),
+    );
+
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        contextBlock: {
+          create: {
+            contextType: 'IMAGE',
+            image: { create: { imagePath: '/question-images/q1.png', altText: 'A UML diagram' } },
+          },
+        },
+      }),
+    });
+  });
+
+  it('rejects a context block the question never refers to, and a "[Context]" with no block', async () => {
+    const { service, questionCreate } = setup();
+    await expect(
+      service.createItem(mcqInput({ context: { type: 'text', markdown: '```java\nint x;\n```' } })),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.createItem(mcqInput({ question: 'Which line in the [Context] fails?' })),
+    ).rejects.toThrow(BadRequestException);
+    expect(questionCreate).not.toHaveBeenCalled();
+  });
+
+  it('rejects an image context without alt text or with an unsafe URL', async () => {
+    const { service } = setup();
+    const question = 'What does the [Context] show?';
+    await expect(
+      service.createItem(
+        mcqInput({ question, context: { type: 'image', imageUrl: '/q.png', altText: ' ' } }),
+      ),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.createItem(
+        mcqInput({
+          question,
+          context: { type: 'image', imageUrl: 'javascript:alert(1)', altText: 'x' },
+        }),
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('stores one model answer per ///SUBQUESTIONS part', async () => {
+    const { service, questionCreate } = setup();
+    await service.createItem(
+      descriptionInput(
+        'Answer the following.\n\n///SUBQUESTIONS\n///(1)\nCompare A and B.\n///(2)\nExplain C.',
+        'Question 1: A is fast.\n\nQuestion 2: C combines both.',
+      ),
+    );
+
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        modelAnswer: { create: { modelText: ['A is fast.', 'C combines both.'] } },
+      }),
+    });
+  });
+
+  it('rejects a multi-part question whose model answer has the wrong number of parts', async () => {
+    const { service, questionCreate } = setup();
+    await expect(
+      service.createItem(
+        descriptionInput(
+          'Answer the following.\n\n///SUBQUESTIONS\n///(1)\nCompare A and B.\n///(2)\nExplain C.',
+          'A is fast and C combines both.',
+        ),
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(questionCreate).not.toHaveBeenCalled();
+  });
+});
+
 describe('ContentBankService published-only read filters', () => {
   it('getStudentItems filters on PUBLISHED_QUESTION_FILTER', async () => {
     const findMany = vi.fn().mockResolvedValue([]);

@@ -1,6 +1,7 @@
-import type { ContentBankItemContent } from '@topsprep/types';
-import { PB_CHIP, PB_CHIP_TONE } from '@topsprep/ui';
+import type { ContentBankItemContent, PracticeItemContext } from '@topsprep/types';
+import { ExampleCodeBlock, PB_CHIP, PB_CHIP_TONE } from '@topsprep/ui';
 import type { ReactNode } from 'react';
+import { STUDENT_APP_URL } from '../../../lib/env';
 
 const SECTION_LABEL = 'text-[11px] font-bold tracking-wide text-pb-muted uppercase';
 
@@ -92,6 +93,25 @@ export function QuestionContentView({
         </>
       );
   }
+}
+
+/**
+ * @description The question's context block (code, table or image) as students see it. A
+ * site-relative image path is served by the Student app, so it's loaded from there.
+ * @param props - The question's context block, or `null`/absent when it has none.
+ */
+export function QuestionContextView({
+  context,
+}: {
+  context?: PracticeItemContext | null;
+}): React.JSX.Element | null {
+  if (!context) return null;
+  const shown =
+    context.type === 'image' && context.imageUrl.startsWith('/')
+      ? { ...context, imageUrl: `${STUDENT_APP_URL}${context.imageUrl}` }
+      : context;
+  // `ExampleCodeBlock` carries its own "Context" tag, so no `Section` heading on top of it.
+  return <ExampleCodeBlock context={shown} className="mt-2" />;
 }
 
 export { Section as QuestionSection, Prose as QuestionProse };

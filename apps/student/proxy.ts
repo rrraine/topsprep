@@ -62,6 +62,10 @@ export function proxy(request: NextRequest): NextResponse {
   return NextResponse.next();
 }
 
+// `question-images/` is skipped so the Admin panel (another origin, no student session) can show
+// a question's context image too — they're plain public files, same as `pebble/`.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|manifest|icon|apple-icon|pebble/).*)'],
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|manifest|icon|apple-icon|pebble/|question-images/).*)',
+  ],
 };

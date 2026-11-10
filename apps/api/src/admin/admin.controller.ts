@@ -91,43 +91,49 @@ export class AdminController {
     return this.adminNotifications.markRead(user.id, id);
   }
 
+  // Read-only Content Bank routes are open to Admin reviewers too — the Admin panel shows them the
+  // Content Bank page. Status changes and deletes below stay Admin-only.
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
   @Get('content-bank/items')
   getContentBankItems(@Query() query: ListContentBankItemsDto): Promise<ContentBankListResponse> {
     return this.adminService.getContentBankItems(query);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
+  // Admin reviewers may author too, as a draft or under review — never straight to published.
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
   @Post('content-bank/items')
   @HttpCode(HttpStatus.CREATED)
   createContentBankItem(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateContentBankItemDto,
   ): Promise<void> {
-    return this.adminContentBank.createItem(dto, user.id);
+    return this.adminContentBank.createItem(dto, user);
   }
 
   // Content Bank changes below (and the create above) each notify the other admins.
   /** Bulk CSV import: rows are saved one by one, so `failed` lists the rows that didn't make it. */
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
   @Post('content-bank/items/import')
   @HttpCode(HttpStatus.CREATED)
   importContentBankItems(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: ImportContentBankItemsDto,
   ): Promise<ImportContentBankItemsResponse> {
-    return this.adminContentBank.importItems(dto.items, user.id);
+    return this.adminContentBank.importItems(dto.items, user);
   }
 
   /** One question in full, with answer keys and what this admin may do with it. */
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
   @Get('content-bank/items/:id')
-  getContentBankItem(@Param('id', ParseUUIDPipe) id: string): Promise<ContentBankItemDetail> {
-    return this.adminContentBank.getItem(id);
+  getContentBankItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ContentBankItemDetail> {
+    return this.adminContentBank.getItem(id, user);
   }
 
   /** Publishing is gated by role (the Admin reviewer approves) — the id never changes when a
@@ -155,7 +161,7 @@ export class AdminController {
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
   @Get('content-bank/taxonomy')
   getSyllabusTaxonomy(): Promise<SyllabusTaxonomyDomain[]> {
     return this.adminService.getSyllabusTaxonomy();

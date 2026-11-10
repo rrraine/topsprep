@@ -23,6 +23,7 @@ function toEditInput(item: ReviewQueueItem): CreateContentBankItemInput {
   const { content } = item;
   return {
     question: item.question,
+    context: item.context ?? null,
     topic: item.topic.name,
     topicId: item.topic.id,
     type: item.type,
