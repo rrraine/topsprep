@@ -21,8 +21,6 @@ import { QuestionHeaderCard } from './QuestionHeaderCard';
 import { ReportQuestionLink, type OnReportQuestion } from '../shared/ReportQuestionLink';
 import { RevealAnswerToggle } from './RevealAnswerToggle';
 
-const NOTES_DEBOUNCE_MS = 600;
-
 /** Display-only labels — an option is its own text now (no stored id), so these are purely
  *  positional markers, never persisted or compared against. */
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -36,7 +34,9 @@ const SELF_ASSESSMENT_OPTIONS: { value: PracticeSelfAssessment; label: string }[
   { value: 'mastered', label: 'Mastered' },
 ];
 
-type FeedbackTab = 'rationale' | 'notes';
+/** Hidden per developer decision (2026-11-10, CLOSED_DECISIONS.md) — kept wired so it can be
+ *  re-enabled without rebuilding the handler/data plumbing. */
+const SELF_ASSESSMENT_ENABLED = false;
 
 export interface McqPracticeProps {
   /** Shows a "Report this question" link under the answers when given. */
@@ -50,8 +50,8 @@ export interface McqPracticeProps {
   /** e.g. "Zen Mode" or "Study Area". */
   readonly modeLabel: string;
   readonly sessionNumber: number;
-  /** The current question's topic, bare name only (no syllabus code) — shown under
-   *  "Question N". `question.topic` carries the trail shown above it instead. */
+  /** The current question's topic, bare name only (no syllabus code) — shown above
+   *  "Question N". */
   readonly topicName: string;
   readonly questions: readonly PracticeQuestionNavItem[];
   /** One entry per question, in `questions` order — the top bar's dot strip. */
@@ -71,10 +71,6 @@ export interface McqPracticeProps {
   /** Status of the option-select save — options don't need debouncing (a click is already a
    *  discrete, final choice), so this reflects the mutation directly. */
   readonly answerSaveState: AnswerSaveState;
-
-  readonly notesValue: string;
-  readonly onNotesChange: (value: string) => void;
-  readonly notesSaveState: AnswerSaveState;
 
   readonly flagged: boolean;
   readonly onToggleFlag: () => void;
@@ -115,12 +111,10 @@ export interface McqPracticeProps {
 
 /**
  * @description Study Area/Zen Mode's MCQ template (Figma 520:1545 base/attempt state, 520:215
- * feedback/Rationale state, 520:1329 feedback/Notes state — one screen, not three routes; despite
- * the "(Exam)" name on the second frame, its sidebar/copy confirm it's Practice/Zen, not Mock
- * Exam). Owns the attempt → feedback → notes UI state (reveal open/closed, active tab,
- * direction-aware transition, exit modal, session-nav drawer) and the debounced autosave draft
- * for the private notes field — selecting an option has no draft/debounce of its own, since a
- * click is already final.
+ * feedback/Rationale state — one screen, not three routes; despite the "(Exam)" name on the
+ * second frame, its sidebar/copy confirm it's Practice/Zen, not Mock Exam). Owns the attempt →
+ * feedback UI state (reveal open/closed, direction-aware transition, exit modal, session-nav
+ * drawer) — selecting an option has no draft/debounce of its own, since a click is already final.
  *
  * Selecting an option both saves it (via `onSelectOption`) and reveals feedback immediately,
  * locking the option list; the "Reveal Answer" trigger also lets a student peek at the correct
@@ -147,9 +141,6 @@ export function McqPractice({
   selectedOptionId,
   onSelectOption,
   answerSaveState,
-  notesValue,
-  onNotesChange,
-  notesSaveState,
   flagged,
   onToggleFlag,
   selfAssessment,
@@ -170,13 +161,9 @@ export function McqPractice({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [revealed, setRevealed] = useState(() => readOnly);
-  const [activeTab, setActiveTab] = useState<FeedbackTab>('rationale');
 
-  const [notesDraft, setNotesDraft] = useState('');
-  const [displayNotesSaveState, setDisplayNotesSaveState] = useState<AnswerSaveState>('idle');
   const [displayAnswerSaveState, setDisplayAnswerSaveState] = useState<AnswerSaveState>('idle');
 
-  const notesDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousIndex = useRef(currentIndex);
   /** Question id already explained (or currently being explained) — a ref rather than state so
    *  the per-question reset effect below can read it synchronously right after resetting, without
@@ -197,33 +184,18 @@ export function McqPractice({
       : 'loading';
   const explanation = keyKnown ? question.explanation : null;
 
-  // Re-sync the notes draft and reset per-question UI state (reveal/tab) whenever the question
-  // changes — a previously-answered question re-opens already revealed, since its correctness is
-  // already known and hiding it on revisit wouldn't help. Flushes any not-yet-fired notes
-  // autosave for the question being left, only if there's actually a pending debounce.
+  // Reset per-question reveal state whenever the question changes — a previously-answered
+  // question re-opens already revealed, since its correctness is already known and hiding it
+  // on revisit wouldn't help. `keyKnown` covers a peek reveal (Reveal Answer with no option
+  // picked) too — that never sets `selectedOptionId`, only fills in the answer key.
   useEffect(() => {
-    if (notesDebounce.current) {
-      clearTimeout(notesDebounce.current);
-      notesDebounce.current = null;
-      onNotesChange(notesDraft);
-    }
-    setNotesDraft(notesValue);
-    setDisplayNotesSaveState('idle');
     setDisplayAnswerSaveState('idle');
-    setRevealed(readOnly || selectedOptionId !== null);
-    setActiveTab('rationale');
+    setRevealed(readOnly || selectedOptionId !== null || keyKnown);
     if (previousIndex.current !== currentIndex) {
       setDirection(currentIndex > previousIndex.current ? 'forward' : 'backward');
       previousIndex.current = currentIndex;
     }
-    return () => {
-      if (notesDebounce.current) clearTimeout(notesDebounce.current);
-    };
   }, [question.id]);
-
-  useEffect(() => {
-    setDisplayNotesSaveState(notesSaveState);
-  }, [notesSaveState]);
 
   useEffect(() => {
     setDisplayAnswerSaveState(answerSaveState);
@@ -232,15 +204,6 @@ export function McqPractice({
   if (status === 'pending') return <McqPracticeSkeleton />;
   if (status === 'error') {
     return <McqPracticeError error={error ?? null} onRetry={onRetry} />;
-  }
-
-  function handleNotesDraftChange(value: string): void {
-    setNotesDraft(value);
-    if (notesDebounce.current) clearTimeout(notesDebounce.current);
-    notesDebounce.current = setTimeout(() => {
-      notesDebounce.current = null;
-      onNotesChange(value);
-    }, NOTES_DEBOUNCE_MS);
   }
 
   function handleSelectOption(optionId: string): void {
@@ -260,7 +223,6 @@ export function McqPractice({
   const questionContent = (
     <div key={question.id} className={panelTransitionClass}>
       <QuestionHeaderCard
-        categoryLabel={question.topic}
         topicLabel={topicName}
         questionNumber={currentIndex + 1}
         typeAndPointsLabel={`Multiple choice${currentMaxPoints > 0 ? ` · ${currentMaxPoints} pts` : ''}`}
@@ -346,10 +308,6 @@ export function McqPractice({
         </div>
       </div>
 
-      {onReportQuestion ? (
-        <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-3" />
-      ) : null}
-
       {readOnly ? (
         <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
           <div className="p-5">
@@ -360,16 +318,18 @@ export function McqPractice({
                 question={question}
                 correctOptionText={correctOption}
                 wrongOptions={wrongOptions}
+                selectedOptionId={selectedOptionId}
                 selfAssessment={null}
                 onSelfAssessmentChange={() => undefined}
                 explainStatus={explainStatus}
                 explanation={explanation}
+                onReportQuestion={onReportQuestion}
               />
             )}
           </div>
         </div>
       ) : revealFeedback ? (
-        <div className="mt-4 flex flex-col">
+        <div className="mt-6 flex flex-col border-t border-pb-border-strong pt-4">
           <RevealAnswerToggle
             revealed={revealed}
             onToggle={() => {
@@ -380,58 +340,22 @@ export function McqPractice({
           />
 
           {revealed ? (
-            <div className="mt-2 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
-              <div className="relative flex border-b border-pb-border">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('rationale')}
-                  className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
-                    activeTab === 'rationale'
-                      ? 'text-pb-green-700'
-                      : 'text-pb-faint hover:text-pb-ink'
-                  }`}
-                >
-                  Rationale
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('notes')}
-                  className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
-                    activeTab === 'notes' ? 'text-pb-green-700' : 'text-pb-faint hover:text-pb-ink'
-                  }`}
-                >
-                  Notes
-                </button>
-                <div
-                  className="absolute bottom-0 left-0 h-[1.75px] w-1/2 bg-pb-green-700 transition-transform duration-150 ease-out motion-reduce:transition-none"
-                  style={{
-                    transform: activeTab === 'notes' ? 'translateX(100%)' : 'translateX(0)',
-                  }}
+            <div className="mt-3">
+              {!keyKnown ? (
+                <p className="text-sm text-pb-faint">Checking your answer…</p>
+              ) : (
+                <RationaleTab
+                  question={question}
+                  correctOptionText={correctOption}
+                  wrongOptions={wrongOptions}
+                  selectedOptionId={selectedOptionId}
+                  selfAssessment={selfAssessment}
+                  onSelfAssessmentChange={onSelfAssessmentChange}
+                  explainStatus={explainStatus}
+                  explanation={explanation}
+                  onReportQuestion={onReportQuestion}
                 />
-              </div>
-
-              <div key={activeTab} className="p-5 motion-safe:animate-[fade-in_150ms_ease-out]">
-                {activeTab === 'rationale' && !keyKnown ? (
-                  <p className="text-sm text-pb-faint">Checking your answer…</p>
-                ) : activeTab === 'rationale' ? (
-                  <RationaleTab
-                    question={question}
-                    correctOptionText={correctOption}
-                    wrongOptions={wrongOptions}
-                    selfAssessment={selfAssessment}
-                    onSelfAssessmentChange={onSelfAssessmentChange}
-                    explainStatus={explainStatus}
-                    explanation={explanation}
-                  />
-                ) : (
-                  <NotesTab
-                    questionId={question.id}
-                    value={notesDraft}
-                    onChange={handleNotesDraftChange}
-                    saveState={displayNotesSaveState}
-                  />
-                )}
-              </div>
+              )}
             </div>
           ) : null}
         </div>
@@ -518,23 +442,36 @@ function RationaleTab({
   question,
   correctOptionText,
   wrongOptions,
+  selectedOptionId,
   selfAssessment,
   onSelfAssessmentChange,
   explainStatus,
   explanation,
+  onReportQuestion,
 }: {
   question: PracticeMcqQuestion;
   correctOptionText: string;
   wrongOptions: string[];
+  /** `null` when revealed without picking (a peek) — the row's own options still show no red
+   *  (nothing wrong was picked), but this "Correct answer" line reads as a miss just like a wrong
+   *  pick, since the student never answered it either way. */
+  selectedOptionId: string | null;
   selfAssessment: PracticeSelfAssessment | null;
   onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
   explainStatus: AiExplanationStatus;
   explanation: string | null;
+  onReportQuestion?: OnReportQuestion;
 }): React.JSX.Element {
+  const answeredWrong = selectedOptionId !== correctOptionText;
+
   return (
     <div className="flex flex-col gap-4">
       <p className="flex items-start gap-2 text-sm text-pb-ink">
-        <CheckIcon className="mt-0.5 size-4 shrink-0 text-pb-green-700" />
+        {answeredWrong ? (
+          <XIcon className="mt-0.5 size-4 shrink-0 text-pb-red-600" />
+        ) : (
+          <CheckIcon className="mt-0.5 size-4 shrink-0 text-pb-green-700" />
+        )}
         <span>
           <span className="font-semibold">Correct answer:</span>{' '}
           {optionLetterAt(question.options.indexOf(correctOptionText))}. {correctOptionText}
@@ -546,6 +483,10 @@ function RationaleTab({
         explanation={explanation}
         highlightTerms={[correctOptionText]}
       />
+
+      {onReportQuestion ? (
+        <ReportQuestionLink key={question.id} onReport={onReportQuestion} />
+      ) : null}
 
       {wrongOptions.some((option) => question.wrongOptionReasons[option]) ? (
         <div className="overflow-hidden rounded-xl border border-pb-border">
@@ -593,62 +534,33 @@ function RationaleTab({
         </div>
       ) : null}
 
-      <div>
-        <p className="text-[10px] font-semibold tracking-wider text-pb-muted uppercase">
-          Self-assessment
-        </p>
-        <div className="mt-2 flex gap-1.5">
-          {SELF_ASSESSMENT_OPTIONS.map((option) => {
-            const selected = selfAssessment === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => onSelfAssessmentChange(option.value)}
-                aria-pressed={selected}
-                className={`flex-1 cursor-pointer rounded-lg border-[1.5px] py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
-                  selected
-                    ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
-                    : 'border-pb-ink bg-pb-surface-2 text-pb-ink hover:bg-pb-surface-3'
-                }`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
+      {SELF_ASSESSMENT_ENABLED ? (
+        <div>
+          <p className="text-[10px] font-semibold tracking-wider text-pb-muted uppercase">
+            Self-assessment
+          </p>
+          <div className="mt-2 flex gap-1.5">
+            {SELF_ASSESSMENT_OPTIONS.map((option) => {
+              const selected = selfAssessment === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => onSelfAssessmentChange(option.value)}
+                  aria-pressed={selected}
+                  className={`flex-1 cursor-pointer rounded-lg border-[1.5px] py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
+                    selected
+                      ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
+                      : 'border-pb-ink bg-pb-surface-2 text-pb-ink hover:bg-pb-surface-3'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function NotesTab({
-  questionId,
-  value,
-  onChange,
-  saveState,
-}: {
-  questionId: string;
-  value: string;
-  onChange: (value: string) => void;
-  saveState: AnswerSaveState;
-}): React.JSX.Element {
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <label htmlFor={`notes-${questionId}`} className="text-xs font-medium text-pb-muted">
-          Your private notes for this question:
-        </label>
-        <SaveIndicator state={saveState} />
-      </div>
-      <textarea
-        id={`notes-${questionId}`}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder="Add a personal note..."
-        rows={4}
-        className="w-full resize-none rounded-xl border border-pb-border px-4 py-3 text-sm text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
-      />
+      ) : null}
     </div>
   );
 }

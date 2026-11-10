@@ -970,6 +970,8 @@ export interface StudyRadarPanelProps {
   /** Empty-state shortcuts into Zen Mode / Mock Exam to start building a profile. */
   onStartZen?: () => void;
   onStartMockExam?: () => void;
+  /** Disables the "Start Mock Exam" shortcut — e.g. during the post-submission cooldown. */
+  mockExamDisabled?: boolean;
 }
 
 const RADAR_GOAL = 'var(--pb-green-300)';
@@ -989,6 +991,7 @@ export function StudyRadarPanel({
   onOpenModule,
   onStartZen,
   onStartMockExam,
+  mockExamDisabled = false,
 }: Readonly<StudyRadarPanelProps>): React.JSX.Element {
   const hasMasteryData = modules.some((module) => module.percent !== null);
   const hasBaseline = modules.some((module) => module.baselinePercent !== null);
@@ -1073,8 +1076,9 @@ export function StudyRadarPanel({
               </button>
               <button
                 type="button"
-                onClick={onStartMockExam}
-                className="h-10 rounded-full bg-pb-green-700 px-5 text-sm font-semibold text-pb-surface hover:bg-pb-green-800"
+                onClick={mockExamDisabled ? undefined : onStartMockExam}
+                disabled={mockExamDisabled}
+                className="h-10 rounded-full bg-pb-green-700 px-5 text-sm font-semibold text-pb-surface hover:bg-pb-green-800 disabled:cursor-not-allowed disabled:bg-pb-surface-3 disabled:text-pb-muted disabled:hover:bg-pb-surface-3"
               >
                 Start Mock Exam
               </button>

@@ -22,6 +22,11 @@ export interface PracticeModeCardProps {
   /** Zen Mode is the green card; Mock Exam is a plain surface card (SCREEN_SPECS.md §S6). */
   readonly tone?: 'green' | 'surface';
   readonly onStart?: () => void;
+  /** Grays the card and blocks clicks/keyboard activation — e.g. during the Mock Exam
+   *  post-submission cooldown. */
+  readonly disabled?: boolean;
+  /** An optional status pill shown next to the eyebrow, e.g. a live cooldown countdown. */
+  readonly statusChip?: React.ReactNode;
 }
 
 const TONE_CLASSES: Record<'green' | 'surface', string> = {
@@ -50,49 +55,65 @@ export function PracticeModeCard({
   chips,
   tone = 'surface',
   onStart,
+  disabled = false,
+  statusChip,
 }: PracticeModeCardProps): React.JSX.Element {
   return (
     <div
       role="button"
-      tabIndex={0}
-      onClick={onStart}
+      tabIndex={disabled ? -1 : 0}
+      aria-disabled={disabled}
+      onClick={disabled ? undefined : onStart}
       onKeyDown={(event) => {
+        if (disabled) return;
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           onStart?.();
         }
       }}
-      className={`relative flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-[22px] border p-6 transition-[background,border-color] duration-200 sm:h-[318px] ${TONE_CLASSES[tone]}`}
+      className={`relative flex min-w-0 flex-1 flex-col gap-3 rounded-[22px] border p-6 transition-[background,border-color] duration-200 sm:h-[318px] ${
+        disabled
+          ? `cursor-not-allowed border-pb-ink bg-pb-surface`
+          : `cursor-pointer ${TONE_CLASSES[tone]}`
+      }`}
     >
-      <span className="flex size-14 items-center justify-center rounded-[18px] border border-pb-border-strong bg-pb-surface text-pb-green-700">
-        {icon}
-      </span>
+      <div
+        className={disabled ? 'flex flex-col gap-3 opacity-60 grayscale' : 'flex flex-col gap-3'}
+      >
+        <span className="flex size-14 items-center justify-center rounded-[18px] border border-pb-border-strong bg-pb-surface text-pb-green-700">
+          {icon}
+        </span>
 
-      <div>
-        <p className="text-[12px] text-pb-muted">{eyebrow}</p>
-        <p className="mt-0.5 text-[24px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
-          {title}
-        </p>
+        <div>
+          <p className="text-[12px] text-pb-muted">{eyebrow}</p>
+          <p className="mt-0.5 text-[24px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
+            {title}
+          </p>
+        </div>
+
+        <p className="text-[13px] leading-relaxed text-pb-muted">{description}</p>
+
+        <div className="flex flex-wrap gap-1.5">
+          {chips.map((chip) => (
+            <span
+              key={chip}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${CHIP_TONE_CLASSES[tone]}`}
+            >
+              {chip}
+            </span>
+          ))}
+        </div>
       </div>
 
-      <p className="text-[13px] leading-relaxed text-pb-muted">{description}</p>
-
-      <div className="flex flex-wrap gap-1.5">
-        {chips.map((chip) => (
-          <span
-            key={chip}
-            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${CHIP_TONE_CLASSES[tone]}`}
-          >
-            {chip}
-          </span>
-        ))}
-      </div>
+      {statusChip ? <span className="absolute top-6 right-6">{statusChip}</span> : null}
 
       {/* Pinned to the card's bottom-right corner (not the flex flow) so it lands in the same
        * spot on both cards regardless of how much content sits above it. */}
       <span
         aria-hidden="true"
-        className="absolute right-6 bottom-6 flex size-14 shrink-0 items-center justify-center rounded-full bg-pb-ink text-pb-surface"
+        className={`absolute right-6 bottom-6 flex size-14 shrink-0 items-center justify-center rounded-full bg-pb-ink text-pb-surface ${
+          disabled ? 'opacity-60 grayscale' : ''
+        }`}
       >
         <PlayIcon className="size-4" />
       </span>
@@ -112,6 +133,8 @@ export interface RecentSessionsListProps {
   /** Empty-state shortcuts into the two mode cards above (SCREEN_SPECS.md §S6). */
   readonly onStartZen?: () => void;
   readonly onStartMockExam?: () => void;
+  /** Disables the "Start Mock Exam" shortcut — e.g. during the post-submission cooldown. */
+  readonly mockExamDisabled?: boolean;
 }
 
 /** Session lists page at 5 per page (Standards §6.10). */
@@ -132,6 +155,7 @@ export function RecentSessionsList({
   onOpenSession,
   onStartZen,
   onStartMockExam,
+  mockExamDisabled = false,
 }: RecentSessionsListProps): React.JSX.Element {
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
   const [page, setPage] = useState(1);
@@ -187,7 +211,12 @@ export function RecentSessionsList({
             >
               Try Zen Mode
             </PbButton>
-            <PbButton variant="green" size="md" onClick={onStartMockExam}>
+            <PbButton
+              variant="green"
+              size="md"
+              disabled={mockExamDisabled}
+              onClick={onStartMockExam}
+            >
               Start Mock Exam
             </PbButton>
           </div>
