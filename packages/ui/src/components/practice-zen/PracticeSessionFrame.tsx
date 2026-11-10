@@ -29,9 +29,6 @@ export interface PracticeSessionFrameProps {
 
   /** e.g. "Zen Mode", "Practice", "Study Area". */
   readonly modeLabel: string;
-  readonly sessionNumber: number;
-  /** Whether answers show feedback as you go — only changes the header chip's wording. */
-  readonly instantFeedback: boolean;
   /** Loaded so far — Zen keeps routing more in, so the boxes and tracking table grow with it. */
   readonly questions: readonly PracticeSessionFrameQuestion[];
   /** One entry per question, in `questions` order. */
@@ -54,6 +51,14 @@ export interface PracticeSessionFrameProps {
    *  `trail` is its parents (e.g. "M1 › Software Development › 1.2 Requirements"), `title` the
    *  topic itself. Omitted in Zen Mode, which puts the full path in the question's own heading. */
   readonly topic?: PracticeSessionTopic | null;
+  /** The AI Grading Usage bar (`<AiTokensBar strip />`), filling the header's middle, between the
+   *  timer and the zoom control — omitted entirely while its data hasn't loaded yet. */
+  readonly aiTokensBar?: React.ReactNode;
+  /** Running sum of `grading.pointsAwarded` over every graded slot so far — shown big and bold
+   *  above the Tracking progress label, updating live as each answer is graded. */
+  readonly scoreEarned: number;
+  /** Running sum of `item.maxPoints` over those same graded slots. */
+  readonly scoreMax: number;
   readonly children: React.ReactNode;
 }
 
@@ -79,8 +84,6 @@ export function PracticeSessionFrame({
   error,
   onRetry,
   modeLabel,
-  sessionNumber,
-  instantFeedback,
   questions,
   questionStatuses,
   flaggedQuestionIds,
@@ -94,6 +97,9 @@ export function PracticeSessionFrame({
   onRunScratchCode,
   wide = false,
   topic = null,
+  aiTokensBar,
+  scoreEarned,
+  scoreMax,
   children,
 }: PracticeSessionFrameProps): React.JSX.Element {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -132,10 +138,6 @@ export function PracticeSessionFrame({
             <PbBrandMark size={26} />
             <span className="text-[15px] font-bold tracking-[-0.01em]">{modeLabel}</span>
           </button>
-          <span className="hidden rounded-full bg-pb-track-fill px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-track-fill-ink sm:inline">
-            {timed ? 'Timed' : 'Untimed'}
-            {instantFeedback ? ' · instant feedback' : ''}
-          </span>
         </div>
 
         <div
@@ -166,18 +168,14 @@ export function PracticeSessionFrame({
               : formatCountdown(elapsedSeconds)}
           </span>
         </div>
-        <span className="hidden min-w-0 truncate text-[12px] text-pb-muted md:inline">
-          {timed ? 'Time remaining' : 'Elapsed time'}
-        </span>
 
-        <div className="min-w-0 flex-1" />
+        <div className="hidden min-w-0 flex-1 justify-center sm:flex">
+          <div className={`w-full ${wide ? 'max-w-[1160px]' : 'max-w-[1000px]'}`}>
+            {aiTokensBar}
+          </div>
+        </div>
 
         <ExamZoomControl level={zoomLevel} onChange={setZoomLevel} />
-
-        <span className="hidden text-[12px] whitespace-nowrap text-pb-muted lg:inline">
-          Session no.{' '}
-          <b className="font-semibold text-pb-ink">{String(sessionNumber).padStart(3, '0')}</b>
-        </span>
       </header>
 
       <div className="relative flex min-h-0 flex-1">
@@ -211,37 +209,32 @@ export function PracticeSessionFrame({
             </div>
 
             <div className="flex flex-col gap-2 border-t border-pb-border px-3.5 pt-3.5 pb-4">
-              <div className="px-1.5 text-[12px] font-bold">Tracking progress</div>
+              <div className="flex flex-col gap-1.5 rounded-[14px] border border-pb-border bg-pb-surface px-3.5 py-3">
+                <p className="text-[10px] font-bold tracking-wider text-pb-muted uppercase">
+                  Live score
+                </p>
+                <div className="text-[26px] font-extrabold tracking-[-0.02em] tabular-nums text-pb-ink">
+                  {scoreEarned} / {scoreMax}
+                </div>
+              </div>
               <div className="overflow-hidden rounded-[14px] border border-pb-border bg-pb-surface text-[11px]">
-                <div className="grid grid-cols-[minmax(0,1fr)_46px_46px_40px] border-b border-pb-border bg-pb-surface-2 font-semibold text-pb-muted">
+                <div className="grid grid-cols-[minmax(0,1fr)_40px] border-b border-pb-border bg-pb-surface-2 font-semibold text-pb-muted">
                   <span className="px-2.5 py-1.5">Module</span>
-                  <span className="py-[7px] text-center">Left</span>
-                  <span className="py-[7px] text-center">Review</span>
                   <span className="py-[7px] text-center">Total</span>
                 </div>
                 {modules.map((row) => (
                   <div
                     key={row.code}
-                    className="grid grid-cols-[minmax(0,1fr)_46px_46px_40px] border-b border-pb-divider tabular-nums"
+                    className="grid grid-cols-[minmax(0,1fr)_40px] border-b border-pb-divider tabular-nums"
                   >
                     <span className="truncate px-2.5 py-1.5">
                       <b className="font-bold">{row.code}</b> {row.label}
                     </span>
-                    <span className="py-1.5 text-center font-semibold">{row.left}</span>
-                    <span
-                      className={`py-1.5 text-center font-semibold ${
-                        row.review > 0 ? 'text-pb-red-600' : 'text-pb-disabled'
-                      }`}
-                    >
-                      {row.review}
-                    </span>
                     <span className="py-1.5 text-center text-pb-muted">{row.total}</span>
                   </div>
                 ))}
-                <div className="grid grid-cols-[minmax(0,1fr)_46px_46px_40px] bg-pb-track-row font-bold tabular-nums">
+                <div className="grid grid-cols-[minmax(0,1fr)_40px] bg-pb-track-row font-bold tabular-nums">
                   <span className="px-2.5 py-1.5">All</span>
-                  <span className="py-[7px] text-center">{questions.length - answeredCount}</span>
-                  <span className="py-[7px] text-center">{flaggedSet.size}</span>
                   <span className="py-[7px] text-center">{questions.length}</span>
                 </div>
               </div>
@@ -387,7 +380,10 @@ interface TrackingRow {
   total: number;
 }
 
-/** Per-area counts over the questions loaded so far, in syllabus order (M1–M4). */
+/** Per-area counts over only the questions already *encountered* (viewed or answered) so far, in
+ *  syllabus order (M1–M4) — a question never opened yet doesn't belong to any module's count even
+ *  though it's already loaded. The footer "All" row (outside this function) still totals every
+ *  loaded question, encountered or not. */
 function trackingRows(
   questions: readonly PracticeSessionFrameQuestion[],
   statuses: readonly QuestionDotStatus[],
@@ -395,6 +391,8 @@ function trackingRows(
 ): TrackingRow[] {
   const rows = new Map<string, TrackingRow>();
   questions.forEach((question, index) => {
+    const status = statuses[index] ?? 'unanswered';
+    if (status === 'unanswered') return;
     const code = question.areaCode ?? '—';
     const row = rows.get(code) ?? {
       code,
@@ -404,8 +402,7 @@ function trackingRows(
       total: 0,
     };
     row.total += 1;
-    const status = statuses[index] ?? 'unanswered';
-    if (status === 'unanswered' || status === 'viewed') row.left += 1;
+    if (status === 'viewed') row.left += 1;
     if (flagged.has(question.id)) row.review += 1;
     rows.set(code, row);
   });

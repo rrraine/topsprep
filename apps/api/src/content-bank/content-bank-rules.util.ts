@@ -17,9 +17,9 @@ export interface StatusMoves {
  * @description Which status moves an admin may make on an item:
  * - Draft → Under review (send for review).
  * - Under review → Draft (send back), or → Published, which is an approval — the only way any
- *   draft, AI-drafted ones included, goes live (design rule #3). Approval is gated by role (the
- *   `ADMIN_REVIEWER` role approves, not a same-person check against who submitted it) — that role
- *   split isn't wired to any route yet, so every `ADMIN` can approve for now.
+ *   draft, AI-drafted ones included, goes live (design rule #3). Nobody approves their own
+ *   question or their own edit: `ContentBankService` drops Published for that viewer
+ *   (`selfApprovalBlockedReason`), the same rule the Review queue enforces.
  * - Published items can't move back: students may already have answered them.
  * @param status - The item's current status.
  */

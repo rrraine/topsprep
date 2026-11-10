@@ -13,6 +13,10 @@ export interface DescriptiveContentData {
    *  Only set when there is more than one; `modelAnswerText` then holds every part's model answer,
    *  labelled "Question 1: …", so the answer (written the same way) is graded part by part. */
   subQuestionCount?: number;
+  /** One model answer per sub-question, in order — `GradingService` grades each sub-question
+   *  against its own entry here with its own AI call, rather than the whole answer against the
+   *  `modelAnswerText` label-joined blob in one call. Only set alongside `subQuestionCount`. */
+  modelAnswerParts?: string[];
 }
 
 /**
@@ -29,4 +33,7 @@ export interface CriticalThinkingContentData {
    *  labelled "Question 1: …", so the answer (written the same way) is graded part by part. Same
    *  convention as `DescriptiveContentData.subQuestionCount`. */
   subQuestionCount?: number;
+  /** Same convention as `DescriptiveContentData.modelAnswerParts` — one model answer per
+   *  sub-question, graded against it with its own AI call. */
+  modelAnswerParts?: string[];
 }

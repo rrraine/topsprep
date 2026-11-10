@@ -31,6 +31,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   buildTopicFilterGroup,
   CONTENT_BANK_FILTER_GROUPS,
+  CONTENT_BANK_VISIBLE_STEP,
 } from '../constants/content-bank.constant';
 import { AdminShell } from '../_components/AdminShell';
 import {
@@ -72,6 +73,9 @@ export default function AdminContentBankPage(): React.JSX.Element {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>({});
+  // How many matching rows the table shows; "Show More" reveals the next step, and any new search
+  // or filter starts back at one step.
+  const [visibleCount, setVisibleCount] = useState(CONTENT_BANK_VISIBLE_STEP);
   const [visibleColumnIds, setVisibleColumnIds] = useState<string[]>(
     DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
   );
@@ -217,6 +221,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
   };
 
   const handleToggleFilterOption = (groupId: string, value: string): void => {
+    setVisibleCount(CONTENT_BANK_VISIBLE_STEP);
     setSelectedFilters((prev) => {
       const current = prev[groupId] ?? [];
       const next = current.includes(value)
@@ -249,7 +254,10 @@ export default function AdminContentBankPage(): React.JSX.Element {
   });
 
   const isFiltering = normalizedQuery !== '' || hasActiveFilters;
-  const displayTotal = isFiltering ? filteredItems.length : (data?.total ?? 0);
+  // Counted from the loaded rows, not the backend's `total`: every row is already loaded, and a
+  // `total` past what the backend returns would leave "Show More" with nothing to reveal.
+  const displayTotal = filteredItems.length;
+  const visibleItems = filteredItems.slice(0, visibleCount);
 
   return (
     <AdminShell
@@ -272,7 +280,10 @@ export default function AdminContentBankPage(): React.JSX.Element {
               groups={filterGroups}
               selected={selectedFilters}
               onToggleOption={handleToggleFilterOption}
-              onClearAll={() => setSelectedFilters({})}
+              onClearAll={() => {
+                setVisibleCount(CONTENT_BANK_VISIBLE_STEP);
+                setSelectedFilters({});
+              }}
             />
           </div>
 
@@ -283,7 +294,10 @@ export default function AdminContentBankPage(): React.JSX.Element {
             <input
               type="text"
               value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
+              onChange={(event) => {
+                setVisibleCount(CONTENT_BANK_VISIBLE_STEP);
+                setSearchQuery(event.target.value);
+              }}
               placeholder="Search questions or topics…"
               aria-label="Search"
               className={`${PB_INPUT_SM} pl-9`}
@@ -320,8 +334,9 @@ export default function AdminContentBankPage(): React.JSX.Element {
 
         <div id="cb-table" className="flex min-h-0 flex-1 flex-col">
           <ContentBankTable
-            items={filteredItems}
+            items={visibleItems}
             total={displayTotal}
+            onShowMore={() => setVisibleCount((count) => count + CONTENT_BANK_VISIBLE_STEP)}
             visibleColumnIds={visibleColumnIds}
             isLoading={isLoading}
             emptyMessage={

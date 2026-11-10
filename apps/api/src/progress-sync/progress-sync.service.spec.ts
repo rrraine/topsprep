@@ -538,6 +538,45 @@ describe('ProgressSyncService', () => {
         expect.objectContaining({ where: { id: { in: ['skipped_item'] } } }),
       );
     });
+
+    it("drops an ungraded response's maxPoints from possible, same rule as the Results page total", async () => {
+      prisma.practiceSession.findMany.mockResolvedValueOnce([
+        {
+          id: 's1',
+          mode: 'ZEN',
+          completedAt: new Date('2026-10-09T00:00:00Z'),
+          startedAt: new Date('2026-10-09T00:00:00Z'),
+          servedItemIds: ['graded_item', 'ungraded_item'],
+          mockExamReport: null,
+        },
+      ]);
+      prisma.questionResponse.groupBy.mockResolvedValueOnce([
+        { sessionId: 's1', isCorrect: true, _count: { _all: 1 } },
+        { sessionId: 's1', isCorrect: null, _count: { _all: 1 } },
+      ]);
+      prisma.questionResponse.findMany.mockResolvedValueOnce([
+        {
+          sessionId: 's1',
+          questionId: 'graded_item',
+          isCorrect: true,
+          pointsAwarded: 5,
+          maxPoints: 5,
+        },
+        // The AI rubric call itself failed (Description/Critical Thinking only) — `isCorrect`
+        // and `pointsAwarded` are both null, same as `GradingService.ungraded`.
+        {
+          sessionId: 's1',
+          questionId: 'ungraded_item',
+          isCorrect: null,
+          pointsAwarded: null,
+          maxPoints: 30,
+        },
+      ]);
+
+      const [session] = await service.getRecentSessions('user_1', 5);
+
+      expect(session).toMatchObject({ points: { earned: 5, possible: 5 } });
+    });
   });
 
   describe('getPlatformActivity', () => {

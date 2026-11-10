@@ -66,4 +66,23 @@ export class RedisRateLimiterService {
       };
     }
   }
+
+  /**
+   * @description Read-only peek at a namespace/key's current hit count, without incrementing —
+   * for a display-only budget indicator (e.g. the AI tokens-left bar) that must never itself
+   * spend the quota it's reporting on. Never throws: a Redis error reads as "full budget" (zero
+   * hits) rather than alarming the student with a false "no AI uses left" during an outage.
+   */
+  async peek(namespace: string, key: string): Promise<{ totalHits: number; timeToExpire: number }> {
+    try {
+      const hitsKey = `throttle:hits:${namespace}:${key}`;
+      const { count, ttlMs } = await this.redis.peekHits(hitsKey);
+      return { totalHits: count, timeToExpire: Math.ceil(ttlMs / 1000) };
+    } catch (error) {
+      this.logger.warn(
+        `Redis unavailable for rate-limit peek "${namespace}" (key: ${key}) — reporting full budget: ${(error as Error).message}`,
+      );
+      return { totalHits: 0, timeToExpire: 0 };
+    }
+  }
 }

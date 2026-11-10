@@ -1,4 +1,7 @@
-import type { MockExamQuestion as MockExamQuestionData } from '@topsprep/types';
+import {
+  validateFreeTextResponse,
+  type MockExamQuestion as MockExamQuestionData,
+} from '@topsprep/types';
 import { ExampleCodeBlock } from '../practice-zen/ExampleCodeBlock';
 import {
   ShortAnswerBlanks,
@@ -91,6 +94,22 @@ export function MockExamQuestion({
     subCount > 1 ? splitSubQuestionPrompt(question.prompt) : { stem: question.prompt, parts: [] };
   const blankCount =
     question.type === 'short-answer' ? Math.max(1, question.requiredCount ?? 1) : 1;
+  // Deterministic pre-AI gate (Descriptive/Critical Thinking only — `typeLabel` is the one field
+  // that still tells them apart from a real, flattened `type: 'short-answer'`; real Short Answer
+  // is exact-match and has no word/char floor). Recomputed every render off the live draft, same
+  // convention as `ShortAnswerPractice`. Mock Exam has no per-question Submit and never blocks or
+  // marks an answer wrong mid-attempt (design rule #5) — this only ever drives the green "looks
+  // long enough" hint below, nudging a student away from skipping ahead on a too-short answer.
+  // There is deliberately no red/blocked counterpart here.
+  const needsFreeTextValidation =
+    question.type === 'short-answer' &&
+    (question.typeLabel === 'Descriptive' || question.typeLabel === 'Critical thinking');
+  const freeTextValidation = needsFreeTextValidation
+    ? validateFreeTextResponse(value, subCount > 1 ? subCount : 1)
+    : null;
+  const validByIndex = freeTextValidation
+    ? new Map(freeTextValidation.parts.map((part) => [part.index, part.error === null]))
+    : null;
   const instruction =
     question.type === 'mcq'
       ? ANSWER_INSTRUCTION.mcq
@@ -198,6 +217,7 @@ export function MockExamQuestion({
             fontSizePx={optionFontPx}
             idPrefix={`mock-${question.id}`}
             prompts={subPrompts}
+            validByIndex={validByIndex}
           />
         ) : null}
 
@@ -217,7 +237,11 @@ export function MockExamQuestion({
               value={value}
               onChange={(event) => onChange(event.target.value)}
               placeholder="Write your answer…"
-              className="min-h-[220px] resize-y rounded-[14px] border border-pb-border bg-pb-surface px-4 py-3.5 leading-[1.6] text-pb-ink outline-none placeholder:text-pb-faint focus:border-pb-ink"
+              className={`min-h-[220px] w-full resize-y rounded-[14px] border px-4 py-3.5 leading-[1.6] text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint ${
+                validByIndex?.get(0)
+                  ? 'border-pb-green-300 bg-pb-surface focus:border-pb-green-300'
+                  : 'border-pb-border bg-pb-surface focus:border-pb-ink'
+              }`}
               style={{ fontSize: optionFontPx }}
             />
             <span className="self-end text-[11px] text-pb-muted">{value.length} characters</span>

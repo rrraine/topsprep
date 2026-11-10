@@ -38,7 +38,7 @@ function setup(): {
 describe('ContentBankService.createItem', () => {
   it('creates a published multiple-choice Question with its MCQOption child row and a QuestionItem marker', async () => {
     const { service, questionCreate } = setup();
-    await service.createItem(mcqInput());
+    await service.createItem(mcqInput(), 'author-1');
 
     expect(questionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -61,7 +61,7 @@ describe('ContentBankService.createItem', () => {
 
   it('rejects multiple-choice with fewer than 2 options', async () => {
     const { service, questionCreate } = setup();
-    await expect(service.createItem(mcqInput({ options: ['x'] }))).rejects.toThrow(
+    await expect(service.createItem(mcqInput({ options: ['x'] }), 'author-1')).rejects.toThrow(
       BadRequestException,
     );
     expect(questionCreate).not.toHaveBeenCalled();
@@ -69,7 +69,7 @@ describe('ContentBankService.createItem', () => {
 
   it('writes a Question with a QuestionDraft marker (not QuestionItem) when status is not published — proving draft content is no longer dropped', async () => {
     const { service, questionCreate } = setup();
-    await service.createItem(mcqInput({ status: 'under-review' }));
+    await service.createItem(mcqInput({ status: 'under-review' }), 'author-1');
 
     expect(questionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -79,17 +79,31 @@ describe('ContentBankService.createItem', () => {
             correctAnswer: ['Hiding internal state'],
           },
         },
-        questionDraft: { create: { status: 'PENDING' } },
+        questionDraft: {
+          create: {
+            status: 'PENDING',
+            submittedBy: { connect: { id: 'author-1' } },
+            submittedAt: expect.any(Date),
+          },
+        },
       }),
     });
   });
 
-  it('maps draft status to REJECTED', async () => {
+  it('saves a draft as DRAFT, with its author and no submitted time yet', async () => {
     const { service, questionCreate } = setup();
-    await service.createItem(mcqInput({ status: 'draft' }));
+    await service.createItem(mcqInput({ status: 'draft' }), 'author-1');
 
     expect(questionCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({ questionDraft: { create: { status: 'REJECTED' } } }),
+      data: expect.objectContaining({
+        questionDraft: {
+          create: {
+            status: 'DRAFT',
+            submittedBy: { connect: { id: 'author-1' } },
+            submittedAt: null,
+          },
+        },
+      }),
     });
   });
 
@@ -102,6 +116,7 @@ describe('ContentBankService.createItem', () => {
         correctAnswer: undefined,
         shortAnswer: { answers: ['TCP', 'UDP', 'ICMP'] },
       }),
+      'author-1',
     );
 
     expect(questionCreate).toHaveBeenCalledWith({
@@ -122,6 +137,7 @@ describe('ContentBankService.createItem', () => {
         correctAnswer: undefined,
         description: { modelAnswerText: 'Covers X, Y, Z.' },
       }),
+      'author-1',
     );
 
     expect(questionCreate).toHaveBeenCalledWith({
@@ -147,6 +163,7 @@ describe('ContentBankService.createItem', () => {
         criticalThinking: { modelAnswerText: 'Covers X, Y, Z.' },
         criticalThinkingScore: 60,
       }),
+      'author-1',
     );
     expect(questionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -165,6 +182,7 @@ describe('ContentBankService.createItem', () => {
           criticalThinking: { modelAnswerText: 'x' },
           criticalThinkingScore: 50,
         }),
+        'author-1',
       ),
     ).rejects.toThrow(BadRequestException);
   });
@@ -190,6 +208,7 @@ describe('ContentBankService.createItem question-bank format', () => {
         question: 'What relationship does the dashed line in the [Context] show?',
         context: { type: 'image', imageUrl: '/question-images/q1.png', altText: 'A UML diagram' },
       }),
+      'author-1',
     );
 
     expect(questionCreate).toHaveBeenCalledWith({
@@ -207,10 +226,13 @@ describe('ContentBankService.createItem question-bank format', () => {
   it('rejects a context block the question never refers to, and a "[Context]" with no block', async () => {
     const { service, questionCreate } = setup();
     await expect(
-      service.createItem(mcqInput({ context: { type: 'text', markdown: '```java\nint x;\n```' } })),
+      service.createItem(
+        mcqInput({ context: { type: 'text', markdown: '```java\nint x;\n```' } }),
+        'author-1',
+      ),
     ).rejects.toThrow(BadRequestException);
     await expect(
-      service.createItem(mcqInput({ question: 'Which line in the [Context] fails?' })),
+      service.createItem(mcqInput({ question: 'Which line in the [Context] fails?' }), 'author-1'),
     ).rejects.toThrow(BadRequestException);
     expect(questionCreate).not.toHaveBeenCalled();
   });
@@ -221,6 +243,7 @@ describe('ContentBankService.createItem question-bank format', () => {
     await expect(
       service.createItem(
         mcqInput({ question, context: { type: 'image', imageUrl: '/q.png', altText: ' ' } }),
+        'author-1',
       ),
     ).rejects.toThrow(BadRequestException);
     await expect(
@@ -229,6 +252,7 @@ describe('ContentBankService.createItem question-bank format', () => {
           question,
           context: { type: 'image', imageUrl: 'javascript:alert(1)', altText: 'x' },
         }),
+        'author-1',
       ),
     ).rejects.toThrow(BadRequestException);
   });
@@ -240,6 +264,7 @@ describe('ContentBankService.createItem question-bank format', () => {
         'Answer the following.\n\n///SUBQUESTIONS\n///(1)\nCompare A and B.\n///(2)\nExplain C.',
         'Question 1: A is fast.\n\nQuestion 2: C combines both.',
       ),
+      'author-1',
     );
 
     expect(questionCreate).toHaveBeenCalledWith({
@@ -257,6 +282,7 @@ describe('ContentBankService.createItem question-bank format', () => {
           'Answer the following.\n\n///SUBQUESTIONS\n///(1)\nCompare A and B.\n///(2)\nExplain C.',
           'A is fast and C combines both.',
         ),
+        'author-1',
       ),
     ).rejects.toThrow(BadRequestException);
     expect(questionCreate).not.toHaveBeenCalled();
@@ -395,30 +421,5 @@ describe('ContentBankService context block mapping', () => {
     const [item] = await service.getGradableItems(['item-1']);
 
     expect(item?.context).toEqual({ type: 'text', markdown: 'See the snippet above.' });
-  });
-});
-
-describe('ContentBankService.getExplanation', () => {
-  it("returns the item's aiExplanationText when it has one", async () => {
-    const findUnique = vi
-      .fn()
-      .mockResolvedValue({ question: { aiExplanationText: 'Because X is right.' } });
-    const service = new ContentBankService({ questionItem: { findUnique } } as never);
-
-    await expect(service.getExplanation('item-1')).resolves.toBe('Because X is right.');
-  });
-
-  it('returns null when the item has no matching row', async () => {
-    const findUnique = vi.fn().mockResolvedValue(null);
-    const service = new ContentBankService({ questionItem: { findUnique } } as never);
-
-    await expect(service.getExplanation('item-1')).resolves.toBeNull();
-  });
-
-  it('returns null instead of throwing when itemId is not a well-formed id', async () => {
-    const findUnique = vi.fn().mockRejectedValue(new Error('Inconsistent column data'));
-    const service = new ContentBankService({ questionItem: { findUnique } } as never);
-
-    await expect(service.getExplanation('not-a-uuid')).resolves.toBeNull();
   });
 });

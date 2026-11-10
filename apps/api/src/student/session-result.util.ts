@@ -131,6 +131,7 @@ export function buildSessionResultItemDetail(
     methods: [],
     rubric: [],
     matchedAnswers: [],
+    matchedByIndex: [],
     feedback: null,
   };
 

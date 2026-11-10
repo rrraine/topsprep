@@ -96,10 +96,10 @@ export function PracticeZenHeader({
 
       {remainingSeconds !== null ? (
         <div
-          className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${
+          className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${
             remainingSeconds <= 300
-              ? 'bg-pb-red-50 text-pb-red-700'
-              : 'bg-pb-surface-3 text-pb-muted'
+              ? 'border-transparent bg-pb-red-50 text-pb-red-700'
+              : 'border-pb-border bg-pb-surface text-pb-ink'
           }`}
         >
           <ClockIcon className="size-3" />

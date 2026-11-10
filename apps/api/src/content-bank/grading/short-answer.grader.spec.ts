@@ -70,4 +70,20 @@ describe('gradeShortAnswer', () => {
     expect(grade.matchedAnswers).toEqual(['TCP']);
     expect(grade.isCorrect).toBe(false);
   });
+
+  it('reports per-blank correctness positionally, even when accepted answers repeat text', () => {
+    // Blank 0 is correctly "TCP"; blank 2 wrongly repeats "TCP" where "ICMP" was expected — only
+    // position 0 should come back correct, not both just because "TCP" is somewhere in
+    // `matchedAnswers`.
+    const repeatingContent: ShortAnswerContentData = { answers: ['TCP', 'UDP', 'ICMP'] };
+    const grade = gradeShortAnswer(repeatingContent, ['TCP', 'wrong', 'TCP']);
+
+    expect(grade.matchedByIndex).toEqual([true, false, false]);
+  });
+
+  it('is position-sensitive — a swapped pair reports no match at either index', () => {
+    const grade = gradeShortAnswer(content, ['UDP', 'TCP', 'ICMP']);
+
+    expect(grade.matchedByIndex).toEqual([false, false, true]);
+  });
 });

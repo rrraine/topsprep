@@ -6,6 +6,7 @@ import type {
   PracticeQuestion,
   PracticeResponseResult,
   PracticeSessionSummary,
+  RubricCriterionScore,
   StudentPracticeItem,
 } from '@topsprep/types';
 import { readApiErrorMessage } from '@topsprep/ui/api-error';
@@ -167,15 +168,71 @@ export function toFreeTextAnswer(item: StudentPracticeItem, value: string): Prac
   return { type: 'description', text: value };
 }
 
-/** "Score: 6.67 / 10" (plus the AI feedback, if any), or the ungraded notice. */
-export function gradeSummaryOf(result: PracticeResponseResult): string {
+/** "Score: 6.67 / 10", or the ungraded notice — the AI feedback (if any) is separate, see
+ *  `gradeFeedbackOf`. */
+export function gradeScoreOf(result: PracticeResponseResult): string {
   const { grading } = result;
   if (grading.methods.includes('revealed')) return 'Answer revealed — recorded as a miss.';
   if (grading.status === 'ungraded' || grading.pointsAwarded === null) {
     return "We couldn't grade this answer right now — it won't affect your mastery.";
   }
-  const score = `Score: ${grading.pointsAwarded} / ${grading.maxPoints}`;
-  return grading.feedback ? `${score} — ${grading.feedback}` : score;
+  return `Score: ${grading.pointsAwarded} / ${grading.maxPoints}`;
+}
+
+/** The AI grader's own feedback description, shown under the score — `null` when there is none
+ *  (e.g. revealed/ungraded, or a grading method that doesn't produce one). */
+export function gradeFeedbackOf(result: PracticeResponseResult): string | null {
+  const { grading } = result;
+  if (grading.methods.includes('revealed')) return null;
+  if (grading.status === 'ungraded' || grading.pointsAwarded === null) return null;
+  return grading.feedback ?? null;
+}
+
+/** Multi-part Description/Critical Thinking criterion ids are prefixed `qN-` by `GradingService`
+ *  (e.g. `q2-conceptual-accuracy`) — pulls that subquestion's 1-based index back out. */
+const SUB_QUESTION_CRITERION_PREFIX = /^q(\d+)-/;
+
+/**
+ * @description Collapses Description/Critical Thinking's per-criterion rubric rows into one row
+ * per subquestion ("Question Z — N / X") once an item has more than one part, so the Key Point
+ * Criteria table shows a single pass/fail-style row per part rather than one row per rubric
+ * criterion per part. Every subquestion gets a row — including one that was never AI-graded
+ * (too short/blank, scored 0 by `GradingService` without a rubric pass) — defaulted to 0 of its
+ * even share of `maxPoints`, rather than silently dropped for having no rubric rows of its own.
+ *
+ * `ungraded` (the AI rubric call itself failed, not a scored miss — `GradingService`'s
+ * `withRubric` fails the *whole* response, never just one part) renders every row as
+ * "Question Z — null" instead of a 0/X score, since 0 would read as a verdict on an answer that
+ * was never actually graded.
+ */
+function groupRubricBySubQuestion(
+  rubric: readonly RubricCriterionScore[],
+  subQuestionCount: number,
+  maxPoints: number,
+  ungraded: boolean,
+): string[] {
+  const pointsPerPart = maxPoints / subQuestionCount;
+  const totals = new Map<number, { awarded: number; max: number }>(
+    Array.from({ length: subQuestionCount }, (_, i) => [i + 1, { awarded: 0, max: 0 }]),
+  );
+  rubric.forEach((row) => {
+    const index = Number(SUB_QUESTION_CRITERION_PREFIX.exec(row.criterionId)?.[1] ?? 1);
+    const entry = totals.get(index) ?? { awarded: 0, max: 0 };
+    entry.awarded += row.pointsAwarded;
+    entry.max += row.maxPoints;
+    totals.set(index, entry);
+  });
+  return [...totals.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([index, { awarded, max }]) =>
+      ungraded
+        ? `Question ${index} — null`
+        : `Question ${index} — ${roundToHundredths(awarded)} / ${roundToHundredths(max || pointsPerPart)}`,
+    );
+}
+
+function roundToHundredths(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 /**
@@ -200,15 +257,28 @@ export function applyGradedResult(
       explanation: result.explanation,
     };
   }
+  const subQuestionCount =
+    question.type === 'description' || question.type === 'critical-thinking'
+      ? (question.subQuestionCount ?? 1)
+      : 1;
+  const rubricKeyPoints =
+    subQuestionCount > 1
+      ? groupRubricBySubQuestion(
+          grading.rubric,
+          subQuestionCount,
+          grading.maxPoints,
+          grading.status === 'ungraded',
+        )
+      : grading.rubric.map(
+          (row) => `${row.label}: ${row.pointsAwarded} / ${row.maxPoints} (${row.level})`,
+        );
   return {
     ...question,
     // Never left empty once graded — an empty model answer reads as "still grading".
     modelAnswer: modelAnswer || result.explanation || '—',
     keyPoints: [
       ...grading.matchedAnswers.map((answer) => `You covered: ${answer}`),
-      ...grading.rubric.map(
-        (row) => `${row.label}: ${row.pointsAwarded} / ${row.maxPoints} (${row.level})`,
-      ),
+      ...rubricKeyPoints,
     ],
     explanation: result.explanation,
   };

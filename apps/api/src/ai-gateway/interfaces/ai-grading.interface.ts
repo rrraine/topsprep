@@ -31,16 +31,6 @@ export interface RubricGradingRequest {
 /** Per-criterion match percentage (0–100); mapped to a quality level by the caller, not the AI. */
 export interface RubricGradingResult {
   succeeded: boolean;
-  criteria: Array<{ id: string; matchPercent: number; comment: string | null }>;
+  criteria: Array<{ id: string; matchPercent: number }>;
   feedback: string | null;
-}
-
-/** Study Roadmap "why this topic" line — self-referential inputs only (design rule #1). */
-export interface RoadmapReasonRequest {
-  topicName: string;
-  areaName: string;
-  estimatePercent: number;
-  targetPercent: number;
-  observationCount: number;
-  daysUntilExam: number | null;
 }
