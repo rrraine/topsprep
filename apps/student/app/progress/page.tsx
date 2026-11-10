@@ -29,11 +29,11 @@ import {
   useClickOutside,
   type PbScoreTrendPoint,
   type PbTimelineEntry,
+  useGuidedTour,
 } from '@topsprep/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo, useRef, useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
-import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { fetchMockExamHistory } from '../../lib/mock-exam-api';
 import { fetchKnowledgeMap, fetchStudyProfileRadar } from '../../lib/progress-api';
