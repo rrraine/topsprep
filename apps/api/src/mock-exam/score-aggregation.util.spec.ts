@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  aggregateEstimatedScore,
-  examHistoryScore,
-  masteryImpliedScore,
-} from './score-aggregation.util.js';
+import { examHistoryScore, masteryImpliedScore } from './score-aggregation.util.js';
 
 describe('masteryImpliedScore', () => {
   it('is 0 when no subject has an estimate yet', () => {
@@ -63,35 +59,5 @@ describe('examHistoryScore', () => {
     // past their midpoint (600).
     expect(ascending).toBeGreaterThan(600);
     expect(ascending).toBeLessThan(800);
-  });
-});
-
-describe('aggregateEstimatedScore', () => {
-  it('is practice-only with zero Mock Exam attempts', () => {
-    expect(aggregateEstimatedScore(300, [])).toEqual({ score: 300, basis: 'practice-only' });
-  });
-
-  it('partially blends with a single attempt', () => {
-    // examConfidence = 1/3: round((1/3)*600 + (2/3)*300) = 400.
-    const result = aggregateEstimatedScore(300, [
-      { projectedScore: 600, generatedAt: new Date('2026-10-01T00:00:00Z') },
-    ]);
-
-    expect(result).toEqual({ score: 400, basis: 'blended' });
-  });
-
-  it('fully trusts exam history at FULL_CONFIDENCE_EXAM_COUNT attempts of equal score', () => {
-    const reports = Array.from({ length: 3 }, (_, index) => ({
-      projectedScore: 600,
-      generatedAt: new Date(2026, 9, index + 1),
-    }));
-
-    expect(aggregateEstimatedScore(100, reports)).toEqual({ score: 600, basis: 'exam-history' });
-  });
-
-  it('never exceeds the 1000-point scale even with a high mastery score and exam history', () => {
-    const reports = [{ projectedScore: 1000, generatedAt: new Date('2026-10-01T00:00:00Z') }];
-
-    expect(aggregateEstimatedScore(1000, reports).score).toBe(1000);
   });
 });

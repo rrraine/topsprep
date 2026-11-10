@@ -102,6 +102,7 @@ describe('StudentService', () => {
         currentPoints: 0,
         scoreChangePoints: null,
         scoreChangeSinceLabel: null,
+        roughPracticeProgress: 0,
       }),
       getBenchmark: vi.fn().mockResolvedValue(null),
       getHistory: vi.fn(),
@@ -963,6 +964,7 @@ describe('StudentService', () => {
         currentPoints: 455,
         scoreChangePoints: null,
         scoreChangeSinceLabel: null,
+        roughPracticeProgress: 300,
       });
       roadmapService.buildStudyPlan.mockResolvedValue({
         priority: {
@@ -1008,6 +1010,7 @@ describe('StudentService', () => {
         scoreChangePoints: null,
         scoreChangeSinceLabel: null,
         masteryProgress: { percent: 34, targetPercent: 80 },
+        roughPracticeProgress: 300,
       });
       expect(overview.missions[0]).toMatchObject({
         topicId: 'topic_x',

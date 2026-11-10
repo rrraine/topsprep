@@ -65,6 +65,7 @@ describe('MockExamService', () => {
     recordMockExamResponses: ReturnType<typeof vi.fn>;
     getMasteryEstimates: ReturnType<typeof vi.fn>;
     getMasterySnapshots: ReturnType<typeof vi.fn>;
+    getPracticeOnlyMasteryEstimates: ReturnType<typeof vi.fn>;
   };
 
   const session = (overrides: Record<string, unknown> = {}) => ({
@@ -113,6 +114,7 @@ describe('MockExamService', () => {
       recordMockExamResponses: vi.fn(),
       getMasteryEstimates: vi.fn().mockResolvedValue([]),
       getMasterySnapshots: vi.fn().mockResolvedValue([]),
+      getPracticeOnlyMasteryEstimates: vi.fn().mockResolvedValue(new Map()),
     };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -334,6 +336,7 @@ describe('MockExamService', () => {
         latest: null,
         biggestGainTopic: null,
         bySectionChange: {},
+        roughPracticeProgress: 0,
       });
     });
 
@@ -381,17 +384,16 @@ describe('MockExamService', () => {
           changeFromPrevious: null,
         }),
       ]);
-      // `latest` is the same confidence-weighted blend the Dashboard shows, not attempt_3's raw
-      // 612 — see `getAggregateEstimatedScore`'s own tests for the blend math in isolation.
-      // currentPoints: examHistoryScore(492, 564, 612) = 1247.88 / 2.19 ≈ 569.81 → round 570
-      // (examConfidence 3/3 attempts = full trust in exam history, no mastery data mocked here).
-      // previousPoints (as of attempt_2): examHistoryScore(492, 564) = 908.4 / 1.7 ≈ 534.35,
-      // examConfidence 2/3 → round(2/3 * 534.35) = 356.
+      // `latest` is the same Mock-Exam-only `examHistoryScore` aggregate the Dashboard shows, not
+      // attempt_3's raw 612 — see `getAggregateEstimatedScore`'s own tests for this math in
+      // isolation.
+      // currentPoints: examHistoryScore(492, 564, 612) = 1247.88 / 2.19 ≈ 569.81 → round 570.
+      // previousPoints (as of attempt_2): examHistoryScore(492, 564) = 908.4 / 1.7 ≈ 534.35 → 534.
       expect(overview.latest).toEqual({
         estimatedScore: 570,
         rangeLow: 545,
         rangeHigh: 595,
-        changeFromPrevious: 214,
+        changeFromPrevious: 36,
       });
     });
 
@@ -464,40 +466,44 @@ describe('MockExamService', () => {
   });
 
   describe('getAggregateEstimatedScore', () => {
-    it('is practice-only (mastery-implied) before the student has ever taken a Mock Exam', async () => {
+    it('has no Mock-Exam-only score yet, but still reports Rough Practice Progress, with zero attempts', async () => {
       prisma.mockExamReport.findMany.mockResolvedValue([]);
       contentBank.listSyllabusTopicsInOrder.mockResolvedValue([
         { id: 'topic_a', areaCode: 'M3', sectionId: 'section_a' },
         { id: 'topic_b', areaCode: 'M1', sectionId: 'section_b' },
       ]);
-      progressSync.getMasteryEstimates.mockResolvedValue([
-        { topicId: 'topic_a', estimate: 0.7, observationCount: 5, lastComputedAt: new Date() },
-        { topicId: 'topic_b', estimate: 0.5, observationCount: 5, lastComputedAt: new Date() },
-      ]);
+      progressSync.getPracticeOnlyMasteryEstimates.mockResolvedValue(
+        new Map([
+          ['topic_a', 0.7],
+          ['topic_b', 0.5],
+        ]),
+      );
 
-      // round(0.7 * 235 [M3] + 0.5 * 365 [M1]) = round(347) = 347.
+      // roughPracticeProgress: round(0.7 * 235 [M3] + 0.5 * 365 [M1]) = round(347) = 347.
       await expect(service.getAggregateEstimatedScore('user_1')).resolves.toEqual({
-        currentPoints: 347,
+        currentPoints: null,
         scoreChangePoints: null,
         scoreChangeSinceLabel: null,
+        roughPracticeProgress: 347,
       });
     });
 
-    it('returns a null score change with fewer than two attempts', async () => {
+    it('is the single attempt own score, with a null score change', async () => {
       prisma.mockExamReport.findMany.mockResolvedValue([
         { projectedScore: 455, generatedAt: new Date('2026-10-18T00:00:00Z') },
       ]);
-      // Default beforeEach mocks: no topics/estimates, so masteryImpliedScore is 0 and the single
-      // attempt is blended at 1/3 confidence: round((1/3) * 455 + (2/3) * 0) = 152.
+      // Default beforeEach mocks: no topics/practice estimates, so roughPracticeProgress is 0; a
+      // single attempt's examHistoryScore is just that attempt's own projectedScore.
 
       await expect(service.getAggregateEstimatedScore('user_1')).resolves.toEqual({
-        currentPoints: 152,
+        currentPoints: 455,
         scoreChangePoints: null,
         scoreChangeSinceLabel: null,
+        roughPracticeProgress: 0,
       });
     });
 
-    it('blends recency-weighted exam history with mastery, and diffs against the aggregate as of the previous attempt', async () => {
+    it('diffs the Mock-Exam-only score against the aggregate as of the previous attempt, alongside an unrelated Rough Practice Progress figure', async () => {
       prisma.mockExamReport.findMany.mockResolvedValue([
         { projectedScore: 564, generatedAt: new Date('2026-10-01T00:00:00Z') },
         { projectedScore: 612, generatedAt: new Date('2026-10-25T06:14:00Z') },
@@ -506,34 +512,24 @@ describe('MockExamService', () => {
         { id: 'topic_a', areaCode: 'M3', sectionId: 'section_a' },
         { id: 'topic_b', areaCode: 'M1', sectionId: 'section_b' },
       ]);
-      progressSync.getMasteryEstimates.mockResolvedValue([
-        { topicId: 'topic_a', estimate: 0.7, observationCount: 5, lastComputedAt: new Date() },
-        { topicId: 'topic_b', estimate: 0.5, observationCount: 5, lastComputedAt: new Date() },
-      ]);
-      // As of the previous attempt (Oct 1): topic_a was only at 0.2, topic_b already at 0.5.
-      progressSync.getMasterySnapshots.mockResolvedValue([
-        {
-          topicId: 'topic_a',
-          estimate: 0.2,
-          isBaseline: true,
-          recordedAt: new Date('2026-10-01T00:00:00Z'),
-        },
-        {
-          topicId: 'topic_b',
-          estimate: 0.5,
-          isBaseline: true,
-          recordedAt: new Date('2026-10-01T00:00:00Z'),
-        },
-      ]);
+      progressSync.getPracticeOnlyMasteryEstimates.mockResolvedValue(
+        new Map([
+          ['topic_a', 0.7],
+          ['topic_b', 0.5],
+        ]),
+      );
 
       const result = await service.getAggregateEstimatedScore('user_1');
 
-      // Current: mastery 347 blended with both attempts at 2/3 confidence → 510. Previous: mastery
-      // (as of Oct 1) 230 blended with just the Oct 1 attempt at 1/3 confidence → 341.
+      // currentPoints: examHistoryScore(564, 612) = 1006.8 / 1.7 ≈ 592.24 → round 592.
+      // previousPoints (as of Oct 1): examHistoryScore(564) = 564 (single attempt).
+      // roughPracticeProgress: round(0.7 * 235 [M3] + 0.5 * 365 [M1]) = round(347) = 347 —
+      // unaffected by exam history, since it's computed from practice-only evidence alone.
       expect(result).toEqual({
-        currentPoints: 510,
-        scoreChangePoints: 169,
+        currentPoints: 592,
+        scoreChangePoints: 28,
         scoreChangeSinceLabel: 'since Oct 1',
+        roughPracticeProgress: 347,
       });
     });
   });

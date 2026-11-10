@@ -12,7 +12,9 @@ export interface StudentDashboardWeeklyDay {
 export interface StudentDashboardGoal {
   /** e.g. "Level 3 — Competent". `null` until the student has a goal level set. */
   levelLabel: string | null;
-  currentPoints: number;
+  /** The Mock-Exam-only Estimated TOPCIT Score — `null` until the student's first attempt. See
+   *  `roughPracticeProgress` for the separate, always-available practice signal. */
+  currentPoints: number | null;
   targetPoints: number;
   pointsToNextLevel: number;
   /** +42 / −10 vs an earlier Mock Exam score — `null` together with `scoreChangeSinceLabel`
@@ -26,6 +28,10 @@ export interface StudentDashboardGoal {
    *  — until the student has answered at least one question in any module; `targetPercent` is
    *  always known, so the bar still renders in that empty state. */
   masteryProgress: { percent: number; targetPercent: number };
+  /** A separate, always-available rough estimate from practice mastery alone (Zen/Targeted
+   *  evidence only, never Mock Exam) — present even before `currentPoints` exists. Unofficial;
+   *  shown as a fainter fill alongside the Mock-Exam score, never blended into it. */
+  roughPracticeProgress: number;
 }
 
 /** "Today's Mission" card. */

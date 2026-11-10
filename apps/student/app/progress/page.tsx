@@ -162,6 +162,7 @@ function ProgressContent(): React.JSX.Element {
   const latest = historyQuery.data?.latest ?? null;
   const biggestGainTopic = historyQuery.data?.biggestGainTopic ?? null;
   const bySectionChange = historyQuery.data?.bySectionChange ?? {};
+  const roughPracticeProgress = historyQuery.data?.roughPracticeProgress ?? 0;
 
   const newestAttemptId = history[0]?.attemptId;
   const oldestAttemptId = history[history.length - 1]?.attemptId;
@@ -321,7 +322,7 @@ function ProgressContent(): React.JSX.Element {
                     Your estimated TOPCIT score
                   </p>
                   <p className="mt-1 text-[56px] leading-none font-extrabold tracking-[-0.02em] text-pb-ink tabular-nums">
-                    {latest ? latest.estimatedScore : 0}
+                    {latest ? latest.estimatedScore : '--'}
                     <span className="text-[18px] font-normal text-pb-muted"> / 1000</span>
                   </p>
                   <p className="text-[13px] font-semibold text-pb-green-700">
@@ -359,7 +360,21 @@ function ProgressContent(): React.JSX.Element {
                   rangeLow={latest?.rangeLow}
                   rangeHigh={latest?.rangeHigh}
                   goalLevel={map?.goalLevel ?? null}
+                  practiceProgressScore={roughPracticeProgress}
                 />
+                <div className="mt-1.5 flex items-center gap-3 text-[11px] text-pb-muted">
+                  <span className="inline-flex items-center gap-1">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-pb-meter-fill"
+                      aria-hidden="true"
+                    />
+                    Mock Exam score
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-pb-green-200" aria-hidden="true" />
+                    Rough Practice Progress — unofficial
+                  </span>
+                </div>
               </div>
 
               {biggestGainTopic ? (

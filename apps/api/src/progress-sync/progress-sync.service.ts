@@ -375,12 +375,14 @@ async function loadTopicObservations(
   tx: Prisma.TransactionClient,
   userId: string,
   topicIds: string[],
+  options?: { modes?: SessionMode[] },
 ): Promise<Map<string, BktObservation[]>> {
   const rows = await tx.questionResponse.findMany({
     where: {
       userId,
       question: { topicId: { in: topicIds } },
       isCorrect: { not: null },
+      ...(options?.modes ? { session: { mode: { in: options.modes } } } : {}),
     },
     orderBy: { recordedAt: 'asc' },
     select: {
@@ -1103,6 +1105,32 @@ export class ProgressSyncService {
       where: { userId },
       select: { topicId: true, estimate: true, observationCount: true, lastComputedAt: true },
     });
+  }
+
+  /**
+   * @description Practice-only mastery per topic — Zen/Targeted evidence only, deliberately
+   * excluding Mock Exam responses. Backs the Dashboard/Progress "Rough Practice Progress"
+   * indicator, kept separate from the stored, all-modes `MasteryEstimate` every other mastery
+   * display reads (Knowledge Map, Study Radar, Library, Roadmap, cohort mastery) — a pure
+   * on-the-fly recompute over `loadTopicObservations`'s mode-filtered query, nothing persisted.
+   */
+  async getPracticeOnlyMasteryEstimates(
+    userId: string,
+    topicIds: string[],
+  ): Promise<Map<string, number>> {
+    if (topicIds.length === 0) return new Map();
+    const [priors, observations] = await Promise.all([
+      loadTopicPriors(this.prisma, userId, topicIds),
+      loadTopicObservations(this.prisma, userId, topicIds, {
+        modes: [SessionMode.ZEN, SessionMode.TARGETED],
+      }),
+    ]);
+    const result = new Map<string, number>();
+    for (const topicId of topicIds) {
+      const prior = priors.get(topicId) ?? BKT_PRIOR_L0;
+      result.set(topicId, computeMasteryEstimate(observations.get(topicId) ?? [], prior));
+    }
+    return result;
   }
 
   /**

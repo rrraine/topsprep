@@ -24,6 +24,35 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-11-10 — Reversed the 2026-11-10 "confidence-weighted blend" entry below: the Dashboard/
+  Progress Estimated TOPCIT Score is Mock-Exam-only again, with practice mastery split out into a
+  separate "Rough Practice Progress" indicator shown alongside it, never blended in.** The
+  developer argued the blend's own cold-start fix (practice-only until the first attempt, ramping
+  toward exam-trust by `FULL_CONFIDENCE_EXAM_COUNT = 3`) made the number misleading in the other
+  direction: it read as an official TOPCIT projection while actually being mostly unvalidated
+  practice mastery for a student's first two attempts. Decided: **(1)** `currentPoints` (Dashboard)
+  and `latest.estimatedScore` (Progress) are now `examHistoryScore` alone — `null`/absent until the
+  first Mock Exam attempt, no practice fallback. `scoreChangePoints`/`latest.changeFromPrevious`
+  diff that same exam-only aggregate against itself as of the previous attempt, instead of diffing
+  the old blend. **(2)** A new, always-available `roughPracticeProgress` field (same 0–1000 scale,
+  via `masteryImpliedScore`) is added alongside it on both `StudentDashboardGoal` and
+  `MockExamHistoryOverview` — computed from a new `ProgressSyncService.getPracticeOnlyMasteryEstimates`
+  path that **strictly excludes Mock Exam response evidence** (a new `modes` filter on
+  `loadTopicObservations`'s `where` clause, `{ mode: { in: [ZEN, TARGETED] } }`), kept deliberately
+  separate from the stored, all-modes `MasteryEstimate` every other mastery display still reads
+  unchanged (Knowledge Map, Study Radar, Library, Roadmap, cohort mastery, and this method's own
+  `biggestGainTopic`/`bySectionChange`, which are about syllabus mastery change, not a TOPCIT score
+  estimate). **(3)** UI: both the Dashboard's `GoalPanel` score bar and the Progress page's
+  `PbLevelMeter` now layer a dark `pb-green-700`/`pb-meter-fill` fill (the real, Mock-Exam-only
+  score) over a fainter `pb-green-200` fill (`roughPracticeProgress`), with a two-item color-dot
+  legend making clear the faint one is unofficial. `currentPoints` is `number | null` throughout
+  (`GoalPanelProps`, `StudentDashboardGoal`) — `null` shows `--` and a "Take a Mock Exam to get
+  your estimate" prompt instead of a fabricated 0. Removed `aggregateEstimatedScore`/
+  `AggregateScoreBasis`/`FULL_CONFIDENCE_EXAM_COUNT` from `score-aggregation.util.ts` entirely —
+  no longer used anywhere once both call sites (`MockExamService.getAggregateEstimatedScore`/
+  `getHistory`) were rewritten. No schema change — `getPracticeOnlyMasteryEstimates` is a pure
+  on-the-fly BKT recompute, nothing new persisted.
+
 - **2026-11-10 — Reversed the 2026-11-06 Mock Exam exclusion: Critical Thinking now gets a paper
   slot, like the other three live question types.** The developer asked for the Mock Exam to show
   (and grade) all four item types the content bank holds, closing a doc/code gap —

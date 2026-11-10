@@ -316,6 +316,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
                   scoreChangePoints={data.goal.scoreChangePoints}
                   scoreChangeSinceLabel={data.goal.scoreChangeSinceLabel}
                   masteryProgress={data.goal.masteryProgress}
+                  roughPracticeProgress={data.goal.roughPracticeProgress}
                 />
               )}
             </div>

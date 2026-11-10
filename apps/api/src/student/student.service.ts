@@ -693,7 +693,10 @@ export class StudentService {
       ]);
 
     const currentPoints = aggregateScore.currentPoints;
-    const currentLevel = topcitLevelForScore(currentPoints);
+    // Pre-Mock-Exam, there's no real score to bucket into a level yet — default the level-progress
+    // math to the bottom (0) rather than guessing from practice; the headline itself shows `--`
+    // separately via `currentPoints` staying `null`.
+    const currentLevel = topcitLevelForScore(currentPoints ?? 0);
     const nextFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? null;
     const goalFloor =
       user.goalCompetencyLevel !== null
@@ -769,10 +772,11 @@ export class StudentService {
         levelLabel: topcitGoalLevelLabel(user.goalCompetencyLevel),
         currentPoints,
         targetPoints: goalFloor,
-        pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - currentPoints),
+        pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - (currentPoints ?? 0)),
         scoreChangePoints: aggregateScore.scoreChangePoints,
         scoreChangeSinceLabel: aggregateScore.scoreChangeSinceLabel,
         masteryProgress: toMasteryProgress(radar),
+        roughPracticeProgress: aggregateScore.roughPracticeProgress,
       },
       missions,
       hasTakenPreAssessment: preAssessment !== null,

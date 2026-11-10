@@ -434,6 +434,41 @@ describe('ProgressSyncService', () => {
     });
   });
 
+  describe('getPracticeOnlyMasteryEstimates', () => {
+    it('queries only Zen/Targeted responses, excluding Mock Exam', async () => {
+      prisma.questionResponse.findMany.mockResolvedValue([
+        {
+          isCorrect: true,
+          question: { topicId: 'topic_a', type: 'MULTIPLE_CHOICE' },
+          session: { mode: 'ZEN' },
+        },
+      ]);
+
+      const result = await service.getPracticeOnlyMasteryEstimates('user_1', ['topic_a']);
+
+      expect(prisma.questionResponse.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            session: { mode: { in: ['ZEN', 'TARGETED'] } },
+          }),
+        }),
+      );
+      const expected = bktUpdate(BKT_PRIOR_L0, {
+        isCorrect: true,
+        guess: BKT_GUESS,
+        isLearningOpportunity: true,
+      });
+      expect(result.get('topic_a')).toBeCloseTo(expected, 10);
+    });
+
+    it('returns an empty map for an empty topic list, with no query at all', async () => {
+      const result = await service.getPracticeOnlyMasteryEstimates('user_1', []);
+
+      expect(result.size).toBe(0);
+      expect(prisma.questionResponse.findMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getRecentSessions', () => {
     it('tallies answered/graded/correct per session; a Mock Exam counts its report’s answers', async () => {
       prisma.practiceSession.findMany.mockResolvedValueOnce([
