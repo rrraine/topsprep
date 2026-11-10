@@ -82,7 +82,11 @@ export type GradingMethod =
   | 'ai-rubric'
   | 'test-cases'
   /** Revealed before answering — recorded as a miss (reveal-as-miss), never graded. */
-  | 'revealed';
+  | 'revealed'
+  /** Description/Critical Thinking only — `validateFreeTextResponse` rejected the response
+   *  (empty, under the word/char floor, or one blank subquestion) before the AI was ever called;
+   *  0 points, deterministic. */
+  | 'too-short';
 
 /** One rubric row's outcome: the AI's match percentage, mapped through the item's leniency to a
  *  quality level, then to points. */
@@ -93,7 +97,6 @@ export interface RubricCriterionScore {
   matchPercent: number;
   level: RubricQualityLevel;
   pointsAwarded: number;
-  comment: string | null;
 }
 
 /**
@@ -113,7 +116,13 @@ export interface ItemGradingResult {
   /** Identification only — the model answers the student hit. Always empty for every rubric-graded
    *  type (Written included — rubric scoring doesn't produce a per-answer hit list). */
   matchedAnswers: string[];
-  /** Short AI-written feedback, when an AI step ran and succeeded. */
+  /** Identification only, one entry per blank in the student's answer order — whether that exact
+   *  blank matched its corresponding accepted answer. Always empty otherwise. Position-based —
+   *  the per-blank UI highlight must use this, not a text lookup into `matchedAnswers`, since two
+   *  blanks can share the same accepted-answer text. */
+  matchedByIndex: boolean[];
+  /** Short feedback: AI-written when an AI step ran and succeeded, or a fixed deterministic
+   *  message for `methods: ['too-short']`. `null` otherwise. */
   feedback: string | null;
 }
 
