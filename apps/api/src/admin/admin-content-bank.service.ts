@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { NotificationKind } from '@topsprep/db';
 import type {
   ContentBankItemDetail,
@@ -6,7 +6,7 @@ import type {
   ImportContentBankItemsResponse,
   UpdateContentBankItemStatusResponse,
 } from '@topsprep/types';
-import { AuthService } from '../auth/index.js';
+import { AuthService, type AuthenticatedUser } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
 import { NotificationsService } from '../notifications/index.js';
 import type { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
@@ -15,6 +15,14 @@ import {
   type QuestionBankEvent,
   type QuestionBankNoticeSubject,
 } from './question-bank-notice.util.js';
+
+/** Only an Admin may add a question straight as published — an Admin reviewer's own question
+ *  needs a second person's approval, so it starts as a draft or under review. */
+function assertMayAuthorWithStatus(actor: AuthenticatedUser, status: ContentBankStatus): void {
+  if (status === 'published' && actor.role !== 'ADMIN') {
+    throw new ForbiddenException('Admin reviewers can add questions as Draft or Under review only');
+  }
+}
 
 /**
  * @description The Admin Content Bank actions that change the question bank (add, import, view,
@@ -32,9 +40,10 @@ export class AdminContentBankService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  async createItem(input: CreateContentBankItemDto, actorId: string): Promise<void> {
+  async createItem(input: CreateContentBankItemDto, actor: AuthenticatedUser): Promise<void> {
+    assertMayAuthorWithStatus(actor, input.status);
     const created = await this.contentBank.createItem(input);
-    await this.notifyOtherAdmins(actorId, { kind: 'created', subject: created });
+    await this.notifyOtherAdmins(actor.id, { kind: 'created', subject: created });
   }
 
   /**
@@ -43,25 +52,35 @@ export class AdminContentBankService {
    */
   async importItems(
     items: CreateContentBankItemDto[],
-    actorId: string,
+    actor: AuthenticatedUser,
   ): Promise<ImportContentBankItemsResponse> {
     const created: QuestionBankNoticeSubject[] = [];
     const failed: ImportContentBankItemsResponse['failed'] = [];
     for (const [index, item] of items.entries()) {
       try {
+        assertMayAuthorWithStatus(actor, item.status);
         created.push(await this.contentBank.createItem(item));
       } catch (error) {
         failed.push({ row: index + 1, message: (error as Error).message });
       }
     }
     if (created.length > 0) {
-      await this.notifyOtherAdmins(actorId, { kind: 'imported', subjects: created });
+      await this.notifyOtherAdmins(actor.id, { kind: 'imported', subjects: created });
     }
     return { created: created.length, failed };
   }
 
-  getItem(id: string): Promise<ContentBankItemDetail> {
-    return this.contentBank.getItemDetail(id);
+  /** An Admin reviewer may view a question but not move or delete it here (both routes are
+   *  Admin-only), so they're offered neither — they approve or reject in the Review queue. */
+  async getItem(id: string, viewer: AuthenticatedUser): Promise<ContentBankItemDetail> {
+    const detail = await this.contentBank.getItemDetail(id);
+    if (viewer.role === 'ADMIN') return detail;
+    return {
+      ...detail,
+      allowedStatuses: [],
+      statusNote: 'Admin reviewers approve or reject questions in the Review queue.',
+      deleteBlockedReason: 'Only an Admin can delete questions.',
+    };
   }
 
   async updateItemStatus(
