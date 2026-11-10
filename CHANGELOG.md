@@ -19,11 +19,21 @@ validates this file in CI.
 
 ## [Unreleased]
 
-### Admin
-
-- Fixed the Content Bank showing only the newest 1,000 questions. Every question now loads.
+Nothing yet. Add new work here until the next version is cut.
 
 ---
+
+## [1.2.0] — 2026-11-10
+
+### Admin
+
+- **The Review queue now works for real.** Approving, rejecting with a reason, editing and sending
+  questions for review are saved, and the Activity tab shows the real history. Before, it showed
+  sample questions and forgot every change on reload. (PR #77)
+- Nobody can approve their own question or a question they edited last, in the Review queue or
+  the Content Bank. Someone else has to check it. (PR #77)
+- Fixed the Content Bank's **Show More** button and filters, which only ever saw the newest
+  questions. Every question now loads, and search and filters cover the whole bank. (PR #77, #78)
 
 ## [1.1.0] — 2026-11-10
 
@@ -55,13 +65,6 @@ validates this file in CI.
   the Add Question form each walk you through the page on your first visit. Replay one anytime
   with the new **?** button.
 - Your name and email now show in the Admin app's profile menu.
-- Fixed the Content Bank's **Show More** button, which did nothing. Search and filters now look
-  through every question, not just the 20 newest.
-- **The Review queue now works for real.** Approving, rejecting with a reason, editing and sending
-  questions for review are saved, and the Activity tab shows the real history. Before, it showed
-  sample questions and forgot every change on reload.
-- Nobody can approve their own question or a question they edited last, in the Review queue or
-  the Content Bank. Someone else has to check it.
 
 ### Mastery
 
@@ -286,7 +289,8 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/rrraine/topsprep/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/rrraine/topsprep/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/rrraine/topsprep/compare/v0.7.0...v1.0.0
 [0.7.0]: https://github.com/rrraine/topsprep/compare/v0.6.0...v0.7.0
