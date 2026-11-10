@@ -37,6 +37,13 @@ validates this file in CI.
   the Add Question form each walk you through the page on your first visit. Replay one anytime
   with the new **?** button.
 - Your name and email now show in the Admin app's profile menu.
+- Fixed the Content Bank's **Show More** button, which did nothing. Search and filters now look
+  through every question, not just the 20 newest.
+- **The Review queue now works for real.** Approving, rejecting with a reason, editing and sending
+  questions for review are saved, and the Activity tab shows the real history. Before, it showed
+  sample questions and forgot every change on reload.
+- Nobody can approve their own question or a question they edited last, in the Review queue or
+  the Content Bank. Someone else has to check it.
 
 ---
 
