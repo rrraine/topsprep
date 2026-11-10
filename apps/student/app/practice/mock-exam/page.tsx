@@ -1,31 +1,25 @@
 'use client';
 
-import type { MockExamEligibility } from '@topsprep/types';
-import { PbButton, PebbleStudentShell } from '@topsprep/ui';
+import { MockExamCooldownChip, PbButton, PebbleStudentShell } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { fetchMockExamEligibility, startMockExam } from '../../../lib/mock-exam-api';
+import { useState } from 'react';
+import { startMockExam } from '../../../lib/mock-exam-api';
+import { useMockExamEligibility } from '../../../lib/hooks/use-mock-exam-eligibility';
 import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
 
 /**
  * Mock Exam overview — the official structure, the rules, and the start action. Attempts are
- * unlimited; an open attempt resumes.
+ * unlimited; an open attempt resumes. A fresh start (not a resume) is blocked for a short cooldown
+ * right after a submission (`MockExamEligibility.availability === 'cooldown'`) — the shared
+ * eligibility query (`useMockExamEligibility`) polls, so the Start button re-enables on its own
+ * once the real server-side cooldown clears, without a manual reload.
  */
 export default function MockExamOverviewPage(): React.JSX.Element {
   const router = useRouter();
   const shellProps = useStudentShellProps('practice');
-  const [eligibility, setEligibility] = useState<MockExamEligibility | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const { data: eligibility, error: loadError } = useMockExamEligibility();
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetchMockExamEligibility()
-      .then(setEligibility)
-      .catch((error: unknown) =>
-        setLoadError(error instanceof Error ? error.message : 'Could not load the Mock Exam.'),
-      );
-  }, []);
 
   async function handleConfirmStart(): Promise<void> {
     setStarting(true);
@@ -52,7 +46,11 @@ export default function MockExamOverviewPage(): React.JSX.Element {
           </p>
         </div>
 
-        {loadError ? <p className="text-[13px] text-pb-red-600">{loadError}</p> : null}
+        {loadError ? (
+          <p className="text-[13px] text-pb-red-600">
+            {loadError instanceof Error ? loadError.message : 'Could not load the Mock Exam.'}
+          </p>
+        ) : null}
 
         {structure ? (
           <section className="rounded-[22px] border border-pb-border bg-pb-surface p-5">
@@ -137,6 +135,14 @@ export default function MockExamOverviewPage(): React.JSX.Element {
             <p className="mt-3 text-[13px] text-pb-muted">
               The question bank doesn&apos;t have enough items for a full Mock Exam yet.
             </p>
+          ) : null}
+          {availability === 'cooldown' && eligibility?.cooldownEndsAt ? (
+            <div className="mt-3 flex items-center gap-2">
+              <p className="text-[13px] text-pb-muted">
+                A Mock Exam was just submitted — give it a short cooldown before starting another.
+              </p>
+              <MockExamCooldownChip cooldownEndsAt={eligibility.cooldownEndsAt} />
+            </div>
           ) : null}
           {startError ? <p className="mt-3 text-[13px] text-pb-red-600">{startError}</p> : null}
         </section>

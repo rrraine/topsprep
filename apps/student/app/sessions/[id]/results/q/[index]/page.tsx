@@ -19,7 +19,8 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   applyGradedResult,
-  gradeSummaryOf,
+  gradeFeedbackOf,
+  gradeScoreOf,
   toPracticeQuestion,
 } from '../../../../../../lib/practice-routing-api';
 import { useSessionResult } from '../../../../../../lib/hooks/use-session-result';
@@ -281,11 +282,8 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
     currentIndex: detail.index - 1,
     answeredQuestionIds: [],
     flaggedQuestionIds: [],
-    notesValue: '',
-    onNotesChange: noop,
     onReportQuestion: (report: QuestionReport) =>
       reportQuestion('Session results', detail.item.id, detail.index, report),
-    notesSaveState: 'idle' as const,
     flagged: false,
     onToggleFlag: noop,
     selfAssessment: null,
@@ -311,7 +309,10 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
         onAnswerChange={noop}
         answerSaveState="saved"
         answerLocked
-        gradeSummary={gradeSummaryOf(detail.result)}
+        gradeScore={gradeScoreOf(detail.result)}
+        gradeFeedback={gradeFeedbackOf(detail.result)}
+        isCorrect={detail.result.grading.isCorrect}
+        matchedByIndex={detail.result.grading.matchedByIndex}
       />
     );
   }

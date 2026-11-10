@@ -34,6 +34,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo, useRef, useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
+import { useMockExamEligibility } from '../../lib/hooks/use-mock-exam-eligibility';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { fetchMockExamHistory } from '../../lib/mock-exam-api';
 import { fetchKnowledgeMap, fetchStudyProfileRadar } from '../../lib/progress-api';
@@ -130,6 +131,8 @@ function ProgressContent(): React.JSX.Element {
   const router = useRouter();
   const searchParams = useSearchParams();
   const shellProps = useStudentShellProps('progress');
+  const { data: mockExamEligibility } = useMockExamEligibility();
+  const mockExamCoolingDown = mockExamEligibility?.availability === 'cooldown';
 
   // `?focus=M2` (from the dashboard's TOPCIT Profile) should land on Knowledge map, not the
   // default Score trend tab, since the focus state only means anything on that tab.
@@ -400,8 +403,11 @@ function ProgressContent(): React.JSX.Element {
                   </p>
                   <button
                     type="button"
-                    onClick={() => router.push('/practice/mock-exam')}
-                    className="flex w-full items-center gap-3.5 rounded-2xl border border-pb-ink bg-pb-surface p-3.5 text-left transition-[background,border-color] duration-200 hover:border-pb-ink hover:bg-pb-surface-2"
+                    onClick={
+                      mockExamCoolingDown ? undefined : () => router.push('/practice/mock-exam')
+                    }
+                    disabled={mockExamCoolingDown}
+                    className="flex w-full items-center gap-3.5 rounded-2xl border border-pb-ink bg-pb-surface p-3.5 text-left transition-[background,border-color] duration-200 hover:border-pb-ink hover:bg-pb-surface-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-pb-surface"
                   >
                     <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-pb-ink bg-pb-surface text-pb-ink">
                       <MockExamIcon className="size-7" />
@@ -722,6 +728,7 @@ function ProgressContent(): React.JSX.Element {
                     variant="green"
                     size="md"
                     className="mt-3"
+                    disabled={mockExamCoolingDown}
                     onClick={() => router.push('/practice/mock-exam')}
                   >
                     Start Mock Exam
