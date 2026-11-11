@@ -13,7 +13,8 @@ export type QuestionBankEvent =
   | { kind: 'created'; subject: QuestionBankNoticeSubject }
   | { kind: 'imported'; subjects: QuestionBankNoticeSubject[] }
   | { kind: 'status-changed'; subject: QuestionBankNoticeSubject; from: ContentBankStatus }
-  | { kind: 'deleted'; subject: QuestionBankNoticeSubject };
+  | { kind: 'deleted'; subject: QuestionBankNoticeSubject }
+  | { kind: 'rejected'; subject: QuestionBankNoticeSubject; reason: string };
 
 /** Longest question excerpt quoted in a notice, so a long stem doesn't flood the bell. */
 const QUESTION_EXCERPT_LENGTH = 120;
@@ -62,6 +63,11 @@ export function describeQuestionBankEvent(
         body: `${actorName} moved a question from ${CONTENT_BANK_STATUS_LABEL[event.from]} to ${to}.\n\n${describeSubject(event.subject)}`,
       };
     }
+    case 'rejected':
+      return {
+        title: 'Question rejected',
+        body: `${actorName} sent a question back to its author.\n\nReason: ${event.reason}\n\n${describeSubject(event.subject)}`,
+      };
     case 'deleted':
       return {
         title: 'Question deleted',

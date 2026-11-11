@@ -15,22 +15,22 @@ point of it existing.
 Only `auth/`, `student/`, and `admin/` have controllers (public routes). Everything else is
 internal-only, called module-to-module — see `.claude/CLAUDE.md`'s module table for ownership.
 
-| Module           | State                                                                                                                                                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `auth/`          | Full: register/login/refresh/logout, Google OAuth, profile/password update, **`DELETE /auth/account`** (soft-delete), email verification (`GET /auth/verify-email`, `POST /auth/resend-verification` — soft, doesn't gate login/routes yet)      |
-| `student/`       | Full route surface — see below                                                                                                                                                                                                                   |
-| `admin/`         | Full except 2FA/active-sessions-revoke/notification-prefs (deliberately disabled, "Coming soon" — TO-RESOLVE #40, not mocked)                                                                                                                    |
-| `content-bank/`  | Full for `Question`/`QuestionDraft` (MCQ/short-answer/description/critical-thinking only — `PERFORMANCE` and the Diagnostic sampler were both cut in the 2026-10-31 schema rewrite)                                                              |
-| `progress-sync/` | Full, incl. `getTopicsCompletedToday` (re-derived from any-mode `QuestionResponse`s today, not a Study-Area-scoped session — that mode is gone)                                                                                                  |
-| `roadmap/`       | Full — `RoadmapService.buildStudyPlan` now also returns `todayQueue`/`weeklyFocus`/`weekdayLessonCount`; `ProgressInsightsService` (Knowledge Map, Radar)                                                                                        |
-| `mock-exam/`     | Full, incl. `getHistory` (score history/score-card/biggest-gain/by-section-change)                                                                                                                                                               |
-| `execution/`     | Full (Judge0 proxy only)                                                                                                                                                                                                                         |
-| `ai-gateway/`    | Full                                                                                                                                                                                                                                             |
-| `notifications/` | Full, incl. student notification preferences (`getPreferences`/`updatePreferences`)                                                                                                                                                              |
-| `support/`       | **New** — store-only, no controller. `submitProblemReport`. No triage/Admin review UI.                                                                                                                                                           |
-| `mail/`          | Full                                                                                                                                                                                                                                             |
-| `review-queue/`  | **Does not exist as a module.** AI-drafted-item approval workflow is unimplemented.                                                                                                                                                              |
-| `school/`        | **New** — no controller; owns `schools` table (replaces free-text `User.school`). `suggest`/`resolveForUser` wired into `student/`/`auth/`. `listPendingSchools`/`approveSchool`/`rejectSchool` provisioned but unwired — no admin route/UI yet. |
+| Module           | State                                                                                                                                                                                                                                                                                                                                           |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth/`          | Full: register/login/refresh/logout, Google OAuth, profile/password update, **`DELETE /auth/account`** (soft-delete), email verification (`GET /auth/verify-email`, `POST /auth/resend-verification` — soft, doesn't gate login/routes yet)                                                                                                     |
+| `student/`       | Full route surface — see below                                                                                                                                                                                                                                                                                                                  |
+| `admin/`         | Full except 2FA/active-sessions-revoke/notification-prefs (deliberately disabled, "Coming soon" — TO-RESOLVE #40, not mocked)                                                                                                                                                                                                                   |
+| `content-bank/`  | Full for `Question`/`QuestionDraft` (MCQ/short-answer/description/critical-thinking only — `PERFORMANCE` and the Diagnostic sampler were both cut in the 2026-10-31 schema rewrite)                                                                                                                                                             |
+| `progress-sync/` | Full, incl. `getTopicsCompletedToday` (re-derived from any-mode `QuestionResponse`s today, not a Study-Area-scoped session — that mode is gone)                                                                                                                                                                                                 |
+| `roadmap/`       | Full — `RoadmapService.buildStudyPlan` now also returns `todayQueue`/`weeklyFocus`/`weekdayLessonCount`; `ProgressInsightsService` (Knowledge Map, Radar)                                                                                                                                                                                       |
+| `mock-exam/`     | Full, incl. `getHistory` (score history/score-card/biggest-gain/by-section-change)                                                                                                                                                                                                                                                              |
+| `execution/`     | Full (Judge0 proxy only)                                                                                                                                                                                                                                                                                                                        |
+| `ai-gateway/`    | Full                                                                                                                                                                                                                                                                                                                                            |
+| `notifications/` | Full, incl. student notification preferences (`getPreferences`/`updatePreferences`)                                                                                                                                                                                                                                                             |
+| `support/`       | **New** — store-only, no controller. `submitProblemReport`. No triage/Admin review UI.                                                                                                                                                                                                                                                          |
+| `mail/`          | Full                                                                                                                                                                                                                                                                                                                                            |
+| `review-queue/`  | Full — no controller; `admin/` exposes `GET /admin/review-queue`, approve/reject/submit/`PUT`, and `GET /admin/question-bank/activity{,/summary,/people}`. Owns `question_drafts` review fields + `question_activities`. Nobody approves own question/own edit (also enforced on Content Bank publish). No AI-draft generator writes to it yet. |
+| `school/`        | **New** — no controller; owns `schools` table (replaces free-text `User.school`). `suggest`/`resolveForUser` wired into `student/`/`auth/`. `listPendingSchools`/`approveSchool`/`rejectSchool` provisioned but unwired — no admin route/UI yet.                                                                                                |
 
 ### `student/` routes (base `/student`, `JwtAuthGuard`+`RolesGuard('STUDENT')` unless noted)
 
@@ -53,7 +53,11 @@ internal-only, called module-to-module — see `.claude/CLAUDE.md`'s module tabl
   `mock-exam/history` GET — `attempts/:id` GET's questions carry `subjectCode`/`subjectName`/
   `points`/`typeLabel` and its meta `startedAt`/`sessionNumber`/`totalSeconds` (the exam
   screen's question list, tracking table, timer, Test date and Session no. — all real)
-- `practice/items/:id` GET, `practice/run-code` POST, `practice/explain-item` POST
+- `practice/items/:id` GET, `practice/run-code` POST
+- `practice/ai-budget` GET — the AI Grading Usage bar's data (`AiGradingBudgetStatus`): a
+  read-only peek (never a charge) at the same per-account `ai-grading` Redis budget
+  `submitPracticeResponse` charges, shown in the Zen/Targeted session header, Dashboard and Review
+  tab. Mock Exam's cooldown is a separate mechanism — see `mock-exam/eligibility` above.
 - `practice/sessions/:id/next-items`, `.../reveal`, `.../responses` — `next-items` also appends
   what it serves to `PracticeSession.servedItemIds`
 - `practice/sessions/:id/results` (+ `/:index`) — lists every served question, skipped ones as
@@ -90,8 +94,10 @@ design); `null` means active, reset to `null` on reinstatement.
 all content (syllabus placement, type, text, AI explanation, critical-thinking score, and the
 `mcqOption`/`modelAnswer`/`contextBlock` children) for both published and in-review rows alike;
 `QuestionItem` (shared PK, `id` only) marks a `Question` as the real admin-approved/published bank
-item, and `QuestionDraft` (shared PK, `id` + `status`) marks one still in the review workflow —
-`status` is its only column now, no submitter/reviewer/notes/timestamp audit trail. This fixes a
+item, and `QuestionDraft` (shared PK, `id` + `status`) marks one still in the review workflow, plus the
+Review queue's audit fields (author, last editor, submitted-at, rejection reason/by/at). A
+`REJECTED` row with no `rejectionReason` predates those fields and is treated as a Draft.
+`QuestionActivity` holds the Review queue's Activity tab history. This fixes a
 former known gap where a draft lost its type-specific content until promoted (content now always
 lives on `Question`, regardless of lifecycle state). Every read of `Question` that must never
 surface draft/rejected content (design rule #3) filters with `PUBLISHED_QUESTION_FILTER`
@@ -136,7 +142,6 @@ Every `*-api.ts` file is real (calls the actual backend via `authorizedFetch`) u
 | Notifications        | `notifications-api.ts`                                                                      | Real                                                                                                                                                                                         |
 | Profile / exam goal  | `profile-api.ts`, `onboarding-api.ts`                                                       | Real                                                                                                                                                                                         |
 | Account Settings     | `account-api.ts`                                                                            | Real — notification prefs, report-a-problem, delete-account                                                                                                                                  |
-| Explain-item (AI)    | `explain-item-api.ts`                                                                       | Real, but `explain-item`/`run-code` still trust client-supplied item content (TO-RESOLVE #37 — unresolved)                                                                                   |
 
 Admin app (`apps/admin/lib/`): fully real, no `mock-data/` directory. The only gaps are the
 explicitly-disabled Admin Profile controls noted above (TO-RESOLVE #40) — not mocked, just off.

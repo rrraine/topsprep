@@ -1,9 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { vi } from 'vitest';
-import { AiGatewayService } from '../ai-gateway/index.js';
 import { ContentBankService } from '../content-bank/index.js';
 import { ProgressSyncService } from '../progress-sync/index.js';
-import { RedisService } from '../redis/index.js';
 import { RoadmapService } from './roadmap.service.js';
 
 const entry = (id: string, syllabusOrder: number, areaCode: string, itemCount = 10) => ({
@@ -27,12 +25,6 @@ describe('RoadmapService', () => {
     getMasteryEstimates: ReturnType<typeof vi.fn>;
     getAnsweredItemCountsByTopic: ReturnType<typeof vi.fn>;
     getTopicsCompletedToday: ReturnType<typeof vi.fn>;
-  };
-  let aiGateway: { writeRoadmapReason: ReturnType<typeof vi.fn> };
-  let redis: {
-    get: ReturnType<typeof vi.fn>;
-    setWithTtl: ReturnType<typeof vi.fn>;
-    setAndGetPrevious: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
@@ -60,20 +52,12 @@ describe('RoadmapService', () => {
       ),
       getTopicsCompletedToday: vi.fn().mockResolvedValue(new Set()),
     };
-    aiGateway = { writeRoadmapReason: vi.fn().mockResolvedValue('Short AI line.') };
-    redis = {
-      get: vi.fn().mockResolvedValue(null),
-      setWithTtl: vi.fn(),
-      setAndGetPrevious: vi.fn().mockResolvedValue(null),
-    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RoadmapService,
         { provide: ContentBankService, useValue: contentBank },
         { provide: ProgressSyncService, useValue: progressSync },
-        { provide: AiGatewayService, useValue: aiGateway },
-        { provide: RedisService, useValue: redis },
       ],
     }).compile();
     service = module.get(RoadmapService);
@@ -82,7 +66,6 @@ describe('RoadmapService', () => {
   it('builds the Study Plan overview the student app expects', async () => {
     const plan = await service.buildStudyPlan('user_1', {
       goalCompetencyLevel: 3,
-      daysUntilExam: 30,
       studyDaysUntilExam: 30,
       examHasPassed: false,
     });
@@ -91,6 +74,8 @@ describe('RoadmapService', () => {
       topicName: 'Topic b',
       moduleLabel: 'M1 · Area M1',
       competencyPercent: 42,
+      reasonText:
+        'Recommended because your estimated mastery here is 42%, below the 70% your goal calls for.',
       recommendedTopicCount: 2,
       estimatedMinutes: 40,
     });
@@ -124,7 +109,6 @@ describe('RoadmapService', () => {
   it('recommends nothing once the exam date has passed', async () => {
     const plan = await service.buildStudyPlan('user_1', {
       goalCompetencyLevel: 3,
-      daysUntilExam: 0,
       studyDaysUntilExam: 0,
       examHasPassed: true,
     });
@@ -147,7 +131,6 @@ describe('RoadmapService', () => {
     // days) — ceil(8 / 2) = 4 lessons allocated per session, not the usual floor of 3.
     const plan = await service.buildStudyPlan('user_1', {
       goalCompetencyLevel: 3,
-      daysUntilExam: 10,
       studyDaysUntilExam: 2,
       examHasPassed: false,
     });
@@ -161,7 +144,6 @@ describe('RoadmapService', () => {
 
     const plan = await service.buildStudyPlan('user_1', {
       goalCompetencyLevel: 3,
-      daysUntilExam: 30,
       studyDaysUntilExam: 30,
       examHasPassed: false,
     });
@@ -170,64 +152,31 @@ describe('RoadmapService', () => {
     expect(plan.todayQueue.find((lesson) => lesson.id === 'c')?.completed).toBe(false);
   });
 
-  it('answers with the template line on a cache miss and generates the AI line in the background', async () => {
+  it('reasons purely from the numbers, with no AI call or caching involved', async () => {
     const plan = await service.buildStudyPlan('user_1', {
       goalCompetencyLevel: 3,
-      daysUntilExam: 30,
       studyDaysUntilExam: 30,
       examHasPassed: false,
     });
-    await vi.waitFor(() => expect(redis.setWithTtl).toHaveBeenCalled());
 
-    expect(plan.priority.reasonText).toMatch(/42%.*70%/);
-    expect(aiGateway.writeRoadmapReason).toHaveBeenCalledWith(
-      expect.objectContaining({ topicName: 'Topic b', estimatePercent: 42, targetPercent: 70 }),
-    );
-    expect(redis.setWithTtl).toHaveBeenCalledWith(
-      expect.stringContaining('roadmap-reason:v1:user_1:b:'),
-      'Short AI line.',
-      expect.any(Number),
+    expect(plan.priority.reasonText).toBe(
+      'Recommended because your estimated mastery here is 42%, below the 70% your goal calls for.',
     );
   });
 
-  it('serves the cached AI line once it exists', async () => {
-    redis.get.mockResolvedValue('Cached AI line.');
+  it("gives the 'not practiced yet' line when the top priority has no estimate at all", async () => {
+    contentBank.listSyllabusTopicsInOrder.mockResolvedValue([entry('a', 0, 'M1')]);
+    progressSync.getMasteryEstimates.mockResolvedValue([]);
+    progressSync.getAnsweredItemCountsByTopic.mockResolvedValue(new Map());
 
     const plan = await service.buildStudyPlan('user_1', {
       goalCompetencyLevel: 3,
-      daysUntilExam: null,
-      studyDaysUntilExam: null,
+      studyDaysUntilExam: 30,
       examHasPassed: false,
     });
 
-    expect(plan.priority.reasonText).toBe('Cached AI line.');
-    expect(aiGateway.writeRoadmapReason).not.toHaveBeenCalled();
-  });
-
-  it('skips generation while another request holds the lock for the same line', async () => {
-    redis.setAndGetPrevious.mockResolvedValue('1');
-
-    await service.buildStudyPlan('user_1', {
-      goalCompetencyLevel: 3,
-      daysUntilExam: null,
-      studyDaysUntilExam: null,
-      examHasPassed: false,
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(aiGateway.writeRoadmapReason).not.toHaveBeenCalled();
-  });
-
-  it('still answers with the template when Redis is down', async () => {
-    redis.get.mockRejectedValue(new Error('ECONNREFUSED'));
-
-    const plan = await service.buildStudyPlan('user_1', {
-      goalCompetencyLevel: 3,
-      daysUntilExam: null,
-      studyDaysUntilExam: null,
-      examHasPassed: false,
-    });
-
-    expect(plan.priority.reasonText).toMatch(/Recommended because/);
+    expect(plan.priority.reasonText).toBe(
+      "Recommended because you haven't practiced this topic yet — a few items will show where you stand.",
+    );
   });
 });

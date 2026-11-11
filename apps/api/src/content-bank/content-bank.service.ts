@@ -39,8 +39,10 @@ import {
 } from './content-bank-rules.util.js';
 import type { GradableItem } from './grading/grading.service.js';
 import {
+  countSubQuestionParts,
   maxPointsFor,
   readGradableContent,
+  splitModelAnswerParts,
   toStudentItemContent,
   type QuestionContentRow,
 } from './grading/item-content.util.js';
@@ -181,16 +183,8 @@ interface ListItemsResult {
   total: number;
 }
 
-interface FetchedItems {
-  items: ContentBankItem[];
-  /** Total rows matching the query's `where` clause in this table — independent of `items.length`,
-   * which is capped at `MAX_MERGE_FETCH`. */
-  count: number;
-}
-
-// Merge-and-paginate in application code (see `listItems`) rather than a single cross-table SQL
-// query — bounded by this at each source table, well past the pilot's ≥600-item scale target.
-const MAX_MERGE_FETCH = 1000;
+/** Upper bound on the Review queue's list (every question not yet published). */
+const MAX_REVIEW_DRAFTS = 1000;
 
 /**
  * Hand-rolled runtime check for `shortAnswer` — see `CreateContentBankItemDto`'s doc comment for
@@ -244,11 +238,54 @@ function assertValidContext(value: unknown): asserts value is PracticeItemContex
     return;
   }
   if (record.type === 'image') {
-    if (typeof record.imageUrl !== 'string' || !record.imageUrl.trim()) invalid();
-    if (typeof record.altText !== 'string') invalid();
+    // A site path (the Student app's `/question-images/…`) or an https URL — nothing else is a
+    // safe `<img src>`. Alt text is required: it's what shows when the image doesn't load.
+    if (typeof record.imageUrl !== 'string' || !/^(\/[^/]|https:\/\/)/.test(record.imageUrl)) {
+      invalid();
+    }
+    if (typeof record.altText !== 'string' || !record.altText.trim()) invalid();
     return;
   }
   invalid();
+}
+
+/** How a question points at its context block — every context-backed item in
+ *  `Pebble_Question_Bank.xlsx` says "the [Context]" in its question text. */
+const CONTEXT_REFERENCE = '[Context]';
+
+/** A context block and a "[Context]" mention in the question text come together or not at all —
+ *  otherwise the student either sees a block nothing refers to, or is pointed at one that isn't
+ *  there. */
+function assertContextReference(question: string, context: PracticeItemContext | null): void {
+  const mentionsContext = question.includes(CONTEXT_REFERENCE);
+  if (context && !mentionsContext) {
+    throw new BadRequestException(
+      `A question with a context block must refer to it as "${CONTEXT_REFERENCE}" in the question text`,
+    );
+  }
+  if (!context && mentionsContext) {
+    throw new BadRequestException(
+      `The question refers to "${CONTEXT_REFERENCE}" but has no context block`,
+    );
+  }
+}
+
+/**
+ * @description `ModelAnswer.modelText` for a Description/Critical Thinking item: one entry per
+ * sub-question. A question with a `///SUBQUESTIONS` block of N parts needs its model answer
+ * written as N parts labelled "Question 1:" … "Question N:" (the shape `readGradableContent`
+ * joins them back into); a single-part question stores its model answer whole.
+ */
+function buildModelText(question: string, modelAnswerText: string): string[] {
+  const partCount = countSubQuestionParts(question);
+  if (partCount <= 1) return [modelAnswerText];
+  const parts = splitModelAnswerParts(modelAnswerText, partCount);
+  if (!parts) {
+    throw new BadRequestException(
+      `The question has ${partCount} sub-questions, so the model answer needs ${partCount} parts labelled "Question 1:" to "Question ${partCount}:"`,
+    );
+  }
+  return parts;
 }
 
 function isValidCriticalThinkingScore(value: unknown): value is number {
@@ -300,6 +337,7 @@ interface ChildCreates {
  *  item. */
 function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
   const contextBlock = buildContextBlockCreate(input.context ?? null);
+  assertContextReference(input.question, input.context ?? null);
 
   switch (input.type) {
     case 'multiple-choice': {
@@ -331,7 +369,9 @@ function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
       }
       assertValidModelAnswerContentData(input.description);
       return {
-        modelAnswer: { modelText: [input.description.modelAnswerText] },
+        modelAnswer: {
+          modelText: buildModelText(input.question, input.description.modelAnswerText),
+        },
         contextBlock,
         criticalThinkingScore: null,
       };
@@ -347,7 +387,9 @@ function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
         );
       }
       return {
-        modelAnswer: { modelText: [input.criticalThinking.modelAnswerText] },
+        modelAnswer: {
+          modelText: buildModelText(input.question, input.criticalThinking.modelAnswerText),
+        },
         contextBlock,
         criticalThinkingScore: input.criticalThinkingScore,
       };
@@ -369,6 +411,72 @@ export interface CreatedContentBankItem extends ContentBankEventSubject {
 export interface ContentBankStatusChange extends ContentBankEventSubject {
   id: string;
   from: ContentBankStatus;
+  /** Who wrote it, for the activity history. `null` when unknown (older rows) or AI-generated. */
+  authorId: string | null;
+}
+
+export interface DeletedContentBankItem extends ContentBankEventSubject {
+  authorId: string | null;
+}
+
+/** One question still in the review workflow, in full, with its review audit fields — what the
+ *  Review queue lists. See `ContentBankService.listReviewDrafts`. */
+export interface ReviewDraftRecord {
+  id: string;
+  question: string;
+  context: PracticeItemContext | null;
+  explanation: string;
+  type: ContentBankItemType;
+  points: number;
+  topic: { id: string; code: string; name: string };
+  moduleCode: string;
+  reviewStatus: ReviewStatus;
+  submittedById: string | null;
+  lastEditedById: string | null;
+  submittedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  rejectionReason: string | null;
+  rejectedById: string | null;
+  rejectedAt: Date | null;
+  content: ContentBankItemContent;
+}
+
+const REVIEW_DRAFT_INCLUDE = {
+  topic: true,
+  domain: { select: { code: true } },
+  mcqOption: true,
+  modelAnswer: true,
+  contextBlock: { include: { image: true } },
+  questionDraft: true,
+} satisfies Prisma.QuestionInclude;
+
+type ReviewDraftRow = Prisma.QuestionGetPayload<{ include: typeof REVIEW_DRAFT_INCLUDE }>;
+
+/** Throws on malformed stored content (see `readGradableContent`), so callers listing many rows
+ *  can skip the bad one. */
+function toReviewDraftRecord(row: ReviewDraftRow): ReviewDraftRecord {
+  const draft = row.questionDraft!;
+  return {
+    id: row.id,
+    question: row.questionText,
+    context: toPracticeItemContext(row.contextBlock),
+    explanation: row.aiExplanationText,
+    type: toContentBankItemType(row.type),
+    points: maxPointsFor(readGradableContent(row)),
+    topic: { id: row.topic.id, code: row.topic.code, name: row.topic.name },
+    moduleCode: row.domain.code,
+    reviewStatus: draft.status,
+    submittedById: draft.submittedById,
+    lastEditedById: draft.lastEditedById,
+    submittedAt: draft.submittedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    rejectionReason: draft.rejectionReason,
+    rejectedById: draft.rejectedById,
+    rejectedAt: draft.rejectedAt,
+    content: toItemContent(row),
+  };
 }
 
 /** The stored body with its answer key, in the Admin detail shape — same variants as
@@ -395,8 +503,63 @@ function toItemContent(row: QuestionContentRow): ContentBankItemContent {
   }
 }
 
+/** The Content Bank has no "Rejected" status of its own: a question sent back with a reason is
+ *  shown as a Draft here, and as Rejected in the Review queue. */
 function draftStatus(status: ReviewStatus): ContentBankStatus {
-  return status === ReviewStatus.REJECTED ? 'draft' : 'under-review';
+  return status === ReviewStatus.PENDING ? 'under-review' : 'draft';
+}
+
+/** The `QuestionDraft` statuses that make up the Content Bank's "Draft" filter. */
+const DRAFT_REVIEW_STATUSES = [ReviewStatus.DRAFT, ReviewStatus.REJECTED];
+
+/** Which `Question` rows the Content Bank list shows for a status filter. With no filter: every
+ *  published question and every one still in review. APPROVED drafts never persist — the draft
+ *  row is deleted the moment the question is published. */
+function listStatusFilter(status: ContentBankStatus | undefined): Prisma.QuestionWhereInput {
+  switch (status) {
+    case 'published':
+      return PUBLISHED_QUESTION_FILTER;
+    case 'draft':
+      return { questionDraft: { status: { in: DRAFT_REVIEW_STATUSES } } };
+    case 'under-review':
+      return { questionDraft: { status: ReviewStatus.PENDING } };
+    case undefined:
+      return {
+        OR: [
+          PUBLISHED_QUESTION_FILTER,
+          { questionDraft: { status: { not: ReviewStatus.APPROVED } } },
+        ],
+      };
+  }
+}
+
+/** Why `actorId` may not publish this draft: nobody approves their own question or their own
+ *  edit. `null` when they may. Shared with the Review queue, so the Content Bank can't be used
+ *  to get around it. */
+export function selfApprovalBlockedReason(
+  draft: { submittedById: string | null; lastEditedById: string | null },
+  actorId: string,
+): string | null {
+  if (draft.submittedById === actorId) {
+    return 'You submitted this question, so someone else has to approve it.';
+  }
+  if (draft.lastEditedById === actorId) {
+    return 'You made the last edit, so someone else has to check and approve it.';
+  }
+  return null;
+}
+
+/** The `QuestionDraft` columns a status move writes. Sending for review stamps `submittedAt` and
+ *  clears an earlier rejection, since the author has now dealt with it. */
+function draftStatusData(next: 'draft' | 'under-review'): Prisma.QuestionDraftUpdateInput {
+  if (next === 'draft') return { status: ReviewStatus.DRAFT };
+  return {
+    status: ReviewStatus.PENDING,
+    submittedAt: new Date(),
+    rejectionReason: null,
+    rejectedBy: { disconnect: true },
+    rejectedAt: null,
+  };
 }
 
 function buildContextBlockCreate(
@@ -463,30 +626,20 @@ export class ContentBankService {
    * `Question` row with its full content (shared regardless of lifecycle state — see
    * `Question`'s doc comment); `status: 'published'` additionally attaches a `QuestionItem`
    * marker (D1: approved by construction), while `'draft'`/`'under-review'` attach a
-   * `QuestionDraft` marker instead, matching `listItems`'s reverse mapping (REJECTED ↔ draft,
-   * PENDING ↔ under-review).
+   * `QuestionDraft` marker instead, matching `listItems`'s reverse mapping (DRAFT ↔ draft,
+   * PENDING ↔ under-review), with `authorId` recorded as its author for the Review queue.
    * @param input - The authored item, shaped like the Admin `AddQuestionModal` form.
+   * @param authorId - Who is adding it.
    */
-  async createItem(input: CreateContentBankItemInput): Promise<CreatedContentBankItem> {
-    // `topicId` (from the Add Question modal's Domain → Section → Subsection → Topic selector)
-    // is unambiguous and preferred; `topic` (a name, CSV import's only option) is a fallback — a
-    // couple of real Topic names repeat across different Subsections, so name-matching alone
-    // can't always tell which row is meant.
-    const topicWithDomain = input.topicId
-      ? await this.prisma.topic.findUnique({
-          where: { id: input.topicId },
-          include: { subsection: { select: { section: { select: { domainId: true } } } } },
-        })
-      : await this.prisma.topic.findFirst({
-          where: { name: input.topic },
-          include: { subsection: { select: { section: { select: { domainId: true } } } } },
-        });
-    if (!topicWithDomain) throw new NotFoundException(`No syllabus topic named "${input.topic}"`);
-    const topic = topicWithDomain;
-    const domainId = topicWithDomain.subsection.section.domainId;
+  async createItem(
+    input: CreateContentBankItemInput,
+    authorId: string,
+  ): Promise<CreatedContentBankItem> {
+    const { topic, domainId } = await this.resolveTopic(input);
 
     const { mcqOption, modelAnswer, contextBlock, criticalThinkingScore } =
       buildChildCreates(input);
+    const underReview = input.status === 'under-review';
 
     const created = await this.prisma.question.create({
       data: {
@@ -504,8 +657,9 @@ export class ContentBankService {
           : {
               questionDraft: {
                 create: {
-                  status:
-                    input.status === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED,
+                  status: underReview ? ReviewStatus.PENDING : ReviewStatus.DRAFT,
+                  submittedBy: { connect: { id: authorId } },
+                  submittedAt: underReview ? new Date() : null,
                 },
               },
             }),
@@ -520,14 +674,124 @@ export class ContentBankService {
   }
 
   /**
+   * @description The syllabus topic a create/edit request points at. `topicId` (from the Add
+   * Question modal's Domain → Section → Subsection → Topic selector) is unambiguous and preferred;
+   * `topic` (a name, CSV import's only option) is a fallback — a couple of real Topic names repeat
+   * across different Subsections, so name-matching alone can't always tell which row is meant.
+   */
+  private async resolveTopic(
+    input: Pick<CreateContentBankItemInput, 'topic' | 'topicId'>,
+  ): Promise<{ topic: { id: string; name: string }; domainId: number }> {
+    const include = { subsection: { select: { section: { select: { domainId: true } } } } };
+    const topic = input.topicId
+      ? await this.prisma.topic.findUnique({ where: { id: input.topicId }, include })
+      : await this.prisma.topic.findFirst({ where: { name: input.topic }, include });
+    if (!topic) throw new NotFoundException(`No syllabus topic named "${input.topic}"`);
+    return { topic, domainId: topic.subsection.section.domainId };
+  }
+
+  /**
+   * @description Every question still in the review workflow (Draft, Under review or Rejected),
+   * in full, for the Review queue. A row whose stored content is malformed is left out and
+   * logged, so one bad row can't take the whole queue down.
+   */
+  async listReviewDrafts(): Promise<ReviewDraftRecord[]> {
+    const rows = await this.prisma.question.findMany({
+      where: { questionDraft: { status: { not: ReviewStatus.APPROVED } } },
+      include: REVIEW_DRAFT_INCLUDE,
+      take: MAX_REVIEW_DRAFTS,
+    });
+    return rows.flatMap((row) => {
+      try {
+        return [toReviewDraftRecord(row)];
+      } catch (error) {
+        this.logger.warn(
+          `Skipping review draft ${row.id}: ${error instanceof Error ? error.message : 'malformed content'}`,
+        );
+        return [];
+      }
+    });
+  }
+
+  /** One question still in the review workflow, in full. */
+  async getReviewDraft(id: string): Promise<ReviewDraftRecord> {
+    const row = await this.prisma.question.findUnique({
+      where: { id },
+      include: REVIEW_DRAFT_INCLUDE,
+    });
+    if (!row?.questionDraft || row.questionDraft.status === ReviewStatus.APPROVED) {
+      throw new NotFoundException('This question is no longer in the review queue.');
+    }
+    return toReviewDraftRecord(row);
+  }
+
+  /**
+   * @description Replaces a not-yet-published question's content (topic, type, text, explanation,
+   * answer key, context block) and records `editorId` as its last editor — who then can't approve
+   * it. The type-specific child rows are deleted and recreated in one transaction, since the type
+   * itself may change. Published questions can't be edited: students may already have answered
+   * them.
+   * @param id - The question's id.
+   * @param input - The edited question, shaped like the Add Question form. `status` is ignored.
+   * @param editorId - Who is editing it.
+   */
+  async updateDraftContent(
+    id: string,
+    input: CreateContentBankItemInput,
+    editorId: string,
+  ): Promise<void> {
+    const existing = await this.prisma.question.findUnique({
+      where: { id },
+      select: {
+        questionItem: { select: { id: true } },
+        questionDraft: { select: { status: true } },
+      },
+    });
+    if (existing?.questionItem) {
+      throw new ConflictException(
+        "Published questions can't be edited, because students may already have answered them.",
+      );
+    }
+    if (!existing?.questionDraft || existing.questionDraft.status === ReviewStatus.APPROVED) {
+      throw new NotFoundException('This question is no longer in the review queue.');
+    }
+
+    const { topic, domainId } = await this.resolveTopic(input);
+    const { mcqOption, modelAnswer, contextBlock, criticalThinkingScore } =
+      buildChildCreates(input);
+
+    await this.prisma.$transaction([
+      this.prisma.mCQOption.deleteMany({ where: { id } }),
+      this.prisma.modelAnswer.deleteMany({ where: { id } }),
+      this.prisma.contextBlock.deleteMany({ where: { id } }),
+      this.prisma.question.update({
+        where: { id },
+        data: {
+          domainId,
+          topicId: topic.id,
+          type: fromContentBankItemType(input.type),
+          questionText: input.question,
+          aiExplanationText: input.aiExplanationText,
+          criticalThinkingScore,
+          ...(mcqOption ? { mcqOption: { create: mcqOption } } : {}),
+          ...(modelAnswer ? { modelAnswer: { create: modelAnswer } } : {}),
+          ...(contextBlock ? { contextBlock: { create: contextBlock } } : {}),
+          questionDraft: { update: { lastEditedBy: { connect: { id: editorId } } } },
+        },
+      }),
+    ]);
+  }
+
+  /**
    * @description One item in full for the Admin "View question" modal, with every answer key,
    * plus what the viewer may do with it now (status moves and delete, each with its reason when
    * not allowed). A `Question` row is "published" iff it has a `questionItem` marker, else
    * "draft"/"under-review" per its `questionDraft` marker — never both at once (app-enforced, see
    * `Question`'s doc comment).
    * @param id - The item's id, as listed in the Content Bank table.
+   * @param viewerId - Who is looking: Publish isn't offered on their own question or own edit.
    */
-  async getItemDetail(id: string): Promise<ContentBankItemDetail> {
+  async getItemDetail(id: string, viewerId: string): Promise<ContentBankItemDetail> {
     const item = await this.prisma.question.findUnique({
       where: { id },
       include: {
@@ -535,8 +799,9 @@ export class ContentBankService {
         domain: { select: { code: true } },
         mcqOption: true,
         modelAnswer: true,
+        contextBlock: { include: { image: true } },
         questionItem: { select: { id: true } },
-        questionDraft: { select: { status: true } },
+        questionDraft: { select: { status: true, submittedById: true, lastEditedById: true } },
         _count: { select: { responses: true, mockExamItems: true } },
       },
     });
@@ -548,9 +813,16 @@ export class ContentBankService {
       ? 'published'
       : draftStatus(item.questionDraft!.status);
     const moves = statusMovesFor(status);
+    const selfApproval =
+      status === 'under-review' ? selfApprovalBlockedReason(item.questionDraft!, viewerId) : null;
+    if (selfApproval) {
+      moves.allowed = moves.allowed.filter((move) => move !== 'published');
+      moves.note = selfApproval;
+    }
     return {
       id: item.id,
       question: item.questionText,
+      context: toPracticeItemContext(item.contextBlock),
       explanation: item.aiExplanationText,
       type: toContentBankItemType(item.type),
       status,
@@ -581,13 +853,17 @@ export class ContentBankService {
    * @param id - The item's id.
    * @param next - The status to move it to.
    */
-  async updateItemStatus(id: string, next: ContentBankStatus): Promise<ContentBankStatusChange> {
+  async updateItemStatus(
+    id: string,
+    next: ContentBankStatus,
+    actorId: string,
+  ): Promise<ContentBankStatusChange> {
     const question = await this.prisma.question.findUnique({
       where: { id },
       include: {
         topic: { select: { name: true } },
         questionItem: { select: { id: true } },
-        questionDraft: { select: { status: true } },
+        questionDraft: { select: { status: true, submittedById: true, lastEditedById: true } },
       },
     });
     if (!question || (!question.questionItem && !question.questionDraft)) {
@@ -599,16 +875,17 @@ export class ContentBankService {
       );
     }
 
-    const from = draftStatus(question.questionDraft!.status);
-    if (from === next) {
-      return {
-        id,
-        from,
-        status: next,
-        question: question.questionText,
-        topicName: question.topic.name,
-      };
-    }
+    const draft = question.questionDraft!;
+    const from = draftStatus(draft.status);
+    const change = {
+      id,
+      from,
+      status: next,
+      question: question.questionText,
+      topicName: question.topic.name,
+      authorId: draft.submittedById,
+    };
+    if (from === next) return change;
     const moves = statusMovesFor(from);
     if (!moves.allowed.includes(next)) {
       const reason =
@@ -621,30 +898,17 @@ export class ContentBankService {
     }
 
     if (next !== 'published') {
-      await this.prisma.questionDraft.update({
-        where: { id },
-        data: { status: next === 'under-review' ? ReviewStatus.PENDING : ReviewStatus.REJECTED },
-      });
-      return {
-        id,
-        from,
-        status: next,
-        question: question.questionText,
-        topicName: question.topic.name,
-      };
+      await this.prisma.questionDraft.update({ where: { id }, data: draftStatusData(next) });
+      return change;
     }
 
+    const selfApproval = selfApprovalBlockedReason(draft, actorId);
+    if (selfApproval) throw new ForbiddenException(selfApproval);
     await this.prisma.$transaction([
       this.prisma.questionDraft.delete({ where: { id } }),
       this.prisma.questionItem.create({ data: { id } }),
     ]);
-    return {
-      id,
-      from,
-      status: 'published',
-      question: question.questionText,
-      topicName: question.topic.name,
-    };
+    return change;
   }
 
   /**
@@ -653,13 +917,13 @@ export class ContentBankService {
    * database). Returns what was deleted for the other admins' notification.
    * @param id - The item's id.
    */
-  async deleteItem(id: string): Promise<ContentBankEventSubject> {
+  async deleteItem(id: string): Promise<DeletedContentBankItem> {
     const question = await this.prisma.question.findUnique({
       where: { id },
       include: {
         topic: { select: { name: true } },
         questionItem: { select: { id: true } },
-        questionDraft: { select: { status: true } },
+        questionDraft: { select: { status: true, submittedById: true } },
         _count: { select: { responses: true, mockExamItems: true } },
       },
     });
@@ -688,6 +952,7 @@ export class ContentBankService {
         question: question.questionText,
         topicName: question.topic.name,
         status: 'published',
+        authorId: null,
       };
     }
 
@@ -696,6 +961,7 @@ export class ContentBankService {
       question: question.questionText,
       topicName: question.topic.name,
       status: draftStatus(question.questionDraft!.status),
+      authorId: question.questionDraft!.submittedById,
     };
   }
 
@@ -811,107 +1077,45 @@ export class ContentBankService {
   }
 
   /**
-   * @description Lists Content Bank rows for the Admin table — published `Question` rows plus
-   * `QuestionDraft` rows still in the review workflow (D1: two physically separate tables),
-   * merged into one `ContentBankItem` shape and sorted by last update. Fetches a bounded slice
-   * from each table and merges/paginates in application code rather than one query spanning both
-   * tables — simplest correct thing at this project's pilot scale (NFR target: ≥600 items);
-   * revisit if the content bank grows well past that.
+   * @description Lists Content Bank rows for the Admin table — published questions plus those
+   * still in the review workflow, newest change first, one page at a time. Every question's
+   * content lives on `Question` whatever its state (see `Question`'s doc comment), so this is one
+   * paged query with an exact total: no row is ever out of reach, however large the bank grows.
    */
   async listItems(query: ListItemsQuery): Promise<ListItemsResult> {
-    const wantsPublishedOnly = query.status === 'published';
-    const wantsDraftOnly = query.status === 'draft' || query.status === 'under-review';
-    const emptyFetch: FetchedItems = { items: [], count: 0 };
-
-    const [publishedResult, draftResult] = await Promise.all([
-      wantsDraftOnly ? Promise.resolve(emptyFetch) : this.fetchQuestions(query),
-      wantsPublishedOnly ? Promise.resolve(emptyFetch) : this.fetchQuestionDrafts(query),
-    ]);
-
-    const merged = [...publishedResult.items, ...draftResult.items].sort(
-      (a, b) => new Date(b.lastUpdated).getTime() - new Date(a.lastUpdated).getTime(),
-    );
-
-    const start = (query.page - 1) * query.pageSize;
-    return {
-      items: merged.slice(start, start + query.pageSize),
-      // The real count matching the query, independent of the MAX_MERGE_FETCH-capped fetch above
-      // — see FetchedItems. Still doesn't make rows past the cap reachable (see the class doc
-      // comment on `listItems`), only reports the correct total/last-page number.
-      total: publishedResult.count + draftResult.count,
-    };
-  }
-
-  private async fetchQuestions(query: ListItemsQuery): Promise<FetchedItems> {
     const mappedType = query.type ? fromContentBankItemType(query.type) : undefined;
     const where: Prisma.QuestionWhereInput = {
-      ...PUBLISHED_QUESTION_FILTER,
+      ...listStatusFilter(query.status),
       ...(query.topic ? { topic: { name: query.topic } } : {}),
       ...(mappedType ? { type: mappedType } : {}),
     };
 
-    const [items, count] = await Promise.all([
+    const [rows, total] = await Promise.all([
       this.prisma.question.findMany({
         where,
-        include: { topic: true },
-        orderBy: { updatedAt: 'desc' },
-        take: MAX_MERGE_FETCH,
+        include: {
+          topic: { select: { name: true } },
+          questionItem: { select: { id: true } },
+          questionDraft: { select: { status: true } },
+        },
+        // `id` breaks ties so a row can't appear on two pages (or none) when timestamps match.
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
       }),
       this.prisma.question.count({ where }),
     ]);
 
     return {
-      items: items.map((item) => ({
-        id: item.id,
-        question: item.questionText,
-        topic: item.topic.name,
-        type: toContentBankItemType(item.type),
-        status: 'published',
-        lastUpdated: item.updatedAt.toISOString(),
+      items: rows.map((row) => ({
+        id: row.id,
+        question: row.questionText,
+        topic: row.topic.name,
+        type: toContentBankItemType(row.type),
+        status: row.questionItem ? 'published' : draftStatus(row.questionDraft!.status),
+        lastUpdated: row.updatedAt.toISOString(),
       })),
-      count,
-    };
-  }
-
-  private async fetchQuestionDrafts(query: ListItemsQuery): Promise<FetchedItems> {
-    const mappedType = query.type ? fromContentBankItemType(query.type) : undefined;
-    // APPROVED drafts never persist — `review-queue/` deletes the draft the moment it creates the
-    // matching `Question` row, so `status` is only ever PENDING or REJECTED here in practice.
-    const statusFilter: Prisma.QuestionDraftWhereInput['status'] =
-      query.status === 'draft'
-        ? ReviewStatus.REJECTED
-        : query.status === 'under-review'
-          ? ReviewStatus.PENDING
-          : { not: ReviewStatus.APPROVED };
-
-    const where: Prisma.QuestionDraftWhereInput = {
-      status: statusFilter,
-      question: {
-        ...(query.topic ? { topic: { name: query.topic } } : {}),
-        ...(mappedType ? { type: mappedType } : {}),
-      },
-    };
-
-    const [drafts, count] = await Promise.all([
-      this.prisma.questionDraft.findMany({
-        where,
-        include: { question: { include: { topic: true } } },
-        orderBy: { question: { updatedAt: 'desc' } },
-        take: MAX_MERGE_FETCH,
-      }),
-      this.prisma.questionDraft.count({ where }),
-    ]);
-
-    return {
-      items: drafts.map((draft) => ({
-        id: draft.id,
-        question: draft.question.questionText,
-        topic: draft.question.topic.name,
-        type: toContentBankItemType(draft.question.type),
-        status: draft.status === ReviewStatus.REJECTED ? 'draft' : 'under-review',
-        lastUpdated: draft.question.updatedAt.toISOString(),
-      })),
-      count,
+      total,
     };
   }
 
@@ -1161,23 +1365,5 @@ export class ContentBankService {
     }
 
     return { itemCountByTopicId, totalItems, totalPoints };
-  }
-
-  /**
-   * @description The item's own AI-generated explanation (`Question.aiExplanationText`) — `null`
-   * when the item doesn't exist, or `itemId` isn't a well-formed id (`ExplainItemDto.itemId` is
-   * still client-supplied at this demo/stepping-stone stage and may not reference a real
-   * `Question`).
-   */
-  async getExplanation(itemId: string): Promise<string | null> {
-    try {
-      const item = await this.prisma.questionItem.findUnique({
-        where: { id: itemId },
-        select: { question: { select: { aiExplanationText: true } } },
-      });
-      return item?.question.aiExplanationText.trim() || null;
-    } catch {
-      return null;
-    }
   }
 }

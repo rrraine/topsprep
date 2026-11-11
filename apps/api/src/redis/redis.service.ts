@@ -185,4 +185,15 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     );
     return { count, ttlMs, isBlocked: isBlockedFlag === 1, blockTtlMs };
   }
+
+  /**
+   * @description Read-only counterpart to `checkRateLimit` — returns `hitsKey`'s current count
+   * and remaining TTL without incrementing anything. For a display-only caller (e.g. an AI-budget
+   * indicator) that must never itself spend the quota it's reporting on.
+   * @param hitsKey - The same hit-counter key `checkRateLimit` increments.
+   */
+  async peekHits(hitsKey: string): Promise<{ count: number; ttlMs: number }> {
+    const [count, ttlMs] = await Promise.all([this.client.get(hitsKey), this.client.pttl(hitsKey)]);
+    return { count: count ? Number(count) : 0, ttlMs: Math.max(0, ttlMs) };
+  }
 }

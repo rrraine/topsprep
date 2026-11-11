@@ -60,7 +60,7 @@ export function AiExplanationPanel({
 
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-pb-border-strong bg-pb-surface-2 p-3.5">
-      <p className="text-[10px] font-bold tracking-wider text-pb-muted uppercase">Explanation</p>
+      <p className="text-[10px] font-bold tracking-wider text-pb-muted uppercase">AI Explanation</p>
       {status === 'loading' ? (
         <div className="flex flex-col gap-1.5" aria-busy="true">
           <div className="h-3 w-full animate-pulse rounded bg-pb-surface-3" />

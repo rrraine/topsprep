@@ -17,11 +17,11 @@ import {
   PlayIcon,
   TopicIcon,
   type PbSegmentedOption,
+  useGuidedTour,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
-import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { EMPTY_STUDY_PLAN_OVERVIEW, fetchStudyPlanOverview } from '../../lib/study-plan-api';

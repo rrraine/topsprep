@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import {
+  AiTokensBar,
   BenchmarkPanel,
   FocusAreaPanel,
   GoalPanel,
@@ -16,14 +17,16 @@ import {
   UpNextCard,
   WeekPanel,
   type FocusAreaItem,
+  useGuidedTour,
 } from '@topsprep/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
-import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
+import { useAiGradingBudget } from '../../lib/hooks/use-ai-grading-budget';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
+import { useMockExamEligibility } from '../../lib/hooks/use-mock-exam-eligibility';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { fetchKnowledgeMap } from '../../lib/progress-api';
 import {
@@ -103,6 +106,9 @@ export default function StudentDashboardPage(): React.JSX.Element {
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
   const { data, isLoading, error } = useStudentDashboardOverview();
   const countdown = useExamCountdown(data.countdown);
+  const { data: mockExamEligibility } = useMockExamEligibility();
+  const { data: aiBudget } = useAiGradingBudget();
+  const mockExamCoolingDown = mockExamEligibility?.availability === 'cooldown';
   const [tourOpen, setTourOpen] = useGuidedTour('dashboard', shellProps.identity.email);
   const [leftTab, setLeftTab] = useState<LeftTab>('focus-area');
   const [rightTab, setRightTab] = useState<RightTab>('week');
@@ -212,6 +218,17 @@ export default function StudentDashboardPage(): React.JSX.Element {
           </div>
         </div>
 
+        {aiBudget ? (
+          <AiTokensBar
+            strip
+            remaining={aiBudget.remaining}
+            limit={aiBudget.limit}
+            percentRemaining={aiBudget.percentRemaining}
+            resetsInSeconds={aiBudget.resetsInSeconds}
+            available={aiBudget.available}
+          />
+        ) : null}
+
         <div className="flex flex-wrap items-start gap-5">
           <div id="d-weak" className="min-w-0 flex-[2_1_420px]">
             <PbFileTabs
@@ -252,6 +269,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
                   onOpenModule={(code) => router.push(`/progress?focus=${code}`)}
                   onStartZen={() => router.push('/practice/zen')}
                   onStartMockExam={() => router.push('/practice/mock-exam')}
+                  mockExamDisabled={mockExamCoolingDown}
                 />
               ) : data.benchmark ? (
                 <BenchmarkPanel
@@ -270,8 +288,11 @@ export default function StudentDashboardPage(): React.JSX.Element {
                   </p>
                   <button
                     type="button"
-                    onClick={() => router.push('/practice/mock-exam')}
-                    className="mt-3 h-10 rounded-full bg-pb-green-700 px-5 text-sm font-semibold text-pb-surface hover:bg-pb-green-800"
+                    onClick={
+                      mockExamCoolingDown ? undefined : () => router.push('/practice/mock-exam')
+                    }
+                    disabled={mockExamCoolingDown}
+                    className="mt-3 h-10 rounded-full bg-pb-green-700 px-5 text-sm font-semibold text-pb-surface hover:bg-pb-green-800 disabled:cursor-not-allowed disabled:bg-pb-surface-3 disabled:text-pb-muted disabled:hover:bg-pb-surface-3"
                   >
                     Start Mock Exam
                   </button>
@@ -316,6 +337,7 @@ export default function StudentDashboardPage(): React.JSX.Element {
                   scoreChangePoints={data.goal.scoreChangePoints}
                   scoreChangeSinceLabel={data.goal.scoreChangeSinceLabel}
                   masteryProgress={data.goal.masteryProgress}
+                  roughPracticeProgress={data.goal.roughPracticeProgress}
                 />
               )}
             </div>

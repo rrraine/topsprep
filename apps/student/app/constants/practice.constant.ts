@@ -4,6 +4,10 @@ export const PRACTICE_AREA_OVERVIEW_ENDPOINT = '/student/practice/overview';
 /** Scratch-run route for coding items (`execution/`, Judge0). */
 export const RUN_CODE_ENDPOINT = '/student/practice/run-code';
 
+/** AI Grading Usage bar's data (`AiGradingBudgetStatus`) — a read-only peek at the Zen/Targeted
+ *  AI-grading budget, shown in the session header, Dashboard and Review tab. */
+export const AI_GRADING_BUDGET_ENDPOINT = '/student/practice/ai-budget';
+
 /** Languages a practice coding item can be answered in — mirrors the backend's
  *  `SUPPORTED_LANGUAGES` (`apps/api/src/execution/constants/execution.constant.ts`). */
 export const PRACTICE_CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascript'] as const;

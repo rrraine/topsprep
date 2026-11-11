@@ -8,6 +8,7 @@ import {
   DownloadIcon,
   FilterPopover,
   MIN_VISIBLE_USER_MANAGEMENT_COLUMNS,
+  PbGuidedTour,
   PlusIcon,
   SearchIcon,
   USER_MANAGEMENT_TOGGLEABLE_COLUMNS,
@@ -29,6 +30,7 @@ import {
   USER_MANAGEMENT_FILTER_GROUPS,
 } from '../constants/user-management.constant';
 import { createUser } from '../../lib/user-management-api';
+import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
 import { useUserManagement } from '../../lib/hooks/use-user-management';
 import { saveUserProfilePreview } from '../../lib/user-profile-preview';
 
@@ -43,6 +45,7 @@ import { saveUserProfilePreview } from '../../lib/user-profile-preview';
  */
 export default function AdminUserManagementPage(): React.JSX.Element {
   const router = useRouter();
+  const tour = useAdminGuidedTour('user-management');
   const toast = useToast();
   const { data, isLoading, error, refetch } = useUserManagement();
 
@@ -113,6 +116,7 @@ export default function AdminUserManagementPage(): React.JSX.Element {
       title="User Management"
       description="Students on Pebble, how active they are, and their current level."
       fillHeight
+      onHelpClick={tour.start}
     >
       <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
         {error ? (
@@ -121,7 +125,7 @@ export default function AdminUserManagementPage(): React.JSX.Element {
           </p>
         ) : null}
 
-        <div className="grid shrink-0 grid-cols-2 gap-4 sm:max-w-md">
+        <div id="um-stats" className="grid shrink-0 grid-cols-2 gap-4 sm:max-w-md">
           {isLoading ? (
             <>
               <DashboardSkeleton minHeight={64} />
@@ -143,7 +147,7 @@ export default function AdminUserManagementPage(): React.JSX.Element {
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div id="um-tools" className="flex shrink-0 flex-wrap items-center gap-2">
           <FilterPopover
             groups={USER_MANAGEMENT_FILTER_GROUPS}
             selected={selectedFilters}
@@ -166,6 +170,7 @@ export default function AdminUserManagementPage(): React.JSX.Element {
           </div>
 
           <button
+            id="um-add"
             type="button"
             onClick={() => setIsAddUserOpen(true)}
             className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.primary}`}
@@ -191,15 +196,17 @@ export default function AdminUserManagementPage(): React.JSX.Element {
           />
         </div>
 
-        <UserManagementTable
-          users={filteredUsers}
-          total={displayTotal}
-          visibleColumnIds={visibleColumnIds}
-          isLoading={isLoading}
-          emptyMessage={isFiltering ? 'No users match these filters.' : 'No users enrolled yet.'}
-          onViewUser={handleViewUser}
-          className="min-h-0 flex-1"
-        />
+        <div id="um-table" className="flex min-h-0 flex-1 flex-col">
+          <UserManagementTable
+            users={filteredUsers}
+            total={displayTotal}
+            visibleColumnIds={visibleColumnIds}
+            isLoading={isLoading}
+            emptyMessage={isFiltering ? 'No users match these filters.' : 'No users enrolled yet.'}
+            onViewUser={handleViewUser}
+            className="min-h-0 flex-1"
+          />
+        </div>
       </div>
 
       <AddUserModal
@@ -209,6 +216,8 @@ export default function AdminUserManagementPage(): React.JSX.Element {
         programs={STUDENT_PROGRAM_OPTIONS}
         yearLevels={STUDENT_YEAR_LEVEL_OPTIONS}
       />
+
+      <PbGuidedTour steps={tour.steps} open={tour.open} onClose={tour.close} />
     </AdminShell>
   );
 }

@@ -211,7 +211,15 @@ export class PreAssessmentService implements OnModuleInit {
       const domain = domains.get(item.module)!;
       domain.earned += earned;
       domain.possible += item.points;
-      return { questionId: item.id, choice, timeMs: response?.timeMs ?? 0, earned };
+      return {
+        questionId: item.id,
+        choice,
+        timeMs: response?.timeMs ?? 0,
+        earned,
+        points: item.points,
+        module: item.module,
+        topicName: item.topicName,
+      };
     });
 
     const domainScores = [...domains.values()];

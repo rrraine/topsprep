@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AiTokensBar,
   McqPractice,
   PbButton,
   PracticeSessionFrame,
@@ -20,7 +21,8 @@ import {
   type AdaptivePracticeMode,
   type PracticeSlot,
 } from '../../../lib/hooks/use-adaptive-practice-session';
-import { gradeSummaryOf, toFreeTextAnswer } from '../../../lib/practice-routing-api';
+import { useAiGradingBudget } from '../../../lib/hooks/use-ai-grading-budget';
+import { gradeFeedbackOf, gradeScoreOf, toFreeTextAnswer } from '../../../lib/practice-routing-api';
 import { reportQuestion } from '../../../lib/report-question';
 
 export interface AdaptivePracticeHostProps {
@@ -101,6 +103,7 @@ export function AdaptivePracticeHost({
   const router = useRouter();
   const session = useAdaptivePracticeSession(mode, config);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const aiBudgetQuery = useAiGradingBudget();
 
   const { slots, ensureLookahead } = session;
   const totalQuestions = slots.length;
@@ -215,13 +218,32 @@ export function AdaptivePracticeHost({
   // Drives the top bar's per-question dot strip. Correctness only ever shows when feedback is
   // allowed for this attempt (`revealFeedback`) — otherwise every answered question reads as the
   // neutral "ungraded" tone, same as a response grading couldn't produce a right/wrong verdict
-  // for, so the dots never leak an answer the student isn't supposed to see yet.
+  // for, so the dots never leak an answer the student isn't supposed to see yet. Tile color is
+  // driven by `pointsAwarded` rather than the binary `isCorrect` — a partially-matched Short
+  // Answer or a partial-credit rubric score (Description/Critical Thinking) reads green on any
+  // non-zero score, red only when graded 0, so partial credit never reads as a flat miss.
   const questionStatuses: QuestionDotStatus[] = slots.map((entry) => {
     if (!entry.result) return entry.viewed ? 'viewed' : 'unanswered';
-    const isCorrect = entry.result.grading.isCorrect;
-    if (!revealFeedback || isCorrect === null) return 'ungraded';
-    return isCorrect ? 'correct' : 'wrong';
+    const { grading } = entry.result;
+    if (!revealFeedback || grading.status !== 'graded') return 'ungraded';
+    return (grading.pointsAwarded ?? 0) > 0 ? 'correct' : 'wrong';
   });
+
+  // Running total for the sidebar's live score — the numerator only counts points actually
+  // graded so far, but the denominator covers every question already seen (`viewed`), not just
+  // the answered ones, so it reflects what's in play the moment a question opens. A response the
+  // AI rubric failed to grade (Description/Critical Thinking only — `grading.status ===
+  // 'ungraded'`) drops out of the denominator too: it never earned a verdict, so it shouldn't
+  // silently count against the score like a wrong answer would.
+  const scoreEarned = slots.reduce(
+    (sum, entry) => sum + (entry.result?.grading.pointsAwarded ?? 0),
+    0,
+  );
+  const scoreMax = slots.reduce((sum, entry) => {
+    if (!entry.viewed) return sum;
+    if (entry.result?.grading.status === 'ungraded') return sum;
+    return sum + entry.item.maxPoints;
+  }, 0);
 
   const sharedProps = {
     status,
@@ -237,15 +259,10 @@ export function AdaptivePracticeHost({
     currentIndex,
     answeredQuestionIds: slots.filter((entry) => entry.result).map((entry) => entry.item.id),
     flaggedQuestionIds: slots.filter((entry) => entry.flagged).map((entry) => entry.item.id),
-    notesValue: slot?.notes ?? '',
-    onNotesChange: (value: string) => {
-      if (slot) session.updateSlot(slot.item.id, { notes: value });
-    },
     onReportQuestion: slot
       ? (report: QuestionReport) =>
           reportQuestion('Practice', slot.item.id, currentIndex + 1, report)
       : undefined,
-    notesSaveState: 'idle' as AnswerSaveState,
     flagged: slot?.flagged ?? false,
     onToggleFlag: () => {
       if (slot) session.updateSlot(slot.item.id, { flagged: !slot.flagged });
@@ -270,8 +287,6 @@ export function AdaptivePracticeHost({
       error={session.error}
       onRetry={session.retry}
       modeLabel={MODE_LABEL[mode]}
-      sessionNumber={session.summary?.sessionNumber ?? 1}
-      instantFeedback={revealFeedback}
       questions={slots.map((entry) => ({
         id: entry.item.id,
         areaCode: entry.item.domainCode,
@@ -288,6 +303,20 @@ export function AdaptivePracticeHost({
       onFinishConfirmed={exit}
       onRunScratchCode={runScratchCode}
       topic={mode === 'ZEN' ? null : topicHeading}
+      scoreEarned={scoreEarned}
+      scoreMax={scoreMax}
+      aiTokensBar={
+        aiBudgetQuery.data ? (
+          <AiTokensBar
+            strip
+            remaining={aiBudgetQuery.data.remaining}
+            limit={aiBudgetQuery.data.limit}
+            percentRemaining={aiBudgetQuery.data.percentRemaining}
+            resetsInSeconds={aiBudgetQuery.data.resetsInSeconds}
+            available={aiBudgetQuery.data.available}
+          />
+        ) : null
+      }
     >
       {status === 'success' && slot ? renderQuestion() : null}
     </PracticeSessionFrame>
@@ -311,7 +340,10 @@ export function AdaptivePracticeHost({
           onAnswerChange={(value) => session.updateSlot(slot.item.id, { draft: value })}
           answerSaveState={saveStateOf(slot)}
           answerLocked={slot.result !== null || slot.pending}
-          gradeSummary={slot.result ? gradeSummaryOf(slot.result) : null}
+          gradeScore={slot.result ? gradeScoreOf(slot.result) : null}
+          gradeFeedback={slot.result ? gradeFeedbackOf(slot.result) : null}
+          isCorrect={slot.result ? slot.result.grading.isCorrect : null}
+          matchedByIndex={slot.result ? slot.result.grading.matchedByIndex : null}
           onRevealRequested={(answer) => {
             if (slot.result || slot.pending) return;
             // A blank reveal is a peek — recorded as a miss.

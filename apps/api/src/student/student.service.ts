@@ -2,17 +2,17 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { ThrottlerException } from '@nestjs/throttler';
 import { SessionMode } from '@topsprep/db';
 import type {
+  AiGradingBudgetStatus,
   CodeExecutionRequest,
   CodeExecutionResult,
   PreAssessmentResult,
   PreAssessmentReview,
   PreAssessmentView,
   SubmitPreAssessmentRequest,
-  ExplanationRequest,
-  ExplanationResult,
   ItemGradingResult,
   KnowledgeMapOverview,
   LibraryOverview,
+  MockExamHistoryOverview,
   PracticeAreaOverview,
   PracticeConfig,
   PracticeRecentSession,
@@ -47,6 +47,7 @@ import {
   maxPointsFor,
   parsePracticeItemAnswer,
   toAnswerReveal,
+  validFreeTextPartCount,
   type GradableContent,
 } from '../content-bank/index.js';
 import { AppConfigService } from '../config/index.js';
@@ -101,7 +102,7 @@ const UP_NEXT_CAROUSEL_SIZE = 3;
 
 // Per-account AI-grading budget — a little above AiCallThrottleGuard's 20/5min, since a practice
 // session answers items back-to-back, but still a hard ceiling on billed AI calls per account.
-const AI_GRADING_WINDOW_MS = 300_000;
+const AI_GRADING_WINDOW_MS = 600_000;
 const AI_GRADING_LIMIT = 30;
 
 /** MCQ and Short Answer (always exact-match now) grade deterministically; Description/Critical
@@ -127,7 +128,6 @@ export class StudentService {
     private readonly authService: AuthService,
     private readonly executionService: ExecutionService,
     private readonly progressSyncService: ProgressSyncService,
-    private readonly aiGatewayService: AiGatewayService,
     private readonly contentBankService: ContentBankService,
     private readonly gradingService: GradingService,
     private readonly roadmapService: RoadmapService,
@@ -138,6 +138,7 @@ export class StudentService {
     private readonly supportService: SupportService,
     private readonly preAssessmentService: PreAssessmentService,
     private readonly schoolService: SchoolService,
+    private readonly aiGateway: AiGatewayService,
   ) {}
 
   /** Onboarding/Account › Profile's school typeahead. See `SchoolService.suggest`'s doc comment. */
@@ -171,22 +172,6 @@ export class StudentService {
   ): Promise<CodeExecutionResult | MockExamRunResult> {
     const result = await this.executionService.run(request);
     return context === 'mock-exam' ? redactRunResultForMockExam(result) : result;
-  }
-
-  /**
-   * @description Per-item explanation. The item's `aiExplanationText` is now generated and
-   * stored at authoring time (`Question.aiExplanationText`, NOT NULL) rather than cached
-   * on-demand — so this just reads it straight back when the item is real. Same
-   * demo/stepping-stone caveat as `runCode`: the item's question/correct-answer text still comes
-   * straight from the client for now rather than a Content Bank lookup by `itemId`, so a
-   * client-supplied `itemId` that doesn't reference a real `Question` falls through to a fresh
-   * AI Gateway call instead.
-   */
-  async explainItem(request: ExplanationRequest): Promise<ExplanationResult> {
-    const explanation = await this.contentBankService.getExplanation(request.itemId);
-    if (explanation) return { succeeded: true, explanation };
-
-    return this.aiGatewayService.explainItem(request);
   }
 
   async startPracticeSession(
@@ -298,6 +283,7 @@ export class StudentService {
       methods: ['revealed'],
       rubric: [],
       matchedAnswers: [],
+      matchedByIndex: [],
       feedback: null,
     };
     const mastery = await this.progressSyncService.recordPracticeResponse({
@@ -342,7 +328,13 @@ export class StudentService {
     await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
 
     const answer = parsePracticeItemAnswer(item.content, rawAnswer);
-    if (mayCallAi(item.content)) await this.chargeAiGradingBudget(userId);
+    // Only the subquestions the deterministic gate clears reach the AI (`GradingService` grades
+    // each one independently) — the budget charge mirrors that exactly, one use per part that
+    // will actually call the AI, 0 if none will.
+    if (mayCallAi(item.content)) {
+      const validParts = validFreeTextPartCount(item.content, answer);
+      if (validParts > 0) await this.chargeAiGradingBudget(userId, validParts);
+    }
     const grading = await this.gradingService.grade(item, answer);
 
     const mastery = await this.progressSyncService.recordPracticeResponse({
@@ -365,23 +357,62 @@ export class StudentService {
   }
 
   /**
+   * @description Read-only peek at the Zen/Targeted AI-grading budget `chargeAiGradingBudget`
+   * charges against — what the tokens-left bar (session header, Dashboard, Review tab) renders.
+   * Never increments the count itself, so reading it never costs the student a use. Also reports
+   * `available` — app-wide, from `AiGatewayService.isAiAvailable()` — so the bar can show a fixed
+   * "AI is not available right now" state once the AI's own quota is exhausted, regardless of how
+   * much of this account's own budget is left.
+   */
+  async getAiGradingBudget(userId: string): Promise<AiGradingBudgetStatus> {
+    if (this.appConfig.isTest) {
+      return {
+        remaining: AI_GRADING_LIMIT,
+        limit: AI_GRADING_LIMIT,
+        percentRemaining: 100,
+        resetsInSeconds: 0,
+        available: true,
+      };
+    }
+    const [{ totalHits, timeToExpire }, available] = await Promise.all([
+      this.rateLimiter.peek('ai-grading', userId),
+      this.aiGateway.isAiAvailable(),
+    ]);
+    const remaining = Math.max(0, AI_GRADING_LIMIT - totalHits);
+    return {
+      remaining,
+      limit: AI_GRADING_LIMIT,
+      percentRemaining: Math.round((remaining / AI_GRADING_LIMIT) * 100),
+      resetsInSeconds: timeToExpire,
+      available,
+    };
+  }
+
+  /**
    * Per-account brake on AI-graded answers — the same cost concern as `AiCallThrottleGuard`, but
    * charged only for item types that can reach the AI, so a fast MCQ/Identification session (no AI
-   * call) is never blocked by it. Never throws on a Redis outage (`RedisRateLimiterService`).
+   * call) is never blocked by it. Charges one unit per AI call the answer is about to make
+   * (`validFreeTextPartCount` — N for an N-subquestion Description/Critical Thinking answer with N
+   * parts clearing the floor, fewer if some don't), so the tokens-left bar (`getAiGradingBudget`)
+   * reflects real AI spend, not just response count. Stops at the first blocked increment rather
+   * than always spending the full `uses` count. Never throws on a Redis outage
+   * (`RedisRateLimiterService`).
    */
-  private async chargeAiGradingBudget(userId: string): Promise<void> {
+  private async chargeAiGradingBudget(userId: string, uses: number): Promise<void> {
     if (this.appConfig.isTest) return;
-    const { isBlocked, timeToBlockExpire } = await this.rateLimiter.checkAndIncrement(
-      'ai-grading',
-      userId,
-      AI_GRADING_WINDOW_MS,
-      AI_GRADING_LIMIT,
-      AI_GRADING_WINDOW_MS,
-    );
-    if (isBlocked) {
-      throw new ThrottlerException(
-        `Too many AI-graded answers — try again in ${timeToBlockExpire} seconds`,
+    for (let i = 0; i < uses; i++) {
+      const { isBlocked, timeToBlockExpire } = await this.rateLimiter.checkAndIncrement(
+        'ai-grading',
+        userId,
+        AI_GRADING_WINDOW_MS,
+        AI_GRADING_LIMIT,
+        AI_GRADING_WINDOW_MS,
       );
+      if (isBlocked) {
+        throw new ThrottlerException(
+          `Too many AI-graded answers — try again in ${timeToBlockExpire} seconds`,
+        );
+      }
     }
   }
 
@@ -397,7 +428,6 @@ export class StudentService {
     const countdown = toExamCountdown(effectiveTargetExamDate, user.goalCompetencyLevel, now);
     const plan = await this.roadmapService.buildStudyPlan(userId, {
       goalCompetencyLevel: user.goalCompetencyLevel,
-      daysUntilExam: daysUntilExamFrom(countdown),
       studyDaysUntilExam: studyDaysUntilExam(now, effectiveTargetExamDate, user.studyDays),
       examHasPassed: countdown.examHasPassed,
     });
@@ -409,6 +439,15 @@ export class StudentService {
         targetExamDate: effectiveTargetExamDate ? toIsoDateOnly(effectiveTargetExamDate) : null,
       },
     };
+  }
+
+  /**
+   * @description Progress page's Mock Exam history and "Biggest gain" slot — always the real
+   * mastery-gain topic from `mockExamService.getHistory` (or `null` when no topic's mastery
+   * actually improved since the last attempt), never a roadmap fallback.
+   */
+  async getMockExamHistory(userId: string): Promise<MockExamHistoryOverview> {
+    return this.mockExamService.getHistory(userId);
   }
 
   /**
@@ -667,7 +706,6 @@ export class StudentService {
         this.progressSyncService.getStudyActivitySummary(userId),
         this.roadmapService.buildStudyPlan(userId, {
           goalCompetencyLevel: user.goalCompetencyLevel,
-          daysUntilExam,
           studyDaysUntilExam: studyDaysUntilExam(now, effectiveTargetExamDate, user.studyDays),
           examHasPassed: countdown.examHasPassed,
         }),
@@ -679,7 +717,10 @@ export class StudentService {
       ]);
 
     const currentPoints = aggregateScore.currentPoints;
-    const currentLevel = topcitLevelForScore(currentPoints);
+    // Pre-Mock-Exam, there's no real score to bucket into a level yet — default the level-progress
+    // math to the bottom (0) rather than guessing from practice; the headline itself shows `--`
+    // separately via `currentPoints` staying `null`.
+    const currentLevel = topcitLevelForScore(currentPoints ?? 0);
     const nextFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? null;
     const goalFloor =
       user.goalCompetencyLevel !== null
@@ -755,10 +796,11 @@ export class StudentService {
         levelLabel: topcitGoalLevelLabel(user.goalCompetencyLevel),
         currentPoints,
         targetPoints: goalFloor,
-        pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - currentPoints),
+        pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - (currentPoints ?? 0)),
         scoreChangePoints: aggregateScore.scoreChangePoints,
         scoreChangeSinceLabel: aggregateScore.scoreChangeSinceLabel,
         masteryProgress: toMasteryProgress(radar),
+        roughPracticeProgress: aggregateScore.roughPracticeProgress,
       },
       missions,
       hasTakenPreAssessment: preAssessment !== null,

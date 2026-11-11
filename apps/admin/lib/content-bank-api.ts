@@ -10,7 +10,10 @@ import type {
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
-import { CONTENT_BANK_ITEMS_ENDPOINT } from '../app/constants/content-bank.constant';
+import {
+  CONTENT_BANK_FETCH_PAGE_SIZE,
+  CONTENT_BANK_ITEMS_ENDPOINT,
+} from '../app/constants/content-bank.constant';
 import { API_BASE_URL } from './env';
 
 const CONTENT_BANK_TAXONOMY_ENDPOINT = '/admin/content-bank/taxonomy';
@@ -32,20 +35,28 @@ function mapContentBankListResponse(raw: unknown): ContentBankListResponse {
 }
 
 /**
- * @description Fetches the Content Bank item list from the backend. Never throws on a
- * missing/malformed payload — callers get an all-empty `ContentBankListResponse` instead, so the
- * table can render its empty state. Still throws on a network failure or non-OK response, since
- * those are distinct from "the backend has no items yet".
- * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
+ * @description Fetches one page of the Content Bank item list. Never throws on a
+ * missing/malformed payload — returns an all-empty `ContentBankListResponse` instead. Still throws
+ * on a network failure or non-OK response.
+ * @param page - 1-based page number.
+ * @param signal - Optional `AbortSignal` to cancel the request.
  */
-export async function fetchContentBankItems(
+async function fetchContentBankItemsPage(
+  page: number,
   signal?: AbortSignal,
 ): Promise<ContentBankListResponse> {
-  const response = await authorizedFetch(`${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}`, {
-    credentials: 'include',
-    headers: { ...authHeader() },
-    signal,
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(CONTENT_BANK_FETCH_PAGE_SIZE),
   });
+  const response = await authorizedFetch(
+    `${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}?${params.toString()}`,
+    {
+      credentials: 'include',
+      headers: { ...authHeader() },
+      signal,
+    },
+  );
 
   if (!response.ok) {
     throw new Error(`Failed to fetch Content Bank items: ${response.status}`);
@@ -53,6 +64,30 @@ export async function fetchContentBankItems(
 
   const raw: unknown = await response.json();
   return mapContentBankListResponse(raw);
+}
+
+/**
+ * @description Fetches the whole Content Bank, a page at a time, so the page's client-side
+ * search, filters and "Show More" cover every item rather than only the newest page. Stops at
+ * `total`, or at the first empty page if questions were deleted while it was loading. Never throws on a missing/malformed payload — callers get an
+ * all-empty `ContentBankListResponse` instead, so the table can render its empty state. Still
+ * throws on a network failure or non-OK response, since those are distinct from "the backend has
+ * no items yet".
+ * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
+ */
+export async function fetchContentBankItems(
+  signal?: AbortSignal,
+): Promise<ContentBankListResponse> {
+  const first = await fetchContentBankItemsPage(1, signal);
+  const items = [...first.items];
+  let page = 1;
+  while (items.length < first.total) {
+    page += 1;
+    const next = await fetchContentBankItemsPage(page, signal);
+    if (next.items.length === 0) break;
+    items.push(...next.items);
+  }
+  return { items, total: first.total };
 }
 
 /**

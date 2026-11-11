@@ -1,12 +1,14 @@
 import { InternalServerErrorException, BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import {
+  isFreeTextResponseValid,
   maxPointsFor,
   parsePracticeItemAnswer,
   readGradableContent,
   resolveMcqAnswerText,
   toAnswerReveal,
   toStudentItemContent,
+  validFreeTextPartCount,
   type GradableContent,
   type QuestionContentRow,
 } from './item-content.util.js';
@@ -197,7 +199,11 @@ describe('sub-questions', () => {
     const content = readGradableContent(row(['first', 'second']));
     expect(content).toEqual({
       type: 'description',
-      data: { modelAnswerText: 'Question 1: first\n\nQuestion 2: second', subQuestionCount: 2 },
+      data: {
+        modelAnswerText: 'Question 1: first\n\nQuestion 2: second',
+        subQuestionCount: 2,
+        modelAnswerParts: ['first', 'second'],
+      },
     });
     expect(toStudentItemContent(content)).toMatchObject({
       type: 'description',
@@ -219,7 +225,11 @@ describe('sub-questions', () => {
     const content = readGradableContent(ctRow);
     expect(content).toEqual({
       type: 'critical-thinking',
-      data: { modelAnswerText: 'Question 1: first\n\nQuestion 2: second', subQuestionCount: 2 },
+      data: {
+        modelAnswerText: 'Question 1: first\n\nQuestion 2: second',
+        subQuestionCount: 2,
+        modelAnswerParts: ['first', 'second'],
+      },
       score: 60,
     });
     expect(toStudentItemContent(content)).toMatchObject({
@@ -237,5 +247,92 @@ describe('sub-questions', () => {
     };
     const content = readGradableContent(ctRow);
     expect(toStudentItemContent(content)).not.toHaveProperty('subQuestionCount');
+  });
+});
+
+describe('isFreeTextResponseValid', () => {
+  const descriptive = (modelText: string[]) =>
+    readGradableContent({
+      type: 'DESCRIPTIVE',
+      criticalThinkingScore: null,
+      mcqOption: null,
+      modelAnswer: { modelText },
+    });
+
+  it('is always valid for item types other than Description/Critical Thinking', () => {
+    const mcq = readGradableContent(
+      row({ type: 'MULTIPLE_CHOICE', mcqOption: { options: ['x'], correctAnswer: ['x'] } }),
+    );
+    expect(isFreeTextResponseValid(mcq, { type: 'multiple-choice', selectedOptionId: 'x' })).toBe(
+      true,
+    );
+  });
+
+  it('rejects a Description answer under the word/char floor', () => {
+    const content = descriptive(['model']);
+    expect(isFreeTextResponseValid(content, { type: 'description', text: 'too short' })).toBe(
+      false,
+    );
+  });
+
+  it('accepts a Description answer that clears the floor', () => {
+    const content = descriptive(['model']);
+    expect(
+      isFreeTextResponseValid(content, {
+        type: 'description',
+        text: 'A long enough answer to clear the floor',
+      }),
+    ).toBe(true);
+  });
+
+  it('rejects a multi-part answer when one subquestion is left blank', () => {
+    const content = descriptive(['first', 'second']);
+    expect(
+      isFreeTextResponseValid(content, {
+        type: 'description',
+        text: 'Question 1:\nA long enough answer for the first part\n\nQuestion 2:\n',
+      }),
+    ).toBe(false);
+  });
+});
+
+describe('validFreeTextPartCount', () => {
+  const descriptive = (modelText: string[]) =>
+    readGradableContent({
+      type: 'DESCRIPTIVE',
+      criticalThinkingScore: null,
+      mcqOption: null,
+      modelAnswer: { modelText },
+    });
+
+  it('is always 0 for item types other than Description/Critical Thinking', () => {
+    const mcq = readGradableContent(
+      row({ type: 'MULTIPLE_CHOICE', mcqOption: { options: ['x'], correctAnswer: ['x'] } }),
+    );
+    expect(validFreeTextPartCount(mcq, { type: 'multiple-choice', selectedOptionId: 'x' })).toBe(0);
+  });
+
+  it('is 0 for a single-part answer under the floor, 1 once it clears it', () => {
+    const content = descriptive(['model']);
+    expect(validFreeTextPartCount(content, { type: 'description', text: 'too short' })).toBe(0);
+    expect(
+      validFreeTextPartCount(content, {
+        type: 'description',
+        text: 'A long enough answer to clear the floor',
+      }),
+    ).toBe(1);
+  });
+
+  it('counts only the subquestions that clear the floor, not the ones left blank', () => {
+    const content = descriptive(['first', 'second', 'third']);
+    expect(
+      validFreeTextPartCount(content, {
+        type: 'description',
+        text:
+          'Question 1:\nA long enough answer for the first part\n\n' +
+          'Question 2:\n\n' +
+          'Question 3:\nA long enough answer for the third part',
+      }),
+    ).toBe(2);
   });
 });

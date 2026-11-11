@@ -5,6 +5,7 @@ import {
   DESCRIPTIVE_POINTS,
   MCQ_POINTS,
   SHORT_ANSWER_POINTS,
+  validateFreeTextResponse,
   type CriticalThinkingContentData,
   type DescriptiveContentData,
   type ItemAnswerReveal,
@@ -96,15 +97,15 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
       const modelText = row.modelAnswer?.modelText;
       if (!modelText || modelText.length === 0) return malformed();
       if (modelText.length > 1) {
-        // One model answer per sub-question — grade the whole answer against all of them, labelled
-        // the same way the student's answer is ("Question 1: …").
+        // One model answer per sub-question — `modelAnswerParts` grades each part against its own
+        // entry with its own AI call; `modelAnswerText` stays the label-joined blob for the
+        // post-attempt reveal ("Question 1: …").
         return {
           type: 'description',
           data: {
-            modelAnswerText: modelText
-              .map((text, index) => `Question ${index + 1}: ${text}`)
-              .join('\n\n'),
+            modelAnswerText: joinModelAnswerParts(modelText),
             subQuestionCount: modelText.length,
+            modelAnswerParts: modelText,
           },
         };
       }
@@ -116,15 +117,14 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
         return malformed();
       }
       if (modelText.length > 1) {
-        // Same convention as Descriptive above: one model answer per sub-question, graded as a
-        // whole against all of them, labelled the same way the student's answer is.
+        // Same convention as Descriptive above: one model answer per sub-question, each graded
+        // against its own entry with its own AI call.
         return {
           type: 'critical-thinking',
           data: {
-            modelAnswerText: modelText
-              .map((text, index) => `Question ${index + 1}: ${text}`)
-              .join('\n\n'),
+            modelAnswerText: joinModelAnswerParts(modelText),
             subQuestionCount: modelText.length,
+            modelAnswerParts: modelText,
           },
           score: row.criticalThinkingScore,
         };
@@ -136,6 +136,41 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
       };
     }
   }
+}
+
+const SUBQUESTIONS_MARKER = '///SUBQUESTIONS';
+const SUB_PART_HEADER = /\/\/\/\(\d+\)/g;
+const SUB_ANSWER_LABEL = /^Question (\d+):[ \t]*/gm;
+
+/** How many `///(1)`, `///(2)`… parts follow a question's `///SUBQUESTIONS` marker — 0 when it
+ *  has none (a single-part question). Same convention `splitSubQuestionPrompt` (@topsprep/ui)
+ *  splits on for the student view. */
+export function countSubQuestionParts(questionText: string): number {
+  const markerIndex = questionText.indexOf(SUBQUESTIONS_MARKER);
+  if (markerIndex === -1) return 0;
+  return [...questionText.slice(markerIndex).matchAll(SUB_PART_HEADER)].length;
+}
+
+/** One model answer per sub-question, labelled the way the student's answer is ("Question 1: …"). */
+export function joinModelAnswerParts(parts: string[]): string {
+  return parts.map((text, index) => `Question ${index + 1}: ${text}`).join('\n\n');
+}
+
+/** Reverse of `joinModelAnswerParts` — `null` unless `text` is exactly `count` parts labelled
+ *  "Question 1:" … "Question {count}:" in order, with nothing before the first label. */
+export function splitModelAnswerParts(text: string, count: number): string[] | null {
+  const labels = [...text.matchAll(SUB_ANSWER_LABEL)];
+  if (labels.length !== count || text.slice(0, labels[0]?.index).trim()) return null;
+  const parts: string[] = [];
+  for (const [position, label] of labels.entries()) {
+    if (Number(label[1]) !== position + 1) return null;
+    const start = label.index! + label[0].length;
+    const end = labels[position + 1]?.index ?? text.length;
+    const part = text.slice(start, end).trim();
+    if (!part) return null;
+    parts.push(part);
+  }
+  return parts;
 }
 
 /** Points an item is worth — fixed for MCQ (5) / short-answer (10) / description (30), admin-set
@@ -200,6 +235,51 @@ export function toAnswerReveal(content: GradableContent): ItemAnswerReveal {
     case 'critical-thinking':
       return { ...reveal, modelAnswer: content.data.modelAnswerText };
   }
+}
+
+/**
+ * @description Deterministic pre-AI gate for a Description/Critical Thinking answer — `false`
+ * means `GradingService.grade` will reject it (0 points, no AI call) without needing to run the
+ * check twice, so callers that charge the per-account AI-grading budget *before* grading (see
+ * `StudentService.submitPracticeResponse`) can skip the charge on an answer this short. Always
+ * `true` for every other item type (nothing to validate).
+ */
+export function isFreeTextResponseValid(
+  content: GradableContent,
+  answer: PracticeItemAnswer,
+): boolean {
+  if (content.type === 'description' && answer.type === 'description') {
+    return validateFreeTextResponse(answer.text, content.data.subQuestionCount).valid;
+  }
+  if (content.type === 'critical-thinking' && answer.type === 'critical-thinking') {
+    return validateFreeTextResponse(answer.text, content.data.subQuestionCount).valid;
+  }
+  return true;
+}
+
+/**
+ * @description How many of a Description/Critical Thinking answer's subquestions clear the
+ * deterministic floor and will actually reach the AI — `GradingService` now grades only those
+ * parts (an invalid one is scored 0 without blocking the rest), so the AI-grading budget should
+ * charge the same count, not an all-or-nothing charge for the whole response. `0` means the
+ * response won't spend any AI budget at all. Always `0` for a non-free-text answer (never
+ * consulted — `mayCallAi`-style callers gate on content type first).
+ */
+export function validFreeTextPartCount(
+  content: GradableContent,
+  answer: PracticeItemAnswer,
+): number {
+  if (content.type === 'description' && answer.type === 'description') {
+    return validateFreeTextResponse(answer.text, content.data.subQuestionCount).parts.filter(
+      (part) => part.error === null,
+    ).length;
+  }
+  if (content.type === 'critical-thinking' && answer.type === 'critical-thinking') {
+    return validateFreeTextResponse(answer.text, content.data.subQuestionCount).parts.filter(
+      (part) => part.error === null,
+    ).length;
+  }
+  return 0;
 }
 
 function boundedString(value: unknown, field: string, maxChars: number): string {

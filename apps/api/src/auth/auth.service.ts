@@ -90,6 +90,11 @@ interface MonthlyRegistrationCount {
   count: number;
 }
 
+/** "First Last", or the email when both names are blank. */
+function displayName(user: { firstName: string; lastName: string; email: string }): string {
+  return [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email;
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -563,6 +568,31 @@ export class AuthService {
       select: { id: true },
     });
     return admins.map((admin) => admin.id);
+  }
+
+  /**
+   * @description Display names ("First Last", falling back to the email) for the given user ids —
+   * who wrote, edited or acted on a question in the Review queue. Unknown ids are left out.
+   * @param ids - User ids; duplicates are fine.
+   */
+  async findDisplayNamesByIds(ids: string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Map();
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: unique } },
+      select: { id: true, firstName: true, lastName: true, email: true },
+    });
+    return new Map(users.map((user) => [user.id, displayName(user)]));
+  }
+
+  /** Every Admin and Admin reviewer, by name — the Review queue history's person filter. */
+  async listStaffNames(): Promise<{ id: string; name: string }[]> {
+    const staff = await this.prisma.user.findMany({
+      where: { role: { in: [Role.ADMIN, Role.ADMIN_REVIEWER] }, softDeletedAt: null },
+      select: { id: true, firstName: true, lastName: true, email: true },
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+    });
+    return staff.map((user) => ({ id: user.id, name: displayName(user) }));
   }
 
   /** Summary counts for the User Management page's KPI cards. */

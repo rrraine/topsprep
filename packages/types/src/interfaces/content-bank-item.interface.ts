@@ -110,6 +110,8 @@ export type ContentBankItemContent =
 export interface ContentBankItemDetail {
   id: string;
   question: string;
+  /** The context block shown above `question`, or `null` when it has none. */
+  context: PracticeItemContext | null;
   explanation: string;
   type: ContentBankItemType;
   status: ContentBankStatus;

@@ -1,5 +1,5 @@
 export { ContentBankModule } from './content-bank.module.js';
-export { ContentBankService } from './content-bank.service.js';
+export { ContentBankService, selfApprovalBlockedReason } from './content-bank.service.js';
 export type {
   ContentBankEventSubject,
   ContentBankStatusChange,
@@ -7,6 +7,8 @@ export type {
   CreatedContentBankItem,
   ContentStats,
   CreatedItemEvent,
+  DeletedContentBankItem,
+  ReviewDraftRecord,
   DraftActivityEvent,
   GradableItemRecord,
   MockExamCandidate,
@@ -20,10 +22,12 @@ export { CONTENT_BANK_STATUS_LABEL } from './content-bank-rules.util.js';
 export { GradingService } from './grading/grading.service.js';
 export type { GradableItem } from './grading/grading.service.js';
 export {
+  isFreeTextResponseValid,
   maxPointsFor,
   parsePracticeItemAnswer,
   readGradableContent,
   toAnswerReveal,
+  validFreeTextPartCount,
   type GradableContent,
 } from './grading/item-content.util.js';
 export { PreAssessmentService } from './pre-assessment/pre-assessment.service.js';

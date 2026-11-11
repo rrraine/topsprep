@@ -34,6 +34,7 @@ export function buildPreAssessmentFixture(): PreAssessmentFile {
         slot: `${domain}-${index + 1}`,
         module: domain,
         subtopic: 'Fixture',
+        topicName: 'Fixture Topic',
         difficulty,
         cognitive: 'remember',
         format: 'text',

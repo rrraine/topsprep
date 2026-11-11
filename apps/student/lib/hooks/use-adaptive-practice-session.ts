@@ -41,8 +41,7 @@ export interface PracticeSlot {
   question: PracticeQuestion;
   /** Selected option id, free-text answer, or source code. */
   draft: string;
-  /** Private notes, flags, and self-ratings stay on this device — no backend for them yet. */
-  notes: string;
+  /** Flags and self-ratings stay on this device — no backend for them yet. */
   flagged: boolean;
   selfAssessment: PracticeSelfAssessment | null;
   result: PracticeResponseResult | null;
@@ -146,7 +145,6 @@ function toSlot(item: StudentPracticeItem): PracticeSlot {
     item,
     question: toPracticeQuestion(item),
     draft: '',
-    notes: '',
     flagged: false,
     selfAssessment: null,
     result: null,

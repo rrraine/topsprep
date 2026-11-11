@@ -1026,36 +1026,33 @@ that's its own follow-up, not bundled into this fix.
 
 - `.github/workflows/ci.yml` — new `Test` step running `pnpm turbo run test`
 
-## 37. [API] `explain-item`/`run-code` trust client-supplied item content instead of resolving `itemId` server-side
+## 37. [API] `run-code` trusts client-supplied item content instead of resolving `itemId` server-side
 
-`ExplainItemDto` takes `itemId`, `itemType`, `question`, `correctAnswer?`, `studentAnswer` straight
-from the request body — `StudentService.explainItem` passes it through unchanged to
-`AiGatewayService.explainItem`, and `content-bank/` has no `itemId`-lookup logic at all yet
-(grepped: zero hits for `itemId` under `apps/api/src/content-bank/`). `itemId` is accepted but never
-used to look anything up, so a client can currently ask the AI Gateway to "explain" arbitrary
-unrelated text rather than a real item's content — the same client-supplied-content gap
-`RunCodeDto`/`runCode` already had (arbitrary source against arbitrary client-supplied test cases,
-not an item's real hidden test cases). Flagged during PR #20 review
-(github.com/rrraine/topsprep/pull/20#issuecomment-5665471795) and addressed in `2aca8ec`, which fixed
-the other 4 findings from that review (rate limiting, key-in-URL logging, a timeout-specific test,
-and documenting both routes) but correctly left this one as an explicit documented limitation rather
-than a partial/fake fix — there's no real seeded Content Bank item yet to resolve `itemId` against.
+`RunCodeDto` takes arbitrary client-supplied `sourceCode`/`testCases` straight from the request
+body and executes them via Judge0 (`execution/`) rather than loading an item's real hidden test
+cases by `itemId` — `content-bank/` has no `itemId`-lookup logic for this yet. Flagged during PR
+#20 review (github.com/rrraine/topsprep/pull/20#issuecomment-5665471795) and addressed in `2aca8ec`,
+which fixed the other 4 findings from that review (rate limiting, key-in-URL logging, a
+timeout-specific test, and documenting the route) but correctly left this one as an explicit
+documented limitation rather than a partial/fake fix — there's no real seeded Content Bank item yet
+to resolve `itemId` against.
+
+This item originally covered a sibling gap in `explain-item`/`ExplainItemDto` too (the same
+client-supplied-content shape, for the AI Gateway's per-item explanation call). That half is now
+moot — `explain-item` was deleted outright as orphaned/superseded dead code rather than fixed (see
+#43) — so only `run-code` remains open here.
 
 Not implementing now — blocked on Content Bank having real seeded items. The blocker got heavier
 on 2026-11-03: the `docs/question_bank/` import scripts and source spreadsheets this was waiting on
 being "updated and re-run" were deleted outright (dead `PERFORMANCE`-type tooling, swept up
 together with its still-live-type siblings — see `docs/CODE-MAP.md`), so unblocking this now needs
 a from-scratch importer, not a re-run of anything that still exists. Fix once Content Bank ships
-real data: trim `ExplainItemDto` to `itemId` + `studentAnswer`, and have `StudentService` resolve the real
-item's `question`/`correctAnswer` server-side from `content-bank/` before calling the AI Gateway,
-same shape as `run-code`'s eventual fix (load hidden test cases by item id instead of trusting the
-client's).
+real data: have `StudentService` load the item's real hidden test cases by `itemId` from
+`content-bank/` before calling `execution/`, instead of trusting the client's.
 
-- `apps/api/src/student/dto/explain-item.dto.ts` — `itemId`, `question`, `correctAnswer` currently
-  client-supplied and unvalidated against any real item
-- `apps/api/src/student/student.service.ts` — `explainItem`, `runCode`
-- `apps/api/src/student/student.controller.ts` — `explainItem`, `runCode` route comments
-- `docs/API-ENDPOINTS.md` — "Demo/stepping-stone routes — client-supplied item content" section
+- `apps/api/src/student/student.service.ts` — `runCode`
+- `apps/api/src/student/student.controller.ts` — `runCode` route comments
+- `docs/API-ENDPOINTS.md` — "Demo/stepping-stone route — client-supplied item content" section
 
 ## 38. [API] Diagnostic response grading (`isCorrect`) is client-supplied, not server-graded (moot)
 
@@ -1229,7 +1226,7 @@ deliberate placeholder, not a bug to fix opportunistically.
 - `apps/api/src/ai-gateway/ai-gateway.service.ts` — `GRADING_STANDARD_GUIDANCE`
 - `packages/db/schema.prisma` — `DescriptionGradingConfig` (now unused, not dropped)
 
-## 43. [STUDENT] `explain-item` (the live per-answer AI explanation call) has no caller left — orphaned, not dropped
+## 43. [STUDENT] `explain-item` (the live per-answer AI explanation call) has no caller left — orphaned, not dropped (resolved — deleted)
 
 The Student practice templates' AI Explanation panel (`AiExplanationPanel`, shown in
 `McqPractice.tsx`/`ShortAnswerPractice.tsx`) was rewired, per the developer's explicit
@@ -1239,18 +1236,23 @@ AI Gateway." That removed the only two real call sites of this path:
 `AdaptivePracticeHost.tsx`'s `onExplainAnswer: explainItem` wiring, and the Results page's
 now-removed stub (`onExplainAnswer: async () => ({ succeeded: false, explanation: '' })`).
 
-Left in place, not deleted, since removing a whole endpoint wasn't explicitly asked — but every
-link in this chain now has zero callers:
+**2026-11-10:** deleted outright, end to end, during an AI-prompt/token-cost review — every link in
+the chain was confirmed to have zero callers, so there was nothing left to orphan:
 
-- `apps/student/lib/explain-item-api.ts` — `explainItem()`, the fetch wrapper.
-- `POST /student/practice/explain-item` (`StudentController.explainItem`,
-  `apps/api/src/student/student.controller.ts`) — already self-documented as a "Demo/
-  stepping-stone for the AI Gateway (SP1-86)" whose item text is client-supplied rather than
-  loaded by `itemId`, not core infrastructure.
-- `StudentService.explainItem` (`apps/api/src/student/student.service.ts`).
-- `AiGatewayService.explainItem` (`apps/api/src/ai-gateway/ai-gateway.service.ts`) — the AI
-  Gateway's other two methods (`gradeWithRubric`, `writeRoadmapReason`) are unaffected and still
-  have real callers.
+- `apps/student/lib/explain-item-api.ts` — deleted (`explainItem()`, the fetch wrapper).
+- `POST /student/practice/explain-item` (`StudentController.explainItem`) — route deleted.
+- `StudentService.explainItem` — deleted, along with its only dependency on `AiGatewayService`
+  (`apps/api/src/student/student.module.ts` no longer imports `AiGatewayModule`).
+- `AiGatewayService.explainItem`/`buildExplanationPrompt` — deleted. `gradeWithRubric` was
+  unaffected at the time and still has a real caller; `writeRoadmapReason` was also deleted shortly
+  after in the same review (see the note below).
+- `ContentBankService.getExplanation` — deleted (its only caller was `StudentService.explainItem`;
+  the real explanation path, `Question.aiExplanationText` served directly on graded responses, is
+  untouched).
+- `ExplainItemDto`, `ExplanationRequest`/`ExplanationResult` (`@topsprep/types`) — deleted.
+- `AiCallThrottleGuard` — kept (still exported from `ai-gateway/`, documented as currently unused),
+  since it's a generic per-account AI-call rate limiter meant for reuse by the next route that
+  calls the AI Gateway directly, not something specific to `explain-item`.
 
 Revisit if this per-answer personalized-explanation feature is wanted again — or remove the whole
 chain (route, DTO, service methods, frontend wrapper) if it's confirmed dead for good.

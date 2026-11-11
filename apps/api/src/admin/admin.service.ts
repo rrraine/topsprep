@@ -250,10 +250,19 @@ export class AdminService {
     }));
 
     const draftEvents: DashboardActivityItem[] = recentDrafts.map((draft) => {
-      // `QuestionDraft` has no `reviewedAt`/`submittedAt` (dropped with the review audit trail) —
-      // an APPROVED draft never persists (the row is deleted the moment it's promoted), so
+      // An APPROVED draft never persists (the row is deleted the moment it's promoted), so
       // REJECTED is the only "reviewed" state left here; `updatedAt` stands in for when that
-      // happened, `createdAt` for when it was submitted.
+      // happened, `createdAt` for when it was submitted. The Review queue's Activity tab has the
+      // exact history (`question_activities`).
+      if (draft.status === ReviewStatus.DRAFT) {
+        return {
+          id: `draft-saved-${draft.id}`,
+          icon: 'content',
+          title: 'Draft saved',
+          subtitle: draft.topicName,
+          timestamp: draft.updatedAt.toISOString(),
+        };
+      }
       if (draft.status === ReviewStatus.REJECTED) {
         return {
           id: `draft-reviewed-${draft.id}`,

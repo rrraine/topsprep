@@ -1,15 +1,22 @@
 'use client';
 
-import type {
-  PracticeFreeTextQuestion,
-  PracticeQuestionNavItem,
-  PracticeSelfAssessment,
+import {
+  validateFreeTextResponse,
+  type FreeTextValidationError,
+  type PracticeFreeTextQuestion,
+  type PracticeQuestionNavItem,
+  type PracticeSelfAssessment,
 } from '@topsprep/types';
 import { useEffect, useRef, useState } from 'react';
+import { CheckIcon } from '../icons/CheckIcon';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
+import { WarningIcon } from '../icons/WarningIcon';
+import { XIcon } from '../icons/XIcon';
 import { AiExplanationPanel, type AiExplanationStatus } from '../shared/AiExplanationPanel';
 import {
+  FREE_TEXT_ERROR_LABEL,
   ShortAnswerBlanks,
+  splitBlanks,
   splitSubQuestionPrompt,
   SubQuestionAnswer,
   SubQuestionNote,
@@ -27,13 +34,42 @@ import { RevealAnswerToggle } from './RevealAnswerToggle';
 
 const AUTOSAVE_DEBOUNCE_MS = 600;
 
+/** Pulls the raw point value out of `gradeScoreOf`'s "Score: 6.67 / 10" label — `null` for the
+ *  ungraded notice or the revealed-answer label, neither of which carries a score. */
+function parsePointsAwarded(gradeScore: string | null): number | null {
+  const match = gradeScore ? /^Score:\s*([\d.]+)\s*\//.exec(gradeScore) : null;
+  return match ? Number(match[1]) : null;
+}
+
+/** Matches `applyGradedResult`'s collapsed "Question 2 — 9 / 12" row (multi-part Description/
+ *  Critical Thinking only) — group 1 is the points awarded for that subquestion. */
+const SUB_QUESTION_KEY_POINT_RE = /^Question \d+ — ([\d.]+) \/ [\d.]+$/;
+
+/** Builds the per-subquestion tab/box coloring map from `applyGradedResult`'s collapsed rows —
+ *  one row per part, already in part order (`groupRubricBySubQuestion` sorts by index and
+ *  Description/Critical Thinking never have `matchedAnswers` rows ahead of them), so each row's
+ *  position in `keyPoints` is that part's own 0-based index. `true` on that part's own non-zero
+ *  score, `false` on exactly 0 — including a part the AI never graded (too-short/blank, or the
+ *  whole item revealed before grading, both of which default to 0 in `groupRubricBySubQuestion`).
+ *  `null` while ungraded (`keyPoints` not populated yet). */
+function subQuestionGradesOf(keyPoints: readonly string[]): Map<number, boolean> | null {
+  const awardedByIndex = keyPoints
+    .map((point) => SUB_QUESTION_KEY_POINT_RE.exec(point))
+    .filter((match): match is RegExpExecArray => match !== null)
+    .map((match) => Number(match[1]));
+  if (awardedByIndex.length === 0) return null;
+  return new Map(awardedByIndex.map((awarded, index): [number, boolean] => [index, awarded > 0]));
+}
+
 const SELF_ASSESSMENT_OPTIONS: { value: PracticeSelfAssessment; label: string }[] = [
   { value: 'learning', label: 'Learning' },
   { value: 'reviewing', label: 'Reviewing' },
   { value: 'mastered', label: 'Mastered' },
 ];
 
-type FeedbackTab = 'rationale' | 'notes';
+/** Hidden per developer decision (2026-11-10, CLOSED_DECISIONS.md) — kept wired so it can be
+ *  re-enabled without rebuilding the handler/data plumbing. */
+const SELF_ASSESSMENT_ENABLED = false;
 
 export interface ShortAnswerPracticeProps {
   /** Shows a "Report this question" link under the answers when given. */
@@ -47,8 +83,8 @@ export interface ShortAnswerPracticeProps {
   /** e.g. "Zen Mode" or "Study Area". */
   readonly modeLabel: string;
   readonly sessionNumber: number;
-  /** The current question's topic, bare name only (no syllabus code) — shown under
-   *  "Question N". `question.topic` carries the trail shown above it instead. */
+  /** The current question's topic, bare name only (no syllabus code) — shown above
+   *  "Question N". */
   readonly topicName: string;
   readonly questions: readonly PracticeQuestionNavItem[];
   /** One entry per question, in `questions` order — the top bar's dot strip. */
@@ -65,10 +101,6 @@ export interface ShortAnswerPracticeProps {
   readonly onAnswerChange: (value: string) => void;
   readonly answerSaveState: AnswerSaveState;
 
-  readonly notesValue: string;
-  readonly onNotesChange: (value: string) => void;
-  readonly notesSaveState: AnswerSaveState;
-
   readonly flagged: boolean;
   readonly onToggleFlag: () => void;
 
@@ -81,9 +113,21 @@ export interface ShortAnswerPracticeProps {
    *  arrives. Omit for client-graded (placeholder) data. */
   readonly onRevealRequested?: (answer: string) => void;
   /** One-line grade shown above the model answer once graded, e.g. "Score: 6.67 / 10". */
-  readonly gradeSummary?: string | null;
+  readonly gradeScore?: string | null;
+  /** The AI grader's feedback description, shown under `gradeScore`. `null`/omitted when there's
+   *  none (e.g. revealed/ungraded). */
+  readonly gradeFeedback?: string | null;
   /** Read-only answer box — set once the answer has been graded (it can't be resubmitted). */
   readonly answerLocked?: boolean;
+  /** Short Answer only (`ItemGradingResult.isCorrect`) — drives the single-box field's green
+   *  check/red X once graded, the same binary convention MCQ uses. `null`/omitted (ungraded, or
+   *  Descriptive/Critical Thinking's rubric scoring) shows no icon. */
+  readonly isCorrect?: boolean | null;
+  /** Short Answer's several-blanks case only (`ItemGradingResult.matchedByIndex`) — one entry per
+   *  blank, in the student's answer order, used to color that blank green/red once graded.
+   *  Position-based, so two blanks sharing the same accepted-answer text never cross-highlight
+   *  each other. `null`/omitted shows no per-blank coloring. */
+  readonly matchedByIndex?: readonly boolean[] | null;
 
   readonly onJumpTo: (index: number) => void;
   readonly onPrevious: () => void;
@@ -112,13 +156,12 @@ export interface ShortAnswerPracticeProps {
 
 /**
  * @description Study Area/Zen Mode's free-text template (Figma 520:21 attempt state, 520:1742
- * feedback/Rationale state, 520:2017 feedback/Notes state — one screen, not three routes), shared
- * by Short Answer, Descriptive, and Critical Thinking (`PracticeFreeTextQuestion`) — the header
- * chip's type label is the only thing that changes between them. Owns the attempt → feedback →
- * notes UI state (reveal open/closed, active tab, direction-aware transition, exit modal,
- * session-nav drawer) and the debounced autosave draft for both the answer and the private notes
- * field. Persistence (answer, notes, flag, self-assessment) is delegated to the caller via props —
- * this component never calls an API directly.
+ * feedback/Rationale state — one screen, not three routes), shared by Short Answer, Descriptive,
+ * and Critical Thinking (`PracticeFreeTextQuestion`) — the header chip's type label is the only
+ * thing that changes between them. Owns the attempt → feedback UI state (reveal open/closed,
+ * direction-aware transition, exit modal, session-nav drawer) and the debounced autosave draft
+ * for the answer. Persistence (answer, flag, self-assessment) is delegated to the caller via
+ * props — this component never calls an API directly.
  *
  * Unlike Mock Exam, feedback (model answer, key points, teacher review, self-assessment) reveals
  * per item here — that's the whole point of Study Area/Zen Mode's review loop (SRS §Study
@@ -142,16 +185,16 @@ export function ShortAnswerPractice({
   answerValue,
   onAnswerChange,
   answerSaveState,
-  notesValue,
-  onNotesChange,
-  notesSaveState,
   flagged,
   onToggleFlag,
   selfAssessment,
   onSelfAssessmentChange,
   onRevealRequested,
-  gradeSummary = null,
+  gradeScore = null,
+  gradeFeedback = null,
   answerLocked = false,
+  isCorrect = null,
+  matchedByIndex = null,
   onJumpTo,
   onPrevious,
   onNext,
@@ -167,15 +210,16 @@ export function ShortAnswerPractice({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [revealed, setRevealed] = useState(() => readOnly);
-  const [activeTab, setActiveTab] = useState<FeedbackTab>('rationale');
 
   const [answerDraft, setAnswerDraft] = useState('');
-  const [notesDraft, setNotesDraft] = useState('');
   const [displayAnswerSaveState, setDisplayAnswerSaveState] = useState<AnswerSaveState>('idle');
-  const [displayNotesSaveState, setDisplayNotesSaveState] = useState<AnswerSaveState>('idle');
+  // Set only by a blocked Submit/Reveal click — never nags proactively while the student is
+  // still typing. The errors actually shown (`errorsByIndex` below) are recomputed live from
+  // `answerDraft` every render, so they clear themselves the moment the draft passes, without
+  // needing their own effect.
+  const [attemptedBlockedSubmit, setAttemptedBlockedSubmit] = useState(false);
 
   const answerDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const notesDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousIndex = useRef(currentIndex);
 
   const totalQuestions = questions.length;
@@ -191,45 +235,33 @@ export function ShortAnswerPractice({
       : 'loading';
   const explanation = question.modelAnswer ? question.explanation : null;
 
-  // Re-sync drafts and reset per-question UI state (reveal/tab) whenever the question changes,
-  // and flush any not-yet-fired autosave for the question being left so a fast Next/Previous
-  // never drops an edit. Only flushes if there's actually a pending debounce — otherwise
-  // navigating away from an untouched question would needlessly re-save its unchanged value and
-  // flash a stale "Saved" indicator on the next question.
+  // Re-sync the answer draft and reset per-question UI state (reveal) whenever the question
+  // changes, and flush any not-yet-fired autosave for the question being left so a fast
+  // Next/Previous never drops an edit. Only flushes if there's actually a pending debounce —
+  // otherwise navigating away from an untouched question would needlessly re-save its unchanged
+  // value and flash a stale "Saved" indicator on the next question.
   useEffect(() => {
     if (answerDebounce.current) {
       clearTimeout(answerDebounce.current);
       answerDebounce.current = null;
       onAnswerChange(answerDraft);
     }
-    if (notesDebounce.current) {
-      clearTimeout(notesDebounce.current);
-      notesDebounce.current = null;
-      onNotesChange(notesDraft);
-    }
     setAnswerDraft(answerValue);
-    setNotesDraft(notesValue);
     setDisplayAnswerSaveState('idle');
-    setDisplayNotesSaveState('idle');
-    setRevealed(readOnly);
-    setActiveTab('rationale');
+    setRevealed(readOnly || answerLocked);
+    setAttemptedBlockedSubmit(false);
     if (previousIndex.current !== currentIndex) {
       setDirection(currentIndex > previousIndex.current ? 'forward' : 'backward');
       previousIndex.current = currentIndex;
     }
     return () => {
       if (answerDebounce.current) clearTimeout(answerDebounce.current);
-      if (notesDebounce.current) clearTimeout(notesDebounce.current);
     };
   }, [question.id]);
 
   useEffect(() => {
     setDisplayAnswerSaveState(answerSaveState);
   }, [answerSaveState]);
-
-  useEffect(() => {
-    setDisplayNotesSaveState(notesSaveState);
-  }, [notesSaveState]);
 
   if (status === 'pending') return <ShortAnswerPracticeSkeleton />;
   if (status === 'error') {
@@ -242,15 +274,6 @@ export function ShortAnswerPractice({
     answerDebounce.current = setTimeout(() => {
       answerDebounce.current = null;
       onAnswerChange(value);
-    }, AUTOSAVE_DEBOUNCE_MS);
-  }
-
-  function handleNotesDraftChange(value: string): void {
-    setNotesDraft(value);
-    if (notesDebounce.current) clearTimeout(notesDebounce.current);
-    notesDebounce.current = setTimeout(() => {
-      notesDebounce.current = null;
-      onNotesChange(value);
     }, AUTOSAVE_DEBOUNCE_MS);
   }
 
@@ -273,6 +296,107 @@ export function ShortAnswerPractice({
   const { stem: promptStem, parts: subPrompts } =
     subCount > 1 ? splitSubQuestionPrompt(question.prompt) : { stem: question.prompt, parts: [] };
   const wordCount = answerDraft.trim().length === 0 ? 0 : answerDraft.trim().split(/\s+/).length;
+  // Deterministic pre-AI gate (Description/Critical Thinking only — Short Answer is exact-match,
+  // one-word correct answers are expected there). Recomputed every render so the Submit button's
+  // blocked look, and any shown errors, track the draft live.
+  const needsFreeTextValidation =
+    question.type === 'description' || question.type === 'critical-thinking';
+  const freeTextValidation = needsFreeTextValidation
+    ? validateFreeTextResponse(answerDraft, subCount > 1 ? subCount : 1)
+    : null;
+  // Short Answer has no AI gate, but Submit still shouldn't go through with a blank required
+  // field — blocked as long as any of its blanks (one, for a single-box question) is empty, and
+  // auto-unblocks the moment every blank has something in it.
+  const shortAnswerIsBlocked =
+    question.type === 'short-answer'
+      ? splitBlanks(answerDraft, blankCount).some((blank) => blank.trim().length === 0)
+      : false;
+  const answerIsBlocked = freeTextValidation ? !freeTextValidation.valid : shortAnswerIsBlocked;
+  // Live "looks acceptable" hint for Description/Critical Thinking — `error === null` is exactly
+  // `validatePart`'s pass case, so this doubles as "clears the word/char floor right now",
+  // recomputed every render straight off the draft, same as `freeTextValidation` itself.
+  const validByIndex = freeTextValidation
+    ? new Map(freeTextValidation.parts.map((part) => [part.index, part.error === null]))
+    : null;
+  // Points to exactly which blank(s) blocked the click — Description/Critical Thinking from the
+  // AI gate's own error codes, Short Answer from the same empty-blank check as `answerIsBlocked`
+  // — so the red border lands on the source of the error, not just the Submit button.
+  const errorsByIndex = !attemptedBlockedSubmit
+    ? undefined
+    : freeTextValidation
+      ? new Map(
+          freeTextValidation.parts
+            .filter((part) => part.error !== null)
+            .map((part) => [part.index, part.error as FreeTextValidationError]),
+        )
+      : question.type === 'short-answer'
+        ? new Map(
+            splitBlanks(answerDraft, blankCount)
+              .map((blank, index): [number, FreeTextValidationError] | null =>
+                blank.trim().length === 0 ? [index, 'empty'] : null,
+              )
+              .filter((entry): entry is [number, FreeTextValidationError] => entry !== null),
+          )
+        : undefined;
+
+  // Answer-key-revealed responses are always recorded as a miss, regardless of type — covers
+  // Descriptive/Critical Thinking (no `isCorrect`/`matchedByIndex` of their own) as well as Short
+  // Answer, so the tabs/box turn red the same way a wrong graded answer would.
+  const isRevealedMiss = Boolean(gradeScore?.startsWith('Answer revealed'));
+  // The AI rubric call itself failed (`gradeScoreOf`'s ungraded notice) — not a verdict on the
+  // answer, so it's colored amber rather than red/green everywhere it would otherwise show a
+  // correctness tone.
+  const isUngraded = Boolean(gradeScore?.startsWith("We couldn't grade"));
+  // Once graded, colors each blank green/red like MCQ colors its options — a blank "hits" only if
+  // the grader recorded *that exact position* as matched (`matchedByIndex`), never by looking the
+  // blank's text up in the matched-answers list — two blanks can share the same accepted-answer
+  // text, and a text lookup would wrongly color both green when only one position actually
+  // matched. Short Answer's several-blanks case only. Every blank gets colored, including ones
+  // left empty: a partial reveal (some blanks filled, others skipped) marks the skipped ones red
+  // off their own `matchedByIndex` entry, and a fully blank reveal (`revealPracticeItem`'s
+  // shortcut — `matchedByIndex` comes back `[]`) marks every blank red too, since `isRevealedMiss`
+  // already means the whole item was recorded as a miss.
+  const blankCorrectness =
+    question.type === 'short-answer' &&
+    blankCount > 1 &&
+    matchedByIndex &&
+    (answerLocked || readOnly)
+      ? new Map(
+          splitBlanks(answerDraft, blankCount).map((_, index): [number, boolean] => [
+            index,
+            matchedByIndex[index] === true,
+          ]),
+        )
+      : undefined;
+  // Single-box Short Answer uses the grader's overall binary verdict directly — same convention
+  // as MCQ's single correct/incorrect answer.
+  const singleBoxCorrect =
+    question.type === 'short-answer' && blankCount === 1 && (answerLocked || readOnly)
+      ? isCorrect
+      : null;
+  // Descriptive/Critical Thinking's sub-question tabs + the open answer box: each tab colors off
+  // its own part's score, not the whole item's total, so a graded item with one correct part and
+  // one empty/incorrect part shows a green tab next to a red one instead of painting every tab
+  // with the same overall tone. `null` while ungraded (not yet graded, or the AI rubric call
+  // itself failed — `isUngraded` takes it from here via `SubQuestionAnswer`'s own `ungraded` prop)
+  // keeps the plain/"answered" styling.
+  const subQuestionsGradedByIndex =
+    subCount > 1 && (answerLocked || readOnly) && !isUngraded
+      ? subQuestionGradesOf(question.keyPoints)
+      : null;
+
+  // Shared by the Submit button and the Reveal Answer toggle — both are ways to ask for an AI
+  // grade. Returns whether the caller may go ahead; on a block it just raises the red styling
+  // (tab, border, label) rather than letting a blocked-looking button silently do nothing.
+  function trySubmit(): boolean {
+    if (answerIsBlocked) {
+      setAttemptedBlockedSubmit(true);
+      return false;
+    }
+    setAttemptedBlockedSubmit(false);
+    return true;
+  }
+
   const panelTransitionClass =
     direction === 'forward'
       ? 'motion-safe:animate-[question-panel-in-forward_180ms_ease-out]'
@@ -281,7 +405,6 @@ export function ShortAnswerPractice({
   const questionContent = (
     <div key={question.id} className={panelTransitionClass}>
       <QuestionHeaderCard
-        categoryLabel={question.topic}
         topicLabel={topicName}
         questionNumber={currentIndex + 1}
         typeAndPointsLabel={`${typeLabel}${currentMaxPoints > 0 ? ` · ${currentMaxPoints} pts` : ''}`}
@@ -334,6 +457,10 @@ export function ShortAnswerPractice({
                 readOnly={answerLocked || readOnly}
                 idPrefix={`answer-${question.id}`}
                 prompts={subPrompts}
+                blockedErrors={errorsByIndex}
+                validByIndex={validByIndex}
+                gradedByIndex={subQuestionsGradedByIndex}
+                ungraded={subCount > 1 && (answerLocked || readOnly) && isUngraded}
               />
             </>
           ) : blankCount > 1 ? (
@@ -342,18 +469,41 @@ export function ShortAnswerPractice({
               value={answerDraft}
               onChange={handleAnswerDraftChange}
               readOnly={answerLocked || readOnly}
+              blockedErrors={errorsByIndex}
+              correctness={blankCorrectness}
             />
           ) : (
             <>
-              <textarea
-                id={`answer-${question.id}`}
-                value={answerDraft}
-                onChange={(event) => handleAnswerDraftChange(event.target.value)}
-                readOnly={answerLocked || readOnly}
-                placeholder="Write your answer here..."
-                rows={6}
-                className="w-full resize-none rounded-xl border border-pb-border px-4 py-3 text-sm text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
-              />
+              <div className="relative">
+                <textarea
+                  id={`answer-${question.id}`}
+                  value={answerDraft}
+                  onChange={(event) => handleAnswerDraftChange(event.target.value)}
+                  readOnly={answerLocked || readOnly}
+                  placeholder="Write your answer here..."
+                  rows={6}
+                  className={`w-full resize-none rounded-xl border px-4 py-3 text-sm outline-none transition-colors duration-150 placeholder:text-pb-faint ${
+                    errorsByIndex?.get(0)
+                      ? 'border-pb-red-600 bg-pb-surface text-pb-ink focus:border-pb-red-600'
+                      : singleBoxCorrect === true
+                        ? 'border-pb-green-300 bg-pb-choice font-medium text-pb-green-700'
+                        : singleBoxCorrect === false || isRevealedMiss
+                          ? 'border-pb-red-300 bg-pb-red-50 font-medium text-pb-red-700'
+                          : validByIndex?.get(0)
+                            ? 'border-pb-green-300 bg-pb-surface text-pb-ink focus:border-pb-green-300'
+                            : 'border-pb-border bg-pb-surface text-pb-ink focus:border-pb-ink'
+                  }`}
+                />
+                {errorsByIndex?.get(0) ? (
+                  <span className="pointer-events-none absolute bottom-2 right-2.5 text-[10px] text-pb-faint">
+                    {FREE_TEXT_ERROR_LABEL[errorsByIndex.get(0)!]}
+                  </span>
+                ) : singleBoxCorrect === true ? (
+                  <CheckIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-green-700" />
+                ) : singleBoxCorrect === false || isRevealedMiss ? (
+                  <XIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-red-600" />
+                ) : null}
+              </div>
               <div className="flex items-center justify-between text-[11px] text-pb-faint">
                 <span>{wordCount} words</span>
                 <span>{answerDraft.length} chars</span>
@@ -363,10 +513,16 @@ export function ShortAnswerPractice({
         </div>
 
         {!answerLocked && !readOnly && onRevealRequested ? (
-          <div className="flex justify-end">
+          <div className="flex items-center justify-end gap-3">
+            {question.type === 'description' || question.type === 'critical-thinking' ? (
+              <span className="text-[11px] text-pb-muted">
+                Submitting costs your free AI usage.
+              </span>
+            ) : null}
             <button
               type="button"
               onClick={() => {
+                if (!trySubmit()) return;
                 if (answerDebounce.current) {
                   clearTimeout(answerDebounce.current);
                   answerDebounce.current = null;
@@ -375,7 +531,11 @@ export function ShortAnswerPractice({
                 onRevealRequested(answerDraft);
                 if (revealFeedback) setRevealed(true);
               }}
-              className="rounded-full bg-pb-action px-5 py-2 text-xs font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-action-hover active:scale-95"
+              className={`rounded-full px-5 py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
+                answerIsBlocked
+                  ? 'cursor-not-allowed bg-pb-disabled text-pb-faint'
+                  : 'bg-pb-action text-pb-surface hover:bg-pb-action-hover'
+              }`}
             >
               Submit
             </button>
@@ -383,92 +543,59 @@ export function ShortAnswerPractice({
         ) : null}
       </div>
 
-      {onReportQuestion ? (
-        <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-3" />
-      ) : null}
-
       {readOnly ? (
         <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
           <div className="p-5">
             <RationaleTab
               question={question}
-              gradeSummary={gradeSummary}
+              gradeScore={gradeScore}
+              gradeFeedback={gradeFeedback}
               selfAssessment={null}
               onSelfAssessmentChange={() => undefined}
               explainStatus={explainStatus}
               explanation={explanation}
+              onReportQuestion={onReportQuestion}
             />
           </div>
         </div>
       ) : revealFeedback ? (
-        <div className="mt-4 flex flex-col">
+        <div className="mt-6 flex flex-col border-t border-pb-border-strong pt-4">
           <RevealAnswerToggle
             revealed={revealed}
             showNewTopicBadge={question.isNewTopic}
             onToggle={() => {
               const next = !revealed;
-              setRevealed(next);
               if (next && !question.modelAnswer && onRevealRequested) {
+                // Unlike Submit, Reveal is never blocked by the word/char floor — it auto-submits
+                // whatever is currently drafted (blank, partial, or complete) as-is. Per-subquestion
+                // validity is the server's call: `GradingService` AI-grades the parts that clear the
+                // floor and scores the rest 0 with a standard message, rather than rejecting the
+                // whole answer over one short part.
+                setRevealed(next);
                 if (answerDebounce.current) {
                   clearTimeout(answerDebounce.current);
                   answerDebounce.current = null;
                   onAnswerChange(answerDraft);
                 }
                 onRevealRequested(answerDraft);
+                return;
               }
+              setRevealed(next);
             }}
           />
 
           {revealed ? (
-            <div className="mt-2 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
-              <div className="relative flex border-b border-pb-border">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('rationale')}
-                  className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
-                    activeTab === 'rationale'
-                      ? 'text-pb-green-700'
-                      : 'text-pb-faint hover:text-pb-ink'
-                  }`}
-                >
-                  Rationale
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('notes')}
-                  className={`flex-1 py-2.5 text-xs font-semibold capitalize transition-colors duration-150 ${
-                    activeTab === 'notes' ? 'text-pb-green-700' : 'text-pb-faint hover:text-pb-ink'
-                  }`}
-                >
-                  Notes
-                </button>
-                <div
-                  className="absolute bottom-0 left-0 h-[1.75px] w-1/2 bg-pb-green-700 transition-transform duration-150 ease-out motion-reduce:transition-none"
-                  style={{
-                    transform: activeTab === 'notes' ? 'translateX(100%)' : 'translateX(0)',
-                  }}
-                />
-              </div>
-
-              <div key={activeTab} className="p-5 motion-safe:animate-[fade-in_150ms_ease-out]">
-                {activeTab === 'rationale' ? (
-                  <RationaleTab
-                    question={question}
-                    gradeSummary={gradeSummary}
-                    selfAssessment={selfAssessment}
-                    onSelfAssessmentChange={onSelfAssessmentChange}
-                    explainStatus={explainStatus}
-                    explanation={explanation}
-                  />
-                ) : (
-                  <NotesTab
-                    questionId={question.id}
-                    value={notesDraft}
-                    onChange={handleNotesDraftChange}
-                    saveState={displayNotesSaveState}
-                  />
-                )}
-              </div>
+            <div className="mt-3">
+              <RationaleTab
+                question={question}
+                gradeScore={gradeScore}
+                gradeFeedback={gradeFeedback}
+                selfAssessment={selfAssessment}
+                onSelfAssessmentChange={onSelfAssessmentChange}
+                explainStatus={explainStatus}
+                explanation={explanation}
+                onReportQuestion={onReportQuestion}
+              />
             </div>
           ) : null}
         </div>
@@ -557,45 +684,120 @@ export function ShortAnswerPractice({
 
 function RationaleTab({
   question,
-  gradeSummary,
+  gradeScore,
+  gradeFeedback,
   selfAssessment,
   onSelfAssessmentChange,
   explainStatus,
   explanation,
+  onReportQuestion,
 }: {
   question: PracticeFreeTextQuestion;
-  gradeSummary: string | null;
+  gradeScore: string | null;
+  gradeFeedback: string | null;
   selfAssessment: PracticeSelfAssessment | null;
   onSelfAssessmentChange: (value: PracticeSelfAssessment) => void;
   explainStatus: AiExplanationStatus;
   explanation: string | null;
+  onReportQuestion?: OnReportQuestion;
 }): React.JSX.Element {
   if (!question.modelAnswer) {
     return <p className="text-sm text-pb-faint">Checking your answer…</p>;
   }
 
+  // "Score: 6.67 / 10" → 6.67 — gates the check/X icon. Ungraded/revealed notices don't match and
+  // show no icon, same as before.
+  const scorePointsAwarded = parsePointsAwarded(gradeScore);
+  // The AI rubric call itself failed — a warning, not a correctness verdict, so it gets its own
+  // icon rather than falling into the check/X branch above.
+  const isUngradedScore = Boolean(gradeScore?.startsWith("We couldn't grade"));
+  const hasKeyPoints =
+    (question.type === 'description' || question.type === 'critical-thinking') &&
+    question.keyPoints.length > 0;
+
   return (
     <div className="flex flex-col gap-4">
-      {gradeSummary ? <p className="text-sm font-semibold text-pb-ink">{gradeSummary}</p> : null}
+      {gradeScore ? (
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-pb-ink">
+          {scorePointsAwarded !== null ? (
+            scorePointsAwarded > 0 ? (
+              <CheckIcon className="size-4 shrink-0 text-pb-green-700" />
+            ) : (
+              <XIcon className="size-4 shrink-0 text-pb-red-600" />
+            )
+          ) : gradeScore.startsWith('Answer revealed') ? (
+            <XIcon className="size-4 shrink-0 text-pb-red-600" />
+          ) : isUngradedScore ? (
+            <WarningIcon className="size-4 shrink-0 text-pb-amber-700" />
+          ) : null}
+          {gradeScore}
+        </p>
+      ) : null}
+
+      {isUngradedScore ? (
+        <p className="text-xs text-pb-faint">
+          AI is not available right now. Please try again later.
+        </p>
+      ) : null}
+
+      {gradeFeedback ? (
+        <div className="flex flex-col gap-1.5 rounded-xl border border-pb-green-200 bg-pb-green-50 p-3.5">
+          <p className="text-[10px] font-bold tracking-wider text-pb-green-700 uppercase">
+            AI Feedback
+          </p>
+          <p className="text-xs leading-relaxed whitespace-pre-line text-pb-ink">{gradeFeedback}</p>
+        </div>
+      ) : null}
+
       {/* The authored/accepted model answer itself is never shown to students — only the AI
-       *  Explanation and Key Points below, which give feedback without the raw answer key.
-       *  `question.modelAnswer` (truthy once graded) still gates "Checking your answer…" above. */}
+       *  Explanation below, which gives feedback without the raw answer key. `question.modelAnswer`
+       *  (truthy once graded) still gates "Checking your answer…" above. */}
       <AiExplanationPanel status={explainStatus} explanation={explanation} />
 
-      {question.keyPoints.length > 0 ? (
-        <div>
-          <p className="text-[10px] font-bold tracking-wider text-pb-muted uppercase">
-            Key Points to Hit
+      {!hasKeyPoints && onReportQuestion ? (
+        <ReportQuestionLink key={question.id} onReport={onReportQuestion} />
+      ) : null}
+
+      {hasKeyPoints ? (
+        <div className="overflow-hidden rounded-xl border border-pb-border-strong">
+          <p className="bg-pb-surface-2 px-3.5 py-2 text-[10px] font-bold tracking-wider text-pb-muted uppercase">
+            Key Point Criteria
           </p>
-          <ul className="mt-2 flex flex-col gap-1.5">
-            {question.keyPoints.map((point, index) => (
-              <li key={index} className="flex items-start gap-2 text-xs text-pb-muted">
-                <CircleCheckIcon className="mt-0.5 size-3 shrink-0 text-pb-green-700" />
-                {point}
-              </li>
-            ))}
-          </ul>
+          <table className="w-full border-t border-pb-border-strong text-xs">
+            <tbody>
+              {question.keyPoints.map((point, index) => {
+                // `applyGradedResult` collapses a multi-part item's per-criterion rubric rows into
+                // one "Question Z — N / X" row per subquestion — render those with a pass/fail
+                // icon instead of the plain numbered list used for a single-part item's per-
+                // criterion breakdown.
+                const subQuestionMatch = SUB_QUESTION_KEY_POINT_RE.exec(point);
+                const awardedPoints = subQuestionMatch ? Number(subQuestionMatch[1]) : null;
+                return (
+                  <tr key={index} className={index > 0 ? 'border-t border-pb-border' : undefined}>
+                    <td className="w-8 px-3.5 py-2 align-top">
+                      {isUngradedScore ? (
+                        <WarningIcon className="size-3.5 text-pb-amber-700" />
+                      ) : awardedPoints !== null ? (
+                        awardedPoints > 0 ? (
+                          <CheckIcon className="size-3.5 text-pb-green-700" />
+                        ) : (
+                          <XIcon className="size-3.5 text-pb-red-600" />
+                        )
+                      ) : (
+                        <span className="text-pb-faint">{index + 1}</span>
+                      )}
+                    </td>
+                    <td className="px-3.5 py-2 text-pb-ink">{point}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
+      ) : null}
+
+      {hasKeyPoints && onReportQuestion ? (
+        <ReportQuestionLink key={question.id} onReport={onReportQuestion} />
       ) : null}
 
       {question.isTeacherReviewed && question.reviewer ? (
@@ -614,62 +816,33 @@ function RationaleTab({
         </div>
       ) : null}
 
-      <div>
-        <p className="text-[10px] font-semibold tracking-wider text-pb-muted uppercase">
-          Self-assessment
-        </p>
-        <div className="mt-2 flex gap-1.5">
-          {SELF_ASSESSMENT_OPTIONS.map((option) => {
-            const selected = selfAssessment === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => onSelfAssessmentChange(option.value)}
-                aria-pressed={selected}
-                className={`flex-1 cursor-pointer rounded-lg border-[1.5px] py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
-                  selected
-                    ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
-                    : 'border-pb-ink bg-pb-surface-2 text-pb-ink hover:bg-pb-surface-3'
-                }`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
+      {SELF_ASSESSMENT_ENABLED ? (
+        <div>
+          <p className="text-[10px] font-semibold tracking-wider text-pb-muted uppercase">
+            Self-assessment
+          </p>
+          <div className="mt-2 flex gap-1.5">
+            {SELF_ASSESSMENT_OPTIONS.map((option) => {
+              const selected = selfAssessment === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => onSelfAssessmentChange(option.value)}
+                  aria-pressed={selected}
+                  className={`flex-1 cursor-pointer rounded-lg border-[1.5px] py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
+                    selected
+                      ? 'border-pb-green-700 bg-pb-green-700 text-pb-surface'
+                      : 'border-pb-ink bg-pb-surface-2 text-pb-ink hover:bg-pb-surface-3'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function NotesTab({
-  questionId,
-  value,
-  onChange,
-  saveState,
-}: {
-  questionId: string;
-  value: string;
-  onChange: (value: string) => void;
-  saveState: AnswerSaveState;
-}): React.JSX.Element {
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <label htmlFor={`notes-${questionId}`} className="text-xs font-medium text-pb-muted">
-          Your private notes for this question:
-        </label>
-        <SaveIndicator state={saveState} />
-      </div>
-      <textarea
-        id={`notes-${questionId}`}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder="Add a personal note..."
-        rows={4}
-        className="w-full resize-none rounded-xl border border-pb-border px-4 py-3 text-sm text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
-      />
+      ) : null}
     </div>
   );
 }

@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import {
+  decodeSubAnswers,
   DESCRIPTIVE_POINTS,
   DESCRIPTIVE_RUBRIC,
+  validateFreeTextResponse,
+  type GradingMethod,
   type ItemGradingResult,
   type PracticeItemAnswer,
   type PracticeItemContext,
   type RubricCriterionScore,
+  type StaticRubricCriterion,
 } from '@topsprep/types';
 import { AiGatewayService } from '../../ai-gateway/index.js';
 import { maxPointsFor, type GradableContent } from './item-content.util.js';
@@ -44,6 +48,94 @@ interface RubricPass {
   context?: string;
 }
 
+/** Everything `buildRubricPasses` needs to turn one Description/Critical Thinking answer into one
+ *  or more independent AI rubric calls. */
+interface RubricGradingSpec {
+  itemKind: string;
+  question: string;
+  modelAnswer: string;
+  modelAnswerParts?: string[];
+  studentAnswer: string;
+  subQuestionCount?: number;
+  totalPoints: number;
+  rubric: readonly StaticRubricCriterion[];
+  context?: string;
+}
+
+/** `buildRubricPlan`'s output — which subquestions reach the AI and which are scored 0 without
+ *  it, so one invalid part never blocks the parts the student *did* answer properly. */
+interface RubricPlan {
+  /** AI calls to run — only for subquestions that cleared the deterministic floor. */
+  passes: RubricPass[];
+  /** Parallel to `passes` — each pass's original subquestion index, so results stay labeled and
+   *  ordered by their real position even though skipped parts never produce a pass. */
+  passIndexes: number[];
+  /** Subquestions that never reach the AI — too short/empty, scored 0 deterministically. */
+  skippedIndexes: number[];
+  multiPart: boolean;
+}
+
+/**
+ * @description Splits one answer into its rubric AI call(s) and its deterministically-rejected
+ * parts. A single-part item (no `subQuestionCount`, or exactly 1) is one call against the whole
+ * answer — or, if it fails `validateFreeTextResponse`'s floor, no call at all. A multi-part item
+ * grades only the subquestions that individually clear the floor, each against its own slice of
+ * the student's answer (`decodeSubAnswers`) and model answer (`modelAnswerParts`), with the
+ * rubric's points split evenly across subquestions; a part that doesn't clear the floor is never
+ * sent to the AI and is scored 0 on that part alone — the other, properly-answered parts still
+ * get graded.
+ */
+function buildRubricPlan(spec: RubricGradingSpec): RubricPlan {
+  const count = spec.subQuestionCount && spec.subQuestionCount > 1 ? spec.subQuestionCount : 1;
+  const validation = validateFreeTextResponse(spec.studentAnswer, count);
+
+  if (count === 1) {
+    if (!validation.valid) {
+      return { passes: [], passIndexes: [], skippedIndexes: [0], multiPart: false };
+    }
+    return {
+      passes: [
+        {
+          itemKind: spec.itemKind,
+          question: spec.question,
+          modelAnswer: spec.modelAnswer,
+          studentAnswer: spec.studentAnswer,
+          criteria: fromStaticRubric(spec.rubric, spec.totalPoints),
+          context: spec.context,
+        },
+      ],
+      passIndexes: [0],
+      skippedIndexes: [],
+      multiPart: false,
+    };
+  }
+
+  const studentParts = decodeSubAnswers(spec.studentAnswer, count);
+  const modelParts = spec.modelAnswerParts ?? [];
+  const pointsPerPart = spec.totalPoints / count;
+  const passes: RubricPass[] = [];
+  const passIndexes: number[] = [];
+  const skippedIndexes: number[] = [];
+
+  validation.parts.forEach((part, index) => {
+    if (part.error !== null) {
+      skippedIndexes.push(index);
+      return;
+    }
+    passes.push({
+      itemKind: spec.itemKind,
+      question: `${spec.question}\n\n(Grade sub-question ${index + 1} of ${count} only — ignore the other sub-questions.)`,
+      modelAnswer: modelParts[index] ?? null,
+      studentAnswer: studentParts[index]!,
+      criteria: fromStaticRubric(spec.rubric, pointsPerPart),
+      context: spec.context,
+    });
+    passIndexes.push(index);
+  });
+
+  return { passes, passIndexes, skippedIndexes, multiPart: true };
+}
+
 function emptyResult(maxPoints: number): ItemGradingResult {
   return {
     status: 'graded',
@@ -53,6 +145,7 @@ function emptyResult(maxPoints: number): ItemGradingResult {
     methods: [],
     rubric: [],
     matchedAnswers: [],
+    matchedByIndex: [],
     feedback: null,
   };
 }
@@ -61,16 +154,30 @@ function ungraded(base: ItemGradingResult): ItemGradingResult {
   return { ...base, status: 'ungraded', pointsAwarded: null, isCorrect: null };
 }
 
+const TOO_SHORT_FEEDBACK = 'This response is empty or too short to grade.';
+
+function rejectTooShort(base: ItemGradingResult): ItemGradingResult {
+  return {
+    ...base,
+    pointsAwarded: 0,
+    isCorrect: false,
+    methods: ['too-short'],
+    feedback: TOO_SHORT_FEEDBACK,
+  };
+}
+
 /**
  * @description Server-side grading for every item type, per the TOPCIT Question Types spec:
  * - **MCQ** — exact option match, 5 or 0.
  * - **Short Answer** — exact match only, one blank at a time (the candidates are already spelled
  *   out in the question text) — `10 / answers.length × matched`.
- * - **Description** — AI rubric (static `DESCRIPTIVE_RUBRIC`, 30 pts) against the stored model
- *   answer, to one fixed standard — no per-item leniency pick (removed; a redesigned rubric is
- *   deferred, see `TO-RESOLVE.md`).
- * - **Critical Thinking** — same AI-rubric grading as Description, against the item's own
- *   admin-adjustable `criticalThinkingScore`.
+ * - **Description** — `validateFreeTextResponse` gates the AI call first (empty, under the
+ *   word/char floor, or one blank subquestion → 0 points, `methods: ['too-short']`, no AI spent);
+ *   otherwise AI rubric (static `DESCRIPTIVE_RUBRIC`, 30 pts) against the stored model answer, to
+ *   one fixed standard — no per-item leniency pick (removed; a redesigned rubric is deferred, see
+ *   `TO-RESOLVE.md`).
+ * - **Critical Thinking** — same deterministic gate, then the same AI-rubric grading as
+ *   Description, against the item's own admin-adjustable `criticalThinkingScore`.
  *
  * The AI only ever returns per-criterion match percentages or concept ids — points are always
  * computed here (`rubric-score.util.ts`), so scoring is reproducible from the stored detail. When an
@@ -101,26 +208,38 @@ export class GradingService {
     }
 
     if (content.type === 'description' && answer.type === 'description') {
-      return this.withRubric(base, {
-        itemKind: 'Description',
-        question: questionWithContext(item),
-        modelAnswer: content.data.modelAnswerText,
-        studentAnswer: answer.text,
-        criteria: fromStaticRubric(DESCRIPTIVE_RUBRIC, DESCRIPTIVE_POINTS),
-      });
+      return this.withRubric(
+        base,
+        buildRubricPlan({
+          itemKind: 'Description',
+          question: questionWithContext(item),
+          modelAnswer: content.data.modelAnswerText,
+          modelAnswerParts: content.data.modelAnswerParts,
+          studentAnswer: answer.text,
+          subQuestionCount: content.data.subQuestionCount,
+          totalPoints: DESCRIPTIVE_POINTS,
+          rubric: DESCRIPTIVE_RUBRIC,
+        }),
+      );
     }
 
     if (content.type === 'critical-thinking' && answer.type === 'critical-thinking') {
       // Same AI-rubric grading as Description (rubric criteria deferred — see
       // `QuestionType.CRITICAL_THINKING` in schema.prisma), against the item's own
       // admin-adjustable `criticalThinkingScore`.
-      return this.withRubric(base, {
-        itemKind: 'Critical Thinking',
-        question: questionWithContext(item),
-        modelAnswer: content.data.modelAnswerText,
-        studentAnswer: answer.text,
-        criteria: fromStaticRubric(DESCRIPTIVE_RUBRIC, content.score),
-      });
+      return this.withRubric(
+        base,
+        buildRubricPlan({
+          itemKind: 'Critical Thinking',
+          question: questionWithContext(item),
+          modelAnswer: content.data.modelAnswerText,
+          modelAnswerParts: content.data.modelAnswerParts,
+          studentAnswer: answer.text,
+          subQuestionCount: content.data.subQuestionCount,
+          totalPoints: content.score,
+          rubric: DESCRIPTIVE_RUBRIC,
+        }),
+      );
     }
 
     // `parsePracticeItemAnswer` guarantees answer/item agreement before grading — reaching here
@@ -128,18 +247,70 @@ export class GradingService {
     throw new Error('Answer does not match the item type');
   }
 
-  private async withRubric(base: ItemGradingResult, pass: RubricPass): Promise<ItemGradingResult> {
-    const rubricResult = await this.runRubric(pass);
-    if (!rubricResult) return ungraded({ ...base, methods: ['ai-rubric'] });
+  /**
+   * @description Runs every AI-eligible pass concurrently (`Promise.all` — N subquestions means N
+   * concurrent calls, not N sequential ones) and combines them with any deterministically-skipped
+   * parts into one result. A pass that fails to *run* (AI error, not a validity skip) still leaves
+   * the whole answer `ungraded` — a partial AI failure never produces a guessed partial score.
+   * Skipped parts never risk that: they're 0 points and a standard message, decided before the AI
+   * is ever called. If every part was skipped, this is the same as the old blanket reject.
+   */
+  private async withRubric(base: ItemGradingResult, plan: RubricPlan): Promise<ItemGradingResult> {
+    if (plan.passes.length === 0) return rejectTooShort(base);
 
-    const pointsAwarded = Math.min(base.maxPoints, sumRubricPoints(rubricResult.scores));
+    const rubricResults = await Promise.all(plan.passes.map((pass) => this.runRubric(pass)));
+    if (rubricResults.some((result) => !result)) {
+      return ungraded({ ...base, methods: ['ai-rubric'] });
+    }
+
+    const scores = rubricResults.flatMap((result, i) => {
+      const subIndex = plan.passIndexes[i]!;
+      return plan.multiPart
+        ? result!.scores.map((score) => ({
+            ...score,
+            criterionId: `q${subIndex + 1}-${score.criterionId}`,
+            label: `Question ${subIndex + 1}: ${score.label}`,
+          }))
+        : result!.scores;
+    });
+
+    // Feedback is keyed by subquestion index and sorted back into order before joining, so an
+    // AI-graded part and a skipped part next to it still read top-to-bottom as Question 1, 2, 3…
+    // rather than every skip landing at the end regardless of position.
+    const feedbackByIndex = new Map<number, string>();
+    rubricResults.forEach((result, i) => {
+      if (!result!.feedback) return;
+      const subIndex = plan.passIndexes[i]!;
+      feedbackByIndex.set(
+        subIndex,
+        plan.multiPart ? `Question ${subIndex + 1}: ${result!.feedback}` : result!.feedback,
+      );
+    });
+    plan.skippedIndexes.forEach((index) => {
+      feedbackByIndex.set(
+        index,
+        plan.multiPart ? `Question ${index + 1}: ${TOO_SHORT_FEEDBACK}` : TOO_SHORT_FEEDBACK,
+      );
+    });
+    const feedback =
+      [...feedbackByIndex.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, text]) => text)
+        .join('\n\n') || null;
+
+    const methods: GradingMethod[] = [
+      ...(scores.length > 0 ? (['ai-rubric'] as const) : []),
+      ...(plan.skippedIndexes.length > 0 ? (['too-short'] as const) : []),
+    ];
+
+    const pointsAwarded = Math.min(base.maxPoints, sumRubricPoints(scores));
     return {
       ...base,
       pointsAwarded,
       isCorrect: pointsAwarded >= base.maxPoints,
-      methods: ['ai-rubric'],
-      rubric: rubricResult.scores,
-      feedback: rubricResult.feedback,
+      methods,
+      rubric: scores,
+      feedback,
     };
   }
 
@@ -156,9 +327,7 @@ export class GradingService {
     });
     if (!ai.succeeded) return null;
 
-    const matches = new Map(
-      ai.criteria.map((row) => [row.id, { matchPercent: row.matchPercent, comment: row.comment }]),
-    );
+    const matches = new Map(ai.criteria.map((row) => [row.id, { matchPercent: row.matchPercent }]));
     return { scores: scoreRubric(pass.criteria, matches), feedback: ai.feedback };
   }
 }
