@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import {
-  AiTokensBar,
   BenchmarkPanel,
   FocusAreaPanel,
   GoalPanel,
@@ -23,7 +22,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { consumeHandoffToken, stripHandoffHash } from '@topsprep/ui/auth-token';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
-import { useAiGradingBudget } from '../../lib/hooks/use-ai-grading-budget';
 import { useStudentDashboardOverview } from '../../lib/hooks/use-student-dashboard-overview';
 import { useExamCountdown } from '../../lib/hooks/use-exam-countdown';
 import { useMockExamEligibility } from '../../lib/hooks/use-mock-exam-eligibility';
@@ -107,7 +105,6 @@ export default function StudentDashboardPage(): React.JSX.Element {
   const { data, isLoading, error } = useStudentDashboardOverview();
   const countdown = useExamCountdown(data.countdown);
   const { data: mockExamEligibility } = useMockExamEligibility();
-  const { data: aiBudget } = useAiGradingBudget();
   const mockExamCoolingDown = mockExamEligibility?.availability === 'cooldown';
   const [tourOpen, setTourOpen] = useGuidedTour('dashboard', shellProps.identity.email);
   const [leftTab, setLeftTab] = useState<LeftTab>('focus-area');
@@ -217,17 +214,6 @@ export default function StudentDashboardPage(): React.JSX.Element {
             />
           </div>
         </div>
-
-        {aiBudget ? (
-          <AiTokensBar
-            strip
-            remaining={aiBudget.remaining}
-            limit={aiBudget.limit}
-            percentRemaining={aiBudget.percentRemaining}
-            resetsInSeconds={aiBudget.resetsInSeconds}
-            available={aiBudget.available}
-          />
-        ) : null}
 
         <div className="flex flex-wrap items-start gap-5">
           <div id="d-weak" className="min-w-0 flex-[2_1_420px]">
