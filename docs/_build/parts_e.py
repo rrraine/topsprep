@@ -45,6 +45,7 @@ PASS = {
     "REG-27": (AS, "loginOrRegisterWithGoogle > logs in an existing account matched by googleId, without creating a new one", "Service level."),
     "REG-28": (AS, "loginOrRegisterWithGoogle > rejects an unverified Google email without querying the database", "Service level (UnauthorizedException)."),
     "REG-30": (AS, "register > rethrows unexpected errors instead of swallowing them", ""),
+    "STK-28": (PS, "getStudyActivitySummary > skips a SUBMITTED row that has no completedAt but still counts it as a completed session", "Mocked query, as the case describes."),
     "REG-32": (AS, "loginOrRegisterWithGoogle unexpected create error > rethrows a non-P2002 database error instead of masking it as a conflict", ""),
     "REG-31": (AS, "loginOrRegisterWithGoogle > throws ConflictException on a duplicate-email race during create (Prisma P2002)", ""),
     "EXM-17": (AS + " and " + EC, "updateStudentExamGoal > clears both date columns when targetExamDate is explicitly nulled; daysUntilExamFrom > is null when no exam date is set",
@@ -70,10 +71,10 @@ from e2e_map import E2E, E2E_FAIL  # noqa: E402
 
 FAIL = E2E_FAIL
 
-RETIRED = {
-    "STK-01": "Retired: SessionMode.STUDY_AREA and PracticeSession.topicId no longer exist (replaced by TARGETED sessions with a config).",
-    "CB-07": "Retired: the short-answer / diagramming filter values no longer match QuestionType; the case needs rewriting.",
-}
+# Kept (not deleted) so the numbering stays intact; stays Not Executed with a not-applicable note.
+_NA = ("Not applicable: no longer needed. The coding / short-answer / diagramming filter values and the PracticeItem "
+       "fixture this case relied on were removed when Question replaced PracticeItem, so it is not run.")
+RETIRED = {cid: _NA for cid in ("CB-07", "CB-09", "CB-10", "CB-11", "CB-12")}
 
 
 def reason(c):
@@ -191,7 +192,7 @@ def section_e():
         ["Pass", "A case whose result was observed in a real run of a named automated test."],
         ["Fail", "A case where a test that was run did not meet the case's expected result."],
         ["Not Executed", "A case that was not run, or could not be mapped to a test that was run. It is not counted as Pass or Fail."],
-        ["Retired", "A Not Executed case whose feature no longer exists in the final code."],
+        ["Not applicable", "A Not Executed case that is no longer needed because its feature no longer exists in the final code; the row is kept so case numbering is unchanged."],
         ["DTO / JWT / bcrypt / citext / P2002", "As defined in the original document: request validation class, session token, password hash (72-byte limit), case-insensitive email column, Prisma unique-violation code."],
         ["Study day", "A calendar date in the Asia/Manila timezone, used by the streak and the countdown."],
     ], [1.2, 4.5]))
@@ -370,7 +371,7 @@ def section_e():
         ["DEF-05", "Nine auth e2e tests and one password-reset test assumed that registering sets a refresh cookie and allows an immediate login. Since email verification was added, register sets no cookie and login answers 403 until the email is verified, so they failed.", "Medium (test code out of date, not a product bug)",
          "Fixed", "Start PostgreSQL and Redis, then run pnpm --filter api test:e2e before the fix.", "The tests now verify the email (as the emailed link does) before logging in; the register test now asserts no cookie, an unverified bcrypt-hashed STUDENT row, and a new test asserts the 403 for an unverified login.", "REG-01"],
         ["DEF-06", "The e2e suite covered only authentication, Redis and one content-bank case, so Modules B to E had no HTTP-level tests and most of their cases were Not Executed.", "Medium (test gap)",
-         "Fixed", "Run the pre-update case list: 105 of 131 cases were Not Executed.", "Wrote 109 new e2e tests (register-validation, exam-goal, practice-session, content-bank-list, study-streak, admin-users); 122 cases now Pass.", "REG, EXM, STK, CB, USR"],
+         "Fixed", "Run the pre-update case list: 105 of 131 cases were Not Executed.", "Wrote 110 new e2e tests (register-validation, exam-goal, practice-session, content-bank-list, study-streak, admin-users); 126 cases now Pass.", "REG, EXM, STK, CB, USR"],
         ["DEF-07", "GET /admin/users?search= is meant to ignore letter case (the email column is citext), but an upper-case search term returns no rows because Prisma sends the term as plain text.", "Low",
          "Fixed", "As an admin, request /admin/users?search=MARIA when maria@example.com exists.", "Added mode: 'insensitive' to the contains filter in AuthService.listStudents. USR-03 now passes (it was an expected failure).", "USR-03"],
         ["DEF-04", "POST /admin/users/:id/revoke-sessions returns 204 for an unknown user id and for an Admin id, without checking existence or role. The original test document flags this as an open question for the team.", "Low (design question)",
@@ -380,22 +381,22 @@ def section_e():
     # ------------------------------------------------------------- E.4
     f.append(H2("E.4 Testing Summary"))
     n_pass = passed_n
-    f.append(table_caption("Results for the 131 cases carried over from the Software Test Document"))
+    f.append(table_caption(f"Results for the {total} cases carried over from the Software Test Document"))
     f.append(kv_table([
         ("Total test cases", str(total)),
         ("Total executed test cases", f"{n_pass + len(failed())}"),
         ("Passed", f"{n_pass}"),
         ("Failed", str(len(failed()))),
-        ("Not executed", f"{total - n_pass - len(failed())} (of which {len(RETIRED)} are Retired because the feature changed)"),
+        ("Not executed", f"{total - n_pass - len(failed())}"),
         ("Pass rate", f"({n_pass} / {n_pass + len(failed())}) x 100 = <b>{100.0 * n_pass / max(n_pass + len(failed()), 1):.1f}%</b> of executed cases"),
-        ("Share of all cases executed", f"{100.0 * (n_pass + len(failed())) / total:.1f}% ({n_pass + len(failed())} of {total}); the pass rate above says nothing about the other {total - n_pass - len(failed())} cases"),
+        ("Share of all cases executed", f"{100.0 * (n_pass + len(failed())) / total:.1f}% ({n_pass + len(failed())} of {total})" + ("" if total == n_pass + len(failed()) else f"; the pass rate above says nothing about the other {total - n_pass - len(failed())} cases")),
     ], widths=(1.5, 3.2)))
     f.append(Spacer(1, 6))
-    f.append(P("<b>Whole automated suite (separate from the 131 cases):</b> the full apps/api unit-test run executed 54 test files and 570 tests; all 570 passed. "
+    f.append(P(f"<b>Whole automated suite (separate from the {total} cases):</b> the full apps/api unit-test run executed 54 test files and 571 tests; all 571 passed. "
                "These tests cover many features beyond the five modules, so they are reported here but not added to the pass rate above."))
     ep, ef = e2e_counts()
-    f.append(P("<b>E2e suite (2026-11-10, PostgreSQL 17 + Redis 7):</b> 12 test files and 158 tests ran through real HTTP, guards, PostgreSQL and Redis: <b>all 158 passed</b> (USR-03 passes since DEF-07 was fixed). "
-               "Before this update 11 of 49 e2e tests failed because they no longer matched the final behaviour (email verification before login, a wrong MCQ payload); those tests were fixed (DEF-03, DEF-05) and 109 new e2e tests were written for Modules A to E."))
+    f.append(P("<b>E2e suite (2026-11-10, PostgreSQL 17 + Redis 7):</b> 12 test files and 159 tests ran through real HTTP, guards, PostgreSQL and Redis: <b>all 159 passed</b> (USR-03 passes since DEF-07 was fixed). "
+               "Before this update 11 of 49 e2e tests failed because they no longer matched the final behaviour (email verification before login, a wrong MCQ payload); those tests were fixed (DEF-03, DEF-05) and 110 new e2e tests were written for Modules A to E."))
 
     f.append(H2("E.5 Code Coverage"))
     f.append(P("Automated unit tests were used (Vitest with the V8 coverage provider). Percentages below are copied from the run's coverage table; nothing is estimated."))
@@ -411,7 +412,7 @@ def section_e():
         hi = max(dirs, key=lambda r: float(r[1]))
         f.append(P(f"Overall the unit tests reach {allf[1]}% of statements, {allf[2]}% of branches, {allf[3]}% of functions and {allf[4]}% of lines. "
                    f"Among the folders shown, statement coverage ranges from {lo[1]}% ({esc(lo[0])}) to {hi[1]}% ({esc(hi[0])}). "
-                   "The weakest areas for this document's modules are admin.service.ts and the content-bank folder, which matches Modules D and E being mostly Not Executed. "
+                   "The weakest areas for this document's modules are admin.service.ts and the content-bank folder, which is why those modules rely mainly on the e2e tests. "
                    "Coverage was measured for the unit-test run only; the e2e run was not instrumented, so its coverage is not reported."))
     else:
         f.append(P("Coverage report not available in this build."))
