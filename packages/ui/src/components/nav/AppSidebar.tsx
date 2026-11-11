@@ -47,7 +47,7 @@ export interface AppSidebarProps {
  */
 export function AppSidebar({
   role,
-  logoLabel = 'TOPSPREP',
+  logoLabel = 'Pebble',
   navGroups,
   activeItemId,
   onNavigate,

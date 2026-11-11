@@ -1,18 +1,11 @@
 import { AUTH_COOKIE_NAME, parseSessionRole } from '@topsprep/ui/session';
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
 import { cookies } from 'next/headers';
 import localFont from 'next/font/local';
 import Script from 'next/script';
 import './globals.css';
 import { Providers } from './providers';
 import { THEME_INIT_SCRIPT } from './constants/theme.constant';
-
-const inter = Inter({
-  variable: '--font-inter',
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-});
 
 /** Wordmark only. SIL Open Font License, see `fonts/SourGummy-OFL.txt`. */
 const sourGummy = localFont({
@@ -26,6 +19,22 @@ export const metadata: Metadata = {
   title: 'Pebble — Admin Sign In',
   description:
     'Admin panel for Pebble TOPCIT exam-prep reviewer content authoring, review queue, and student analytics.',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Pebble Admin',
+  },
+  icons: {
+    icon: [
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [
+      { url: '/icon-192.png', sizes: '192x192' },
+      { url: '/icon-512.png', sizes: '512x512' },
+    ],
+  },
 };
 
 export default async function RootLayout({
@@ -41,8 +50,17 @@ export default async function RootLayout({
       lang="en"
       data-theme="light"
       suppressHydrationWarning
-      className={`${inter.variable} ${sourGummy.variable} h-full antialiased`}
+      className={`${sourGummy.variable} h-full antialiased`}
+      style={{ '--font-inter': '"Inter", system-ui, sans-serif' } as React.CSSProperties}
     >
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body className="flex min-h-full flex-col bg-pb-surface font-sans text-pb-ink">
         {/* Applies a saved dark theme before first paint. See `lib/theme.ts`. */}
         <Script

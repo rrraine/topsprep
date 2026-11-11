@@ -58,7 +58,7 @@ export default function MockExamOverviewPage(): React.JSX.Element {
           <section className="rounded-[22px] border border-pb-border bg-pb-surface p-5">
             <div className="flex flex-wrap gap-6">
               <Stat value={String(structure.totalItems)} label="questions" />
-              <Stat value={`${structure.durationMinutes} min`} label="time limit" />
+              <Stat value={String(structure.durationMinutes)} label="time limit (min)" />
               <Stat value={String(structure.totalPoints)} label="points" />
             </div>
             <table className="mt-5 w-full text-left text-[13px]">
@@ -91,7 +91,7 @@ export default function MockExamOverviewPage(): React.JSX.Element {
             <li>No answers or feedback are shown until you submit — just like the real exam.</li>
             <li>When time runs out, your saved answers are submitted automatically.</li>
             <li>
-              Your score is an estimate from TOPSPREP&apos;s own practice items, not a prediction of
+              Your score is an estimate from Pebble&apos;s own practice items, not a prediction of
               your real TOPCIT result.
             </li>
           </ul>
@@ -148,7 +148,9 @@ export default function MockExamOverviewPage(): React.JSX.Element {
 function Stat({ value, label }: { value: string; label: string }): React.JSX.Element {
   return (
     <div>
-      <p className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">{value}</p>
+      <p className="text-[36px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
+        {value}
+      </p>
       <p className="text-[12px] text-pb-muted">{label}</p>
     </div>
   );

@@ -457,27 +457,77 @@ describe('MockExamService', () => {
     });
   });
 
-  describe('getScoreChangeSincePrevious', () => {
-    it('returns nulls with fewer than two attempts', async () => {
-      prisma.mockExamReport.findMany.mockResolvedValue([
-        { projectedScore: 455, generatedAt: new Date('2026-10-18T00:00:00Z') },
+  describe('getAggregateEstimatedScore', () => {
+    it('is practice-only (mastery-implied) before the student has ever taken a Mock Exam', async () => {
+      prisma.mockExamReport.findMany.mockResolvedValue([]);
+      contentBank.listSyllabusTopicsInOrder.mockResolvedValue([
+        { id: 'topic_a', areaCode: 'M3', sectionId: 'section_a' },
+        { id: 'topic_b', areaCode: 'M1', sectionId: 'section_b' },
+      ]);
+      progressSync.getMasteryEstimates.mockResolvedValue([
+        { topicId: 'topic_a', estimate: 0.7, observationCount: 5, lastComputedAt: new Date() },
+        { topicId: 'topic_b', estimate: 0.5, observationCount: 5, lastComputedAt: new Date() },
       ]);
 
-      await expect(service.getScoreChangeSincePrevious('user_1')).resolves.toEqual({
-        changePoints: null,
-        sinceLabel: null,
+      // round(0.7 * 235 [M3] + 0.5 * 365 [M1]) = round(347) = 347.
+      await expect(service.getAggregateEstimatedScore('user_1')).resolves.toEqual({
+        currentPoints: 347,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
       });
     });
 
-    it('diffs the latest attempt against the one right before it', async () => {
+    it('returns a null score change with fewer than two attempts', async () => {
       prisma.mockExamReport.findMany.mockResolvedValue([
-        { projectedScore: 612, generatedAt: new Date('2026-10-25T06:14:00Z') },
+        { projectedScore: 455, generatedAt: new Date('2026-10-18T00:00:00Z') },
+      ]);
+      // Default beforeEach mocks: no topics/estimates, so masteryImpliedScore is 0 and the single
+      // attempt is blended at 1/3 confidence: round((1/3) * 455 + (2/3) * 0) = 152.
+
+      await expect(service.getAggregateEstimatedScore('user_1')).resolves.toEqual({
+        currentPoints: 152,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+      });
+    });
+
+    it('blends recency-weighted exam history with mastery, and diffs against the aggregate as of the previous attempt', async () => {
+      prisma.mockExamReport.findMany.mockResolvedValue([
         { projectedScore: 564, generatedAt: new Date('2026-10-01T00:00:00Z') },
+        { projectedScore: 612, generatedAt: new Date('2026-10-25T06:14:00Z') },
+      ]);
+      contentBank.listSyllabusTopicsInOrder.mockResolvedValue([
+        { id: 'topic_a', areaCode: 'M3', sectionId: 'section_a' },
+        { id: 'topic_b', areaCode: 'M1', sectionId: 'section_b' },
+      ]);
+      progressSync.getMasteryEstimates.mockResolvedValue([
+        { topicId: 'topic_a', estimate: 0.7, observationCount: 5, lastComputedAt: new Date() },
+        { topicId: 'topic_b', estimate: 0.5, observationCount: 5, lastComputedAt: new Date() },
+      ]);
+      // As of the previous attempt (Oct 1): topic_a was only at 0.2, topic_b already at 0.5.
+      progressSync.getMasterySnapshots.mockResolvedValue([
+        {
+          topicId: 'topic_a',
+          estimate: 0.2,
+          isBaseline: true,
+          recordedAt: new Date('2026-10-01T00:00:00Z'),
+        },
+        {
+          topicId: 'topic_b',
+          estimate: 0.5,
+          isBaseline: true,
+          recordedAt: new Date('2026-10-01T00:00:00Z'),
+        },
       ]);
 
-      await expect(service.getScoreChangeSincePrevious('user_1')).resolves.toEqual({
-        changePoints: 48,
-        sinceLabel: 'since Oct 1',
+      const result = await service.getAggregateEstimatedScore('user_1');
+
+      // Current: mastery 347 blended with both attempts at 2/3 confidence → 510. Previous: mastery
+      // (as of Oct 1) 230 blended with just the Oct 1 attempt at 1/3 confidence → 341.
+      expect(result).toEqual({
+        currentPoints: 510,
+        scoreChangePoints: 169,
+        scoreChangeSinceLabel: 'since Oct 1',
       });
     });
   });

@@ -363,6 +363,10 @@ export type {
 export { StudyProfileRadarCard } from './components/progress/StudyProfileRadarCard';
 export type { StudyProfileRadarCardProps } from './components/progress/StudyProfileRadarCard';
 export { NodesIcon } from './components/icons/NodesIcon';
+export { resolveTopicIconName, DEFAULT_TOPIC_ICON } from './components/icons/topic/topic-icon-map';
+export type { TopicIconNameContext } from './components/icons/topic/topic-icon-map';
+export { TopicIcon } from './components/icons/topic/TopicIcon';
+export type { TopicIconProps } from './components/icons/topic/TopicIcon';
 export { useSessionIdentity } from './hooks/useSessionIdentity';
 export * from './constants/pebble.constant';
 export { XIcon } from './components/icons/XIcon';
