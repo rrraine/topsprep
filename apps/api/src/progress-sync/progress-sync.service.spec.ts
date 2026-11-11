@@ -118,6 +118,18 @@ describe('ProgressSyncService', () => {
   }
 
   describe('getStudyActivitySummary', () => {
+    it('skips a SUBMITTED row that has no completedAt but still counts it as a completed session', async () => {
+      vi.useFakeTimers().setSystemTime(NOW);
+      prisma.practiceSession.findMany.mockResolvedValue([{ completedAt: null }]);
+      prisma.practiceSession.count.mockResolvedValue(1);
+
+      const summary = await service.getStudyActivitySummary('user_1');
+
+      expect(summary.currentStreakDays).toBe(0);
+      expect(summary.completedSessionCount).toBe(1);
+      expect(summary.hasData).toBe(true);
+    });
+
     it('reports no data when the student has never completed a session', async () => {
       vi.useFakeTimers().setSystemTime(NOW);
       prisma.practiceSession.findMany.mockResolvedValue([]);

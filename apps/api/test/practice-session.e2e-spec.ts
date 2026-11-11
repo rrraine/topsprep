@@ -117,7 +117,7 @@ describe('Practice sessions (e2e)', () => {
       expect(JSON.stringify(res.body.message)).toContain('TARGETED sessions need a config');
     });
 
-    it('starts a TARGETED session with a valid config and stores it', async () => {
+    it('STK-01 starts a Library (TARGETED) session with a valid config and stores it', async () => {
       const config = {
         domain: 'M1',
         subtopicIds: [randomUUID()],

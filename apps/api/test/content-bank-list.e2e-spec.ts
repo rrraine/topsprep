@@ -197,6 +197,14 @@ describe('Content bank listing (e2e)', () => {
       expect(res.body.items).toHaveLength(3);
     });
 
+    it('CB-27 shows each stored question text in the listing', async () => {
+      const res = await list(topicQuery()).expect(200);
+      const questions: string[] = res.body.items.map((item: { question: string }) => item.question);
+      expect(questions.sort()).toEqual(
+        [1, 2, 3].map((n) => `CB fixture item ${n} ${unique}`).sort(),
+      );
+    });
+
     it('CB-24 returns the single remaining row on the last page', async () => {
       const res = await list(topicQuery('&page=2&pageSize=2')).expect(200);
       expect(res.body.items).toHaveLength(1);
