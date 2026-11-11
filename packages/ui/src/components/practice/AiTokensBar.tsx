@@ -131,7 +131,7 @@ export function AiTokensBar({
     return (
       <div
         title={title}
-        className={`flex w-full items-center gap-4 rounded-full border border-pb-green-500 bg-pb-surface px-5 py-2.5 ${className}`}
+        className={`flex w-full items-center gap-4 rounded-full border border-pb-border-strong bg-pb-surface px-5 py-2.5 ${className}`}
       >
         <span className="shrink-0 text-[12px] font-bold whitespace-nowrap text-pb-ink">
           AI Grading Usage
