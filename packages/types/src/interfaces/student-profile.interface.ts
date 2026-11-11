@@ -33,6 +33,8 @@ export interface StudentProfileExamGoal {
  * this contract: those fields have no backend source at all.
  */
 export interface StudentProfileOverview {
+  /** `false` for a Google-only account — Privacy then offers "Set a password" instead of "Change". */
+  hasPassword: boolean;
   identity: StudentProfileIdentity;
   program: string | null;
   university: string | null;
