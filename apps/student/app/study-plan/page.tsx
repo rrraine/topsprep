@@ -53,6 +53,14 @@ function atMidnight(date: Date): Date {
   return result;
 }
 
+/** `YYYY-MM-DD` → local midnight on that day (not `new Date(iso)`, which reads it as UTC and can
+ *  shift the day in timezones behind UTC). `null` for a missing or malformed value. */
+function parseIsoDateAsLocal(iso: string | null): Date | null {
+  const match = iso ? /^(\d{4})-(\d{2})-(\d{2})/.exec(iso) : null;
+  if (!match) return null;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
 /** Mon-Sun week around `referenceDate`. A rest day is one unchecked in the student's `studyDays`
  *  preference (index 0 = Mon … 6 = Sun), not just Sunday — matching `MyPlanCard`'s editable
  *  weekday toggles. Each day's actual lesson count is looked up separately at render time (from
@@ -253,10 +261,10 @@ export default function StudyPlanPage(): React.JSX.Element {
   // calendar legend) — same data the Dashboard's Month tab already shows, not a new concept.
   const { data: dashboardOverview } = useStudentDashboardOverview();
   const { heatmap, hasData: heatmapHasData } = dashboardOverview.streak;
-  const examDateLabel = dashboardOverview.countdown.examDateLabel;
-  const examDate = examDateLabel
-    ? new Date(new Date(today).setDate(today.getDate() + dashboardOverview.countdown.days))
-    : null;
+  // The student's actual chosen date (`YYYY-MM-DD`, same value as My plan's date field), read as a
+  // local calendar day. Not "today + countdown days": that count is rounded down from the current
+  // time, so it landed a day off the date the student picked.
+  const examDate = parseIsoDateAsLocal(overview.studyPlanPreferences.targetExamDate);
   // Normalized to midnight once, up front — both the week strip and the future-day projection
   // below need a pure calendar-day cutoff, not one that drifts with "now"'s time-of-day.
   const examDateAtMidnight = examDate ? atMidnight(examDate) : null;

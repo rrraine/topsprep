@@ -9,6 +9,11 @@ export interface PrivacyTabProps {
   /** Resolves on a successful change (the host clears the fields); rejects with the on-form
    * error message (e.g. "Current password is incorrect."). */
   onUpdatePassword: (values: { currentPassword: string; newPassword: string }) => Promise<void>;
+  /** `false` for a Google-only account: the card becomes "Set a password" (no current-password
+   * field) and submits through `onSetPassword`. Defaults to `true`. */
+  hasPassword?: boolean;
+  /** Same contract as `onUpdatePassword`, for a first password. Required when `hasPassword` is false. */
+  onSetPassword?: (newPassword: string) => Promise<void>;
 }
 
 const RULES: Array<{ label: string; test: (value: string) => boolean }> = [
@@ -23,7 +28,11 @@ const RULES: Array<{ label: string; test: (value: string) => boolean }> = [
  * and an "Update password" button that calls the real `POST /auth/change-password` through
  * `onUpdatePassword`.
  */
-export function PrivacyTab({ onUpdatePassword }: PrivacyTabProps): React.JSX.Element {
+export function PrivacyTab({
+  onUpdatePassword,
+  hasPassword = true,
+  onSetPassword,
+}: PrivacyTabProps): React.JSX.Element {
   const [visible, setVisible] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -33,17 +42,25 @@ export function PrivacyTab({ onUpdatePassword }: PrivacyTabProps): React.JSX.Ele
 
   const passwordsMatch = newPassword.length > 0 && newPassword === confirmPassword;
   const allRulesMet = RULES.every((rule) => rule.test(newPassword)) && passwordsMatch;
+  const needsCurrentPassword = hasPassword;
+  const canSubmit = allRulesMet && (!needsCurrentPassword || currentPassword.length > 0);
 
   async function handleSubmit(): Promise<void> {
-    if (!allRulesMet || currentPassword.length === 0 || updating) return;
+    if (!canSubmit || updating) return;
     setUpdating(true);
     setResult(null);
     try {
-      await onUpdatePassword({ currentPassword, newPassword });
+      if (needsCurrentPassword) await onUpdatePassword({ currentPassword, newPassword });
+      else await onSetPassword?.(newPassword);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setResult({ tone: 'success', message: 'Password updated.' });
+      setResult({
+        tone: 'success',
+        message: needsCurrentPassword
+          ? 'Password updated.'
+          : 'Password set. You can now sign in with your email and password too.',
+      });
     } catch (caught: unknown) {
       setResult({
         tone: 'error',
@@ -57,22 +74,28 @@ export function PrivacyTab({ onUpdatePassword }: PrivacyTabProps): React.JSX.Ele
   return (
     <div className="flex flex-col gap-5 rounded-[20px] border border-pb-border bg-pb-surface p-6">
       <div>
-        <h2 className="text-[15px] font-bold text-pb-ink">Change password</h2>
+        <h2 className="text-[15px] font-bold text-pb-ink">
+          {hasPassword ? 'Change password' : 'Set a password'}
+        </h2>
         <p className="text-[12px] text-pb-muted">
-          Use at least 8 characters with a number and an uppercase letter.
+          {hasPassword
+            ? 'Use at least 8 characters with a number and an uppercase letter.'
+            : 'You signed in with Google, so this account has no password yet. Set one to also sign in with your email. Use at least 8 characters with a number and an uppercase letter.'}
         </p>
       </div>
 
       <div className="border-t border-pb-border-strong" />
 
       <div className="flex flex-col gap-4">
-        <PbPasswordField
-          label="Current password"
-          value={currentPassword}
-          onChange={(event) => setCurrentPassword(event.target.value)}
-          visible={visible}
-          onVisibleChange={setVisible}
-        />
+        {hasPassword ? (
+          <PbPasswordField
+            label="Current password"
+            value={currentPassword}
+            onChange={(event) => setCurrentPassword(event.target.value)}
+            visible={visible}
+            onVisibleChange={setVisible}
+          />
+        ) : null}
         <PbPasswordField
           label="New password"
           value={newPassword}
@@ -110,12 +133,12 @@ export function PrivacyTab({ onUpdatePassword }: PrivacyTabProps): React.JSX.Ele
 
       <div className="flex flex-col items-start gap-2">
         <PbButton
-          variant={allRulesMet && currentPassword.length > 0 ? 'green' : 'primary'}
+          variant={canSubmit ? 'green' : 'primary'}
           busy={updating}
-          disabled={!allRulesMet || currentPassword.length === 0}
+          disabled={!canSubmit}
           onClick={handleSubmit}
         >
-          {updating ? 'Updating…' : 'Update password'}
+          {updating ? 'Saving…' : hasPassword ? 'Update password' : 'Set password'}
         </PbButton>
         {result ? (
           <p
