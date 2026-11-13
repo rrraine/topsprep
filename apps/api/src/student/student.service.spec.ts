@@ -21,6 +21,7 @@ describe('StudentService', () => {
     updateStudentExamGoal: ReturnType<typeof vi.fn>;
     setFirstSuggestedTopicIfUnset: ReturnType<typeof vi.fn>;
     getModuleStatus: ReturnType<typeof vi.fn>;
+    hasPassword: ReturnType<typeof vi.fn>;
   };
   let progressSyncService: {
     getStudyActivitySummary: ReturnType<typeof vi.fn>;
@@ -80,6 +81,7 @@ describe('StudentService', () => {
       updateStudentExamGoal: vi.fn(),
       setFirstSuggestedTopicIfUnset: vi.fn().mockResolvedValue(undefined),
       getModuleStatus: vi.fn().mockReturnValue({ module: 'auth', ready: true }),
+      hasPassword: vi.fn().mockResolvedValue(true),
     };
     progressSyncService = {
       getStudyActivitySummary: vi.fn(),
@@ -887,6 +889,22 @@ describe('StudentService', () => {
         sessionCount: 5,
         memberSinceLabel: 'Sep 2026',
       });
+    });
+
+    it('reports hasPassword false for a Google-only account so Privacy offers "Set a password"', async () => {
+      authService.hasPassword.mockResolvedValue(false);
+      progressSyncService.getStudyActivitySummary.mockResolvedValue({
+        currentStreakDays: 0,
+        activeDaysThisWeek: 0,
+        completedSessionCount: 0,
+        heatmap: [],
+        hasData: false,
+      });
+
+      const overview = await service.getProfileOverview('user_1');
+
+      expect(authService.hasPassword).toHaveBeenCalledWith('user_1');
+      expect(overview.hasPassword).toBe(false);
     });
 
     it('leaves identity name fields null before the student sets them', async () => {

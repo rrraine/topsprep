@@ -543,13 +543,15 @@ export class StudentService {
    * the matching option — distinct from the Dashboard's derived `countdown`.
    */
   async getProfileOverview(userId: string): Promise<StudentProfileOverview> {
-    const [user, activity] = await Promise.all([
+    const [user, activity, hasPassword] = await Promise.all([
       this.authService.findSafeUserById(userId),
       this.progressSyncService.getStudyActivitySummary(userId),
+      this.authService.hasPassword(userId),
     ]);
     const school = user.schoolId ? await this.schoolService.getSchoolById(user.schoolId) : null;
 
     return {
+      hasPassword,
       identity: { firstName: user.firstName, lastName: user.lastName, email: user.email },
       program: null,
       university: school?.name ?? null,

@@ -8,7 +8,7 @@ import type {
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
-import { changePassword } from '@topsprep/ui/password-change';
+import { changePassword, setPassword } from '@topsprep/ui/password-change';
 import { STUDENT_PROFILE_OVERVIEW_ENDPOINT } from '../app/constants/profile.constant';
 import { AuthApiError } from './auth-api';
 import { API_BASE_URL } from './env';
@@ -20,6 +20,8 @@ import { numberOrDefault, numberOrNull, stringOrNull } from './parse-utils';
  * `program` stays `null` — no backend field exists for it yet.
  */
 export const EMPTY_STUDENT_PROFILE_OVERVIEW: StudentProfileOverview = {
+  // `true` until the server says otherwise, so a password account never flashes "Set a password".
+  hasPassword: true,
   identity: { firstName: null, lastName: null, email: null },
   program: null,
   university: null,
@@ -41,6 +43,7 @@ function mapProfileOverviewResponse(raw: unknown): StudentProfileOverview {
   const emptyStats = EMPTY_STUDENT_PROFILE_OVERVIEW.stats;
 
   return {
+    hasPassword: body.hasPassword !== false,
     identity: {
       firstName: stringOrNull(identity.firstName),
       lastName: stringOrNull(identity.lastName),
@@ -180,4 +183,13 @@ export interface ChangePasswordDetails {
  */
 export async function changeStudentPassword(details: ChangePasswordDetails): Promise<AuthSession> {
   return changePassword(API_BASE_URL, details);
+}
+
+/**
+ * @description Adds a first password to a Google-only account (`POST /auth/set-password`) so the
+ * student can also sign in with email + password. Throws `PasswordChangeError` like
+ * `changeStudentPassword`.
+ */
+export async function setStudentPassword(newPassword: string): Promise<AuthSession> {
+  return setPassword(API_BASE_URL, { newPassword });
 }
