@@ -49,7 +49,7 @@ compose run --rm migrate
 echo "==> Restarting services"
 compose up -d --remove-orphans
 
-echo "==> Pruning old images and build cache"
+echo "==> Pruning old images"
 docker image prune -f
 docker builder prune -f --max-used-space "$BUILD_CACHE_MAX"
 df -h / | tail -1
