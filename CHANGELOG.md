@@ -22,6 +22,9 @@ validates this file in CI.
 ### Student
 
 - **Returning Google sign-ins now go to your dashboard** instead of through onboarding again.
+- **Signing in with Google now works if you'd started signing up by email but never verified it** —
+  your account is linked and verified. If the email is already verified, you're asked to log in
+  with your password, and signing up by email with a Google-only address now points you to Google.
 - **Accepting the Terms & Conditions is now saved to your account**, so you aren't asked again on
   another device.
 

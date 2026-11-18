@@ -213,6 +213,18 @@ describe('AuthService', () => {
       await expect(service.register(dto)).rejects.toBeInstanceOf(ConflictException);
     });
 
+    it('tells a Google-only email to use Google sign-in instead of "log in"', async () => {
+      prisma.user.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      prisma.user.findUnique.mockResolvedValue({ googleId: 'google-sub-123', passwordHash: null });
+
+      await expect(service.register(dto)).rejects.toThrow('Continue with Google');
+    });
+
     it('rethrows unexpected errors instead of swallowing them', async () => {
       const unexpected = new Error('connection refused');
       prisma.user.create.mockRejectedValue(unexpected);
@@ -357,12 +369,74 @@ describe('AuthService', () => {
     it('rejects with ConflictException when the email already belongs to a local account', async () => {
       prisma.user.findUnique
         .mockResolvedValueOnce(null) // no match by googleId
-        .mockResolvedValueOnce({ ...safeUser, passwordHash: 'some-hash', googleId: null }); // match by email
+        .mockResolvedValueOnce({
+          ...safeUser,
+          passwordHash: 'some-hash',
+          googleId: null,
+          emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+        }); // verified local account matched by email
 
       await expect(service.loginOrRegisterWithGoogle(googleProfile)).rejects.toBeInstanceOf(
         ConflictException,
       );
       expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    describe('same email as an existing local account', () => {
+      const unverifiedLocal = {
+        ...safeUser,
+        passwordHash: 'squatter-hash',
+        googleId: null,
+        emailVerifiedAt: null,
+        softDeletedAt: null,
+      };
+
+      it('links Google to a never-verified Student account, verifies it and drops its password', async () => {
+        prisma.user.findUnique
+          .mockResolvedValueOnce(null) // by googleId
+          .mockResolvedValueOnce(unverifiedLocal) // by email
+          .mockResolvedValueOnce({ ...safeUser, emailVerifiedAt: new Date() }); // re-read after link
+        prisma.user.updateMany.mockResolvedValue({ count: 1 });
+
+        const result = await service.loginOrRegisterWithGoogle(googleProfile);
+
+        expect(prisma.user.updateMany).toHaveBeenCalledWith({
+          where: { id: 'user_1', emailVerifiedAt: null, googleId: null },
+          data: {
+            googleId: googleProfile.googleId,
+            emailVerifiedAt: expect.any(Date),
+            passwordHash: null,
+          },
+        });
+        expect(prisma.user.create).not.toHaveBeenCalled();
+        expect(result.accessToken).toBe('signed.jwt.token');
+        expect(result.user).not.toHaveProperty('passwordHash');
+      });
+
+      it.each([
+        ['a verified account', { emailVerifiedAt: new Date('2026-01-01T00:00:00Z') }],
+        ['a staff account', { role: Role.ADMIN }],
+        ['an account already linked to another Google identity', { googleId: 'other-sub' }],
+        ['a deleted account', { softDeletedAt: new Date('2026-02-01T00:00:00Z') }],
+      ])('never links %s', async (_label, override) => {
+        prisma.user.findUnique
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ ...unverifiedLocal, ...override });
+
+        await expect(service.loginOrRegisterWithGoogle(googleProfile)).rejects.toBeInstanceOf(
+          ConflictException,
+        );
+        expect(prisma.user.updateMany).not.toHaveBeenCalled();
+      });
+
+      it('refuses when the account got verified between the lookup and the link', async () => {
+        prisma.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(unverifiedLocal);
+        prisma.user.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(service.loginOrRegisterWithGoogle(googleProfile)).rejects.toBeInstanceOf(
+          ConflictException,
+        );
+      });
     });
 
     it('throws ConflictException on a duplicate-email race during create (Prisma P2002)', async () => {
