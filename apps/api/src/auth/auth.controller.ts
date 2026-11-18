@@ -86,7 +86,11 @@ export class AuthController {
     res.cookie(
       REFRESH_TOKEN_COOKIE_NAME,
       refreshToken,
-      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+      buildRefreshTokenCookieOptions(
+        this.appConfig.cookieSecure,
+        this.appConfig.cookieDomain,
+        this.appConfig.refreshTokenExpiresIn,
+      ),
     );
     return { user, accessToken };
   }
@@ -118,7 +122,11 @@ export class AuthController {
     res.cookie(
       REFRESH_TOKEN_COOKIE_NAME,
       refreshToken,
-      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+      buildRefreshTokenCookieOptions(
+        this.appConfig.cookieSecure,
+        this.appConfig.cookieDomain,
+        this.appConfig.refreshTokenExpiresIn,
+      ),
     );
     return { user, accessToken };
   }
@@ -182,7 +190,11 @@ export class AuthController {
     res.cookie(
       REFRESH_TOKEN_COOKIE_NAME,
       refreshToken,
-      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+      buildRefreshTokenCookieOptions(
+        this.appConfig.cookieSecure,
+        this.appConfig.cookieDomain,
+        this.appConfig.refreshTokenExpiresIn,
+      ),
     );
     return { user: updatedUser, accessToken };
   }
@@ -206,7 +218,11 @@ export class AuthController {
     res.cookie(
       REFRESH_TOKEN_COOKIE_NAME,
       refreshToken,
-      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+      buildRefreshTokenCookieOptions(
+        this.appConfig.cookieSecure,
+        this.appConfig.cookieDomain,
+        this.appConfig.refreshTokenExpiresIn,
+      ),
     );
     return { user: updatedUser, accessToken };
   }
@@ -321,7 +337,11 @@ export class AuthController {
     res.cookie(
       REFRESH_TOKEN_COOKIE_NAME,
       refreshToken,
-      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+      buildRefreshTokenCookieOptions(
+        this.appConfig.cookieSecure,
+        this.appConfig.cookieDomain,
+        this.appConfig.refreshTokenExpiresIn,
+      ),
     );
     const code = await this.googleOAuthExchange.createExchangeCode({ user, accessToken });
     res.redirect(`${this.appConfig.frontendUrl}/auth/callback?code=${code}`);
