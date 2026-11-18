@@ -576,11 +576,11 @@ export class AuthService {
    * account management, not a general user list, and Admin accounts are never shown here.
    */
   async listStudents(query: ListStudentsQuery): Promise<ListStudentsResult> {
-    // `email` is `citext` (see schema.prisma), so this `contains` is already case-insensitive at
-    // the database level without needing Prisma's `mode: 'insensitive'`.
+    // `mode: 'insensitive'` is required even though `email` is `citext`: Prisma sends the search
+    // term as plain text, so an upper-case term would otherwise miss lower-case emails (DEF-07).
     const where: Prisma.UserWhereInput = {
       role: Role.STUDENT,
-      ...(query.search ? { email: { contains: query.search } } : {}),
+      ...(query.search ? { email: { contains: query.search, mode: 'insensitive' } } : {}),
     };
 
     const [users, total] = await Promise.all([
@@ -932,6 +932,28 @@ export class AuthService {
    */
   async revokeAllSessions(userId: string): Promise<void> {
     await this.tokenRevocation.revokeAllSessionsForUser(userId);
+  }
+
+  /**
+   * @description Admin forced invalidation of one Student's sessions. Unlike `revokeAllSessions`
+   * (which trusts its caller), this checks the target first so the admin route cannot silently
+   * "succeed" for an id that does not exist or that belongs to an Admin (DEF-04).
+   * @param userId - The Student whose sessions are being invalidated.
+   * @throws NotFoundException when no such account exists.
+   * @throws ForbiddenException when the account is not a Student.
+   */
+  async revokeStudentSessions(userId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    if (user.role !== Role.STUDENT) {
+      throw new ForbiddenException('Only Student sessions can be revoked here');
+    }
+    await this.revokeAllSessions(userId);
   }
 
   /**

@@ -303,6 +303,15 @@ describe('AuthService', () => {
       emailVerified: true,
     };
 
+    it('rethrows a non-P2002 database error instead of masking it as a conflict', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+      prisma.user.create.mockRejectedValue(new Error('connection lost'));
+
+      await expect(service.loginOrRegisterWithGoogle(googleProfile)).rejects.toThrow(
+        'connection lost',
+      );
+    });
+
     it('rejects an unverified Google email without querying the database', async () => {
       await expect(
         service.loginOrRegisterWithGoogle({ ...googleProfile, emailVerified: false }),

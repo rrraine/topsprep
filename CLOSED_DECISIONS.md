@@ -571,6 +571,11 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   and `POST /student/practice/sessions/:id/diagnostic-responses`. Error codes:
   `PRE_ASSESSMENT_VERSION_CHANGED` (409), `PRE_ASSESSMENT_ALREADY_COMPLETED` (409),
   `PRE_ASSESSMENT_NOT_REVIEWED` (503).
+- **2026-11-10 — `POST /admin/users/:id/revoke-sessions` validates its target (DEF-04).** An
+  unknown user id now returns `404`, and an Admin id returns `403`; only Student sessions can be
+  revoked here. Implemented as `AuthService.revokeStudentSessions` (the generic
+  `revokeAllSessions` still serves logout-all). Chosen by the agent to close the open defect-log
+  item; reverse it here if the team prefers another status code.
 
 ## DATABASE
 

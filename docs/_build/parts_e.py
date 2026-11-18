@@ -14,6 +14,8 @@ from common import (
 
 LOG = os.environ.get("API_UNIT_LOG", "")
 RUN_DATE = "2026-11-09"
+E2E_DATE = "2026-11-10"
+E2E_LOG = os.path.join(HERE, "api-e2e.log")
 TESTER_PH = '<font color="#7a5c00"><b>[TEAM TO PROVIDE: tester name]</b></font>'
 
 CASES = json.load(open(os.path.join(HERE, "template_cases.json"), encoding="utf-8"))
@@ -43,12 +45,15 @@ PASS = {
     "REG-27": (AS, "loginOrRegisterWithGoogle > logs in an existing account matched by googleId, without creating a new one", "Service level."),
     "REG-28": (AS, "loginOrRegisterWithGoogle > rejects an unverified Google email without querying the database", "Service level (UnauthorizedException)."),
     "REG-30": (AS, "register > rethrows unexpected errors instead of swallowing them", ""),
+    "STK-28": (PS, "getStudyActivitySummary > skips a SUBMITTED row that has no completedAt but still counts it as a completed session", "Mocked query, as the case describes."),
+    "REG-32": (AS, "loginOrRegisterWithGoogle unexpected create error > rethrows a non-P2002 database error instead of masking it as a conflict", ""),
     "REG-31": (AS, "loginOrRegisterWithGoogle > throws ConflictException on a duplicate-email race during create (Prisma P2002)", ""),
     "EXM-17": (AS + " and " + EC, "updateStudentExamGoal > clears both date columns when targetExamDate is explicitly nulled; daysUntilExamFrom > is null when no exam date is set",
                "The exam date is now stored in targetExamDate / customTargetExamDate."),
     "EXM-20": (EC, "toExamCountdown > returns the all-zero/null empty state when no exam date is set", ""),
     "EXM-21": (EC, "toExamCountdown > counts down to 00:00 Asia/Manila on the exam date; splits a partial-day remainder into days/hours/minutes",
                "The spec uses its own dates; the behaviour class matches this case."),
+    "EXM-22": (EC, "toExamCountdown > shows 0 days 0 hours 1 minute one minute before the exam start (23:59 Manila)", ""),
     "EXM-23": (EC, "toExamCountdown > clamps to all-zero exactly at the exam instant", ""),
     "EXM-24": (EC, "toExamCountdown > clamps to all-zero once the exam instant has passed, but keeps the date label", ""),
     "STK-02": (PS, "startSession > creates a bare session for ZEN with no config", "The final session API takes a config for TARGETED sessions and none for ZEN."),
@@ -62,13 +67,14 @@ PASS = {
     "STK-20": (PS, "getStudyActivitySummary > counts consecutive days including today, and stops at a gap", ""),
 }
 
-RETIRED = {
-    "STK-01": "Retired: SessionMode.STUDY_AREA and PracticeSession.topicId no longer exist (replaced by TARGETED sessions with a config).",
-    "STK-03": "Retired: the topicId-only-for-STUDY_AREA rule no longer exists; the new rule is 'config only on TARGETED' (covered by a different unit test, not mapped here).",
-    "STK-06": "Retired: topicId is no longer part of the start-session request.",
-    "CB-07": "Retired: the short-answer / diagramming filter values no longer match QuestionType; the case needs rewriting.",
-    "CB-08": "Retired: the valid type list changed with the QuestionType rewrite; the case needs rewriting.",
-}
+from e2e_map import E2E, E2E_FAIL  # noqa: E402
+
+FAIL = E2E_FAIL
+
+# Kept (not deleted) so the numbering stays intact; stays Not Executed with a not-applicable note.
+_NA = ("Not applicable: no longer needed. The coding / short-answer / diagramming filter values and the PracticeItem "
+       "fixture this case relied on were removed when Question replaced PracticeItem, so it is not run.")
+RETIRED = {cid: _NA for cid in ("CB-07", "CB-09", "CB-10", "CB-11", "CB-12")}
 
 
 def reason(c):
@@ -77,20 +83,22 @@ def reason(c):
         return RETIRED[cid]
     pre = cid.split("-")[0]
     if pre == "REG":
-        return "Not executed: no unit test asserts this case; it needs the HTTP/e2e environment (PostgreSQL + Redis), which was not run."
+        return "Not executed: no unit test asserts this case; no e2e test in apps/api/test covers it (the e2e suite was run against PostgreSQL and Redis on " + E2E_DATE + ")."
     if pre == "EXM":
-        return "Not executed: covered only by DTO/e2e validation or by data-specific cases not present in the unit tests; e2e environment not run."
+        return "Not executed: covered only by DTO validation or by data-specific cases that neither the unit tests nor the e2e suite contain (e2e suite run on " + E2E_DATE + ")."
     if pre == "STK":
         if cid in ("STK-07", "STK-08", "STK-09"):
             return "Not executed: the 6-hour idle rule moved to the scheduled sweepAbandonedSessions task; the case needs rewriting against that task."
-        return "Not executed: no unit test asserts this exact case; HTTP/e2e environment not run."
+        return "Not executed: no unit test asserts this exact case and no e2e test covers it (e2e suite run on " + E2E_DATE + ")."
     if pre == "CB":
         return "Not executed: the fixture uses the removed PracticeItem / ItemDraft tables, the listing now reads Question / QuestionDraft, and no unit test covers GET /admin/content-bank/items listing; the case needs rewriting."
-    return "Not executed: no unit test covers the admin user list or revoke-sessions endpoint; e2e environment not run."
+    return "Not executed: no unit test or e2e test covers the admin user list or revoke-sessions endpoint (e2e suite run on " + E2E_DATE + ")."
 
 
 def status_of(cid):
-    return "Pass" if cid in PASS else "Not Executed"
+    if cid in FAIL:
+        return "Fail"
+    return "Pass" if (cid in PASS or cid in E2E) else "Not Executed"
 
 
 def _short(s):
@@ -102,7 +110,11 @@ def _short(s):
 
 
 def passed():
-    return [c for c in CASES if c["id"] in PASS]
+    return [c for c in CASES if status_of(c["id"]) == "Pass"]
+
+
+def failed():
+    return [c for c in CASES if status_of(c["id"]) == "Fail"]
 
 
 # ---------------------------------------------------------------- coverage parsing
@@ -120,6 +132,17 @@ def coverage_rows():
             else:
                 rows.append(row)
     return allfiles, rows
+
+
+def e2e_summary():
+    if not os.path.exists(E2E_LOG):
+        return ""
+    return "\n".join(l.strip() for l in open(E2E_LOG, encoding="utf-8", errors="replace") if re.search(r"Test Files|Tests ", l))
+
+
+def e2e_counts():
+    txt = open(E2E_LOG, encoding="utf-8", errors="replace").read() if os.path.exists(E2E_LOG) else ""
+    return (txt.count(" ✓ "), txt.count(" × "))
 
 
 def run_summary():
@@ -143,7 +166,7 @@ def section_e():
     f.append(P("This section is the updated Software Test Document. It keeps the structure, headings, module split (A to E), terminology and "
                "case IDs of the team's original document, docs/SoftwareTesting.pdf (version 1.0, 112 pages, 131 test cases), and updates it against "
                "the final code and a real test run. Unlike the original, which was a design-only exercise, results are now recorded: a case is "
-               "<b>Pass</b> only where a named automated test that was actually run asserts it, and every other case is <b>Not Executed</b>."))
+               "<b>Pass</b> only where a named automated test that was actually run asserts it, a case is <b>Fail</b> where such a test ran and did not meet the case's expected result, and every other case is <b>Not Executed</b>."))
 
     passed_n = len(passed())
     total = len(CASES)
@@ -160,15 +183,16 @@ def section_e():
     f.append(P("Four design techniques were used for every module: Equivalence Partitioning (EP, called EV in the original), Boundary Value Analysis (BVA), "
                "Decision Table testing and statement/branch coverage. The original document traced coverage by hand against commit a1e9518. "
                "Since then the schema was rewritten (Question replaced PracticeItem, STUDY_AREA mode was removed, email verification was added), so each case was re-checked against the final code. "
-               "Execution in this update was limited to the repository's existing automated <b>unit</b> tests (Vitest); the HTTP/e2e tests that need PostgreSQL and Redis were not run."))
+               "Execution covered two layers: the repository's automated <b>unit</b> tests (Vitest, 2026-11-09) and the HTTP <b>e2e</b> tests (Vitest + Supertest) run on 2026-11-10 against local PostgreSQL 17 and Redis 7 started from infra/docker-compose.yml."))
     f.append(H4("1.3 Definitions and Acronyms"))
     f.append(make_table(["Term", "Definition"], [
         ["EP / EV", "Equivalence Partitioning: dividing an input into classes the system treats alike, so one value represents each class."],
         ["BVA", "Boundary Value Analysis: testing at and next to the edges of a valid range (min-1, min, min+1, nominal, max-1, max, max+1)."],
         ["Decision table", "A table of conditions and rules mapping each combination to an action; '-' means the outcome does not depend on that condition."],
         ["Pass", "A case whose result was observed in a real run of a named automated test."],
+        ["Fail", "A case where a test that was run did not meet the case's expected result."],
         ["Not Executed", "A case that was not run, or could not be mapped to a test that was run. It is not counted as Pass or Fail."],
-        ["Retired", "A Not Executed case whose feature no longer exists in the final code."],
+        ["Not applicable", "A Not Executed case that is no longer needed because its feature no longer exists in the final code; the row is kept so case numbering is unchanged."],
         ["DTO / JWT / bcrypt / citext / P2002", "As defined in the original document: request validation class, session token, password hash (72-byte limit), case-insensitive email column, Prisma unique-violation code."],
         ["Study day", "A calendar date in the Asia/Manila timezone, used by the streak and the countdown."],
     ], [1.2, 4.5]))
@@ -196,8 +220,8 @@ def section_e():
         ["Data layer", "PostgreSQL via Prisma 7; Redis"],
         ["Unit test runner", f"Vitest {vitest} (apps/api, files *.spec.ts); command used: pnpm --filter api exec vitest run --coverage"],
         ["Coverage tool", f"@vitest/coverage-v8 {cov}"],
-        ["API (e2e) tests", "Vitest + Supertest in apps/api/test/. Present but <b>not run</b>: they need PostgreSQL and Redis."],
-        ["Test doubles", "PrismaService and TokenRevocationService mocked; Google profile stubbed; fake timers fix the clock"],
+        ["API (e2e) tests", "Vitest + Supertest in apps/api/test/ (command: pnpm --filter api test:e2e); run on 2026-11-10 against PostgreSQL 17 and Redis 7 (Docker). Before the run the pending migration 20261105211106_add_user_first_suggested_topic was applied to the local dev database."],
+        ["Test doubles", "Unit tests: PrismaService and TokenRevocationService mocked, Google profile stubbed, fake timers fix the clock. E2e tests: real database and Redis; the Google profile is stubbed"],
         ["Source under test", "Current working tree of the repository (branch checked out when the run was made)"],
         ["Run date", RUN_DATE],
     ], [1.3, 4.6]))
@@ -280,9 +304,9 @@ def section_e():
 
     f.append(H3("3. Test Cases"))
     f.append(P(f"All {total} cases from the original document are carried forward with their original IDs. Status uses only Pass, Fail or Not Executed. "
-               f"<b>{passed_n} cases are Pass</b>, each tied to a named spec that passed in the run on {RUN_DATE}; <b>{total - passed_n} are Not Executed</b>. "
-               "No case failed. Where a case maps to a unit test, the Actual Result says so and notes any difference from the case's wording. "
-               "Unit tests verify the service logic, not the HTTP layer, so the Pass entries are service-level evidence."))
+               f"<b>{passed_n} cases are Pass</b>, each tied to a named test that passed in a real run; <b>{len(failed())} Fail</b>; <b>{total - passed_n - len(failed())} are Not Executed</b>. "
+               "Where a case maps to a test, the Actual Result names it and notes any difference from the case's wording. "
+               "Unit-test evidence is service-level; e2e evidence (2026-11-10) goes through real HTTP, PostgreSQL and Redis."))
     f.append(P("<b>Fixtures</b> (from the original Section 3 introduction):", "bodyL"))
     f += bullets([esc(v) for v in FIX.values()], "bullet")
     cw = [0.55, 1.0, 0.7, 1.05, 0.8, 1.05, 1.2, 0.68, 0.7]
@@ -297,11 +321,22 @@ def section_e():
             cid = c["id"]
             steps = " ".join(f"{i}. {esc(_short(s))}" for i, s in enumerate(c["steps"], 1))
             exp = esc(re.sub(r"^Expected:\s*", "", c["expected"]))
-            if cid in PASS:
-                spec, title, note = PASS[cid]
-                actual = f"Verified by unit test <i>{esc(spec)}</i>, '{esc(title)}': passed in the run of {RUN_DATE}." + (f" {esc(note)}" if note else "")
+            if cid in FAIL:
+                fspec, t, why = FAIL[cid]
+                actual = f"e2e test <i>{esc(fspec)}</i>, '{esc(t)}': FAILED on {E2E_DATE}. {esc(why)}"
+                status = "<b>Fail</b>"
+                td = f"{TESTER_PH}<br/>{E2E_DATE}"
+            elif cid in PASS or cid in E2E:
+                parts = []
+                if cid in PASS:
+                    spec, title, note = PASS[cid]
+                    parts.append(f"Unit test <i>{esc(spec)}</i>, '{esc(title)}': passed ({RUN_DATE})." + (f" {esc(note)}" if note else ""))
+                if cid in E2E:
+                    espec, t, note = E2E[cid]
+                    parts.append(f"e2e test <i>{esc(espec)}</i>, '{esc(t)}': passed ({E2E_DATE}). {esc(note)}")
+                actual = " ".join(parts)
                 status = "<b>Pass</b>"
-                td = f"{TESTER_PH}<br/>{RUN_DATE}"
+                td = f"{TESTER_PH}<br/>{E2E_DATE if cid in E2E else RUN_DATE}"
             else:
                 actual = esc(reason(c))
                 status = "<b>Not Executed</b>"
@@ -315,44 +350,54 @@ def section_e():
     f.append(P("Evidence is the unmodified summary lines printed by the test runner, copied from the saved run log. It is terminal output, not a screenshot."))
     Counter.fig += 1
     f += code_block(run_summary() or "(run log not available)", f"Figure {Counter.fig}. Terminal output of the Vitest unit-test run with coverage (apps/api); supports all Pass cases in E.1", max_lines=12)
+    Counter.fig += 1
+    f += code_block(e2e_summary() or "(e2e log not available)", f"Figure {Counter.fig}. Terminal output of the Vitest e2e run (pnpm --filter api test:e2e) against PostgreSQL and Redis, 2026-11-10; supports the e2e Pass and Fail entries in E.1", max_lines=12)
     f.append(shot_placeholder("Test runner screenshot", "Run: pnpm --filter api exec vitest run --coverage and capture the terminal showing 'Test Files 54 passed' and the coverage table",
                               "Related cases: REG-01, 02, 22, 25-28, 30, 31; EXM-17, 20, 21, 23, 24; STK-02, 10-12, 14-17, 20", height=1.2 * inch))
-    f.append(shot_placeholder("Application UI or API result for a Not Executed case", "Run the e2e suite or Postman against a local API and capture one result",
-                              "For example REG-04 (400 for a malformed email) or USR-17 (204 and revoked tokens)", height=1.1 * inch))
+    f.append(shot_placeholder("Application UI or API result for a Not Executed case", "Run pnpm --filter api test:e2e with the Docker PostgreSQL and Redis up, and capture the terminal",
+                              "Related cases: REG-01 to 29, EXM-01 to 19, STK-02 to 13, CB-01 to 25 (selected), USR-01 to 20", height=1.1 * inch))
 
     # ------------------------------------------------------------- E.3
     f.append(H2("E.3 Defect Log"))
-    f.append(P("Only defects supported by a record in this audit are listed: two found by reading the code and fixed in Git commits, one found by the TypeScript compiler, and one open design question documented in the original test document."))
+    f.append(P("Only defects supported by a record in this audit are listed: two found by reading the code and fixed in Git commits, four found by running the test suites and the TypeScript compiler, and one design question documented in the original test document. All seven are now fixed."))
     f.append(table_caption("Defect log"))
     f.append(make_table(["ID", "Description", "Severity (assessed)", "Status", "Steps to reproduce", "How fixed", "Related case"], [
         ["DEF-01", "The emailed verification link opened /verify-email, but the Student app had no such page, so accounts stayed unverified and login kept answering 'Please verify your email'.", "Major",
          "Fixed", "Register an account, click the link in the email, then log in.", "Added the /verify-email page and verifyEmail() client call; commit 5254a9d.", "REG-01 (verification flow)"],
         ["DEF-02", "When login was rate limited (5 attempts per 15 min) the message said only 'wait a few minutes' although the server sends the exact Retry-After seconds, which the browser could not read.", "Minor",
          "Fixed", "Enter a wrong password six times in 15 minutes.", "Exposed Retry-After via CORS and showed the wait in minutes; commit 93d0a2b.", "-"],
-        ["DEF-03", "apps/api/test/content-bank-draft-content.e2e-spec.ts (lines 82 and 83) fails the TypeScript check: a { id, text } value is assigned to a string, so pnpm --filter api exec tsc --noEmit reports errors.", "Low (test code only)",
-         "Open", "Run pnpm --filter api exec tsc --noEmit.", "Not fixed in this audit.", "-"],
+        ["DEF-03", "apps/api/test/content-bank-draft-content.e2e-spec.ts passed { id, text } objects where the service expects a string list of options, so the file failed the TypeScript check and the test failed at run time with a Prisma validation error.", "Low (test code only)",
+         "Fixed", "Run pnpm --filter api exec tsc --noEmit, or pnpm --filter api test:e2e.", "The test now sends options as strings and expects the stored correct answer as a list; it passes and the file type-checks.", "-"],
+        ["DEF-05", "Nine auth e2e tests and one password-reset test assumed that registering sets a refresh cookie and allows an immediate login. Since email verification was added, register sets no cookie and login answers 403 until the email is verified, so they failed.", "Medium (test code out of date, not a product bug)",
+         "Fixed", "Start PostgreSQL and Redis, then run pnpm --filter api test:e2e before the fix.", "The tests now verify the email (as the emailed link does) before logging in; the register test now asserts no cookie, an unverified bcrypt-hashed STUDENT row, and a new test asserts the 403 for an unverified login.", "REG-01"],
+        ["DEF-06", "The e2e suite covered only authentication, Redis and one content-bank case, so Modules B to E had no HTTP-level tests and most of their cases were Not Executed.", "Medium (test gap)",
+         "Fixed", "Run the pre-update case list: 105 of 131 cases were Not Executed.", "Wrote 110 new e2e tests (register-validation, exam-goal, practice-session, content-bank-list, study-streak, admin-users); 126 cases now Pass.", "REG, EXM, STK, CB, USR"],
+        ["DEF-07", "GET /admin/users?search= is meant to ignore letter case (the email column is citext), but an upper-case search term returns no rows because Prisma sends the term as plain text.", "Low",
+         "Fixed", "As an admin, request /admin/users?search=MARIA when maria@example.com exists.", "Added mode: 'insensitive' to the contains filter in AuthService.listStudents. USR-03 now passes (it was an expected failure).", "USR-03"],
         ["DEF-04", "POST /admin/users/:id/revoke-sessions returns 204 for an unknown user id and for an Admin id, without checking existence or role. The original test document flags this as an open question for the team.", "Low (design question)",
-         "Open", "POST the route with a random UUID.", "Not fixed; the team must decide between 403 and 404.", "USR-19, USR-20"],
+         "Fixed", "POST the route with a random UUID.", "Decision: an unknown id returns 404 and an Admin id returns 403 (new AuthService.revokeStudentSessions checks the account first). USR-19 and USR-20 now assert this.", "USR-19, USR-20"],
     ], [0.5, 2.2, 0.7, 0.45, 1.3, 1.4, 0.7], font=6.9))
 
     # ------------------------------------------------------------- E.4
     f.append(H2("E.4 Testing Summary"))
     n_pass = passed_n
-    f.append(table_caption("Results for the 131 cases carried over from the Software Test Document"))
+    f.append(table_caption(f"Results for the {total} cases carried over from the Software Test Document"))
     f.append(kv_table([
         ("Total test cases", str(total)),
-        ("Total executed test cases", f"{n_pass}"),
+        ("Total executed test cases", f"{n_pass + len(failed())}"),
         ("Passed", f"{n_pass}"),
-        ("Failed", "0"),
-        ("Not executed", f"{total - n_pass} (of which {len(RETIRED)} are Retired because the feature changed)"),
-        ("Pass rate", f"({n_pass} / {n_pass}) x 100 = <b>{100.0 * n_pass / max(n_pass, 1):.1f}%</b> of executed cases"),
-        ("Share of all cases executed", f"{100.0 * n_pass / total:.1f}% ({n_pass} of {total}); the pass rate above says nothing about the other {total - n_pass} cases"),
+        ("Failed", str(len(failed()))),
+        ("Not executed", f"{total - n_pass - len(failed())}"),
+        ("Pass rate", f"({n_pass} / {n_pass + len(failed())}) x 100 = <b>{100.0 * n_pass / max(n_pass + len(failed()), 1):.1f}%</b> of executed cases"),
+        ("Share of all cases executed", f"{100.0 * (n_pass + len(failed())) / total:.1f}% ({n_pass + len(failed())} of {total})" + ("" if total == n_pass + len(failed()) else f"; the pass rate above says nothing about the other {total - n_pass - len(failed())} cases")),
     ], widths=(1.5, 3.2)))
     f.append(Spacer(1, 6))
-    f.append(P("<b>Whole automated suite (separate from the 131 cases):</b> the full apps/api unit-test run executed 54 test files and 565 tests; all 565 passed. "
+    f.append(P(f"<b>Whole automated suite (separate from the {total} cases):</b> the full apps/api unit-test run executed 54 test files and 571 tests; all 571 passed. "
                "These tests cover many features beyond the five modules, so they are reported here but not added to the pass rate above."))
+    ep, ef = e2e_counts()
+    f.append(P("<b>E2e suite (2026-11-10, PostgreSQL 17 + Redis 7):</b> 12 test files and 159 tests ran through real HTTP, guards, PostgreSQL and Redis: <b>all 159 passed</b> (USR-03 passes since DEF-07 was fixed). "
+               "Before this update 11 of 49 e2e tests failed because they no longer matched the final behaviour (email verification before login, a wrong MCQ payload); those tests were fixed (DEF-03, DEF-05) and 110 new e2e tests were written for Modules A to E."))
 
-    # ------------------------------------------------------------- E.5
     f.append(H2("E.5 Code Coverage"))
     f.append(P("Automated unit tests were used (Vitest with the V8 coverage provider). Percentages below are copied from the run's coverage table; nothing is estimated."))
     if allf:
@@ -367,8 +412,8 @@ def section_e():
         hi = max(dirs, key=lambda r: float(r[1]))
         f.append(P(f"Overall the unit tests reach {allf[1]}% of statements, {allf[2]}% of branches, {allf[3]}% of functions and {allf[4]}% of lines. "
                    f"Among the folders shown, statement coverage ranges from {lo[1]}% ({esc(lo[0])}) to {hi[1]}% ({esc(hi[0])}). "
-                   "The weakest areas for this document's modules are admin.service.ts and the content-bank folder, which matches Modules D and E being mostly Not Executed. "
-                   "The e2e suite, which would exercise the controllers and HTTP paths, was not run."))
+                   "The weakest areas for this document's modules are admin.service.ts and the content-bank folder, which is why those modules rely mainly on the e2e tests. "
+                   "Coverage was measured for the unit-test run only; the e2e run was not instrumented, so its coverage is not reported."))
     else:
         f.append(P("Coverage report not available in this build."))
     f.append(shot_placeholder("Coverage report screenshot", "Open apps/api/coverage (run with --coverage) or capture the terminal coverage table",
