@@ -10,6 +10,12 @@ export interface ShortAnswerGrade {
   isCorrect: boolean;
   /** The accepted answers the student matched, in authored order. */
   matchedAnswers: string[];
+  /** One entry per blank, in the student's answer order — whether that exact blank matched its
+   *  corresponding accepted answer. Position-based, unlike `matchedAnswers` (which only lists
+   *  matched text and loses which blank it came from) — the per-blank UI highlight must use this,
+   *  not a text lookup into `matchedAnswers`, or a blank whose text happens to equal a *different*
+   *  blank's correct answer gets wrongly highlighted green. */
+  matchedByIndex: boolean[];
   methods: GradingMethod[];
 }
 
@@ -36,17 +42,19 @@ export function gradeShortAnswer(
   const entries = answers.map(normalizeAnswerText);
   const normalizedAccepted = content.answers.map(normalizeAnswerText);
 
-  // `matchedAnswers` keeps the originally-authored text (for display, e.g. "You covered: TCP"),
-  // matching is done on the normalized form.
-  const matchedAnswers = content.answers.filter(
+  const matchedByIndex = content.answers.map(
     (_, index) => entries[index] === normalizedAccepted[index],
   );
+  // `matchedAnswers` keeps the originally-authored text (for display, e.g. "You covered: TCP"),
+  // matching is done on the normalized form.
+  const matchedAnswers = content.answers.filter((_, index) => matchedByIndex[index]);
   const methods: GradingMethod[] = matchedAnswers.length > 0 ? ['exact-match'] : [];
 
   return {
     pointsAwarded: shortAnswerPoints(matchedAnswers.length, content.answers.length),
     isCorrect: matchedAnswers.length >= content.answers.length,
     matchedAnswers,
+    matchedByIndex,
     methods,
   };
 }

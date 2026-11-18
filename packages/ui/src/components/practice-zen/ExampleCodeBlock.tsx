@@ -108,11 +108,11 @@ export function ExampleCodeBlock({
         Context
       </span>
       {context.type === 'image' ? (
-        <div className="overflow-x-auto rounded-2xl border border-pb-border-strong bg-pb-surface p-5 pt-7">
+        <div className="overflow-x-auto rounded-2xl border border-pb-ink bg-pb-surface p-5 pt-7">
           <ExampleImage imageUrl={context.imageUrl} altText={context.altText} />
         </div>
       ) : (
-        <div className="rounded-2xl border border-pb-border-strong bg-pb-surface p-5 pt-7">
+        <div className="rounded-2xl border border-pb-ink bg-pb-surface p-5 pt-7">
           {/* Long lines wrap instead of scrolling sideways; roughly ten lines of plain text
            *  show before it scrolls down (10 × the 1.625 line height, plus the top/bottom
            *  padding) — a block/table/fenced-code element inside may naturally run taller. */}

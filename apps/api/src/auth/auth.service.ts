@@ -18,6 +18,7 @@ import { MailService } from '../mail/index.js';
 import { SchoolService } from '../school/index.js';
 import { BCRYPT_SALT_ROUNDS, DUMMY_BCRYPT_HASH } from './constants/auth.constant.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
+import type { SetPasswordDto } from './dto/set-password.dto.js';
 import type { DeleteAccountDto } from './dto/delete-account.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import { AppConfigService } from '../config/app-config.service.js';
@@ -88,6 +89,11 @@ interface StudentStats {
 interface MonthlyRegistrationCount {
   monthStart: Date;
   count: number;
+}
+
+/** "First Last", or the email when both names are blank. */
+function displayName(user: { firstName: string; lastName: string; email: string }): string {
+  return [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email;
 }
 
 @Injectable()
@@ -291,6 +297,62 @@ export class AuthService {
       data: { passwordHash: newPasswordHash },
       select: userSafeSelect,
     });
+
+    const cutoffMs = await this.tokenRevocation.revokeAllSessionsForUser(id);
+    return this.issueSession(updated, { issuedAfterMs: cutoffMs });
+  }
+
+  /**
+   * @description Whether this account can sign in with email + password. `false` for a
+   * Google-only account, which has to use the Google button until it sets one.
+   * @param id - The authenticated user's id.
+   */
+  async hasPassword(id: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { passwordHash: true },
+    });
+    return Boolean(user?.passwordHash);
+  }
+
+  /**
+   * @description Lets a Google-only account add its first password so it can also sign in with
+   * email + password. No current password to check — there is none, and the request is already
+   * authenticated by a live session. Refused once a password exists (use `changePassword`, which
+   * verifies the old one), so this can never be used to overwrite someone's password with just a
+   * stolen access token. The `passwordHash: null` condition sits in the `update`'s `where`, so two
+   * concurrent calls can't both win. Rotates every session, same as `changePassword`.
+   * @param id - The authenticated user's id.
+   * @param dto - Validated `SetPasswordDto`.
+   */
+  async setPassword(id: string, dto: SetPasswordDto): Promise<IssuedSession> {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { passwordHash: true },
+    });
+    if (!user) {
+      throw new UnauthorizedException('Account no longer exists; sign in again');
+    }
+    const alreadyHasPassword = new BadRequestException(
+      'This account already has a password; use change password instead',
+    );
+    if (user.passwordHash) throw alreadyHasPassword;
+
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_SALT_ROUNDS);
+    let updated: SafeUserRecord;
+    try {
+      updated = await this.prisma.user.update({
+        where: { id, passwordHash: null },
+        data: { passwordHash: newPasswordHash },
+        select: userSafeSelect,
+      });
+    } catch (error) {
+      // P2025: no row matched — a concurrent call set the password between our read and write.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw alreadyHasPassword;
+      }
+      throw error;
+    }
 
     const cutoffMs = await this.tokenRevocation.revokeAllSessionsForUser(id);
     return this.issueSession(updated, { issuedAfterMs: cutoffMs });
@@ -563,6 +625,31 @@ export class AuthService {
       select: { id: true },
     });
     return admins.map((admin) => admin.id);
+  }
+
+  /**
+   * @description Display names ("First Last", falling back to the email) for the given user ids —
+   * who wrote, edited or acted on a question in the Review queue. Unknown ids are left out.
+   * @param ids - User ids; duplicates are fine.
+   */
+  async findDisplayNamesByIds(ids: string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Map();
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: unique } },
+      select: { id: true, firstName: true, lastName: true, email: true },
+    });
+    return new Map(users.map((user) => [user.id, displayName(user)]));
+  }
+
+  /** Every Admin and Admin reviewer, by name — the Review queue history's person filter. */
+  async listStaffNames(): Promise<{ id: string; name: string }[]> {
+    const staff = await this.prisma.user.findMany({
+      where: { role: { in: [Role.ADMIN, Role.ADMIN_REVIEWER] }, softDeletedAt: null },
+      select: { id: true, firstName: true, lastName: true, email: true },
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+    });
+    return staff.map((user) => ({ id: user.id, name: displayName(user) }));
   }
 
   /** Summary counts for the User Management page's KPI cards. */

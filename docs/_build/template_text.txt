@@ -1,0 +1,6106 @@
+
+=== PAGE 1 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+CEBU INSTITUTE OF TECHNOLOGY 
+UNIVERSITY 
+COLLEGE OF COMPUTER STUDIES 
+Software Test Document 
+for 
+Pebble  
+Software Engineering — Software Testing Activity 
+(Equivalence Partitioning · Boundary Value Analysis · Decision Tables · Statement/Branch Coverage) 
+ 
+Page 1 of 112 
+
+=== PAGE 2 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Change History 
+Log every revision made to this document while developing your test design. 
+Date 
+Version 
+Description 
+Author 
+09/26/26 
+1.0 
+Initial draft: Modules A and B, partial 
+EV/BVA/decision tables. 
+- Gianna Katrin Carreon 
+- Aaron Dei Jatayna 
+- Venice Jonah Juarez 
+- Ivann James Paradero 
+- Lorraine Quezada 
+09/26/26 
+2.0 
+Cross-checked against the SDD and 
+rrraine/topsprep main (commit a1e9518). 
+Module B changed from Study Plan pacing 
+(no code yet) to Exam Goal & Countdown; 
+Modules C–E added; password rule 
+corrected (no special character); assumed 
+limits replaced with values from code; 
+decision table A expanded to 8 rules; all 131 
+test cases, coverage plan and traceability 
+written. 
+- Gianna Katrin Carreon 
+- Aaron Dei Jatayna 
+- Venice Jonah Juarez 
+- Ivann James Paradero 
+- Lorraine Quezada 
+  
+  
+  
+  
+ 
+Page 2 of 112 
+
+=== PAGE 3 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Table of Contents 
+1. Introduction 
+1.1 System Overview 
+1.2 Test Approach 
+1.3 Definitions and Acronyms 
+2. Test Plan 
+2.1 Features to be Tested 
+2.2 Features not to be Tested 
+2.3 Testing Tools and Environment 
+2.4 Test Design Techniques 
+2.4.1 Equivalence Partitioning (EV) 
+2.4.2 Boundary Value Analysis (BVA) 
+2.4.3 Decision Table 
+2.4.4 Statement / Branch Coverage Plan 
+3. Test Cases 
+3.1 Case-1 (REG-01) 
+3.2 Case-2 (REG-02) 
+3.3 Case-3 (REG-03) 
+3.4 Case-4 (REG-04) 
+3.5 Case-5 (REG-05) 
+3.6 Case-6 (REG-06) 
+3.7 Case-7 (REG-07) 
+3.8 Case-8 (REG-08) 
+3.9 Case-9 (REG-09) 
+3.10 Case-10 (REG-10) 
+3.11 Case-11 (REG-11) 
+3.12 Case-12 (REG-12) 
+3.13 Case-13 (REG-13) 
+3.14 Case-14 (REG-14) 
+3.15 Case-15 (REG-15) 
+3.16 Case-16 (REG-16) 
+3.17 Case-17 (REG-17) 
+3.18 Case-18 (REG-18) 
+3.19 Case-19 (REG-19) 
+3.20 Case-20 (REG-20) 
+3.21 Case-21 (REG-21) 
+3.22 Case-22 (REG-22) 
+3.23 Case-23 (REG-23) 
+3.24 Case-24 (REG-24) 
+3.25 Case-25 (REG-25) 
+3.26 Case-26 (REG-26) 
+Page 3 of 112 
+
+=== PAGE 4 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.27 Case-27 (REG-27) 
+3.28 Case-28 (REG-28) 
+3.29 Case-29 (REG-29) 
+3.30 Case-30 (REG-30) 
+3.31 Case-31 (REG-31) 
+3.32 Case-32 (REG-32) 
+3.33 Case-33 (EXM-01) 
+3.34 Case-34 (EXM-02) 
+3.35 Case-35 (EXM-03) 
+3.36 Case-36 (EXM-04) 
+3.37 Case-37 (EXM-05) 
+3.38 Case-38 (EXM-06) 
+3.39 Case-39 (EXM-07) 
+3.40 Case-40 (EXM-08) 
+3.41 Case-41 (EXM-09) 
+3.42 Case-42 (EXM-10) 
+3.43 Case-43 (EXM-11) 
+3.44 Case-44 (EXM-12) 
+3.45 Case-45 (EXM-13) 
+3.46 Case-46 (EXM-14) 
+3.47 Case-47 (EXM-15) 
+3.48 Case-48 (EXM-16) 
+3.49 Case-49 (EXM-17) 
+3.50 Case-50 (EXM-18) 
+3.51 Case-51 (EXM-19) 
+3.52 Case-52 (EXM-20) 
+3.53 Case-53 (EXM-21) 
+3.54 Case-54 (EXM-22) 
+3.55 Case-55 (EXM-23) 
+3.56 Case-56 (EXM-24) 
+3.57 Case-57 (STK-01) 
+3.58 Case-58 (STK-02) 
+3.59 Case-59 (STK-03) 
+3.60 Case-60 (STK-04) 
+3.61 Case-61 (STK-05) 
+3.62 Case-62 (STK-06) 
+3.63 Case-63 (STK-07) 
+3.64 Case-64 (STK-08) 
+3.65 Case-65 (STK-09) 
+3.66 Case-66 (STK-10) 
+3.67 Case-67 (STK-11) 
+3.68 Case-68 (STK-12) 
+Page 4 of 112 
+
+=== PAGE 5 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.69 Case-69 (STK-13) 
+3.70 Case-70 (STK-14) 
+3.71 Case-71 (STK-15) 
+3.72 Case-72 (STK-16) 
+3.73 Case-73 (STK-17) 
+3.74 Case-74 (STK-18) 
+3.75 Case-75 (STK-19) 
+3.76 Case-76 (STK-20) 
+3.77 Case-77 (STK-21) 
+3.78 Case-78 (STK-22) 
+3.79 Case-79 (STK-23) 
+3.80 Case-80 (STK-24) 
+3.81 Case-81 (STK-25) 
+3.82 Case-82 (STK-26) 
+3.83 Case-83 (STK-27) 
+3.84 Case-84 (STK-28) 
+3.85 Case-85 (CB-01) 
+3.86 Case-86 (CB-02) 
+3.87 Case-87 (CB-03) 
+3.88 Case-88 (CB-04) 
+3.89 Case-89 (CB-05) 
+3.90 Case-90 (CB-06) 
+3.91 Case-91 (CB-07) 
+3.92 Case-92 (CB-08) 
+3.93 Case-93 (CB-09) 
+3.94 Case-94 (CB-10) 
+3.95 Case-95 (CB-11) 
+3.96 Case-96 (CB-12) 
+3.97 Case-97 (CB-13) 
+3.98 Case-98 (CB-14) 
+3.99 Case-99 (CB-15) 
+3.100 Case-100 (CB-16) 
+3.101 Case-101 (CB-17) 
+3.102 Case-102 (CB-18) 
+3.103 Case-103 (CB-19) 
+3.104 Case-104 (CB-20) 
+3.105 Case-105 (CB-21) 
+3.106 Case-106 (CB-22) 
+3.107 Case-107 (CB-23) 
+3.108 Case-108 (CB-24) 
+3.109 Case-109 (CB-25) 
+3.110 Case-110 (CB-26) 
+Page 5 of 112 
+
+=== PAGE 6 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.111 Case-111 (CB-27) 
+3.112 Case-112 (USR-01) 
+3.113 Case-113 (USR-02) 
+3.114 Case-114 (USR-03) 
+3.115 Case-115 (USR-04) 
+3.116 Case-116 (USR-05) 
+3.117 Case-117 (USR-06) 
+3.118 Case-118 (USR-07) 
+3.119 Case-119 (USR-08) 
+3.120 Case-120 (USR-09) 
+3.121 Case-121 (USR-10) 
+3.122 Case-122 (USR-11) 
+3.123 Case-123 (USR-12) 
+3.124 Case-124 (USR-13) 
+3.125 Case-125 (USR-14) 
+3.126 Case-126 (USR-15) 
+3.127 Case-127 (USR-16) 
+3.128 Case-128 (USR-17) 
+3.129 Case-129 (USR-18) 
+3.130 Case-130 (USR-19) 
+3.131 Case-131 (USR-20) 
+Appendix 
+A.1 Traceability Matrix 
+A.2 Overall Coverage Summary 
+ 
+Page 6 of 112 
+
+=== PAGE 7 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+1. Introduction 
+1.1 System Overview 
+Pebble (developed under the working name TOPSPrep) is an AI-adaptive web application that helps Filipino 
+BSIT/BSCS students review for the TOPCIT certification exam. It has two client surfaces, a Student app and an 
+Admin panel (both Next.js). Both use a single NestJS modular-monolith backend and a PostgreSQL database 
+accessed through Prisma, with Redis for rate limits and token revocation. 
+This document designs tests for five modules. All five are shipped or partially shipped on the main branch, so 
+every one has source code for the statement/branch coverage analysis in 2.4.4. 
+●​ Module A — Account Registration (SRS UC-1.1; SDD 1.1 and 1.2; Auth module). A new user creates a 
+Student account either with email and password or with Google OAuth 2.0. The module validates input, 
+rejects duplicate emails, rejects unverified Google emails, and always assigns the Student role, so that no 
+client can register itself as an Admin. A Google account that has signed in before is logged in instead of 
+registered again. 
+●​ Module B — Exam Goal & Countdown (SDD 5.1; Student module). A student optionally sets a target 
+TOPCIT exam date and a goal level from 1 to 5. The system rejects a date in the past or more than 5 years 
+ahead. It then derives the dashboard countdown in days, hours and minutes until 00:00 Asia/Manila time 
+on the exam date, clamped to zero once the exam has passed. If no exam date is set, no countdown is 
+shown. 
+●​ Module C — Practice Session & Study Streak (SDD 3.1; Progress Sync module). A student opens a 
+practice session on entering a review mode and closes it on exit or submission. Only completed sessions 
+count toward the study streak, and each is assigned to a calendar day in the fixed Asia/Manila timezone, 
+whatever the server's own clock says. The system counts consecutive days with at least one completed 
+session, ending today or yesterday, to produce the current streak. A missed day resets the streak to zero, 
+and sessions started but never completed are ignored. 
+●​ Module D — Content Bank Browsing & Filtering (SDD 2.1; Content Bank module). An admin 
+browses the practice item catalog, filtered by syllabus topic, item type, difficulty and status, with 
+paginated results. The system merges published practice items and AI item drafts into one list and assigns 
+each row a display status. A practice item shows as published, a pending draft as under-review, and a 
+rejected draft as draft. An approved draft is excluded, because it already appears as the practice item it 
+was promoted into. Invalid filter values and out-of-range page parameters are rejected. 
+●​ Module E — Admin Student Account Management (SDD 5.3; Admin module). An admin views a 
+paginated list of student accounts and can search it by email. The list is always limited to the Student role, 
+so no Admin account ever appears in it. Fields with no stored value are shown as explicit placeholders 
+rather than invented values: the name falls back to the email and level is empty. The admin can revoke all 
+of a student's active sessions, which invalidates that student's tokens through the token revocation service. 
+ 
+1.2 Test Approach 
+Four test design techniques were applied to every module: Equivalence Partitioning (EV), Boundary Value 
+Analysis (BVA), Decision Table Testing, and Statement/Branch Coverage analysis. Equivalence classes were 
+identified for every input, and boundary values were derived for every numeric or range-bound input. The 
+conditions that jointly decide each module's outcome were combined into a decision table. Each test case in 
+Section 3 states which technique(s) produced it. 
+This is a design-only exercise. Test cases are specified with inputs, expected outputs and procedures, but they are 
+not executed, and no test results are reported. 
+Page 7 of 112 
+
+=== PAGE 8 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Test cases were first derived from the requirements (black-box), then mapped against the source code of each 
+function under test (white-box) to measure statement and branch coverage. Where a branch was not exercised by 
+any requirement-derived case, an extra case was added to close it. 
+Two conventions apply throughout. First, every date-based case (Modules B and C) uses a fixed reference instant 
+of Monday, 2026-10-05, 10:00 Asia/Manila (02:00 UTC) as "now", so expected values are exact. Second, every 
+limit in this document was confirmed against the source code on main. None are assumed. 
+1.3 Definitions and Acronyms 
+Term 
+Definition 
+EV (Equivalence Partitioning) 
+Dividing an input's domain into classes whose members the system should 
+treat the same way, so one representative value tests the whole class. 
+BVA (Boundary Value Analysis) 
+Testing at and around the edges of a valid range: min−1, min, min+1, a 
+nominal value, max−1, max and max+1. 
+Decision table 
+A table whose rows are conditions and whose columns (rules) are 
+combinations of condition values, each mapped to the resulting action. "–" 
+means the outcome does not depend on that condition (don't care). 
+Statement coverage 
+Percentage of executable statements in the function under test that at least 
+one test case executes. 
+Branch coverage 
+Percentage of decision outcomes (each true and false side of every if, 
+ternary, loop condition and short-circuit) that at least one test case 
+exercises. 
+DTO 
+Data Transfer Object: the NestJS class that defines and validates a request 
+body or query (via class-validator decorators). A DTO failure returns 
+HTTP 400. 
+JWT 
+JSON Web Token: the signed session token the backend issues after 
+registration or login. 
+bcrypt 
+The password-hashing algorithm used for stored passwords. It only uses 
+the first 72 bytes of its input, which is why the password maximum is 72. 
+citext 
+PostgreSQL case-insensitive text type used for User.email, so A@x.com 
+and a@x.com are the same account. 
+P2002 
+Prisma's unique-constraint-violation error code. It is how the backend 
+detects a duplicate email. 
+Study day 
+A calendar date (YYYY-MM-DD) in the Asia/Manila timezone. Used by 
+both the streak and the countdown. 
+Streak 
+The number of consecutive study days, ending today or yesterday, with at 
+least one SUBMITTED practice session. 
+Practice item / Item draft 
+A published Content Bank question (PracticeItem) vs an AI-drafted 
+question still in review (ItemDraft, status PENDING, APPROVED or 
+REJECTED). 
+ 
+Page 8 of 112 
+
+=== PAGE 9 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+2. Test Plan 
+2.1 Features to be Tested 
+Module A — Account Registration 
+●​ Email validation: presence, format (@IsEmail()), maximum length 254 characters, and case-insensitive 
+duplicate detection. 
+●​ Password validation: presence, length 8–72 characters, and complexity (at least 1 uppercase, 1 lowercase 
+and 1 digit). 
+●​ Optional first and last name: at most 100 characters each. 
+●​ Duplicate-email rejection (HTTP 409) for both local and Google registration. 
+●​ Google identity handling: missing email, unverified email, a Google ID already linked (sign in), and a 
+new Google account (register). 
+●​ Role assignment: every created account has role = STUDENT, even when the request body contains a role 
+field. 
+●​ Outcome of a successful registration: a stored user record (bcrypt password hash, or googleId) and an 
+issued access and refresh token. 
+ 
+Module B — Exam Goal & Countdown 
+●​ goalLevel validation: a whole number from 1 to 5, optional. 
+●​ targetExamDate validation: a valid date string, not before today (Asia/Manila), and not more than 5 years 
+ahead. null clears the date, and omitting the field leaves it unchanged. 
+●​ Countdown calculation: days, hours and minutes until 00:00 Asia/Manila time on the exam date, clamped 
+to 0 after it passes. daysUntilExam is null when no date is set. 
+ 
+Module C — Practice Session & Study Streak 
+●​ Starting a session: a valid mode is required, and topicId is only allowed for STUDY_AREA. Stale 
+sessions (IN_PROGRESS for more than 6 hours) are marked ABANDONED. 
+●​ Completing a session: only the owner's IN_PROGRESS session can be completed. Otherwise the result is 
+404. 
+●​ Streak calculation: only SUBMITTED sessions count, days are bucketed in Asia/Manila time, a streak can 
+end yesterday, and a missed day breaks it. 
+ 
+Module D — Content Bank Browsing & Filtering 
+●​ Pagination: page ≥ 1, and pageSize from 1 to 100 (defaults 1 and 20). 
+●​ Filters: type (multiple-choice, coding, short-answer, diagramming), difficulty (easy, medium, hard), status 
+(published, draft, under-review), and topic (free text). 
+●​ Status mapping and merging of practice items and drafts, with APPROVED drafts excluded. 
+●​ Difficulty grouping: 1–2 = easy, 3 = medium, 4–5 = hard. 
+ 
+Module E — Admin Student Account Management 
+●​ Pagination: page ≥ 1, and pageSize from 1 to 100. 
+●​ Email substring search (case-insensitive). 
+●​ Student-only scope: Admin accounts never appear in the list. 
+●​ Placeholder fields: name = email, program and year blank, level null. 
+●​ Revoke sessions: the path ID must be a UUID, and the endpoint returns 204. 
+ 
+2.2 Features not to be Tested 
+Page 9 of 112 
+
+=== PAGE 10 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+●​ Login, token refresh, logout, password reset and session verification (JWT and role guards). They belong 
+to separate use cases (UC-1.2) and are only used as preconditions here. 
+●​ Rate limiting (AccountLoginThrottleGuard, @nestjs/throttler) and the Google OAuth state CSRF check. 
+These are guard or middleware concerns, not branches of the functions under test. 
+●​ The Google OAuth consent screen and redirect. These belong to Google, so the Google profile is stubbed 
+and only the application's handling of it is tested. 
+●​ Internals of bcrypt, JWT signing, Redis and Prisma (third-party libraries). Only their observable effects, 
+such as a stored hash, an issued token or a revocation entry, are checked. 
+●​ The streak heatmap and "active days this week" widgets (Module C), which only display the same 
+completed-session data. 
+●​ UI rendering of all five modules (Next.js clients). It is covered by usability testing, not this function-level 
+design. 
+●​ Features still marked PLANNED in the SDD (2.2 AI Drafting, 3.2 Mastery Recompute, 4.2 Roadmap, 4.3 
+Mock Exam) and the Study Plan pacing calculation. There is no code on main to test. 
+●​ Non-functional requirements (performance, load, uptime). This activity covers functional test design only. 
+●​ Test execution, logs and incident reports. The activity is design-only (see Appendix). 
+ 
+2.3 Testing Tools and Environment 
+ 
+Item 
+Value 
+Language 
+TypeScript 6, Node.js ≥ 20 
+Framework under test 
+NestJS 12 (apps/api), class-validator 0.15 for DTO validation 
+Data layer 
+PostgreSQL via Prisma ORM, Redis (token revocation) 
+Unit test runner 
+Vitest 4 (pnpm --filter api test, files *.spec.ts) 
+API (e2e) tests 
+Vitest + Supertest 7 (pnpm --filter api test:e2e, files in apps/api/test/) 
+Coverage tool 
+@vitest/coverage-v8 (pnpm --filter api test:cov) 
+Test doubles 
+PrismaService and TokenRevocationService mocked with vi.fn(); 
+Google profile stubbed; system clock fixed with vi.useFakeTimers() + 
+vi.setSystemTime() 
+Coverage tracing in this document 
+Manual: each statement and branch in 2.4.4 is mapped by line number 
+to the test cases that reach it 
+Source baseline 
+rrraine/topsprep, branch main, commit a1e9518 (merge of PR #23) 
+ 
+2.4 Test Design Techniques 
+This section documents how each required technique was applied to derive the test cases in Section 3. 
+Test case IDs in brackets show which case represents each class, boundary or rule. 
+2.4.1 Equivalence Partitioning (EV) 
+Module A — Account Registration (POST /api/v1/auth/register, GET /api/v1/auth/google/callback) 
+Page 10 of 112 
+
+=== PAGE 11 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Input Variable 
+Valid Class(es) 
+Invalid Class(es) 
+Email (local) 
+EM1: well-formed address accepted by 
+@IsEmail(), ≤ 254 chars, not yet 
+registered [REG-01] 
+EMI1: malformed, no @ [REG-04]; 
+EMI2: empty or missing [REG-05]; 
+EMI3: longer than 254 chars [REG-08]; 
+EMI4: already registered, any letter case 
+[REG-02, REG-03] 
+Password (local) 
+PV1: 8–72 chars with ≥ 1 uppercase, ≥ 1 
+lowercase, ≥ 1 digit [REG-01] 
+PI1: empty or missing [REG-12]; PI2: < 8 
+chars [REG-13]; PI3: > 72 chars 
+[REG-18]; PI4: no uppercase [REG-19]; 
+PI5: no lowercase [REG-20]; PI6: no digit 
+[REG-21] 
+First / last name 
+(optional) 
+NV1: omitted [REG-01]; NV2: 1–100 
+chars [REG-23] 
+NI1: > 100 chars [REG-24] 
+Extra body field role 
+RV1: omitted [REG-01]; RV2: present 
+with any value, stripped by the whitelist 
+pipe, account still STUDENT [REG-22] 
+— (never rejected; never honoured) 
+Google profile email 
+GV1: present and email_verified = true 
+[REG-25] 
+GI1: missing [REG-29]; GI2: present but 
+not verified [REG-28] 
+Google ID 
+GID1: not linked to any account (register) 
+[REG-25]; GID2: already linked (sign in) 
+[REG-27] 
+— 
+Google email vs 
+existing accounts 
+GE1: email not used by any account 
+[REG-25] 
+GE2: email already used by a local 
+account [REG-26] 
+ 
+Module B — Exam Goal & Countdown (PATCH /api/v1/student/profile/exam-goal, toExamCountdown) 
+Input Variable 
+Valid Class(es) 
+Invalid Class(es) 
+goalLevel 
+GL1: integer 1–5 [EXM-01]; GL2: 
+omitted, value unchanged [EXM-11] 
+GLI1: integer < 1 [EXM-02]; GLI2: 
+integer > 5 [EXM-07]; GLI3: non-integer 
+(3.5) [EXM-08] 
+targetExamDate 
+TD1: date from today to today + 5 years 
+[EXM-11, EXM-13]; TD2: null, clears 
+the date [EXM-17]; TD3: omitted, date 
+unchanged [EXM-01] 
+TDI1: not a date string [EXM-09]; TDI2: 
+before today (Asia/Manila) [EXM-10]; 
+TDI3: more than 5 years ahead [EXM-16] 
+Stored exam date at 
+countdown time 
+CD1: no date set, countdown hidden 
+[EXM-20]; CD2: exam start in the future 
+[EXM-21]; CD3: exam start already 
+passed, clamped to 0 [EXM-24] 
+— 
+ 
+Module C — Practice Session & Study Streak (POST /api/v1/student/practice/sessions, POST 
+…/sessions/:id/complete, getStudyActivitySummary) 
+Page 11 of 112 
+
+=== PAGE 12 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Input Variable 
+Valid Class(es) 
+Invalid Class(es) 
+mode 
+MV1: STUDY_AREA [STK-01]; MV2: 
+DIAGNOSTIC, ZEN or MOCK_EXAM 
+[STK-02] 
+MI1: not a SessionMode value [STK-04]; 
+MI2: missing [STK-05] 
+topicId 
+TV1: UUID with mode STUDY_AREA 
+[STK-01]; TV2: omitted [STK-02] 
+TI1: UUID with any other mode [STK-03]; 
+TI2: not a UUID [STK-06] 
+Session id to 
+complete 
+SV1: the student's own IN_PROGRESS 
+session [STK-10] 
+SI1: already SUBMITTED [STK-11]; SI2: 
+another student's session [STK-12]; SI3: not 
+a UUID [STK-13] 
+Completed 
+sessions per day 
+DV1: day with ≥ 1 SUBMITTED session 
+counts [STK-15]; DV2: several sessions on 
+one day count once [STK-27] 
+DI1: IN_PROGRESS or ABANDONED 
+only, day does not count [STK-26] 
+Streak shape 
+SH1: run ending today [STK-19]; SH2: run 
+ending yesterday [STK-16]; SH3: no run 
+(none, or last one 2+ days ago) [STK-14, 
+STK-17] 
+— 
+ 
+Module D — Content Bank Browsing & Filtering (GET /api/v1/admin/content-bank/items) 
+Input 
+Variable 
+Valid Class(es) 
+Invalid Class(es) 
+page 
+PG1: integer ≥ 1 [CB-16]; PG2: omitted, defaults to 
+1 [CB-01]; PG3: past the last page, empty list 
+[CB-18] 
+PGI1: integer < 1 [CB-15]; PGI2: 
+non-integer [CB-25] 
+pageSize 
+PS1: integer 1–100 [CB-20]; PS2: omitted, defaults 
+to 20 [CB-01] 
+PSI1: < 1 [CB-19]; PSI2: > 100 [CB-23] 
+type 
+TY1: multiple-choice, coding or diagramming 
+[CB-06]; TY2: short-answer, always empty 
+[CB-07]; TY3: omitted [CB-01] 
+TYI1: any other value [CB-08] 
+difficulty 
+DF1: easy (1–2) [CB-09]; DF2: medium (3) 
+[CB-10]; DF3: hard (4–5) [CB-11]; DF4: omitted 
+[CB-01] 
+DFI1: any other value [CB-12] 
+status 
+ST1: published [CB-02]; ST2: under-review 
+[CB-03]; ST3: draft [CB-04]; ST4: omitted, all 
+except APPROVED drafts [CB-01] 
+STI1: any other value, including approved 
+[CB-05] 
+topic 
+TP1: existing topic name [CB-13]; TP2: unknown 
+name, empty list [CB-14]; TP3: omitted [CB-01] 
+— (free text) 
+ 
+Module E — Admin Student Account Management (GET /api/v1/admin/users, POST 
+/api/v1/admin/users/:id/revoke-sessions) 
+Page 12 of 112 
+
+=== PAGE 13 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Input 
+Variable 
+Valid Class(es) 
+Invalid Class(es) 
+page 
+UP1: integer ≥ 1 [USR-08]; UP2: past the last page 
+[USR-10] 
+UPI1: < 1 [USR-07] 
+pageSize 
+US1: integer 1–100 [USR-12] 
+USI1: < 1 [USR-11]; USI2: > 100 
+[USR-14] 
+search 
+SE1: matches a student email, any case [USR-02, 
+USR-03]; SE2: matches nothing [USR-05]; SE3: 
+matches only an Admin email, which stays hidden 
+[USR-04]; SE4: omitted or empty [USR-01, USR-06] 
+— 
+Revoke 
+target id 
+RV1: existing student UUID [USR-17]; RV2: UUID of 
+no user [USR-19]; RV3: UUID of an Admin [USR-20] 
+RVI1: not a UUID [USR-18] 
+ 
+ 
+Page 13 of 112 
+
+=== PAGE 14 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+2.4.2 Boundary Value Analysis (BVA) 
+Each range uses the 7-point set: min−1, min, min+1, nominal, max−1, max, max+1. Date boundaries use the 
+reference instant 2026-10-05 10:00 Asia/Manila (02:00 UTC). 
+Module A — Account Registration 
+Input Variable 
+Boundary Values Tested 
+Expected 
+Result 
+Email length (min = 6, shortest 
+valid form a@b.co) 
+min−1: 5 chars a@b.c (1-letter TLD) 
+400 
+(REG-09) 
+min: 6 chars a@b.co 
+201 
+(REG-10) 
+min+1: 7 chars ab@b.co 
+201 
+(REG-11) 
+nominal: 21 chars juan.delacruz@cit.edu 
+201 
+(REG-01) 
+max−1: 253 chars 
+201 
+(REG-06) 
+max = 254: 254 chars 
+201 
+(REG-07) 
+max+1: 255 chars 
+400 
+(REG-08) 
+Password length (8–72) 
+min−1: 7 chars Pebble1 
+400 
+(REG-13) 
+min: 8 chars Pebble12 
+201 
+(REG-14) 
+min+1: 9 chars Pebble123 
+201 
+(REG-15) 
+nominal: 16 chars PebbleReview2026 
+201 
+(REG-01) 
+max−1: 71 chars 
+201 
+(REG-16) 
+max: 72 chars 
+201 
+(REG-17) 
+max+1: 73 chars 
+400 
+(REG-18) 
+First name length (0–100) 
+max: 100 chars 
+201 
+(REG-23) 
+max+1: 101 chars 
+400 
+(REG-24) 
+ 
+Page 14 of 112 
+
+=== PAGE 15 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Long emails are built as a 64-char local part + @ + a domain of labels ≤ 63 chars ending in .com (e.g. 63 + 1 + 63 
++ 1 + 57 + 4 = 189 chars for the 254 case), so only total length varies. 
+Module B — Exam Goal & Countdown 
+Input Variable 
+Boundary Values Tested 
+Expected Result 
+goalLevel (1–5) 
+min−1: 0 
+400 (EXM-02) 
+min: 1 
+204, saved (EXM-03) 
+min+1: 2 
+204, saved (EXM-04) 
+nominal: 3 
+204, saved (EXM-01) 
+max−1: 4 
+204, saved (EXM-05) 
+max: 5 
+204, saved (EXM-06) 
+max+1: 6 
+400 (EXM-07) 
+Days from today to 
+targetExamDate (0 to 5 years) 
+min−1: 2026-10-04 (−1 day) 
+400 "cannot be in the past" 
+(EXM-10) 
+min: 2026-10-05 (today) 
+204, saved (EXM-11) 
+min+1: 2026-10-06 (+1 day) 
+204, saved (EXM-12) 
+nominal: 2026-12-04 (+60 days) 
+204, saved (EXM-13) 
+max−1: 2031-10-04 
+204, saved (EXM-14) 
+max: 2031-10-05 (today + 5 years) 
+204, saved (EXM-15) 
+max+1: 2031-10-06 
+400 "more than 5 years out" 
+(EXM-16) 
+Time left before exam start 
+(00:00 Manila) 
+1 min before start: exam 2026-10-06, 
+now 2026-10-05 23:59 Manila 
+0 d 0 h 1 min (EXM-22) 
+at start: exam 2026-10-06, now 
+2026-10-06 00:00 Manila 
+0 d 0 h 0 min (EXM-23) 
+after start: exam 2026-10-04 stored, now 
+= reference 
+0 d 0 h 0 min (clamped, never 
+negative) (EXM-24) 
+ 
+Module C — Practice Session & Study Streak 
+Input Variable 
+Boundary Values Tested 
+Expected Result 
+Current streak (0 to 400-day 
+lookback) 
+min: no sessions 
+0 (STK-14) 
+ 
+min+1: today only 
+1 (STK-15) 
+ 
+min+2: today + yesterday 
+2 (STK-18) 
+Page 15 of 112 
+
+=== PAGE 16 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Input Variable 
+Boundary Values Tested 
+Expected Result 
+ 
+nominal: 7 consecutive days 
+ending today 
+7 (STK-19) 
+ 
+max−1: 399 consecutive days 
+399 (STK-21) 
+ 
+max: 400 consecutive days 
+400 (STK-22) 
+ 
+max+1: 401 consecutive days 
+400 (capped by lookback) 
+(STK-23) 
+Completion instant vs Manila 
+midnight 
+just before: 
+2026-10-04T15:59:59Z (23:59:59 
+Manila, Oct 4) 
+counted as yesterday: streak 1, 
+active days this week 0 (STK-24) 
+ 
+at: 2026-10-04T16:00:00Z 
+(00:00:00 Manila, Oct 5) 
+counted as today: streak 1, active 
+days this week 1 (STK-25) 
+Age of an IN_PROGRESS session 
+when a new one starts (stale after 6 
+h) 
+max−1: 5 h 59 min 
+stays IN_PROGRESS (STK-09) 
+ 
+max: exactly 6 h 00 min 
+stays IN_PROGRESS (startedAt < 
+threshold is false) (STK-08) 
+ 
+max+1: 6 h 01 min 
+becomes ABANDONED (STK-07) 
+ 
+Module D — Content Bank Browsing & Filtering (fixture: 5 listable rows, see Fixture D in Section 3) 
+Input Variable 
+Boundary Values Tested 
+Expected Result 
+pageSize (1–100) 
+min−1: 0 
+400 (CB-19) 
+min: 1 
+200, 1 row (CB-20) 
+min+1: 2 
+200, 2 rows (CB-16) 
+nominal: 20 (default) 
+200, 5 rows (CB-01) 
+max−1: 99 
+200, 5 rows (CB-21) 
+max: 100 
+200, 5 rows (CB-22) 
+max+1: 101 
+400 (CB-23) 
+page (1 to last page; pageSize = 2, so 
+last = 3) 
+min−1: 0 
+400 (CB-15) 
+ 
+min: 1 
+rows 1–2 (CB-16) 
+ 
+min+1: 2 
+rows 3–4 (CB-17) 
+ 
+max: 3 
+row 5 only (CB-24) 
+ 
+max+1: 4 
+empty list, total 5 (CB-18) 
+Stored difficulty → label 
+edge of easy: 2 
+easy (CB-09) 
+Page 16 of 112 
+
+=== PAGE 17 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Input Variable 
+Boundary Values Tested 
+Expected Result 
+ 
+medium: 3 
+medium (CB-10) 
+ 
+edge of hard: 4 
+hard (CB-11) 
+ 
+Module E — Admin Student Account Management (fixture: 3 students + 1 admin) 
+Input Variable 
+Boundary Values Tested 
+Expected Result 
+pageSize (1–100) 
+min−1: 0 
+400 (USR-11) 
+min: 1 
+1 row (USR-12) 
+min+1: 2 
+2 rows (USR-08) 
+nominal: 20 (default) 
+3 rows (USR-01) 
+max−1: 99 
+3 rows (USR-15) 
+max: 100 
+3 rows (USR-13) 
+max+1: 101 
+400 (USR-14) 
+page (pageSize = 2, last = 2) 
+min−1: 0 
+400 (USR-07) 
+min: 1 
+2 rows (USR-08) 
+max: 2 
+1 row (USR-09) 
+max+1: 3 
+empty list, total 3 (USR-10) 
+ 
+2.4.3 Decision Table 
+Module A — Account Registration 
+Conditions 
+Rule 1 
+Rule 
+2 
+Rule 3 
+Rule 
+4 
+Rule 
+5 
+Rule 
+6 
+Rule 
+7 
+Rule 
+8 
+C1: Registration path 
+Local 
+Loca
+l 
+Local 
+Goo
+gle 
+Goo
+gle 
+Goo
+gle 
+Goo
+gle 
+Goo
+gle 
+C2: Input valid? (Local: DTO passes. 
+Google: profile has an email) 
+Y 
+Y 
+N 
+N 
+Y 
+Y 
+Y 
+Y 
+C3: Google email verified? 
+– 
+– 
+– 
+– 
+N 
+Y 
+Y 
+Y 
+C4: Google ID already linked to an 
+account? 
+– 
+– 
+– 
+– 
+– 
+Y 
+N 
+N 
+C5: Email already registered? 
+N 
+Y 
+– 
+– 
+– 
+– 
+Y 
+N 
+Action ID 
+A1 
+A2 
+A3 
+A6 
+A5 
+A7 
+A2 
+A4 
+Test Cases 
+REG-01, 06, 07, 10, 
+11, 14–17, 22, 23 
+REG
+-02, 
+03 
+REG-04, 05, 08, 09, 
+12, 13, 18–21, 24 
+REG
+-29 
+REG
+-28 
+REG
+-27 
+REG
+-26, 
+31 
+REG
+-25 
+ 
+Action / Output per Rule: 
+Page 17 of 112 
+
+=== PAGE 18 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+●​ A1: Create the user with role = STUDENT and a bcrypt password hash; issue an access token and a 
+refresh-token cookie (HTTP 201). 
+●​ A2: Reject with HTTP 409 Conflict; no record created. On the Google path the user is redirected to the 
+frontend with ?googleError=account_conflict. 
+●​ A3: Reject with HTTP 400 validation error; no record created. 
+●​ A4: Create the user with role = STUDENT, googleId set, no password, emailVerifiedAt set; redirect to 
+/auth/callback?code=…. 
+●​ A5: Reject with 401 Unauthorized; no record created; redirect with ?googleError=email_not_verified. 
+●​ A6: Reject in GoogleStrategy.validate; no record created; redirect with ?googleError=missing_email. 
+●​ A7: Sign in the existing account; no new record; redirect to /auth/callback?code=…. 
+ 
+Notes on rule simplification/merging (if any): 5 binary conditions give 2⁵ = 32 raw combinations. They reduce 
+to 8 rules for two reasons. C3 and C4 only exist on the Google path, so they are "–" for Rules 1–3. Each Google 
+check exits early in code order (email present → verified → Google ID linked → email used), so later conditions 
+cannot change an earlier rejection. The role field is not a condition, because every create action hardcodes 
+STUDENT; REG-22 checks this separately. Draft #1's pending note on Rule 5 is resolved: the code returns 409, 
+not account linking. 
+Module B — Exam Goal & Countdown (targetExamDate update; goalLevel is validated independently, see 
+2.4.1) 
+Conditions 
+Rule 1 
+Rule 2 
+Rule 3 
+Rule 4 
+Rule 5 
+Rule 6 
+C1: targetExamDate present in body? 
+N 
+Y 
+Y 
+Y 
+Y 
+Y 
+C2: Value is null? 
+– 
+Y 
+N 
+N 
+N 
+N 
+C3: Valid date string? 
+– 
+– 
+N 
+Y 
+Y 
+Y 
+C4: On or after today (Manila)? 
+– 
+– 
+– 
+N 
+Y 
+Y 
+C5: No more than 5 years ahead? 
+– 
+– 
+– 
+– 
+N 
+Y 
+Action ID 
+B1 
+B2 
+B3 
+B4 
+B5 
+B6 
+Test Cases 
+EXM-01, 18 
+EXM-
+17 
+EXM-09, 19 
+EXM-
+10 
+EXM-
+16 
+EXM-11–1
+5 
+ 
+Action / Output per Rule: B1 keep the stored date (204). B2 clear the date (204); countdown hidden. B3 400 
+"must be a valid date". B4 400 "cannot be in the past". B5 400 "cannot be more than 5 years out". B6 save the date 
+as UTC midnight (204); countdown computed. 
+Countdown (toExamCountdown): 
+Conditions 
+Rule 1 
+Rule 2 
+Rule 3 
+D1: Exam date stored? 
+N 
+Y 
+Y 
+D2: Exam start (00:00 Manila) 
+still in the future? 
+– 
+Y 
+N 
+Action ID 
+All zeros, label null, 
+daysUntilExam = null 
+Days/hours/min
+utes remaining 
+All zeros, label kept, 
+daysUntilExam = 0 
+Test Cases 
+EXM-20 
+EXM-21, 22 
+EXM-23, 24 
+ 
+Page 18 of 112 
+
+=== PAGE 19 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Notes on rule simplification/merging (if any): 2⁵ = 32 combinations reduce to 6 because the service checks C1 
+→ C5 in order and stops at the first failure. 
+Module C — Practice Session & Study Streak 
+Starting a session: 
+Conditions 
+Rule 1 
+Rule 2 
+Rule 
+3 
+Rule 4 
+C1: mode = 
+STUDY_AREA? 
+Y 
+Y 
+N 
+N 
+C2: topicId given? 
+Y 
+N 
+Y 
+N 
+Action ID 
+Create, topicId stored 
+Create, topicId null 
+400 
+Create, topicId null 
+Test Cases 
+STK-01 
+STK-07–09 (setup) 
+STK-
+03 
+STK-02 
+ 
+Streak calculation: 
+Conditions 
+Rule 1 
+Rule 2 
+Rule 3 
+Rule 
+4 
+C1: Any SUBMITTED session with completedAt 
+in the last 400 days? 
+N 
+Y 
+Y 
+Y 
+C2: One completed today (Manila)? 
+– 
+Y 
+N 
+N 
+C3: One completed yesterday (Manila)? 
+– 
+– 
+Y 
+N 
+Action ID 
+Streak 0 
+Count back 
+from today 
+Count back from 
+yesterday 
+Strea
+k 0 
+Test Cases 
+STK-14, 
+26, 28 
+STK-15, 18–23, 
+25, 27 
+STK-16, 24 
+STK
+-17 
+ 
+Completing a session: an IN_PROGRESS session owned by the caller → 204 SUBMITTED (STK-10); any other 
+combination → 404 (STK-11, STK-12). 
+Notes on rule simplification/merging (if any): in the streak table, C3 only matters when C2 is N, because a 
+streak that includes today already covers yesterday. 
+Module D — Content Bank Browsing & Filtering 
+Which tables are queried: 
+Conditions 
+Rule 1 
+Rule 2 
+Rule 3 
+Rule 4 
+Rule 5 
+C1: type = 
+short-answer? 
+Y 
+N 
+N 
+N 
+N 
+C2: status filter 
+– 
+none 
+published 
+under-review 
+draft 
+Action ID 
+Empty list, total 0, no 
+DB query 
+Practice items + PENDING and 
+REJECTED drafts 
+Practice 
+items only 
+PENDING 
+drafts only 
+REJECTED 
+drafts only 
+Page 19 of 112 
+
+=== PAGE 20 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Conditions 
+Rule 1 
+Rule 2 
+Rule 3 
+Rule 4 
+Rule 5 
+Test Cases 
+CB-07 
+CB-01, 09–18, 20–25, 27 
+CB-02, 26 
+CB-03 
+CB-04 
+ 
+How each row is labelled: 
+Row source 
+Practice item 
+Draft PENDING 
+Draft REJECTED 
+Draft APPROVED 
+Shown as 
+published 
+under-review 
+draft 
+not listed 
+Test Cases 
+CB-02 
+CB-03 
+CB-04 
+CB-01, CB-10 
+ 
+Notes on rule simplification/merging (if any): C2 is "–" in Rule 1 because the short-answer check returns before 
+any status is read. Open question for the team: should the short-answer type stay as a filter that always returns 
+nothing? 
+Module E — Admin Student Account Management 
+Whether a user appears in the list: 
+Conditions 
+Rule 1 
+Rule 2 
+Rule 3 
+Rule 
+4 
+C1: role = STUDENT? 
+N 
+Y 
+Y 
+Y 
+C2: search given (non-empty)? 
+– 
+N 
+Y 
+Y 
+C3: email contains search (case-insensitive)? 
+– 
+– 
+Y 
+N 
+Action ID 
+Hidden 
+Listed 
+Listed 
+Hidde
+n 
+Test Cases 
+USR-01, 
+04 
+USR-01, 
+06 
+USR-02, 
+03 
+USR-
+05 
+ 
+Revoke sessions: 
+Conditions 
+Rule 
+1 
+Rule 2 
+Rule 3 
+Rule 4 
+C1: id is a UUID? 
+N 
+Y 
+Y 
+Y 
+C2: user exists? 
+– 
+N 
+Y 
+Y 
+C3: user is a 
+STUDENT? 
+– 
+– 
+N 
+Y 
+Action ID 
+400 
+204, no effect 204, Admin's tokens 
+revoked 
+204, student's tokens revoked 
+Test Cases 
+USR
+-18 
+USR-19 
+USR-20 
+USR-17 
+ 
+Page 20 of 112 
+
+=== PAGE 21 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Notes on rule simplification/merging (if any): Rules 2 and 3 document current behaviour, not a requirement. 
+The code does not check existence or role before revoking. Open question for the team: should Rule 3 return 403 
+or 404 instead? 
+ 
+Page 21 of 112 
+
+=== PAGE 22 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+2.4.4 Statement / Branch Coverage Plan 
+Source listings are copied from main at commit a1e9518; the numbers on the left are the real file line numbers. 
+DTO validation decorators are counted as branches (each rule has a pass and a fail outcome) but not as statements. 
+Declarations with no side effect (let user;) and closing braces are not counted. 
+Module A: Account Registration 
+Source code listing / reference: 
+apps/api/src/auth/dto/register.dto.ts 
+ 11  export class RegisterDto { 
+ 12    @IsEmail() 
+ 13    email!: string; 
+ 14 
+ 15    @IsString() 
+ 16    @MinLength(PASSWORD_MIN_LENGTH)        // 8 
+ 17    @MaxLength(PASSWORD_MAX_LENGTH)        // 72 
+ 18    @Matches(PASSWORD_COMPLEXITY_PATTERN, { message: `password ${PASSWORD_COMPLEXITY_MESSAGE}` }) 
+ 19    password!: string; 
+ 20 
+ 23    @IsOptional() 
+ 24    @IsString() 
+ 25    @MaxLength(100) 
+ 26    firstName?: string; 
+ 27 
+ 28    @IsOptional() 
+ 29    @IsString() 
+ 30    @MaxLength(100) 
+ 31    lastName?: string; 
+ 32  } 
+ 
+apps/api/src/auth/auth.service.ts — register 
+332    async register(dto: RegisterDto): Promise<IssuedSession> { 
+333      const passwordHash = await bcrypt.hash(dto.password, BCRYPT_SALT_ROUNDS); 
+334 
+335      let user: SafeUserRecord; 
+336      try { 
+337        user = await this.prisma.user.create({ 
+338          data: { 
+339            email: dto.email, 
+340            password: passwordHash, 
+341            role: Role.STUDENT, 
+342            firstName: dto.firstName, 
+343            lastName: dto.lastName, 
+344          }, 
+345          select: userSafeSelect, 
+346        }); 
+347      } catch (error) { 
+348        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') { 
+349          throw new ConflictException('An account with this email already exists'); 
+350        } 
+351        throw error; 
+352      } 
+353 
+354      return this.issueSession(user); 
+355    } 
+ 
+apps/api/src/auth/strategies/google.strategy.ts — validate 
+Page 22 of 112 
+
+=== PAGE 23 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+ 52      const email = profile.emails?.[0]?.value; 
+ 53      if (!email) { 
+ 57        done(new GoogleOAuthCallbackException('missing_email')); 
+ 58        return; 
+ 59      } 
+ 60 
+ 61      const googleProfile: GoogleProfile = { 
+ 62        googleId: profile.id, 
+ 63        email, 
+ 64        emailVerified: (profile._json as GoogleRawProfile).email_verified === true, 
+ 65      }; 
+ 66      done(null, googleProfile); 
+ 67    } 
+ 
+apps/api/src/auth/auth.service.ts — loginOrRegisterWithGoogle 
+446    async loginOrRegisterWithGoogle(profile: GoogleProfile): Promise<IssuedSession> { 
+447      if (!profile.emailVerified) { 
+448        throw new UnauthorizedException('Google account email is not verified'); 
+449      } 
+450 
+451      const existingByGoogleId = await this.prisma.user.findUnique({ 
+452        where: { googleId: profile.googleId }, 
+453      }); 
+454      if (existingByGoogleId) { 
+455        return this.issueSession(this.toSafeUser(existingByGoogleId)); 
+456      } 
+457 
+458      const existingByEmail = await this.prisma.user.findUnique({ where: { email: profile.email } }); 
+459      if (existingByEmail) { 
+460        throw new ConflictException( 
+461          'An account with this email already exists. Log in with your password instead.', 
+462        ); 
+463      } 
+464 
+465      let user: SafeUserRecord; 
+466      try { 
+467        user = await this.prisma.user.create({ 
+468          data: { 
+469            email: profile.email, 
+470            googleId: profile.googleId, 
+471            role: Role.STUDENT, 
+473            emailVerifiedAt: new Date(), 
+474          }, 
+475          select: userSafeSelect, 
+476        }); 
+477      } catch (error) { 
+478        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') { 
+479          throw new ConflictException('An account with this email already exists'); 
+480        } 
+481        throw error; 
+482      } 
+483 
+484      return this.issueSession(user); 
+485    } 
+ 
+Statement/branch list with mapped Test Case IDs: 
+Page 23 of 112 
+
+=== PAGE 24 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch) 
+Test Case ID(s) 
+register.dto : 12 
+@IsEmail() passes / fails 
+Branch ×2 
+REG-01 / REG-04, 05, 08, 
+09 
+register.dto : 16 
+@MinLength(8) passes / fails 
+Branch ×2 
+REG-14 / REG-12, 13 
+register.dto : 17 
+@MaxLength(72) passes / fails 
+Branch ×2 
+REG-17 / REG-18 
+register.dto : 18 
+@Matches(complexity) passes / fails 
+Branch ×2 
+REG-01 / REG-19, 20, 21 
+register.dto : 23 
+firstName omitted / given 
+Branch ×2 
+REG-01 / REG-23 
+register.dto : 25 
+@MaxLength(100) passes / fails 
+Branch ×2 
+REG-23 / REG-24 
+auth.service : 333 
+Hash password 
+Stmt 
+REG-01 
+auth.service : 337 
+Create user with role STUDENT 
+Stmt 
+REG-01, 22 
+auth.service : 348 
+Error is P2002: true / false 
+Branch ×2 
+REG-02 / REG-30 
+auth.service : 349 
+Throw 409 Conflict 
+Stmt 
+REG-02, 03 
+auth.service : 351 
+Rethrow other error 
+Stmt 
+REG-30 
+auth.service : 354 
+Issue session 
+Stmt 
+REG-01 
+google.strategy : 52 
+Read first profile email 
+Stmt 
+REG-25 
+google.strategy : 53 
+Email missing: true / false 
+Branch ×2 
+REG-29 / REG-25 
+google.strategy : 57–58 Fail with missing_email, return 
+Stmt ×2 
+REG-29 
+google.strategy : 61, 66 Build profile, pass it on 
+Stmt ×2 
+REG-25 
+auth.service : 447 
+Email not verified: true / false 
+Branch ×2 
+REG-28 / REG-25 
+auth.service : 448 
+Throw 401 
+Stmt 
+REG-28 
+auth.service : 451 
+Look up by googleId 
+Stmt 
+REG-25 
+auth.service : 454 
+Google ID linked: true / false 
+Branch ×2 
+REG-27 / REG-25 
+auth.service : 455 
+Sign in existing account 
+Stmt 
+REG-27 
+auth.service : 458 
+Look up by email 
+Stmt 
+REG-25 
+auth.service : 459 
+Email used: true / false 
+Branch ×2 
+REG-26 / REG-25 
+auth.service : 460 
+Throw 409 Conflict 
+Stmt 
+REG-26 
+auth.service : 467 
+Create Google user with role 
+STUDENT 
+Stmt 
+REG-25 
+auth.service : 478 
+Error is P2002: true / false 
+Branch ×2 
+REG-31 / REG-32 
+auth.service : 479 
+Throw 409 Conflict 
+Stmt 
+REG-31 
+auth.service : 481 
+Rethrow other error 
+Stmt 
+REG-32 
+Page 24 of 112 
+
+=== PAGE 25 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch) 
+Test Case ID(s) 
+auth.service : 484 
+Issue session 
+Stmt 
+REG-25 
+ 
+Coverage summary: 
+Metric 
+Covered / Total 
+Coverage % 
+Statement coverage 
+19 / 19 
+100% 
+Branch coverage 
+24 / 24 
+100% 
+ 
+REG-30 and REG-32 exist only to close the "other database error" branches (lines 348 and 478, false side). No 
+requirement produces them. 
+Module B: Exam Goal & Countdown 
+Source code listing / reference: 
+apps/api/src/student/dto/update-exam-goal.dto.ts 
+  8  export class UpdateExamGoalDto { 
+  9    @IsOptional() 
+ 10    @IsDateString() 
+ 11    targetExamDate?: string | null; 
+ 12 
+ 13    @IsOptional() 
+ 14    @IsInt() 
+ 15    @Min(1) 
+ 16    @Max(5) 
+ 17    goalLevel?: number; 
+ 18  } 
+ 
+apps/api/src/student/student.service.ts — updateExamGoal, parseTargetExamDate 
+(MAX_EXAM_DATE_YEARS_AHEAD = 5, line 24) 
+132    async updateExamGoal( 
+133      userId: string, 
+134      dto: { targetExamDate?: string | null; goalLevel?: number }, 
+135    ): Promise<void> { 
+136      const data: { targetExamDate?: Date | null; goalLevel?: number } = {}; 
+137 
+138      if (dto.targetExamDate !== undefined) { 
+139        data.targetExamDate = 
+140          dto.targetExamDate === null ? null : this.parseTargetExamDate(dto.targetExamDate); 
+141      } 
+142      if (dto.goalLevel !== undefined) { 
+143        data.goalLevel = dto.goalLevel; 
+144      } 
+145 
+146      await this.authService.updateStudentExamGoal(userId, data); 
+147    } 
+148 
+152    private parseTargetExamDate(value: string): Date { 
+153      const parsed = new Date(value); 
+154      if (Number.isNaN(parsed.getTime())) { 
+155        throw new BadRequestException('targetExamDate must be a valid date'); 
+156      } 
+Page 25 of 112 
+
+=== PAGE 26 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+157 
+158      if (toStudyDayKey(parsed) < toStudyDayKey(new Date())) { 
+159        throw new BadRequestException('targetExamDate cannot be in the past'); 
+160      } 
+161 
+162      const maxDate = new Date(); 
+163      maxDate.setUTCFullYear(maxDate.getUTCFullYear() + MAX_EXAM_DATE_YEARS_AHEAD); 
+164      if (parsed.getTime() > maxDate.getTime()) { 
+165        throw new BadRequestException( 
+166          `targetExamDate cannot be more than ${MAX_EXAM_DATE_YEARS_AHEAD} years out`, 
+167        ); 
+168      } 
+169 
+170      return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate())); 
+171    } 
+ 
+apps/api/src/student/exam-countdown.util.ts — toExamCountdown, daysUntilExamFrom 
+ 67  export function toExamCountdown( 
+ 68    targetExamDate: Date | null, 
+ 69    goalLevel: number | null, 
+ 70    now: Date, 
+ 71  ): StudentDashboardCountdown { 
+ 72    const goalLevelLabel = topcitGoalLevelLabel(goalLevel); 
+ 73 
+ 74    if (!targetExamDate) { 
+ 75      return { days: 0, hours: 0, minutes: 0, examDateLabel: null, goalLevelLabel }; 
+ 76    } 
+ 77 
+ 78    const examDateLabel = EXAM_DATE_LABEL_FORMATTER.format(targetExamDate); 
+ 79    const examInstant = startOfDayInTimeZoneUtc( 
+ 80      targetExamDate.getUTCFullYear(), 
+ 81      targetExamDate.getUTCMonth() + 1, 
+ 82      targetExamDate.getUTCDate(), 
+ 83    ); 
+ 84 
+ 85    const remainingMs = Math.max(0, examInstant.getTime() - now.getTime()); 
+ 86    const days = Math.floor(remainingMs / MS_PER_DAY); 
+ 87    const hours = Math.floor((remainingMs % MS_PER_DAY) / MS_PER_HOUR); 
+ 88    const minutes = Math.floor((remainingMs % MS_PER_HOUR) / MS_PER_MINUTE); 
+ 89 
+ 90    return { days, hours, minutes, examDateLabel, goalLevelLabel }; 
+ 91  } 
+ 92 
+ 95  export function daysUntilExamFrom(countdown: StudentDashboardCountdown): number | null { 
+ 96    return countdown.examDateLabel === null ? null : countdown.days; 
+ 97  } 
+ 
+Statement/branch list with mapped Test Case IDs: 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch) 
+Test Case 
+ID(s) 
+dto : 10 
+@IsDateString() passes / fails 
+Branch ×2 
+EXM-11 / 
+EXM-09 
+dto : 14 
+@IsInt() passes / fails 
+Branch ×2 
+EXM-01 / 
+EXM-08 
+Page 26 of 112 
+
+=== PAGE 27 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch) 
+Test Case 
+ID(s) 
+dto : 15 
+@Min(1) passes / fails 
+Branch ×2 
+EXM-03 / 
+EXM-02 
+dto : 16 
+@Max(5) passes / fails 
+Branch ×2 
+EXM-06 / 
+EXM-07 
+student.service : 136 
+Build empty update 
+Stmt 
+EXM-01 
+student.service : 138 
+Date field present: true / false 
+Branch ×2 
+EXM-11 / 
+EXM-01 
+student.service : 139–140 
+Assign date 
+Stmt 
+EXM-11 
+student.service : 140 
+Value is null: true / false 
+Branch ×2 
+EXM-17 / 
+EXM-11 
+student.service : 142 
+Goal level present: true / false 
+Branch ×2 
+EXM-01 / 
+EXM-11 
+student.service : 143 
+Assign goal level 
+Stmt 
+EXM-01 
+student.service : 146 
+Save to database 
+Stmt 
+EXM-01 
+student.service : 153 
+Parse date 
+Stmt 
+EXM-11 
+student.service : 154 
+Not a number: true / false 
+Branch ×2 
+EXM-19 / 
+EXM-11 
+student.service : 155 
+Throw "must be a valid date" 
+Stmt 
+EXM-19 
+student.service : 158 
+Before today: true / false 
+Branch ×2 
+EXM-10 / 
+EXM-11 
+student.service : 159 
+Throw "cannot be in the past" 
+Stmt 
+EXM-10 
+student.service : 162–163 
+Compute max date 
+Stmt ×2 
+EXM-11 
+student.service : 164 
+After max: true / false 
+Branch ×2 
+EXM-16 / 
+EXM-15 
+student.service : 165 
+Throw "more than 5 years out" 
+Stmt 
+EXM-16 
+student.service : 170 
+Return UTC-midnight date 
+Stmt 
+EXM-11 
+countdown : 72 
+Resolve goal label 
+Stmt 
+EXM-20 
+countdown : 74 
+No date: true / false 
+Branch ×2 
+EXM-20 / 
+EXM-21 
+countdown : 75 
+Return all-zero countdown 
+Stmt 
+EXM-20 
+countdown : 78, 79 
+Format label, compute exam start 
+Stmt ×2 
+EXM-21 
+countdown : 85 
+Clamp at 0: clamped / not clamped 
+Stmt + Branch ×2 
+EXM-24 / 
+EXM-21 
+Page 27 of 112 
+
+=== PAGE 28 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch) 
+Test Case 
+ID(s) 
+countdown : 86–88, 90 
+Split into days/hours/minutes, return 
+Stmt ×4 
+EXM-21 
+countdown : 96 
+Label null: true / false 
+Stmt + Branch ×2 
+EXM-20 / 
+EXM-21 
+ 
+Coverage summary: 
+Metric 
+Covered / Total 
+Coverage % 
+Statement coverage 
+21 / 21 
+100% 
+Branch coverage 
+26 / 26 
+100% 
+ 
+EXM-19 calls updateExamGoal directly (bypassing the DTO) with "not-a-date". It is the only way to reach line 
+155, because the DTO rejects that input first; it closes the line 154 true branch. 
+Module C: Practice Session & Study Streak 
+Source code listing / reference: 
+apps/api/src/student/dto/start-practice-session.dto.ts and student.controller.ts 
+  6  export class StartPracticeSessionDto { 
+  7    @IsEnum(SessionMode) 
+  8    mode!: SessionMode; 
+  9 
+ 10    @IsOptional() 
+ 11    @IsUUID() 
+ 12    topicId?: string; 
+ 13  } 
+ 
+// student.controller.ts 
+ 86      @Param('id', ParseUUIDPipe) sessionId: string, 
+ 
+apps/api/src/progress-sync/progress-sync.service.ts (STREAK_LOOKBACK_DAYS = 400, 
+STALE_SESSION_HOURS = 6) 
+ 68    async getStudyActivitySummary(userId: string): Promise<StudyActivitySummary> { 
+ 69      const now = new Date(); 
+ 70      const lookbackStart = new Date(now.getTime() - STREAK_LOOKBACK_DAYS * MS_PER_DAY); 
+ 71 
+ 72      const [recentCompletions, completedSessionCount] = await Promise.all([ 
+ 73        this.prisma.practiceSession.findMany({ 
+ 74          where: { 
+ 75            userId, 
+ 76            status: SessionStatus.SUBMITTED, 
+ 77            completedAt: { gte: lookbackStart }, 
+ 78          }, 
+ 79          select: { completedAt: true }, 
+ 80        }), 
+ 81        this.prisma.practiceSession.count({ 
+ 82          where: { userId, status: SessionStatus.SUBMITTED }, 
+ 83        }), 
+ 84      ]); 
+ 85 
+ 86      const countByDayKey = new Map<string, number>(); 
+Page 28 of 112 
+
+=== PAGE 29 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+ 87      for (const { completedAt } of recentCompletions) { 
+ 88        if (!completedAt) continue; 
+ 89        const dayKey = toStudyDayKey(completedAt); 
+ 90        countByDayKey.set(dayKey, (countByDayKey.get(dayKey) ?? 0) + 1); 
+ 91      } 
+ 92 
+ 93      return { 
+ 94        currentStreakDays: computeCurrentStreak(now, countByDayKey), 
+ 95        activeDaysThisWeek: computeActiveDaysThisWeek(now, countByDayKey), 
+ 96        completedSessionCount, 
+ 97        heatmap: buildHeatmap(now, countByDayKey), 
+ 98        hasData: completedSessionCount > 0, 
+ 99      }; 
+100    } 
+ 
+111    async startSession( 
+112      userId: string, 
+113      mode: SessionMode, 
+114      topicId?: string, 
+115    ): Promise<PracticeSession> { 
+116      if (mode !== SessionMode.STUDY_AREA && topicId) { 
+117        throw new BadRequestException('topicId is only valid for STUDY_AREA sessions'); 
+118      } 
+119 
+120      const staleThreshold = new Date(Date.now() - STALE_SESSION_HOURS * 60 * 60 * 1000); 
+121      await this.prisma.practiceSession.updateMany({ 
+122        where: { userId, status: SessionStatus.IN_PROGRESS, startedAt: { lt: staleThreshold } }, 
+123        data: { status: SessionStatus.ABANDONED }, 
+124      }); 
+125 
+126      return this.prisma.practiceSession.create({ 
+127        data: { userId, mode, topicId: topicId ?? null }, 
+128      }); 
+129    } 
+ 
+139    async completeSession(userId: string, sessionId: string): Promise<void> { 
+140      const { count } = await this.prisma.practiceSession.updateMany({ 
+141        where: { id: sessionId, userId, status: SessionStatus.IN_PROGRESS }, 
+142        data: { status: SessionStatus.SUBMITTED, completedAt: new Date() }, 
+143      }); 
+144 
+145      if (count === 0) { 
+146        throw new NotFoundException('Practice session not found'); 
+147      } 
+148    } 
+ 
+153  function computeCurrentStreak(now: Date, countByDayKey: Map<string, number>): number { 
+154    const todayKey = toStudyDayKey(now); 
+155    const startsToday = countByDayKey.has(todayKey); 
+156    const walkStart = startsToday ? now : new Date(now.getTime() - MS_PER_DAY); 
+157 
+158    const candidateKeys = studyDayKeysBackFrom(walkStart, STREAK_LOOKBACK_DAYS); 
+159    let streak = 0; 
+160    for (const key of candidateKeys) { 
+161      if (!countByDayKey.has(key)) break; 
+162      streak += 1; 
+163    } 
+164    return streak; 
+165  } 
+ 
+apps/api/src/progress-sync/study-day.util.ts (STUDY_DAY_TIME_ZONE = 'Asia/Manila') 
+Page 29 of 112 
+
+=== PAGE 30 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+ 19  export function toStudyDayKey(instant: Date): string { 
+ 20    return STUDY_DAY_FORMATTER.format(instant); 
+ 21  } 
+ 
+ 30  export function studyDayKeysBackFrom(from: Date, days: number): string[] { 
+ 31    return Array.from({ length: days }, (_, index) => { 
+ 32      const instant = new Date(from.getTime() - index * MS_PER_DAY); 
+ 33      return toStudyDayKey(instant); 
+ 34    }); 
+ 35  } 
+ 
+Statement/branch list with mapped Test Case IDs: 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch) 
+Test Case ID(s) 
+dto : 7 
+@IsEnum(SessionMode) passes / fails 
+Branch ×2 
+STK-01 / 
+STK-04, 05 
+dto : 10 
+topicId given / omitted 
+Branch ×2 
+STK-01 / 
+STK-02 
+dto : 11 
+@IsUUID() passes / fails 
+Branch ×2 
+STK-01 / 
+STK-06 
+controller : 86 
+ParseUUIDPipe passes / fails 
+Branch ×2 
+STK-10 / 
+STK-13 
+service : 69, 70, 72, 86 
+Now, lookback start, two queries, empty map 
+Stmt ×4 
+STK-14 
+service : 87 
+Loop body runs / never runs 
+Branch ×2 
+STK-15 / 
+STK-14 
+service : 88 
+completedAt null: true / false (continue) 
+Stmt + Branch 
+×2 
+STK-28 / 
+STK-15 
+service : 89 
+Bucket to Manila day 
+Stmt 
+STK-15, 24, 25 
+service : 90 
+First vs repeat session on the day (?? 0) 
+Stmt + Branch 
+×2 
+STK-15 / 
+STK-27 
+service : 93 
+Return summary 
+Stmt 
+STK-14 
+service : 98 
+completedSessionCount > 0: true / false 
+Branch ×2 
+STK-15 / 
+STK-14 
+service : 116 
+Non-Study-Area mode with topicId: true / 
+false 
+Branch ×2 
+STK-03 / 
+STK-01, 02 
+service : 117 
+Throw 400 
+Stmt 
+STK-03 
+service : 120, 121 
+Compute stale cut-off, abandon stale sessions 
+Stmt ×2 
+STK-07, 08, 09 
+service : 126 
+Create session 
+Stmt 
+STK-01 
+service : 127 
+topicId ?? null: given / omitted 
+Branch ×2 
+STK-01 / 
+STK-02 
+service : 140 
+Mark session SUBMITTED 
+Stmt 
+STK-10 
+Page 30 of 112 
+
+=== PAGE 31 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch) 
+Test Case ID(s) 
+service : 145 
+No row updated: true / false 
+Branch ×2 
+STK-11, 12 / 
+STK-10 
+service : 146 
+Throw 404 
+Stmt 
+STK-11 
+service : 154, 155 
+Today's key, today present? 
+Stmt ×2 
+STK-15 
+service : 156 
+Start from today / from yesterday 
+Stmt + Branch 
+×2 
+STK-15 / 
+STK-16 
+service : 158, 159 
+Build 400 candidate days, streak = 0 
+Stmt ×2 
+STK-15 
+service : 160 
+Loop ends by break / runs all 400 keys 
+Branch ×2 
+STK-15 / 
+STK-22 
+service : 161 
+Day missing: true (break) / false 
+Stmt + Branch 
+×2 
+STK-15 / 
+STK-18 
+service : 162, 164 
+Increment, return streak 
+Stmt ×2 
+STK-15 
+study-day.util : 20 
+Format instant as Manila YYYY-MM-DD 
+Stmt 
+STK-24, 25 
+study-day.util : 31–33 
+Build day keys going back 
+Stmt ×3 
+STK-15 
+ 
+Coverage summary: 
+Metric 
+Covered / Total 
+Coverage % 
+Statement coverage 
+26 / 26 
+100% 
+Branch coverage 
+28 / 28 
+100% 
+ 
+Out of scope for coverage: computeActiveDaysThisWeek and buildHeatmap (display widgets, see 2.2). STK-22 
+closes the "loop runs all 400 keys" branch and STK-28 closes the null-completedAt branch; neither comes from a 
+requirement. 
+Module D: Content Bank Browsing & Filtering 
+Source code listing / reference: 
+apps/api/src/admin/dto/list-content-bank-items.dto.ts 
+  4  const ITEM_TYPES = ['multiple-choice', 'coding', 'short-answer', 'diagramming'] as const; 
+  5  const DIFFICULTIES = ['easy', 'medium', 'hard'] as const; 
+  6  const STATUSES = ['published', 'draft', 'under-review'] as const; 
+ 
+ 10  export class ListContentBankItemsDto { 
+ 11    @IsOptional() 
+ 12    @Type(() => Number) 
+ 13    @IsInt() 
+ 14    @Min(1) 
+ 15    page = 1; 
+ 16 
+ 17    @IsOptional() 
+ 18    @Type(() => Number) 
+ 19    @IsInt() 
+Page 31 of 112 
+
+=== PAGE 32 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+ 20    @Min(1) 
+ 21    @Max(100) 
+ 22    pageSize = 20; 
+ 23 
+ 24    @IsOptional() 
+ 25    @IsString() 
+ 26    topic?: string; 
+ 27 
+ 28    @IsOptional() 
+ 29    @IsIn(ITEM_TYPES) 
+ 30    type?: (typeof ITEM_TYPES)[number]; 
+ 31 
+ 32    @IsOptional() 
+ 33    @IsIn(DIFFICULTIES) 
+ 34    difficulty?: (typeof DIFFICULTIES)[number]; 
+ 35 
+ 36    @IsOptional() 
+ 37    @IsIn(STATUSES) 
+ 38    status?: (typeof STATUSES)[number]; 
+ 39  } 
+ 
+apps/api/src/content-bank/content-bank.service.ts 
+ 71  function extractQuestionText(payload: Prisma.JsonValue): string { 
+ 72    if (payload && typeof payload === 'object' && !Array.isArray(payload)) { 
+ 73      const record = payload as Record<string, unknown>; 
+ 74      for (const key of QUESTION_TEXT_KEYS) {          // question, prompt, stem, title 
+ 75        const value = record[key]; 
+ 76        if (typeof value === 'string' && value.trim().length > 0) return value; 
+ 77      } 
+ 78    } 
+ 79    return '(no question text set)'; 
+ 80  } 
+ 
+ 85  function toContentBankDifficulty(difficulty: number): ContentBankDifficulty { 
+ 86    if (difficulty <= 2) return 'easy'; 
+ 87    if (difficulty === 3) return 'medium'; 
+ 88    return 'hard'; 
+ 89  } 
+ 90 
+ 91  function difficultyBucketRange(bucket: ContentBankDifficulty): { gte: number; lte: number } { 
+ 92    if (bucket === 'easy') return { gte: 1, lte: 2 }; 
+ 93    if (bucket === 'medium') return { gte: 3, lte: 3 }; 
+ 94    return { gte: 4, lte: 5 }; 
+ 95  } 
+ 
+182    async listItems(query: ListItemsQuery): Promise<ListItemsResult> { 
+185      if (query.type === 'short-answer') return { items: [], total: 0 }; 
+186 
+187      const wantsPublishedOnly = query.status === 'published'; 
+188      const wantsDraftOnly = query.status === 'draft' || query.status === 'under-review'; 
+189      const emptyFetch: FetchedItems = { items: [], count: 0 }; 
+190 
+191      const [practiceResult, draftResult] = await Promise.all([ 
+192        wantsDraftOnly ? Promise.resolve(emptyFetch) : this.fetchPracticeItems(query), 
+193        wantsPublishedOnly ? Promise.resolve(emptyFetch) : this.fetchItemDrafts(query), 
+194      ]); 
+195 
+196      const merged = [...practiceResult.items, ...draftResult.items].sort( 
+197        (a, b) => new Date(b.lastUpdated).getTime() - new Date(a.lastUpdated).getTime(), 
+198      ); 
+199 
+Page 32 of 112 
+
+=== PAGE 33 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+200      const start = (query.page - 1) * query.pageSize; 
+201      return { 
+202        items: merged.slice(start, start + query.pageSize), 
+206        total: practiceResult.count + draftResult.count, 
+207      }; 
+208    } 
+209 
+210    private async fetchPracticeItems(query: ListItemsQuery): Promise<FetchedItems> { 
+211      const mappedType = query.type ? fromContentBankItemType(query.type) : undefined; 
+212      const where: Prisma.PracticeItemWhereInput = { 
+213        ...(query.topic ? { topic: { name: query.topic } } : {}), 
+214        ...(mappedType ? { type: mappedType } : {}), 
+215        ...(query.difficulty ? { difficulty: difficultyBucketRange(query.difficulty) } : {}), 
+216      }; 
+217 
+218      const [items, count] = await Promise.all([ 
+219        this.prisma.practiceItem.findMany({ 
+220          where, 
+221          include: { topic: true }, 
+222          orderBy: { updatedAt: 'desc' }, 
+223          take: MAX_MERGE_FETCH, 
+224        }), 
+225        this.prisma.practiceItem.count({ where }), 
+226      ]); 
+227 
+228      return { 
+229        items: items.map((item) => ({ 
+230          id: item.id, 
+231          question: extractQuestionText(item.payload), 
+232          topic: item.topic.name, 
+233          type: toContentBankItemType(item.type), 
+234          difficulty: toContentBankDifficulty(item.difficulty), 
+235          status: 'published', 
+236          lastUpdated: item.updatedAt.toISOString(), 
+237        })), 
+238        count, 
+239      }; 
+240    } 
+241 
+242    private async fetchItemDrafts(query: ListItemsQuery): Promise<FetchedItems> { 
+243      const mappedType = query.type ? fromContentBankItemType(query.type) : undefined; 
+246      const statusFilter: Prisma.ItemDraftWhereInput['status'] = 
+247        query.status === 'draft' 
+248          ? ReviewStatus.REJECTED 
+249          : query.status === 'under-review' 
+250            ? ReviewStatus.PENDING 
+251            : { not: ReviewStatus.APPROVED }; 
+252 
+253      const where: Prisma.ItemDraftWhereInput = { 
+254        status: statusFilter, 
+255        ...(query.topic ? { topic: { name: query.topic } } : {}), 
+256        ...(mappedType ? { type: mappedType } : {}), 
+257        ...(query.difficulty ? { difficulty: difficultyBucketRange(query.difficulty) } : {}), 
+258      }; 
+259 
+260      const [drafts, count] = await Promise.all([ 
+261        this.prisma.itemDraft.findMany({ 
+262          where, 
+263          include: { topic: true }, 
+264          orderBy: { updatedAt: 'desc' }, 
+265          take: MAX_MERGE_FETCH, 
+266        }), 
+267        this.prisma.itemDraft.count({ where }), 
+Page 33 of 112 
+
+=== PAGE 34 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+268      ]); 
+269 
+270      return { 
+271        items: drafts.map((draft) => ({ 
+272          id: draft.id, 
+273          question: extractQuestionText(draft.payload), 
+274          topic: draft.topic.name, 
+275          type: toContentBankItemType(draft.type), 
+276          difficulty: toContentBankDifficulty(draft.difficulty), 
+277          status: draft.status === ReviewStatus.REJECTED ? 'draft' : 'under-review', 
+278          lastUpdated: draft.updatedAt.toISOString(), 
+279        })), 
+280        count, 
+281      }; 
+282    } 
+ 
+Statement/branch list with mapped Test Case IDs: 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch
+) 
+Test Case 
+ID(s) 
+dto : 13 
+page @IsInt() passes / fails 
+Branch ×2 
+CB-16 / 
+CB-25 
+dto : 14 
+page @Min(1) passes / fails 
+Branch ×2 
+CB-16 / 
+CB-15 
+dto : 20 
+pageSize @Min(1) passes / fails 
+Branch ×2 
+CB-20 / 
+CB-19 
+dto : 21 
+pageSize @Max(100) passes / fails 
+Branch ×2 
+CB-22 / 
+CB-23 
+dto : 29 
+type @IsIn passes / fails 
+Branch ×2 
+CB-06 / 
+CB-08 
+dto : 33 
+difficulty @IsIn passes / fails 
+Branch ×2 
+CB-09 / 
+CB-12 
+dto : 37 
+status @IsIn passes / fails 
+Branch ×2 
+CB-02 / 
+CB-05 
+service : 72 
+Payload is a plain object: true / false 
+Branch ×2 
+CB-01 / 
+CB-27 
+service : 73, 75 
+Read payload keys 
+Stmt ×2 
+CB-01 
+service : 76 
+Non-empty text found: true (return) / false 
+Stmt + Branch 
+×2 
+CB-01 / 
+CB-27 
+service : 79 
+Fallback "(no question text set)" 
+Stmt 
+CB-27 
+service : 86 
+Difficulty ≤ 2: true (easy) / false 
+Stmt + Branch 
+×2 
+CB-09 / 
+CB-10 
+service : 87 
+Difficulty = 3: true (medium) / false 
+Stmt + Branch 
+×2 
+CB-10 / 
+CB-11 
+Page 34 of 112 
+
+=== PAGE 35 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch
+) 
+Test Case 
+ID(s) 
+service : 88 
+Return hard 
+Stmt 
+CB-11 
+service : 92 
+Bucket easy: true / false 
+Stmt + Branch 
+×2 
+CB-09 / 
+CB-10 
+service : 93 
+Bucket medium: true / false 
+Stmt + Branch 
+×2 
+CB-10 / 
+CB-11 
+service : 94 
+Return range 4–5 
+Stmt 
+CB-11 
+service : 185 
+Type short-answer: true (return empty) / false 
+Stmt + Branch 
+×2 
+CB-07 / 
+CB-01 
+service : 187, 188, 189, 
+191 
+Read status flags, run both fetches 
+Stmt ×4 
+CB-01 
+service : 192 
+Skip practice items: true / false 
+Branch ×2 
+CB-03 / 
+CB-01 
+service : 193 
+Skip drafts: true / false 
+Branch ×2 
+CB-02 / 
+CB-01 
+service : 196, 200, 201 
+Merge + sort, compute offset, return page 
+Stmt ×3 
+CB-01, 
+16–18 
+service : 211 
+Type filter given: true / false 
+Stmt + Branch 
+×2 
+CB-06 / 
+CB-01 
+service : 212, 218, 228 
+Build filter, query, map rows 
+Stmt ×3 
+CB-01 
+service : 213 
+Topic filter: true / false 
+Branch ×2 
+CB-13 / 
+CB-01 
+service : 214 
+Mapped type: true / false 
+Branch ×2 
+CB-06 / 
+CB-01 
+service : 215 
+Difficulty filter: true / false 
+Branch ×2 
+CB-09 / 
+CB-01 
+service : 243 
+Type filter given: true / false 
+Stmt + Branch 
+×2 
+CB-06 / 
+CB-01 
+service : 246 
+Build status filter 
+Stmt 
+CB-01 
+service : 247 
+Status = draft: true / false 
+Branch ×2 
+CB-04 / 
+CB-01 
+service : 249 
+Status = under-review: true / false 
+Branch ×2 
+CB-03 / 
+CB-01 
+service : 253, 260, 270 
+Build filter, query, map rows 
+Stmt ×3 
+CB-01 
+service : 255 
+Topic filter: true / false 
+Branch ×2 
+CB-13 / 
+CB-01 
+Page 35 of 112 
+
+=== PAGE 36 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch
+) 
+Test Case 
+ID(s) 
+service : 256 
+Mapped type: true / false 
+Branch ×2 
+CB-06 / 
+CB-01 
+service : 257 
+Difficulty filter: true / false 
+Branch ×2 
+CB-09 / 
+CB-01 
+service : 277 
+Draft REJECTED: true ("draft") / false 
+("under-review") 
+Branch ×2 
+CB-04 / 
+CB-03 
+ 
+Coverage summary: 
+Metric 
+Covered / Total 
+Coverage % 
+Statement coverage 
+27 / 27 
+100% 
+Branch coverage 
+54 / 54 
+100% 
+ 
+Out of scope for coverage: the fromContentBankItemType / toContentBankItemType switch helpers (one-line 
+lookups) and the short-answer → undefined case, which listItems makes unreachable by returning at line 185. 
+CB-27 exists only to close the payload-fallback branches (lines 72 and 76, false sides). 
+Module E: Admin Student Account Management 
+Source code listing / reference: 
+apps/api/src/admin/dto/list-users.dto.ts 
+  5  export class ListUsersDto { 
+  6    @IsOptional() 
+  7    @Type(() => Number) 
+  8    @IsInt() 
+  9    @Min(1) 
+ 10    page = 1; 
+ 11 
+ 12    @IsOptional() 
+ 13    @Type(() => Number) 
+ 14    @IsInt() 
+ 15    @Min(1) 
+ 16    @Max(100) 
+ 17    pageSize = 20; 
+ 18 
+ 20    @IsOptional() 
+ 21    @IsString() 
+ 22    search?: string; 
+ 23  } 
+ 
+apps/api/src/auth/auth.service.ts — listStudents, revokeAllSessions 
+256    async listStudents(query: ListStudentsQuery): Promise<ListStudentsResult> { 
+259      const where: Prisma.UserWhereInput = { 
+260        role: Role.STUDENT, 
+261        ...(query.search ? { email: { contains: query.search } } : {}), 
+262      }; 
+263 
+Page 36 of 112 
+
+=== PAGE 37 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+264      const [users, total] = await Promise.all([ 
+265        this.prisma.user.findMany({ 
+266          where, 
+267          select: userSafeSelect, 
+268          orderBy: { createdAt: 'desc' }, 
+269          skip: (query.page - 1) * query.pageSize, 
+270          take: query.pageSize, 
+271        }), 
+272        this.prisma.user.count({ where }), 
+273      ]); 
+274 
+275      return { users, total }; 
+276    } 
+ 
+505    async revokeAllSessions(userId: string): Promise<void> { 
+506      await this.tokenRevocation.revokeAllSessionsForUser(userId); 
+507    } 
+ 
+apps/api/src/admin/admin.service.ts — revokeUserSessions, getUsers; admin.controller.ts route 
+115    async revokeUserSessions(userId: string): Promise<void> { 
+116      await this.authService.revokeAllSessions(userId); 
+117    } 
+118 
+119    async getUsers(query: ListUsersDto): Promise<UserManagementListResponse> { 
+120      const [listResult, stats] = await Promise.all([ 
+121        this.authService.listStudents(query), 
+122        this.authService.getStudentStats(), 
+123      ]); 
+124 
+125      return { 
+126        users: listResult.users.map((user): UserManagementRow => ({ 
+127          id: user.id, 
+130          name: user.email, 
+131          email: user.email, 
+132          program: '', 
+133          year: '', 
+134          level: null, 
+135          isRecentlyActive: false, 
+136          lastActiveLabel: 'Not tracked yet', 
+137        })), 
+138        total: listResult.total, 
+139        stats, 
+140      }; 
+141    } 
+ 
+// admin.controller.ts 
+ 59    @Post('users/:id/revoke-sessions') 
+ 60    @HttpCode(HttpStatus.NO_CONTENT) 
+ 61    revokeUserSessions(@Param('id', ParseUUIDPipe) id: string): Promise<void> { 
+ 62      return this.adminService.revokeUserSessions(id); 
+ 63    } 
+ 
+Statement/branch list with mapped Test Case IDs: 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch) 
+Test Case ID(s) 
+dto : 9 
+page @Min(1) passes / fails 
+Branch ×2 
+USR-08 / USR-07 
+dto : 15 
+pageSize @Min(1) passes / fails 
+Branch ×2 
+USR-12 / USR-11 
+Page 37 of 112 
+
+=== PAGE 38 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Line # 
+Statement / Branch 
+Type 
+(Stmt/Branch) 
+Test Case ID(s) 
+dto : 16 
+pageSize @Max(100) passes / fails 
+Branch ×2 
+USR-13 / USR-14 
+controller : 61 
+ParseUUIDPipe passes / fails 
+Branch ×2 
+USR-17 / USR-18 
+auth.service : 259 
+Build STUDENT-only filter 
+Stmt 
+USR-01 
+auth.service : 261 
+Search non-empty: true / false 
+Branch ×2 
+USR-02 / 
+USR-01, 06 
+auth.service : 264 
+Page query + count 
+Stmt 
+USR-01, 08–10 
+auth.service : 275 
+Return users and total 
+Stmt 
+USR-01 
+admin.service : 120 
+Fetch list and stats 
+Stmt 
+USR-01 
+admin.service : 125, 
+126 
+Map rows with placeholders 
+Stmt ×2 
+USR-16 
+controller : 62 
+Call revoke 
+Stmt 
+USR-17 
+admin.service : 116 
+Delegate to Auth 
+Stmt 
+USR-17 
+auth.service : 506 
+Write user-wide revocation cut-off to Redis 
+Stmt 
+USR-17, 19, 20 
+ 
+Coverage summary: 
+Metric 
+Covered / Total 
+Coverage % 
+Statement coverage 
+9 / 9 
+100% 
+Branch coverage 
+10 / 10 
+100% 
+ 
+Module E has little branching in code. Most of its logic lives in the query filter (role: STUDENT, contains), which 
+is why its decision tables are data-driven (USR-04 checks that an Admin whose email matches the search is still 
+hidden). 
+ 
+Page 38 of 112 
+
+=== PAGE 39 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3. Test Cases 
+Each case below follows the template block (3.n.1–3.n.5). Cases are numbered 3.1–3.131 and carry their design 
+ID (REG = Module A, EXM = Module B, STK = Module C, CB = Module D, USR = Module E). A case passes 
+only if every item in 3.n.3 is observed; anything else is a fail. 
+Test fixtures (set up in step 1 of each 3.n.4 Test Procedure): 
+●​ Fixture A: Test database migrated and empty except for one local student maria.santos@cit.edu 
+(password Existing2026) and one Google-linked student ana.google@gmail.com (googleId = "g-1001"). 
+●​ Fixture B: A logged-in student with targetExamDate = 2026-11-15 and goalLevel = 2 stored before the 
+case; system clock fixed at 2026-10-05T02:00:00Z (10:00 Manila) with vi.setSystemTime. 
+●​ Fixture C: Students Juan (caller) and Maria; one syllabus topic T1 (a UUID); clock fixed at 
+2026-10-05T02:00:00Z (Mon 10:00 Manila). A completed session on day D has completedAt = D 09:00 
+Manila unless stated. 
+●​ Fixture D: A logged-in Admin and the Content Bank fixture: D1 draft PENDING (Database 
+Normalization, MCQ, difficulty 2, updated 2026-10-04); P2 practice item (Software Testing, CODING, 3, 
+2026-10-03); D3 draft APPROVED (Software Testing, CODING, 3, 2026-10-02); P1 practice item 
+(Database Normalization, MCQ, 1, 2026-10-01); D2 draft REJECTED (Software Testing, MCQ, 4, 
+2026-09-30); P3 practice item (Agile Estimation, DIAGRAM, 5, 2026-09-28). 
+●​ Fixture E: A logged-in Admin admin@topsprep.app (created 2026-08-01) and students 
+pedro.reyes@cit.edu (2026-09-20), maria.santos@cit.edu (2026-09-10) and juan.delacruz@cit.edu 
+(2026-09-01). Juan holds a valid access token. 
+ 
+Module A - Account Registration 
+3.1 Case-1 (REG-01) 
+3.1.1 Purpose 
+Register with valid, nominal data. 
+3.1.2 Inputs 
+email juan.delacruz@cit.edu, password PebbleReview2026 
+3.1.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201; body has accessToken; refresh cookie set; row has role STUDENT, bcrypt hash (not plain text). 
+Pass if all expected items are observed; otherwise Fail. 
+3.1.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.1.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.1.3. 
+3.1.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): classes EM1, PV1 
+●​ Boundary Value Analysis (BVA): nominal 
+●​ Decision Table: Rule 1 
+ 
+Page 39 of 112 
+
+=== PAGE 40 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.2 Case-2 (REG-02) 
+3.2.1 Purpose 
+Reject a duplicate email. 
+3.2.2 Inputs 
+email maria.santos@cit.edu, password PebbleReview2026 
+3.2.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 409 "An account with this email already exists"; still 1 row for that email. 
+Pass if all expected items are observed; otherwise Fail. 
+3.2.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.2.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.2.3. 
+3.2.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class EMI4 
+●​ Decision Table: Rule 2 
+ 
+3.3 Case-3 (REG-03) 
+3.3.1 Purpose 
+Duplicate check ignores letter case. 
+3.3.2 Inputs 
+email MARIA.Santos@CIT.edu, password PebbleReview2026 
+3.3.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 409; no new row. 
+Pass if all expected items are observed; otherwise Fail. 
+3.3.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.3.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.3.3. 
+3.3.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class EMI4 
+●​ Decision Table: Rule 2 
+ 
+3.4 Case-4 (REG-04) 
+Page 40 of 112 
+
+=== PAGE 41 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.4.1 Purpose 
+Reject a malformed email. 
+3.4.2 Inputs 
+email juan.delacruz.cit.edu 
+3.4.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400, message mentions email; no row. 
+Pass if all expected items are observed; otherwise Fail. 
+3.4.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.4.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.4.3. 
+3.4.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class EMI1 
+●​ Decision Table: Rule 3 
+ 
+3.5 Case-5 (REG-05) 
+3.5.1 Purpose 
+Reject a missing email. 
+3.5.2 Inputs 
+body without email 
+3.5.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400; no row. 
+Pass if all expected items are observed; otherwise Fail. 
+3.5.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.5.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.5.3. 
+3.5.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class EMI2 
+●​ Decision Table: Rule 3 
+ 
+3.6 Case-6 (REG-06) 
+3.6.1 Purpose 
+Page 41 of 112 
+
+=== PAGE 42 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Accept email one below max. 
+3.6.2 Inputs 
+253-char email 
+3.6.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201. 
+Pass if all expected items are observed; otherwise Fail. 
+3.6.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.6.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.6.3. 
+3.6.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max−1 
+●​ Decision Table: Rule 1 
+ 
+3.7 Case-7 (REG-07) 
+3.7.1 Purpose 
+Accept email at max. 
+3.7.2 Inputs 
+254-char email 
+3.7.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201. 
+Pass if all expected items are observed; otherwise Fail. 
+3.7.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.7.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.7.3. 
+3.7.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max 
+●​ Decision Table: Rule 1 
+ 
+3.8 Case-8 (REG-08) 
+3.8.1 Purpose 
+Reject email one above max. 
+Page 42 of 112 
+
+=== PAGE 43 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.8.2 Inputs 
+255-char email 
+3.8.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400; no row. 
+Pass if all expected items are observed; otherwise Fail. 
+3.8.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.8.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.8.3. 
+3.8.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class EMI3 
+●​ Boundary Value Analysis (BVA): max+1 
+●​ Decision Table: Rule 3 
+ 
+3.9 Case-9 (REG-09) 
+3.9.1 Purpose 
+Reject email below shortest valid form. 
+3.9.2 Inputs 
+a@b.c (5 chars) 
+3.9.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400. 
+Pass if all expected items are observed; otherwise Fail. 
+3.9.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.9.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.9.3. 
+3.9.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): min−1 
+●​ Decision Table: Rule 3 
+ 
+3.10 Case-10 (REG-10) 
+3.10.1 Purpose 
+Accept shortest valid email. 
+3.10.2 Inputs 
+Page 43 of 112 
+
+=== PAGE 44 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+a@b.co (6 chars) 
+3.10.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201. 
+Pass if all expected items are observed; otherwise Fail. 
+3.10.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.10.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.10.3. 
+3.10.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): min 
+●​ Decision Table: Rule 1 
+ 
+3.11 Case-11 (REG-11) 
+3.11.1 Purpose 
+Accept email one above min. 
+3.11.2 Inputs 
+ab@b.co (7 chars) 
+3.11.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201. 
+Pass if all expected items are observed; otherwise Fail. 
+3.11.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.11.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.11.3. 
+3.11.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): min+1 
+●​ Decision Table: Rule 1 
+ 
+3.12 Case-12 (REG-12) 
+3.12.1 Purpose 
+Reject a missing password. 
+3.12.2 Inputs 
+body without password 
+Page 44 of 112 
+
+=== PAGE 45 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.12.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400; no row. 
+Pass if all expected items are observed; otherwise Fail. 
+3.12.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.12.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.12.3. 
+3.12.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PI1 
+●​ Decision Table: Rule 3 
+ 
+3.13 Case-13 (REG-13) 
+3.13.1 Purpose 
+Reject password one below min. 
+3.13.2 Inputs 
+Pebble1 (7) 
+3.13.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "password must be longer than or equal to 8 characters". 
+Pass if all expected items are observed; otherwise Fail. 
+3.13.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.13.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.13.3. 
+3.13.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PI2 
+●​ Boundary Value Analysis (BVA): min−1 
+●​ Decision Table: Rule 3 
+ 
+3.14 Case-14 (REG-14) 
+3.14.1 Purpose 
+Accept password at min. 
+3.14.2 Inputs 
+Pebble12 (8) 
+3.14.3 Expected Outputs & Pass/Fail Criteria 
+Page 45 of 112 
+
+=== PAGE 46 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Expected: 201. 
+Pass if all expected items are observed; otherwise Fail. 
+3.14.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.14.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.14.3. 
+3.14.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): min 
+●​ Decision Table: Rule 1 
+ 
+3.15 Case-15 (REG-15) 
+3.15.1 Purpose 
+Accept password one above min. 
+3.15.2 Inputs 
+Pebble123 (9) 
+3.15.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201. 
+Pass if all expected items are observed; otherwise Fail. 
+3.15.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.15.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.15.3. 
+3.15.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): min+1 
+●​ Decision Table: Rule 1 
+ 
+3.16 Case-16 (REG-16) 
+3.16.1 Purpose 
+Accept password one below max. 
+3.16.2 Inputs 
+Pebble1 + 64 × a (71) 
+3.16.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201. 
+Page 46 of 112 
+
+=== PAGE 47 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Pass if all expected items are observed; otherwise Fail. 
+3.16.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.16.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.16.3. 
+3.16.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max−1 
+●​ Decision Table: Rule 1 
+ 
+3.17 Case-17 (REG-17) 
+3.17.1 Purpose 
+Accept password at max. 
+3.17.2 Inputs 
+Pebble1 + 65 × a (72) 
+3.17.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201; login with the same 72 chars succeeds. 
+Pass if all expected items are observed; otherwise Fail. 
+3.17.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.17.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.17.3. 
+3.17.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max 
+●​ Decision Table: Rule 1 
+ 
+3.18 Case-18 (REG-18) 
+3.18.1 Purpose 
+Reject password one above max. 
+3.18.2 Inputs 
+Pebble1 + 66 × a (73) 
+3.18.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "…shorter than or equal to 72 characters". 
+Pass if all expected items are observed; otherwise Fail. 
+Page 47 of 112 
+
+=== PAGE 48 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.18.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.18.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.18.3. 
+3.18.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PI3 
+●​ Boundary Value Analysis (BVA): max+1 
+●​ Decision Table: Rule 3 
+ 
+3.19 Case-19 (REG-19) 
+3.19.1 Purpose 
+Complexity: uppercase required. 
+3.19.2 Inputs 
+pebblereview2026 
+3.19.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "password must contain an uppercase letter, a lowercase letter, and a number". 
+Pass if all expected items are observed; otherwise Fail. 
+3.19.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.19.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.19.3. 
+3.19.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PI4 
+●​ Decision Table: Rule 3 
+ 
+3.20 Case-20 (REG-20) 
+3.20.1 Purpose 
+Complexity: lowercase required. 
+3.20.2 Inputs 
+PEBBLEREVIEW2026 
+3.20.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400, same message. 
+Pass if all expected items are observed; otherwise Fail. 
+3.20.4 Test Procedure 
+Page 48 of 112 
+
+=== PAGE 49 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.20.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.20.3. 
+3.20.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PI5 
+●​ Decision Table: Rule 3 
+ 
+3.21 Case-21 (REG-21) 
+3.21.1 Purpose 
+Complexity: digit required. 
+3.21.2 Inputs 
+PebbleReviewNow 
+3.21.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400, same message. 
+Pass if all expected items are observed; otherwise Fail. 
+3.21.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.21.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.21.3. 
+3.21.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PI6 
+●​ Decision Table: Rule 3 
+ 
+3.22 Case-22 (REG-22) 
+3.22.1 Purpose 
+Client cannot choose Admin role. 
+3.22.2 Inputs 
+valid body + "role": "ADMIN" 
+3.22.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201; stored role = STUDENT; JWT role claim = STUDENT. 
+Pass if all expected items are observed; otherwise Fail. 
+3.22.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.22.2. 
+Page 49 of 112 
+
+=== PAGE 50 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.22.3. 
+3.22.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class RV2 
+●​ Decision Table: Rule 1 (role note) 
+ 
+3.23 Case-23 (REG-23) 
+3.23.1 Purpose 
+Accept first name at max length. 
+3.23.2 Inputs 
+valid body + firstName of 100 chars 
+3.23.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201; firstName stored. 
+Pass if all expected items are observed; otherwise Fail. 
+3.23.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.23.2. 
+3.​ Record the HTTP status and response body. 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.23.3. 
+3.23.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class NV2 
+●​ Boundary Value Analysis (BVA): max 
+●​ Decision Table: Rule 1 
+ 
+3.24 Case-24 (REG-24) 
+3.24.1 Purpose 
+Reject first name over max. 
+3.24.2 Inputs 
+valid body + firstName of 101 chars 
+3.24.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400; no row. 
+Pass if all expected items are observed; otherwise Fail. 
+3.24.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Send POST /api/v1/auth/register (Supertest) with the JSON body in 3.24.2. 
+3.​ Record the HTTP status and response body. 
+Page 50 of 112 
+
+=== PAGE 51 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+4.​ Query the users table for the email and compare the row (or its absence) with 3.24.3. 
+3.24.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class NI1 
+●​ Boundary Value Analysis (BVA): max+1 
+●​ Decision Table: Rule 3 
+ 
+3.25 Case-25 (REG-25) 
+3.25.1 Purpose 
+Register a new Google account. 
+3.25.2 Inputs 
+profile { id: "g-2002", email: "pedro@gmail.com", email_verified: true } 
+3.25.3 Expected Outputs & Pass/Fail Criteria 
+Expected: Redirect to /auth/callback?code=…; new row: role STUDENT, googleId g-2002, password null, 
+emailVerifiedAt set. 
+Pass if all expected items are observed; otherwise Fail. 
+3.25.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Stub GoogleStrategy so the OAuth callback receives the Google profile in 3.25.2. 
+3.​ Call GET /api/v1/auth/google/callback. 
+4.​ Record the redirect URL, then query the users table and compare with 3.25.3. 
+3.25.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): classes GV1, GID1, GE1 
+●​ Decision Table: Rule 8 
+ 
+3.26 Case-26 (REG-26) 
+3.26.1 Purpose 
+Google email already used by a local account. 
+3.26.2 Inputs 
+profile { id: "g-3003", email: "maria.santos@cit.edu", email_verified: true } 
+3.26.3 Expected Outputs & Pass/Fail Criteria 
+Expected: Redirect with ?googleError=account_conflict; no new row; Maria's row unchanged. 
+Pass if all expected items are observed; otherwise Fail. 
+3.26.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Stub GoogleStrategy so the OAuth callback receives the Google profile in 3.26.2. 
+3.​ Call GET /api/v1/auth/google/callback. 
+Page 51 of 112 
+
+=== PAGE 52 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+4.​ Record the redirect URL, then query the users table and compare with 3.26.3. 
+3.26.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class GE2 
+●​ Decision Table: Rule 7 
+ 
+3.27 Case-27 (REG-27) 
+3.27.1 Purpose 
+Returning Google user signs in, not re-registered. 
+3.27.2 Inputs 
+profile { id: "g-1001", email: "ana.google@gmail.com", email_verified: true } 
+3.27.3 Expected Outputs & Pass/Fail Criteria 
+Expected: Redirect to /auth/callback?code=…; row count unchanged. 
+Pass if all expected items are observed; otherwise Fail. 
+3.27.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Stub GoogleStrategy so the OAuth callback receives the Google profile in 3.27.2. 
+3.​ Call GET /api/v1/auth/google/callback. 
+4.​ Record the redirect URL, then query the users table and compare with 3.27.3. 
+3.27.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class GID2 
+●​ Decision Table: Rule 6 
+ 
+3.28 Case-28 (REG-28) 
+3.28.1 Purpose 
+Reject unverified Google email. 
+3.28.2 Inputs 
+profile { id: "g-4004", email: "x@gmail.com", email_verified: false } 
+3.28.3 Expected Outputs & Pass/Fail Criteria 
+Expected: Redirect with ?googleError=email_not_verified; no row. 
+Pass if all expected items are observed; otherwise Fail. 
+3.28.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Stub GoogleStrategy so the OAuth callback receives the Google profile in 3.28.2. 
+3.​ Call GET /api/v1/auth/google/callback. 
+4.​ Record the redirect URL, then query the users table and compare with 3.28.3. 
+Page 52 of 112 
+
+=== PAGE 53 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.28.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class GI2 
+●​ Decision Table: Rule 5 
+ 
+3.29 Case-29 (REG-29) 
+3.29.1 Purpose 
+Reject Google profile with no email. 
+3.29.2 Inputs 
+profile { id: "g-5005", emails: [] } 
+3.29.3 Expected Outputs & Pass/Fail Criteria 
+Expected: Redirect with ?googleError=missing_email; loginOrRegisterWithGoogle never called. 
+Pass if all expected items are observed; otherwise Fail. 
+3.29.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Stub GoogleStrategy so the OAuth callback receives the Google profile in 3.29.2. 
+3.​ Call GET /api/v1/auth/google/callback. 
+4.​ Record the redirect URL, then query the users table and compare with 3.29.3. 
+3.29.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class GI1 
+●​ Decision Table: Rule 4 
+ 
+3.30 Case-30 (REG-30) 
+3.30.1 Purpose 
+Unexpected DB error is not hidden as 409. 
+3.30.2 Inputs 
+register() with create throwing new Error("connection lost") 
+3.30.3 Expected Outputs & Pass/Fail Criteria 
+Expected: The same error is rethrown (API returns 500), not a ConflictException. 
+Pass if all expected items are observed; otherwise Fail. 
+3.30.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Instantiate AuthService with PrismaService mocked (vi.fn()) as described in 3.30.2. 
+3.​ Call the method named in 3.30.2 and capture the thrown error. 
+4.​ Compare the error type and message with 3.30.3. 
+3.30.5 Technique(s) Applied 
+Page 53 of 112 
+
+=== PAGE 54 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+●​ Statement/Branch Coverage: closes auth.service 348 false 
+ 
+3.31 Case-31 (REG-31) 
+3.31.1 Purpose 
+Race: Google email taken between lookup and insert. 
+3.31.2 Inputs 
+loginOrRegisterWithGoogle(), both lookups return null, create throws Prisma P2002 
+3.31.3 Expected Outputs & Pass/Fail Criteria 
+Expected: ConflictException (409). 
+Pass if all expected items are observed; otherwise Fail. 
+3.31.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Instantiate AuthService with PrismaService mocked (vi.fn()) as described in 3.31.2. 
+3.​ Call the method named in 3.31.2 and capture the thrown error. 
+4.​ Compare the error type and message with 3.31.3. 
+3.31.5 Technique(s) Applied 
+●​ Decision Table: Rule 7 
+●​ Statement/Branch Coverage: closes auth.service 478 true 
+ 
+3.32 Case-32 (REG-32) 
+3.32.1 Purpose 
+Unexpected DB error on Google create. 
+3.32.2 Inputs 
+as REG-31, create throws new Error("connection lost") 
+3.32.3 Expected Outputs & Pass/Fail Criteria 
+Expected: The same error is rethrown. 
+Pass if all expected items are observed; otherwise Fail. 
+3.32.4 Test Procedure 
+1.​ Set up Fixture A (Section 3 introduction). 
+2.​ Instantiate AuthService with PrismaService mocked (vi.fn()) as described in 3.32.2. 
+3.​ Call the method named in 3.32.2 and capture the thrown error. 
+4.​ Compare the error type and message with 3.32.3. 
+3.32.5 Technique(s) Applied 
+●​ Statement/Branch Coverage: closes auth.service 478 false 
+ 
+Module B - Exam Goal & Countdown 
+Page 54 of 112 
+
+=== PAGE 55 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.33 Case-33 (EXM-01) 
+3.33.1 Purpose 
+Set a nominal goal level only. 
+3.33.2 Inputs 
+{ "goalLevel": 3 } 
+3.33.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; goalLevel = 3; targetExamDate still 2026-11-15. 
+Pass if all expected items are observed; otherwise Fail. 
+3.33.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.33.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.33.3. 
+3.33.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): classes GL1, TD3 
+●​ Boundary Value Analysis (BVA): nominal 
+●​ Decision Table: Rule 1 
+ 
+3.34 Case-34 (EXM-02) 
+3.34.1 Purpose 
+Reject goal level below min. 
+3.34.2 Inputs 
+{ "goalLevel": 0 } 
+3.34.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "goalLevel must not be less than 1"; goalLevel still 2. 
+Pass if all expected items are observed; otherwise Fail. 
+3.34.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.34.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.34.3. 
+3.34.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class GLI1 
+●​ Boundary Value Analysis (BVA): min−1 
+ 
+Page 55 of 112 
+
+=== PAGE 56 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.35 Case-35 (EXM-03) 
+3.35.1 Purpose 
+Accept goal level at min. 
+3.35.2 Inputs 
+{ "goalLevel": 1 } 
+3.35.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; goalLevel = 1. 
+Pass if all expected items are observed; otherwise Fail. 
+3.35.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.35.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.35.3. 
+3.35.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): min 
+ 
+3.36 Case-36 (EXM-04) 
+3.36.1 Purpose 
+Accept goal level one above min. 
+3.36.2 Inputs 
+{ "goalLevel": 2 } 
+3.36.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; goalLevel = 2. 
+Pass if all expected items are observed; otherwise Fail. 
+3.36.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.36.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.36.3. 
+3.36.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): min+1 
+ 
+3.37 Case-37 (EXM-05) 
+3.37.1 Purpose 
+Page 56 of 112 
+
+=== PAGE 57 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Accept goal level one below max. 
+3.37.2 Inputs 
+{ "goalLevel": 4 } 
+3.37.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; goalLevel = 4. 
+Pass if all expected items are observed; otherwise Fail. 
+3.37.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.37.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.37.3. 
+3.37.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max−1 
+ 
+3.38 Case-38 (EXM-06) 
+3.38.1 Purpose 
+Accept goal level at max. 
+3.38.2 Inputs 
+{ "goalLevel": 5 } 
+3.38.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; goalLevel = 5. 
+Pass if all expected items are observed; otherwise Fail. 
+3.38.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.38.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.38.3. 
+3.38.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max 
+ 
+3.39 Case-39 (EXM-07) 
+3.39.1 Purpose 
+Reject goal level above max. 
+3.39.2 Inputs 
+{ "goalLevel": 6 } 
+Page 57 of 112 
+
+=== PAGE 58 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.39.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "goalLevel must not be greater than 5". 
+Pass if all expected items are observed; otherwise Fail. 
+3.39.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.39.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.39.3. 
+3.39.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class GLI2 
+●​ Boundary Value Analysis (BVA): max+1 
+ 
+3.40 Case-40 (EXM-08) 
+3.40.1 Purpose 
+Reject a non-integer goal level. 
+3.40.2 Inputs 
+{ "goalLevel": 3.5 } 
+3.40.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "goalLevel must be an integer number". 
+Pass if all expected items are observed; otherwise Fail. 
+3.40.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.40.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.40.3. 
+3.40.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class GLI3 
+ 
+3.41 Case-41 (EXM-09) 
+3.41.1 Purpose 
+Reject a non-date string. 
+3.41.2 Inputs 
+{ "targetExamDate": "next month" } 
+3.41.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 (DTO); date still 2026-11-15. 
+Page 58 of 112 
+
+=== PAGE 59 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Pass if all expected items are observed; otherwise Fail. 
+3.41.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.41.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.41.3. 
+3.41.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TDI1 
+●​ Decision Table: Rule 3 
+ 
+3.42 Case-42 (EXM-10) 
+3.42.1 Purpose 
+Reject yesterday. 
+3.42.2 Inputs 
+{ "targetExamDate": "2026-10-04" } 
+3.42.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "targetExamDate cannot be in the past". 
+Pass if all expected items are observed; otherwise Fail. 
+3.42.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.42.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.42.3. 
+3.42.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TDI2 
+●​ Boundary Value Analysis (BVA): min−1 
+●​ Decision Table: Rule 4 
+ 
+3.43 Case-43 (EXM-11) 
+3.43.1 Purpose 
+Accept today. 
+3.43.2 Inputs 
+{ "targetExamDate": "2026-10-05" } 
+3.43.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; stored 2026-10-05; goalLevel still 2. 
+Pass if all expected items are observed; otherwise Fail. 
+Page 59 of 112 
+
+=== PAGE 60 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.43.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.43.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.43.3. 
+3.43.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): classes TD1, GL2 
+●​ Boundary Value Analysis (BVA): min 
+●​ Decision Table: Rule 6 
+ 
+3.44 Case-44 (EXM-12) 
+3.44.1 Purpose 
+Accept tomorrow. 
+3.44.2 Inputs 
+{ "targetExamDate": "2026-10-06" } 
+3.44.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; stored 2026-10-06. 
+Pass if all expected items are observed; otherwise Fail. 
+3.44.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.44.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.44.3. 
+3.44.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): min+1 
+●​ Decision Table: Rule 6 
+ 
+3.45 Case-45 (EXM-13) 
+3.45.1 Purpose 
+Accept a nominal date. 
+3.45.2 Inputs 
+{ "targetExamDate": "2026-12-04" } 
+3.45.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; stored 2026-12-04. 
+Pass if all expected items are observed; otherwise Fail. 
+3.45.4 Test Procedure 
+Page 60 of 112 
+
+=== PAGE 61 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.45.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.45.3. 
+3.45.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TD1 
+●​ Boundary Value Analysis (BVA): nominal 
+●​ Decision Table: Rule 6 
+ 
+3.46 Case-46 (EXM-14) 
+3.46.1 Purpose 
+Accept one day before the 5-year limit. 
+3.46.2 Inputs 
+{ "targetExamDate": "2031-10-04" } 
+3.46.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204. 
+Pass if all expected items are observed; otherwise Fail. 
+3.46.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.46.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.46.3. 
+3.46.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max−1 
+●​ Decision Table: Rule 6 
+ 
+3.47 Case-47 (EXM-15) 
+3.47.1 Purpose 
+Accept the 5-year limit. 
+3.47.2 Inputs 
+{ "targetExamDate": "2031-10-05" } 
+3.47.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204. 
+Pass if all expected items are observed; otherwise Fail. 
+3.47.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+Page 61 of 112 
+
+=== PAGE 62 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.47.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.47.3. 
+3.47.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max 
+●​ Decision Table: Rule 6 
+ 
+3.48 Case-48 (EXM-16) 
+3.48.1 Purpose 
+Reject one day past the limit. 
+3.48.2 Inputs 
+{ "targetExamDate": "2031-10-06" } 
+3.48.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "targetExamDate cannot be more than 5 years out". 
+Pass if all expected items are observed; otherwise Fail. 
+3.48.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.48.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.48.3. 
+3.48.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TDI3 
+●​ Boundary Value Analysis (BVA): max+1 
+●​ Decision Table: Rule 5 
+ 
+3.49 Case-49 (EXM-17) 
+3.49.1 Purpose 
+Clear the exam date. 
+3.49.2 Inputs 
+{ "targetExamDate": null } 
+3.49.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; targetExamDate = null; dashboard daysUntilExam = null. 
+Pass if all expected items are observed; otherwise Fail. 
+3.49.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.49.2 and the student's token. 
+Page 62 of 112 
+
+=== PAGE 63 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.49.3. 
+3.49.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TD2 
+●​ Decision Table: Rule 2 
+ 
+3.50 Case-50 (EXM-18) 
+3.50.1 Purpose 
+Empty update changes nothing. 
+3.50.2 Inputs 
+{} 
+3.50.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; both fields unchanged. 
+Pass if all expected items are observed; otherwise Fail. 
+3.50.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Send PATCH /api/v1/student/profile/exam-goal with the body in 3.50.2 and the student's token. 
+3.​ Record the HTTP status and message. 
+4.​ Read the user row and compare targetExamDate and goalLevel with 3.50.3. 
+3.50.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): classes TD3, GL2 
+●​ Decision Table: Rule 1 
+ 
+3.51 Case-51 (EXM-19) 
+3.51.1 Purpose 
+Service rejects an unparseable date that skipped the DTO. 
+3.51.2 Inputs 
+updateExamGoal(id, { targetExamDate: "not-a-date" }) 
+3.51.3 Expected Outputs & Pass/Fail Criteria 
+Expected: BadRequestException "targetExamDate must be a valid date". 
+Pass if all expected items are observed; otherwise Fail. 
+3.51.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Call StudentService.updateExamGoal directly with the input in 3.51.2 (bypassing the DTO). 
+3.​ Capture the thrown error and compare with 3.51.3. 
+Page 63 of 112 
+
+=== PAGE 64 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.51.5 Technique(s) Applied 
+●​ Decision Table: Rule 3 
+●​ Statement/Branch Coverage: closes student.service 154 true 
+ 
+3.52 Case-52 (EXM-20) 
+3.52.1 Purpose 
+No exam date: countdown hidden. 
+3.52.2 Inputs 
+date = null, goalLevel = null, now = reference 
+3.52.3 Expected Outputs & Pass/Fail Criteria 
+Expected: { days: 0, hours: 0, minutes: 0, examDateLabel: null, goalLevelLabel: null }; daysUntilExam = null. 
+Pass if all expected items are observed; otherwise Fail. 
+3.52.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Call toExamCountdown(date, goalLevel, now) with the values in 3.52.2. 
+3.​ Call daysUntilExamFrom(result). 
+4.​ Compare both results with 3.52.3. 
+3.52.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class CD1 
+●​ Decision Table (countdown): Rule 1 
+ 
+3.53 Case-53 (EXM-21) 
+3.53.1 Purpose 
+Countdown to a future exam. 
+3.53.2 Inputs 
+date = 2026-12-04, goalLevel = 4, now = reference 
+3.53.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 59 days, 14 hours, 0 minutes; label "December 4, 2026"; goalLevelLabel "Level 4 — Proficient"; 
+daysUntilExam = 59. 
+Pass if all expected items are observed; otherwise Fail. 
+3.53.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Call toExamCountdown(date, goalLevel, now) with the values in 3.53.2. 
+3.​ Call daysUntilExamFrom(result). 
+4.​ Compare both results with 3.53.3. 
+3.53.5 Technique(s) Applied 
+Page 64 of 112 
+
+=== PAGE 65 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+●​ Equivalence Partitioning (EV): class CD2 
+●​ Decision Table (countdown): Rule 2 
+ 
+3.54 Case-54 (EXM-22) 
+3.54.1 Purpose 
+One minute before exam start. 
+3.54.2 Inputs 
+date = 2026-10-06, now = 2026-10-05T15:59:00Z (23:59 Manila) 
+3.54.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 0 days, 0 hours, 1 minute; daysUntilExam = 0. 
+Pass if all expected items are observed; otherwise Fail. 
+3.54.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Call toExamCountdown(date, goalLevel, now) with the values in 3.54.2. 
+3.​ Call daysUntilExamFrom(result). 
+4.​ Compare both results with 3.54.3. 
+3.54.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): 1 min before 
+●​ Decision Table (countdown): Rule 2 
+ 
+3.55 Case-55 (EXM-23) 
+3.55.1 Purpose 
+Exactly at exam start. 
+3.55.2 Inputs 
+date = 2026-10-06, now = 2026-10-05T16:00:00Z (00:00 Manila, Oct 6) 
+3.55.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 0, 0, 0; label "October 6, 2026"; daysUntilExam = 0. 
+Pass if all expected items are observed; otherwise Fail. 
+3.55.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Call toExamCountdown(date, goalLevel, now) with the values in 3.55.2. 
+3.​ Call daysUntilExamFrom(result). 
+4.​ Compare both results with 3.55.3. 
+3.55.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): at start 
+●​ Decision Table (countdown): Rule 3 
+Page 65 of 112 
+
+=== PAGE 66 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+ 
+3.56 Case-56 (EXM-24) 
+3.56.1 Purpose 
+Past exam is clamped, not negative. 
+3.56.2 Inputs 
+date = 2026-10-04, now = reference 
+3.56.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 0, 0, 0 (no negative values); label "October 4, 2026". 
+Pass if all expected items are observed; otherwise Fail. 
+3.56.4 Test Procedure 
+1.​ Set up Fixture B (Section 3 introduction). 
+2.​ Call toExamCountdown(date, goalLevel, now) with the values in 3.56.2. 
+3.​ Call daysUntilExamFrom(result). 
+4.​ Compare both results with 3.56.3. 
+3.56.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class CD3 
+●​ Boundary Value Analysis (BVA): after start 
+●​ Decision Table (countdown): Rule 3 
+●​ Statement/Branch Coverage: closes countdown 85 
+ 
+Module C - Practice Session & Study Streak 
+3.57 Case-57 (STK-01) 
+3.57.1 Purpose 
+Start a Study Area session on a topic. 
+3.57.2 Inputs 
+{ "mode": "STUDY_AREA", "topicId": "T1" } 
+3.57.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201; new row IN_PROGRESS, mode STUDY_AREA, topicId T1, completedAt null. 
+Pass if all expected items are observed; otherwise Fail. 
+3.57.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.57.2. 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.57.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.57.3. 
+Page 66 of 112 
+
+=== PAGE 67 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.57.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): classes MV1, TV1 
+●​ Decision Table (starting a session): Rule 1 
+ 
+3.58 Case-58 (STK-02) 
+3.58.1 Purpose 
+Start a Zen session with no topic. 
+3.58.2 Inputs 
+{ "mode": "ZEN" } 
+3.58.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 201; row IN_PROGRESS, topicId null. 
+Pass if all expected items are observed; otherwise Fail. 
+3.58.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.58.2. 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.58.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.58.3. 
+3.58.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): classes MV2, TV2 
+●​ Decision Table (starting a session): Rule 4 
+ 
+3.59 Case-59 (STK-03) 
+3.59.1 Purpose 
+Topic not allowed outside Study Area. 
+3.59.2 Inputs 
+{ "mode": "ZEN", "topicId": "T1" } 
+3.59.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "topicId is only valid for STUDY_AREA sessions"; no row. 
+Pass if all expected items are observed; otherwise Fail. 
+3.59.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.59.2. 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.59.2. 
+Page 67 of 112 
+
+=== PAGE 68 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.59.3. 
+3.59.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TI1 
+●​ Decision Table (starting a session): Rule 3 
+ 
+3.60 Case-60 (STK-04) 
+3.60.1 Purpose 
+Reject an unknown mode. 
+3.60.2 Inputs 
+{ "mode": "PRACTICE" } 
+3.60.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 (DTO); no row. 
+Pass if all expected items are observed; otherwise Fail. 
+3.60.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.60.2. 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.60.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.60.3. 
+3.60.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class MI1 
+ 
+3.61 Case-61 (STK-05) 
+3.61.1 Purpose 
+Reject a missing mode. 
+3.61.2 Inputs 
+{} 
+3.61.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 (DTO); no row. 
+Pass if all expected items are observed; otherwise Fail. 
+3.61.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.61.2. 
+Page 68 of 112 
+
+=== PAGE 69 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.61.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.61.3. 
+3.61.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class MI2 
+ 
+3.62 Case-62 (STK-06) 
+3.62.1 Purpose 
+Reject a non-UUID topic. 
+3.62.2 Inputs 
+{ "mode": "STUDY_AREA", "topicId": "abc" } 
+3.62.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "topicId must be a UUID". 
+Pass if all expected items are observed; otherwise Fail. 
+3.62.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.62.2. 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.62.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.62.3. 
+3.62.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TI2 
+ 
+3.63 Case-63 (STK-07) 
+3.63.1 Purpose 
+Abandon a session idle over 6 h. 
+3.63.2 Inputs 
+Existing Juan session IN_PROGRESS, startedAt = now − 6 h 01 min; then start { "mode": "STUDY_AREA" } 
+3.63.3 Expected Outputs & Pass/Fail Criteria 
+Expected: Old row → ABANDONED; new row IN_PROGRESS. 
+Pass if all expected items are observed; otherwise Fail. 
+3.63.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.63.2. 
+Page 69 of 112 
+
+=== PAGE 70 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.63.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.63.3. 
+3.63.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max+1 
+●​ Decision Table (starting a session): Rule 2 
+ 
+3.64 Case-64 (STK-08) 
+3.64.1 Purpose 
+Keep a session idle exactly 6 h. 
+3.64.2 Inputs 
+As STK-07 with startedAt = now − 6 h 00 min 
+3.64.3 Expected Outputs & Pass/Fail Criteria 
+Expected: Old row stays IN_PROGRESS. 
+Pass if all expected items are observed; otherwise Fail. 
+3.64.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.64.2. 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.64.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.64.3. 
+3.64.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max 
+●​ Decision Table (starting a session): Rule 2 
+ 
+3.65 Case-65 (STK-09) 
+3.65.1 Purpose 
+Keep a session idle under 6 h. 
+3.65.2 Inputs 
+As STK-07 with startedAt = now − 5 h 59 min 
+3.65.3 Expected Outputs & Pass/Fail Criteria 
+Expected: Old row stays IN_PROGRESS. 
+Pass if all expected items are observed; otherwise Fail. 
+3.65.4 Test Procedure 
+Page 70 of 112 
+
+=== PAGE 71 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.65.2. 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.65.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.65.3. 
+3.65.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max−1 
+●​ Decision Table (starting a session): Rule 2 
+ 
+3.66 Case-66 (STK-10) 
+3.66.1 Purpose 
+Complete own session. 
+3.66.2 Inputs 
+Juan's IN_PROGRESS session S1; complete S1 
+3.66.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; S1 = SUBMITTED, completedAt = now. 
+Pass if all expected items are observed; otherwise Fail. 
+3.66.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.66.2. 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.66.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.66.3. 
+3.66.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SV1 
+ 
+3.67 Case-67 (STK-11) 
+3.67.1 Purpose 
+Completing twice is rejected. 
+3.67.2 Inputs 
+S1 already SUBMITTED; complete S1 
+3.67.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 404 "Practice session not found"; completedAt unchanged. 
+Pass if all expected items are observed; otherwise Fail. 
+Page 71 of 112 
+
+=== PAGE 72 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.67.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.67.2. 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.67.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.67.3. 
+3.67.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SI1 
+ 
+3.68 Case-68 (STK-12) 
+3.68.1 Purpose 
+Cannot complete another student's session. 
+3.68.2 Inputs 
+Maria's IN_PROGRESS session S2; Juan completes S2 
+3.68.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 404; S2 still IN_PROGRESS. 
+Pass if all expected items are observed; otherwise Fail. 
+3.68.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.68.2. 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.68.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.68.3. 
+3.68.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SI2 
+ 
+3.69 Case-69 (STK-13) 
+3.69.1 Purpose 
+Reject a non-UUID session id. 
+3.69.2 Inputs 
+complete /sessions/123/complete 
+3.69.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 (ParseUUIDPipe). 
+Pass if all expected items are observed; otherwise Fail. 
+Page 72 of 112 
+
+=== PAGE 73 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.69.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed any sessions listed in 3.69.2. 
+3.​ Send POST /api/v1/student/practice/sessions or POST /api/v1/student/practice/sessions/:id/complete as 
+Juan, as described in 3.69.2. 
+4.​ Record the HTTP status, then read practice_sessions and compare status, topicId and completedAt with 
+3.69.3. 
+3.69.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SI3 
+ 
+3.70 Case-70 (STK-14) 
+3.70.1 Purpose 
+No sessions at all. 
+3.70.2 Inputs 
+none 
+3.70.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 0; completedSessionCount 0; hasData false. 
+Pass if all expected items are observed; otherwise Fail. 
+3.70.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.70.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.70.3. 
+3.70.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SH3 
+●​ Boundary Value Analysis (BVA): min 
+●​ Decision Table (streak): Rule 1 
+ 
+3.71 Case-71 (STK-15) 
+3.71.1 Purpose 
+One session today. 
+3.71.2 Inputs 
+completed today 
+3.71.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 1; hasData true. 
+Pass if all expected items are observed; otherwise Fail. 
+Page 73 of 112 
+
+=== PAGE 74 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.71.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.71.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.71.3. 
+3.71.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class DV1 
+●​ Boundary Value Analysis (BVA): min+1 
+●​ Decision Table (streak): Rule 2 
+ 
+3.72 Case-72 (STK-16) 
+3.72.1 Purpose 
+Streak survives until today is done. 
+3.72.2 Inputs 
+completed yesterday only 
+3.72.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 1. 
+Pass if all expected items are observed; otherwise Fail. 
+3.72.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.72.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.72.3. 
+3.72.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SH2 
+●​ Decision Table (streak): Rule 3 
+ 
+3.73 Case-73 (STK-17) 
+3.73.1 Purpose 
+Last session two days ago. 
+3.73.2 Inputs 
+completed 2026-10-03 only 
+3.73.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 0. 
+Pass if all expected items are observed; otherwise Fail. 
+3.73.4 Test Procedure 
+Page 74 of 112 
+
+=== PAGE 75 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.73.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.73.3. 
+3.73.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SH3 
+●​ Decision Table (streak): Rule 4 
+ 
+3.74 Case-74 (STK-18) 
+3.74.1 Purpose 
+Two consecutive days. 
+3.74.2 Inputs 
+completed today and yesterday 
+3.74.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 2. 
+Pass if all expected items are observed; otherwise Fail. 
+3.74.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.74.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.74.3. 
+3.74.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): min+2 
+●​ Decision Table (streak): Rule 2 
+ 
+3.75 Case-75 (STK-19) 
+3.75.1 Purpose 
+Nominal week-long streak. 
+3.75.2 Inputs 
+completed each day 2026-09-29 to 2026-10-05 
+3.75.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 7. 
+Pass if all expected items are observed; otherwise Fail. 
+3.75.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.75.2. 
+Page 75 of 112 
+
+=== PAGE 76 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.75.3. 
+3.75.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SH1 
+●​ Boundary Value Analysis (BVA): nominal 
+●​ Decision Table (streak): Rule 2 
+ 
+3.76 Case-76 (STK-20) 
+3.76.1 Purpose 
+A missed day breaks the streak. 
+3.76.2 Inputs 
+completed today and 2026-10-03 (not yesterday) 
+3.76.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 1. 
+Pass if all expected items are observed; otherwise Fail. 
+3.76.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.76.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.76.3. 
+3.76.5 Technique(s) Applied 
+●​ Decision Table (streak): Rule 2 
+ 
+3.77 Case-77 (STK-21) 
+3.77.1 Purpose 
+One below the lookback limit. 
+3.77.2 Inputs 
+completed each of the 399 days ending today, at 08:00 Manila 
+3.77.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 399. 
+Pass if all expected items are observed; otherwise Fail. 
+3.77.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.77.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.77.3. 
+Page 76 of 112 
+
+=== PAGE 77 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.77.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max−1 
+●​ Decision Table (streak): Rule 2 
+ 
+3.78 Case-78 (STK-22) 
+3.78.1 Purpose 
+At the lookback limit. 
+3.78.2 Inputs 
+400 days ending today, at 08:00 Manila 
+3.78.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 400. 
+Pass if all expected items are observed; otherwise Fail. 
+3.78.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.78.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.78.3. 
+3.78.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max 
+●​ Decision Table (streak): Rule 2 
+●​ Statement/Branch Coverage: closes service 160 
+ 
+3.79 Case-79 (STK-23) 
+3.79.1 Purpose 
+Over the lookback limit is capped. 
+3.79.2 Inputs 
+401 days ending today, at 08:00 Manila 
+3.79.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 400 (not 401). 
+Pass if all expected items are observed; otherwise Fail. 
+3.79.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.79.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.79.3. 
+3.79.5 Technique(s) Applied 
+Page 77 of 112 
+
+=== PAGE 78 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+●​ Boundary Value Analysis (BVA): max+1 
+●​ Decision Table (streak): Rule 2 
+ 
+3.80 Case-80 (STK-24) 
+3.80.1 Purpose 
+23:59:59 Manila belongs to that day. 
+3.80.2 Inputs 
+one session, completedAt = 2026-10-04T15:59:59Z 
+3.80.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 1 (counts as yesterday); activeDaysThisWeek 0. 
+Pass if all expected items are observed; otherwise Fail. 
+3.80.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.80.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.80.3. 
+3.80.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): just before midnight 
+●​ Decision Table (streak): Rule 3 
+ 
+3.81 Case-81 (STK-25) 
+3.81.1 Purpose 
+00:00:00 Manila starts the next day. 
+3.81.2 Inputs 
+one session, completedAt = 2026-10-04T16:00:00Z 
+3.81.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 1 (counts as today); activeDaysThisWeek 1. 
+Pass if all expected items are observed; otherwise Fail. 
+3.81.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.81.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.81.3. 
+3.81.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): at midnight 
+●​ Decision Table (streak): Rule 2 
+Page 78 of 112 
+
+=== PAGE 79 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+ 
+3.82 Case-82 (STK-26) 
+3.82.1 Purpose 
+Unfinished sessions do not count. 
+3.82.2 Inputs 
+today: one IN_PROGRESS and one ABANDONED, none SUBMITTED 
+3.82.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 0; hasData false. 
+Pass if all expected items are observed; otherwise Fail. 
+3.82.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.82.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.82.3. 
+3.82.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class DI1 
+●​ Decision Table (streak): Rule 1 
+ 
+3.83 Case-83 (STK-27) 
+3.83.1 Purpose 
+Several sessions on one day count once. 
+3.83.2 Inputs 
+three sessions completed today 
+3.83.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 1; completedSessionCount 3. 
+Pass if all expected items are observed; otherwise Fail. 
+3.83.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.83.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.83.3. 
+3.83.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class DV2 
+●​ Decision Table (streak): Rule 2 
+●​ Statement/Branch Coverage: closes service 90 
+ 
+Page 79 of 112 
+
+=== PAGE 80 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.84 Case-84 (STK-28) 
+3.84.1 Purpose 
+Defensive: SUBMITTED row with no completedAt is skipped. 
+3.84.2 Inputs 
+query mocked to return one row with completedAt: null; count = 1 
+3.84.3 Expected Outputs & Pass/Fail Criteria 
+Expected: streak 0; completedSessionCount 1; hasData true. 
+Pass if all expected items are observed; otherwise Fail. 
+3.84.4 Test Procedure 
+1.​ Set up Fixture C (Section 3 introduction). 
+2.​ Seed Juan's practice sessions as listed in 3.84.2. 
+3.​ Call ProgressSyncService.getStudyActivitySummary(juanId). 
+4.​ Compare currentStreakDays and the other fields named in 3.84.3. 
+3.84.5 Technique(s) Applied 
+●​ Decision Table (streak): Rule 1 
+●​ Statement/Branch Coverage: closes service 88 true 
+ 
+Module D - Content Bank Browsing & Filtering 
+3.85 Case-85 (CB-01) 
+3.85.1 Purpose 
+Default listing merges both tables. 
+3.85.2 Inputs 
+(none) 
+3.85.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 200; D1, P2, P1, D2, P3; D1 under-review, D2 draft, P rows published; D3 absent; total 5. 
+Pass if all expected items are observed; otherwise Fail. 
+3.85.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.85.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.85.3. 
+3.85.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): classes PG2, PS2, TY3, DF4, ST4, TP3 
+●​ Boundary Value Analysis (BVA): nominal 
+●​ Decision Table: Rule 2 
+ 
+Page 80 of 112 
+
+=== PAGE 81 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.86 Case-86 (CB-02) 
+3.86.1 Purpose 
+Published only. 
+3.86.2 Inputs 
+status=published 
+3.86.3 Expected Outputs & Pass/Fail Criteria 
+Expected: P2, P1, P3 (all published); total 3. 
+Pass if all expected items are observed; otherwise Fail. 
+3.86.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.86.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.86.3. 
+3.86.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class ST1 
+●​ Decision Table: Rule 3 
+ 
+3.87 Case-87 (CB-03) 
+3.87.1 Purpose 
+Under review only. 
+3.87.2 Inputs 
+status=under-review 
+3.87.3 Expected Outputs & Pass/Fail Criteria 
+Expected: D1 (under-review); total 1. 
+Pass if all expected items are observed; otherwise Fail. 
+3.87.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.87.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.87.3. 
+3.87.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class ST2 
+●​ Decision Table: Rule 4 
+ 
+3.88 Case-88 (CB-04) 
+Page 81 of 112 
+
+=== PAGE 82 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.88.1 Purpose 
+Rejected drafts shown as "draft". 
+3.88.2 Inputs 
+status=draft 
+3.88.3 Expected Outputs & Pass/Fail Criteria 
+Expected: D2 with status "draft"; total 1. 
+Pass if all expected items are observed; otherwise Fail. 
+3.88.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.88.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.88.3. 
+3.88.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class ST3 
+●​ Decision Table: Rule 5 
+ 
+3.89 Case-89 (CB-05) 
+3.89.1 Purpose 
+"approved" is not a filter value. 
+3.89.2 Inputs 
+status=approved 
+3.89.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "status must be one of the following values: published, draft, under-review". 
+Pass if all expected items are observed; otherwise Fail. 
+3.89.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.89.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.89.3. 
+3.89.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class STI1 
+ 
+3.90 Case-90 (CB-06) 
+3.90.1 Purpose 
+Filter by type. 
+Page 82 of 112 
+
+=== PAGE 83 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.90.2 Inputs 
+type=multiple-choice 
+3.90.3 Expected Outputs & Pass/Fail Criteria 
+Expected: D1, P1, D2; total 3. 
+Pass if all expected items are observed; otherwise Fail. 
+3.90.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.90.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.90.3. 
+3.90.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TY1 
+●​ Decision Table: Rule 2 
+ 
+3.91 Case-91 (CB-07) 
+3.91.1 Purpose 
+Short-answer returns nothing. 
+3.91.2 Inputs 
+type=short-answer 
+3.91.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 200; { items: [], total: 0 }; no DB query made. 
+Pass if all expected items are observed; otherwise Fail. 
+3.91.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.91.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.91.3. Also 
+confirm, with a Prisma spy, that no database query was made. 
+3.91.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TY2 
+●​ Decision Table: Rule 1 
+ 
+3.92 Case-92 (CB-08) 
+3.92.1 Purpose 
+Reject an unknown type. 
+3.92.2 Inputs 
+Page 83 of 112 
+
+=== PAGE 84 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+type=essay 
+3.92.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400. 
+Pass if all expected items are observed; otherwise Fail. 
+3.92.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.92.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.92.3. 
+3.92.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TYI1 
+ 
+3.93 Case-93 (CB-09) 
+3.93.1 Purpose 
+Easy = difficulty 1–2. 
+3.93.2 Inputs 
+difficulty=easy 
+3.93.3 Expected Outputs & Pass/Fail Criteria 
+Expected: D1 (2), P1 (1), both labelled easy; total 2. 
+Pass if all expected items are observed; otherwise Fail. 
+3.93.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.93.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.93.3. 
+3.93.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class DF1 
+●​ Boundary Value Analysis (BVA): edge of easy 
+●​ Decision Table: Rule 2 
+ 
+3.94 Case-94 (CB-10) 
+3.94.1 Purpose 
+Medium = 3; approved draft still hidden. 
+3.94.2 Inputs 
+difficulty=medium 
+Page 84 of 112 
+
+=== PAGE 85 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.94.3 Expected Outputs & Pass/Fail Criteria 
+Expected: P2 only (D3 is also 3 but APPROVED); total 1. 
+Pass if all expected items are observed; otherwise Fail. 
+3.94.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.94.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.94.3. 
+3.94.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class DF2 
+●​ Boundary Value Analysis (BVA): medium 
+●​ Decision Table: Rule 2 
+ 
+3.95 Case-95 (CB-11) 
+3.95.1 Purpose 
+Hard = difficulty 4–5. 
+3.95.2 Inputs 
+difficulty=hard 
+3.95.3 Expected Outputs & Pass/Fail Criteria 
+Expected: D2 (4), P3 (5), both labelled hard; total 2. 
+Pass if all expected items are observed; otherwise Fail. 
+3.95.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.95.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.95.3. 
+3.95.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class DF3 
+●​ Boundary Value Analysis (BVA): edge of hard 
+●​ Decision Table: Rule 2 
+ 
+3.96 Case-96 (CB-12) 
+3.96.1 Purpose 
+Reject an unknown difficulty. 
+3.96.2 Inputs 
+difficulty=extreme 
+Page 85 of 112 
+
+=== PAGE 86 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.96.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400. 
+Pass if all expected items are observed; otherwise Fail. 
+3.96.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.96.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.96.3. 
+3.96.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class DFI1 
+ 
+3.97 Case-97 (CB-13) 
+3.97.1 Purpose 
+Filter by topic name. 
+3.97.2 Inputs 
+topic=Database Normalization 
+3.97.3 Expected Outputs & Pass/Fail Criteria 
+Expected: D1, P1; total 2. 
+Pass if all expected items are observed; otherwise Fail. 
+3.97.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.97.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.97.3. 
+3.97.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TP1 
+●​ Decision Table: Rule 2 
+ 
+3.98 Case-98 (CB-14) 
+3.98.1 Purpose 
+Unknown topic gives an empty list. 
+3.98.2 Inputs 
+topic=Quantum Computing 
+3.98.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 200; items []; total 0. 
+Page 86 of 112 
+
+=== PAGE 87 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Pass if all expected items are observed; otherwise Fail. 
+3.98.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.98.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.98.3. 
+3.98.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class TP2 
+●​ Decision Table: Rule 2 
+ 
+3.99 Case-99 (CB-15) 
+3.99.1 Purpose 
+Reject page below min. 
+3.99.2 Inputs 
+page=0 
+3.99.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "page must not be less than 1". 
+Pass if all expected items are observed; otherwise Fail. 
+3.99.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.99.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.99.3. 
+3.99.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PGI1 
+●​ Boundary Value Analysis (BVA): min−1 
+ 
+3.100 Case-100 (CB-16) 
+3.100.1 Purpose 
+First page. 
+3.100.2 Inputs 
+page=1&pageSize=2 
+3.100.3 Expected Outputs & Pass/Fail Criteria 
+Expected: D1, P2; total 5. 
+Pass if all expected items are observed; otherwise Fail. 
+Page 87 of 112 
+
+=== PAGE 88 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.100.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.100.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.100.3. 
+3.100.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PG1 
+●​ Boundary Value Analysis (BVA): page min, pageSize min+1 
+●​ Decision Table: Rule 2 
+ 
+3.101 Case-101 (CB-17) 
+3.101.1 Purpose 
+Second page. 
+3.101.2 Inputs 
+page=2&pageSize=2 
+3.101.3 Expected Outputs & Pass/Fail Criteria 
+Expected: P1, D2; total 5. 
+Pass if all expected items are observed; otherwise Fail. 
+3.101.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.101.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.101.3. 
+3.101.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): page min+1 
+●​ Decision Table: Rule 2 
+ 
+3.102 Case-102 (CB-18) 
+3.102.1 Purpose 
+Page past the end. 
+3.102.2 Inputs 
+page=4&pageSize=2 
+3.102.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 200; items []; total 5. 
+Pass if all expected items are observed; otherwise Fail. 
+3.102.4 Test Procedure 
+Page 88 of 112 
+
+=== PAGE 89 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.102.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.102.3. 
+3.102.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PG3 
+●​ Boundary Value Analysis (BVA): page max+1 
+●​ Decision Table: Rule 2 
+ 
+3.103 Case-103 (CB-19) 
+3.103.1 Purpose 
+Reject page size below min. 
+3.103.2 Inputs 
+pageSize=0 
+3.103.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "pageSize must not be less than 1". 
+Pass if all expected items are observed; otherwise Fail. 
+3.103.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.103.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.103.3. 
+3.103.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PSI1 
+●​ Boundary Value Analysis (BVA): min−1 
+ 
+3.104 Case-104 (CB-20) 
+3.104.1 Purpose 
+Page size at min. 
+3.104.2 Inputs 
+pageSize=1 
+3.104.3 Expected Outputs & Pass/Fail Criteria 
+Expected: D1 only; total 5. 
+Pass if all expected items are observed; otherwise Fail. 
+3.104.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+Page 89 of 112 
+
+=== PAGE 90 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.104.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.104.3. 
+3.104.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PS1 
+●​ Boundary Value Analysis (BVA): min 
+●​ Decision Table: Rule 2 
+ 
+3.105 Case-105 (CB-21) 
+3.105.1 Purpose 
+Page size one below max. 
+3.105.2 Inputs 
+pageSize=99 
+3.105.3 Expected Outputs & Pass/Fail Criteria 
+Expected: all 5 rows; total 5. 
+Pass if all expected items are observed; otherwise Fail. 
+3.105.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.105.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.105.3. 
+3.105.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max−1 
+●​ Decision Table: Rule 2 
+ 
+3.106 Case-106 (CB-22) 
+3.106.1 Purpose 
+Page size at max. 
+3.106.2 Inputs 
+pageSize=100 
+3.106.3 Expected Outputs & Pass/Fail Criteria 
+Expected: all 5 rows; total 5. 
+Pass if all expected items are observed; otherwise Fail. 
+3.106.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.106.2 and the Admin token. 
+Page 90 of 112 
+
+=== PAGE 91 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.106.3. 
+3.106.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max 
+●​ Decision Table: Rule 2 
+ 
+3.107 Case-107 (CB-23) 
+3.107.1 Purpose 
+Reject page size above max. 
+3.107.2 Inputs 
+pageSize=101 
+3.107.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "pageSize must not be greater than 100". 
+Pass if all expected items are observed; otherwise Fail. 
+3.107.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.107.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.107.3. 
+3.107.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PSI2 
+●​ Boundary Value Analysis (BVA): max+1 
+ 
+3.108 Case-108 (CB-24) 
+3.108.1 Purpose 
+Last page. 
+3.108.2 Inputs 
+page=3&pageSize=2 
+3.108.3 Expected Outputs & Pass/Fail Criteria 
+Expected: P3 only; total 5. 
+Pass if all expected items are observed; otherwise Fail. 
+3.108.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.108.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.108.3. 
+Page 91 of 112 
+
+=== PAGE 92 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.108.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): page max 
+●​ Decision Table: Rule 2 
+ 
+3.109 Case-109 (CB-25) 
+3.109.1 Purpose 
+Reject a non-integer page. 
+3.109.2 Inputs 
+page=1.5 
+3.109.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "page must be an integer number". 
+Pass if all expected items are observed; otherwise Fail. 
+3.109.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.109.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.109.3. 
+3.109.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class PGI2 
+ 
+3.110 Case-110 (CB-26) 
+3.110.1 Purpose 
+Combined filters. 
+3.110.2 Inputs 
+status=published&type=coding&difficulty=medium 
+3.110.3 Expected Outputs & Pass/Fail Criteria 
+Expected: P2 only; total 1. 
+Pass if all expected items are observed; otherwise Fail. 
+3.110.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.110.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.110.3. 
+3.110.5 Technique(s) Applied 
+●​ Decision Table: Rule 3 
+Page 92 of 112 
+
+=== PAGE 93 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+ 
+3.111 Case-111 (CB-27) 
+3.111.1 Purpose 
+Question text fallback. 
+3.111.2 Inputs 
+add practice items P4 payload: {}, P5 payload: ["x"], P6 payload: { question: "   ", prompt: "Explain 3NF" }; 
+query status=published 
+3.111.3 Expected Outputs & Pass/Fail Criteria 
+Expected: P4 and P5 question = "(no question text set)"; P6 question = "Explain 3NF" (blank question skipped). 
+Pass if all expected items are observed; otherwise Fail. 
+3.111.4 Test Procedure 
+1.​ Set up Fixture D (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/content-bank/items with the query string in 3.111.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare items (row ids in order, each row's status and difficulty label) and total with 3.111.3. 
+3.111.5 Technique(s) Applied 
+●​ Statement/Branch Coverage: closes service 72 false, 76 false 
+●​ Decision Table: Rule 3 
+ 
+Module E - Admin Student Account Management 
+3.112 Case-112 (USR-01) 
+3.112.1 Purpose 
+Default list shows students only, newest first. 
+3.112.2 Inputs 
+(none) 
+3.112.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 200; pedro, maria, juan; total 3; the Admin never appears. 
+Pass if all expected items are observed; otherwise Fail. 
+3.112.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.112.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.112.3. 
+3.112.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SE4 
+●​ Boundary Value Analysis (BVA): pageSize nominal 
+Page 93 of 112 
+
+=== PAGE 94 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+●​ Decision Table (list visibility): Rule 1, 2 
+ 
+3.113 Case-113 (USR-02) 
+3.113.1 Purpose 
+Search by part of an email. 
+3.113.2 Inputs 
+search=maria 
+3.113.3 Expected Outputs & Pass/Fail Criteria 
+Expected: maria only; total 1. 
+Pass if all expected items are observed; otherwise Fail. 
+3.113.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.113.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.113.3. 
+3.113.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SE1 
+●​ Decision Table (list visibility): Rule 3 
+ 
+3.114 Case-114 (USR-03) 
+3.114.1 Purpose 
+Search ignores letter case. 
+3.114.2 Inputs 
+search=MARIA 
+3.114.3 Expected Outputs & Pass/Fail Criteria 
+Expected: maria only; total 1. 
+Pass if all expected items are observed; otherwise Fail. 
+3.114.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.114.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.114.3. 
+3.114.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SE1 
+●​ Decision Table (list visibility): Rule 3 
+ 
+Page 94 of 112 
+
+=== PAGE 95 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.115 Case-115 (USR-04) 
+3.115.1 Purpose 
+Admin stays hidden even when the search matches. 
+3.115.2 Inputs 
+search=admin 
+3.115.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 200; users []; total 0. 
+Pass if all expected items are observed; otherwise Fail. 
+3.115.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.115.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.115.3. 
+3.115.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SE3 
+●​ Decision Table (list visibility): Rule 1 
+ 
+3.116 Case-116 (USR-05) 
+3.116.1 Purpose 
+Search with no match. 
+3.116.2 Inputs 
+search=zzz 
+3.116.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 200; users []; total 0. 
+Pass if all expected items are observed; otherwise Fail. 
+3.116.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.116.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.116.3. 
+3.116.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SE2 
+●​ Decision Table (list visibility): Rule 4 
+ 
+3.117 Case-117 (USR-06) 
+Page 95 of 112 
+
+=== PAGE 96 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.117.1 Purpose 
+Empty search = no filter. 
+3.117.2 Inputs 
+search= 
+3.117.3 Expected Outputs & Pass/Fail Criteria 
+Expected: pedro, maria, juan; total 3. 
+Pass if all expected items are observed; otherwise Fail. 
+3.117.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.117.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.117.3. 
+3.117.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class SE4 
+●​ Decision Table (list visibility): Rule 2 
+●​ Statement/Branch Coverage: closes auth.service 261 false 
+ 
+3.118 Case-118 (USR-07) 
+3.118.1 Purpose 
+Reject page below min. 
+3.118.2 Inputs 
+page=0 
+3.118.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "page must not be less than 1". 
+Pass if all expected items are observed; otherwise Fail. 
+3.118.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.118.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.118.3. 
+3.118.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class UPI1 
+●​ Boundary Value Analysis (BVA): page min−1 
+ 
+3.119 Case-119 (USR-08) 
+3.119.1 Purpose 
+Page 96 of 112 
+
+=== PAGE 97 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+First page of two. 
+3.119.2 Inputs 
+page=1&pageSize=2 
+3.119.3 Expected Outputs & Pass/Fail Criteria 
+Expected: pedro, maria; total 3. 
+Pass if all expected items are observed; otherwise Fail. 
+3.119.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.119.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.119.3. 
+3.119.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class UP1 
+●​ Boundary Value Analysis (BVA): page min, pageSize min+1 
+ 
+3.120 Case-120 (USR-09) 
+3.120.1 Purpose 
+Last page. 
+3.120.2 Inputs 
+page=2&pageSize=2 
+3.120.3 Expected Outputs & Pass/Fail Criteria 
+Expected: juan only; total 3. 
+Pass if all expected items are observed; otherwise Fail. 
+3.120.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.120.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.120.3. 
+3.120.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): page max 
+ 
+3.121 Case-121 (USR-10) 
+3.121.1 Purpose 
+Page past the end. 
+3.121.2 Inputs 
+Page 97 of 112 
+
+=== PAGE 98 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+page=3&pageSize=2 
+3.121.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 200; users []; total 3. 
+Pass if all expected items are observed; otherwise Fail. 
+3.121.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.121.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.121.3. 
+3.121.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class UP2 
+●​ Boundary Value Analysis (BVA): page max+1 
+ 
+3.122 Case-122 (USR-11) 
+3.122.1 Purpose 
+Reject page size below min. 
+3.122.2 Inputs 
+pageSize=0 
+3.122.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "pageSize must not be less than 1". 
+Pass if all expected items are observed; otherwise Fail. 
+3.122.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.122.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.122.3. 
+3.122.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class USI1 
+●​ Boundary Value Analysis (BVA): min−1 
+ 
+3.123 Case-123 (USR-12) 
+3.123.1 Purpose 
+Page size at min. 
+3.123.2 Inputs 
+pageSize=1 
+Page 98 of 112 
+
+=== PAGE 99 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.123.3 Expected Outputs & Pass/Fail Criteria 
+Expected: pedro only; total 3. 
+Pass if all expected items are observed; otherwise Fail. 
+3.123.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.123.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.123.3. 
+3.123.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class US1 
+●​ Boundary Value Analysis (BVA): min 
+ 
+3.124 Case-124 (USR-13) 
+3.124.1 Purpose 
+Page size at max. 
+3.124.2 Inputs 
+pageSize=100 
+3.124.3 Expected Outputs & Pass/Fail Criteria 
+Expected: all 3; total 3. 
+Pass if all expected items are observed; otherwise Fail. 
+3.124.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.124.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.124.3. 
+3.124.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max 
+ 
+3.125 Case-125 (USR-14) 
+3.125.1 Purpose 
+Reject page size above max. 
+3.125.2 Inputs 
+pageSize=101 
+3.125.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "pageSize must not be greater than 100". 
+Page 99 of 112 
+
+=== PAGE 100 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Pass if all expected items are observed; otherwise Fail. 
+3.125.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.125.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.125.3. 
+3.125.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class USI2 
+●​ Boundary Value Analysis (BVA): max+1 
+ 
+3.126 Case-126 (USR-15) 
+3.126.1 Purpose 
+Page size one below max. 
+3.126.2 Inputs 
+pageSize=99 
+3.126.3 Expected Outputs & Pass/Fail Criteria 
+Expected: all 3; total 3. 
+Pass if all expected items are observed; otherwise Fail. 
+3.126.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.126.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.126.3. 
+3.126.5 Technique(s) Applied 
+●​ Boundary Value Analysis (BVA): max−1 
+ 
+3.127 Case-127 (USR-16) 
+3.127.1 Purpose 
+Placeholder fields, not invented values. 
+3.127.2 Inputs 
+(none) 
+3.127.3 Expected Outputs & Pass/Fail Criteria 
+Expected: Maria's row: name = "maria.santos@cit.edu", program "", year "", level null, isRecentlyActive false, 
+lastActiveLabel "Not tracked yet"; stats = { totalUsers: 3, activeLast48h: 0 }. 
+Pass if all expected items are observed; otherwise Fail. 
+Page 100 of 112 
+
+=== PAGE 101 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.127.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send GET /api/v1/admin/users with the query string in 3.127.2 and the Admin token. 
+3.​ Record the HTTP status. 
+4.​ Compare users (emails in order), total and stats with 3.127.3. 
+3.127.5 Technique(s) Applied 
+●​ Statement/Branch Coverage: closes admin.service 125–126 
+ 
+3.128 Case-128 (USR-17) 
+3.128.1 Purpose 
+Revoke a student's sessions. 
+3.128.2 Inputs 
+id = Juan's UUID 
+3.128.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; revoked:user:<juanId> set; Juan's old token now gets 401. 
+Pass if all expected items are observed; otherwise Fail. 
+3.128.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send POST /api/v1/admin/users/:id/revoke-sessions with the id in 3.128.2 and the Admin token. 
+3.​ Record the HTTP status and check the Redis key revoked:user:<id>. Then call a protected route with the 
+target user's old token. 
+4.​ Compare with 3.128.3. 
+3.128.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class RV1 
+●​ Decision Table (revoke sessions): Rule 4 
+ 
+3.129 Case-129 (USR-18) 
+3.129.1 Purpose 
+Reject a non-UUID id. 
+3.129.2 Inputs 
+id = 123 
+3.129.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 400 "Validation failed (uuid is expected)"; no Redis write. 
+Pass if all expected items are observed; otherwise Fail. 
+3.129.4 Test Procedure 
+Page 101 of 112 
+
+=== PAGE 102 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send POST /api/v1/admin/users/:id/revoke-sessions with the id in 3.129.2 and the Admin token. 
+3.​ Record the HTTP status and check the Redis key revoked:user:<id>. 
+4.​ Compare with 3.129.3. 
+3.129.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class RVI1 
+●​ Decision Table (revoke sessions): Rule 1 
+ 
+3.130 Case-130 (USR-19) 
+3.130.1 Purpose 
+Unknown user id (current behaviour). 
+3.130.2 Inputs 
+id = random UUID not in users 
+3.130.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; Redis key written; no error. Pass = matches current code; see open question. 
+Pass if all expected items are observed; otherwise Fail. 
+3.130.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send POST /api/v1/admin/users/:id/revoke-sessions with the id in 3.130.2 and the Admin token. 
+3.​ Record the HTTP status and check the Redis key revoked:user:<id>. 
+4.​ Compare with 3.130.3. 
+3.130.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class RV2 
+●​ Decision Table (revoke sessions): Rule 2 
+ 
+3.131 Case-131 (USR-20) 
+3.131.1 Purpose 
+Admin id (current behaviour). 
+3.131.2 Inputs 
+id = the Admin's UUID 
+3.131.3 Expected Outputs & Pass/Fail Criteria 
+Expected: 204; Admin's old token now gets 401. Pass = matches current code; see open question. 
+Pass if all expected items are observed; otherwise Fail. 
+3.131.4 Test Procedure 
+1.​ Set up Fixture E (Section 3 introduction). 
+2.​ Send POST /api/v1/admin/users/:id/revoke-sessions with the id in 3.131.2 and the Admin token. 
+Page 102 of 112 
+
+=== PAGE 103 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+3.​ Record the HTTP status and check the Redis key revoked:user:<id>. Then call a protected route with the 
+target user's old token. 
+4.​ Compare with 3.131.3. 
+3.131.5 Technique(s) Applied 
+●​ Equivalence Partitioning (EV): class RV3 
+●​ Decision Table (revoke sessions): Rule 3 
+ 
+ 
+Page 103 of 112 
+
+=== PAGE 104 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Appendix 
+A.1 Traceability Matrix 
+Test Case 
+ID 
+Requirement / Behavior Verified 
+Statement/Branch(es) Covered 
+3.1 
+(REG-01) 
+UC-1.1: valid local registration creates a 
+STUDENT with a hashed password (SDD 
+1.1) 
+register.dto 12–25 pass; auth.service 333, 337, 
+354 
+3.2 
+(REG-02) 
+UC-1.1: duplicate email rejected, 
+case-insensitive (SDD 1.1, citext) 
+auth.service 348 true, 349 
+3.3 
+(REG-03) 
+UC-1.1: duplicate email rejected, 
+case-insensitive (SDD 1.1, citext) 
+auth.service 348 true, 349 
+3.4 
+(REG-04) 
+UC-1.1: invalid email, password or name 
+rejected with 400 
+register.dto 12, 16, 17, 18, 25 fail 
+3.5 
+(REG-05) 
+UC-1.1: invalid email, password or name 
+rejected with 400 
+register.dto 12, 16, 17, 18, 25 fail 
+3.6 
+(REG-06) 
+UC-1.1: valid local registration creates a 
+STUDENT with a hashed password (SDD 
+1.1) 
+register.dto 12–25 pass; auth.service 333, 337, 
+354 
+3.7 
+(REG-07) 
+UC-1.1: valid local registration creates a 
+STUDENT with a hashed password (SDD 
+1.1) 
+register.dto 12–25 pass; auth.service 333, 337, 
+354 
+3.8 
+(REG-08) 
+UC-1.1: invalid email, password or name 
+rejected with 400 
+register.dto 12, 16, 17, 18, 25 fail 
+3.9 
+(REG-09) 
+UC-1.1: invalid email, password or name 
+rejected with 400 
+register.dto 12, 16, 17, 18, 25 fail 
+3.10 
+(REG-10) 
+UC-1.1: valid local registration creates a 
+STUDENT with a hashed password (SDD 
+1.1) 
+register.dto 12–25 pass; auth.service 333, 337, 
+354 
+3.11 
+(REG-11) 
+UC-1.1: valid local registration creates a 
+STUDENT with a hashed password (SDD 
+1.1) 
+register.dto 12–25 pass; auth.service 333, 337, 
+354 
+3.12 
+(REG-12) 
+UC-1.1: invalid email, password or name 
+rejected with 400 
+register.dto 12, 16, 17, 18, 25 fail 
+3.13 
+(REG-13) 
+UC-1.1: invalid email, password or name 
+rejected with 400 
+register.dto 12, 16, 17, 18, 25 fail 
+3.14 
+(REG-14) 
+UC-1.1: valid local registration creates a 
+STUDENT with a hashed password (SDD 
+1.1) 
+register.dto 12–25 pass; auth.service 333, 337, 
+354 
+Page 104 of 112 
+
+=== PAGE 105 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Test Case 
+ID 
+Requirement / Behavior Verified 
+Statement/Branch(es) Covered 
+3.15 
+(REG-15) 
+UC-1.1: valid local registration creates a 
+STUDENT with a hashed password (SDD 
+1.1) 
+register.dto 12–25 pass; auth.service 333, 337, 
+354 
+3.16 
+(REG-16) 
+UC-1.1: valid local registration creates a 
+STUDENT with a hashed password (SDD 
+1.1) 
+register.dto 12–25 pass; auth.service 333, 337, 
+354 
+3.17 
+(REG-17) 
+UC-1.1: valid local registration creates a 
+STUDENT with a hashed password (SDD 
+1.1) 
+register.dto 12–25 pass; auth.service 333, 337, 
+354 
+3.18 
+(REG-18) 
+UC-1.1: invalid email, password or name 
+rejected with 400 
+register.dto 12, 16, 17, 18, 25 fail 
+3.19 
+(REG-19) 
+UC-1.1: invalid email, password or name 
+rejected with 400 
+register.dto 12, 16, 17, 18, 25 fail 
+3.20 
+(REG-20) 
+UC-1.1: invalid email, password or name 
+rejected with 400 
+register.dto 12, 16, 17, 18, 25 fail 
+3.21 
+(REG-21) 
+UC-1.1: invalid email, password or name 
+rejected with 400 
+register.dto 12, 16, 17, 18, 25 fail 
+3.22 
+(REG-22) 
+ARCHITECTURE "User roles": a client can 
+never self-assign ADMIN 
+auth.service 337 (role hardcoded) 
+3.23 
+(REG-23) 
+UC-1.1: valid local registration creates a 
+STUDENT with a hashed password (SDD 
+1.1) 
+register.dto 12–25 pass; auth.service 333, 337, 
+354 
+3.24 
+(REG-24) 
+UC-1.1: invalid email, password or name 
+rejected with 400 
+register.dto 12, 16, 17, 18, 25 fail 
+3.25 
+(REG-25) 
+SDD 1.2: new Google user is created as 
+STUDENT with googleId 
+google.strategy 52–66; auth.service 447 F, 451, 
+454 F, 458, 459 F, 467, 484 
+3.26 
+(REG-26) 
+SDD 1.2: Google sign-up never silently 
+links to a local account 
+auth.service 459 T, 460; 478 T, 479 
+3.27 
+(REG-27) 
+SDD 1.2: returning Google user signs in 
+auth.service 454 T, 455 
+3.28 
+(REG-28) 
+SDD 1.2: only verified Google emails 
+accepted 
+auth.service 447 T, 448; google.strategy 53 T, 
+57–58 
+3.29 
+(REG-29) 
+SDD 1.2: only verified Google emails 
+accepted 
+auth.service 447 T, 448; google.strategy 53 T, 
+57–58 
+3.30 
+(REG-30) 
+Robustness: unexpected DB errors are not 
+reported as 409 
+auth.service 348 F, 351; 478 F, 481 
+3.31 
+(REG-31) 
+SDD 1.2: Google sign-up never silently 
+links to a local account 
+auth.service 459 T, 460; 478 T, 479 
+Page 105 of 112 
+
+=== PAGE 106 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Test Case 
+ID 
+Requirement / Behavior Verified 
+Statement/Branch(es) Covered 
+3.32 
+(REG-32) 
+Robustness: unexpected DB errors are not 
+reported as 409 
+auth.service 348 F, 351; 478 F, 481 
+3.33 
+(EXM-01) 
+SDD 5.1 / onboarding: goal level 1–5 
+dto 14–16; student.service 136, 142, 143, 146 
+3.34 
+(EXM-02) 
+SDD 5.1 / onboarding: goal level 1–5 
+dto 14–16; student.service 136, 142, 143, 146 
+3.35 
+(EXM-03) 
+SDD 5.1 / onboarding: goal level 1–5 
+dto 14–16; student.service 136, 142, 143, 146 
+3.36 
+(EXM-04) 
+SDD 5.1 / onboarding: goal level 1–5 
+dto 14–16; student.service 136, 142, 143, 146 
+3.37 
+(EXM-05) 
+SDD 5.1 / onboarding: goal level 1–5 
+dto 14–16; student.service 136, 142, 143, 146 
+3.38 
+(EXM-06) 
+SDD 5.1 / onboarding: goal level 1–5 
+dto 14–16; student.service 136, 142, 143, 146 
+3.39 
+(EXM-07) 
+SDD 5.1 / onboarding: goal level 1–5 
+dto 14–16; student.service 136, 142, 143, 146 
+3.40 
+(EXM-08) 
+SDD 5.1 / onboarding: goal level 1–5 
+dto 14–16; student.service 136, 142, 143, 146 
+3.41 
+(EXM-09) 
+SDD 5.1: exam date valid, not past, ≤ 5 
+years ahead 
+dto 10; student.service 138, 153–170 
+3.42 
+(EXM-10) 
+SDD 5.1: exam date valid, not past, ≤ 5 
+years ahead 
+dto 10; student.service 138, 153–170 
+3.43 
+(EXM-11) 
+SDD 5.1: exam date valid, not past, ≤ 5 
+years ahead 
+dto 10; student.service 138, 153–170 
+3.44 
+(EXM-12) 
+SDD 5.1: exam date valid, not past, ≤ 5 
+years ahead 
+dto 10; student.service 138, 153–170 
+3.45 
+(EXM-13) 
+SDD 5.1: exam date valid, not past, ≤ 5 
+years ahead 
+dto 10; student.service 138, 153–170 
+3.46 
+(EXM-14) 
+SDD 5.1: exam date valid, not past, ≤ 5 
+years ahead 
+dto 10; student.service 138, 153–170 
+3.47 
+(EXM-15) 
+SDD 5.1: exam date valid, not past, ≤ 5 
+years ahead 
+dto 10; student.service 138, 153–170 
+3.48 
+(EXM-16) 
+SDD 5.1: exam date valid, not past, ≤ 5 
+years ahead 
+dto 10; student.service 138, 153–170 
+3.49 
+(EXM-17) 
+Exam date can be cleared; omitted fields 
+unchanged 
+student.service 138 F/T, 140 T 
+Page 106 of 112 
+
+=== PAGE 107 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Test Case 
+ID 
+Requirement / Behavior Verified 
+Statement/Branch(es) Covered 
+3.50 
+(EXM-18) 
+Exam date can be cleared; omitted fields 
+unchanged 
+student.service 138 F/T, 140 T 
+3.51 
+(EXM-19) 
+SDD 5.1: exam date valid, not past, ≤ 5 
+years ahead 
+dto 10; student.service 138, 153–170 
+3.52 
+(EXM-20) 
+SDD 5.1: countdown in Manila time, 
+clamped at 0, hidden when unset 
+exam-countdown 72–90, 96 
+3.53 
+(EXM-21) 
+SDD 5.1: countdown in Manila time, 
+clamped at 0, hidden when unset 
+exam-countdown 72–90, 96 
+3.54 
+(EXM-22) 
+SDD 5.1: countdown in Manila time, 
+clamped at 0, hidden when unset 
+exam-countdown 72–90, 96 
+3.55 
+(EXM-23) 
+SDD 5.1: countdown in Manila time, 
+clamped at 0, hidden when unset 
+exam-countdown 72–90, 96 
+3.56 
+(EXM-24) 
+SDD 5.1: countdown in Manila time, 
+clamped at 0, hidden when unset 
+exam-countdown 72–90, 96 
+3.57 
+(STK-01) 
+SDD 3.1: a session opens on entering a 
+review mode; topic only for Study Area 
+dto 7–11; progress-sync 116–127 
+3.58 
+(STK-02) 
+SDD 3.1: a session opens on entering a 
+review mode; topic only for Study Area 
+dto 7–11; progress-sync 116–127 
+3.59 
+(STK-03) 
+SDD 3.1: a session opens on entering a 
+review mode; topic only for Study Area 
+dto 7–11; progress-sync 116–127 
+3.60 
+(STK-04) 
+SDD 3.1: a session opens on entering a 
+review mode; topic only for Study Area 
+dto 7–11; progress-sync 116–127 
+3.61 
+(STK-05) 
+SDD 3.1: a session opens on entering a 
+review mode; topic only for Study Area 
+dto 7–11; progress-sync 116–127 
+3.62 
+(STK-06) 
+SDD 3.1: a session opens on entering a 
+review mode; topic only for Study Area 
+dto 7–11; progress-sync 116–127 
+3.63 
+(STK-07) 
+SDD 3.1: stale sessions (> 6 h) are 
+abandoned 
+progress-sync 120, 121 
+3.64 
+(STK-08) 
+SDD 3.1: stale sessions (> 6 h) are 
+abandoned 
+progress-sync 120, 121 
+3.65 
+(STK-09) 
+SDD 3.1: stale sessions (> 6 h) are 
+abandoned 
+progress-sync 120, 121 
+3.66 
+(STK-10) 
+SDD 3.1: only the owner's in-progress 
+session can be completed 
+controller 86; progress-sync 140, 145, 146 
+3.67 
+(STK-11) 
+SDD 3.1: only the owner's in-progress 
+session can be completed 
+controller 86; progress-sync 140, 145, 146 
+Page 107 of 112 
+
+=== PAGE 108 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Test Case 
+ID 
+Requirement / Behavior Verified 
+Statement/Branch(es) Covered 
+3.68 
+(STK-12) 
+SDD 3.1: only the owner's in-progress 
+session can be completed 
+controller 86; progress-sync 140, 145, 146 
+3.69 
+(STK-13) 
+SDD 3.1: only the owner's in-progress 
+session can be completed 
+controller 86; progress-sync 140, 145, 146 
+3.70 
+(STK-14) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.71 
+(STK-15) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.72 
+(STK-16) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.73 
+(STK-17) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.74 
+(STK-18) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.75 
+(STK-19) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.76 
+(STK-20) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.77 
+(STK-21) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.78 
+(STK-22) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.79 
+(STK-23) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.80 
+(STK-24) 
+SDD 3.1: days bucketed in Asia/Manila, not 
+server time 
+study-day.util 20, 31–33; progress-sync 89 
+3.81 
+(STK-25) 
+SDD 3.1: days bucketed in Asia/Manila, not 
+server time 
+study-day.util 20, 31–33; progress-sync 89 
+3.82 
+(STK-26) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.83 
+(STK-27) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.84 
+(STK-28) 
+SDD 3.1: streak counts consecutive days 
+with a completed session 
+progress-sync 69–98, 154–164 
+3.85 
+(CB-01) 
+SDD 2.1: status mapping and merge; 
+APPROVED drafts excluded 
+content-bank 187–201, 246–251, 277; dto 37 
+Page 108 of 112 
+
+=== PAGE 109 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Test Case 
+ID 
+Requirement / Behavior Verified 
+Statement/Branch(es) Covered 
+3.86 
+(CB-02) 
+SDD 2.1: status mapping and merge; 
+APPROVED drafts excluded 
+content-bank 187–201, 246–251, 277; dto 37 
+3.87 
+(CB-03) 
+SDD 2.1: status mapping and merge; 
+APPROVED drafts excluded 
+content-bank 187–201, 246–251, 277; dto 37 
+3.88 
+(CB-04) 
+SDD 2.1: status mapping and merge; 
+APPROVED drafts excluded 
+content-bank 187–201, 246–251, 277; dto 37 
+3.89 
+(CB-05) 
+SDD 2.1: status mapping and merge; 
+APPROVED drafts excluded 
+content-bank 187–201, 246–251, 277; dto 37 
+3.90 
+(CB-06) 
+SDD 2.1: filter by item type 
+content-bank 185, 211, 214, 243, 256; dto 29 
+3.91 
+(CB-07) 
+SDD 2.1: filter by item type 
+content-bank 185, 211, 214, 243, 256; dto 29 
+3.92 
+(CB-08) 
+SDD 2.1: filter by item type 
+content-bank 185, 211, 214, 243, 256; dto 29 
+3.93 
+(CB-09) 
+SDD 2.1: filter by difficulty (1–2 easy, 3 
+medium, 4–5 hard) 
+content-bank 86–94, 215, 257; dto 33 
+3.94 
+(CB-10) 
+SDD 2.1: filter by difficulty (1–2 easy, 3 
+medium, 4–5 hard) 
+content-bank 86–94, 215, 257; dto 33 
+3.95 (CB-11) SDD 2.1: filter by difficulty (1–2 easy, 3 
+medium, 4–5 hard) 
+content-bank 86–94, 215, 257; dto 33 
+3.96 
+(CB-12) 
+SDD 2.1: filter by difficulty (1–2 easy, 3 
+medium, 4–5 hard) 
+content-bank 86–94, 215, 257; dto 33 
+3.97 
+(CB-13) 
+SDD 2.1: filter by topic 
+content-bank 213, 255 
+3.98 
+(CB-14) 
+SDD 2.1: filter by topic 
+content-bank 213, 255 
+3.99 
+(CB-15) 
+SDD 2.1: pagination (page ≥ 1, pageSize 
+1–100) 
+dto 13–21; content-bank 200–202 
+3.100 
+(CB-16) 
+SDD 2.1: pagination (page ≥ 1, pageSize 
+1–100) 
+dto 13–21; content-bank 200–202 
+3.101 
+(CB-17) 
+SDD 2.1: pagination (page ≥ 1, pageSize 
+1–100) 
+dto 13–21; content-bank 200–202 
+3.102 
+(CB-18) 
+SDD 2.1: pagination (page ≥ 1, pageSize 
+1–100) 
+dto 13–21; content-bank 200–202 
+3.103 
+(CB-19) 
+SDD 2.1: pagination (page ≥ 1, pageSize 
+1–100) 
+dto 13–21; content-bank 200–202 
+Page 109 of 112 
+
+=== PAGE 110 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Test Case 
+ID 
+Requirement / Behavior Verified 
+Statement/Branch(es) Covered 
+3.104 
+(CB-20) 
+SDD 2.1: pagination (page ≥ 1, pageSize 
+1–100) 
+dto 13–21; content-bank 200–202 
+3.105 
+(CB-21) 
+SDD 2.1: pagination (page ≥ 1, pageSize 
+1–100) 
+dto 13–21; content-bank 200–202 
+3.106 
+(CB-22) 
+SDD 2.1: pagination (page ≥ 1, pageSize 
+1–100) 
+dto 13–21; content-bank 200–202 
+3.107 
+(CB-23) 
+SDD 2.1: pagination (page ≥ 1, pageSize 
+1–100) 
+dto 13–21; content-bank 200–202 
+3.108 
+(CB-24) 
+SDD 2.1: pagination (page ≥ 1, pageSize 
+1–100) 
+dto 13–21; content-bank 200–202 
+3.109 
+(CB-25) 
+SDD 2.1: pagination (page ≥ 1, pageSize 
+1–100) 
+dto 13–21; content-bank 200–202 
+3.110 
+(CB-26) 
+SDD 2.1: status mapping and merge; 
+APPROVED drafts excluded 
+content-bank 187–201, 246–251, 277; dto 37 
+3.111 
+(CB-27) 
+Robustness: rows with no question text still 
+render 
+content-bank 72–79 
+3.112 
+(USR-01) 
+SDD 5.3: STUDENT-only list, email search 
+auth.service 259–275 (261 T/F) 
+3.113 
+(USR-02) 
+SDD 5.3: STUDENT-only list, email search 
+auth.service 259–275 (261 T/F) 
+3.114 
+(USR-03) 
+SDD 5.3: STUDENT-only list, email search 
+auth.service 259–275 (261 T/F) 
+3.115 
+(USR-04) 
+SDD 5.3: STUDENT-only list, email search 
+auth.service 259–275 (261 T/F) 
+3.116 
+(USR-05) 
+SDD 5.3: STUDENT-only list, email search 
+auth.service 259–275 (261 T/F) 
+3.117 
+(USR-06) 
+SDD 5.3: STUDENT-only list, email search 
+auth.service 259–275 (261 T/F) 
+3.118 
+(USR-07) 
+SDD 5.3: pagination 
+dto 9, 15, 16; auth.service 269–270 
+3.119 
+(USR-08) 
+SDD 5.3: pagination 
+dto 9, 15, 16; auth.service 269–270 
+3.120 
+(USR-09) 
+SDD 5.3: pagination 
+dto 9, 15, 16; auth.service 269–270 
+3.121 
+(USR-10) 
+SDD 5.3: pagination 
+dto 9, 15, 16; auth.service 269–270 
+Page 110 of 112 
+
+=== PAGE 111 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Test Case 
+ID 
+Requirement / Behavior Verified 
+Statement/Branch(es) Covered 
+3.122 
+(USR-11) 
+SDD 5.3: pagination 
+dto 9, 15, 16; auth.service 269–270 
+3.123 
+(USR-12) 
+SDD 5.3: pagination 
+dto 9, 15, 16; auth.service 269–270 
+3.124 
+(USR-13) 
+SDD 5.3: pagination 
+dto 9, 15, 16; auth.service 269–270 
+3.125 
+(USR-14) 
+SDD 5.3: pagination 
+dto 9, 15, 16; auth.service 269–270 
+3.126 
+(USR-15) 
+SDD 5.3: pagination 
+dto 9, 15, 16; auth.service 269–270 
+3.127 
+(USR-16) 
+SDD 5.3: placeholders instead of invented 
+values 
+admin.service 120–126 
+3.128 
+(USR-17) 
+SDD 5.3 / 1.3: revoke a student's sessions 
+via TokenRevocationService 
+controller 61–62; admin.service 116; 
+auth.service 506 
+3.129 
+(USR-18) 
+SDD 5.3 / 1.3: revoke a student's sessions 
+via TokenRevocationService 
+controller 61–62; admin.service 116; 
+auth.service 506 
+3.130 
+(USR-19) 
+SDD 5.3 / 1.3: revoke a student's sessions 
+via TokenRevocationService 
+controller 61–62; admin.service 116; 
+auth.service 506 
+3.131 
+(USR-20) 
+SDD 5.3 / 1.3: revoke a student's sessions 
+via TokenRevocationService 
+controller 61–62; admin.service 116; 
+auth.service 506 
+ 
+A.2 Overall Coverage Summary 
+Metric 
+Covered / Total 
+Coverage % 
+Statement coverage — Module A 
+19 / 19 
+100% 
+Branch coverage — Module A 
+24 / 24 
+100% 
+Statement coverage — Module B 
+21 / 21 
+100% 
+Branch coverage — Module B 
+26 / 26 
+100% 
+Statement coverage — Module C 
+26 / 26 
+100% 
+Branch coverage — Module C 
+28 / 28 
+100% 
+Statement coverage — Module D 
+27 / 27 
+100% 
+Branch coverage — Module D 
+54 / 54 
+100% 
+Statement coverage — Module E 
+9 / 9 
+100% 
+Branch coverage — Module E 
+10 / 10 
+100% 
+Page 111 of 112 
+
+=== PAGE 112 ===
+Software Test Document Document Version: 1.0 
+Pebble - TOPCIT AI-Adaptive Reviewer 
+Metric 
+Covered / Total 
+Coverage % 
+Statement coverage — all modules 
+102 / 102 
+100% 
+Branch coverage — all modules 
+142 / 142 
+100% 
+ 
+These are planned (design) figures from manual tracing against rrraine/topsprep branch main, commit a1e9518. 
+When the cases are implemented, pnpm --filter api test:cov (Vitest + V8) reports the measured percentages. 
+Page 112 of 112 

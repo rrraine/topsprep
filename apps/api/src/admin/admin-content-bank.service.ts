@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { NotificationKind } from '@topsprep/db';
 import type {
   ContentBankItemDetail,
@@ -6,9 +6,10 @@ import type {
   ImportContentBankItemsResponse,
   UpdateContentBankItemStatusResponse,
 } from '@topsprep/types';
-import { AuthService } from '../auth/index.js';
+import { AuthService, type AuthenticatedUser } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
 import { NotificationsService } from '../notifications/index.js';
+import { ReviewQueueService } from '../review-queue/index.js';
 import type { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import {
   describeQuestionBankEvent,
@@ -16,11 +17,20 @@ import {
   type QuestionBankNoticeSubject,
 } from './question-bank-notice.util.js';
 
+/** Only an Admin may add a question straight as published — an Admin reviewer's own question
+ *  needs a second person's approval, so it starts as a draft or under review. */
+function assertMayAuthorWithStatus(actor: AuthenticatedUser, status: ContentBankStatus): void {
+  if (status === 'published' && actor.role !== 'ADMIN') {
+    throw new ForbiddenException('Admin reviewers can add questions as Draft or Under review only');
+  }
+}
+
 /**
  * @description The Admin Content Bank actions that change the question bank (add, import, view,
- * move status, delete). Each successful change notifies every *other* admin with a
- * `QUESTION_BANK_ACTIVITY` notification. Notifying is best-effort: the change has already been
- * saved, so a failed notification is logged and never turns the request into an error.
+ * move status, delete). Each successful change is added to the Review queue's activity history
+ * and notifies every *other* admin with a `QUESTION_BANK_ACTIVITY` notification. Both are
+ * best-effort: the change has already been saved, so a failure is logged and never turns the
+ * request into an error.
  */
 @Injectable()
 export class AdminContentBankService {
@@ -30,11 +40,21 @@ export class AdminContentBankService {
     private readonly contentBank: ContentBankService,
     private readonly authService: AuthService,
     private readonly notifications: NotificationsService,
+    private readonly reviewQueue: ReviewQueueService,
   ) {}
 
-  async createItem(input: CreateContentBankItemDto, actorId: string): Promise<void> {
-    const created = await this.contentBank.createItem(input);
-    await this.notifyOtherAdmins(actorId, { kind: 'created', subject: created });
+  async createItem(input: CreateContentBankItemDto, actor: AuthenticatedUser): Promise<void> {
+    assertMayAuthorWithStatus(actor, input.status);
+    const created = await this.contentBank.createItem(input, actor.id);
+    await this.reviewQueue.recordActivity({
+      kind: 'added',
+      actorId: actor.id,
+      questionId: created.id,
+      questionAuthorId: actor.id,
+      question: created.question,
+      topicName: created.topicName,
+    });
+    await this.notifyOtherAdmins(actor.id, { kind: 'created', subject: created });
   }
 
   /**
@@ -43,25 +63,44 @@ export class AdminContentBankService {
    */
   async importItems(
     items: CreateContentBankItemDto[],
-    actorId: string,
+    actor: AuthenticatedUser,
   ): Promise<ImportContentBankItemsResponse> {
     const created: QuestionBankNoticeSubject[] = [];
     const failed: ImportContentBankItemsResponse['failed'] = [];
     for (const [index, item] of items.entries()) {
       try {
-        created.push(await this.contentBank.createItem(item));
+        assertMayAuthorWithStatus(actor, item.status);
+        created.push(await this.contentBank.createItem(item, actor.id));
       } catch (error) {
         failed.push({ row: index + 1, message: (error as Error).message });
       }
     }
     if (created.length > 0) {
-      await this.notifyOtherAdmins(actorId, { kind: 'imported', subjects: created });
+      await this.reviewQueue.recordActivity({
+        kind: 'imported',
+        actorId: actor.id,
+        questionId: null,
+        questionAuthorId: actor.id,
+        question: null,
+        topicName: null,
+        count: created.length,
+      });
+      await this.notifyOtherAdmins(actor.id, { kind: 'imported', subjects: created });
     }
     return { created: created.length, failed };
   }
 
-  getItem(id: string): Promise<ContentBankItemDetail> {
-    return this.contentBank.getItemDetail(id);
+  /** An Admin reviewer may view a question but not move or delete it here (both routes are
+   *  Admin-only), so they're offered neither — they approve or reject in the Review queue. */
+  async getItem(id: string, viewer: AuthenticatedUser): Promise<ContentBankItemDetail> {
+    const detail = await this.contentBank.getItemDetail(id, viewer.id);
+    if (viewer.role === 'ADMIN') return detail;
+    return {
+      ...detail,
+      allowedStatuses: [],
+      statusNote: 'Admin reviewers approve or reject questions in the Review queue.',
+      deleteBlockedReason: 'Only an Admin can delete questions.',
+    };
   }
 
   async updateItemStatus(
@@ -69,8 +108,21 @@ export class AdminContentBankService {
     status: ContentBankStatus,
     actorId: string,
   ): Promise<UpdateContentBankItemStatusResponse> {
-    const change = await this.contentBank.updateItemStatus(id, status);
+    const change = await this.contentBank.updateItemStatus(id, status, actorId);
     if (change.from !== change.status) {
+      await this.reviewQueue.recordActivity({
+        kind:
+          change.status === 'published'
+            ? 'approved'
+            : change.status === 'under-review'
+              ? 'submitted'
+              : 'moved-to-draft',
+        actorId,
+        questionId: change.id,
+        questionAuthorId: change.authorId,
+        question: change.question,
+        topicName: change.topicName,
+      });
       await this.notifyOtherAdmins(actorId, {
         kind: 'status-changed',
         from: change.from,
@@ -82,10 +134,19 @@ export class AdminContentBankService {
 
   async deleteItem(id: string, actorId: string): Promise<void> {
     const deleted = await this.contentBank.deleteItem(id);
+    await this.reviewQueue.recordActivity({
+      kind: 'deleted',
+      actorId,
+      questionId: null,
+      questionAuthorId: deleted.authorId,
+      question: deleted.question,
+      topicName: deleted.topicName,
+    });
     await this.notifyOtherAdmins(actorId, { kind: 'deleted', subject: deleted });
   }
 
-  private async notifyOtherAdmins(actorId: string, event: QuestionBankEvent): Promise<void> {
+  /** Also used by the Review queue's approve/reject/submit. */
+  async notifyOtherAdmins(actorId: string, event: QuestionBankEvent): Promise<void> {
     try {
       const [actor, recipients] = await Promise.all([
         this.authService.findSafeUserById(actorId),

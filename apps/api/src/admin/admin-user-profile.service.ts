@@ -65,7 +65,10 @@ export class AdminUserProfileService {
       this.progressInsights.getStudyProfileRadar(userId, user.goalCompetencyLevel),
       this.roadmap.buildStudyPlan(userId, {
         goalCompetencyLevel: user.goalCompetencyLevel,
-        daysUntilExam: null,
+        studyDaysUntilExam: null,
+        // The Admin profile shows the student's full ranking regardless of exam timing — it's a
+        // record of their mastery, not the student-facing recommendation surface this flag gates.
+        examHasPassed: false,
       }),
       this.progressSync.getStudyActivitySummary(userId),
       this.progressSync.getRecentSessions(userId, SESSION_HISTORY_LIMIT),

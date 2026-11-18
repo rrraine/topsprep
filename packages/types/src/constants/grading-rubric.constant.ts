@@ -9,26 +9,30 @@ export const DESCRIPTIVE_POINTS = 30;
 /** Answer-length cap shown to the student and passed to AI grading as part of the rubric. */
 export const DESCRIPTIVE_MAX_WORDS = 450;
 
-/** Credit earned at each quality level, as a fraction of a criterion's points. */
+/**
+ * Credit earned at each quality level, as a fraction of a criterion's points. Spaced in roughly
+ * even ~20-25 point steps (0/25/50/80/100) rather than each band's own midpoint, so crossing any
+ * one threshold — including the bottom, `incorrect`→`poor` — moves credit by a similar amount; an
+ * earlier midpoint-derived version jumped 40 points there while every other step jumped 20.
+ */
 export const RUBRIC_QUALITY_CREDIT: Record<RubricQualityLevel, number> = {
   excellent: 1,
-  satisfactory: 0.85,
-  unsatisfactory: 0.7,
-  poor: 0.55,
+  satisfactory: 0.8,
+  unsatisfactory: 0.5,
+  poor: 0.25,
   incorrect: 0,
 };
 
 /**
  * Minimum AI match percentage (0–100) needed to reach each quality level — one fixed standard, no
  * per-item leniency pick (`LeniencyLevel` was removed; a redesigned rubric is deferred, see
- * `TO-RESOLVE.md`). Below the `poor` threshold is `incorrect`. Values are the spec's old
- * "standard" leniency row.
+ * `TO-RESOLVE.md`). Below the `poor` threshold is `incorrect`.
  */
 export const RUBRIC_QUALITY_THRESHOLDS: Record<Exclude<RubricQualityLevel, 'incorrect'>, number> = {
-  excellent: 100,
-  satisfactory: 85,
-  unsatisfactory: 65,
-  poor: 40,
+  excellent: 90,
+  satisfactory: 75,
+  unsatisfactory: 50,
+  poor: 35,
 };
 
 /** One row of a static, system-wide rubric. `weightPercent` across a rubric sums to 100. */

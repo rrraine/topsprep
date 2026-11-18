@@ -149,13 +149,14 @@ describe('isRubricPass', () => {
 });
 
 describe('diagnosticPrior', () => {
-  it('is the score fraction', () => {
-    expect(diagnosticPrior(15, 25)).toBeCloseTo(0.6, 10);
+  it('scales the score fraction linearly down to the diagnostic ceiling', () => {
+    // 15/25 = 0.6 of the way there, scaled to the 0.25 ceiling: 0.6 * 0.25 = 0.15
+    expect(diagnosticPrior(15, 25)).toBeCloseTo(0.15, 10);
   });
 
-  it('clamps to [0.05, 0.95] so BKT can still move', () => {
-    expect(diagnosticPrior(0, 25)).toBe(0.05);
-    expect(diagnosticPrior(25, 25)).toBe(0.95);
+  it('hits exactly 0 for a zero result and exactly the ceiling for a flawless one', () => {
+    expect(diagnosticPrior(0, 25)).toBe(0);
+    expect(diagnosticPrior(25, 25)).toBeCloseTo(0.25, 10);
   });
 
   it('falls back to the default prior when nothing was possible', () => {

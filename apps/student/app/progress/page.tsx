@@ -9,10 +9,11 @@ import {
 } from '@topsprep/types';
 import {
   ChevronDownIcon,
-  DiagnosticIcon,
   KnowledgeMapGraph,
   KnowledgeMapLegend,
   KnowledgeMapSectionPanel,
+  MockExamCooldownChip,
+  MockExamIcon,
   PageHeader,
   PbButton,
   PbFileTabs,
@@ -20,7 +21,6 @@ import {
   PbLevelMeter,
   PbPagination,
   PbScoreTrendChart,
-  PbSectionRow,
   PbSegmented,
   PbTimelineList,
   PebbleStudentShell,
@@ -29,18 +29,15 @@ import {
   useClickOutside,
   type PbScoreTrendPoint,
   type PbTimelineEntry,
+  useGuidedTour,
 } from '@topsprep/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo, useRef, useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
-import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
+import { useMockExamEligibility } from '../../lib/hooks/use-mock-exam-eligibility';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { fetchMockExamHistory } from '../../lib/mock-exam-api';
 import { fetchKnowledgeMap, fetchStudyProfileRadar } from '../../lib/progress-api';
-import {
-  singleTopicPracticeConfig,
-  writePendingTargetedConfig,
-} from '../../lib/targeted-practice-config';
 
 /** Same `/practice/setup?…` query builder the Library's own "Practice" buttons use
  *  (`toQuery`/`handlePracticeSection` in `app/library/page.tsx`). */
@@ -130,6 +127,8 @@ function ProgressContent(): React.JSX.Element {
   const router = useRouter();
   const searchParams = useSearchParams();
   const shellProps = useStudentShellProps('progress');
+  const { data: mockExamEligibility } = useMockExamEligibility();
+  const mockExamCoolingDown = mockExamEligibility?.availability === 'cooldown';
 
   // `?focus=M2` (from the dashboard's TOPCIT Profile) should land on Knowledge map, not the
   // default Score trend tab, since the focus state only means anything on that tab.
@@ -160,8 +159,8 @@ function ProgressContent(): React.JSX.Element {
   });
   const history = useMemo(() => historyQuery.data?.history ?? [], [historyQuery.data]);
   const latest = historyQuery.data?.latest ?? null;
-  const biggestGainTopic = historyQuery.data?.biggestGainTopic ?? null;
   const bySectionChange = historyQuery.data?.bySectionChange ?? {};
+  const roughPracticeProgress = historyQuery.data?.roughPracticeProgress ?? 0;
 
   const newestAttemptId = history[0]?.attemptId;
   const oldestAttemptId = history[history.length - 1]?.attemptId;
@@ -227,11 +226,6 @@ function ProgressContent(): React.JSX.Element {
   const latestMockAttempt = history[0];
   const latestMockAttemptNumber =
     latestMockAttempt && history[1] ? history.length - history.indexOf(latestMockAttempt) : null;
-
-  const practiceTopic = (domainCode: string, topicId: string): void => {
-    writePendingTargetedConfig(singleTopicPracticeConfig(domainCode, topicId));
-    router.push('/practice/targeted');
-  };
 
   // Same shape as the Library's own Section "Practice" (`handlePracticeSection` in
   // `app/library/page.tsx`): every topic in the section pre-selected, no type filter.
@@ -321,7 +315,7 @@ function ProgressContent(): React.JSX.Element {
                     Your estimated TOPCIT score
                   </p>
                   <p className="mt-1 text-[56px] leading-none font-extrabold tracking-[-0.02em] text-pb-ink tabular-nums">
-                    {latest ? latest.estimatedScore : 0}
+                    {latest ? latest.estimatedScore : '--'}
                     <span className="text-[18px] font-normal text-pb-muted"> / 1000</span>
                   </p>
                   <p className="text-[13px] font-semibold text-pb-green-700">
@@ -359,60 +353,77 @@ function ProgressContent(): React.JSX.Element {
                   rangeLow={latest?.rangeLow}
                   rangeHigh={latest?.rangeHigh}
                   goalLevel={map?.goalLevel ?? null}
+                  practiceProgressScore={roughPracticeProgress}
+                  hideMarkerLevel
                 />
+                <div className="mt-1.5 flex items-center gap-3 text-[11px] text-pb-muted">
+                  <span className="inline-flex items-center gap-1">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full border border-pb-ink bg-pb-surface"
+                      aria-hidden="true"
+                    />
+                    Estimated TOPCIT score
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full border border-pb-green-700 bg-pb-surface"
+                      aria-hidden="true"
+                    />
+                    Rough Practice score
+                  </span>
+                </div>
               </div>
 
-              {biggestGainTopic ? (
-                <div className="mt-6">
-                  <p className="mb-2 text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
-                    Biggest gain
-                  </p>
-                  <PbSectionRow
-                    domainCode={biggestGainTopic.domainCode}
-                    sectionNumber={biggestGainTopic.sectionNumber}
-                    title={biggestGainTopic.title}
-                    subline={biggestGainTopic.subline}
-                    statusLabel={`${biggestGainTopic.masteryPercent}% mastery`}
-                    onClick={() =>
-                      practiceTopic(biggestGainTopic.domainCode, biggestGainTopic.topicId)
-                    }
-                  />
-                </div>
-              ) : !latest ? (
-                <div className="mt-6">
-                  <p className="mb-2 text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
-                    Biggest gain
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => router.push('/pre-assessment')}
-                    className="flex w-full items-center gap-3.5 rounded-2xl border border-pb-ink bg-pb-surface p-3.5 text-left transition-[background,border-color] duration-200 hover:border-pb-ink hover:bg-pb-surface-2"
+              <div className="mt-6">
+                <p className="mb-2 text-[11px] font-bold tracking-[0.16em] text-pb-green-700 uppercase">
+                  Biggest gain
+                </p>
+                <button
+                  type="button"
+                  onClick={
+                    mockExamCoolingDown ? undefined : () => router.push('/practice/mock-exam')
+                  }
+                  tabIndex={mockExamCoolingDown ? -1 : 0}
+                  className={`flex w-full items-center gap-3.5 rounded-2xl border border-pb-ink bg-pb-surface p-3.5 text-left transition-[background,border-color] duration-200 ${
+                    mockExamCoolingDown
+                      ? 'cursor-not-allowed'
+                      : 'hover:border-pb-ink hover:bg-pb-surface-2'
+                  }`}
+                >
+                  <span
+                    className={`flex size-12 shrink-0 items-center justify-center rounded-xl border border-pb-ink bg-pb-surface text-pb-ink ${mockExamCoolingDown ? 'opacity-60' : ''}`}
                   >
-                    <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-pb-ink bg-pb-surface text-pb-ink">
-                      <DiagnosticIcon className="size-7" />
+                    <MockExamIcon className="size-7" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={`block truncate text-[14px] font-bold text-pb-ink ${mockExamCoolingDown ? 'opacity-60' : ''}`}
+                    >
+                      Take a Mock Exam
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-bold text-pb-ink">
-                        Take a Diagnostic Assessment
-                      </span>
-                      <span className="mt-1 flex flex-wrap gap-1.5">
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                      {mockExamCoolingDown && mockExamEligibility?.cooldownEndsAt ? (
+                        <MockExamCooldownChip cooldownEndsAt={mockExamEligibility.cooldownEndsAt} />
+                      ) : (
                         <span className="rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-green-700">
                           Recommended
                         </span>
-                        <span className="rounded-full bg-pb-surface-3 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-muted">
-                          20 questions
-                        </span>
+                      )}
+                      <span
+                        className={`rounded-full bg-pb-surface-3 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-muted ${mockExamCoolingDown ? 'opacity-60' : ''}`}
+                      >
+                        75 items
                       </span>
                     </span>
-                    <span
-                      aria-hidden="true"
-                      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-pb-ink text-pb-surface"
-                    >
-                      <PlayIcon className="size-3.5" />
-                    </span>
-                  </button>
-                </div>
-              ) : null}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`flex size-9 shrink-0 items-center justify-center rounded-full bg-pb-ink text-pb-surface ${mockExamCoolingDown ? 'opacity-60' : ''}`}
+                  >
+                    <PlayIcon className="size-3.5" />
+                  </span>
+                </button>
+              </div>
             </>
           )}
         </section>
@@ -707,6 +718,7 @@ function ProgressContent(): React.JSX.Element {
                     variant="green"
                     size="md"
                     className="mt-3"
+                    disabled={mockExamCoolingDown}
                     onClick={() => router.push('/practice/mock-exam')}
                   >
                     Start Mock Exam

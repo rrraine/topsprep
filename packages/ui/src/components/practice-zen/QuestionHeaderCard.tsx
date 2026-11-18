@@ -6,9 +6,10 @@ export interface QuestionHeaderCardProps {
   /** e.g. "M1" — the number tile's content. Omit to hide the tile entirely (live Study Area/Zen
    * sessions don't carry a domain code on their question payload yet, only a topic name). */
   domainCode?: string;
-  /** e.g. "Software Development" — muted eyebrow above "Question N". */
-  categoryLabel: string;
   questionNumber: number;
+  /** e.g. "Storage & RAID" — the topic's bare name (no syllabus code), muted, above
+   * "Question N". Empty string renders nothing. */
+  topicLabel: string;
   /** e.g. "Multiple choice · 5 pts". */
   typeAndPointsLabel: string;
   flagged: boolean;
@@ -19,14 +20,14 @@ export interface QuestionHeaderCardProps {
 }
 
 /**
- * @description Question header row, laid out like the pre-assessment's (`ExamMcqQuestion`): an
- * optional domain-code tile and the category over "Question N" on the left; the type/points chip
- * and a red flag icon (filled once flagged) at the top right.
+ * @description Question header row: an optional domain-code tile, the topic's bare name
+ * (`topicLabel`) over "Question N" on the left; the type/points chip and a red flag icon (filled
+ * once flagged) at the top right.
  */
 export function QuestionHeaderCard({
   domainCode,
-  categoryLabel,
   questionNumber,
+  topicLabel,
   typeAndPointsLabel,
   flagged,
   onToggleFlag,
@@ -52,10 +53,11 @@ export function QuestionHeaderCard({
           </span>
         ) : null}
         <div className="flex min-w-0 flex-col gap-0.5">
-          {/* Wraps rather than truncates — Zen's label is the full syllabus path. */}
-          <p className="text-[12px] leading-snug font-medium text-pretty text-pb-muted">
-            {categoryLabel}
-          </p>
+          {topicLabel ? (
+            <p className="text-[12px] leading-snug font-medium text-pretty text-pb-muted">
+              {topicLabel}
+            </p>
+          ) : null}
           <p className="text-[17px] font-bold tracking-[-0.01em] text-pb-ink">
             Question {questionNumber}
           </p>

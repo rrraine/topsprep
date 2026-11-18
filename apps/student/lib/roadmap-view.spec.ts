@@ -73,15 +73,18 @@ describe('buildRoadmapView', () => {
   });
 
   it('weights readiness by official TOPCIT points and names the weakest domain', () => {
-    // 0.8×365 + 0.4×265 + 0.2×235 + 1×135 = 292 + 106 + 47 + 135 = 580 → Level 3 (400–599).
+    // Each domain's raw ratio is scaled linearly down to the 0.25 diagnostic ceiling first (a
+    // broad 5-question/domain sample can only ever prove a quarter of the full scale):
+    // M1 0.8×0.25=0.2, M2 0.4×0.25=0.1, M3 0.2×0.25=0.05, M4 1.0×0.25=0.25.
+    // 0.2×365 + 0.1×265 + 0.05×235 + 0.25×135 = 73 + 26.5 + 11.75 + 33.75 = 145 → Level 1 (0–199).
     const view = buildRoadmapView(
       result({ M1: [20, 25], M2: [10, 25], M3: [5, 25], M4: [25, 25] }),
       plan(),
     );
 
     expect(view.readiness).toEqual({
-      percent: 58,
-      levelLabel: 'Estimated Level 3 — Competent',
+      percent: 15,
+      levelLabel: 'Estimated Level 1 — Novice',
       description: expect.stringContaining('Systems Architecture & Information Security (20%)'),
     });
   });

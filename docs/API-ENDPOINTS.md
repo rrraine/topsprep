@@ -309,28 +309,28 @@ session on mount and completes it on "Exit Session", best-effort (a failed call 
 navigation). Zen Mode, Mock Exam, and Diagnostic still route to `/practice/coming-soon` and record
 nothing.
 
-### Demo/stepping-stone routes — client-supplied item content
+### Demo/stepping-stone route — client-supplied item content
 
-Two more `@Roles('STUDENT')` routes exist, both explicitly **not** the finalized contract — each
-trusts item content the client sends instead of resolving it from `content-bank/` by id, because
-there's no real seeded Content Bank yet (frontend-only placeholders). Don't treat either as safe
-against a client sending arbitrary/unrelated content until the Content Bank blocker below clears.
+One more `@Roles('STUDENT')` route exists, explicitly **not** the finalized contract — it trusts
+item content the client sends instead of resolving it from `content-bank/` by id, because there's
+no real seeded Content Bank yet (frontend-only placeholders). Don't treat it as safe against a
+client sending arbitrary/unrelated content until the Content Bank blocker below clears.
 
-| Route                                 | Body                                                                               | Returns                                       | Blocked on                                  |
-| ------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------- |
-| `POST /student/practice/run-code`     | `{ language, sourceCode, testCases, context? }`                                    | `CodeExecutionResult \| MockExamRunResult`    | Content Bank — hidden test cases per item   |
-| `POST /student/practice/explain-item` | `{ itemId, itemType, question, correctAnswer?, studentAnswer }` (`ExplainItemDto`) | `{ succeeded: boolean, explanation: string }` | Content Bank — real item lookup by `itemId` |
+| Route                             | Body                                            | Returns                                    | Blocked on                                |
+| --------------------------------- | ----------------------------------------------- | ------------------------------------------ | ----------------------------------------- |
+| `POST /student/practice/run-code` | `{ language, sourceCode, testCases, context? }` | `CodeExecutionResult \| MockExamRunResult` | Content Bank — hidden test cases per item |
 
 `run-code` executes arbitrary client-supplied source against client-supplied test cases (Judge0,
-via `execution/`) rather than an item's real hidden test cases. `explain-item` calls the AI
-Gateway (`ai-gateway/`, Gemini) with the client-supplied `question`/`correctAnswer` text rather
-than the item's real content, so a client can currently ask it to "explain" arbitrary unrelated
-text — the fix is trimming the DTO to `itemId` + `studentAnswer` and having `StudentService`
-resolve the real item server-side, once Content Bank has real data to resolve against.
-`explain-item` never throws on an AI failure (`AiGatewayService.explainItem` always resolves,
-falling back to a static message) and carries its own per-account rate limit
-(`AiCallThrottleGuard`, 20 calls/5 min) plus a tighter per-IP `@Throttle` than the app-wide
-default, since each call is a real, billed Gemini request.
+via `execution/`) rather than an item's real hidden test cases.
+
+The sibling demo route, `POST /student/practice/explain-item` (a live, billed per-item AI
+explanation call), was dropped — every real item now gets its explanation from an authoring-time
+`Question.aiExplanationText` instead, and the route had been orphaned (zero frontend callers) ever
+since (see TO-RESOLVE #43, resolved by deletion). `roadmap/`'s "why this topic" line was dropped
+too — it was a plain numbers-only template already, so an AI call added phrasing variety, never
+substance (see the Study Roadmap section below). The AI Gateway's only live caller now is
+`gradeWithRubric` (Description/Critical Thinking grading, `content-bank/`) — the one genuinely
+free-text judgement call left; everything else in the app is deterministic.
 
 ### `GET /student/study-plan/overview` — AI-Guided Study Roadmap (UC-4.1)
 
@@ -343,10 +343,12 @@ with no published items), then `developing`, `not-started`, `strong`. Target mas
 1→50%, 2→60%, 3→70% (also the default), 4→80%, 5→90% — assumed values, to recalibrate from pilot
 data. Only Topics under Areas `M1`–`M4` are listed.
 
-`priority.reasonText` is the one AI-written part: served from Redis (`roadmap-reason:v1:*`, 24 h,
-keyed by student + topic + goal + 5-point estimate bucket). On a miss it returns a deterministic
-template line immediately and generates the AI line in the background, so the route stays inside
-the ≤500 ms p95 target.
+`priority.reasonText` (`roadmap.service.ts`'s `templateReason`) is a deterministic template —
+`"Recommended because your estimated mastery here is X%, below the Y% your goal calls for"` — not
+an AI call. It was AI-generated and Redis-cached until 2026-11-10 (an async-background, cache-miss
+design kept it off the ≤500 ms p95 request path); dropped since the inputs are a handful of plain
+numbers with no real judgement call for a model to make, so the AI call only bought phrasing
+variety at a real token cost, never better information.
 
 ### Adaptive routing — Study Area and Zen Mode
 
@@ -377,10 +379,17 @@ refuses `MOCK_EXAM` — Mock Exams start only through the routes below.
 | `GET /student/mock-exam/attempts/:id/result`          | → `MockExamResult`                                |
 
 Unlimited attempts (weekly limit removed 2026-10-31, see CLOSED_DECISIONS.md); an open attempt is
-resumed, not duplicated (per-student advisory lock). Papers fill the official per-subject counts
-(M1 21, M2 19, M3 18, M4 17) aiming at the official type mix (MCQ 19% / SA 12% / Description 21% /
-Performance 48% of points, as question counts via typical item points), spread across topics,
-avoiding items from the student's earlier papers. Scoring: each subject's share of raw points
+resumed, not duplicated (per-student advisory lock). A fresh start (not a resume) is rejected for
+`MOCK_EXAM_COOLDOWN_MS` (30 min) after the student's last submission — `submitAttempt` grades
+every answered item at once, which can mean an AI call per answered Description/Critical Thinking
+item, a volume no per-request throttle on `submit` alone can see (2026-11-10, see
+CLOSED_DECISIONS.md). `GET .../eligibility` reports this ahead of a click via
+`availability: 'cooldown'` + `cooldownEndsAt`; `startAttempt` enforces it server-side regardless
+(409 if bypassed). Papers fill the official per-subject counts
+(M1 21, M2 19, M3 18, M4 17) aiming at the bank's own type mix (MCQ 19% / SA 12% / Description 21%
+/ Critical Thinking 48% of points — Critical Thinking's share stands in for the real exam's
+Performance, which has no backing item type — as question counts via typical item points), spread
+across topics, avoiding items from the student's earlier papers. Scoring: each subject's share of raw points
 earned × its official points (365/265/235/135) → 0–1000 projected score → level (0–199 → 1 …
 800–1000 → 5). Unanswered = 0; AI-ungraded items are left out of their subject's scale. The
 deadline is server-enforced (60 s grace) and an expired attempt auto-submits the next time it's
@@ -460,8 +469,17 @@ items from its own topic. Correctness is **never** client-supplied here.
 The AI only returns per-criterion match percentages; points come from
 `LENIENCY_THRESHOLDS` → quality level → `RUBRIC_QUALITY_CREDIT` in code. If an AI-only step fails
 the response is stored `status: 'ungraded'` (no guessed score, mastery untouched). Per-IP
-`@Throttle` 120/5 min; a per-account AI budget (30/5 min) is charged only for item types that can
+`@Throttle` 120/5 min; a per-account AI budget (30/10 min) is charged only for item types that can
 call the AI, so a fast MCQ session is never blocked by it.
+
+`GET /student/practice/ai-budget` → `AiGradingBudgetStatus`
+(`{ remaining, limit, percentRemaining, resetsInSeconds }`) — a read-only peek at that same
+per-account budget, never a charge. Backs the "AI Grading Usage" bar (`AiTokensBar`) shown in the
+Zen/Targeted session header (compact), the Dashboard, and the Review tab — all three read it off
+one shared `useAiGradingBudget` query (20 s poll) so they agree. `resetsInSeconds` is the live
+countdown's starting point; the bar ticks it down locally every second rather than polling for
+it. Mock Exam's post-submission cooldown (`mock-exam/eligibility`'s `cooldownEndsAt`) is a
+separate mechanism — this bar never reflects it.
 
 ### `GET /student/profile/overview`
 

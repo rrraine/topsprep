@@ -20,6 +20,7 @@ import { useState } from 'react';
 import { REVIEW_STATUS_META } from '../../constants/review-queue.constant';
 import {
   QuestionContentView,
+  QuestionContextView,
   QuestionProse,
   QuestionSection,
 } from '../../content-bank/_components/QuestionContentView';
@@ -127,6 +128,7 @@ export function ReviewItemModal({
                   {shown.question}
                 </p>
               </QuestionSection>
+              <QuestionContextView context={shown.context} />
               <QuestionContentView content={shown.content} />
               <QuestionSection
                 label={shown.type === 'description' ? 'Model answer · explanation' : 'Explanation'}

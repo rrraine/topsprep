@@ -30,8 +30,10 @@ const DAYS_PER_YEAR = 365;
  * (`@db.Date`, so its UTC Y/M/D components ARE the calendar date — no timezone shift to undo)
  * and `goalCompetencyLevel`. The exam is treated as starting at 00:00 `STUDY_DAY_TIME_ZONE` (Asia/Manila) —
  * TOPCIT's real sitting time isn't modeled anywhere, and this stays consistent with how the Study
- * Streak already buckets calendar days. A date already in the past clamps to all-zero rather than
- * going negative.
+ * Streak already buckets calendar days. A date already in the past clamps `days`/`hours`/`minutes`
+ * to all-zero rather than going negative, but `examHasPassed` still distinguishes that clamped
+ * "zero" from a real "today is (or is after) the exam date" — the Study Roadmap stops
+ * recommending new topics as of the exam day itself, not just the day after.
  * @param targetExamDate - `User.targetExamDate`, or `null` if not set yet.
  * @param goalCompetencyLevel - `User.goalCompetencyLevel`, or `null` if not set yet.
  * @param now - Injected for testability.
@@ -44,7 +46,14 @@ export function toExamCountdown(
   const goalLevelLabel = topcitGoalLevelLabel(goalCompetencyLevel);
 
   if (!targetExamDate) {
-    return { days: 0, hours: 0, minutes: 0, examDateLabel: null, goalLevelLabel };
+    return {
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      examDateLabel: null,
+      goalLevelLabel,
+      examHasPassed: false,
+    };
   }
 
   const examInstant = startOfDayInTimeZoneUtc(
@@ -52,6 +61,9 @@ export function toExamCountdown(
     targetExamDate.getUTCMonth() + 1,
     targetExamDate.getUTCDate(),
   );
+  // True as soon as the exam's calendar day (00:00 Asia/Manila) has started — the exam day itself
+  // counts as "passed" for recommendation purposes, not just the day after it.
+  const examHasPassed = now.getTime() >= examInstant.getTime();
 
   const remainingMs = Math.max(0, examInstant.getTime() - now.getTime());
   const days = Math.floor(remainingMs / MS_PER_DAY);
@@ -62,7 +74,7 @@ export function toExamCountdown(
       ? EXAM_DATE_LABEL_FORMATTER_SHORT.format(targetExamDate)
       : EXAM_DATE_LABEL_FORMATTER.format(targetExamDate);
 
-  return { days, hours, minutes, examDateLabel, goalLevelLabel };
+  return { days, hours, minutes, examDateLabel, goalLevelLabel, examHasPassed };
 }
 
 /** @description Whole calendar days until the exam — the dashboard's top-level `daysUntilExam`,

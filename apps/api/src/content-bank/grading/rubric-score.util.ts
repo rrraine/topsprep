@@ -49,10 +49,10 @@ export function fromStaticRubric(
  */
 export function scoreRubric(
   criteria: ScorableCriterion[],
-  matches: Map<string, { matchPercent: number; comment: string | null }>,
+  matches: Map<string, { matchPercent: number }>,
 ): RubricCriterionScore[] {
   return criteria.map((criterion) => {
-    const match = matches.get(criterion.id) ?? { matchPercent: 0, comment: null };
+    const match = matches.get(criterion.id) ?? { matchPercent: 0 };
     const level = toQualityLevel(match.matchPercent);
     return {
       criterionId: criterion.id,
@@ -61,7 +61,6 @@ export function scoreRubric(
       matchPercent: match.matchPercent,
       level,
       pointsAwarded: roundPoints(criterion.points * RUBRIC_QUALITY_CREDIT[level]),
-      comment: match.comment,
     };
   });
 }

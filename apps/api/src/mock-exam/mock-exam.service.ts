@@ -42,7 +42,12 @@ import {
   type MockExamResponseInput,
 } from '../progress-sync/index.js';
 import { PrismaService } from '../prisma/index.js';
-import { baselineEstimates, estimatesAsOf, sectionPercents } from '../roadmap/index.js';
+import {
+  baselineEstimates,
+  estimatesAsOf,
+  sectionPercents,
+  subjectPercents,
+} from '../roadmap/index.js';
 import {
   assemblePaper,
   canAssemblePaper,
@@ -52,12 +57,23 @@ import {
   type ScoredSlot,
 } from './mock-exam-blueprint.util.js';
 import { buildBenchmark, type BenchmarkReport } from './mock-exam-benchmark.util.js';
+import { examHistoryScore, masteryImpliedScore } from './score-aggregation.util.js';
 
 /** Answers arriving this long after the deadline still count — network latency on the last save. */
 const SUBMISSION_GRACE_MS = 60_000;
 
 /** Parallel grading calls at submit — bounded so one submission can't flood the AI API/Judge0. */
 const GRADING_CONCURRENCY = 4;
+
+/**
+ * Per-account cooldown after a submitted Mock Exam before another attempt can start. One
+ * submission can trigger an AI-grading call for every answered Description/Critical Thinking item
+ * at once — a volume no per-request throttle on `submit` can see — so this paces how soon the
+ * *next* batch can be triggered, rather than how many times `submit` itself can be called.
+ * Doesn't touch "unlimited attempts, one open at a time" (CLOSED_DECISIONS.md, 2026-10-31) — a
+ * student can still take as many Mock Exams as they want, just not back-to-back instantly.
+ */
+const MOCK_EXAM_COOLDOWN_MS = 30 * 60 * 1000;
 
 const MOCK_EXAM_TITLE = 'TOPCIT Mock Exam';
 
@@ -149,7 +165,8 @@ function toMockExamQuestion(item: StudentPracticeItem, subjectCode: string): Moc
     ...(content.type === 'short-answer' && content.requiredCount > 1
       ? { requiredCount: content.requiredCount }
       : {}),
-    ...(content.type === 'description' && content.subQuestionCount
+    ...((content.type === 'description' || content.type === 'critical-thinking') &&
+    content.subQuestionCount
       ? { subQuestionCount: content.subQuestionCount }
       : {}),
   };
@@ -171,9 +188,6 @@ function toRawAnswer(item: GradableItemRecord, stored: StoredAnswer): Record<str
     case 'description':
       return { type: 'description', text: stored.value };
     case 'critical-thinking':
-      // Unreachable in practice — Critical Thinking has no Mock Exam paper slot (see
-      // `toPaperItemType` in mock-exam-blueprint.util.ts) — kept only so this switch stays
-      // exhaustive against `GradableContent`.
       return { type: 'critical-thinking', text: stored.value };
   }
 }
@@ -245,18 +259,29 @@ export class MockExamService {
       this.prisma.practiceSession.findFirst({
         where: { userId, mode: SessionMode.MOCK_EXAM, mockExamReport: { isNot: null } },
         orderBy: { completedAt: 'desc' },
-        select: { id: true },
+        select: { id: true, completedAt: true, mockExamReport: { select: { generatedAt: true } } },
       }),
     ]);
 
     const base = {
       inProgressAttemptId: null,
       lastResultAttemptId: lastResult?.id ?? null,
+      cooldownEndsAt: null,
       structure: MOCK_EXAM_STRUCTURE,
     };
 
     if (open) {
       return { ...base, availability: 'in-progress', inProgressAttemptId: open.id };
+    }
+
+    if (lastResult) {
+      // Guaranteed present, not reflected in Prisma's generated type — the `isNot: null` filter
+      // above already requires it.
+      const submittedAt = lastResult.completedAt ?? lastResult.mockExamReport!.generatedAt;
+      const cooldownEndsAt = new Date(submittedAt.getTime() + MOCK_EXAM_COOLDOWN_MS);
+      if (cooldownEndsAt.getTime() > Date.now()) {
+        return { ...base, availability: 'cooldown', cooldownEndsAt: cooldownEndsAt.toISOString() };
+      }
     }
     const candidates = await this.contentBank.listMockExamCandidates();
     if (!canAssemblePaper(toPaperCandidates(candidates))) {
@@ -268,8 +293,9 @@ export class MockExamService {
   /**
    * @description Starts a new attempt — or returns the student's open one if they already have
    * one, so there's never more than one attempt in progress at a time. There's no weekly limit
-   * (CLOSED_DECISIONS.md). Serialized per student (advisory lock) so a double click can't create
-   * two attempts.
+   * (CLOSED_DECISIONS.md) — but a fresh start (not a resume) is rejected during the
+   * `MOCK_EXAM_COOLDOWN_MS` post-submission cooldown (CLOSED_DECISIONS.md, 2026-11-10). Serialized
+   * per student (advisory lock) so a double click can't create two attempts.
    * @param confirmed - The student accepted the confirmation (full-length, timed).
    */
   async startAttempt(userId: string, confirmed: boolean): Promise<StartMockExamResult> {
@@ -295,6 +321,25 @@ export class MockExamService {
       });
       if (open) {
         return { attemptId: open.id, resumed: true };
+      }
+
+      // Resuming an open attempt (above) never touches this — the cooldown only paces how soon a
+      // *new* AI-grading batch (a fresh attempt's eventual submit) can start.
+      const lastResult = await tx.practiceSession.findFirst({
+        where: { userId, mode: SessionMode.MOCK_EXAM, mockExamReport: { isNot: null } },
+        orderBy: { completedAt: 'desc' },
+        select: { completedAt: true, mockExamReport: { select: { generatedAt: true } } },
+      });
+      if (lastResult) {
+        // Guaranteed present, not reflected in Prisma's generated type — the `isNot: null` filter
+        // above already requires it.
+        const submittedAt = lastResult.completedAt ?? lastResult.mockExamReport!.generatedAt;
+        const remainingMs = MOCK_EXAM_COOLDOWN_MS - (Date.now() - submittedAt.getTime());
+        if (remainingMs > 0) {
+          throw new ConflictException(
+            `You can start another Mock Exam in ${Math.ceil(remainingMs / 60_000)} minute(s).`,
+          );
+        }
       }
 
       const paper = assemblePaper(
@@ -460,6 +505,7 @@ export class MockExamService {
           methods: [],
           rubric: [],
           matchedAnswers: [],
+          matchedByIndex: [],
           feedback: null,
         };
       }
@@ -556,34 +602,65 @@ export class MockExamService {
     };
   }
 
-  /** The student's most recent Mock Exam projected score (0–1000), or `null` before their first. */
-  async getLatestProjectedScore(userId: string): Promise<number | null> {
-    const report = await this.prisma.mockExamReport.findFirst({
-      where: { session: { userId } },
-      orderBy: { generatedAt: 'desc' },
-      select: { projectedScore: true },
-    });
-    return report?.projectedScore ?? null;
-  }
-
   /**
-   * @description The Dashboard Goal tab's score-change row (SCREEN_SPECS S4 v4.1): the latest
-   * Mock Exam's projected score against the one right before it. `null` together until there are
-   * at least two attempts to compare.
+   * @description The Dashboard Goal tab's Total Estimated TOPCIT Score (SCREEN_SPECS S4 v4.1) and
+   * its score-change row — Mock-Exam-only by design (see `CLOSED_DECISIONS.md`): `currentPoints`
+   * is `examHistoryScore`'s recency-weighted mean of every past attempt, `null` until the student
+   * has taken one. `scoreChangePoints`/`scoreChangeSinceLabel` diff that against the same
+   * exam-only aggregate reconstructed as of the student's previous attempt; `null` together until
+   * there are at least two. `roughPracticeProgress` is the separate, always-available
+   * practice-mastery signal (Zen/Targeted evidence only, never Mock Exam) that backs the
+   * "Rough Practice Progress" indicator shown alongside the official score, never blended into it.
    */
-  async getScoreChangeSincePrevious(
-    userId: string,
-  ): Promise<{ changePoints: number | null; sinceLabel: string | null }> {
-    const [latest, previous] = await this.prisma.mockExamReport.findMany({
+  async getAggregateEstimatedScore(userId: string): Promise<{
+    currentPoints: number | null;
+    scoreChangePoints: number | null;
+    scoreChangeSinceLabel: string | null;
+    roughPracticeProgress: number;
+  }> {
+    const reports = await this.prisma.mockExamReport.findMany({
       where: { session: { userId } },
-      orderBy: { generatedAt: 'desc' },
-      take: 2,
+      orderBy: { generatedAt: 'asc' },
       select: { projectedScore: true, generatedAt: true },
     });
-    if (!latest || !previous) return { changePoints: null, sinceLabel: null };
+    const topics = await this.contentBank.listSyllabusTopicsInOrder();
+    const practiceEstimates = await this.progressSync.getPracticeOnlyMasteryEstimates(
+      userId,
+      topics.map((topic) => topic.id),
+    );
+    const roughPracticeProgress = masteryImpliedScore(subjectPercents(topics, practiceEstimates));
+
+    if (reports.length === 0) {
+      return {
+        currentPoints: null,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+        roughPracticeProgress,
+      };
+    }
+
+    const currentPoints = Math.round(examHistoryScore(reports)!);
+
+    if (reports.length < 2) {
+      return {
+        currentPoints,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+        roughPracticeProgress,
+      };
+    }
+
+    const previous = reports[reports.length - 2]!;
+    const reportsAsOfPrevious = reports.filter(
+      (report) => report.generatedAt <= previous.generatedAt,
+    );
+    const previousPoints = Math.round(examHistoryScore(reportsAsOfPrevious)!);
+
     return {
-      changePoints: latest.projectedScore - previous.projectedScore,
-      sinceLabel: `since ${SCORE_CHANGE_DATE_FORMATTER.format(previous.generatedAt)}`,
+      currentPoints,
+      scoreChangePoints: currentPoints - previousPoints,
+      scoreChangeSinceLabel: `since ${SCORE_CHANGE_DATE_FORMATTER.format(previous.generatedAt)}`,
+      roughPracticeProgress,
     };
   }
 
@@ -701,7 +778,15 @@ export class MockExamService {
    * score-card headline; the single topic with the largest mastery gain since the previous
    * attempt (or since baseline, for the first); and each Knowledge Map section's mastery change
    * over that same window. The "likely range" has no statistical model behind it yet — a fixed
-   * margin around the latest score (`MOCK_EXAM_SCORE_RANGE_MARGIN`).
+   * margin around the latest score (`MOCK_EXAM_SCORE_RANGE_MARGIN`). The score-card headline
+   * (`latest.estimatedScore`) is Mock-Exam-only (`examHistoryScore`), same as the Dashboard's
+   * `getAggregateEstimatedScore` — the two must read identically everywhere. Each row in
+   * `history` still shows that attempt's own raw `projectedScore`, since those are a record of
+   * what each individual Mock Exam actually scored. `roughPracticeProgress` is the separate,
+   * always-available practice-mastery signal (never Mock Exam evidence) — present even with zero
+   * attempts, unlike `latest`, which is `null` until the first one. `biggestGainTopic`/
+   * `bySectionChange` deliberately keep reading the existing all-modes `MasteryEstimate`/
+   * snapshots — they describe syllabus mastery change itself, not a TOPCIT score estimate.
    */
   async getHistory(userId: string): Promise<MockExamHistoryOverview> {
     const reports = await this.prisma.mockExamReport.findMany({
@@ -727,24 +812,26 @@ export class MockExamService {
       };
     });
 
-    if (history.length === 0) {
-      return { history, latest: null, biggestGainTopic: null, bySectionChange: {} };
-    }
+    const topics = await this.contentBank.listSyllabusTopicsInOrder();
+    const practiceEstimates = await this.progressSync.getPracticeOnlyMasteryEstimates(
+      userId,
+      topics.map((topic) => topic.id),
+    );
+    const roughPracticeProgress = masteryImpliedScore(subjectPercents(topics, practiceEstimates));
 
-    const latest = {
-      estimatedScore: history[0]!.projectedScore,
-      rangeLow: Math.max(0, history[0]!.projectedScore - MOCK_EXAM_SCORE_RANGE_MARGIN),
-      rangeHigh: Math.min(
-        MOCK_EXAM_TOTAL_POINTS,
-        history[0]!.projectedScore + MOCK_EXAM_SCORE_RANGE_MARGIN,
-      ),
-      changeFromPrevious: history[0]!.changeFromPrevious ?? 0,
-    };
+    if (history.length === 0) {
+      return {
+        history,
+        latest: null,
+        biggestGainTopic: null,
+        bySectionChange: {},
+        roughPracticeProgress,
+      };
+    }
 
     // "Since the previous attempt" when there is one; otherwise since the diagnostic baseline.
     const previousAttemptAt = history[1] ? new Date(history[1]!.submittedAt) : null;
-    const [topics, estimates, snapshots] = await Promise.all([
-      this.contentBank.listSyllabusTopicsInOrder(),
+    const [estimates, snapshots] = await Promise.all([
       this.progressSync.getMasteryEstimates(userId),
       this.progressSync.getMasterySnapshots(userId),
     ]);
@@ -752,6 +839,22 @@ export class MockExamService {
     const beforeByTopic = previousAttemptAt
       ? estimatesAsOf(snapshots, previousAttemptAt)
       : baselineEstimates(snapshots).estimates;
+
+    // Estimated TOPCIT Score is Mock-Exam-only (see CLOSED_DECISIONS.md), same as the Dashboard's
+    // getAggregateEstimatedScore: a recency-weighted mean across every past attempt.
+    const currentPoints = Math.round(examHistoryScore(reports)!);
+    const previousPoints = previousAttemptAt
+      ? Math.round(
+          examHistoryScore(reports.filter((report) => report.generatedAt <= previousAttemptAt))!,
+        )
+      : null;
+
+    const latest = {
+      estimatedScore: currentPoints,
+      rangeLow: Math.max(0, currentPoints - MOCK_EXAM_SCORE_RANGE_MARGIN),
+      rangeHigh: Math.min(MOCK_EXAM_TOTAL_POINTS, currentPoints + MOCK_EXAM_SCORE_RANGE_MARGIN),
+      changeFromPrevious: previousPoints === null ? 0 : currentPoints - previousPoints,
+    };
 
     let biggestGainTopic: MockExamBiggestGainTopic | null = null;
     let bestDelta = 0;
@@ -783,7 +886,7 @@ export class MockExamService {
       }
     }
 
-    return { history, latest, biggestGainTopic, bySectionChange };
+    return { history, latest, biggestGainTopic, bySectionChange, roughPracticeProgress };
   }
 
   /** Every Mock Exam report generated since `since`, platform-wide — scores only, no student
@@ -835,11 +938,9 @@ export class MockExamService {
   }
 }
 
-/** Maps `QuestionType` to `PaperItemType` (the official TOPCIT paper's own type labels) — the two
- *  diverge: `CRITICAL_THINKING` isn't one of the official question types the real exam
- *  structure/score weights are defined over (`MOCK_EXAM_TYPE_SCORE_WEIGHTS`), so it has no paper
- *  slot and is filtered out by callers before this runs (see `toPaperCandidates`). */
-function toPaperItemType(type: Exclude<QuestionType, 'CRITICAL_THINKING'>): PaperItemType {
+/** Maps `QuestionType` to `PaperItemType` (the official TOPCIT paper's own type labels, plus
+ *  Critical Thinking's own slot — see `PAPER_TYPE_ORDER`). */
+function toPaperItemType(type: QuestionType): PaperItemType {
   switch (type) {
     case QuestionType.MULTIPLE_CHOICE:
       return 'MCQ';
@@ -847,25 +948,24 @@ function toPaperItemType(type: Exclude<QuestionType, 'CRITICAL_THINKING'>): Pape
       return 'SHORT_ANSWER';
     case QuestionType.DESCRIPTIVE:
       return 'DESCRIPTION';
+    case QuestionType.CRITICAL_THINKING:
+      return 'CRITICAL_THINKING';
   }
 }
 
 function toPaperCandidate(candidate: {
   id: string;
   topicId: string;
-  type: Exclude<QuestionType, 'CRITICAL_THINKING'>;
+  type: QuestionType;
   subjectCode: string;
 }): { id: string; topicId: string; type: PaperItemType; subjectCode: string } {
   return { ...candidate, type: toPaperItemType(candidate.type) };
 }
 
-/** Drops Critical Thinking candidates (no paper slot — see `toPaperItemType`) before mapping the
- *  rest onto `PaperCandidate`. The one place every `listMockExamCandidates()` result must pass
- *  through before reaching `canAssemblePaper`/`assemblePaper`. */
+/** Maps every `listMockExamCandidates()` result onto `PaperCandidate` — the one place every
+ *  result must pass through before reaching `canAssemblePaper`/`assemblePaper`. */
 function toPaperCandidates(
   candidates: Array<{ id: string; topicId: string; type: QuestionType; subjectCode: string }>,
 ): Array<{ id: string; topicId: string; type: PaperItemType; subjectCode: string }> {
-  return candidates
-    .filter((candidate) => candidate.type !== QuestionType.CRITICAL_THINKING)
-    .map((candidate) => toPaperCandidate(candidate as Parameters<typeof toPaperCandidate>[0]));
+  return candidates.map((candidate) => toPaperCandidate(candidate));
 }

@@ -5,10 +5,10 @@ import { RedisService } from './redis.service.js';
 
 describe('RedisRateLimiterService', () => {
   let service: RedisRateLimiterService;
-  let redis: { checkRateLimit: ReturnType<typeof vi.fn> };
+  let redis: { checkRateLimit: ReturnType<typeof vi.fn>; peekHits: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
-    redis = { checkRateLimit: vi.fn() };
+    redis = { checkRateLimit: vi.fn(), peekHits: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [RedisRateLimiterService, { provide: RedisService, useValue: redis }],
@@ -70,6 +70,33 @@ describe('RedisRateLimiterService', () => {
       timeToExpire: 60,
       isBlocked: false,
       timeToBlockExpire: 0,
+    });
+  });
+
+  describe('peek', () => {
+    it('reads the current hit count without incrementing it', async () => {
+      redis.peekHits.mockResolvedValue({ count: 12, ttlMs: 180_000 });
+
+      const result = await service.peek('ai-grading', 'user-1');
+
+      expect(redis.peekHits).toHaveBeenCalledWith('throttle:hits:ai-grading:user-1');
+      expect(result).toEqual({ totalHits: 12, timeToExpire: 180 });
+    });
+
+    it('reports zero hits for a key that has never been charged', async () => {
+      redis.peekHits.mockResolvedValue({ count: 0, ttlMs: 0 });
+
+      const result = await service.peek('ai-grading', 'user-1');
+
+      expect(result).toEqual({ totalHits: 0, timeToExpire: 0 });
+    });
+
+    it('fails open to a full budget (zero hits) when Redis is unavailable', async () => {
+      redis.peekHits.mockRejectedValue(new Error('Connection is closed.'));
+
+      const result = await service.peek('ai-grading', 'user-1');
+
+      expect(result).toEqual({ totalHits: 0, timeToExpire: 0 });
     });
   });
 });

@@ -22,7 +22,158 @@ out into the dated sections below.
   `priority`/the Roadmap page's `plan.topics`). Reopen if the syllabus/topic count grows
   materially, or if `RoadmapService.buildStudyPlan`'s `topics` query becomes a real backend cost.
 
+- **Whether to add a secondary AI API as a fallback when the primary Gemini provider hits its
+  free-tier quota — not decided either way.** Raised by the developer after the 2026-11-10
+  AI-grading-budget/Mock-Exam-cooldown work landed. `ai-gateway.service.ts` already distinguishes
+  quota exhaustion from a transient failure (`isQuotaExhausted`) and degrades gracefully — it flips
+  an app-wide `AI_UNAVAILABLE_REDIS_KEY` flag and callers get `succeeded: false`, never a throw —
+  and the per-account `chargeAiGradingBudget` pool plus the Mock Exam submission cooldown already
+  throttle usage before the quota is hit. Recommended against adding a fallback provider for now:
+  a second provider means maintaining two response formats/rate-limit semantics inside
+  `ai-gateway/`'s single choke point, plus a second API key/cost line, for a 5-person capstone —
+  only worth it if the `AI_UNAVAILABLE` flag is actually observed flipping in practice, not just
+  theoretically possible. Reopen if that flag starts flipping in logs/testing.
+
 ## BACKEND
+
+- **2026-11-10 — Reversed the 2026-11-10 "confidence-weighted blend" entry below: the Dashboard/
+  Progress Estimated TOPCIT Score is Mock-Exam-only again, with practice mastery split out into a
+  separate "Rough Practice Progress" indicator shown alongside it, never blended in.** The
+  developer argued the blend's own cold-start fix (practice-only until the first attempt, ramping
+  toward exam-trust by `FULL_CONFIDENCE_EXAM_COUNT = 3`) made the number misleading in the other
+  direction: it read as an official TOPCIT projection while actually being mostly unvalidated
+  practice mastery for a student's first two attempts. Decided: **(1)** `currentPoints` (Dashboard)
+  and `latest.estimatedScore` (Progress) are now `examHistoryScore` alone — `null`/absent until the
+  first Mock Exam attempt, no practice fallback. `scoreChangePoints`/`latest.changeFromPrevious`
+  diff that same exam-only aggregate against itself as of the previous attempt, instead of diffing
+  the old blend. **(2)** A new, always-available `roughPracticeProgress` field (same 0–1000 scale,
+  via `masteryImpliedScore`) is added alongside it on both `StudentDashboardGoal` and
+  `MockExamHistoryOverview` — computed from a new `ProgressSyncService.getPracticeOnlyMasteryEstimates`
+  path that **strictly excludes Mock Exam response evidence** (a new `modes` filter on
+  `loadTopicObservations`'s `where` clause, `{ mode: { in: [ZEN, TARGETED] } }`), kept deliberately
+  separate from the stored, all-modes `MasteryEstimate` every other mastery display still reads
+  unchanged (Knowledge Map, Study Radar, Library, Roadmap, cohort mastery, and this method's own
+  `biggestGainTopic`/`bySectionChange`, which are about syllabus mastery change, not a TOPCIT score
+  estimate). **(3)** UI: both the Dashboard's `GoalPanel` score bar and the Progress page's
+  `PbLevelMeter` now layer a dark `pb-green-700`/`pb-meter-fill` fill (the real, Mock-Exam-only
+  score) over a fainter `pb-green-200` fill (`roughPracticeProgress`), with a two-item color-dot
+  legend making clear the faint one is unofficial. `currentPoints` is `number | null` throughout
+  (`GoalPanelProps`, `StudentDashboardGoal`) — `null` shows `--` and a "Take a Mock Exam to get
+  your estimate" prompt instead of a fabricated 0. Removed `aggregateEstimatedScore`/
+  `AggregateScoreBasis`/`FULL_CONFIDENCE_EXAM_COUNT` from `score-aggregation.util.ts` entirely —
+  no longer used anywhere once both call sites (`MockExamService.getAggregateEstimatedScore`/
+  `getHistory`) were rewritten. No schema change — `getPracticeOnlyMasteryEstimates` is a pure
+  on-the-fly BKT recompute, nothing new persisted.
+
+- **2026-11-10 — Reversed the 2026-11-06 Mock Exam exclusion: Critical Thinking now gets a paper
+  slot, like the other three live question types.** The developer asked for the Mock Exam to show
+  (and grade) all four item types the content bank holds, closing a doc/code gap —
+  `topsprep-context`/`docs/FEATURES.md` already described Mock Exam as using "whatever item types
+  the content bank currently holds (MCQ/short answer/descriptive/critical thinking)," but
+  `mock-exam-blueprint.util.ts#PAPER_TYPE_ORDER` still only had three slots, so `toPaperCandidates`
+  (`mock-exam.service.ts`) silently dropped every Critical Thinking item before paper assembly.
+  Grading/mastery recording needed no change — `maxPointsFor`, `GradingService.grade`, and
+  `recordMockExamResponses` already handled `critical-thinking` content generically (reachable via
+  Zen/Targeted since the 2026-11-06 routing reversal); only the paper-assembly gate was closed.
+  Fixed by: adding `CRITICAL_THINKING` to `PAPER_TYPE_ORDER` and giving it a 48% score weight in
+  `MOCK_EXAM_TYPE_SCORE_WEIGHTS` (Performance's old, otherwise-unused share — the official exam has
+  no Critical Thinking weight to inherit, since the type doesn't exist on the real TOPCIT paper);
+  typical per-item points for the weight→quota conversion use the average of
+  `CRITICAL_THINKING_SCORE_TIERS` (40/60/80/100 → 70), since Critical Thinking has no fixed point
+  value; `toPaperItemType`/`toPaperCandidate`/`toPaperCandidates` in `mock-exam.service.ts` no
+  longer filter/exclude the type; `toMockExamQuestion` now passes through `subQuestionCount` for
+  Critical Thinking the same way it already did for Descriptive (sub-question tabs). Mock Exam's
+  per-item score display, subject scaling, and BKT mastery recompute are all type-agnostic over
+  `ScoredSlot`/`QuestionResponse`, so no further changes were needed there.
+
+- **2026-11-10 — Dashboard's Total Estimated TOPCIT Score is now a confidence-weighted blend
+  across every session ever answered, not just the newest Mock Exam attempt.** The developer
+  flagged that `goal.currentPoints` was literally `MockExamReport.projectedScore` of the single
+  most recent Mock Exam attempt (`MockExamService.getLatestProjectedScore`), and the "+42 since
+  Oct 1" change row was a raw diff between the two newest attempts
+  (`getScoreChangeSincePrevious`) — Zen/Targeted practice between Mock Exams had zero effect on
+  either number. Asked the developer how to blend Mock Exam history with practice-derived mastery,
+  and what the change-since delta should compare against; they chose (both recommended):
+  **(1) Score** = `aggregateEstimatedScore` in the new `mock-exam/score-aggregation.util.ts`:
+  blends `examHistoryScore` (a recency-weighted mean of _every_ past Mock Exam `projectedScore`,
+  `EXAM_RECENCY_DECAY = 0.7` per attempt-age step) with `masteryImpliedScore` (current per-topic
+  BKT `MasteryEstimate` — already a full-history aggregate across Zen/Targeted/Mock Exam — averaged
+  per M1-M4 subject via `subjectPercents` and scaled by the official TOPCIT point weights
+  365/265/235/135). Blend weight (`examConfidence`) grows with attempt count, reaching full trust
+  in exam history at `FULL_CONFIDENCE_EXAM_COUNT = 3` attempts; zero attempts is practice-only.
+  **(2) Change-since** = today's blended score vs. the same blend reconstructed as of the
+  student's previous Mock Exam attempt, via the existing `MasterySnapshot`/`estimatesAsOf`
+  point-in-time lookup (already used by `getHistory`'s "biggest gain" calculation) — same "since
+  &lt;date&gt;" label, now computed on the aggregate instead of one attempt's raw score. Wired into
+  `MockExamService.getAggregateEstimatedScore` (replacing the two removed methods above) and
+  `StudentService.getDashboardOverview`. Deliberately left `MockExamService.getBenchmark`
+  untouched — it intentionally uses only each student's latest report so retaking can't skew the
+  benchmark, an unrelated anti-gaming decision. `EXAM_RECENCY_DECAY`/`FULL_CONFIDENCE_EXAM_COUNT`
+  are initial defaults, not re-derived from any TOPCIT spec — revisit if the blend feels off in
+  practice.
+
+- **2026-11-10 — Pre-Assessment's contribution to the estimated TOPCIT score is now capped at a
+  quarter of the full scale, scaled linearly by performance — not read at near-full confidence off
+  5 questions/domain.** The user flagged that right after the 20-question Pre-Assessment (5
+  MCQ/domain, 25 points/domain), the Dashboard's estimated score and the Roadmap's readiness gauge
+  could read unfairly high — a lucky 5/5 in a domain fed almost directly (only clamped to
+  [0.05, 0.95]) into every topic's starting `MasteryEstimate` in that domain, and from there into
+  the 0–1000 score. Fix: both the API's BKT seeding (`diagnosticPrior` in
+  `apps/api/src/progress-sync/bkt.util.ts`) and the Roadmap's independent client-side readiness
+  calc (`readinessFrom` in `apps/student/lib/roadmap-view.ts`, which doesn't read `MasteryEstimate`
+  at all) now call one shared function, `shrinkDiagnosticRatio`
+  (`packages/types/src/constants/pre-assessment.constant.ts`). First pass tried a Beta-Binomial
+  blend toward a neutral 0.3 prior, but the developer rejected it: it couldn't reach true 0 or 1,
+  flooring around 20% and ceiling around 53%. They confirmed the actual intent is a straight linear
+  scale: 0/20 correct → exactly 0, 20/20 correct → exactly a quarter of the full scale (250/1000),
+  nothing in between, no floor. `shrinkDiagnosticRatio` now just multiplies the raw ratio by
+  `PRE_ASSESSMENT_PRIOR_CEILING = 0.25`. This supersedes the "Each domain's clamped score
+  (0.05–0.95) is the BKT prior for every topic in it" line of the 2026-11-01 pre-assessment entry
+  above: every domain's seeded mastery now lands in [0, 0.25] in direct proportion to that domain's
+  score, so a flawless 20/20 diagnostic caps the Dashboard score at exactly 250/1000 and a 0/20
+  result is exactly 0. The Pre-Assessment review screen's raw per-domain points/percent display and
+  the Roadmap's per-domain `focusAreas` percent are deliberately untouched — those report the
+  student's actual quiz performance, not a TOPCIT projection, so they stay honest/unscaled.
+
+- **2026-11-10 — Pre-Assessment now seeds each syllabus Topic from the specific diagnostic item
+  that tests it (discounted by hierarchy distance), not a blanket domain-wide average for every
+  topic.** The user flagged that the Library's and Progress tab's per-domain/section/topic mastery
+  numbers had the same unfairness as the Dashboard score, right after the diagnostic — confirmed:
+  every topic in a domain was being seeded with that domain's identical average (`progress-
+sync.service.ts`'s `loadTopicPriors`/`recordPreAssessmentResult`, keyed only by
+  `topic.subsection.section.domain.code`), even topics the 5-question/domain diagnostic never
+  touched. Investigated whether true per-topic attribution was even possible: each item only had a
+  free-text `subtopic` "working label" (`pre-assessment.json` meta.rules literally says these
+  aren't yet checked against the syllabus), no real `Topic.id`. Hand-matched all 20 items against
+  the real syllabus (`packages/db/src/syllabus-taxonomy.json`, Domain → Section → Subsection →
+  Topic) by reading each item's actual stem content, not just its label — found 5 of 20 items
+  (M3-3, M3-5, M4-2, M4-3, M4-4) test content with **no matching Topic at all** in that domain
+  (M4's syllabus has zero Project Management topics; M3's has no architecture-pattern or
+  availability topic). Shown this gap directly, the user chose to force-map them to the nearest
+  loose topic anyway (M4-2/3/4 → "IT Service & Governance"; M3-5 → "Storage & RAID"; M3-3 → their
+  own pick, "Operating Systems", since Pipes-and-Filters traces back to Unix pipes) rather than
+  pausing to add new syllabus topics or leaving them domain-only.
+  **Implementation:** added `topicName` (the exact real `Topic.name`) to every `pre-
+assessment.json` item and to `GradedPreAssessmentResponse`/`PreAssessmentItem` (`@topsprep/
+types`, `pre-assessment.schema.ts`) — no DB schema change, just richer JSON content. New
+  `progress-sync/topic-proximity.util.ts` (`nearestTopicPrior`) walks the Domain → Section →
+  Subsection → Topic chain: a topic gets the nearest tested topic's own result (earned ÷ points,
+  scaled to the existing `PRE_ASSESSMENT_PRIOR_CEILING = 0.25`), discounted by `NEARBY_TOPIC_DECAY
+= [1, 0.6, 0.3]` for distance 0/1/2 (same topic / same Subsection / same Section); distance 3+
+  (different Section, or no nearby match at all) falls back to the existing domain-blanket average
+  (`diagnosticPrior`) unchanged. The 60%/30% decay (the "Moderate" option, over "Gentle" 75%/40%
+  and "Steep" 50%/25%) was picked after reviewing concrete before/after numbers. A wrong answer on
+  the exact or nearby tested topic propagates as a low score at every tier — it never floors back
+  up to the domain average once a nearby match exists, matching "grade it a little lower depending
+  on distance" literally rather than only ever boosting upward. Wired into both
+  `recordPreAssessmentResult` (diagnostic submission) and `loadTopicPriors` (first practice on a
+  topic with no seeded `MasteryEstimate` yet), so the two can't drift apart. The Library and
+  Progress tab needed no separate code change — both already read `MasteryEstimate` straight from
+  the DB (confirmed: no independent client-side recompute like the old `roadmap-view.ts` bug), so
+  the refined seeding flows through automatically. Separately confirmed: none of this touches the
+  BKT _update_ mechanics (`bktPosterior`/`bktUpdate`) — a wrong Zen/Targeted/Mock Exam answer after
+  the diagnostic still lowers a topic's estimate below wherever the diagnostic seeded it, and vice
+  versa; the diagnostic only ever sets the starting point.
 
 - **2026-11-06 — Critical Thinking now gets sub-question tabs, matching Descriptive.** Follow-up
   to the Zen-routing fix below: the user noticed Critical Thinking lacked the "Question 1 |
@@ -206,7 +357,8 @@ page.tsx`'s edit-prefill and `ProfileSections.tsx`'s `Role` label map were missi
   with per-question points; questions and options shuffled per student (stable across reloads);
   an "I don't know" choice scores 0; taken once. Production serves it only when every item is
   `reviewStatus: "approved"` (design rule 3); development serves pending items with a banner.
-  Each domain's clamped score (0.05–0.95) is the BKT prior for every topic in it.
+  Each domain's score is the BKT prior for every topic in it — **superseded 2026-11-10**: no
+  longer the raw clamped ratio, now shrunk toward a neutral prior first (see that entry below).
 - **2026-11-01 — Official TOPCIT exam dates stay hard-coded (no scraping, no admin table yet).**
   `DEFAULT_EXAM_DATE_OPTIONS` (`packages/ui/src/constants/onboarding.constant.ts`) holds one
   official date, Nov 26, 2026, updated by hand when a new date is announced. Passed dates are
@@ -260,6 +412,114 @@ more`) instead of a new `Topic.description` column, so no new syllabus copy is w
   the schema). 0 `tsc` errors in `apps/admin`/`packages/ui`; `apps/api`'s 409 tests still pass
   unaffected. Side effect: `apps/student`'s own error count dropped from 104 to 43 just from the
   shared `packages/ui` fixes, though student itself is still a separate, not-yet-done pass.
+
+- **2026-11-10 — Descriptive/Critical Thinking AI-rubric: credit floors lowered, `excellent`
+  threshold loosened.** `docs/TO-RESOLVE.md` #42 tracked the rubric's quality-level structure
+  (`RUBRIC_QUALITY_THRESHOLDS`, `RUBRIC_QUALITY_CREDIT`, `DESCRIPTIVE_RUBRIC`) as an interim fixed
+  standard pending a later redesign. Reviewed with the developer (4 criteria, 5 levels,
+  threshold/credit tables unchanged in shape) — two numeric changes made in
+  `packages/types/src/constants/grading-rubric.constant.ts`:
+  - `RUBRIC_QUALITY_CREDIT`: `satisfactory` 85%→75%, `unsatisfactory` 70%→50%, `poor` 55%→25%
+    (`excellent` 100%, `incorrect` 0% unchanged) — the old floors let answers described as "mostly
+    inaccurate"/bare assertions still bank over half a criterion's points.
+  - `RUBRIC_QUALITY_THRESHOLDS.excellent`: 100→95 — a knife-edge 100% AI match was unreachable in
+    practice (LLM graders rarely output a clean 100), so a near-perfect answer always fell a full
+    tier to `satisfactory`.
+
+  Criteria/weights/level wording (`DESCRIPTIVE_RUBRIC`) and the other thresholds are untouched.
+  Updated `rubric-score.util.spec.ts` for the new numbers; `@topsprep/types` rebuilt
+  (`pnpm --filter @topsprep/types build`) since `apps/api` consumes the compiled output, not the
+  source — all 605 `apps/api` tests pass. `docs/question_bank/TOPCIT Rubric.md` updated to match
+  (credit columns on all four criteria tables — Description, Case Analysis, Programming,
+  Diagramming — and the Leniency table's `Standard` column, since all four share the same global
+  `RUBRIC_QUALITY_CREDIT`/`RUBRIC_QUALITY_THRESHOLDS` system; Case Analysis/Programming/Diagramming
+  have no live grading code yet, so this is spec-only for them today). `docs/TO-RESOLVE.md` #42
+  stays open (level _count_/wording redesign still deferred).
+
+- **2026-11-10 — Descriptive/Critical Thinking AI-rubric: thresholds and credit revised again,
+  superseding the same-day entry above.** After walking through a worked example showing the
+  prior revision could swing a fixed AI assessment from 50% to 80.5% of an item's points purely
+  from loosened thresholds stacking with raised credit, the developer specified new thresholds
+  directly and asked for credit to be set reasonably against them. Final values in
+  `packages/types/src/constants/grading-rubric.constant.ts`:
+  - `RUBRIC_QUALITY_THRESHOLDS`: `excellent` 95→90, `satisfactory` 85→75, `unsatisfactory` 65→50,
+    `poor` 40→35. Bands: Excellent 90-100 (10), Satisfactory 75-89 (15), Unsatisfactory 50-74 (25),
+    Poor 35-49 (15), Incorrect 0-34 (35) — `incorrect` kept as the widest zero-credit band, same
+    shape as the original spec.
+  - `RUBRIC_QUALITY_CREDIT`: `satisfactory` 75%→80%, `unsatisfactory` 50%→60%, `poor` 25%→40%
+    (`excellent` 100%, `incorrect` 0% unchanged). Each value is the approximate midpoint of its own
+    threshold band (e.g. Satisfactory 75-89 → mid ~82 → 80%), so credit tracks what a typical
+    answer in that band actually scored rather than being picked independently.
+
+  `rubric-score.util.spec.ts` updated for the new numbers; `@topsprep/types` rebuilt; all 605
+  `apps/api` tests pass. `docs/question_bank/TOPCIT Rubric.md` updated to match (same four tables
+  - Leniency table as the prior entry). `docs/TO-RESOLVE.md` #42 stays open.
+
+- **2026-11-10 — `RUBRIC_QUALITY_CREDIT` adjusted once more: even steps instead of per-band
+  midpoints.** The midpoint-derived credit above (100/80/60/40/0) jumped 40 points from
+  `incorrect`→`poor` but only 20 at every other boundary — the developer specified `poor` 25%,
+  `unsatisfactory` 50%, `satisfactory` 80%, `excellent` 100% instead, giving steps of 25/25/30/20.
+  No cliff at the bottom boundary anymore; this set is also stricter than the midpoint version
+  (below each band's own midpoint except `satisfactory`), which cuts further against the
+  mastery-overclaiming concern the whole rubric pass started from. `RUBRIC_QUALITY_THRESHOLDS`
+  unchanged (90/75/50/35) — only credit moved. `rubric-score.util.spec.ts` and
+  `docs/question_bank/TOPCIT Rubric.md` updated to match; `@topsprep/types` rebuilt; all 605
+  `apps/api` tests pass.
+
+- **2026-11-10 — Dropped the Study Roadmap's AI-written "why this topic" line; `templateReason`
+  (plain-number template) is now the only reason text, always.** Raised during an AI-prompt/
+  token-cost review: unlike rubric grading's free-text answers, the Roadmap's inputs
+  (`estimatePercent`, `targetPercent`, `observationCount`, `daysUntilExam`) are a handful of plain
+  numbers with no real judgement call for a model to make — the deterministic template already
+  existed and was already what every first page-load served (the AI line only replaced it
+  asynchronously, once cached). The developer confirmed cutting it rather than keeping the AI
+  "warmth" upgrade. Removed: `AiGatewayService.writeRoadmapReason`/`buildRoadmapReasonPrompt`,
+  `NO_PEER_COMPARISON_NOTICE`, `RoadmapReasonRequest` (`ai-grading.interface.ts`),
+  `AI_GATEWAY_TIMEOUT_MS`/`AI_GATEWAY_ROADMAP_REASON_MAX_OUTPUT_TOKENS` (now-unused constants);
+  `RoadmapService`'s Redis-backed cache/lock (`reasonFor`/`generateReason`,
+  `roadmap-reason:v1:*` keys) and its `AiGatewayService`/`RedisService` dependencies;
+  `AiGatewayModule` import from `roadmap.module.ts`; the now-unused `daysUntilExam` field on
+  `RoadmapStudentContext` (and the matching argument at its three call sites —
+  `student.service.ts` ×2, `admin-user-profile.service.ts` ×1). `docs/API-ENDPOINTS.md`'s Study
+  Roadmap section and `docs/TO-RESOLVE.md` #43 updated to match. All tests pass; the AI Gateway's
+  only remaining live caller is `gradeWithRubric`.
+
+- **2026-11-10 — Added a 30-minute per-account cooldown after a Mock Exam submission, before a
+  fresh attempt can start.** Raised in the same AI-prompt/token-cost review: `submitAttempt` grades
+  every answered item at once (`GRADING_CONCURRENCY`-bounded, but uncounted), so a submission can
+  trigger an AI call for every answered Description/Critical Thinking item — a volume the
+  per-request `@Throttle` on `POST /mock-exam/attempts/:id/submit` can't see, unlike the per-account
+  AI-grading budget Study Area/Zen already charges per answer (`StudentService
+.chargeAiGradingBudget`). The developer confirmed a 30-minute cooldown on the next _fresh_ start
+  (`startAttempt`, gated server-side inside its existing advisory-lock transaction, after the
+  open-attempt check — resuming an open attempt is never affected) rather than extending the
+  Zen/Study budget's shared pool to Mock Exam, to avoid one surface's AI usage throttling the
+  other. Does not reintroduce or touch the "no weekly limit — unlimited attempts" decision
+  (2026-10-31): attempts are still unlimited, just not instantly back-to-back. Backend:
+  `MOCK_EXAM_COOLDOWN_MS` (`mock-exam.service.ts`); `MockExamEligibility` gained
+  `availability: 'cooldown'` and `cooldownEndsAt` (`@topsprep/types`) so `getEligibility` can
+  report it ahead of a click, not just have `startAttempt` reject it after one. Frontend: every
+  button/card that leads to Mock Exam now disables while `availability === 'cooldown'` — the Review
+  tab's Mock Exam `PracticeModeCard` (grayed, with a live `MockExamCooldownChip` ticking MM:SS off
+  `cooldownEndsAt`, no extra network calls), the Recent Sessions empty-state and Study Radar
+  empty-state "Start Mock Exam" buttons, the Dashboard Benchmark empty-state CTA, Progress's
+  "Biggest gain"/"Score history" CTAs, and the Mock Exam onboarding page's own Start button (which
+  already disabled automatically once `cooldown` joined the `MockExamAvailability` union, but now
+  also shows the chip and an explanatory line). A new shared hook, `useMockExamEligibility`
+  (`apps/student/lib/hooks/`), wraps the eligibility query once (react-query, 30s poll) so every
+  one of those surfaces — including the onboarding page itself, refactored off its old one-shot
+  `useEffect` fetch — agrees and self-clears once the real cooldown passes, no manual reload
+  needed. `docs/API-ENDPOINTS.md`'s Mock Exam section updated to match. All tests pass.
+
+- **2026-11-10 — Hid the Zen Mode/Study Area Rationale tab's "Self-assessment" (Learning/
+  Reviewing/Mastered) buttons from MCQ and free-text questions.** The developer asked to hide
+  the feature rather than remove it. Implementation: a `SELF_ASSESSMENT_ENABLED = false` flag in
+  both `McqPractice.tsx` and `ShortAnswerPractice.tsx` (`packages/ui/src/components/
+practice-zen/`) gates the existing `<div>` block behind a conditional render — `
+SELF_ASSESSMENT_OPTIONS`, the `selfAssessment`/`onSelfAssessmentChange` props, and every caller
+  (`AdaptivePracticeHost.tsx`, `use-adaptive-practice-session.ts`, the Results read-only page) are
+  untouched, so the data plumbing still works end-to-end and the UI can be re-enabled later by
+  flipping the flag back to `true`. No backend/schema change.
 
 ## API-ENDPOINTS
 
@@ -572,3 +832,24 @@ practice-session,mock-exam}-item.interface.ts`, `constants/grading-rubric.consta
   Migration `20261106083953_study_plan_configured_at_and_default_all_days`. Also: password student
   accounts can't log in until `emailVerifiedAt` is set (403), and `/auth/register` no longer sets a
   refresh cookie.
+
+- **2026-11-10 — No mixed-type sub-questions.** Confirmed with the developer: a `Question` keeps
+  exactly one `QuestionType`; sub-questions (`///SUBQUESTIONS` in `questionText`, one
+  `ModelAnswer.modelText` entry per part) stay Description/Critical Thinking only — matching the
+  bank, where all 153 multi-part items are type 3/4 and none mix types. Related parts of different
+  types (e.g. an MCQ and a Short Answer about the same diagram) are authored as separate questions
+  that share the same context block. No schema change; rejected alternative was a per-part
+  `SubQuestion` table with its own type/answer key, which would have rippled into grading,
+  fixed per-type points, every student answer screen, and the Mock Exam's 75-item/1000-pt paper.
+
+- **2026-11-10 — Review queue audit trail on `QuestionDraft` + new `QuestionActivity` table.**
+  Confirmed with the developer: the Review queue's who-wrote/who-edited/rejection data lives only
+  on `QuestionDraft` (new `submittedById`, `lastEditedById`, `submittedAt`, `rejectionReason`,
+  `rejectedById`, `rejectedAt`), leaving `Question` untouched — this partly reverses the
+  2026-10-31 cut of `QuestionDraft`'s audit trail. Accepted trade-off: the author is lost once a
+  question is published, since approval deletes the `QuestionDraft` row. `ReviewStatus` gains
+  `DRAFT` so a draft is no longer stored as `REJECTED`. The Activity tab's history gets its own
+  `QuestionActivity` table (one row per added/imported/edited/submitted/approved/rejected/
+  moved-to-draft/deleted event, with a question-text/topic snapshot so deleted questions still
+  read correctly), used only for that tab. Rejected alternative: author/editor columns on
+  `Question`.

@@ -30,6 +30,7 @@ import { ExchangeGoogleCodeDto } from './dto/exchange-google-code.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto.js';
+import { SetPasswordDto } from './dto/set-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
@@ -178,6 +179,30 @@ export class AuthController {
       accessToken,
       refreshToken,
     } = await this.authService.changePassword(user.id, dto);
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      buildRefreshTokenCookieOptions(this.appConfig.cookieSecure, this.appConfig.cookieDomain),
+    );
+    return { user: updatedUser, accessToken };
+  }
+
+  // A Google-only account adding its first password (the service refuses once one exists). Same
+  // tight throttle as changePassword(): it writes a credential from an access token alone.
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @UseGuards(JwtAuthGuard)
+  @Post('set-password')
+  @HttpCode(HttpStatus.OK)
+  async setPassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: SetPasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthSession> {
+    const {
+      user: updatedUser,
+      accessToken,
+      refreshToken,
+    } = await this.authService.setPassword(user.id, dto);
     res.cookie(
       REFRESH_TOKEN_COOKIE_NAME,
       refreshToken,

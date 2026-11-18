@@ -6,6 +6,7 @@ import { refreshAccessToken, signOutLocally } from './authorized-fetch';
 export type PasswordChangeFailureKind =
   | 'incorrect-current-password'
   | 'no-password-set'
+  | 'password-already-set'
   | 'weak-new-password'
   | 'rate-limited'
   | 'session-expired'
@@ -15,6 +16,7 @@ export type PasswordChangeFailureKind =
 export const PASSWORD_CHANGE_FAILURE_MESSAGES: Record<PasswordChangeFailureKind, string> = {
   'incorrect-current-password': 'Your current password is incorrect.',
   'no-password-set': "This account signs in with Google and doesn't have a password to change.",
+  'password-already-set': 'This account already has a password. Reload the page to change it.',
   'weak-new-password':
     'Your new password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a number.',
   'rate-limited': 'Too many password change attempts. Please wait a few minutes and try again.',
@@ -49,6 +51,7 @@ export function classifyPasswordChangeFailure(
     if (message.includes('current password') || message.includes('currentpassword')) {
       return 'incorrect-current-password';
     }
+    if (message.includes('already has a password')) return 'password-already-set';
     if (message.includes('google') || message.includes('no password')) return 'no-password-set';
     if (message.includes('newpassword')) return 'weak-new-password';
   }
@@ -70,8 +73,30 @@ export async function changePassword(
   apiBaseUrl: string,
   payload: { currentPassword: string; newPassword: string },
 ): Promise<AuthSession> {
+  return postPasswordRoute(apiBaseUrl, '/auth/change-password', payload);
+}
+
+/**
+ * @description Adds a first password to a Google-only account via `POST /auth/set-password`.
+ * Same handling as `changePassword` (token refresh-and-retry, new access token stored, form errors
+ * stay on the form).
+ * @param apiBaseUrl - The app's `API_BASE_URL`.
+ * @param payload - The new password.
+ */
+export async function setPassword(
+  apiBaseUrl: string,
+  payload: { newPassword: string },
+): Promise<AuthSession> {
+  return postPasswordRoute(apiBaseUrl, '/auth/set-password', payload);
+}
+
+async function postPasswordRoute(
+  apiBaseUrl: string,
+  path: string,
+  payload: object,
+): Promise<AuthSession> {
   const send = (): Promise<Response> =>
-    fetch(`${apiBaseUrl}/auth/change-password`, {
+    fetch(`${apiBaseUrl}${path}`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...authHeader() },

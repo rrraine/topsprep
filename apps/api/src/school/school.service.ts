@@ -21,6 +21,22 @@ export interface PendingSchool {
 export type ResolveSchoolInput = { schoolId: string } | { schoolName: string };
 
 const MAX_SUGGESTIONS = 8;
+const NO_PARTIAL_MATCH = 3;
+
+/**
+ * @description How well a typed fragment matches a school's normalized name, lower is better:
+ * 0 name starts with it, 1 a word in the name starts with it, 2 every typed word appears
+ * somewhere in the name, `NO_PARTIAL_MATCH` otherwise. Lets the dropdown narrow as the student
+ * types instead of waiting for a near-complete name.
+ */
+export function partialMatchTier(query: string, name: string): number {
+  if (name.startsWith(query)) return 0;
+  if (name.split(' ').some((word) => word.startsWith(query)) || name.includes(` ${query}`))
+    return 1;
+  const tokens = query.split(' ').filter(Boolean);
+  if (tokens.length > 0 && tokens.every((token) => name.includes(token))) return 2;
+  return NO_PARTIAL_MATCH;
+}
 
 /**
  * @description Internal-only — owns the `schools` table (admin-curated school listing, replacing
@@ -69,19 +85,28 @@ export class SchoolService {
       select: { id: true, name: true, normalizedName: true },
     });
 
-    return approved
-      .map((school) => ({
-        id: school.id,
-        name: school.name,
-        similarity:
-          1 -
-          levenshteinDistance(normalizedQuery, school.normalizedName) /
-            Math.max(normalizedQuery.length, school.normalizedName.length),
-      }))
-      .filter((school) => school.similarity >= FUZZY_MATCH_THRESHOLD)
-      .sort((a, b) => b.similarity - a.similarity)
-      .slice(0, MAX_SUGGESTIONS)
-      .map(({ id, name }) => ({ id, name }));
+    return (
+      approved
+        .map((school) => ({
+          id: school.id,
+          name: school.name,
+          tier: partialMatchTier(normalizedQuery, school.normalizedName),
+          similarity:
+            1 -
+            levenshteinDistance(normalizedQuery, school.normalizedName) /
+              Math.max(normalizedQuery.length, school.normalizedName.length),
+        }))
+        // A partial name ("cebu inst") must match as it is typed; the fuzzy floor alone only
+        // passes near-complete names, so it now just catches typos.
+        .filter(
+          (school) => school.tier < NO_PARTIAL_MATCH || school.similarity >= FUZZY_MATCH_THRESHOLD,
+        )
+        .sort(
+          (a, b) => a.tier - b.tier || b.similarity - a.similarity || a.name.localeCompare(b.name),
+        )
+        .slice(0, MAX_SUGGESTIONS)
+        .map(({ id, name }) => ({ id, name }))
+    );
   }
 
   /** The display name for an already-resolved `schoolId` (Account › Profile, Dashboard reads). */

@@ -68,13 +68,20 @@ export interface SubmitPreAssessmentRequest {
   responses: PreAssessmentResponseInput[];
 }
 
-/** One question's graded outcome, as stored on the result row (audit only). */
+/** One question's graded outcome, as stored on the result row. `points`/`module`/`topicName` are
+ *  the question's own static properties (not graded facts), carried along so the per-topic
+ *  diagnostic-prior seeding (`progress-sync/topic-proximity.util.ts`) can match this response back
+ *  to the real syllabus topic it tested without a second lookup against the question file. */
 export interface GradedPreAssessmentResponse {
   questionId: string;
   /** The picked option's original index, `'idk'`, or `null` when skipped. */
   choice: number | 'idk' | null;
   timeMs: number;
   earned: number;
+  points: number;
+  module: TopcitModuleCode;
+  /** The real syllabus `Topic.name` this question tests — see `PreAssessmentItem.topicName`. */
+  topicName: string;
 }
 
 /** One question in the pre-assessment review, with the student's answer and the answer key. */

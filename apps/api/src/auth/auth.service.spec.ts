@@ -776,6 +776,57 @@ describe('AuthService', () => {
     });
   });
 
+  describe('setPassword', () => {
+    const setPasswordDto = { newPassword: 'NewPassw0rd!' };
+
+    it('gives a Google-only account its first password and rotates every session', async () => {
+      prisma.user.findUnique.mockResolvedValue({ passwordHash: null });
+      prisma.user.update.mockResolvedValue(safeUser);
+
+      const result = await service.setPassword('user_1', setPasswordDto);
+
+      const updateArgs = prisma.user.update.mock.calls[0]?.[0];
+      // The null condition in `where` is what makes a concurrent second call fail.
+      expect(updateArgs.where).toEqual({ id: 'user_1', passwordHash: null });
+      expect(updateArgs.data.passwordHash).not.toBe(setPasswordDto.newPassword);
+      expect(tokenRevocation.revokeAllSessionsForUser).toHaveBeenCalledWith('user_1');
+      expect(result.accessToken).toBe('signed.jwt.token');
+    });
+
+    it('refuses an account that already has a password', async () => {
+      prisma.user.findUnique.mockResolvedValue({ passwordHash: 'existing-hash' });
+
+      await expect(service.setPassword('user_1', setPasswordDto)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(tokenRevocation.revokeAllSessionsForUser).not.toHaveBeenCalled();
+    });
+
+    it('refuses when a concurrent call set the password first', async () => {
+      prisma.user.findUnique.mockResolvedValue({ passwordHash: null });
+      prisma.user.update.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('not found', {
+          code: 'P2025',
+          clientVersion: 'test',
+        }),
+      );
+
+      await expect(service.setPassword('user_1', setPasswordDto)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(tokenRevocation.revokeAllSessionsForUser).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the account no longer exists', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.setPassword('user_1', setPasswordDto)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+    });
+  });
+
   describe('deleteAccount', () => {
     const deleteDto = { currentPassword: 'CorrectPassw0rd!' };
     let currentPasswordHash: string;

@@ -21,12 +21,13 @@ const VALID_MODULE_CODES = new Set(['M1', 'M2', 'M3', 'M4']);
 
 const EMPTY_GOAL: StudentDashboardGoal = {
   levelLabel: null,
-  currentPoints: 0,
+  currentPoints: null,
   targetPoints: 0,
   pointsToNextLevel: 0,
   scoreChangePoints: null,
   scoreChangeSinceLabel: null,
   masteryProgress: { percent: 0, targetPercent: 0 },
+  roughPracticeProgress: 0,
 };
 
 const EMPTY_MISSION: StudentDashboardMission = {
@@ -57,6 +58,7 @@ const EMPTY_COUNTDOWN: StudentDashboardCountdown = {
   minutes: 0,
   examDateLabel: null,
   goalLevelLabel: null,
+  examHasPassed: false,
 };
 
 const EMPTY_STREAK: StudentDashboardStreak = {
@@ -185,7 +187,7 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
     daysUntilExam: numberOrNull(body.daysUntilExam),
     goal: {
       levelLabel: stringOrNull(goal.levelLabel),
-      currentPoints: numberOrDefault(goal.currentPoints, EMPTY_GOAL.currentPoints),
+      currentPoints: numberOrNull(goal.currentPoints),
       targetPoints: numberOrDefault(goal.targetPoints, EMPTY_GOAL.targetPoints),
       pointsToNextLevel: numberOrDefault(goal.pointsToNextLevel, EMPTY_GOAL.pointsToNextLevel),
       scoreChangePoints: numberOrNull(goal.scoreChangePoints),
@@ -199,6 +201,10 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
               targetPercent: goal.masteryProgress.targetPercent,
             }
           : EMPTY_GOAL.masteryProgress,
+      roughPracticeProgress: numberOrDefault(
+        goal.roughPracticeProgress,
+        EMPTY_GOAL.roughPracticeProgress,
+      ),
     },
     missions: Array.isArray(body.missions) ? body.missions.map(parseMission) : [],
     hasTakenPreAssessment: booleanOrDefault(
@@ -236,6 +242,7 @@ function mapDashboardOverviewResponse(raw: unknown): StudentDashboardOverview {
       minutes: numberOrDefault(countdown.minutes, EMPTY_COUNTDOWN.minutes),
       examDateLabel: stringOrNull(countdown.examDateLabel),
       goalLevelLabel: stringOrNull(countdown.goalLevelLabel),
+      examHasPassed: booleanOrDefault(countdown.examHasPassed, EMPTY_COUNTDOWN.examHasPassed),
     },
     streak: {
       currentStreakDays: numberOrDefault(streak.currentStreakDays, EMPTY_STREAK.currentStreakDays),

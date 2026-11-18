@@ -1,4 +1,5 @@
 import {
+  CRITICAL_THINKING_SCORE_TIERS,
   DESCRIPTIVE_POINTS,
   MCQ_POINTS,
   MOCK_EXAM_SUBJECTS,
@@ -8,18 +9,29 @@ import {
 } from '@topsprep/types';
 
 /** Question types in the order a TOPCIT paper presents them within a subject. `PERFORMANCE` was
- *  dropped from the schema entirely, and `CRITICAL_THINKING` has no paper slot (not one of the
- *  official TOPCIT types the exam structure/score weights are defined over) — only these three
- *  remain. */
-export const PAPER_TYPE_ORDER = ['MCQ', 'SHORT_ANSWER', 'DESCRIPTION'] as const;
+ *  dropped from the schema entirely and has no slot. `CRITICAL_THINKING` isn't one of the
+ *  official TOPCIT types either, but every Mock Exam must show (and grade) all four live item
+ *  types the content bank holds, so it gets a slot too (2026-11-10 — see `CLOSED_DECISIONS.md`). */
+export const PAPER_TYPE_ORDER = [
+  'MCQ',
+  'SHORT_ANSWER',
+  'DESCRIPTION',
+  'CRITICAL_THINKING',
+] as const;
 export type PaperItemType = (typeof PAPER_TYPE_ORDER)[number];
 
 // Typical points per item, used only to turn the official score-weight shares into question
-// counts.
+// counts. Critical Thinking has no fixed point value (admin-set per item, one of
+// `CRITICAL_THINKING_SCORE_TIERS`) — the tiers' average stands in for "typical" here.
+const TYPICAL_CRITICAL_THINKING_POINTS =
+  CRITICAL_THINKING_SCORE_TIERS.reduce((sum, tier) => sum + tier, 0) /
+  CRITICAL_THINKING_SCORE_TIERS.length;
+
 const TYPICAL_POINTS: Record<PaperItemType, number> = {
   MCQ: MCQ_POINTS,
   SHORT_ANSWER: SHORT_ANSWER_POINTS,
   DESCRIPTION: DESCRIPTIVE_POINTS,
+  CRITICAL_THINKING: TYPICAL_CRITICAL_THINKING_POINTS,
 };
 
 export interface PaperCandidate {
@@ -56,10 +68,11 @@ function largestRemainder(shares: number[], total: number): number[] {
 
 /**
  * @description How many items of each type a subject's slice of the paper should hold. Aims at
- * the official score-weight shares (MCQ 19%, Short Answer 12%, Description 21%, Performance 48%)
- * converted to question counts via typical per-item points, then caps each type at what the bank
- * actually has and hands the shortfall to the types that do have items (MCQ first). An MCQ-only
- * bank therefore yields an all-MCQ paper with the official subject counts.
+ * each type's score-weight share (MCQ 19%, Short Answer 12%, Description 21%, Critical Thinking
+ * 48% — standing in for the official exam's Performance share) converted to question counts via
+ * typical per-item points, then caps each type at what the bank actually has and hands the
+ * shortfall to the types that do have items (MCQ first). An MCQ-only bank therefore yields an
+ * all-MCQ paper with the official subject counts.
  */
 export function typeQuotas(
   itemCount: number,
@@ -144,7 +157,7 @@ function pickSpread(
  * @description Assembles one 75-item paper: each official subject's exact item count (M1 21, M2 19,
  * M3 18, M4 17), its type mix from `typeQuotas`, items spread across topics and preferring ones
  * the student hasn't had on an earlier paper. Ordered subject by subject, MCQ → Short Answer →
- * Description → Performance within each, like the real exam.
+ * Description → Critical Thinking within each, like the real exam orders its own types.
  * @returns `null` when the bank can't fill the official structure.
  */
 export function assemblePaper(

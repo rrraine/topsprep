@@ -46,7 +46,7 @@ const OPTION_SEPARATOR = '|';
 const TEMPLATE_CSV = [
   'question,topic,type,status,options,correctAnswer,modelAnswer,aiExplanationText,context,criticalThinkingScore',
   '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,',
-  '"Explain how you would design a rate limiter for a public API.","Software Engineering",description,under-review,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A rate limiter caps how many requests a client can make in a window.","A public API is receiving abusive traffic from a small number of clients.",',
+  '"The [Context] describes a traffic problem. Explain how you would design a rate limiter for this public API.","Software Engineering",description,under-review,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A rate limiter caps how many requests a client can make in a window.","A public API is receiving abusive traffic from a small number of clients.",',
   '"Weigh the trade-offs of normalizing vs. denormalizing a reporting database.","Data Management",critical-thinking,under-review,,,"Normalizing reduces redundancy but costs join performance; denormalizing speeds reads but risks inconsistency — the right call depends on read/write ratio.","There is no single correct answer — explain your reasoning.",,60',
 ].join('\n');
 
@@ -394,7 +394,7 @@ export function ImportCsvModal({
                 </li>
                 <li>
                   <span className="font-semibold">context</span> is optional for every type — shown
-                  above the question
+                  above the question, which must then refer to it as [Context]
                 </li>
                 <li>
                   <span className="font-semibold">status</span> is optional (

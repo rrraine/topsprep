@@ -77,18 +77,23 @@ export function PbGuidedTour({
   useEffect(() => {
     if (!open) return;
 
+    // Handled keys stop here, so a tour opened over a `Modal` (which also closes on Escape)
+    // doesn't close the modal underneath it too.
     function handleKeyDown(event: KeyboardEvent): void {
       if (event.key === 'Escape') {
+        event.stopPropagation();
         onClose();
         return;
       }
       if (event.key === 'ArrowRight' || event.key === 'Enter') {
         event.preventDefault();
+        event.stopPropagation();
         goNext();
         return;
       }
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
+        event.stopPropagation();
         setStepIndex((prev) => Math.max(0, prev - 1));
       }
     }
@@ -103,8 +108,9 @@ export function PbGuidedTour({
       });
     }
 
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    // Capture phase on `window` runs before any `document` listener, e.g. `Modal`'s.
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [open, onClose, steps.length]);
 
   if (!open || !step) return null;
@@ -194,7 +200,9 @@ export function PbGuidedTour({
               onClick={() =>
                 isLast ? onClose() : setStepIndex((prev) => Math.min(steps.length - 1, prev + 1))
               }
-              className="rounded-full bg-pb-action px-4 py-2 text-[13px] font-bold text-pb-surface hover:bg-pb-action-hover"
+              // `--pb-action` comes from pebble.css, which only the Student app loads — the Admin
+              // app falls back to its own primary-button ink.
+              className="rounded-full bg-[var(--pb-action,var(--pb-ink))] px-4 py-2 text-[13px] font-bold text-pb-surface hover:bg-[var(--pb-action-hover,var(--pb-ink-hover))]"
             >
               {isLast ? 'Done' : 'Next'}
             </button>

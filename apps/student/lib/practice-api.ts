@@ -1,7 +1,14 @@
-import type { PracticeAreaOverview, PracticeRecentSession } from '@topsprep/types';
+import type {
+  AiGradingBudgetStatus,
+  PracticeAreaOverview,
+  PracticeRecentSession,
+} from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
-import { PRACTICE_AREA_OVERVIEW_ENDPOINT } from '../app/constants/practice.constant';
+import {
+  AI_GRADING_BUDGET_ENDPOINT,
+  PRACTICE_AREA_OVERVIEW_ENDPOINT,
+} from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
 
 const VALID_SESSION_MODES = new Set(['Zen Mode', 'Study Area', 'Mock Exam']);
@@ -77,4 +84,23 @@ export async function fetchPracticeAreaOverview(
 
   const raw: unknown = await response.json();
   return mapPracticeAreaOverviewResponse(raw);
+}
+
+/**
+ * @description Fetches the AI Grading Usage bar's data — a read-only peek at the Zen/Targeted
+ * AI-grading budget, never a call that itself spends a use.
+ * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
+ */
+export async function fetchAiGradingBudget(signal?: AbortSignal): Promise<AiGradingBudgetStatus> {
+  const response = await authorizedFetch(`${API_BASE_URL}${AI_GRADING_BUDGET_ENDPOINT}`, {
+    credentials: 'include',
+    headers: { ...authHeader() },
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch AI grading budget: ${response.status}`);
+  }
+
+  return (await response.json()) as AiGradingBudgetStatus;
 }

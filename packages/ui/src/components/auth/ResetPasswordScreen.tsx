@@ -173,7 +173,7 @@ function ResetPasswordForm({
     <>
       <div className="flex flex-col">
         <h2 className={tokens.heading}>Set a new password</h2>
-        <p className={tokens.subheading}>Choose a new password for your TOPSPREP account.</p>
+        <p className={tokens.subheading}>Choose a new password for your Pebble account.</p>
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col pt-6">

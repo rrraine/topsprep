@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildLibraryOverview,
   domainDisplayName,
+  libraryPercentByTopic,
   sectionDisplayName,
   topicDisplayNum,
   type RawLibraryTopic,
@@ -170,5 +171,24 @@ describe('library display names', () => {
     expect(section.num).toBe('1.1');
     expect(section.name).toBe('Software Fundamentals');
     expect(section.subtopics[0]!.num).toBe('1.1.1');
+  });
+});
+
+describe('libraryPercentByTopic', () => {
+  it('ignores pre-assessment seeds (0 answers) so a first-time student shows nothing', () => {
+    const map = libraryPercentByTopic([
+      { topicId: 't1', estimate: 0.4, observationCount: 0 },
+      { topicId: 't2', estimate: 0.7, observationCount: 0 },
+    ]);
+    expect(map.size).toBe(0);
+  });
+
+  it('keeps a topic only once it has at least one answer', () => {
+    const map = libraryPercentByTopic([
+      { topicId: 't1', estimate: 0.4, observationCount: 0 },
+      { topicId: 't2', estimate: 0.666, observationCount: 3 },
+    ]);
+    expect(map.get('t1')).toBeUndefined();
+    expect(map.get('t2')).toBe(67);
   });
 });

@@ -11,6 +11,7 @@ describe('toExamCountdown', () => {
       minutes: 0,
       examDateLabel: null,
       goalLevelLabel: null,
+      examHasPassed: false,
     });
   });
 
@@ -35,6 +36,7 @@ describe('toExamCountdown', () => {
     expect(countdown.minutes).toBe(0);
     expect(countdown.examDateLabel).toBe('Sat, Oct 10');
     expect(countdown.goalLevelLabel).toBe('Level 3 — Competent');
+    expect(countdown.examHasPassed).toBe(false);
   });
 
   it('splits a partial-day remainder into days/hours/minutes', () => {
@@ -59,6 +61,28 @@ describe('toExamCountdown', () => {
     expect(countdown.hours).toBe(0);
     expect(countdown.minutes).toBe(0);
     expect(countdown.examDateLabel).toBe('Sat, Oct 10');
+    expect(countdown.examHasPassed).toBe(true);
+  });
+
+  it('treats the exam date itself as already "passed" for recommendation purposes', () => {
+    const examDate = new Date('2026-10-10T00:00:00Z');
+    // 2026-10-10 23:00 Asia/Manila — still within the exam's calendar day, not the day after.
+    const now = new Date('2026-10-10T15:00:00Z');
+
+    const countdown = toExamCountdown(examDate, null, now);
+
+    expect(countdown.days).toBe(0);
+    expect(countdown.examHasPassed).toBe(true);
+  });
+
+  it('is not yet passed one minute before the exam day starts', () => {
+    const examDate = new Date('2026-10-10T00:00:00Z');
+    // 2026-10-09 23:59 Asia/Manila = 2026-10-09T15:59:00Z — one minute before the exam instant.
+    const now = new Date('2026-10-09T15:59:00Z');
+
+    const countdown = toExamCountdown(examDate, null, now);
+
+    expect(countdown.examHasPassed).toBe(false);
   });
 
   it('uses the full "month day, year" label once the exam is a year or more away', () => {
@@ -71,7 +95,7 @@ describe('toExamCountdown', () => {
     expect(countdown.examDateLabel).toBe('January 1, 2028');
   });
 
-  it('clamps to all-zero exactly at the exam instant', () => {
+  it('clamps to all-zero and flips examHasPassed exactly at the exam instant', () => {
     const examDate = new Date('2026-10-10T00:00:00Z');
     const now = new Date('2026-10-09T16:00:00Z');
 
@@ -80,6 +104,7 @@ describe('toExamCountdown', () => {
     expect(countdown.days).toBe(0);
     expect(countdown.hours).toBe(0);
     expect(countdown.minutes).toBe(0);
+    expect(countdown.examHasPassed).toBe(true);
   });
 });
 

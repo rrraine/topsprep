@@ -27,7 +27,13 @@ async function bootstrap(): Promise<void> {
   // Auth API's CORS policy is locked to known client origins only — never wildcarded
   // (CONVENTIONS.md §4.8, ARCHITECTURE.md §9). `credentials: true` is required for the
   // refresh-token cookie to be sent cross-origin from the Student/Admin clients.
-  app.enableCors({ origin: config.corsAllowedOrigins, credentials: true });
+  // `Retry-After` is exposed so the clients can tell a rate-limited user exactly how long to wait
+  // (browsers hide non-safelisted response headers from cross-origin scripts by default).
+  app.enableCors({
+    origin: config.corsAllowedOrigins,
+    credentials: true,
+    exposedHeaders: ['Retry-After'],
+  });
   // Unsigned — the refresh token itself is already a signed JWT, so a second signature layer on
   // the cookie wrapper adds nothing. Needed so `POST /auth/refresh` can read the httpOnly
   // refresh-token cookie via `req.cookies` (docs/TO-RESOLVE.md #2); nothing else in this backend

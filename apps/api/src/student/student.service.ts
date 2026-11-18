@@ -2,17 +2,17 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { ThrottlerException } from '@nestjs/throttler';
 import { SessionMode } from '@topsprep/db';
 import type {
+  AiGradingBudgetStatus,
   CodeExecutionRequest,
   CodeExecutionResult,
   PreAssessmentResult,
   PreAssessmentReview,
   PreAssessmentView,
   SubmitPreAssessmentRequest,
-  ExplanationRequest,
-  ExplanationResult,
   ItemGradingResult,
   KnowledgeMapOverview,
   LibraryOverview,
+  MockExamHistoryOverview,
   PracticeAreaOverview,
   PracticeConfig,
   PracticeRecentSession,
@@ -32,6 +32,7 @@ import type {
   TopicMasteryEstimate,
 } from '@topsprep/types';
 import {
+  MOCK_EXAM_SUBJECTS,
   TOPCIT_LEVEL_SCORE_FLOORS,
   topcitGoalLevelLabel,
   topcitLevelForScore,
@@ -46,6 +47,7 @@ import {
   maxPointsFor,
   parsePracticeItemAnswer,
   toAnswerReveal,
+  validFreeTextPartCount,
   type GradableContent,
 } from '../content-bank/index.js';
 import { AppConfigService } from '../config/index.js';
@@ -66,7 +68,8 @@ import { MockExamService } from '../mock-exam/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
-import { buildLibraryOverview } from './library-overview.util.js';
+import { buildLibraryOverview, libraryPercentByTopic } from './library-overview.util.js';
+import { studyDaysUntilExam } from './study-days-remaining.util.js';
 import {
   buildSessionResult,
   buildSessionResultItemDetail,
@@ -99,7 +102,7 @@ const UP_NEXT_CAROUSEL_SIZE = 3;
 
 // Per-account AI-grading budget — a little above AiCallThrottleGuard's 20/5min, since a practice
 // session answers items back-to-back, but still a hard ceiling on billed AI calls per account.
-const AI_GRADING_WINDOW_MS = 300_000;
+const AI_GRADING_WINDOW_MS = 600_000;
 const AI_GRADING_LIMIT = 30;
 
 /** MCQ and Short Answer (always exact-match now) grade deterministically; Description/Critical
@@ -125,7 +128,6 @@ export class StudentService {
     private readonly authService: AuthService,
     private readonly executionService: ExecutionService,
     private readonly progressSyncService: ProgressSyncService,
-    private readonly aiGatewayService: AiGatewayService,
     private readonly contentBankService: ContentBankService,
     private readonly gradingService: GradingService,
     private readonly roadmapService: RoadmapService,
@@ -136,6 +138,7 @@ export class StudentService {
     private readonly supportService: SupportService,
     private readonly preAssessmentService: PreAssessmentService,
     private readonly schoolService: SchoolService,
+    private readonly aiGateway: AiGatewayService,
   ) {}
 
   /** Onboarding/Account › Profile's school typeahead. See `SchoolService.suggest`'s doc comment. */
@@ -169,22 +172,6 @@ export class StudentService {
   ): Promise<CodeExecutionResult | MockExamRunResult> {
     const result = await this.executionService.run(request);
     return context === 'mock-exam' ? redactRunResultForMockExam(result) : result;
-  }
-
-  /**
-   * @description Per-item explanation. The item's `aiExplanationText` is now generated and
-   * stored at authoring time (`Question.aiExplanationText`, NOT NULL) rather than cached
-   * on-demand — so this just reads it straight back when the item is real. Same
-   * demo/stepping-stone caveat as `runCode`: the item's question/correct-answer text still comes
-   * straight from the client for now rather than a Content Bank lookup by `itemId`, so a
-   * client-supplied `itemId` that doesn't reference a real `Question` falls through to a fresh
-   * AI Gateway call instead.
-   */
-  async explainItem(request: ExplanationRequest): Promise<ExplanationResult> {
-    const explanation = await this.contentBankService.getExplanation(request.itemId);
-    if (explanation) return { succeeded: true, explanation };
-
-    return this.aiGatewayService.explainItem(request);
   }
 
   async startPracticeSession(
@@ -296,6 +283,7 @@ export class StudentService {
       methods: ['revealed'],
       rubric: [],
       matchedAnswers: [],
+      matchedByIndex: [],
       feedback: null,
     };
     const mastery = await this.progressSyncService.recordPracticeResponse({
@@ -340,7 +328,13 @@ export class StudentService {
     await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
 
     const answer = parsePracticeItemAnswer(item.content, rawAnswer);
-    if (mayCallAi(item.content)) await this.chargeAiGradingBudget(userId);
+    // Only the subquestions the deterministic gate clears reach the AI (`GradingService` grades
+    // each one independently) — the budget charge mirrors that exactly, one use per part that
+    // will actually call the AI, 0 if none will.
+    if (mayCallAi(item.content)) {
+      const validParts = validFreeTextPartCount(item.content, answer);
+      if (validParts > 0) await this.chargeAiGradingBudget(userId, validParts);
+    }
     const grading = await this.gradingService.grade(item, answer);
 
     const mastery = await this.progressSyncService.recordPracticeResponse({
@@ -363,23 +357,62 @@ export class StudentService {
   }
 
   /**
+   * @description Read-only peek at the Zen/Targeted AI-grading budget `chargeAiGradingBudget`
+   * charges against — what the tokens-left bar (session header, Dashboard, Review tab) renders.
+   * Never increments the count itself, so reading it never costs the student a use. Also reports
+   * `available` — app-wide, from `AiGatewayService.isAiAvailable()` — so the bar can show a fixed
+   * "AI is not available right now" state once the AI's own quota is exhausted, regardless of how
+   * much of this account's own budget is left.
+   */
+  async getAiGradingBudget(userId: string): Promise<AiGradingBudgetStatus> {
+    if (this.appConfig.isTest) {
+      return {
+        remaining: AI_GRADING_LIMIT,
+        limit: AI_GRADING_LIMIT,
+        percentRemaining: 100,
+        resetsInSeconds: 0,
+        available: true,
+      };
+    }
+    const [{ totalHits, timeToExpire }, available] = await Promise.all([
+      this.rateLimiter.peek('ai-grading', userId),
+      this.aiGateway.isAiAvailable(),
+    ]);
+    const remaining = Math.max(0, AI_GRADING_LIMIT - totalHits);
+    return {
+      remaining,
+      limit: AI_GRADING_LIMIT,
+      percentRemaining: Math.round((remaining / AI_GRADING_LIMIT) * 100),
+      resetsInSeconds: timeToExpire,
+      available,
+    };
+  }
+
+  /**
    * Per-account brake on AI-graded answers — the same cost concern as `AiCallThrottleGuard`, but
    * charged only for item types that can reach the AI, so a fast MCQ/Identification session (no AI
-   * call) is never blocked by it. Never throws on a Redis outage (`RedisRateLimiterService`).
+   * call) is never blocked by it. Charges one unit per AI call the answer is about to make
+   * (`validFreeTextPartCount` — N for an N-subquestion Description/Critical Thinking answer with N
+   * parts clearing the floor, fewer if some don't), so the tokens-left bar (`getAiGradingBudget`)
+   * reflects real AI spend, not just response count. Stops at the first blocked increment rather
+   * than always spending the full `uses` count. Never throws on a Redis outage
+   * (`RedisRateLimiterService`).
    */
-  private async chargeAiGradingBudget(userId: string): Promise<void> {
+  private async chargeAiGradingBudget(userId: string, uses: number): Promise<void> {
     if (this.appConfig.isTest) return;
-    const { isBlocked, timeToBlockExpire } = await this.rateLimiter.checkAndIncrement(
-      'ai-grading',
-      userId,
-      AI_GRADING_WINDOW_MS,
-      AI_GRADING_LIMIT,
-      AI_GRADING_WINDOW_MS,
-    );
-    if (isBlocked) {
-      throw new ThrottlerException(
-        `Too many AI-graded answers — try again in ${timeToBlockExpire} seconds`,
+    for (let i = 0; i < uses; i++) {
+      const { isBlocked, timeToBlockExpire } = await this.rateLimiter.checkAndIncrement(
+        'ai-grading',
+        userId,
+        AI_GRADING_WINDOW_MS,
+        AI_GRADING_LIMIT,
+        AI_GRADING_WINDOW_MS,
       );
+      if (isBlocked) {
+        throw new ThrottlerException(
+          `Too many AI-graded answers — try again in ${timeToBlockExpire} seconds`,
+        );
+      }
     }
   }
 
@@ -391,14 +424,12 @@ export class StudentService {
   async getStudyPlanOverview(userId: string): Promise<StudyPlanOverview> {
     const user = await this.authService.findSafeUserById(userId);
     const effectiveTargetExamDate = user.targetExamDate ?? user.customTargetExamDate;
-    const countdown = toExamCountdown(
-      effectiveTargetExamDate,
-      user.goalCompetencyLevel,
-      new Date(),
-    );
+    const now = new Date();
+    const countdown = toExamCountdown(effectiveTargetExamDate, user.goalCompetencyLevel, now);
     const plan = await this.roadmapService.buildStudyPlan(userId, {
       goalCompetencyLevel: user.goalCompetencyLevel,
-      daysUntilExam: daysUntilExamFrom(countdown),
+      studyDaysUntilExam: studyDaysUntilExam(now, effectiveTargetExamDate, user.studyDays),
+      examHasPassed: countdown.examHasPassed,
     });
     return {
       ...plan,
@@ -408,6 +439,15 @@ export class StudentService {
         targetExamDate: effectiveTargetExamDate ? toIsoDateOnly(effectiveTargetExamDate) : null,
       },
     };
+  }
+
+  /**
+   * @description Progress page's Mock Exam history and "Biggest gain" slot — always the real
+   * mastery-gain topic from `mockExamService.getHistory` (or `null` when no topic's mastery
+   * actually improved since the last attempt), never a roadmap fallback.
+   */
+  async getMockExamHistory(userId: string): Promise<MockExamHistoryOverview> {
+    return this.mockExamService.getHistory(userId);
   }
 
   /**
@@ -503,13 +543,15 @@ export class StudentService {
    * the matching option — distinct from the Dashboard's derived `countdown`.
    */
   async getProfileOverview(userId: string): Promise<StudentProfileOverview> {
-    const [user, activity] = await Promise.all([
+    const [user, activity, hasPassword] = await Promise.all([
       this.authService.findSafeUserById(userId),
       this.progressSyncService.getStudyActivitySummary(userId),
+      this.authService.hasPassword(userId),
     ]);
     const school = user.schoolId ? await this.schoolService.getSchoolById(user.schoolId) : null;
 
     return {
+      hasPassword,
       identity: { firstName: user.firstName, lastName: user.lastName, email: user.email },
       program: null,
       university: school?.name ?? null,
@@ -542,11 +584,7 @@ export class StudentService {
       this.progressSyncService.getLatestResultByItem(userId),
     ]);
 
-    const masteryPercentByTopic = new Map(
-      masteryEstimates.map((estimate) => [estimate.topicId, Math.round(estimate.estimate * 100)]),
-    );
-
-    return buildLibraryOverview(topics, masteryPercentByTopic, lastResultByItem);
+    return buildLibraryOverview(topics, libraryPercentByTopic(masteryEstimates), lastResultByItem);
   }
 
   /**
@@ -661,30 +699,30 @@ export class StudentService {
   async getDashboardOverview(userId: string): Promise<StudentDashboardOverview> {
     const user = await this.authService.findSafeUserById(userId);
     const now = new Date();
-    const countdown = toExamCountdown(
-      user.targetExamDate ?? user.customTargetExamDate,
-      user.goalCompetencyLevel,
-      now,
-    );
+    const effectiveTargetExamDate = user.targetExamDate ?? user.customTargetExamDate;
+    const countdown = toExamCountdown(effectiveTargetExamDate, user.goalCompetencyLevel, now);
     const daysUntilExam = daysUntilExamFrom(countdown);
 
-    const [activity, plan, weekStats, latestScore, radar, scoreChange, benchmark, preAssessment] =
+    const [activity, plan, weekStats, aggregateScore, radar, benchmark, preAssessment] =
       await Promise.all([
         this.progressSyncService.getStudyActivitySummary(userId),
         this.roadmapService.buildStudyPlan(userId, {
           goalCompetencyLevel: user.goalCompetencyLevel,
-          daysUntilExam,
+          studyDaysUntilExam: studyDaysUntilExam(now, effectiveTargetExamDate, user.studyDays),
+          examHasPassed: countdown.examHasPassed,
         }),
         this.progressSyncService.getAnswerStatsSince(userId, startOfStudyWeek(now)),
-        this.mockExamService.getLatestProjectedScore(userId),
+        this.mockExamService.getAggregateEstimatedScore(userId),
         this.progressInsightsService.getStudyProfileRadar(userId, user.goalCompetencyLevel),
-        this.mockExamService.getScoreChangeSincePrevious(userId),
         this.mockExamService.getBenchmark(userId),
         this.progressSyncService.getPreAssessmentResult(userId),
       ]);
 
-    const currentPoints = latestScore ?? 0;
-    const currentLevel = topcitLevelForScore(currentPoints);
+    const currentPoints = aggregateScore.currentPoints;
+    // Pre-Mock-Exam, there's no real score to bucket into a level yet — default the level-progress
+    // math to the bottom (0) rather than guessing from practice; the headline itself shows `--`
+    // separately via `currentPoints` staying `null`.
+    const currentLevel = topcitLevelForScore(currentPoints ?? 0);
     const nextFloor = TOPCIT_LEVEL_SCORE_FLOORS[currentLevel] ?? null;
     const goalFloor =
       user.goalCompetencyLevel !== null
@@ -695,13 +733,16 @@ export class StudentService {
     // "Up next" freezes to the very first topic the roadmap ever suggested for this student —
     // diagnostic-takers and skippers alike — captured lazily the first time this ever loads,
     // rather than re-picked as mastery changes afterward (unlike `priority`, which re-ranks live).
+    // Once the exam date has passed there's nothing left to recommend at all, so this frozen pick
+    // is suppressed too — otherwise it would keep resurfacing a topic the roadmap itself has
+    // already stopped suggesting.
     let firstSuggestedTopicId = user.firstSuggestedTopicId ?? null;
     if (firstSuggestedTopicId === null && priority.topicId !== null) {
       await this.authService.setFirstSuggestedTopicIfUnset(userId, priority.topicId);
       firstSuggestedTopicId = priority.topicId;
     }
     const frozenTopic =
-      firstSuggestedTopicId !== null
+      firstSuggestedTopicId !== null && !countdown.examHasPassed
         ? plan.topics.find((topic) => topic.id === firstSuggestedTopicId)
         : undefined;
     // No frozen topic resolvable (nothing ever captured yet, or it's no longer a valid syllabus
@@ -757,10 +798,11 @@ export class StudentService {
         levelLabel: topcitGoalLevelLabel(user.goalCompetencyLevel),
         currentPoints,
         targetPoints: goalFloor,
-        pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - currentPoints),
-        scoreChangePoints: scoreChange.changePoints,
-        scoreChangeSinceLabel: scoreChange.sinceLabel,
+        pointsToNextLevel: nextFloor === null ? 0 : Math.max(0, nextFloor - (currentPoints ?? 0)),
+        scoreChangePoints: aggregateScore.scoreChangePoints,
+        scoreChangeSinceLabel: aggregateScore.scoreChangeSinceLabel,
         masteryProgress: toMasteryProgress(radar),
+        roughPracticeProgress: aggregateScore.roughPracticeProgress,
       },
       missions,
       hasTakenPreAssessment: preAssessment !== null,
@@ -875,19 +917,26 @@ const MODULE_LABELS: Record<TopcitModuleCode, string> = {
 };
 
 /**
- * Goal tab's mastery-progress bar: the student's average current mastery across M1–M4 against
- * the goal level's required mastery, both straight from the same radar the TOPCIT Profile card
- * uses so the two never disagree. `percent` is truthfully 0 — not omitted — until at least one
- * module has a current mastery; `targetPercent` (the goal level's requirement) is always known,
- * so the bar and its labels still render in that empty state instead of disappearing.
+ * Goal tab's mastery-progress bar: the student's mastery across M1–M4 against the goal level's
+ * required mastery, both straight from the same radar the TOPCIT Profile card uses so the two
+ * never disagree. Weighted by each subject's official TOPCIT point share (`MOCK_EXAM_SUBJECTS` —
+ * the same 365/265/235/135 split the Mock Exam itself scores against), not a plain average — a
+ * subject with no current estimate counts as 0 of its own weight rather than being excluded, so
+ * practicing only one subject can't make the bar read as if the whole syllabus were covered.
+ * `percent` is truthfully 0 — not omitted — until at least one module has a current mastery (the
+ * weighted sum is naturally 0 in that case); `targetPercent` (the goal level's requirement) is
+ * always known, so the bar and its labels still render in that empty state instead of
+ * disappearing.
  */
 function toMasteryProgress(
   radar: StudyProfileRadar,
 ): StudentDashboardOverview['goal']['masteryProgress'] {
-  const tracked = radar.axes.filter((axis) => axis.current !== null);
-  if (tracked.length === 0) return { percent: 0, targetPercent: radar.targetPercent };
-  const average = tracked.reduce((sum, axis) => sum + axis.current!, 0) / tracked.length;
-  return { percent: Math.round(average), targetPercent: radar.targetPercent };
+  const totalWeight = MOCK_EXAM_SUBJECTS.reduce((sum, subject) => sum + subject.points, 0);
+  const weightedSum = radar.axes.reduce((sum, axis) => {
+    const weight = MOCK_EXAM_SUBJECTS.find((subject) => subject.code === axis.code)?.points ?? 0;
+    return sum + weight * (axis.current ?? 0);
+  }, 0);
+  return { percent: Math.round(weightedSum / totalWeight), targetPercent: radar.targetPercent };
 }
 
 /**

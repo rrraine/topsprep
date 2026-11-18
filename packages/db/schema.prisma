@@ -85,6 +85,12 @@ model User {
   reportedProblems       ReportedProblem[]
   sessionCounter         UserSessionCounter?
 
+  draftsSubmitted          QuestionDraft[]    @relation("QuestionDraftSubmittedBy")
+  draftsLastEdited         QuestionDraft[]    @relation("QuestionDraftLastEditedBy")
+  draftsRejected           QuestionDraft[]    @relation("QuestionDraftRejectedBy")
+  questionActivities       QuestionActivity[] @relation("QuestionActivityActor")
+  authoredQuestionActivity QuestionActivity[] @relation("QuestionActivityQuestionAuthor")
+
   @@map("users")
 }
 
@@ -246,10 +252,12 @@ model DescriptionGradingConfig {
   @@map("description_grading_configs")
 }
 
+/// `DRAFT`: not yet sent for review. `PENDING`: under review. `REJECTED`: sent back with a reason.
 enum ReviewStatus {
   PENDING
   APPROVED
   REJECTED
+  DRAFT
 }
 
 /// Renamed from `PracticeItem`. Class-table-inheritance parent: every `Question` row holds all
@@ -295,6 +303,7 @@ model Question {
   /// Present iff this `Question` is still in the review workflow — see `QuestionDraft`'s doc
   /// comment. At most one of `questionItem`/`questionDraft` is non-null at a time (app-enforced).
   questionDraft QuestionDraft?
+  activities    QuestionActivity[]
 
   @@index([domainId])
   @@index([topicId])
@@ -375,19 +384,77 @@ model ContextBlockImage {
 /// duplicate (domain/topic/type/text/explanation/score) now lives only on the related `Question`
 /// — fixing the former gap where a draft silently lost its type-specific content until promoted
 /// (see `Question`'s doc comment; was flagged `KNOWN GAP` in `content-bank.service.ts` and
-/// `docs/CODE-MAP.md` prior to this change). Deliberately has no submitter/reviewer/notes column
-/// (dropped per the original pasted spec, unchanged here) and no own `createdAt`/`updatedAt` —
-/// the related `Question.createdAt`/`updatedAt` (DB-trigger-maintained) cover both, since editing
-/// a draft's content is editing the `Question` row. On `APPROVED`, the (not yet built)
-/// `review-queue/` promotion step is expected to create the matching `QuestionItem` row and
-/// delete this row in the same transaction — `APPROVED` is never a resting state, same as before.
+/// `docs/CODE-MAP.md` prior to this change). No own `createdAt`/`updatedAt` — the related
+/// `Question.createdAt`/`updatedAt` (DB-trigger-maintained) cover both, since editing a draft's
+/// content is editing the `Question` row. On `APPROVED`, the (not yet built) `review-queue/`
+/// promotion step is expected to create the matching `QuestionItem` row and delete this row in
+/// the same transaction — `APPROVED` is never a resting state, same as before.
+///
+/// The Review queue's audit fields live here, not on `Question` (CLOSED_DECISIONS.md, DATABASE,
+/// 2026-11-10), so they're gone once a question is published. All are nullable: rows from before
+/// they existed have no recorded author. `lastEditedById` can't approve the question — someone
+/// else has to check it. The full history lives in `QuestionActivity`.
 model QuestionDraft {
   id       String       @id @db.Uuid
   question Question     @relation(fields: [id], references: [id], onDelete: Cascade)
   status   ReviewStatus @default(PENDING)
 
+  submittedById   String?   @map("submitted_by_id") @db.Uuid
+  submittedBy     User?     @relation("QuestionDraftSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  lastEditedById  String?   @map("last_edited_by_id") @db.Uuid
+  lastEditedBy    User?     @relation("QuestionDraftLastEditedBy", fields: [lastEditedById], references: [id], onDelete: SetNull)
+  /// When it last moved to `PENDING`. Null while it has never been sent for review.
+  submittedAt     DateTime? @map("submitted_at") @db.Timestamptz(3)
+  /// Set together on reject, cleared when it's sent for review again.
+  rejectionReason String?   @map("rejection_reason")
+  rejectedById    String?   @map("rejected_by_id") @db.Uuid
+  rejectedBy      User?     @relation("QuestionDraftRejectedBy", fields: [rejectedById], references: [id], onDelete: SetNull)
+  rejectedAt      DateTime? @map("rejected_at") @db.Timestamptz(3)
+
   @@index([status])
+  @@index([submittedById])
   @@map("question_drafts")
+}
+
+/// Everything that can happen to a question, as shown in the Review queue's Activity tab —
+/// mirrors `QUESTION_BANK_ACTIVITY_KINDS` in @topsprep/types.
+enum QuestionActivityKind {
+  ADDED
+  IMPORTED
+  EDITED
+  SUBMITTED
+  APPROVED
+  REJECTED
+  MOVED_TO_DRAFT
+  DELETED
+}
+
+/// One question-bank event for the Review queue's Activity tab, and nothing else. Append-only.
+/// `questionExcerpt`/`topicName` are copied at write time so the history still reads correctly
+/// after the question is deleted (`questionId` is then set null). `questionAuthorId` is copied
+/// from `QuestionDraft.submittedById` at write time too, since that row is gone after approval —
+/// it's what "about your question" is worked out from. An import is one row with `count` > 1.
+model QuestionActivity {
+  id               String               @id @default(uuid(7)) @db.Uuid
+  kind             QuestionActivityKind
+  actorId          String               @map("actor_id") @db.Uuid
+  actor            User                 @relation("QuestionActivityActor", fields: [actorId], references: [id], onDelete: Restrict)
+  questionId       String?              @map("question_id") @db.Uuid
+  question         Question?            @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  questionAuthorId String?              @map("question_author_id") @db.Uuid
+  questionAuthor   User?                @relation("QuestionActivityQuestionAuthor", fields: [questionAuthorId], references: [id], onDelete: SetNull)
+  questionExcerpt  String?              @map("question_excerpt")
+  topicName        String?              @map("topic_name")
+  count            Int                  @default(1)
+  /// The rejection reason, on `REJECTED` rows only.
+  reason           String?
+  occurredAt       DateTime             @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  @@index([occurredAt])
+  @@index([actorId, occurredAt])
+  @@index([kind, occurredAt])
+  @@index([questionId])
+  @@map("question_activities")
 }
 
 /// `DIAGNOSTIC`/`STUDY_AREA` modes are dropped per the pasted spec — a deliberate scope cut, not

@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  AiTokensBar,
+  MockExamCooldownChip,
   MockExamIcon,
   PageHeader,
   PbGuidedTour,
@@ -8,10 +10,12 @@ import {
   PracticeModeCard,
   RecentSessionsList,
   ZenIcon,
+  useGuidedTour,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
-import { useGuidedTour } from '../../lib/hooks/use-guided-tour';
+import { useAiGradingBudget } from '../../lib/hooks/use-ai-grading-budget';
+import { useMockExamEligibility } from '../../lib/hooks/use-mock-exam-eligibility';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 
@@ -26,6 +30,9 @@ const ACTIVE_ITEM_ID = 'practice';
 export default function PracticeAreaPage(): React.JSX.Element {
   const router = useRouter();
   const { data, error } = usePracticeAreaOverview();
+  const { data: eligibility } = useMockExamEligibility();
+  const mockExamCoolingDown = eligibility?.availability === 'cooldown';
+  const { data: aiBudget } = useAiGradingBudget();
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
   const [tourOpen, setTourOpen] = useGuidedTour('review', shellProps.identity.email);
 
@@ -33,6 +40,17 @@ export default function PracticeAreaPage(): React.JSX.Element {
     <PebbleStudentShell {...shellProps} onHelpClick={() => setTourOpen(true)}>
       <div className="flex min-w-0 flex-1 flex-col gap-6">
         <PageHeader title="Review" subtitle="Pick how you want to study today." />
+
+        {aiBudget ? (
+          <AiTokensBar
+            strip
+            remaining={aiBudget.remaining}
+            limit={aiBudget.limit}
+            percentRemaining={aiBudget.percentRemaining}
+            resetsInSeconds={aiBudget.resetsInSeconds}
+            available={aiBudget.available}
+          />
+        ) : null}
 
         {error ? (
           <p className="text-[12px] text-pb-red-600">
@@ -61,6 +79,12 @@ export default function PracticeAreaPage(): React.JSX.Element {
               chips={['75 questions', '150 min', 'Scored']}
               tone="surface"
               onStart={() => router.push('/practice/mock-exam')}
+              disabled={mockExamCoolingDown}
+              statusChip={
+                mockExamCoolingDown && eligibility?.cooldownEndsAt ? (
+                  <MockExamCooldownChip cooldownEndsAt={eligibility.cooldownEndsAt} />
+                ) : undefined
+              }
             />
           </div>
         </div>
@@ -76,6 +100,7 @@ export default function PracticeAreaPage(): React.JSX.Element {
             }}
             onStartZen={() => router.push('/practice/zen')}
             onStartMockExam={() => router.push('/practice/mock-exam')}
+            mockExamDisabled={mockExamCoolingDown}
           />
         </div>
       </div>

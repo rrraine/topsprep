@@ -26,6 +26,7 @@ import { DomainBusinessIcon } from '../icons/DomainBusinessIcon';
 import { DomainDataIcon } from '../icons/DomainDataIcon';
 import { DomainSecurityIcon } from '../icons/DomainSecurityIcon';
 import { DomainSoftwareIcon } from '../icons/DomainSoftwareIcon';
+import { TopicIcon } from '../icons/topic/TopicIcon';
 import { useAfterFirstPaint } from '../progress/mastery-style';
 import { PbHourglass } from '../pebble/PbHourglass';
 import { PbMasteryRing } from '../pebble/PbMastery';
@@ -50,6 +51,10 @@ export interface UpNextCardProps {
    *  `true` only while the plan is still on its defaults (`!StudentDashboardOverview.studyPlanConfigured`). */
   needsPlanSetup?: boolean;
   onSetUpPlan?: () => void;
+  /** Swaps the "No mission yet" empty slide for an exam-specific one when there's nothing to
+   *  recommend because the goal's exam date has already gone by (`StudentDashboardOverview.
+   *  countdown.examHasPassed`), rather than just "caught up for now". */
+  examHasPassed?: boolean;
 }
 
 const EMPTY_UP_NEXT_SLIDE: StudentDashboardMission = {
@@ -62,6 +67,12 @@ const EMPTY_UP_NEXT_SLIDE: StudentDashboardMission = {
   competencyPercent: null,
   activityCount: 0,
   estimatedMinutes: 0,
+};
+
+const EXAM_PASSED_UP_NEXT_SLIDE: StudentDashboardMission = {
+  ...EMPTY_UP_NEXT_SLIDE,
+  description: 'Your exam date has passed',
+  reasonText: 'Set a new TOPCIT exam date in your study plan to get a fresh recommendation.',
 };
 
 /** One slide of the "Up next" carousel: either a roadmap topic, or the leading Diagnostic
@@ -93,10 +104,12 @@ export function UpNextCard({
   onViewPlan,
   showDiagnosticCta = false,
   onStartDiagnostic,
+  examHasPassed = false,
 }: Readonly<UpNextCardProps>): React.JSX.Element {
-  const missionSlides: UpNextSlide[] = (
-    slides.length > 0 ? slides.slice(0, 3) : [EMPTY_UP_NEXT_SLIDE]
-  ).map((mission) => ({ kind: 'mission', mission }));
+  const emptySlide = examHasPassed ? EXAM_PASSED_UP_NEXT_SLIDE : EMPTY_UP_NEXT_SLIDE;
+  const missionSlides: UpNextSlide[] = (slides.length > 0 ? slides.slice(0, 3) : [emptySlide]).map(
+    (mission) => ({ kind: 'mission', mission }),
+  );
   // Plan setup leads (first-time students), then the Diagnostic CTA, then the roadmap topics.
   const displaySlides: UpNextSlide[] = [
     ...(needsPlanSetup ? [{ kind: 'plan-setup' } as const] : []),
@@ -148,9 +161,8 @@ export function UpNextCard({
           <h2 className="line-clamp-2 text-[22px] leading-[1.2] font-extrabold tracking-[-0.01em] text-pb-ink">
             Set up your study plan
           </h2>
-          <p className="line-clamp-2 max-w-[420px] text-[12px] leading-[1.5] text-pb-muted">
-            Choose which days you&apos;ll study and how long each session is. Until then we assume
-            every day, 30 minutes.
+          <p className="line-clamp-1 max-w-[420px] truncate text-[12px] leading-[1.5] text-pb-muted">
+            Choose your study days and session length
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
             <button
@@ -243,13 +255,14 @@ export function UpNextCard({
       {/* Bleeds past the card's own padding entirely (prototype: `margin:-24px -24px -24px 0`) so
        * it reads larger than its column; the card's own `overflow-hidden` clips it back to the
        * rounded corners. The image is absolutely positioned inside this box, so it never sets the
-       * card's height: the box just stretches to whatever height the text needs (194px by
-       * default). Its column has a fixed width (180px, 220px from `lg`) because the box has no
+       * card's height. The box has a fixed 194px height (the card's default height) and does NOT
+       * stretch with the text: slides with longer text make the card taller, and a stretching box
+       * would resize the illustration every time the carousel changes slide. Its column has a fixed width (180px, 220px from `lg`) because the box has no
        * content width of its own — a content-sized column would collapse to nothing. Hidden on
        * phones, where the card is a single text column. */}
       <div
-        className={`relative -mt-6 ml-0 hidden sm:block ${
-          hasMultipleSlides ? '-mr-14 -mb-9' : '-mr-6 -mb-6'
+        className={`relative -mt-6 ml-0 hidden h-[194px] self-start sm:block ${
+          hasMultipleSlides ? '-mr-14' : '-mr-6'
         }`}
       >
         <img
@@ -683,23 +696,33 @@ export function MonthPanel({
 export interface GoalPanelProps {
   /** `null` until the student has a goal level set. */
   levelLabel: string | null;
-  currentPoints: number;
+  /** The Mock-Exam-only Estimated TOPCIT Score — `null` until the student's first attempt. */
+  currentPoints: number | null;
   targetPoints: number;
   /** +42 / −10 vs an earlier score — `null` until there's an earlier Mock Exam to compare with. */
   scoreChangePoints: number | null;
   /** e.g. "since Oct 1" — paired with `scoreChangePoints`, `null` together with it. */
   scoreChangeSinceLabel: string | null;
-  /** Average current mastery across M1–M4 vs. the goal level's required mastery. `percent` is
-   *  truthfully 0 until the student has answered at least one question in any module —
-   *  `targetPercent` is always known, so the bar still renders in that empty state. */
+  /** Current mastery across M1–M4 vs. the goal level's required mastery, weighted by each
+   *  subject's official TOPCIT point share — a subject not yet practiced counts as 0 of its own
+   *  weight rather than being left out. `percent` is truthfully 0 until the student has answered
+   *  at least one question in any module — `targetPercent` is always known, so the bar still
+   *  renders in that empty state. */
   masteryProgress: { percent: number; targetPercent: number };
+  /** A separate, always-available rough estimate from practice mastery alone (Zen/Targeted
+   *  evidence only, never Mock Exam) — rendered as a fainter fill behind the real score, never
+   *  blended into it. Unofficial. */
+  roughPracticeProgress: number;
 }
 
 /**
  * @description "Goal" tab content (v4.1, SCREEN_SPECS S4) of the Your week / Month / Goal card:
  * current vs. target score with a progress bar, overall mastery progress toward the goal level,
  * and the score change since an earlier date. Content only — no card shell, since the caller
- * renders it inside the shared file-tab panel (Standards §6.9).
+ * renders it inside the shared file-tab panel (Standards §6.9). The score bar layers two fills:
+ * a dark `currentPoints` fill (the real, Mock-Exam-only score) over a fainter
+ * `roughPracticeProgress` fill (an unofficial practice-based rough level) — see
+ * `CLOSED_DECISIONS.md` for why these are deliberately never blended into one number.
  */
 export function GoalPanel({
   currentPoints,
@@ -707,10 +730,15 @@ export function GoalPanel({
   scoreChangePoints,
   scoreChangeSinceLabel,
   masteryProgress,
+  roughPracticeProgress,
 }: Readonly<GoalPanelProps>): React.JSX.Element {
   const progressPercent =
-    targetPoints > 0 ? Math.min(100, (currentPoints / targetPoints) * 100) : 0;
-  const pointsToTarget = Math.max(0, targetPoints - currentPoints);
+    targetPoints > 0 && currentPoints !== null
+      ? Math.min(100, (currentPoints / targetPoints) * 100)
+      : 0;
+  const practiceProgressPercent =
+    targetPoints > 0 ? Math.min(100, (roughPracticeProgress / targetPoints) * 100) : 0;
+  const pointsToTarget = currentPoints === null ? null : Math.max(0, targetPoints - currentPoints);
   const masteryPercent =
     masteryProgress.targetPercent > 0
       ? Math.min(100, (masteryProgress.percent / masteryProgress.targetPercent) * 100)
@@ -721,7 +749,7 @@ export function GoalPanel({
       <div>
         <div className="flex items-baseline justify-between gap-3">
           <p className="text-[34px] leading-none font-bold tracking-[-0.02em] text-pb-ink tabular-nums">
-            {currentPoints}
+            {currentPoints === null ? '--' : currentPoints}
             <span className="ml-1.5 text-[13px] font-medium text-pb-muted">
               now · target: {targetPoints}
             </span>
@@ -737,17 +765,35 @@ export function GoalPanel({
             </span>
           ) : null}
         </div>
-        <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-pb-surface-3">
+        <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-pb-surface-3">
           <div
-            className="h-full rounded-full bg-pb-green-500 motion-safe:transition-[width] motion-safe:duration-700"
+            className="absolute inset-y-0 left-0 rounded-full bg-pb-green-200 motion-safe:transition-[width] motion-safe:duration-700"
+            style={{ width: `${practiceProgressPercent}%` }}
+          />
+          <div
+            className="absolute inset-y-0 left-0 rounded-full bg-pb-green-700 motion-safe:transition-[width] motion-safe:duration-700"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
+        <div className="mt-1 flex items-center gap-3 text-[11px] text-pb-muted">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-pb-green-700" aria-hidden="true" />
+            Estimated TOPCIT score
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-pb-green-200" aria-hidden="true" />
+            Rough Practice score
+          </span>
+        </div>
         <div className="mt-1.5 flex items-center justify-between text-[12px] text-pb-muted">
           <span>Current standing</span>
-          <span className="font-semibold text-pb-ink">
-            {pointsToTarget} points <span className="font-medium text-pb-muted">to target</span>
-          </span>
+          {pointsToTarget === null ? (
+            <span className="font-semibold text-pb-ink">Take a Mock Exam to get your estimate</span>
+          ) : (
+            <span className="font-semibold text-pb-ink">
+              {pointsToTarget} points <span className="font-medium text-pb-muted">to target</span>
+            </span>
+          )}
         </div>
       </div>
 
@@ -858,7 +904,6 @@ export function FocusAreaPanel({
       {items.map((item, index) => {
         const percent = item.percent ?? 0;
         const weak = item.percent !== null && item.percent < WEAK_THRESHOLD_PERCENT;
-        const Icon = DOMAIN_ICON[item.areaCode];
         const change = item.changeFromPrevious;
         const up = change !== null && change >= 0;
         return (
@@ -867,7 +912,7 @@ export function FocusAreaPanel({
             className="grid grid-cols-[44px_1fr_50px_44px] items-center gap-3.5"
           >
             <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-pb-surface-3">
-              <Icon className="size-7" />
+              <TopicIcon topicName={item.name} className="text-pb-ink" size={24} />
             </span>
             <div className="min-w-0">
               <div className="mb-2 flex items-center gap-2">
@@ -926,6 +971,8 @@ export interface StudyRadarPanelProps {
   /** Empty-state shortcuts into Zen Mode / Mock Exam to start building a profile. */
   onStartZen?: () => void;
   onStartMockExam?: () => void;
+  /** Disables the "Start Mock Exam" shortcut — e.g. during the post-submission cooldown. */
+  mockExamDisabled?: boolean;
 }
 
 const RADAR_GOAL = 'var(--pb-green-300)';
@@ -945,6 +992,7 @@ export function StudyRadarPanel({
   onOpenModule,
   onStartZen,
   onStartMockExam,
+  mockExamDisabled = false,
 }: Readonly<StudyRadarPanelProps>): React.JSX.Element {
   const hasMasteryData = modules.some((module) => module.percent !== null);
   const hasBaseline = modules.some((module) => module.baselinePercent !== null);
@@ -1029,8 +1077,9 @@ export function StudyRadarPanel({
               </button>
               <button
                 type="button"
-                onClick={onStartMockExam}
-                className="h-10 rounded-full bg-pb-green-700 px-5 text-sm font-semibold text-pb-surface hover:bg-pb-green-800"
+                onClick={mockExamDisabled ? undefined : onStartMockExam}
+                disabled={mockExamDisabled}
+                className="h-10 rounded-full bg-pb-green-700 px-5 text-sm font-semibold text-pb-surface hover:bg-pb-green-800 disabled:cursor-not-allowed disabled:bg-pb-surface-3 disabled:text-pb-muted disabled:hover:bg-pb-surface-3"
               >
                 Start Mock Exam
               </button>
@@ -1302,12 +1351,12 @@ function BenchmarkGroupBody({
                 <div
                   aria-hidden="true"
                   className="absolute -top-[3px] h-[16px] w-0.5 rounded-sm bg-pb-ink"
-                  style={{ left: `${Math.min(100, Math.max(0, row.yourPercent))}%` }}
+                  style={{ left: `${Math.min(100, Math.max(0, row.benchmarkPercent))}%` }}
                 />
                 <div
                   aria-hidden="true"
                   className="absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full border-2 border-pb-surface bg-pb-green-500"
-                  style={{ left: `${Math.min(100, Math.max(0, row.benchmarkPercent))}%` }}
+                  style={{ left: `${Math.min(100, Math.max(0, row.yourPercent))}%` }}
                 />
               </div>
               <span className="text-right text-[15px] font-bold text-pb-ink">
@@ -1321,10 +1370,10 @@ function BenchmarkGroupBody({
         })}
         <div className="mt-1 flex flex-wrap gap-4 text-[11px] text-pb-muted">
           <span className="flex items-center gap-1.5">
-            <span className="h-0.5 w-2.5 bg-pb-ink" /> You ({yourScore})
+            <span className="h-0.5 w-2.5 bg-pb-ink" /> Benchmark
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-pb-green-500" /> Benchmark
+            <span className="size-2.5 rounded-full bg-pb-green-500" /> You ({yourScore})
           </span>
           <span>Delta = your score minus benchmark</span>
         </div>

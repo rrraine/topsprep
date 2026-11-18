@@ -54,6 +54,23 @@ describe('SchoolService.suggest', () => {
     expect(result).toEqual([{ id: 'close', name: 'Cebu Institute of Technology' }]);
   });
 
+  it('suggests schools from a partial name while it is still being typed', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: 'a',
+        name: 'Cebu Institute of Technology',
+        normalizedName: 'cebu institute of technology',
+      },
+      { id: 'b', name: 'University of Cebu', normalizedName: 'university of cebu' },
+      { id: 'c', name: 'University of San Carlos', normalizedName: 'university of san carlos' },
+    ]);
+    const { service } = setup({ findMany });
+
+    expect((await service.suggest('cebu inst')).map((s) => s.id)).toEqual(['a']);
+    expect((await service.suggest('cebu')).map((s) => s.id)).toEqual(['a', 'b']);
+    expect((await service.suggest('san carlos')).map((s) => s.id)).toEqual(['c']);
+  });
+
   it('returns no suggestions when nothing clears the fuzzy floor', async () => {
     const findMany = vi
       .fn()

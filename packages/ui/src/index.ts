@@ -250,6 +250,10 @@ export type {
   PracticeModeCardProps,
   RecentSessionsListProps,
 } from './components/practice/PracticeAreaCards';
+export { MockExamCooldownChip } from './components/practice/MockExamCooldownChip';
+export type { MockExamCooldownChipProps } from './components/practice/MockExamCooldownChip';
+export { AiTokensBar } from './components/practice/AiTokensBar';
+export type { AiTokensBarProps } from './components/practice/AiTokensBar';
 
 export { PulseIcon } from './components/icons/PulseIcon';
 export { ZenIcon } from './components/icons/ZenIcon';
@@ -363,7 +367,12 @@ export type {
 export { StudyProfileRadarCard } from './components/progress/StudyProfileRadarCard';
 export type { StudyProfileRadarCardProps } from './components/progress/StudyProfileRadarCard';
 export { NodesIcon } from './components/icons/NodesIcon';
+export { resolveTopicIconName, DEFAULT_TOPIC_ICON } from './components/icons/topic/topic-icon-map';
+export type { TopicIconNameContext } from './components/icons/topic/topic-icon-map';
+export { TopicIcon } from './components/icons/topic/TopicIcon';
+export type { TopicIconProps } from './components/icons/topic/TopicIcon';
 export { useSessionIdentity } from './hooks/useSessionIdentity';
+export { useGuidedTour } from './hooks/useGuidedTour';
 export * from './constants/pebble.constant';
 export { XIcon } from './components/icons/XIcon';
 export { LogoutIcon } from './components/icons/LogoutIcon';

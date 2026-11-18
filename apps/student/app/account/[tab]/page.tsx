@@ -42,6 +42,7 @@ import { useTheme } from '../../../lib/hooks/use-theme';
 import { saveExamGoal } from '../../../lib/onboarding-api';
 import {
   changeStudentPassword,
+  setStudentPassword,
   suggestSchools,
   updateStudentProfile,
 } from '../../../lib/profile-api';
@@ -102,6 +103,7 @@ export default function AccountPage(): React.JSX.Element {
   const [examGoalOverride, setExamGoalOverride] = useState<StudyGoalTabValue | null>(null);
   const [examGoalError, setExamGoalError] = useState<string | null>(null);
 
+  const [passwordJustSet, setPasswordJustSet] = useState(false);
   const [isSigningOutAllDevices, setIsSigningOutAllDevices] = useState(false);
   const [signOutAllDevicesResult, setSignOutAllDevicesResult] = useState<string | null>(null);
 
@@ -297,6 +299,18 @@ export default function AccountPage(): React.JSX.Element {
 
         {activeTab === 'privacy' ? (
           <PrivacyTab
+            hasPassword={data.hasPassword || passwordJustSet}
+            onSetPassword={async (newPassword) => {
+              try {
+                await setStudentPassword(newPassword);
+                // Flip the card to "Change password" once the success note has been shown.
+                setPasswordJustSet(true);
+              } catch (caught: unknown) {
+                throw caught instanceof PasswordChangeError
+                  ? caught
+                  : new Error("Couldn't set your password — please try again.");
+              }
+            }}
             onUpdatePassword={async ({ currentPassword, newPassword }) => {
               try {
                 await changeStudentPassword({ currentPassword, newPassword });

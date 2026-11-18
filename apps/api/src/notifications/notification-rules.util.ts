@@ -105,7 +105,7 @@ export function planStudentNotifications(signals: StudentNotificationSignals): N
     drafts.push({
       kind: NotificationKind.WELCOME,
       dedupeKey: 'welcome',
-      title: 'Welcome to TOPSPREP',
+      title: 'Welcome to Pebble',
       body: signals.hasDiagnostic
         ? 'Your Study Plan ranks topics by where you need the most work — start with the top one.'
         : 'Start with the diagnostic so your Study Plan can rank topics for you.',

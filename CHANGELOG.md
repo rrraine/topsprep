@@ -19,6 +19,85 @@ validates this file in CI.
 
 ## [Unreleased]
 
+Nothing yet. Add new work here until the next version is cut.
+
+---
+
+## [1.2.1] — 2026-11-13 — Google passwords and onboarding fixes
+
+### Student
+
+- **Signed up with Google? You can now set a password** in Account → Privacy, so you can also log
+  in with your email and password. (PR #83)
+- Onboarding no longer sends you back to the start when saving your exam goal fails. Pebble tries
+  again and shows an error if it still can't save. (PR #83)
+- The Study Plan now shows the exam date you picked, instead of sometimes showing it a day off.
+  (PR #83)
+- The AI Grading Usage bar moved off the Dashboard. You still see it on the practice pages.
+  (PR #83)
+
+### Security
+
+- Setting a password for a Google-only account works only while the account has no password, and
+  signs out your other sessions. (PR #83)
+
+## [1.2.0] — 2026-11-10
+
+### Admin
+
+- **The Review queue now works for real.** Approving, rejecting with a reason, editing and sending
+  questions for review are saved, and the Activity tab shows the real history. Before, it showed
+  sample questions and forgot every change on reload. (PR #77)
+- Nobody can approve their own question or a question they edited last, in the Review queue or
+  the Content Bank. Someone else has to check it. (PR #77)
+- Fixed the Content Bank's **Show More** button and filters, which only ever saw the newest
+  questions. Every question now loads, and search and filters cover the whole bank. (PR #77, #78)
+
+## [1.1.0] — 2026-11-10
+
+### Student
+
+- **Library progress now shows only after you've practised a topic**, instead of showing a number
+  before you've started. (PR #68)
+- School suggestions on sign-up and Settings now appear while you type, and open again when you
+  click the field. (PR #68)
+- The Up Next illustration on the dashboard keeps a fixed size. (PR #68)
+- Progress's Mock Exam score card now matches the Dashboard's score, and the Biggest gain panel
+  always shows your real Mock Exam gain. (PR #71)
+
+### Admin
+
+- **Add Question can now attach an image** (like a UML diagram) or text, code or a table above
+  the question. Questions you added before this change lost that context block when saved; it is
+  now kept.
+- Questions with a context block must refer to it as **[Context]**, like every question in the
+  bank. The form tells you when it's missing.
+- Description and Critical Thinking questions can be **split into sub-questions**, each with its
+  own model answer, so each part is graded on its own.
+- New **Save & add another with same context** button, for writing several questions (say, an MCQ
+  and a Short Answer) about the same diagram or code without re-entering it.
+- **Admin reviewers can now open the Content Bank and add questions** as Draft or Under review.
+  Before, the page wouldn't load for them.
+- View question and Review question now show the question's image, code or table.
+- **Guided tours in the Admin app**: Dashboard, Content Bank, Review queue, User Management and
+  the Add Question form each walk you through the page on your first visit. Replay one anytime
+  with the new **?** button.
+- Your name and email now show in the Admin app's profile menu.
+
+### Mastery
+
+- **Pre-Assessment results are weighted so they can't overstate your mastery.** (PR #71)
+- **The Estimated TOPCIT Score is now split in two**: a Mock-Exam-only score, plus a separate Rough
+  Practice Progress figure from your practice. (PR #71)
+
+## [1.0.0] — 2026-11-09 — Pebble
+
+### Everyone
+
+- New public **Privacy Policy** page at /privacy, explaining what Pebble collects and how it's
+  used. Anyone can open it without signing in.
+- Fixed **Continue with Google** sending you back to the sign-in page instead of into Pebble.
+
 ### Admin
 
 - Admins can now create Admin reviewer accounts from User Management's Create new user window.
@@ -47,6 +126,8 @@ validates this file in CI.
 
 - **The email verification link now works.** Before, clicking it opened a page that didn't exist,
   so accounts stayed unverified and sign-in kept asking you to verify your email.
+- **Sign-in now tells you exactly how long to wait** when you have tried too many times, instead
+  of a vague "wait a few minutes".
 - New accounts must verify their email before logging in; after signing up you're sent back to Log in with a reminder to check your inbox. Terms and setup now appear on your first login.
 - The Dashboard's Up next card asks new students to set up their study plan (default: every day, 30 minutes).
 - The Benchmark tab loads faster as more students join.
@@ -62,8 +143,6 @@ validates this file in CI.
 
 - Stronger protection for your account: the site now sends standard browser security headers, and each student's request limit is counted per account, so a whole classroom on one school network no longer shares a single limit.
 - Login screen: if you didn't get the verification email, you can now request a new one with "Resend verification email".
-
----
 
 ## [0.7.0] — 2026-10-16 → 2026-10-18 — Accounts, profiles & password recovery
 
@@ -228,7 +307,11 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/rrraine/topsprep/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/rrraine/topsprep/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/rrraine/topsprep/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/rrraine/topsprep/compare/v0.7.0...v1.0.0
 [0.7.0]: https://github.com/rrraine/topsprep/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/rrraine/topsprep/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rrraine/topsprep/compare/v0.4.0...v0.5.0

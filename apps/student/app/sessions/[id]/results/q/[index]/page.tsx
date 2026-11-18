@@ -19,7 +19,8 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   applyGradedResult,
-  gradeSummaryOf,
+  gradeFeedbackOf,
+  gradeScoreOf,
   toPracticeQuestion,
 } from '../../../../../../lib/practice-routing-api';
 import { useSessionResult } from '../../../../../../lib/hooks/use-session-result';
@@ -68,11 +69,17 @@ export default function SessionResultReviewPage(): React.JSX.Element {
   const { data: session, error: sessionError, isLoading } = useSessionResult(sessionId);
 
   // v4.1: nav order always follows question order, narrowed by the Results list's filter.
+  // Wrong also includes unanswered questions — they count as wrong there too (see the Results
+  // page's `wrongCount`).
   const navOrder = useMemo(() => {
     const items = session?.items ?? [];
-    return (filter === 'all' ? items : items.filter((item) => item.status === filter)).map(
-      (item) => item.index,
-    );
+    return items
+      .filter((item) => {
+        if (filter === 'all') return true;
+        if (filter === 'wrong') return item.status === 'wrong' || item.status === 'unanswered';
+        return item.status === filter;
+      })
+      .map((item) => item.index);
   }, [session, filter]);
 
   const { detailsByIndex, error: detailError } = useSessionResultItems(sessionId, navOrder);
@@ -252,10 +259,13 @@ function ReviewQuestionCard({
 }
 
 function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.JSX.Element {
-  const question: PracticeQuestion = applyGradedResult(
+  const graded: PracticeQuestion = applyGradedResult(
     toPracticeQuestion(detail.item),
     detail.result,
   );
+  // No domain/section trail is available in review — only the bare topic name, shown under
+  // "Question N" (never above it, which is why the question object's own `topic` is cleared).
+  const question: PracticeQuestion = { ...graded, topic: '' };
 
   const sharedProps = {
     status: 'success' as const,
@@ -264,6 +274,7 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
     sessionTitle: '',
     modeLabel: 'Review',
     sessionNumber: 1,
+    topicName: graded.topic,
     questions: [{ id: question.id, type: question.type }],
     questionStatuses: [],
     currentMaxPoints: detail.item.maxPoints,
@@ -271,11 +282,8 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
     currentIndex: detail.index - 1,
     answeredQuestionIds: [],
     flaggedQuestionIds: [],
-    notesValue: '',
-    onNotesChange: noop,
     onReportQuestion: (report: QuestionReport) =>
       reportQuestion('Session results', detail.item.id, detail.index, report),
-    notesSaveState: 'idle' as const,
     flagged: false,
     onToggleFlag: noop,
     selfAssessment: null,
@@ -301,7 +309,10 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
         onAnswerChange={noop}
         answerSaveState="saved"
         answerLocked
-        gradeSummary={gradeSummaryOf(detail.result)}
+        gradeScore={gradeScoreOf(detail.result)}
+        gradeFeedback={gradeFeedbackOf(detail.result)}
+        isCorrect={detail.result.grading.isCorrect}
+        matchedByIndex={detail.result.grading.matchedByIndex}
       />
     );
   }

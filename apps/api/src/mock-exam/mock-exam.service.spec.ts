@@ -65,6 +65,7 @@ describe('MockExamService', () => {
     recordMockExamResponses: ReturnType<typeof vi.fn>;
     getMasteryEstimates: ReturnType<typeof vi.fn>;
     getMasterySnapshots: ReturnType<typeof vi.fn>;
+    getPracticeOnlyMasteryEstimates: ReturnType<typeof vi.fn>;
   };
 
   const session = (overrides: Record<string, unknown> = {}) => ({
@@ -113,6 +114,7 @@ describe('MockExamService', () => {
       recordMockExamResponses: vi.fn(),
       getMasteryEstimates: vi.fn().mockResolvedValue([]),
       getMasterySnapshots: vi.fn().mockResolvedValue([]),
+      getPracticeOnlyMasteryEstimates: vi.fn().mockResolvedValue(new Map()),
     };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -147,15 +149,50 @@ describe('MockExamService', () => {
       });
     });
 
-    it('stays available after an earlier attempt was submitted — no weekly limit', async () => {
+    it('stays available after an earlier attempt was submitted and the cooldown has passed — no weekly limit', async () => {
       prisma.practiceSession.findFirst
         .mockResolvedValueOnce(null) // no open attempt
-        .mockResolvedValueOnce({ id: 'attempt_1' }); // last submitted result
+        .mockResolvedValueOnce({
+          id: 'attempt_1',
+          completedAt: new Date(NOW.getTime() - 31 * 60 * 1000), // just past the 30-min cooldown
+          mockExamReport: null,
+        });
 
       const eligibility = await service.getEligibility('user_1');
 
       expect(eligibility.availability).toBe('available');
       expect(eligibility.lastResultAttemptId).toBe('attempt_1');
+    });
+
+    it('reports a cooldown with the time remaining right after a submission', async () => {
+      prisma.practiceSession.findFirst
+        .mockResolvedValueOnce(null) // no open attempt
+        .mockResolvedValueOnce({
+          id: 'attempt_1',
+          completedAt: new Date(NOW.getTime() - 5 * 60 * 1000), // submitted 5 min ago
+          mockExamReport: null,
+        });
+
+      const eligibility = await service.getEligibility('user_1');
+
+      expect(eligibility.availability).toBe('cooldown');
+      expect(eligibility.cooldownEndsAt).toBe(
+        new Date(NOW.getTime() + 25 * 60 * 1000).toISOString(),
+      );
+    });
+
+    it('falls back to the report generation time when completedAt is unset', async () => {
+      prisma.practiceSession.findFirst
+        .mockResolvedValueOnce(null) // no open attempt
+        .mockResolvedValueOnce({
+          id: 'attempt_1',
+          completedAt: null,
+          mockExamReport: { generatedAt: new Date(NOW.getTime() - 5 * 60 * 1000) },
+        });
+
+      const eligibility = await service.getEligibility('user_1');
+
+      expect(eligibility.availability).toBe('cooldown');
     });
 
     it('points to the open attempt instead of offering a new one', async () => {
@@ -212,6 +249,42 @@ describe('MockExamService', () => {
           where: { userId: 'user_1', mode: 'MOCK_EXAM', status: 'IN_PROGRESS' },
         }),
       );
+    });
+
+    it('rejects starting a fresh attempt during the post-submission cooldown', async () => {
+      prisma.practiceSession.findFirst
+        .mockResolvedValueOnce(null) // no open attempt
+        .mockResolvedValueOnce({
+          completedAt: new Date(NOW.getTime() - 5 * 60 * 1000), // submitted 5 min ago
+          mockExamReport: null,
+        });
+
+      await expect(service.startAttempt('user_1', true)).rejects.toThrow(ConflictException);
+      expect(prisma.practiceSession.create).not.toHaveBeenCalled();
+    });
+
+    it('allows starting a fresh attempt once the cooldown has passed', async () => {
+      prisma.practiceSession.findFirst
+        .mockResolvedValueOnce(null) // no open attempt
+        .mockResolvedValueOnce({
+          completedAt: new Date(NOW.getTime() - 31 * 60 * 1000), // just past the 30-min cooldown
+          mockExamReport: null,
+        });
+
+      const result = await service.startAttempt('user_1', true);
+
+      expect(result).toEqual({ attemptId: 'attempt_new', resumed: false });
+    });
+
+    it('never applies the cooldown when resuming an open attempt', async () => {
+      // Only the first findFirst (the open-attempt check) is consulted; resuming returns before
+      // the cooldown lookup ever runs.
+      prisma.practiceSession.findFirst.mockResolvedValueOnce(session());
+
+      expect(await service.startAttempt('user_1', true)).toEqual({
+        attemptId: 'attempt_1',
+        resumed: true,
+      });
     });
   });
 
@@ -298,6 +371,7 @@ describe('MockExamService', () => {
         methods: ['exact-match'],
         rubric: [],
         matchedAnswers: [],
+        matchedByIndex: [],
         feedback: null,
       }));
 
@@ -334,6 +408,7 @@ describe('MockExamService', () => {
         latest: null,
         biggestGainTopic: null,
         bySectionChange: {},
+        roughPracticeProgress: 0,
       });
     });
 
@@ -381,11 +456,16 @@ describe('MockExamService', () => {
           changeFromPrevious: null,
         }),
       ]);
+      // `latest` is the same Mock-Exam-only `examHistoryScore` aggregate the Dashboard shows, not
+      // attempt_3's raw 612 — see `getAggregateEstimatedScore`'s own tests for this math in
+      // isolation.
+      // currentPoints: examHistoryScore(492, 564, 612) = 1247.88 / 2.19 ≈ 569.81 → round 570.
+      // previousPoints (as of attempt_2): examHistoryScore(492, 564) = 908.4 / 1.7 ≈ 534.35 → 534.
       expect(overview.latest).toEqual({
-        estimatedScore: 612,
-        rangeLow: 587,
-        rangeHigh: 637,
-        changeFromPrevious: 48,
+        estimatedScore: 570,
+        rangeLow: 545,
+        rangeHigh: 595,
+        changeFromPrevious: 36,
       });
     });
 
@@ -457,27 +537,71 @@ describe('MockExamService', () => {
     });
   });
 
-  describe('getScoreChangeSincePrevious', () => {
-    it('returns nulls with fewer than two attempts', async () => {
-      prisma.mockExamReport.findMany.mockResolvedValue([
-        { projectedScore: 455, generatedAt: new Date('2026-10-18T00:00:00Z') },
+  describe('getAggregateEstimatedScore', () => {
+    it('has no Mock-Exam-only score yet, but still reports Rough Practice Progress, with zero attempts', async () => {
+      prisma.mockExamReport.findMany.mockResolvedValue([]);
+      contentBank.listSyllabusTopicsInOrder.mockResolvedValue([
+        { id: 'topic_a', areaCode: 'M3', sectionId: 'section_a' },
+        { id: 'topic_b', areaCode: 'M1', sectionId: 'section_b' },
       ]);
+      progressSync.getPracticeOnlyMasteryEstimates.mockResolvedValue(
+        new Map([
+          ['topic_a', 0.7],
+          ['topic_b', 0.5],
+        ]),
+      );
 
-      await expect(service.getScoreChangeSincePrevious('user_1')).resolves.toEqual({
-        changePoints: null,
-        sinceLabel: null,
+      // roughPracticeProgress: round(0.7 * 235 [M3] + 0.5 * 365 [M1]) = round(347) = 347.
+      await expect(service.getAggregateEstimatedScore('user_1')).resolves.toEqual({
+        currentPoints: null,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+        roughPracticeProgress: 347,
       });
     });
 
-    it('diffs the latest attempt against the one right before it', async () => {
+    it('is the single attempt own score, with a null score change', async () => {
       prisma.mockExamReport.findMany.mockResolvedValue([
-        { projectedScore: 612, generatedAt: new Date('2026-10-25T06:14:00Z') },
-        { projectedScore: 564, generatedAt: new Date('2026-10-01T00:00:00Z') },
+        { projectedScore: 455, generatedAt: new Date('2026-10-18T00:00:00Z') },
       ]);
+      // Default beforeEach mocks: no topics/practice estimates, so roughPracticeProgress is 0; a
+      // single attempt's examHistoryScore is just that attempt's own projectedScore.
 
-      await expect(service.getScoreChangeSincePrevious('user_1')).resolves.toEqual({
-        changePoints: 48,
-        sinceLabel: 'since Oct 1',
+      await expect(service.getAggregateEstimatedScore('user_1')).resolves.toEqual({
+        currentPoints: 455,
+        scoreChangePoints: null,
+        scoreChangeSinceLabel: null,
+        roughPracticeProgress: 0,
+      });
+    });
+
+    it('diffs the Mock-Exam-only score against the aggregate as of the previous attempt, alongside an unrelated Rough Practice Progress figure', async () => {
+      prisma.mockExamReport.findMany.mockResolvedValue([
+        { projectedScore: 564, generatedAt: new Date('2026-10-01T00:00:00Z') },
+        { projectedScore: 612, generatedAt: new Date('2026-10-25T06:14:00Z') },
+      ]);
+      contentBank.listSyllabusTopicsInOrder.mockResolvedValue([
+        { id: 'topic_a', areaCode: 'M3', sectionId: 'section_a' },
+        { id: 'topic_b', areaCode: 'M1', sectionId: 'section_b' },
+      ]);
+      progressSync.getPracticeOnlyMasteryEstimates.mockResolvedValue(
+        new Map([
+          ['topic_a', 0.7],
+          ['topic_b', 0.5],
+        ]),
+      );
+
+      const result = await service.getAggregateEstimatedScore('user_1');
+
+      // currentPoints: examHistoryScore(564, 612) = 1006.8 / 1.7 ≈ 592.24 → round 592.
+      // previousPoints (as of Oct 1): examHistoryScore(564) = 564 (single attempt).
+      // roughPracticeProgress: round(0.7 * 235 [M3] + 0.5 * 365 [M1]) = round(347) = 347 —
+      // unaffected by exam history, since it's computed from practice-only evidence alone.
+      expect(result).toEqual({
+        currentPoints: 592,
+        scoreChangePoints: 28,
+        scoreChangeSinceLabel: 'since Oct 1',
+        roughPracticeProgress: 347,
       });
     });
   });

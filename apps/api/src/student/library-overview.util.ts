@@ -16,6 +16,22 @@ function averagePct(values: Array<number | null>): number | null {
 }
 
 /**
+ * @description `Topic.id` → 0–100 for the Library, counting only topics the student has actually
+ * answered a question in (`observationCount > 0`). The pre-assessment seeds every topic with a
+ * domain prior at 0 answers; those seeds must not show as Library progress, so a first-time
+ * student sees 0% everywhere until they practise.
+ */
+export function libraryPercentByTopic(
+  estimates: Array<{ topicId: string; estimate: number; observationCount: number }>,
+): Map<string, number> {
+  return new Map(
+    estimates
+      .filter((estimate) => estimate.observationCount > 0)
+      .map((estimate) => [estimate.topicId, Math.round(estimate.estimate * 100)]),
+  );
+}
+
+/**
  * @description A Topic's display number: its `code` up to the `__` slug separator
  * (`1.1.1__SOFTWARE_REUSE` → `1.1.1`, the number of the Subsection it sits in). A code without
  * a slug is returned as-is.
