@@ -3,10 +3,10 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { clearAccessToken } from '@topsprep/ui/auth-token';
-import { clearSessionCookie, getSessionIdentity } from '@topsprep/ui/session';
-import { PbButton, PbWordmark, PebbleMarkIcon } from '@topsprep/ui';
+import { clearSessionCookie } from '@topsprep/ui/session';
+import { PbButton, PbWordmark, PebbleMarkIcon, useToast } from '@topsprep/ui';
 import { logout } from '../../lib/auth-api';
-import { rememberTermsAccepted } from '../../lib/terms-acceptance';
+import { acceptTerms } from '../../lib/onboarding-api';
 import { TERMS_NEXT_ALLOWED_PATHS, TERMS_SECTIONS } from '../constants/terms.constant';
 
 // Pixels of slack when deciding the student has scrolled to the end of the terms.
@@ -34,6 +34,8 @@ function TermsContent(): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [hasReadToEnd, setHasReadToEnd] = useState(false);
   const [isChecked, setIsChecked] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const toast = useToast();
 
   const requestedNext = searchParams.get('next') ?? '';
   const nextPath = TERMS_NEXT_ALLOWED_PATHS.includes(requestedNext) ? requestedNext : '/dashboard';
@@ -49,12 +51,17 @@ function TermsContent(): React.JSX.Element {
   // A tall screen may fit the whole text without scrolling — count that as read.
   useEffect(checkScrolledToEnd, []);
 
-  function handleAccept(): void {
-    if (!hasReadToEnd || !isChecked) return;
-    // Read in the click handler (not during render), so there's no hydration concern here.
-    const email = getSessionIdentity()?.email;
-    if (email) rememberTermsAccepted(email);
-    router.replace(nextPath);
+  async function handleAccept(): Promise<void> {
+    if (!hasReadToEnd || !isChecked || isSaving) return;
+    setIsSaving(true);
+    try {
+      // Saved on the account, so the terms never reappear on another device.
+      await acceptTerms();
+      router.replace(nextPath);
+    } catch {
+      toast.error("We couldn't save your acceptance. Check your connection and try again.");
+      setIsSaving(false);
+    }
   }
 
   async function handleDecline(): Promise<void> {
@@ -147,8 +154,8 @@ function TermsContent(): React.JSX.Element {
             variant="green"
             size="lg"
             fullWidth
-            disabled={!canAccept}
-            onClick={handleAccept}
+            disabled={!canAccept || isSaving}
+            onClick={() => void handleAccept()}
           >
             Accept and continue
           </PbButton>

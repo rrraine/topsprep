@@ -19,7 +19,15 @@ validates this file in CI.
 
 ## [Unreleased]
 
-Nothing yet. Add new work here until the next version is cut.
+### Student
+
+- **Returning Google sign-ins now go to your dashboard** instead of through onboarding again.
+- **Accepting the Terms & Conditions is now saved to your account**, so you aren't asked again on
+  another device.
+
+### Under the hood
+
+- Added `users.terms_accepted_at`, backfilled for students who had already finished onboarding.
 
 ---
 

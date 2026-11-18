@@ -36,7 +36,7 @@ internal-only, called module-to-module — see `.claude/CLAUDE.md`'s module tabl
 
 - `notifications/overview`, `notifications/read-all`, `notifications/:id/read`
 - `notifications/preferences` GET/PUT
-- `dashboard/overview`, `profile/overview`, `library`, `profile/exam-goal` PATCH
+- `dashboard/overview`, `profile/overview`, `library`, `profile/exam-goal` PATCH, `terms/accept` POST
 - `schools/suggest` GET — `?q=` typeahead for onboarding step 3 / Account › Profile's school field
   (`school/`'s `SchoolService.suggest`); `PATCH /auth/profile` takes the pick as `schoolId`, or a
   manual `schoolName` resolved server-side (exact-canonical reuse, else a new `PENDING` row)

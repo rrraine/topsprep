@@ -128,6 +128,19 @@ export class AuthService {
   }
 
   /**
+   * @description Records that the student accepted the Terms & Conditions, on their account (not
+   * their device). Stamps `termsAcceptedAt` once — a repeat call leaves the original timestamp
+   * alone, so it is safe to retry.
+   * @param id - The student's user id.
+   */
+  async acceptTerms(id: string): Promise<void> {
+    await this.prisma.user.updateMany({
+      where: { id, termsAcceptedAt: null },
+      data: { termsAcceptedAt: new Date() },
+    });
+  }
+
+  /**
    * @description Persists the onboarding exam-date/goal-level pick (and any later edit to it)
    * onto `User`. `targetExamDate: null` records "haven't decided yet" — distinct from omitting
    * the field, which leaves the existing value untouched.
@@ -949,6 +962,7 @@ export class AuthService {
       region: user.region,
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
+      termsAcceptedAt: user.termsAcceptedAt,
       targetExamDate: user.targetExamDate,
       customTargetExamDate: user.customTargetExamDate,
       goalCompetencyLevel: user.goalCompetencyLevel,

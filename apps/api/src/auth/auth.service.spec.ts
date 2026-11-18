@@ -33,6 +33,7 @@ describe('AuthService', () => {
       create: ReturnType<typeof vi.fn>;
       findUnique: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
+      updateMany: ReturnType<typeof vi.fn>;
     };
     examDate: {
       findUnique: ReturnType<typeof vi.fn>;
@@ -85,7 +86,7 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     prisma = {
-      user: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+      user: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
       examDate: { findUnique: vi.fn() },
     };
     jwt = { sign: vi.fn().mockReturnValue('signed.jwt.token'), verifyAsync: vi.fn() };
@@ -159,6 +160,7 @@ describe('AuthService', () => {
         region: true,
         role: true,
         emailVerifiedAt: true,
+        termsAcceptedAt: true,
         targetExamDate: true,
         customTargetExamDate: true,
         goalCompetencyLevel: true,
@@ -611,6 +613,19 @@ describe('AuthService', () => {
       prisma.user.update.mockRejectedValue(unexpected);
 
       await expect(service.updateProfile('user_1', { firstName: 'Juan' })).rejects.toBe(unexpected);
+    });
+  });
+
+  describe('acceptTerms', () => {
+    it('stamps termsAcceptedAt only when it is still unset, so a retry keeps the first timestamp', async () => {
+      prisma.user.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.acceptTerms('user_1');
+
+      expect(prisma.user.updateMany).toHaveBeenCalledWith({
+        where: { id: 'user_1', termsAcceptedAt: null },
+        data: { termsAcceptedAt: expect.any(Date) },
+      });
     });
   });
 

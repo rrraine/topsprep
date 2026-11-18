@@ -853,3 +853,9 @@ practice-session,mock-exam}-item.interface.ts`, `constants/grading-rubric.consta
   moved-to-draft/deleted event, with a question-text/topic snapshot so deleted questions still
   read correctly), used only for that tab. Rejected alternative: author/editor columns on
   `Question`.
+- **2026-11-19 — Terms acceptance is per account.** Added nullable `User.termsAcceptedAt`
+  (migration `20261118183550_user_terms_accepted_at`) in place of the per-device localStorage flag.
+  Stamped once by `POST /student/terms/accept`; returned in the sign-in `SafeUser`. A second
+  migration (`20261118183605_backfill_terms_accepted_at`) stamps students who already have a goal
+  level, so existing students aren't sent back to `/terms`. Rejected alternative: keep the
+  device-local flag.
