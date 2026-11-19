@@ -19,18 +19,27 @@ validates this file in CI.
 
 ## [Unreleased]
 
+Nothing yet. Add new work here until the next version is cut.
+
+---
+
+## [1.2.2] — 2026-11-19 — Google sign-in and Terms fixes
+
 ### Student
 
-- **Returning Google sign-ins now go to your dashboard** instead of through onboarding again.
+- **Returning Google sign-ins now go to your dashboard** instead of through onboarding again
+  (PR #85).
 - **Signing in with Google now works if you'd started signing up by email but never verified it** —
   your account is linked and verified. If the email is already verified, you're asked to log in
-  with your password, and signing up by email with a Google-only address now points you to Google.
+  with your password, and signing up by email with a Google-only address now points you to Google
+  (PR #85).
 - **Accepting the Terms & Conditions is now saved to your account**, so you aren't asked again on
-  another device.
+  another device (PR #85).
 
 ### Under the hood
 
-- Added `users.terms_accepted_at`, backfilled for students who had already finished onboarding.
+- Added `users.terms_accepted_at`, backfilled for students who had already finished onboarding
+  (PR #85).
 
 ---
 
@@ -318,7 +327,8 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/rrraine/topsprep/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/rrraine/topsprep/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/rrraine/topsprep/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/rrraine/topsprep/compare/v1.0.0...v1.1.0
