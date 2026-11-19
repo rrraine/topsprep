@@ -6,7 +6,7 @@ import { PbPageLoader } from '@topsprep/ui';
 import { setAccessToken } from '@topsprep/ui/auth-token';
 import { isStaffRole, setSessionCookie, toSessionRole } from '@topsprep/ui/session';
 import { exchangeGoogleCode } from '../../../lib/auth-api';
-import { onboardingEntryPath } from '../../../lib/terms-acceptance';
+import { postSignInPath } from '../../../lib/post-sign-in-path';
 
 const ADMIN_APP_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? 'http://localhost:3001';
 
@@ -60,11 +60,8 @@ function GoogleAuthCallbackContent(): React.JSX.Element {
           return;
         }
 
-        // No goal level yet means a new (or never-onboarded) Google account — Terms & Conditions
-        // first unless this device already saw them accept, same rule as an email sign-in.
-        router.replace(
-          user.goalCompetencyLevel === null ? onboardingEntryPath(user.email) : '/onboarding',
-        );
+        // Same routing rule as an email sign-in: onboarding only if it never finished.
+        router.replace(postSignInPath(user));
       })
       .catch((exchangeError: unknown) => {
         console.error('Google sign-in exchange failed', exchangeError);

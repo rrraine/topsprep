@@ -128,6 +128,19 @@ export class AuthService {
   }
 
   /**
+   * @description Records that the student accepted the Terms & Conditions, on their account (not
+   * their device). Stamps `termsAcceptedAt` once — a repeat call leaves the original timestamp
+   * alone, so it is safe to retry.
+   * @param id - The student's user id.
+   */
+  async acceptTerms(id: string): Promise<void> {
+    await this.prisma.user.updateMany({
+      where: { id, termsAcceptedAt: null },
+      data: { termsAcceptedAt: new Date() },
+    });
+  }
+
+  /**
    * @description Persists the onboarding exam-date/goal-level pick (and any later edit to it)
    * onto `User`. `targetExamDate: null` records "haven't decided yet" — distinct from omitting
    * the field, which leaves the existing value untouched.
@@ -730,7 +743,17 @@ export class AuthService {
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new ConflictException('An account with this email already exists');
+        // A Google-only account has no password to log in with, so "log in" advice would be a
+        // dead end — point it at the Google button instead.
+        const existing = await this.prisma.user.findUnique({
+          where: { email: input.email },
+          select: { googleId: true, passwordHash: true },
+        });
+        throw new ConflictException(
+          existing?.googleId && !existing.passwordHash
+            ? 'This email is already registered with Google. Use Continue with Google to sign in.'
+            : 'An account with this email already exists',
+        );
       }
       throw error;
     }
@@ -854,9 +877,9 @@ export class AuthService {
    * @description Signs in via an already-verified Google account, registering a new Student
    * account on first sign-in (PREPCIT-SRS "Account Registration" / ARCHITECTURE.md §6 "Google
    * OAuth 2.0" — OAuth sign-ups default to Student role only). An existing account matched by
-   * googleId always wins; an email collision with an existing *local* (password) account is
-   * rejected rather than silently linked — account linking is a deliberate future feature, not
-   * an implicit side effect of signing in with Google.
+   * googleId always wins. An email collision with an existing *local* account is linked only
+   * when that account is a never-verified Student (Google has now proven the address; see the
+   * inline note on why its password is dropped) — otherwise it is rejected, never silently linked.
    * @param profile - The normalized profile GoogleStrategy#validate produced from Google's OAuth
    * callback.
    */
@@ -874,6 +897,22 @@ export class AuthService {
 
     const existingByEmail = await this.prisma.user.findUnique({ where: { email: profile.email } });
     if (existingByEmail) {
+      // Google just proved this person owns the address. A Student account that registered with
+      // it but never verified it is therefore safe to hand over: link the Google identity and
+      // verify it. Its password is dropped — whoever typed it never proved they own the email, so
+      // keeping it would let a squatter who pre-registered someone else's address keep a way in.
+      // Anything else (a verified account, a staff account, one already linked to another Google
+      // identity) is never linked implicitly.
+      if (
+        existingByEmail.role === Role.STUDENT &&
+        !existingByEmail.emailVerifiedAt &&
+        !existingByEmail.googleId &&
+        !existingByEmail.softDeletedAt
+      ) {
+        return this.issueSession(
+          await this.linkGoogleToUnverifiedAccount(existingByEmail.id, profile),
+        );
+      }
       throw new ConflictException(
         'An account with this email already exists. Log in with your password instead.',
       );
@@ -904,6 +943,35 @@ export class AuthService {
     }
 
     return this.issueSession(user);
+  }
+
+  /**
+   * @description Attaches a Google identity to a never-verified Student account and marks it
+   * verified, clearing the unproven password (see `loginOrRegisterWithGoogle`). Guarded on
+   * `emailVerifiedAt`/`googleId` still being unset so a concurrent verification can't be
+   * overwritten.
+   */
+  private async linkGoogleToUnverifiedAccount(
+    userId: string,
+    profile: GoogleProfile,
+  ): Promise<SafeUserRecord> {
+    try {
+      const { count } = await this.prisma.user.updateMany({
+        where: { id: userId, emailVerifiedAt: null, googleId: null },
+        data: { googleId: profile.googleId, emailVerifiedAt: new Date(), passwordHash: null },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'An account with this email already exists. Log in with your password instead.',
+        );
+      }
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('An account with this email already exists');
+      }
+      throw error;
+    }
+    return this.findSafeUserById(userId);
   }
 
   /**
@@ -949,6 +1017,7 @@ export class AuthService {
       region: user.region,
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
+      termsAcceptedAt: user.termsAcceptedAt,
       targetExamDate: user.targetExamDate,
       customTargetExamDate: user.customTargetExamDate,
       goalCompetencyLevel: user.goalCompetencyLevel,

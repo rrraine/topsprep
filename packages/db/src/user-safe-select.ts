@@ -19,6 +19,7 @@ export const userSafeSelect = {
   region: true,
   role: true,
   emailVerifiedAt: true,
+  termsAcceptedAt: true,
   targetExamDate: true,
   customTargetExamDate: true,
   goalCompetencyLevel: true,
