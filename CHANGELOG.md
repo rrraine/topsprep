@@ -34,6 +34,24 @@ validates this file in CI.
 
 ---
 
+## [1.2.1] — 2026-11-13 — Google passwords and onboarding fixes
+
+### Student
+
+- **Signed up with Google? You can now set a password** in Account → Privacy, so you can also log
+  in with your email and password. (PR #83)
+- Onboarding no longer sends you back to the start when saving your exam goal fails. Pebble tries
+  again and shows an error if it still can't save. (PR #83)
+- The Study Plan now shows the exam date you picked, instead of sometimes showing it a day off.
+  (PR #83)
+- The AI Grading Usage bar moved off the Dashboard. You still see it on the practice pages.
+  (PR #83)
+
+### Security
+
+- Setting a password for a Google-only account works only while the account has no password, and
+  signs out your other sessions. (PR #83)
+
 ## [1.2.0] — 2026-11-10
 
 ### Admin
@@ -300,7 +318,8 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/rrraine/topsprep/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/rrraine/topsprep/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/rrraine/topsprep/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/rrraine/topsprep/compare/v0.7.0...v1.0.0
