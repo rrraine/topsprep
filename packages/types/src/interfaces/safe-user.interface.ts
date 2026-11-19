@@ -12,6 +12,8 @@ export interface SafeUser {
   /** A `PH_REGIONS` code — `null` until set. */
   region: string | null;
   role: Role;
+  /** When the student accepted the Terms & Conditions — `null` until they do (per account). */
+  termsAcceptedAt: Date | null;
   targetExamDate: Date | null;
   goalCompetencyLevel: number | null;
   /** Monday-first (index 0 = Monday ... 6 = Sunday). Study Plan's "My plan" card. */

@@ -37,6 +37,10 @@ model User {
   role            Role      @default(STUDENT)
   /// ARCHITECTURE.md §9 requires email verification before an account is fully active.
   emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  /// When the student accepted the Terms & Conditions — per account, so it holds across devices.
+  /// `null` = not accepted yet (a student who declined is asked again at next sign-in). Stamped once
+  /// by `POST /student/terms/accept`; never cleared.
+  termsAcceptedAt DateTime? @map("terms_accepted_at") @db.Timestamptz(3)
   /// Onboarding step 1. Must be an open registration window, not a free-form date — null means
   /// "haven't decided yet".
   targetExamDate       DateTime?         @map("target_exam_date") @db.Date

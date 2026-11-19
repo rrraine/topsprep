@@ -21,7 +21,7 @@ import {
   startGoogleSignIn,
 } from '../lib/auth-api';
 import { useTheme } from '../lib/hooks/use-theme';
-import { onboardingEntryPath } from '../lib/terms-acceptance';
+import { postSignInPath } from '../lib/post-sign-in-path';
 
 const ADMIN_APP_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? 'http://localhost:3001';
 
@@ -161,11 +161,8 @@ function SignInPage(): React.JSX.Element {
           return;
         }
 
-        // No goal level yet = never finished onboarding. Terms come first only if this device
-        // hasn't seen them accepted (e.g. they declined right after sign-up).
-        router.push(
-          user.goalCompetencyLevel === null ? onboardingEntryPath(user.email) : '/dashboard',
-        );
+        // Terms first until the account has accepted them, then onboarding if it never finished.
+        router.push(postSignInPath(user));
       })
       .catch((error: unknown) => {
         if (error instanceof AuthApiError && error.status === 403) {

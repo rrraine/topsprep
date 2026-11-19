@@ -643,6 +643,11 @@ export class StudentService {
     return buildSessionResultItemDetail(index, response, item);
   }
 
+  /** @description Records the student's Terms & Conditions acceptance on their account. */
+  async acceptTerms(userId: string): Promise<void> {
+    await this.authService.acceptTerms(userId);
+  }
+
   /**
    * @description Persists the onboarding exam-date/goal-level pick (and any later edit). Both
    * fields are independently optional — a field left `undefined` in `dto` leaves the existing

@@ -177,6 +177,14 @@ export class StudentController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
+  @Post('terms/accept')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  acceptTerms(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    return this.studentService.acceptTerms(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
   @Patch('profile/exam-goal')
   @HttpCode(HttpStatus.NO_CONTENT)
   updateExamGoal(
