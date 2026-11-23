@@ -107,13 +107,23 @@ const REFRESH_TOKEN_COOKIE_PATH = '/api/v1/auth/refresh';
  * @param secure - `Secure` flag value — `AppConfigService#cookieSecure` (COOKIE_SECURE env var).
  * @param domain - Cookie domain — `AppConfigService#cookieDomain` (COOKIE_DOMAIN env var);
  * omitted entirely when unset, so the browser defaults to the current host (local dev).
+ * @param lifetime - `AppConfigService#refreshTokenExpiresIn` (e.g. `'7d'`) when setting the cookie,
+ * so it survives closing the browser; omit when clearing it.
  */
-export function buildRefreshTokenCookieOptions(secure: boolean, domain?: string): CookieOptions {
+export function buildRefreshTokenCookieOptions(
+  secure: boolean,
+  domain?: string,
+  lifetime?: string,
+): CookieOptions {
   return {
     httpOnly: true,
     secure,
     sameSite: 'strict',
     path: REFRESH_TOKEN_COOKIE_PATH,
     ...(domain ? { domain } : {}),
+    // Without a max-age this is a session cookie and the browser drops it on exit, signing the
+    // student out. Pass the token lifetime when *setting* the cookie so it persists exactly as
+    // long as the token is valid; leave it off when *clearing* (a max-age would defeat the clear).
+    ...(lifetime ? { maxAge: parseDurationToSeconds(lifetime) * 1000 } : {}),
   };
 }
