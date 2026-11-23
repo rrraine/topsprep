@@ -27,7 +27,8 @@ export class UnsavedAnswersError extends Error {
 
 export interface UseMockExamAttemptResult {
   readonly query: ReturnType<typeof useQuery<MockExamAttempt>>;
-  readonly saveAnswer: (questionId: string, value: string) => void;
+  /** `language` is for code answers only — it is saved together with the code. */
+  readonly saveAnswer: (questionId: string, value: string, language?: string) => void;
   /** Across all questions: `error` while ANY answer is not saved, `pending` while any save is in
    *  flight or retrying, `success` once everything typed is on the server. */
   readonly saveStatus: 'idle' | 'pending' | 'error' | 'success';
@@ -62,12 +63,16 @@ export function useMockExamAttempt(attemptId: string): UseMockExamAttemptResult 
   const queryClient = useQueryClient();
   const queryKey = mockExamQueryKey(attemptId);
   const [, rerender] = useReducer((tick: number) => tick + 1, 0);
+  // The newest language per code question; the save queue only carries text, so the language is
+  // looked up here at send time (a retry therefore always sends the latest one).
+  const [languageByQuestion] = useState(() => new Map<string, string>());
 
   const [queue] = useState(
     () =>
       new MockExamSaveQueue({
         attemptId,
-        save: (questionId, value) => saveAnswerApi(attemptId, questionId, value),
+        save: (questionId, value) =>
+          saveAnswerApi(attemptId, questionId, value, languageByQuestion.get(questionId)),
         isPermanentError: (error) => error instanceof MockExamClosedError,
         storage: browserStorage(),
         onChange: rerender,
@@ -85,14 +90,18 @@ export function useMockExamAttempt(attemptId: string): UseMockExamAttemptResult 
   });
 
   const patchAnswer = useCallback(
-    (questionId: string, value: string): void => {
+    (questionId: string, value: string, language?: string): void => {
       queryClient.setQueryData<MockExamAttempt>(queryKey, (previous) =>
         previous
           ? {
               ...previous,
               answers: {
                 ...previous.answers,
-                [questionId]: { value, savedAt: new Date().toISOString() },
+                [questionId]: {
+                  value,
+                  ...(language ? { language } : {}),
+                  savedAt: new Date().toISOString(),
+                },
               },
             }
           : previous,
@@ -113,7 +122,9 @@ export function useMockExamAttempt(attemptId: string): UseMockExamAttemptResult 
     const known = new Set(query.data.questions.map((question) => question.id));
     for (const [questionId, value] of Object.entries(queue.readStoredDrafts())) {
       if (!known.has(questionId) || query.data.answers[questionId]?.value === value) continue;
-      patchAnswer(questionId, value);
+      const language = query.data.answers[questionId]?.language;
+      if (language) languageByQuestion.set(questionId, language);
+      patchAnswer(questionId, value, language);
       queue.enqueue(questionId, value);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -164,8 +175,9 @@ export function useMockExamAttempt(attemptId: string): UseMockExamAttemptResult 
 
   return {
     query,
-    saveAnswer: (questionId, value) => {
-      patchAnswer(questionId, value);
+    saveAnswer: (questionId, value, language) => {
+      if (language) languageByQuestion.set(questionId, language);
+      patchAnswer(questionId, value, language);
       queue.enqueue(questionId, value);
     },
     saveStatus,

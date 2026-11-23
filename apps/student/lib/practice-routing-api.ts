@@ -1,14 +1,15 @@
-import type {
-  CodeExecutionResult,
-  CodeTestCase,
-  NextPracticeItemsResult,
-  PracticeItemAnswer,
-  PracticeQuestion,
-  PracticalCodeLanguage,
-  PracticeResponseResult,
-  PracticeSessionSummary,
-  RubricCriterionScore,
-  StudentPracticeItem,
+import {
+  PRACTICAL_CODE_LANGUAGES,
+  type CodeExecutionResult,
+  type CodeTestCase,
+  type NextPracticeItemsResult,
+  type PracticeItemAnswer,
+  type PracticeQuestion,
+  type PracticalCodeLanguage,
+  type PracticeResponseResult,
+  type PracticeSessionSummary,
+  type RubricCriterionScore,
+  type StudentPracticeItem,
 } from '@topsprep/types';
 import { readApiErrorMessage } from '@topsprep/ui/api-error';
 import { authHeader } from '@topsprep/ui/auth-token';
@@ -214,6 +215,29 @@ export function gradeFeedbackOf(result: PracticeResponseResult): string | null {
   if (grading.methods.includes('revealed')) return null;
   if (grading.status === 'ungraded' || grading.pointsAwarded === null) return null;
   return grading.feedback ?? null;
+}
+
+/** The score and AI feedback the practical (diagram/code) templates show once graded — `pointsAwarded`
+ *  is `null` when grading couldn't produce a verdict or the answer was revealed unanswered. */
+export function toPracticalResult(result: PracticeResponseResult): {
+  pointsAwarded: number | null;
+  maxPoints: number;
+  feedback: string | null;
+} {
+  const { grading } = result;
+  const noVerdict = grading.status === 'ungraded' || grading.pointsAwarded === null;
+  return {
+    pointsAwarded: noVerdict ? null : grading.pointsAwarded,
+    maxPoints: grading.maxPoints,
+    feedback: gradeFeedbackOf(result),
+  };
+}
+
+/** Narrows a stored language string to a supported one — python when missing or unknown. */
+export function toPracticalLanguage(value: string | undefined): PracticalCodeLanguage {
+  return (PRACTICAL_CODE_LANGUAGES as readonly string[]).includes(value ?? '')
+    ? (value as PracticalCodeLanguage)
+    : 'python';
 }
 
 /** Multi-part Description/Critical Thinking criterion ids are prefixed `qN-` by `GradingService`

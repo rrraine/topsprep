@@ -1,6 +1,7 @@
 'use client';
 
 import type {
+  PracticalCodeLanguage,
   PracticeConfig,
   PracticeItemAnswer,
   PracticeQuestion,
@@ -41,6 +42,8 @@ export interface PracticeSlot {
   question: PracticeQuestion;
   /** Selected option id, free-text answer, or source code. */
   draft: string;
+  /** Code items only — the language picked for the draft (python until changed). */
+  language?: PracticalCodeLanguage;
   /** Flags and self-ratings stay on this device — no backend for them yet. */
   flagged: boolean;
   selfAssessment: PracticeSelfAssessment | null;

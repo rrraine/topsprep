@@ -8,7 +8,13 @@ import { describe, expect, it, vi } from 'vitest';
 // The module reads required env vars at import time; the pure helpers under test don't need them.
 vi.mock('./env', () => ({ API_BASE_URL: 'http://localhost' }));
 
-import { applyGradedResult, toFreeTextAnswer, toPracticeQuestion } from './practice-routing-api.js';
+import {
+  applyGradedResult,
+  toFreeTextAnswer,
+  toPracticalResult,
+  toPracticalLanguage,
+  toPracticeQuestion,
+} from './practice-routing-api.js';
 
 function item(content: StudentItemContent): StudentPracticeItem {
   return {
@@ -112,5 +118,38 @@ describe('applyGradedResult (practical items)', () => {
   it('fills the code model answer from the reveal', () => {
     const q = applyGradedResult(toPracticeQuestion(codeItem), result({ modelAnswer: 'print(2)' }));
     expect(q).toMatchObject({ type: 'code', modelAnswer: 'print(2)', explanation: 'Because.' });
+  });
+});
+
+describe('toPracticalResult', () => {
+  it('maps a graded result to score and feedback', () => {
+    const graded = result({});
+    graded.grading.feedback = 'Add the missing association.';
+    expect(toPracticalResult(graded)).toEqual({
+      pointsAwarded: 5,
+      maxPoints: 10,
+      feedback: 'Add the missing association.',
+    });
+  });
+  it('reports no score and no feedback when grading failed', () => {
+    const failed = result({});
+    failed.grading.status = 'ungraded';
+    failed.grading.pointsAwarded = null;
+    failed.grading.feedback = 'ignored';
+    expect(toPracticalResult(failed)).toEqual({
+      pointsAwarded: null,
+      maxPoints: 10,
+      feedback: null,
+    });
+  });
+});
+
+describe('toPracticalLanguage', () => {
+  it('keeps a supported language', () => {
+    expect(toPracticalLanguage('java')).toBe('java');
+  });
+  it('falls back to python for unknown or missing values', () => {
+    expect(toPracticalLanguage('cobol')).toBe('python');
+    expect(toPracticalLanguage(undefined)).toBe('python');
   });
 });
