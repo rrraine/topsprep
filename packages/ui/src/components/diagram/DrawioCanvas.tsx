@@ -7,6 +7,7 @@ import {
   DRAWIO_INIT_TIMEOUT_MS,
   DRAWIO_ORIGIN,
 } from '../../constants/drawio.constant';
+import { createDebouncedEmitter } from './debounced-emitter';
 import { buildDrawioEmbedUrl, parseDrawioMessage } from './drawio-protocol';
 
 export interface DrawioCanvasProps {
@@ -53,7 +54,9 @@ export function DrawioCanvas({
   readOnlyRef.current = readOnly;
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const emitter = createDebouncedEmitter(DRAWIO_CHANGE_DEBOUNCE_MS, (xml) =>
+      onChangeRef.current(xml),
+    );
     const failTimer = setTimeout(() => setStatus('error'), DRAWIO_INIT_TIMEOUT_MS);
 
     function handle(event: MessageEvent): void {
@@ -74,16 +77,18 @@ export function DrawioCanvas({
         );
         setStatus('ready');
       } else if (parsed.kind === 'change' && !readOnlyRef.current) {
-        const xml = parsed.xml;
-        clearTimeout(timer);
-        timer = setTimeout(() => onChangeRef.current(xml), DRAWIO_CHANGE_DEBOUNCE_MS);
+        emitter.push(parsed.xml);
       }
     }
 
     window.addEventListener('message', handle);
     return () => {
       window.removeEventListener('message', handle);
-      clearTimeout(timer);
+      // Unmounting (e.g. Next/Submit right after drawing) must not lose the last edit: hand the
+      // pending XML to the parent once, now. Never for read-only. The listener is already gone,
+      // so any later autosave from the iframe is ignored.
+      if (readOnlyRef.current) emitter.cancel();
+      else emitter.flush();
       clearTimeout(failTimer);
     };
   }, [attempt]);

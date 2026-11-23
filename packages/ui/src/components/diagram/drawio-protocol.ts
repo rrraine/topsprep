@@ -18,16 +18,16 @@ export function buildDrawioEmbedUrl(): string {
 
 /**
  * Turns a `postMessage` from the draw.io iframe into a typed event, or `null` if it must be
- * ignored. Accepts only messages from the draw.io origin, and, when `expectedSource` is given,
- * only from that exact window (so another frame on the page cannot impersonate the editor).
+ * ignored. Accepts only messages from the draw.io origin and only from `expectedSource` (the
+ * iframe's own window) (so another frame on the page cannot impersonate the editor).
  * Never throws; the XML is returned as untrusted text.
  */
 export function parseDrawioMessage(
   event: DrawioMessageLike,
-  expectedSource?: unknown,
+  expectedSource: unknown,
 ): DrawioEvent | null {
   if (event.origin !== DRAWIO_ORIGIN) return null;
-  if (expectedSource !== undefined && event.source !== expectedSource) return null;
+  if (event.source !== expectedSource) return null;
   if (typeof event.data !== 'string') return null;
   let body: unknown;
   try {

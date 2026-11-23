@@ -18,34 +18,37 @@ describe('buildDrawioEmbedUrl', () => {
 
 describe('parseDrawioMessage', () => {
   it('rejects a wrong origin', () => {
-    expect(parseDrawioMessage(msg('{"event":"init"}', 'https://evil.example'))).toBeNull();
+    expect(parseDrawioMessage(msg('{"event":"init"}', 'https://evil.example'), frame)).toBeNull();
   });
-  it('rejects a foreign source when an expected source is given', () => {
+  it('rejects a foreign or missing source', () => {
     expect(parseDrawioMessage(msg('{"event":"init"}'), {})).toBeNull();
+    expect(
+      parseDrawioMessage({ origin: DRAWIO_ORIGIN, data: '{"event":"init"}' }, frame),
+    ).toBeNull();
     expect(parseDrawioMessage(msg('{"event":"init"}'), frame)).toEqual({ kind: 'init' });
   });
   it('parses init', () => {
-    expect(parseDrawioMessage(msg('{"event":"init"}'))).toEqual({ kind: 'init' });
+    expect(parseDrawioMessage(msg('{"event":"init"}'), frame)).toEqual({ kind: 'init' });
   });
   it('parses autosave and save as change', () => {
-    expect(parseDrawioMessage(msg('{"event":"autosave","xml":"<mxfile/>"}'))).toEqual({
+    expect(parseDrawioMessage(msg('{"event":"autosave","xml":"<mxfile/>"}'), frame)).toEqual({
       kind: 'change',
       xml: '<mxfile/>',
     });
-    expect(parseDrawioMessage(msg('{"event":"save","xml":"<mxfile/>"}'))).toEqual({
+    expect(parseDrawioMessage(msg('{"event":"save","xml":"<mxfile/>"}'), frame)).toEqual({
       kind: 'change',
       xml: '<mxfile/>',
     });
   });
   it('parses exit', () => {
-    expect(parseDrawioMessage(msg('{"event":"exit"}'))).toEqual({ kind: 'exit' });
+    expect(parseDrawioMessage(msg('{"event":"exit"}'), frame)).toEqual({ kind: 'exit' });
   });
   it('returns null for malformed JSON, non-strings, and a missing xml', () => {
-    expect(parseDrawioMessage(msg('{not json'))).toBeNull();
-    expect(parseDrawioMessage(msg({ event: 'init' }))).toBeNull();
-    expect(parseDrawioMessage(msg('{"event":"autosave"}'))).toBeNull();
-    expect(parseDrawioMessage(msg('{"event":"autosave","xml":5}'))).toBeNull();
-    expect(parseDrawioMessage(msg('{"event":"other"}'))).toBeNull();
-    expect(parseDrawioMessage(msg('null'))).toBeNull();
+    expect(parseDrawioMessage(msg('{not json'), frame)).toBeNull();
+    expect(parseDrawioMessage(msg({ event: 'init' }), frame)).toBeNull();
+    expect(parseDrawioMessage(msg('{"event":"autosave"}'), frame)).toBeNull();
+    expect(parseDrawioMessage(msg('{"event":"autosave","xml":5}'), frame)).toBeNull();
+    expect(parseDrawioMessage(msg('{"event":"other"}'), frame)).toBeNull();
+    expect(parseDrawioMessage(msg('null'), frame)).toBeNull();
   });
 });
