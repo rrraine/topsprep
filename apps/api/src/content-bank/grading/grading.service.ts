@@ -290,6 +290,8 @@ export class GradingService {
           studentAnswer: answer.code,
           totalPoints: content.score,
           rubric: CODE_RUBRIC,
+          // Trusted grader-side text (not the fenced student answer): the language the code is in.
+          context: `Language: ${answer.language}`,
         }),
       );
     }

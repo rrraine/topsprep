@@ -416,10 +416,12 @@ describe('GradingService', () => {
         itemKind: string;
         modelAnswer: string;
         studentAnswer: string;
+        context?: string;
       };
       expect(request.itemKind).toBe('Program Design / Coding');
       expect(request.modelAnswer).toContain('def model_fn(): return 1');
       expect(request.studentAnswer).toContain('def student_fn(): return 1');
+      expect(request.context).toBe('Language: python');
       expect(result).toMatchObject({ pointsAwarded: 80, maxPoints: 80 });
     });
 
