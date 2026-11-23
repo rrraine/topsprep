@@ -4,6 +4,8 @@ import { inflateRawSync } from 'node:zlib';
 // far past any diagram a TOPCIT task asks for.
 const MAX_NODES = 200;
 const MAX_EDGES = 400;
+/** Largest decompressed draw.io page accepted (compressed diagrams only). */
+const MAX_INFLATED_BYTES = 2_000_000;
 
 interface DiagramNode {
   id: string;
@@ -85,7 +87,12 @@ function expandDiagramPages(xml: string): string {
     .map((page) => {
       const encoded = (page[1] ?? '').trim();
       try {
-        return decodeURIComponent(inflateRawSync(Buffer.from(encoded, 'base64')).toString('utf8'));
+        // Capped output: a tiny student-supplied payload must not inflate into a huge buffer.
+        return decodeURIComponent(
+          inflateRawSync(Buffer.from(encoded, 'base64'), {
+            maxOutputLength: MAX_INFLATED_BYTES,
+          }).toString('utf8'),
+        );
       } catch {
         return '';
       }
