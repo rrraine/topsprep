@@ -48,7 +48,7 @@ function decodeEntities(value: string): string {
 function toPlainLabel(raw: string): string {
   const html = decodeEntities(raw)
     .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<[^>]*>/g, ' ');
+    .replace(/<[^<>]*>/g, ' ');
   return decodeEntities(html).replace(/\s+/g, ' ').trim();
 }
 

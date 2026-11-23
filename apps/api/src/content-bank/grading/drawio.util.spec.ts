@@ -106,3 +106,29 @@ describe('parseDrawioXml — hostile input stays fast', () => {
     expect(labels).not.toContain('late');
   });
 });
+
+describe('parseDrawioXml — hostile labels stay fast', () => {
+  const manyCells = (value: string): string =>
+    '<mxGraphModel><root>' +
+    Array.from({ length: 17 }, (_, i) => `<mxCell id="c${i}" value="${value}" vertex="1"/>`).join(
+      '',
+    ) +
+    '</root></mxGraphModel>';
+
+  it.each([
+    ['unclosed < run', '<'.repeat(5000)],
+    ['repeated <br', '<br'.repeat(1600)],
+    ['escaped < run', '&lt;'.repeat(1250)],
+  ])('strips tags from a %s label in linear time', (_name, label) => {
+    const started = performance.now();
+    const graph = parseDrawioXml(manyCells(label));
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(graph.nodes).toHaveLength(17);
+    expect(graph.nodes[0]?.label.length).toBeLessThanOrEqual(5000);
+  });
+
+  it('still strips well-formed tags from a label', () => {
+    const graph = parseDrawioXml(manyCells('&lt;b&gt;Hi&lt;/b&gt;&lt;br&gt;there'));
+    expect(graph.nodes[0]?.label).toBe('Hi there');
+  });
+});

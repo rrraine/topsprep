@@ -63,7 +63,7 @@ function attribute(attrs: string, name: string): string | null {
 export function countLabelledShapes(xml: string): number {
   let count = 0;
   const cells =
-    /<(?:object|UserObject)\b([^>]{0,20000})>\s*<mxCell\b([^>]{0,20000})>|<mxCell\b([^>]{0,20000})>/g;
+    /<(?:object|UserObject)\b([^>]{0,2000})>\s*<mxCell\b([^>]{0,2000})>|<mxCell\b([^>]{0,2000})>/g;
   for (const match of xml.matchAll(cells)) {
     const wrapper = match[1];
     const tag = match[2] ?? match[3] ?? '';
