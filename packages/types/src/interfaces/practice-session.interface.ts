@@ -5,9 +5,8 @@ import type { PracticeItemContext } from './practice-item-context.interface.js';
 // 2026-11-06 — see `CLOSED_DECISIONS.md`) so the Zen/Study Area UI can label and color them
 // apart from a real Short Answer item, but all three render through the same free-text template
 // (see `toPracticeQuestion`/`toFreeTextAnswer` in apps/student/lib/practice-routing-api.ts and
-// `ShortAnswerPractice` in `packages/ui`). The four `QuestionType`s are fixed — no
-// Diagramming/Programming item type is coming, so those variants (and `CodeTestCase`'s import
-// here) were removed rather than kept as unreachable scaffolding.
+// `ShortAnswerPractice` in `packages/ui`). The `diagram` and `code` types are the Practical
+// Playground items: they render through their own templates (`DiagramPractice`/`CodePractice`).
 export type PracticeQuestionType =
   'mcq' | 'short-answer' | 'description' | 'critical-thinking' | 'diagram' | 'code';
 

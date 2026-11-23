@@ -289,6 +289,26 @@ describe('MockExamService', () => {
   });
 
   describe('getAttempt', () => {
+    it('returns the saved language of a code answer', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(session());
+      prisma.practiceSession.count.mockResolvedValue(1);
+      prisma.mockExamItem.findMany.mockResolvedValue([
+        {
+          questionId: 'c1',
+          domainId: 1,
+          position: 0,
+          answer: { value: 'print(1)', language: 'java' },
+          flagged: false,
+          savedAt: NOW,
+        },
+      ]);
+      contentBank.getStudentItems.mockResolvedValue([]);
+
+      const attempt = await service.getAttempt('user_1', 'attempt_1');
+
+      expect(attempt.answers.c1).toMatchObject({ value: 'print(1)', language: 'java' });
+    });
+
     it('serves questions without answer keys plus the time left', async () => {
       prisma.practiceSession.findUnique.mockResolvedValue(session());
       prisma.practiceSession.count.mockResolvedValue(3);

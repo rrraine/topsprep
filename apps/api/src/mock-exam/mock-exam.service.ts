@@ -421,6 +421,7 @@ export class MockExamService {
       if (stored) {
         answers[slot.questionId] = {
           value: stored.value,
+          ...(stored.language ? { language: stored.language } : {}),
           savedAt: slot.savedAt?.toISOString() ?? null,
         };
       }

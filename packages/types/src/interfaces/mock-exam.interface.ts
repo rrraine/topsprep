@@ -2,7 +2,7 @@ import type { PracticalKindValue } from '../constants/practical.constant.js';
 import type { PracticeItemContext } from './practice-item-context.interface.js';
 import type { TopcitModuleCode } from './student-dashboard.interface.js';
 
-// `diagram`/`code` are the Practical Playground types (Task: UML playground).
+// `diagram`/`code` are the Practical Playground types.
 export type MockExamQuestionType = 'mcq' | 'short-answer' | 'diagram' | 'code';
 
 /** Fields every Mock Exam question carries, whatever its type. */
@@ -75,6 +75,8 @@ export interface MockExamMeta {
  *  draw.io XML, or source code. */
 export interface MockExamAnswer {
   value: string;
+  /** Code answers only: the programming language the code was saved with. */
+  language?: string;
   /** ISO 8601 timestamp of the last successful autosave, or `null` if never saved. */
   savedAt: string | null;
 }

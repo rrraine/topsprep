@@ -19,7 +19,7 @@ export interface SessionResultItem {
    *  from before served items were recorded) — the review view's "Qn of N". */
   index: number;
   questionId: string;
-  type: LibraryQuestionType;
+  type: LibraryQuestionType | 'diagram' | 'code';
   /** Domain code, e.g. `M1` — see `LibraryDomain.code`'s doc comment for the derivation. */
   domain: string;
   /** Domain name, e.g. `Software Development`. */

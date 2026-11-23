@@ -101,8 +101,7 @@ export function buildSessionResultItems(responses: SessionResponseDetail[]): Ses
     return {
       index: index + 1,
       questionId: response.questionId,
-      // `SessionResultItem.type` (a `@topsprep/types` union) doesn't list the practical kinds yet.
-      type: content.type as SessionResultItem['type'],
+      type: content.type,
       domain: response.domainCode,
       domainName: response.domainName,
       status: resultStatus(response),
