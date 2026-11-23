@@ -22,7 +22,10 @@
     "import:pebble-question-bank": "tsx src/import-pebble-question-bank.ts",
     "studio": "prisma studio",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "import:practical-questions": "tsx src/import-practical-questions.ts",
+    "list:practical-candidates": "tsx src/list-practical-candidates.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.0",
@@ -35,6 +38,7 @@
     "prisma": "7.10.0",
     "tsx": "^4.19.0",
     "typescript": "^6.0.2",
+    "vitest": "^4.1.11",
     "xlsx": "^0.18.5"
   }
 }

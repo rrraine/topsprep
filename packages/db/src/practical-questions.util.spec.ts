@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { findPracticalCandidates, parsePracticalQuestionFile } from './practical-questions.util.js';
+
+const TOPIC = '0190aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee';
+
+describe('parsePracticalQuestionFile', () => {
+  it('parses a valid file', () => {
+    const result = parsePracticalQuestionFile([
+      {
+        question: 'Draw a class diagram for a library.',
+        practicalKind: 'CLASS',
+        modelDiagramXml: '<mxGraphModel/>',
+        topicId: TOPIC,
+        criticalThinkingScore: 60,
+      },
+      {
+        question: 'Write a function that reverses a string. See [Context].',
+        practicalKind: 'CODE',
+        modelCode: 'def rev(s): return s[::-1]',
+        topicId: TOPIC,
+        criticalThinkingScore: 40,
+        context: 'Python 3',
+      },
+    ]);
+    expect(result).toHaveLength(2);
+    expect(result[1]?.modelCode).toContain('def rev');
+  });
+
+  it('rejects a diagram entry without modelDiagramXml, naming the entry', () => {
+    expect(() =>
+      parsePracticalQuestionFile([
+        {
+          question: 'Q1',
+          practicalKind: 'CODE',
+          modelCode: 'x',
+          topicId: TOPIC,
+          criticalThinkingScore: 40,
+        },
+        { question: 'Q2', practicalKind: 'ERD', topicId: TOPIC, criticalThinkingScore: 40 },
+      ]),
+    ).toThrow(/entry 2/);
+  });
+
+  it('rejects CODE without modelCode', () => {
+    expect(() =>
+      parsePracticalQuestionFile([
+        { question: 'Q', practicalKind: 'CODE', topicId: TOPIC, criticalThinkingScore: 40 },
+      ]),
+    ).toThrow(/entry 1.*modelCode/);
+  });
+
+  it('rejects a score outside the tiers', () => {
+    expect(() =>
+      parsePracticalQuestionFile([
+        {
+          question: 'Q',
+          practicalKind: 'CODE',
+          modelCode: 'x',
+          topicId: TOPIC,
+          criticalThinkingScore: 55,
+        },
+      ]),
+    ).toThrow(/entry 1.*criticalThinkingScore/);
+  });
+
+  it('rejects a non-array file', () => {
+    expect(() => parsePracticalQuestionFile({})).toThrow(/array/);
+  });
+});
+
+describe('findPracticalCandidates', () => {
+  it('matches practical-looking questions only', () => {
+    const ids = findPracticalCandidates([
+      { id: 'a', text: 'Draw a class diagram for a bank.' },
+      { id: 'b', text: 'Write a function that sums a list.' },
+      { id: 'c', text: 'Explain TCP.' },
+    ]);
+    expect(ids).toEqual(['a', 'b']);
+  });
+});

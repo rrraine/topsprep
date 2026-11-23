@@ -1,0 +1,96 @@
+import {
+  CRITICAL_THINKING_SCORE_TIERS,
+  PRACTICAL_KINDS,
+  isDiagramKind,
+  type PracticalKindValue,
+} from '@topsprep/types';
+
+/** One validated entry of a practical-question import file. */
+export interface PracticalQuestionInput {
+  question: string;
+  practicalKind: PracticalKindValue;
+  /** Required for a diagram kind (draw.io XML). */
+  modelDiagramXml?: string;
+  /** Required for `CODE`. */
+  modelCode?: string;
+  topicId: string;
+  criticalThinkingScore: 40 | 60 | 80 | 100;
+  /** Optional text context; the question must then mention `[Context]`. */
+  context?: string;
+}
+
+const CONTEXT_REFERENCE = '[Context]';
+
+/** Questions that look like practical (diagram/code) tasks. */
+const PRACTICAL_PATTERN =
+  /\b(UML|use case|class diagram|sequence diagram|activity diagram|state (machine|diagram)|ERD|flowchart|pseudocode|write a (program|function|query)|implement|algorithm)\b/i;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function nonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+/**
+ * @description Validates a parsed practical-question import file. Throws an Error naming the
+ * 1-based entry (e.g. "entry 2") and the bad field on the first problem found.
+ */
+export function parsePracticalQuestionFile(json: unknown): PracticalQuestionInput[] {
+  if (!Array.isArray(json)) throw new Error('The import file must be a JSON array of questions');
+
+  return json.map((raw: unknown, index): PracticalQuestionInput => {
+    const label = `entry ${index + 1}`;
+    if (!isRecord(raw)) throw new Error(`${label}: must be an object`);
+
+    if (!nonEmptyString(raw.question)) throw new Error(`${label}: question is required`);
+    if (!nonEmptyString(raw.topicId)) throw new Error(`${label}: topicId is required`);
+    const kind = raw.practicalKind;
+    if (typeof kind !== 'string' || !(PRACTICAL_KINDS as readonly string[]).includes(kind)) {
+      throw new Error(`${label}: practicalKind must be one of ${PRACTICAL_KINDS.join(', ')}`);
+    }
+    const practicalKind = kind as PracticalKindValue;
+    const score = raw.criticalThinkingScore;
+    if (!(CRITICAL_THINKING_SCORE_TIERS as readonly unknown[]).includes(score)) {
+      throw new Error(
+        `${label}: criticalThinkingScore must be one of ${CRITICAL_THINKING_SCORE_TIERS.join(', ')}`,
+      );
+    }
+
+    const entry: PracticalQuestionInput = {
+      question: raw.question,
+      practicalKind,
+      topicId: raw.topicId,
+      criticalThinkingScore: score as PracticalQuestionInput['criticalThinkingScore'],
+    };
+
+    if (isDiagramKind(practicalKind)) {
+      if (!nonEmptyString(raw.modelDiagramXml)) {
+        throw new Error(`${label}: modelDiagramXml is required for a ${practicalKind} item`);
+      }
+      entry.modelDiagramXml = raw.modelDiagramXml;
+    } else {
+      if (!nonEmptyString(raw.modelCode)) {
+        throw new Error(`${label}: modelCode is required for a CODE item`);
+      }
+      entry.modelCode = raw.modelCode;
+    }
+
+    if (raw.context !== undefined) {
+      if (!nonEmptyString(raw.context)) throw new Error(`${label}: context must be non-empty text`);
+      entry.context = raw.context;
+    }
+    if (Boolean(entry.context) !== entry.question.includes(CONTEXT_REFERENCE)) {
+      throw new Error(
+        `${label}: question must mention "${CONTEXT_REFERENCE}" exactly when a context is given`,
+      );
+    }
+    return entry;
+  });
+}
+
+/** Ids of the questions whose text looks like a practical (diagram/code) task. */
+export function findPracticalCandidates(questions: { id: string; text: string }[]): string[] {
+  return questions.filter((q) => PRACTICAL_PATTERN.test(q.text)).map((q) => q.id);
+}
