@@ -1,5 +1,5 @@
 import { authHeader, clearAccessToken, setAccessToken } from './auth-token';
-import { clearSessionCookie } from './session';
+import { clearSessionCookie, renewSessionCookie } from './session';
 
 // Both apps' API_BASE_URL ends in this prefix (apps/api/src/main.ts's global prefix), so the
 // refresh endpoint can be derived from any guarded request's own URL — no per-app configuration.
@@ -52,6 +52,7 @@ export function refreshAccessToken(refreshUrl: string): Promise<string | null> {
         const body = (await response.json()) as { accessToken?: unknown };
         if (typeof body.accessToken !== 'string') return null;
         setAccessToken(body.accessToken);
+        renewSessionCookie();
         return body.accessToken;
       } catch {
         return null;

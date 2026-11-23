@@ -19,6 +19,11 @@ validates this file in CI.
 
 ## [Unreleased]
 
+### Everyone
+
+- **You now stay signed in after closing your browser** on the same device, for up to 7 days of
+  not signing out. Logging out still ends the session right away.
+
 ### Student
 
 - **You can now review a submitted Mock Exam question by question**, with your answers, the correct
