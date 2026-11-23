@@ -1,5 +1,5 @@
 import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
-import { QuestionType } from '@topsprep/db';
+import { QuestionType, type PracticalKind } from '@topsprep/db';
 import {
   CODE_ANSWER_MAX_CHARS,
   DIAGRAM_ANSWER_MAX_CHARS,
@@ -54,7 +54,7 @@ export type GradableContent =
 export interface QuestionContentRow {
   type: QuestionType;
   criticalThinkingScore: number | null;
-  practicalKind: PracticalKindValue | null;
+  practicalKind: PracticalKind | null;
   mcqOption: { options: string[]; correctAnswer: string[] } | null;
   modelAnswer: { modelText: string[]; modelDiagramXml: string | null } | null;
 }

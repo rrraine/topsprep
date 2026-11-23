@@ -35,6 +35,8 @@ export interface ContentBankItem {
   topic: string;
   type: ContentBankItemType;
   status: ContentBankStatus;
+  /** Set for a Practical Playground (diagram/code) item; absent for every other item. */
+  practicalKind?: PracticalKindValue;
   /** ISO 8601 timestamp of the item's last edit. */
   lastUpdated: string;
 }

@@ -17,6 +17,7 @@ import {
 import {
   CRITICAL_THINKING_SCORE_TIERS,
   DESCRIPTIVE_POINTS,
+  isDiagramKind,
   MCQ_POINTS,
   SHORT_ANSWER_POINTS,
   type StudentPracticeItem,
@@ -27,10 +28,12 @@ import {
   type ContentBankStatus,
   type CreateContentBankItemInput,
   type LibraryQuestionType,
+  type PracticalKindValue,
   type PracticeItemContext,
   type ShortAnswerContentData,
   type SyllabusTaxonomyDomain,
 } from '@topsprep/types';
+import { parseDrawioXml } from './grading/drawio.util.js';
 import { PrismaService } from '../prisma/index.js';
 import {
   CONTENT_BANK_STATUS_LABEL,
@@ -176,6 +179,8 @@ interface ListItemsQuery {
   topic?: string;
   type?: ContentBankItemType;
   status?: ContentBankStatus;
+  /** A specific practical kind, or `any` for every practical question. */
+  practicalKind?: PracticalKindValue | 'any';
 }
 
 interface ListItemsResult {
@@ -329,6 +334,64 @@ interface ChildCreates {
   modelAnswer?: Prisma.ModelAnswerCreateWithoutQuestionInput;
   contextBlock?: Prisma.ContextBlockCreateWithoutQuestionInput;
   criticalThinkingScore: number | null;
+  /** Set only for a Practical Playground item. */
+  practicalKind?: PracticalKindValue;
+}
+
+/** Smallest model diagram that can grade anything: two labelled shapes. */
+const MIN_MODEL_DIAGRAM_LABELLED_SHAPES = 2;
+
+/**
+ * @description Child rows for a Practical Playground item (a critical-thinking question with a
+ * `practicalKind`). A `CODE` item's model code is its single `modelText` entry and takes no
+ * diagram; a diagram item keeps its model draw.io XML in `modelDiagramXml`, which must hold at
+ * least two labelled shapes or there is nothing to compare an answer against. Sub-question
+ * splitting does not apply to practical items.
+ */
+function buildPracticalChildCreates(
+  input: CreateContentBankItemInput,
+  practicalKind: PracticalKindValue,
+  contextBlock: Prisma.ContextBlockCreateWithoutQuestionInput | undefined,
+): ChildCreates {
+  if (!isValidCriticalThinkingScore(input.criticalThinkingScore)) {
+    throw new BadRequestException(
+      `criticalThinkingScore must be one of ${CRITICAL_THINKING_SCORE_TIERS.join(', ')}`,
+    );
+  }
+  if (input.criticalThinking) assertValidModelAnswerContentData(input.criticalThinking);
+  const modelText = input.criticalThinking ? [input.criticalThinking.modelAnswerText] : [];
+
+  if (!isDiagramKind(practicalKind)) {
+    if (input.modelDiagramXml !== undefined) {
+      throw new BadRequestException('A code item cannot have a modelDiagramXml');
+    }
+    if (modelText.length === 0) {
+      throw new BadRequestException('A code item needs its model code in criticalThinking');
+    }
+    return {
+      modelAnswer: { modelText },
+      practicalKind,
+      contextBlock,
+      criticalThinkingScore: input.criticalThinkingScore,
+    };
+  }
+
+  const xml = input.modelDiagramXml;
+  if (typeof xml !== 'string' || !xml.trim()) {
+    throw new BadRequestException('A diagram item needs a modelDiagramXml');
+  }
+  const labelled = parseDrawioXml(xml).nodes.filter((node) => node.label.trim().length > 0);
+  if (labelled.length < MIN_MODEL_DIAGRAM_LABELLED_SHAPES) {
+    throw new BadRequestException(
+      `The model diagram needs at least ${MIN_MODEL_DIAGRAM_LABELLED_SHAPES} labelled shapes`,
+    );
+  }
+  return {
+    modelAnswer: { modelText, modelDiagramXml: xml },
+    practicalKind,
+    contextBlock,
+    criticalThinkingScore: input.criticalThinkingScore,
+  };
 }
 
 /** Builds the type-specific child rows from a create request's type-specific fields — mirrors
@@ -338,6 +401,14 @@ interface ChildCreates {
 function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
   const contextBlock = buildContextBlockCreate(input.context ?? null);
   assertContextReference(input.question, input.context ?? null);
+  if (
+    (input.practicalKind || input.modelDiagramXml !== undefined) &&
+    input.type !== 'critical-thinking'
+  ) {
+    throw new BadRequestException(
+      'practicalKind and modelDiagramXml are only valid on critical-thinking items',
+    );
+  }
 
   switch (input.type) {
     case 'multiple-choice': {
@@ -377,6 +448,12 @@ function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
       };
     }
     case 'critical-thinking': {
+      if (input.practicalKind) {
+        return buildPracticalChildCreates(input, input.practicalKind, contextBlock);
+      }
+      if (input.modelDiagramXml !== undefined) {
+        throw new BadRequestException('modelDiagramXml is only valid with a diagram practicalKind');
+      }
       if (!input.criticalThinking) {
         throw new BadRequestException('Critical-thinking items need criticalThinking content');
       }
@@ -501,9 +578,21 @@ function toItemContent(row: QuestionContentRow): ContentBankItemContent {
         criticalThinkingScore: content.score,
       };
     case 'diagram':
+      return {
+        type: 'critical-thinking',
+        // A diagram item's answer key is its model diagram; there is no model answer text.
+        criticalThinking: { modelAnswerText: '' },
+        criticalThinkingScore: content.score,
+        practicalKind: content.data.practicalKind,
+        modelDiagramXml: content.data.modelDiagramXml,
+      };
     case 'code':
-      // The admin detail shape has no practical variant yet — a later task adds it.
-      throw new InternalServerErrorException('Practical items are not available in this view');
+      return {
+        type: 'critical-thinking',
+        criticalThinking: { modelAnswerText: content.data.modelCode },
+        criticalThinkingScore: content.score,
+        practicalKind: 'CODE',
+      };
   }
 }
 
@@ -641,7 +730,7 @@ export class ContentBankService {
   ): Promise<CreatedContentBankItem> {
     const { topic, domainId } = await this.resolveTopic(input);
 
-    const { mcqOption, modelAnswer, contextBlock, criticalThinkingScore } =
+    const { mcqOption, modelAnswer, contextBlock, criticalThinkingScore, practicalKind } =
       buildChildCreates(input);
     const underReview = input.status === 'under-review';
 
@@ -653,6 +742,7 @@ export class ContentBankService {
         questionText: input.question,
         aiExplanationText: input.aiExplanationText,
         criticalThinkingScore,
+        practicalKind: practicalKind ?? null,
         ...(mcqOption ? { mcqOption: { create: mcqOption } } : {}),
         ...(modelAnswer ? { modelAnswer: { create: modelAnswer } } : {}),
         ...(contextBlock ? { contextBlock: { create: contextBlock } } : {}),
@@ -761,7 +851,7 @@ export class ContentBankService {
     }
 
     const { topic, domainId } = await this.resolveTopic(input);
-    const { mcqOption, modelAnswer, contextBlock, criticalThinkingScore } =
+    const { mcqOption, modelAnswer, contextBlock, criticalThinkingScore, practicalKind } =
       buildChildCreates(input);
 
     await this.prisma.$transaction([
@@ -777,6 +867,7 @@ export class ContentBankService {
           questionText: input.question,
           aiExplanationText: input.aiExplanationText,
           criticalThinkingScore,
+          practicalKind: practicalKind ?? null,
           ...(mcqOption ? { mcqOption: { create: mcqOption } } : {}),
           ...(modelAnswer ? { modelAnswer: { create: modelAnswer } } : {}),
           ...(contextBlock ? { contextBlock: { create: contextBlock } } : {}),
@@ -1092,6 +1183,9 @@ export class ContentBankService {
       ...listStatusFilter(query.status),
       ...(query.topic ? { topic: { name: query.topic } } : {}),
       ...(mappedType ? { type: mappedType } : {}),
+      ...(query.practicalKind
+        ? { practicalKind: query.practicalKind === 'any' ? { not: null } : query.practicalKind }
+        : {}),
     };
 
     const [rows, total] = await Promise.all([
@@ -1117,6 +1211,7 @@ export class ContentBankService {
         topic: row.topic.name,
         type: toContentBankItemType(row.type),
         status: row.questionItem ? 'published' : draftStatus(row.questionDraft!.status),
+        ...(row.practicalKind ? { practicalKind: row.practicalKind } : {}),
         lastUpdated: row.updatedAt.toISOString(),
       })),
       total,
