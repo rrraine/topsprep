@@ -250,6 +250,8 @@ export type {
   PracticeModeCardProps,
   RecentSessionsListProps,
 } from './components/practice/PracticeAreaCards';
+export { PracticeModeCardWide } from './components/practice/PracticeModeCardWide';
+export type { PracticeModeCardWideProps } from './components/practice/PracticeModeCardWide';
 export { MockExamCooldownChip } from './components/practice/MockExamCooldownChip';
 export type { MockExamCooldownChipProps } from './components/practice/MockExamCooldownChip';
 export { AiTokensBar } from './components/practice/AiTokensBar';
@@ -257,6 +259,7 @@ export type { AiTokensBarProps } from './components/practice/AiTokensBar';
 
 export { PulseIcon } from './components/icons/PulseIcon';
 export { ZenIcon } from './components/icons/ZenIcon';
+export { PlaygroundIcon } from './components/icons/PlaygroundIcon';
 export { SquareCheckIcon } from './components/icons/SquareCheckIcon';
 export { CheckIcon } from './components/icons/CheckIcon';
 

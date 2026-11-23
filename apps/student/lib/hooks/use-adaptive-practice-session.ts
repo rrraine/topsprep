@@ -73,10 +73,10 @@ export interface AdaptivePracticeSession {
 
 /** ZEN has no `PracticeConfig` to key by — TARGETED's stands in for one, so reloading the same
  *  setup resumes the same session instead of starting a fresh one. */
-const storageKey = (mode: AdaptivePracticeMode, config?: PracticeConfig): string =>
+export const storageKey = (mode: AdaptivePracticeMode, config?: PracticeConfig): string =>
   `topsprep_practice_session:${mode}:${config ? JSON.stringify(config) : 'all'}`;
 
-function readStoredSessionId(key: string): string | null {
+export function readStoredSessionId(key: string): string | null {
   try {
     return window.sessionStorage.getItem(key);
   } catch {
@@ -84,7 +84,7 @@ function readStoredSessionId(key: string): string | null {
   }
 }
 
-function writeStoredSessionId(key: string, value: string | null): void {
+export function writeStoredSessionId(key: string, value: string | null): void {
   try {
     if (value) window.sessionStorage.setItem(key, value);
     else window.sessionStorage.removeItem(key);

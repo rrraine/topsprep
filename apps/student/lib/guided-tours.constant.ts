@@ -85,6 +85,11 @@ export const GUIDED_TOURS: Record<string, PbGuidedTourStep[]> = {
       body: 'A full timed run across all four domains that ends with an estimated score.',
     },
     {
+      targetId: 'r-practical',
+      title: 'Practical Playground',
+      body: 'Draw a diagram or write code for a real scenario, then get it graded against a model answer.',
+    },
+    {
       targetId: 'r-recent',
       title: 'Recent sessions',
       body: 'Open any past Zen Mode or Mock Exam session to see your answers and results.',
