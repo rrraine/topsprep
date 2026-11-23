@@ -434,6 +434,7 @@ export class AiGatewayService {
   }
 
   private buildRubricPrompt(request: RubricGradingRequest): string {
+    const extra = practicalGuidance(request.itemKind);
     const lines = [
       `Grade the student's ${request.itemKind} answer for TOPCIT syllabus-based practice. ` +
         ORIGINAL_ITEM_NOTICE,
@@ -441,7 +442,7 @@ export class AiGatewayService {
       UNTRUSTED_ANSWER_NOTICE,
       '',
       GRADING_STANDARD_GUIDANCE,
-      ...(practicalGuidance(request.itemKind) ? ['', practicalGuidance(request.itemKind)!] : []),
+      ...(extra ? ['', extra] : []),
       '',
       'For each criterion, assign matchPercent (integer 0-100), representing how fully the answer ' +
         'meets its Excellent description. Use the other performance levels as scoring anchors. ' +

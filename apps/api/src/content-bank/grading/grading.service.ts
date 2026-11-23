@@ -86,6 +86,26 @@ interface RubricPlan {
   sharedQuestion?: string;
 }
 
+/** The single-pass plan shared by single-part free-text answers and practical (diagram/code)
+ *  answers: one AI call against the whole answer, nothing skipped. */
+function singlePassPlan(spec: Omit<RubricGradingSpec, 'subQuestionCount'>): RubricPlan {
+  return {
+    passes: [
+      {
+        itemKind: spec.itemKind,
+        question: spec.question,
+        modelAnswer: spec.modelAnswer,
+        studentAnswer: spec.studentAnswer,
+        criteria: fromStaticRubric(spec.rubric, spec.totalPoints),
+        context: spec.context,
+      },
+    ],
+    passIndexes: [0],
+    skippedIndexes: [],
+    multiPart: false,
+  };
+}
+
 /**
  * @description Splits one answer into its rubric AI call(s) and its deterministically-rejected
  * parts. A single-part item (no `subQuestionCount`, or exactly 1) is one call against the whole
@@ -104,21 +124,7 @@ function buildRubricPlan(spec: RubricGradingSpec): RubricPlan {
     if (!validation.valid) {
       return { passes: [], passIndexes: [], skippedIndexes: [0], multiPart: false };
     }
-    return {
-      passes: [
-        {
-          itemKind: spec.itemKind,
-          question: spec.question,
-          modelAnswer: spec.modelAnswer,
-          studentAnswer: spec.studentAnswer,
-          criteria: fromStaticRubric(spec.rubric, spec.totalPoints),
-          context: spec.context,
-        },
-      ],
-      passIndexes: [0],
-      skippedIndexes: [],
-      multiPart: false,
-    };
+    return singlePassPlan(spec);
   }
 
   const studentParts = decodeSubAnswers(spec.studentAnswer, count);
@@ -145,26 +151,6 @@ function buildRubricPlan(spec: RubricGradingSpec): RubricPlan {
   });
 
   return { passes, passIndexes, skippedIndexes, multiPart: true, sharedQuestion: spec.question };
-}
-
-/** One AI call for a practical answer (diagram or code). Blank answers are rejected by the caller
- *  before this runs, so the free-text word floor — meaningless for Mermaid or source — is skipped. */
-function buildPracticalPlan(spec: Omit<RubricGradingSpec, 'subQuestionCount'>): RubricPlan {
-  return {
-    passes: [
-      {
-        itemKind: spec.itemKind,
-        question: spec.question,
-        modelAnswer: spec.modelAnswer,
-        studentAnswer: spec.studentAnswer,
-        criteria: fromStaticRubric(spec.rubric, spec.totalPoints),
-        context: spec.context,
-      },
-    ],
-    passIndexes: [0],
-    skippedIndexes: [],
-    multiPart: false,
-  };
 }
 
 function emptyResult(maxPoints: number): ItemGradingResult {
@@ -282,7 +268,7 @@ export class GradingService {
       // The AI only ever sees Mermaid text, never raw draw.io XML.
       return this.withRubric(
         base,
-        buildPracticalPlan({
+        singlePassPlan({
           itemKind: 'Diagram Design',
           question: questionWithContext(item),
           modelAnswer: diagramToMermaid(parseDrawioXml(content.data.modelDiagramXml)),
@@ -297,7 +283,7 @@ export class GradingService {
       if (!isCodeNonBlank(answer.code)) return rejectTooShort(base);
       return this.withRubric(
         base,
-        buildPracticalPlan({
+        singlePassPlan({
           itemKind: 'Program Design / Coding',
           question: questionWithContext(item),
           modelAnswer: content.data.modelCode,
