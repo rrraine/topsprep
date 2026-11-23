@@ -129,7 +129,7 @@ export function ReviewItemModal({
                 </p>
               </QuestionSection>
               <QuestionContextView context={shown.context} />
-              <QuestionContentView content={shown.content} />
+              <QuestionContentView content={shown.content} itemId={shown.id} />
               <QuestionSection
                 label={shown.type === 'description' ? 'Model answer · explanation' : 'Explanation'}
               >

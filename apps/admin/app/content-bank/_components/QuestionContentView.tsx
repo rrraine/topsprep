@@ -25,10 +25,12 @@ function Prose({ children }: { children: string }): React.JSX.Element {
  * in a view-only draw.io canvas, or the model code as plain text (never rendered as HTML).
  */
 function PracticalModel({
+  itemId,
   kind,
   modelDiagramXml,
   modelCode,
 }: {
+  itemId: string;
   kind: PracticalKindValue;
   modelDiagramXml?: string;
   modelCode: string;
@@ -43,7 +45,7 @@ function PracticalModel({
           modelDiagramXml ? (
             // The canvas reads its diagram once, so a different kind or diagram restarts it.
             <DrawioCanvas
-              key={`${kind}-${modelDiagramXml.length}-${modelDiagramXml.slice(0, 64)}`}
+              key={`${itemId}-${kind}`}
               value={modelDiagramXml}
               onChange={() => {}}
               readOnly
@@ -71,8 +73,11 @@ function PracticalModel({
  */
 export function QuestionContentView({
   content,
+  itemId,
 }: {
   content: ContentBankItemContent;
+  /** The question's id — restarts the read-only diagram viewer when another question opens. */
+  itemId: string;
 }): React.JSX.Element {
   switch (content.type) {
     case 'multiple-choice':
@@ -127,6 +132,7 @@ export function QuestionContentView({
         <>
           {content.practicalKind ? (
             <PracticalModel
+              itemId={itemId}
               kind={content.practicalKind}
               modelDiagramXml={content.modelDiagramXml}
               modelCode={content.criticalThinking.modelAnswerText}

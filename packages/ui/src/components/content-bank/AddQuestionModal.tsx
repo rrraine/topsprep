@@ -756,6 +756,9 @@ export function AddQuestionModal({
   const [submitting, setSubmitting] = useState(false);
   // Bumped whenever the form is reloaded, so the model-diagram editor restarts with the new item.
   const [formVersion, setFormVersion] = useState(0);
+  // True while the model diagram's last edit hasn't reached `form` yet (an ~0.8 s debounce).
+  // Save waits for it, so it never submits an out-of-date diagram.
+  const [diagramPending, setDiagramPending] = useState(false);
   // Auto-plays the first time this account opens the Add form on this device: the email is
   // withheld while the modal is closed (and when editing), so `useGuidedTour` decides on open.
   const email = useSessionIdentity()?.email ?? '';
@@ -767,6 +770,7 @@ export function AddQuestionModal({
     if (open) {
       setForm(buildDefaultFormState(taxonomy, initialValues, statusOptions));
       setFormVersion((version) => version + 1);
+      setDiagramPending(false);
       setSubmitting(false);
     }
   }, [open]);
@@ -780,7 +784,8 @@ export function AddQuestionModal({
     isDescriptionSectionValid(form) &&
     isCriticalThinkingSectionValid(form) &&
     isSubQuestionsSectionValid(form) &&
-    contextProblem(form) === null;
+    contextProblem(form) === null &&
+    !diagramPending;
   const contextHint = contextProblem(form);
 
   function updateForm<Key extends keyof FormState>(key: Key, value: FormState[Key]): void {
@@ -1092,6 +1097,7 @@ export function AddQuestionModal({
                   value={form.practical}
                   onChange={(value) => updateForm('practical', value)}
                   canvasKey={`${isEdit ? 'edit' : 'new'}-${formVersion}`}
+                  onDiagramPendingChange={setDiagramPending}
                 />
                 {form.practical.enabled ? null : (
                   <ModelAnswerSection

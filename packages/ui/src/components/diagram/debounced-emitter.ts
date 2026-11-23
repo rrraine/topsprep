@@ -14,6 +14,9 @@ export interface DebouncedEmitter {
 export function createDebouncedEmitter(
   delayMs: number,
   emit: (value: string) => void,
+  /** Told `true` when an edit starts waiting and `false` once it is emitted or dropped — lets a
+   *  parent hold its Save button while the last edit is still in flight. */
+  onPendingChange?: (pending: boolean) => void,
 ): DebouncedEmitter {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: string | undefined;
@@ -21,20 +24,28 @@ export function createDebouncedEmitter(
   function cancel(): void {
     clearTimeout(timer);
     timer = undefined;
+    const hadPending = pending !== undefined;
     pending = undefined;
+    if (hadPending) onPendingChange?.(false);
   }
 
   function flush(): void {
     if (pending === undefined) return;
     const value = pending;
-    cancel();
+    clearTimeout(timer);
+    timer = undefined;
+    pending = undefined;
+    // Value first, then "not pending", so a parent that re-enables Save already holds the XML.
     emit(value);
+    onPendingChange?.(false);
   }
 
   function push(value: string): void {
     clearTimeout(timer);
+    const wasPending = pending !== undefined;
     pending = value;
     timer = setTimeout(flush, delayMs);
+    if (!wasPending) onPendingChange?.(true);
   }
 
   return { push, flush, cancel };

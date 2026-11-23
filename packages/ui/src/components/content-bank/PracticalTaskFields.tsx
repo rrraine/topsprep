@@ -7,6 +7,7 @@ import {
   PRACTICAL_KINDS,
   type PracticalKindValue,
 } from '@topsprep/types';
+import { useState } from 'react';
 import { DrawioCanvas } from '../diagram/DrawioCanvas';
 import { FieldSelect } from '../FieldSelect';
 import { validatePracticalFields, type PracticalFieldsState } from './practical-fields';
@@ -24,6 +25,9 @@ export interface PracticalTaskFieldsProps {
   /** Changes whenever the form is (re)loaded with a different item, so the editor restarts —
    *  the canvas only reads its starting diagram once. */
   canvasKey: string;
+  /** `true` while the diagram's last edit is still inside the canvas's debounce window, so the
+   *  form can hold Save until the up-to-date XML has reached its state. */
+  onDiagramPendingChange?: (pending: boolean) => void;
 }
 
 /**
@@ -36,8 +40,13 @@ export function PracticalTaskFields({
   value,
   onChange,
   canvasKey,
+  onDiagramPendingChange,
 }: PracticalTaskFieldsProps): React.JSX.Element {
-  const problem = value.enabled ? validatePracticalFields(value) : null;
+  // The "what's missing" message waits for the first edit, so ticking the box doesn't open on an
+  // error; an item that already has a model shows it straight away.
+  const [edited, setEdited] = useState(false);
+  const hasContent = value.diagramXml !== '' || value.code !== '';
+  const problem = value.enabled && (edited || hasContent) ? validatePracticalFields(value) : null;
   const diagram = isDiagramKind(value.kind);
 
   return (
@@ -67,7 +76,11 @@ export function PracticalTaskFields({
               <DrawioCanvas
                 key={`${canvasKey}-${value.kind}`}
                 value={value.diagramXml}
-                onChange={(diagramXml) => onChange({ ...value, diagramXml })}
+                onChange={(diagramXml) => {
+                  setEdited(true);
+                  onChange({ ...value, diagramXml });
+                }}
+                onPendingChange={onDiagramPendingChange}
                 height={MODEL_DIAGRAM_HEIGHT}
               />
             </div>
@@ -76,7 +89,10 @@ export function PracticalTaskFields({
               <span className="text-xs font-semibold text-pb-ink">Model code</span>
               <textarea
                 value={value.code}
-                onChange={(event) => onChange({ ...value, code: event.target.value })}
+                onChange={(event) => {
+                  setEdited(true);
+                  onChange({ ...value, code: event.target.value });
+                }}
                 rows={10}
                 spellCheck={false}
                 className="w-full resize-y rounded-2xl border border-pb-border bg-pb-surface px-4 py-3 font-mono text-xs text-pb-ink outline-none transition-[border-color] duration-200 focus:border-pb-ink"

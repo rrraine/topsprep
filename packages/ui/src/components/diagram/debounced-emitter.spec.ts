@@ -57,4 +57,31 @@ describe('createDebouncedEmitter', () => {
     d.flush();
     expect(emit).not.toHaveBeenCalled();
   });
+
+  it('reports pending true on push and false once emitted, flushed or cancelled', () => {
+    const onPending = vi.fn();
+    const d = createDebouncedEmitter(800, vi.fn(), onPending);
+    d.push('a');
+    expect(onPending).toHaveBeenLastCalledWith(true);
+    vi.advanceTimersByTime(800);
+    expect(onPending).toHaveBeenLastCalledWith(false);
+    d.push('b');
+    d.flush();
+    expect(onPending).toHaveBeenLastCalledWith(false);
+    d.push('c');
+    d.cancel();
+    expect(onPending).toHaveBeenLastCalledWith(false);
+  });
+
+  it('flush tells the parent the value before clearing pending', () => {
+    const calls: string[] = [];
+    const d = createDebouncedEmitter(
+      800,
+      (v) => calls.push(`emit:${v}`),
+      (p) => calls.push(`pending:${p}`),
+    );
+    d.push('a');
+    d.flush();
+    expect(calls).toEqual(['pending:true', 'emit:a', 'pending:false']);
+  });
 });

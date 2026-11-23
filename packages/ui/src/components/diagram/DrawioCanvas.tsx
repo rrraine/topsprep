@@ -17,6 +17,9 @@ export interface DrawioCanvasProps {
   onChange: (xml: string) => void;
   readOnly?: boolean;
   height?: number;
+  /** Optional. `true` while an edit is made but not yet passed to `onChange` (the debounce
+   *  window), `false` once it has been. Lets a form hold its Save button for that moment. */
+  onPendingChange?: (pending: boolean) => void;
 }
 
 type Status = 'loading' | 'ready' | 'error';
@@ -41,6 +44,7 @@ export function DrawioCanvas({
   onChange,
   readOnly = false,
   height = DRAWIO_DEFAULT_HEIGHT_PX,
+  onPendingChange,
 }: DrawioCanvasProps): React.JSX.Element {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [status, setStatus] = useState<Status>('loading');
@@ -49,13 +53,17 @@ export function DrawioCanvas({
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
   const readOnlyRef = useRef(readOnly);
+  const onPendingChangeRef = useRef(onPendingChange);
+  onPendingChangeRef.current = onPendingChange;
   valueRef.current = value;
   onChangeRef.current = onChange;
   readOnlyRef.current = readOnly;
 
   useEffect(() => {
-    const emitter = createDebouncedEmitter(DRAWIO_CHANGE_DEBOUNCE_MS, (xml) =>
-      onChangeRef.current(xml),
+    const emitter = createDebouncedEmitter(
+      DRAWIO_CHANGE_DEBOUNCE_MS,
+      (xml) => onChangeRef.current(xml),
+      (pending) => onPendingChangeRef.current?.(pending),
     );
     const failTimer = setTimeout(() => setStatus('error'), DRAWIO_INIT_TIMEOUT_MS);
 
@@ -72,6 +80,9 @@ export function DrawioCanvas({
             xml: valueRef.current,
             autosave: 1,
             readOnly: readOnlyRef.current,
+            // Documented load option: fit the diagram to the viewport (view-only canvases only,
+            // so the editor keeps its own saved view).
+            ...(readOnlyRef.current ? { fit: 1 } : {}),
           }),
           DRAWIO_ORIGIN,
         );

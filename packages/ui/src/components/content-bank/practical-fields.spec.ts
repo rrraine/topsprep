@@ -42,6 +42,12 @@ describe('validatePracticalFields', () => {
       }),
     ).toBeNull();
   });
+  it('rejects a diagram over the size limit before counting shapes', () => {
+    const big = xml(cell('a', 'A'), cell('b', 'B')) + ' '.repeat(90_001);
+    expect(validatePracticalFields({ ...on, kind: 'CLASS', diagramXml: big })).toBe(
+      'The model diagram is too large.',
+    );
+  });
   it('requires non-blank code within the limit', () => {
     expect(validatePracticalFields({ ...on, kind: 'CODE', code: '  ' })).not.toBeNull();
     expect(

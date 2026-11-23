@@ -206,7 +206,7 @@ export function QuestionDetailModal({
                 </p>
               </QuestionSection>
               <QuestionContextView context={item.context} />
-              <QuestionContentView content={item.content} />
+              <QuestionContentView content={item.content} itemId={item.id} />
               <QuestionSection
                 label={item.type === 'description' ? 'Model answer · explanation' : 'Explanation'}
               >
