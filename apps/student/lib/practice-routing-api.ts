@@ -4,6 +4,7 @@ import type {
   NextPracticeItemsResult,
   PracticeItemAnswer,
   PracticeQuestion,
+  PracticalCodeLanguage,
   PracticeResponseResult,
   PracticeSessionSummary,
   RubricCriterionScore,
@@ -134,6 +135,27 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
       explanation: '',
     };
   }
+  if (content.type === 'diagram') {
+    return {
+      ...meta,
+      type: 'diagram',
+      prompt: item.question,
+      practicalKind: content.practicalKind,
+      modelAnswer: '',
+      modelDiagramXml: '',
+      explanation: '',
+    };
+  }
+  if (content.type === 'code') {
+    return {
+      ...meta,
+      type: 'code',
+      prompt: item.question,
+      practicalKind: content.practicalKind,
+      modelAnswer: '',
+      explanation: '',
+    };
+  }
   return {
     ...meta,
     type: 'critical-thinking',
@@ -151,8 +173,14 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
  * Critical Thinking are each sent whole, tagged with their own matching type — the backend's
  * `parsePracticeItemAnswer` rejects an `answer.type` that doesn't match `content.type`.
  */
-export function toFreeTextAnswer(item: StudentPracticeItem, value: string): PracticeItemAnswer {
+export function toFreeTextAnswer(
+  item: StudentPracticeItem,
+  value: string,
+  language: PracticalCodeLanguage = 'python',
+): PracticeItemAnswer {
   const content = item.content;
+  if (content.type === 'diagram') return { type: 'diagram', xml: value };
+  if (content.type === 'code') return { type: 'code', code: value, language };
   if (content.type === 'short-answer') {
     // Several-answer questions keep one answer per line (an answer may itself contain a comma);
     // single-answer ones also accept comma/semicolon-separated entries.
@@ -256,6 +284,17 @@ export function applyGradedResult(
       correctOptionId: reveal.correctOptionId ?? '',
       explanation: result.explanation,
     };
+  }
+  if (question.type === 'diagram') {
+    return {
+      ...question,
+      modelAnswer: reveal.modelAnswer ?? '',
+      modelDiagramXml: reveal.modelDiagramXml ?? '',
+      explanation: result.explanation,
+    };
+  }
+  if (question.type === 'code') {
+    return { ...question, modelAnswer: reveal.modelAnswer ?? '', explanation: result.explanation };
   }
   const subQuestionCount =
     question.type === 'description' || question.type === 'critical-thinking'
