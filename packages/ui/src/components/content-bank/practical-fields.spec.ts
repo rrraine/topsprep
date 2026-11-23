@@ -18,6 +18,21 @@ describe('countLabelledShapes', () => {
       countLabelledShapes(xml(cell('a', 'User'), cell('b', '  '), cell('c', 'x', 'edge="1"'))),
     ).toBe(1);
   });
+  it('counts shapes whose label sits on an object / UserObject wrapper', () => {
+    const wrapped = (tag: string, label: string): string =>
+      `<${tag} label="${label}" id="w"><mxCell vertex="1" parent="1"/></${tag}>`;
+    expect(
+      countLabelledShapes(
+        xml(wrapped('object', 'Order'), wrapped('UserObject', 'Payment'), cell('a', 'User')),
+      ),
+    ).toBe(3);
+  });
+  it('does not count unlabelled or connector wrappers', () => {
+    const unlabelled = '<object id="w"><mxCell vertex="1" parent="1"/></object>';
+    const blank = '<object label="  " id="x"><mxCell vertex="1" parent="1"/></object>';
+    const edge = '<object label="links" id="y"><mxCell edge="1" parent="1"/></object>';
+    expect(countLabelledShapes(xml(unlabelled, blank, edge))).toBe(0);
+  });
   it('ignores markup-only labels and handles blank input', () => {
     expect(countLabelledShapes(xml(cell('a', '&lt;br&gt;')))).toBe(0);
     expect(countLabelledShapes('')).toBe(0);

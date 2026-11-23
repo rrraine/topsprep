@@ -48,17 +48,29 @@ function hasVisibleText(label: string): boolean {
   return text.trim().length > 0;
 }
 
+/** Reads one XML attribute's raw value from a tag's attribute text. */
+function attribute(attrs: string, name: string): string | null {
+  return new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs)?.[1] ?? null;
+}
+
 /**
  * @description How many shapes (not connectors) in a draw.io XML string carry a visible label.
- * A light text scan, not a full parse — the server does the authoritative check.
+ * A label is the cell's `value`, or — when the cell is wrapped in `<object>`/`<UserObject>`
+ * (draw.io's form for cells with custom properties) — the wrapper's `label`, matching what the
+ * server's `parseDrawioXml` reads. A light text scan, not a full parse — the server does the
+ * authoritative check.
  */
 export function countLabelledShapes(xml: string): number {
   let count = 0;
-  for (const match of xml.matchAll(/<mxCell\b[^>]*>/g)) {
-    const tag = match[0];
+  const cells =
+    /<(?:object|UserObject)\b([^>]{0,20000})>\s*<mxCell\b([^>]{0,20000})>|<mxCell\b([^>]{0,20000})>/g;
+  for (const match of xml.matchAll(cells)) {
+    const wrapper = match[1];
+    const tag = match[2] ?? match[3] ?? '';
     if (!/\bvertex="1"/.test(tag)) continue;
-    const value = /\bvalue="([^"]*)"/.exec(tag)?.[1] ?? '';
-    if (hasVisibleText(value)) count += 1;
+    const label =
+      (wrapper !== undefined ? attribute(wrapper, 'label') : null) ?? attribute(tag, 'value') ?? '';
+    if (hasVisibleText(label)) count += 1;
   }
   return count;
 }
