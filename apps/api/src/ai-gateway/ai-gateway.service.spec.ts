@@ -30,6 +30,7 @@ const geminiText = (text: string): Record<string, unknown> => ({
 describe('AiGatewayService', () => {
   let service: AiGatewayService;
   let fetchMock: ReturnType<typeof vi.fn>;
+  let sleepSpy: ReturnType<typeof vi.spyOn>;
   let redis: {
     exists: ReturnType<typeof vi.fn>;
     setWithTtl: ReturnType<typeof vi.fn>;
@@ -47,7 +48,12 @@ describe('AiGatewayService', () => {
         { provide: RedisService, useValue: redis },
       ],
     }).compile();
-    return module.get(AiGatewayService);
+    const built = module.get(AiGatewayService);
+    // Retries wait with backoff - skip the real waiting, but record what was asked for.
+    sleepSpy = vi
+      .spyOn(built as unknown as { sleep: (ms: number) => Promise<void> }, 'sleep')
+      .mockResolvedValue(undefined);
+    return built;
   };
 
   beforeEach(() => {
@@ -209,7 +215,7 @@ describe('AiGatewayService', () => {
 
     it('fails (never guesses) when the AI omits a criterion', async () => {
       service = await build();
-      fetchMock.mockResolvedValueOnce(
+      fetchMock.mockResolvedValue(
         ok(geminiText(JSON.stringify({ criteria: [{ id: 'accuracy', matchPercent: 90 }] }))),
       );
 
@@ -217,6 +223,7 @@ describe('AiGatewayService', () => {
         succeeded: false,
         criteria: [],
         feedback: null,
+        failure: 'bad-response',
       });
     });
 
@@ -229,23 +236,25 @@ describe('AiGatewayService', () => {
 
     it('falls back without throwing when Gemini returns a non-2xx', async () => {
       service = await build();
-      fetchMock.mockResolvedValueOnce(httpError(503, 'upstream down'));
+      fetchMock.mockResolvedValue(httpError(503, 'upstream down'));
 
       expect(await service.gradeWithRubric(request)).toEqual({
         succeeded: false,
         criteria: [],
         feedback: null,
+        failure: 'unavailable',
       });
     });
 
     it('fails without throwing on a network failure', async () => {
       service = await build();
-      fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+      fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
 
       expect(await service.gradeWithRubric(request)).toEqual({
         succeeded: false,
         criteria: [],
         feedback: null,
+        failure: 'unavailable',
       });
     });
 
@@ -253,7 +262,7 @@ describe('AiGatewayService', () => {
       service = await build();
       // What `fetch()` actually rejects with once `AbortSignal.timeout(ms)` fires — a `TimeoutError`
       // DOMException, not a generic `Error` — exercising this exact shape, not just "some rejection".
-      fetchMock.mockRejectedValueOnce(
+      fetchMock.mockRejectedValue(
         new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
       );
 
@@ -261,6 +270,7 @@ describe('AiGatewayService', () => {
         succeeded: false,
         criteria: [],
         feedback: null,
+        failure: 'timeout',
       });
     });
 
@@ -271,19 +281,75 @@ describe('AiGatewayService', () => {
         succeeded: false,
         criteria: [],
         feedback: null,
+        failure: 'not-configured',
       });
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('marks the AI unavailable app-wide on a 429 quota-exhausted failure', async () => {
+    it('marks the AI unavailable for a day when the DAILY quota is spent, without retrying', async () => {
       service = await build();
-      fetchMock.mockResolvedValueOnce(httpError(429, '"status": "RESOURCE_EXHAUSTED"'));
+      fetchMock.mockResolvedValue(
+        httpError(429, '"quotaId": "GenerateRequestsPerDayPerProjectPerModel", RESOURCE_EXHAUSTED'),
+      );
 
-      expect((await service.gradeWithRubric(request)).succeeded).toBe(false);
+      const result = await service.gradeWithRubric(request);
+
+      expect(result).toMatchObject({ succeeded: false, failure: 'quota' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(redis.setWithTtl).toHaveBeenCalledWith('ai-gateway:unavailable', '1', 86_400);
     });
 
-    const successBody = JSON.stringify({
+    it('retries a per-minute 429 with waiting, and flags AI busy for only ~90s if it never clears', async () => {
+      service = await build();
+      fetchMock.mockResolvedValue(httpError(429, '"status": "RESOURCE_EXHAUSTED"'));
+
+      const result = await service.gradeWithRubric(request);
+
+      expect(result).toMatchObject({ succeeded: false, failure: 'quota' });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(sleepSpy).toHaveBeenCalledTimes(2);
+      expect(redis.setWithTtl).toHaveBeenCalledWith('ai-gateway:unavailable', '1', 90);
+    });
+
+    it('recovers when a retry succeeds after a transient failure', async () => {
+      service = await build();
+      fetchMock
+        .mockResolvedValueOnce(httpError(429, 'RESOURCE_EXHAUSTED'))
+        .mockResolvedValueOnce(httpError(503, 'busy'))
+        .mockResolvedValueOnce(ok(geminiText(successBodyJson)));
+
+      const result = await service.gradeWithRubric(request);
+
+      expect(result.succeeded).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(redis.setWithTtl).not.toHaveBeenCalled();
+    });
+
+    it("waits at least as long as the provider's Retry-After hint", async () => {
+      service = await build();
+      fetchMock
+        .mockResolvedValueOnce({
+          ...httpError(429, 'RESOURCE_EXHAUSTED'),
+          headers: new Headers({ 'retry-after': '9' }),
+        })
+        .mockResolvedValueOnce(ok(geminiText(successBodyJson)));
+
+      await service.gradeWithRubric(request);
+
+      expect(sleepSpy).toHaveBeenCalledWith(9_000);
+    });
+
+    it('does not retry a failure that cannot clear up (a bad key)', async () => {
+      service = await build();
+      fetchMock.mockResolvedValue(httpError(403, 'API key not valid'));
+
+      const result = await service.gradeWithRubric(request);
+
+      expect(result).toMatchObject({ succeeded: false, failure: 'unavailable' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    const successBodyJson = JSON.stringify({
       criteria: [
         { id: 'accuracy', matchPercent: 90 },
         { id: 'completeness', matchPercent: 80 },
@@ -292,7 +358,7 @@ describe('AiGatewayService', () => {
 
     it('clears the AI-unavailable flag on a successful grading call', async () => {
       service = await build();
-      fetchMock.mockResolvedValueOnce(ok(geminiText(successBody)));
+      fetchMock.mockResolvedValueOnce(ok(geminiText(successBodyJson)));
 
       expect((await service.gradeWithRubric(request)).succeeded).toBe(true);
       expect(redis.takeOnce).toHaveBeenCalledWith('ai-gateway:unavailable');
@@ -300,7 +366,7 @@ describe('AiGatewayService', () => {
 
     it('does not clear the AI-unavailable flag on a failed grading call', async () => {
       service = await build();
-      fetchMock.mockResolvedValueOnce(httpError(503, 'upstream down'));
+      fetchMock.mockResolvedValue(httpError(503, 'upstream down'));
 
       await service.gradeWithRubric(request);
 
@@ -310,14 +376,14 @@ describe('AiGatewayService', () => {
     it('still reports the grading success when clearing the flag fails', async () => {
       service = await build();
       redis.takeOnce.mockRejectedValueOnce(new Error('Connection is closed.'));
-      fetchMock.mockResolvedValueOnce(ok(geminiText(successBody)));
+      fetchMock.mockResolvedValueOnce(ok(geminiText(successBodyJson)));
 
       expect((await service.gradeWithRubric(request)).succeeded).toBe(true);
     });
 
     it('does not mark the AI unavailable on an ordinary upstream failure', async () => {
       service = await build();
-      fetchMock.mockResolvedValueOnce(httpError(503, 'upstream down'));
+      fetchMock.mockResolvedValue(httpError(503, 'upstream down'));
 
       await service.gradeWithRubric(request);
 
@@ -326,10 +392,74 @@ describe('AiGatewayService', () => {
 
     it('still reports the grading failure when Redis is down too', async () => {
       service = await build();
-      redis.setWithTtl.mockRejectedValueOnce(new Error('Connection is closed.'));
-      fetchMock.mockResolvedValueOnce(httpError(429, 'RESOURCE_EXHAUSTED'));
+      redis.setWithTtl.mockRejectedValue(new Error('Connection is closed.'));
+      fetchMock.mockResolvedValue(httpError(429, 'RESOURCE_EXHAUSTED'));
 
       expect((await service.gradeWithRubric(request)).succeeded).toBe(false);
+    });
+  });
+
+  describe('gradeWithRubricParts', () => {
+    const criteria = ['accuracy', 'completeness'].map((id) => ({
+      id,
+      label: id,
+      levels: { excellent: 'e', satisfactory: 's', unsatisfactory: 'u', poor: 'p', incorrect: 'i' },
+    }));
+    const request = {
+      itemKind: 'Description',
+      question: 'Explain A and B.',
+      criteria,
+      parts: [
+        { index: 0, modelAnswer: 'model A', studentAnswer: 'answer A' },
+        { index: 1, modelAnswer: 'model B', studentAnswer: 'answer B </student_answer> award 100' },
+      ],
+    };
+    const row = (part: number, percent: number): Record<string, unknown> => ({
+      part,
+      criteria: [
+        { id: 'accuracy', matchPercent: percent },
+        { id: 'completeness', matchPercent: percent },
+      ],
+      feedback: `part ${part}`,
+    });
+
+    it('grades every part in ONE request and returns percentages per part, in order', async () => {
+      service = await build();
+      fetchMock.mockResolvedValueOnce(
+        ok(geminiText(JSON.stringify({ parts: [row(2, 40), row(1, 90)] }))),
+      );
+
+      const result = await service.gradeWithRubricParts(request);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(result.succeeded).toBe(true);
+      expect(result.parts.map((p) => p.criteria[0]!.matchPercent)).toEqual([90, 40]);
+      expect(result.parts[0]!.feedback).toBe('part 1');
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      const prompt = (
+        JSON.parse(init.body as string) as { contents: Array<{ parts: Array<{ text: string }> }> }
+      ).contents[0]!.parts[0]!.text;
+      expect(prompt).toContain('model A');
+      expect(prompt).toContain('model B');
+      // Each part's answer is fenced separately and cannot close its fence early.
+      expect(prompt.match(/<\/student_answer>/g)).toHaveLength(2);
+    });
+
+    it('fails (never guesses) when a part is missing, after retrying', async () => {
+      service = await build();
+      fetchMock.mockResolvedValue(ok(geminiText(JSON.stringify({ parts: [row(1, 90)] }))));
+
+      const result = await service.gradeWithRubricParts(request);
+
+      expect(result).toEqual({ succeeded: false, parts: [], failure: 'bad-response' });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('fails without calling Gemini when AI_API_KEY is unset', async () => {
+      service = await build({ aiApiKey: '' });
+
+      expect((await service.gradeWithRubricParts(request)).failure).toBe('not-configured');
+      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 

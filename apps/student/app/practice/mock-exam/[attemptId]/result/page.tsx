@@ -470,7 +470,8 @@ export default function MockExamResultPage(): React.JSX.Element {
               <WarningIcon className="size-3.5 shrink-0 text-pb-amber-700" />
               {result.ungradedCount} answer{result.ungradedCount === 1 ? '' : 's'} couldn&apos;t be
               graded automatically and {result.ungradedCount === 1 ? 'was' : 'were'} left out of
-              this score. AI is not available right now. Please try again later.
+              this score, which reflects only the answers that could be graded. The grading service
+              was busy or unreachable when your exam was marked.
             </p>
           ) : null}
           <div className="mt-1.5 flex items-center gap-4">

@@ -73,6 +73,9 @@ interface RubricPlan {
   /** Subquestions that never reach the AI — too short/empty, scored 0 deterministically. */
   skippedIndexes: number[];
   multiPart: boolean;
+  /** The item's own question text (no per-part suffix) — what the one batched multi-part AI
+   *  request is built from. Set only for multi-part plans. */
+  sharedQuestion?: string;
 }
 
 /**
@@ -133,7 +136,7 @@ function buildRubricPlan(spec: RubricGradingSpec): RubricPlan {
     passIndexes.push(index);
   });
 
-  return { passes, passIndexes, skippedIndexes, multiPart: true };
+  return { passes, passIndexes, skippedIndexes, multiPart: true, sharedQuestion: spec.question };
 }
 
 function emptyResult(maxPoints: number): ItemGradingResult {
@@ -258,20 +261,18 @@ export class GradingService {
   private async withRubric(base: ItemGradingResult, plan: RubricPlan): Promise<ItemGradingResult> {
     if (plan.passes.length === 0) return rejectTooShort(base);
 
-    const rubricResults = await Promise.all(plan.passes.map((pass) => this.runRubric(pass)));
-    if (rubricResults.some((result) => !result)) {
-      return ungraded({ ...base, methods: ['ai-rubric'] });
-    }
+    const rubricResults = await this.runPasses(plan);
+    if (!rubricResults) return ungraded({ ...base, methods: ['ai-rubric'] });
 
     const scores = rubricResults.flatMap((result, i) => {
       const subIndex = plan.passIndexes[i]!;
       return plan.multiPart
-        ? result!.scores.map((score) => ({
+        ? result.scores.map((score) => ({
             ...score,
             criterionId: `q${subIndex + 1}-${score.criterionId}`,
             label: `Question ${subIndex + 1}: ${score.label}`,
           }))
-        : result!.scores;
+        : result.scores;
     });
 
     // Feedback is keyed by subquestion index and sorted back into order before joining, so an
@@ -279,11 +280,11 @@ export class GradingService {
     // rather than every skip landing at the end regardless of position.
     const feedbackByIndex = new Map<number, string>();
     rubricResults.forEach((result, i) => {
-      if (!result!.feedback) return;
+      if (!result.feedback) return;
       const subIndex = plan.passIndexes[i]!;
       feedbackByIndex.set(
         subIndex,
-        plan.multiPart ? `Question ${subIndex + 1}: ${result!.feedback}` : result!.feedback,
+        plan.multiPart ? `Question ${subIndex + 1}: ${result.feedback}` : result.feedback,
       );
     });
     plan.skippedIndexes.forEach((index) => {
@@ -312,6 +313,44 @@ export class GradingService {
       rubric: scores,
       feedback,
     };
+  }
+
+  /**
+   * One AI request for a multi-part answer with 2+ parts to grade (one call instead of one per
+   * part — less quota used, fewer chances to fail), otherwise a single call. `null` when the AI
+   * could not grade it: all or nothing, never a partial score.
+   */
+  private async runPasses(
+    plan: RubricPlan,
+  ): Promise<Array<{ scores: RubricCriterionScore[]; feedback: string | null }> | null> {
+    if (!plan.multiPart || plan.passes.length < 2) {
+      const results = await Promise.all(plan.passes.map((pass) => this.runRubric(pass)));
+      return results.every((result) => result !== null)
+        ? (results as Array<{ scores: RubricCriterionScore[]; feedback: string | null }>)
+        : null;
+    }
+
+    const first = plan.passes[0]!;
+    const ai = await this.aiGateway.gradeWithRubricParts({
+      itemKind: first.itemKind,
+      question: plan.sharedQuestion ?? first.question,
+      context: first.context,
+      criteria: first.criteria.map(({ id, label, levels }) => ({ id, label, levels })),
+      parts: plan.passes.map((pass, i) => ({
+        index: plan.passIndexes[i]!,
+        modelAnswer: pass.modelAnswer,
+        studentAnswer: pass.studentAnswer,
+      })),
+    });
+    if (!ai.succeeded || ai.parts.length !== plan.passes.length) return null;
+
+    return plan.passes.map((pass, i) => {
+      const part = ai.parts[i]!;
+      const matches = new Map(
+        part.criteria.map((row) => [row.id, { matchPercent: row.matchPercent }]),
+      );
+      return { scores: scoreRubric(pass.criteria, matches), feedback: part.feedback };
+    });
   }
 
   private async runRubric(

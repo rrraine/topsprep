@@ -71,6 +71,14 @@ export class AppConfigService {
     return this.config.get('AI_MODEL', { infer: true });
   }
 
+  get aiMaxConcurrentCalls(): number {
+    return this.config.get('AI_MAX_CONCURRENT_CALLS', { infer: true });
+  }
+
+  get aiMaxCallsPerMinute(): number {
+    return this.config.get('AI_MAX_CALLS_PER_MINUTE', { infer: true });
+  }
+
   get googleOAuthClientId(): string {
     return this.config.get('GOOGLE_OAUTH_CLIENT_ID', { infer: true });
   }

@@ -31,12 +31,23 @@ validates this file in CI.
 - **You can now review a submitted Mock Exam question by question**, with your answers, the correct
   answers and explanations, using the same review as Zen Mode. Open it from the Mock Exam result
   page or your Mock Exam history. The review stays locked until you submit.
-
-### Student
-
+- **Mock Exam answers are now saved far more reliably.** A failed save is retried automatically,
+  your latest text is kept on your device until it is confirmed, and a banner tells you if any
+  answer isn't saved yet, with a "Retry now" button. Submitting now waits for every answer to be
+  saved first, so a last-second answer is never graded as blank.
+- **Fewer Mock Exam answers are left ungraded.** Grading now retries when the AI service is briefly
+  busy, and the result page says plainly what happened instead of a generic "AI is not available"
+  message.
 - **The Privacy tab now waits for your account details before showing a password form**, so a
   Google account no longer briefly (or wrongly) sees "Change password" instead of "Set a password".
   If the details can't load, you get a "Try again" button.
+
+### Under the hood
+
+- AI grading retries quota, timeout and server errors with growing waits, shares one limit on
+  concurrent and per-minute AI calls across all students (`AI_MAX_CONCURRENT_CALLS`,
+  `AI_MAX_CALLS_PER_MINUTE`), and grades a multi-part answer in a single request instead of one per
+  part. Autosave got its own higher rate limit.
 
 ---
 

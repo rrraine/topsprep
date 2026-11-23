@@ -120,6 +120,21 @@ export class EnvironmentVariables {
   @IsString()
   AI_MODEL = 'gemini-2.5-flash';
 
+  // Shared gate in front of every AI call (ai-gateway/), so one Mock Exam submission — or several
+  // students at once — can't burst past the provider's quota. Set the per-minute figure to the
+  // plan's requests-per-minute; 0 = no per-minute cap.
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  AI_MAX_CONCURRENT_CALLS = 4;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  AI_MAX_CALLS_PER_MINUTE = 30;
+
   @IsUrl({ require_tld: false })
   JUDGE0_BASE_URL!: string;
 

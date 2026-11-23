@@ -3,7 +3,7 @@
 import { MockExamShell, type AnswerSaveState } from '@topsprep/ui';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { useMockExamAttempt } from '../../../../lib/hooks/use-mock-exam';
+import { UnsavedAnswersError, useMockExamAttempt } from '../../../../lib/hooks/use-mock-exam';
 import type { MockExamMeta } from '@topsprep/types';
 import { MockExamClosedError, runScratchCode } from '../../../../lib/mock-exam-api';
 import { reportQuestion } from '../../../../lib/report-question';
@@ -37,8 +37,16 @@ const SAVE_STATUS_MAP: Record<'idle' | 'pending' | 'error' | 'success', AnswerSa
 export default function MockExamAttemptPage(): React.JSX.Element {
   const router = useRouter();
   const attemptId = String(useParams<{ attemptId: string }>().attemptId);
-  const { query, saveAnswer, saveStatus, toggleFlag, submit, submitting } =
-    useMockExamAttempt(attemptId);
+  const {
+    query,
+    saveAnswer,
+    saveStatus,
+    failedSaveCount,
+    retryFailedSaves,
+    toggleFlag,
+    submit,
+    submitting,
+  } = useMockExamAttempt(attemptId);
 
   const attempt = query.data;
 
@@ -46,7 +54,7 @@ export default function MockExamAttemptPage(): React.JSX.Element {
   // sanctioned "derive state from a prop/query result" pattern rather than an extra effect pass.
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [seededAttemptId, setSeededAttemptId] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState(false);
+  const [submitError, setSubmitError] = useState<'failed' | 'unsaved' | null>(null);
   const autoSubmitted = useRef(false);
   if (attempt && seededAttemptId !== attempt.id) {
     setSeededAttemptId(attempt.id);
@@ -68,35 +76,51 @@ export default function MockExamAttemptPage(): React.JSX.Element {
     return () => clearInterval(interval);
   }, [attempt?.id]);
 
-  async function handleSubmitExam(): Promise<void> {
+  async function handleSubmitExam(force = false): Promise<void> {
+    setSubmitError(null);
     try {
-      await submit();
+      await submit({ force });
       router.push(`/practice/mock-exam/${attemptId}/result`);
     } catch (error) {
       if (error instanceof MockExamClosedError) {
         router.push(`/practice/mock-exam/${attemptId}/result`);
         return;
       }
-      setSubmitError(true);
+      setSubmitError(error instanceof UnsavedAnswersError ? 'unsaved' : 'failed');
     }
   }
 
-  // Time's up — submit what was saved, exactly once.
+  // Time's up — submit what was saved (forced: the clock can't wait on a failing save), once.
   useEffect(() => {
     if (remainingSeconds === 0 && attempt && !autoSubmitted.current) {
       autoSubmitted.current = true;
-      void handleSubmitExam();
+      void handleSubmitExam(true);
     }
   });
 
   return (
     <>
+      {failedSaveCount > 0 && !submitting ? (
+        <div
+          className="fixed top-32 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-pb-red-300 bg-pb-red-50 px-5 py-2.5 text-[13px] font-semibold text-pb-red-700 shadow-[var(--pb-shadow-pop)]"
+          role="alert"
+        >
+          {failedSaveCount === 1
+            ? "1 answer isn't saved yet."
+            : `${failedSaveCount} answers aren't saved yet.`}
+          <button type="button" className="underline" onClick={retryFailedSaves}>
+            Retry now
+          </button>
+        </div>
+      ) : null}
       {submitError ? (
         <p
           className="fixed top-20 left-1/2 z-50 -translate-x-1/2 rounded-full border border-pb-red-300 bg-pb-red-50 px-5 py-2.5 text-[13px] font-semibold text-pb-red-700 shadow-[var(--pb-shadow-pop)]"
           role="alert"
         >
-          Your exam could not be submitted. Please try again.
+          {submitError === 'unsaved'
+            ? "Some answers couldn't be saved, so your exam wasn't submitted. Check your connection and press Retry now, then submit again."
+            : 'Your exam could not be submitted. Please try again.'}
         </p>
       ) : null}
       {submitting ? (

@@ -36,6 +36,22 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-11-23 — Make Mock Exam grading and saving reliable (first set of fixes, no schema change).**
+  Students were seeing "N answers couldn't be graded — AI is not available" and "Couldn't save".
+  The developer approved all five fixes: **(1)** `AiGatewayService` retries quota (per-minute),
+  timeout, 5xx and unusable-reply failures up to 3 attempts with doubling waits, honouring
+  `Retry-After`, within a 60 s total budget; a _daily_ quota (`PerDay` in the 429 body) is never
+  retried and flags AI unavailable for a day, a per-minute one for 90 s. **(2)** One shared
+  in-process `AiCallLimiter` (`AI_MAX_CONCURRENT_CALLS`=4, `AI_MAX_CALLS_PER_MINUTE`=30) in front of
+  every AI call. **(3)** A multi-part answer is graded in ONE request (`gradeWithRubricParts`);
+  still all-or-nothing, never a guessed partial score. **(4)** Failures carry a reason
+  (`quota`/`timeout`/`unavailable`/`bad-response`/`not-configured`) in logs and results; the result
+  page no longer blames "AI is not available". **(5)** Student autosave goes through an ordered
+  per-question queue with retry, a localStorage copy until confirmed, a "N answers aren't saved"
+  banner, Submit waits for saves (forced at time-up), and the autosave route has its own 300/min
+  limit. Deferred to a second set (needs a schema change, confirm first): a provisional score with
+  background re-grade of ungraded answers. Paid Gemini quota remains the real ceiling fix.
+
 - **2026-11-10 — Reversed the 2026-11-10 "confidence-weighted blend" entry below: the Dashboard/
   Progress Estimated TOPCIT Score is Mock-Exam-only again, with practice mastery split out into a
   separate "Rough Practice Progress" indicator shown alongside it, never blended in.** The
