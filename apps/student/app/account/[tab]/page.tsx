@@ -7,6 +7,8 @@ import {
   DEFAULT_EXAM_DATE_OPTIONS,
   DEFAULT_GOAL_LEVEL_OPTIONS,
   PebbleStudentShell,
+  PbButton,
+  PbPageLoader,
   PrivacyTab,
   ProfileTab,
   StudyGoalTab,
@@ -80,7 +82,12 @@ export default function AccountPage(): React.JSX.Element {
     : 'profile';
 
   const shellProps = useStudentShellProps('settings');
-  const { data } = useStudentProfileOverview();
+  const {
+    data,
+    isLoading: isProfileLoading,
+    error: profileLoadError,
+    retry,
+  } = useStudentProfileOverview();
   const sessionIdentity = useSessionIdentity();
   const { dark, setDark } = useTheme();
   const toast = useToast();
@@ -297,7 +304,24 @@ export default function AccountPage(): React.JSX.Element {
           />
         ) : null}
 
-        {activeTab === 'privacy' ? (
+        {/* Which password form to show depends on the account (a Google-only account has no
+            password), so wait for the real answer instead of guessing "Change password". */}
+        {activeTab === 'privacy' && isProfileLoading ? (
+          <PbPageLoader label="Loading your account…" />
+        ) : null}
+
+        {activeTab === 'privacy' && !isProfileLoading && profileLoadError ? (
+          <div className="flex flex-col items-center gap-3 py-12 text-center">
+            <p className="text-[15px] font-bold text-pb-ink">
+              We couldn&apos;t load your account details.
+            </p>
+            <PbButton variant="secondary" onClick={retry}>
+              Try again
+            </PbButton>
+          </div>
+        ) : null}
+
+        {activeTab === 'privacy' && !isProfileLoading && !profileLoadError ? (
           <PrivacyTab
             hasPassword={data.hasPassword || passwordJustSet}
             onSetPassword={async (newPassword) => {

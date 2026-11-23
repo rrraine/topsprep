@@ -32,6 +32,12 @@ validates this file in CI.
   answers and explanations, using the same review as Zen Mode. Open it from the Mock Exam result
   page or your Mock Exam history. The review stays locked until you submit.
 
+### Student
+
+- **The Privacy tab now waits for your account details before showing a password form**, so a
+  Google account no longer briefly (or wrongly) sees "Change password" instead of "Set a password".
+  If the details can't load, you get a "Try again" button.
+
 ---
 
 ## [1.2.2] — 2026-11-19 — Google sign-in and Terms fixes
