@@ -106,9 +106,14 @@ const AI_GRADING_WINDOW_MS = 600_000;
 const AI_GRADING_LIMIT = 30;
 
 /** MCQ and Short Answer (always exact-match now) grade deterministically; Description/Critical
- *  Thinking reach the AI. */
+ *  Thinking and the Practical Playground kinds (diagram, code) reach the AI. */
 function mayCallAi(content: GradableContent): boolean {
-  return content.type === 'description' || content.type === 'critical-thinking';
+  return (
+    content.type === 'description' ||
+    content.type === 'critical-thinking' ||
+    content.type === 'diagram' ||
+    content.type === 'code'
+  );
 }
 
 interface StudentModuleStatus {
@@ -633,6 +638,7 @@ export class StudentService {
       id: summary.id,
       mode,
       sessionNumber: summary.sessionNumber,
+      practicalOnly: summary.practicalOnly,
       responses,
       domainDeltas,
       topicDeltas,
