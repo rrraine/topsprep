@@ -64,7 +64,10 @@ export interface SessionIdentity {
   lastName: string | null;
 }
 
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8; // 8 hours
+// Matches the backend's default refresh-token lifetime (REFRESH_TOKEN_EXPIRES_IN=7d), so the
+// route-guard cookie doesn't expire before the real session does. It's only a routing hint — if the
+// refresh token is already gone, the first guarded request fails and sends the user to sign-in.
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 /**
  * @description Sets the demo session cookie. Browser-only — call from a Client Component after
@@ -76,6 +79,21 @@ export function setSessionCookie(role: SessionRole, identity?: SessionIdentity):
   document.cookie = `${AUTH_COOKIE_NAME}=${role}; path=/; max-age=${SESSION_MAX_AGE_SECONDS}; samesite=lax`;
   if (identity) {
     document.cookie = `${AUTH_IDENTITY_COOKIE_NAME}=${encodeURIComponent(JSON.stringify(identity))}; path=/; max-age=${SESSION_MAX_AGE_SECONDS}; samesite=lax`;
+  }
+}
+
+/**
+ * @description Re-stamps the existing session cookies with a fresh lifetime, so a student who
+ * keeps using the app isn't bounced to sign-in when the original 7 days run out while their
+ * refresh token (which also slides forward on every refresh) is still good. No-op if there is no
+ * session cookie. Browser-only.
+ */
+export function renewSessionCookie(): void {
+  if (typeof document === 'undefined') return;
+  for (const name of [AUTH_COOKIE_NAME, AUTH_IDENTITY_COOKIE_NAME]) {
+    const entry = document.cookie.split('; ').find((part) => part.startsWith(`${name}=`));
+    if (!entry) continue;
+    document.cookie = `${entry}; path=/; max-age=${SESSION_MAX_AGE_SECONDS}; samesite=lax`;
   }
 }
 
