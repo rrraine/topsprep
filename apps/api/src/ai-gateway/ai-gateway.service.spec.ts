@@ -160,6 +160,26 @@ describe('AiGatewayService', () => {
       expect(prompt).not.toContain('comment');
     });
 
+    it('adds diagram and code grading guidance only for those item kinds', async () => {
+      service = await build();
+      const promptFor = async (itemKind: string): Promise<string> => {
+        fetchMock.mockResolvedValueOnce(ok(geminiText('{}')));
+        await service.gradeWithRubric({ ...request, itemKind });
+        const [, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
+        return (
+          (
+            JSON.parse(init.body as string) as {
+              contents: Array<{ parts: Array<{ text: string }> }>;
+            }
+          ).contents[0]?.parts[0]?.text ?? ''
+        );
+      };
+
+      expect(await promptFor('Diagram Design')).toContain('Ignore layout and position');
+      expect(await promptFor('Program Design / Coding')).toContain('Do NOT execute the code');
+      expect(await promptFor('Description')).not.toContain('Ignore layout');
+    });
+
     it('includes Model answer/Grader-only context lines only when provided — omitted, not left blank, otherwise', async () => {
       service = await build();
       fetchMock.mockResolvedValueOnce(ok(geminiText('{}')));

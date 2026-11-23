@@ -50,6 +50,24 @@ const UNTRUSTED_ANSWER_NOTICE =
 const GRADING_STANDARD_GUIDANCE =
   'Grade fairly using the provided rubric. Award partial credit for correct, reasonably precise ideas.';
 
+/** Extra grading guidance for the Practical Playground item kinds; none for text answers. */
+function practicalGuidance(itemKind: string): string | null {
+  if (itemKind === 'Diagram Design') {
+    return (
+      'The diagrams are given as Mermaid-style text. Ignore layout and position. Accept reasonable ' +
+      'naming variants for elements and relationships. Penalise wrong notation (for example the ' +
+      'wrong arrow type for the relationship).'
+    );
+  }
+  if (itemKind === 'Program Design / Coding') {
+    return (
+      'Accept any correct approach and equivalent naming. Judge the logic, not the style. Do NOT ' +
+      'execute the code; assess it by reading it.'
+    );
+  }
+  return null;
+}
+
 /** Strips the answer-fence tags so a student can't close the fence early and append instructions. */
 function fenceAnswer(answer: string): string {
   const sanitized = answer
@@ -423,6 +441,7 @@ export class AiGatewayService {
       UNTRUSTED_ANSWER_NOTICE,
       '',
       GRADING_STANDARD_GUIDANCE,
+      ...(practicalGuidance(request.itemKind) ? ['', practicalGuidance(request.itemKind)!] : []),
       '',
       'For each criterion, assign matchPercent (integer 0-100), representing how fully the answer ' +
         'meets its Excellent description. Use the other performance levels as scoring anchors. ' +

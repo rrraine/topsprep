@@ -344,4 +344,132 @@ describe('GradingService', () => {
       expect(result).toMatchObject({ status: 'ungraded' });
     });
   });
+
+  describe('practical diagram and code items', () => {
+    const modelXml =
+      '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+      '<mxCell id="2" value="Customer" vertex="1" parent="1"/></root></mxGraphModel>';
+    const studentXml =
+      '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+      '<mxCell id="2" value="Client" vertex="1" parent="1"/></root></mxGraphModel>';
+    const blankXml =
+      '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
+    const diagramItem = (): GradableItem =>
+      item({
+        type: 'CRITICAL_THINKING',
+        practicalKind: 'CLASS',
+        criticalThinkingScore: 60,
+        mcqOption: null,
+        modelAnswer: { modelText: ['notes'], modelDiagramXml: modelXml },
+      });
+    const codeItem = (): GradableItem =>
+      item({
+        type: 'CRITICAL_THINKING',
+        practicalKind: 'CODE',
+        criticalThinkingScore: 80,
+        mcqOption: null,
+        modelAnswer: { modelText: ['def model_fn(): return 1'], modelDiagramXml: null },
+      });
+    const fullMarks = (ids: string[]) => ({
+      succeeded: true,
+      criteria: ids.map((id) => ({ id, matchPercent: 100 })),
+      feedback: 'Good.',
+    });
+
+    it('grades a diagram by sending both diagrams as Mermaid text', async () => {
+      ai.gradeWithRubric.mockResolvedValue(
+        fullMarks(['elements-actors', 'relationships', 'notation', 'scenario-fit']),
+      );
+
+      const result = await service.grade(diagramItem(), { type: 'diagram', xml: studentXml });
+
+      const request = ai.gradeWithRubric.mock.calls[0]![0] as {
+        itemKind: string;
+        modelAnswer: string;
+        studentAnswer: string;
+      };
+      expect(request.itemKind).toBe('Diagram Design');
+      expect(request.modelAnswer).toContain('Customer');
+      expect(request.studentAnswer).toContain('Client');
+      expect(request.modelAnswer).not.toContain('<mxCell');
+      expect(request.studentAnswer).not.toContain('<mxCell');
+      expect(result).toMatchObject({ pointsAwarded: 60, maxPoints: 60, isCorrect: true });
+    });
+
+    it('grades code by sending model and student source', async () => {
+      ai.gradeWithRubric.mockResolvedValue(
+        fullMarks([
+          'logic-correctness',
+          'design-structure',
+          'completeness-edge-cases',
+          'readability',
+        ]),
+      );
+
+      const result = await service.grade(codeItem(), {
+        type: 'code',
+        code: 'def student_fn(): return 1',
+        language: 'python',
+      });
+
+      const request = ai.gradeWithRubric.mock.calls[0]![0] as {
+        itemKind: string;
+        modelAnswer: string;
+        studentAnswer: string;
+      };
+      expect(request.itemKind).toBe('Program Design / Coding');
+      expect(request.modelAnswer).toContain('def model_fn(): return 1');
+      expect(request.studentAnswer).toContain('def student_fn(): return 1');
+      expect(result).toMatchObject({ pointsAwarded: 80, maxPoints: 80 });
+    });
+
+    it('scores a blank canvas 0 as too-short without calling the AI', async () => {
+      const result = await service.grade(diagramItem(), { type: 'diagram', xml: blankXml });
+
+      expect(result).toMatchObject({ pointsAwarded: 0, methods: ['too-short'] });
+      expect(ai.gradeWithRubric).not.toHaveBeenCalled();
+    });
+
+    it('scores comment-only code 0 as too-short without calling the AI', async () => {
+      const result = await service.grade(codeItem(), {
+        type: 'code',
+        code: '# todo\n// nothing yet\n',
+        language: 'python',
+      });
+
+      expect(result).toMatchObject({ pointsAwarded: 0, methods: ['too-short'] });
+      expect(ai.gradeWithRubric).not.toHaveBeenCalled();
+    });
+
+    it('leaves the result ungraded when the AI fails', async () => {
+      ai.gradeWithRubric.mockResolvedValue({ succeeded: false, criteria: [], feedback: null });
+
+      const result = await service.grade(diagramItem(), { type: 'diagram', xml: studentXml });
+
+      expect(result).toMatchObject({ status: 'ungraded', pointsAwarded: null, maxPoints: 60 });
+    });
+
+    it('computes points server-side from criterion matches', async () => {
+      ai.gradeWithRubric.mockResolvedValue({
+        succeeded: true,
+        criteria: [
+          { id: 'logic-correctness', matchPercent: 100 },
+          { id: 'design-structure', matchPercent: 0 },
+          { id: 'completeness-edge-cases', matchPercent: 0 },
+          { id: 'readability', matchPercent: 0 },
+        ],
+        feedback: null,
+        pointsAwarded: 80,
+      });
+
+      const result = await service.grade(codeItem(), {
+        type: 'code',
+        code: 'def student_fn(): return 1',
+        language: 'python',
+      });
+
+      // 40% of 80 pts; the AI's own claimed total is ignored.
+      expect(result).toMatchObject({ pointsAwarded: 32, isCorrect: false });
+    });
+  });
 });

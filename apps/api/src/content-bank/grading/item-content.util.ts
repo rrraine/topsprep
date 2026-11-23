@@ -285,7 +285,7 @@ export function toAnswerReveal(content: GradableContent): ItemAnswerReveal {
 }
 
 /** A drawn diagram: draw.io XML with at least one shape — a blank canvas has none. */
-function isDiagramNonBlank(xml: string): boolean {
+export function isDiagramNonBlank(xml: string): boolean {
   return (
     (xml.includes('<mxGraphModel') || xml.includes('<mxfile')) &&
     parseDrawioXml(xml).nodes.length >= 1
@@ -293,7 +293,7 @@ function isDiagramNonBlank(xml: string): boolean {
 }
 
 /** Code with at least one non-empty line that isn't purely a line comment (`#` or `//`). */
-function isCodeNonBlank(code: string): boolean {
+export function isCodeNonBlank(code: string): boolean {
   return code.split(/\r?\n/).some((line) => {
     const trimmed = line.trim();
     return trimmed.length > 0 && !trimmed.startsWith('#') && !trimmed.startsWith('//');

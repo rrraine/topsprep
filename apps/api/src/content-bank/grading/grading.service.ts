@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
+  CODE_RUBRIC,
   decodeSubAnswers,
+  DIAGRAM_RUBRIC,
   DESCRIPTIVE_POINTS,
   DESCRIPTIVE_RUBRIC,
   validateFreeTextResponse,
@@ -12,7 +14,13 @@ import {
   type StaticRubricCriterion,
 } from '@topsprep/types';
 import { AiGatewayService } from '../../ai-gateway/index.js';
-import { maxPointsFor, type GradableContent } from './item-content.util.js';
+import { diagramToMermaid, parseDrawioXml } from './drawio.util.js';
+import {
+  isCodeNonBlank,
+  isDiagramNonBlank,
+  maxPointsFor,
+  type GradableContent,
+} from './item-content.util.js';
 import {
   fromStaticRubric,
   scoreRubric,
@@ -139,6 +147,26 @@ function buildRubricPlan(spec: RubricGradingSpec): RubricPlan {
   return { passes, passIndexes, skippedIndexes, multiPart: true, sharedQuestion: spec.question };
 }
 
+/** One AI call for a practical answer (diagram or code). Blank answers are rejected by the caller
+ *  before this runs, so the free-text word floor — meaningless for Mermaid or source — is skipped. */
+function buildPracticalPlan(spec: Omit<RubricGradingSpec, 'subQuestionCount'>): RubricPlan {
+  return {
+    passes: [
+      {
+        itemKind: spec.itemKind,
+        question: spec.question,
+        modelAnswer: spec.modelAnswer,
+        studentAnswer: spec.studentAnswer,
+        criteria: fromStaticRubric(spec.rubric, spec.totalPoints),
+        context: spec.context,
+      },
+    ],
+    passIndexes: [0],
+    skippedIndexes: [],
+    multiPart: false,
+  };
+}
+
 function emptyResult(maxPoints: number): ItemGradingResult {
   return {
     status: 'graded',
@@ -181,6 +209,10 @@ function rejectTooShort(base: ItemGradingResult): ItemGradingResult {
  *   `TO-RESOLVE.md`).
  * - **Critical Thinking** — same deterministic gate, then the same AI-rubric grading as
  *   Description, against the item's own admin-adjustable `criticalThinkingScore`.
+ *
+ * - **Diagram / Code** (Practical Playground) — a blank canvas or comment-only code is `too-short`
+ *   (no AI); otherwise the same AI-rubric flow (`DIAGRAM_RUBRIC` over Mermaid text, `CODE_RUBRIC`
+ *   over source that is read, never executed) against the item's own score.
  *
  * The AI only ever returns per-criterion match percentages or concept ids — points are always
  * computed here (`rubric-score.util.ts`), so scoring is reproducible from the stored detail. When an
@@ -241,6 +273,37 @@ export class GradingService {
           subQuestionCount: content.data.subQuestionCount,
           totalPoints: content.score,
           rubric: DESCRIPTIVE_RUBRIC,
+        }),
+      );
+    }
+
+    if (content.type === 'diagram' && answer.type === 'diagram') {
+      if (!isDiagramNonBlank(answer.xml)) return rejectTooShort(base);
+      // The AI only ever sees Mermaid text, never raw draw.io XML.
+      return this.withRubric(
+        base,
+        buildPracticalPlan({
+          itemKind: 'Diagram Design',
+          question: questionWithContext(item),
+          modelAnswer: diagramToMermaid(parseDrawioXml(content.data.modelDiagramXml)),
+          studentAnswer: diagramToMermaid(parseDrawioXml(answer.xml)),
+          totalPoints: content.score,
+          rubric: DIAGRAM_RUBRIC,
+        }),
+      );
+    }
+
+    if (content.type === 'code' && answer.type === 'code') {
+      if (!isCodeNonBlank(answer.code)) return rejectTooShort(base);
+      return this.withRubric(
+        base,
+        buildPracticalPlan({
+          itemKind: 'Program Design / Coding',
+          question: questionWithContext(item),
+          modelAnswer: content.data.modelCode,
+          studentAnswer: answer.code,
+          totalPoints: content.score,
+          rubric: CODE_RUBRIC,
         }),
       );
     }
