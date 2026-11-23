@@ -1,7 +1,12 @@
 import {
+  CODE_ANSWER_MAX_CHARS,
+  DIAGRAM_ANSWER_MAX_CHARS,
+  PRACTICAL_CODE_LANGUAGES,
   validateFreeTextResponse,
   type MockExamQuestion as MockExamQuestionData,
+  type PracticalCodeLanguage,
 } from '@topsprep/types';
+import { DrawioCanvas } from '../diagram/DrawioCanvas';
 import { ExampleCodeBlock } from '../practice-zen/ExampleCodeBlock';
 import {
   ShortAnswerBlanks,
@@ -25,6 +30,13 @@ export interface MockExamQuestionProps {
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly saveState: AnswerSaveState;
+  /** Diagram answers: saves one canvas edit for the given question straight away (the canvas
+   *  already debounces, and hands over its last edit as it unmounts — by then the shell may be
+   *  showing another question, so the id travels with the edit). */
+  readonly onDiagramChange?: (questionId: string, xml: string) => void;
+  /** Code answers: the language the code is saved with. */
+  readonly language?: PracticalCodeLanguage;
+  readonly onLanguageChange?: (language: PracticalCodeLanguage) => void;
   readonly flagged: boolean;
   readonly onToggleFlag: () => void;
   /** Text-size step from the header's zoom control. */
@@ -33,6 +45,16 @@ export interface MockExamQuestionProps {
    *  student no feedback on their answer, so it's allowed mid-attempt (design rule #5). */
   readonly onReportQuestion?: OnReportQuestion;
 }
+
+const CODE_LANGUAGE_LABELS: Record<PracticalCodeLanguage, string> = {
+  python: 'Python',
+  java: 'Java',
+  c: 'C',
+  cpp: 'C++',
+  javascript: 'JavaScript',
+};
+
+const DIAGRAM_CANVAS_HEIGHT_PX = 480;
 
 const OPTION_MARKS = ['①', '②', '③', '④', '⑤', '⑥'];
 
@@ -81,6 +103,9 @@ export function MockExamQuestion({
   value,
   onChange,
   saveState,
+  onDiagramChange,
+  language = 'python',
+  onLanguageChange,
   flagged,
   onToggleFlag,
   zoomLevel,
@@ -115,11 +140,13 @@ export function MockExamQuestion({
   const instruction =
     question.type === 'mcq'
       ? ANSWER_INSTRUCTION.mcq
-      : subCount > 1
-        ? ''
-        : blankCount > 1
-          ? `Write ${blankCount} answers`
-          : ANSWER_INSTRUCTION['short-answer'];
+      : question.type === 'diagram' || question.type === 'code'
+        ? ANSWER_INSTRUCTION[question.type]
+        : subCount > 1
+          ? ''
+          : blankCount > 1
+            ? `Write ${blankCount} answers`
+            : ANSWER_INSTRUCTION['short-answer'];
 
   return (
     <>
@@ -247,6 +274,69 @@ export function MockExamQuestion({
               style={{ fontSize: optionFontPx }}
             />
             <span className="self-end text-[11px] text-pb-muted">{value.length} characters</span>
+          </div>
+        ) : null}
+
+        {question.type === 'diagram' ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="overflow-hidden rounded-[14px] border border-pb-border">
+              {/* Keyed by question: the canvas reads `value` only when it starts. */}
+              <DrawioCanvas
+                key={question.id}
+                value={value}
+                onChange={(xml) =>
+                  onDiagramChange ? onDiagramChange(question.id, xml) : onChange(xml)
+                }
+                height={DIAGRAM_CANVAS_HEIGHT_PX}
+              />
+            </div>
+            {value.length > DIAGRAM_ANSWER_MAX_CHARS ? (
+              <span role="alert" className="text-[11px] text-pb-red-600">
+                This diagram is too large to save. Simplify it.
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {question.type === 'code' ? (
+          <div className="flex flex-col gap-1.5">
+            <label className="flex items-center gap-2 self-end text-[12px] text-pb-muted">
+              Language
+              <select
+                value={language}
+                onChange={(event) =>
+                  onLanguageChange?.(event.target.value as PracticalCodeLanguage)
+                }
+                className="rounded-lg border border-pb-border bg-pb-surface px-2 py-1 text-[12px] text-pb-ink"
+              >
+                {PRACTICAL_CODE_LANGUAGES.map((id) => (
+                  <option key={id} value={id}>
+                    {CODE_LANGUAGE_LABELS[id]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <textarea
+              aria-label="Your code"
+              value={value}
+              onChange={(event) => onChange(event.target.value)}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              placeholder="Write your code…"
+              className="min-h-[260px] w-full resize-y rounded-[14px] border border-pb-border bg-pb-surface px-4 py-3.5 font-mono leading-[1.5] text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
+              style={{ fontSize: optionFontPx }}
+            />
+            <span
+              className={`self-end text-[11px] ${
+                value.length > CODE_ANSWER_MAX_CHARS
+                  ? 'font-semibold text-pb-red-600'
+                  : 'text-pb-muted'
+              }`}
+            >
+              {value.length.toLocaleString('en-US')} /{' '}
+              {CODE_ANSWER_MAX_CHARS.toLocaleString('en-US')} characters
+            </span>
           </div>
         ) : null}
 

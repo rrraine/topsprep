@@ -347,6 +347,11 @@ export { PracticeZenExitModal } from './components/practice-zen/PracticeZenExitM
 export type { PracticeZenExitModalProps } from './components/practice-zen/PracticeZenExitModal';
 export { ShortAnswerPractice } from './components/practice-zen/ShortAnswerPractice';
 export type { ShortAnswerPracticeProps } from './components/practice-zen/ShortAnswerPractice';
+export { DiagramPractice } from './components/practice-zen/DiagramPractice';
+export type { DiagramPracticeProps } from './components/practice-zen/DiagramPractice';
+export { CodePractice } from './components/practice-zen/CodePractice';
+export type { CodePracticeProps } from './components/practice-zen/CodePractice';
+export type { PracticalResultSummary } from './components/practice-zen/PracticalResultPanel';
 export { McqPractice } from './components/practice-zen/McqPractice';
 export type { McqPracticeProps } from './components/practice-zen/McqPractice';
 export { RevealAnswerToggle } from './components/practice-zen/RevealAnswerToggle';
