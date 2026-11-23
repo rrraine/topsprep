@@ -173,8 +173,11 @@ export interface RecentSessionInfo {
   completedAt: Date;
   /** Zen/Mock Exam only — 1-based ordinal among the student's sessions of the same mode
    *  (`getPracticeSessionSummary`'s same scheme), e.g. "Zen Session #3". `null` for Targeted,
-   *  which is named by its topic instead (Standards §6.11). */
+   *  which is named by its topic instead (Standards §6.11) — except a Practical Playground
+   *  (`practicalOnly`) Targeted session, which is numbered among those sessions. */
   sessionNumber: number | null;
+  /** Targeted only — the session was a Practical Playground run (`config.practicalOnly`). */
+  practicalOnly: boolean;
   /** Targeted only — names of the Topics the session was started against, in pick order. Empty
    *  when none can be resolved (e.g. a Topic was removed). */
   targetedTopicNames: string[];
@@ -350,6 +353,11 @@ function toDomainMatches(
 // Practice setup) does, regardless of its own check:'each'/'end' choice — it's deliberate
 // practice on chosen topics either way, not a withheld-feedback exam.
 const LEARNING_MODES: ReadonlySet<SessionMode> = new Set([SessionMode.ZEN, SessionMode.TARGETED]);
+
+/** Whether a stored session `config` JSON is a Practical Playground run (`practicalOnly`). */
+function isPracticalOnly(config: unknown): boolean {
+  return (config as { practicalOnly?: unknown } | null)?.practicalOnly === true;
+}
 
 /** `ContentBankItemType`/`LibraryQuestionType` → `QuestionType` — the same mapping
  *  `ContentBankService`'s (private) `fromContentBankItemType` makes, duplicated here in miniature
@@ -634,6 +642,14 @@ export class ProgressSyncService {
     }
     if (mode === SessionMode.TARGETED && !config) {
       throw new BadRequestException('TARGETED sessions need a config');
+    }
+    if (config?.practicalOnly) {
+      const practicalCount = await this.prisma.question.count({
+        where: { ...PUBLISHED_QUESTION_FILTER, practicalKind: { not: null } },
+      });
+      if (practicalCount === 0) {
+        throw new BadRequestException('No practical questions are available yet');
+      }
     }
 
     return this.prisma.practiceSession.create({
@@ -1078,10 +1094,19 @@ export class ProgressSyncService {
     const sessionNumbers = new Map<string, number>();
     await Promise.all(
       sessions
-        .filter((session) => session.mode !== SessionMode.TARGETED)
+        .filter(
+          (session) => session.mode !== SessionMode.TARGETED || isPracticalOnly(session.config),
+        )
         .map(async (session) => {
           const sessionNumber = await this.prisma.practiceSession.count({
-            where: { userId, mode: session.mode, startedAt: { lte: session.startedAt } },
+            where: {
+              userId,
+              mode: session.mode,
+              ...(session.mode === SessionMode.TARGETED
+                ? { config: { path: ['practicalOnly'], equals: true } }
+                : {}),
+              startedAt: { lte: session.startedAt },
+            },
           });
           sessionNumbers.set(session.id, sessionNumber);
         }),
@@ -1092,6 +1117,7 @@ export class ProgressSyncService {
       mode: session.mode,
       completedAt: session.completedAt ?? session.startedAt,
       sessionNumber: sessionNumbers.get(session.id) ?? null,
+      practicalOnly: session.mode === SessionMode.TARGETED && isPracticalOnly(session.config),
       targetedTopicNames: (topicIdsBySession.get(session.id) ?? []).flatMap((id) => {
         const name = topicNameById.get(id);
         return name ? [name] : [];
@@ -1634,11 +1660,15 @@ export class ProgressSyncService {
         select: { questionId: true },
       }),
       this.prisma.question.findMany({
-        where: {
-          ...PUBLISHED_QUESTION_FILTER,
-          topicId: { in: config.subtopicIds },
-          ...(config.types.length > 0 ? { type: { in: config.types.map(itemTypeFor) } } : {}),
-        },
+        // Practical Playground draws from every published practical item — it has no topic or
+        // type picker, so an empty `subtopicIds` must not produce an empty pool.
+        where: config.practicalOnly
+          ? { ...PUBLISHED_QUESTION_FILTER, practicalKind: { not: null } }
+          : {
+              ...PUBLISHED_QUESTION_FILTER,
+              topicId: { in: config.subtopicIds },
+              ...(config.types.length > 0 ? { type: { in: config.types.map(itemTypeFor) } } : {}),
+            },
         select: { id: true },
         orderBy: { createdAt: 'asc' },
       }),

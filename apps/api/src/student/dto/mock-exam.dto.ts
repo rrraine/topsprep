@@ -1,9 +1,10 @@
+import { DIAGRAM_ANSWER_MAX_CHARS, PRACTICAL_CODE_LANGUAGES } from '@topsprep/types';
 import { Equals, IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 
-// Matches the largest answer the exam accepts — a draw.io diagram — and stays under Express's
-// default 100kb JSON body limit.
-const MAX_ANSWER_CHARS = 90_000;
-const CODE_LANGUAGES = ['python', 'java', 'c', 'cpp', 'javascript'] as const;
+// The largest answer the exam accepts is a draw.io diagram, which stays under Express's default
+// 100kb JSON body limit. Code answers are capped lower (CODE_ANSWER_MAX_CHARS) in
+// `MockExamService.saveAnswer`, since only the loaded item knows its type.
+const MAX_ANSWER_CHARS = DIAGRAM_ANSWER_MAX_CHARS;
 
 /**
  * Payload for `POST /student/mock-exam/attempts`. `confirmed` must be `true` — the client shows
@@ -23,7 +24,7 @@ export class SaveMockExamAnswerDto {
 
   /** Coding items only. */
   @IsOptional()
-  @IsIn(CODE_LANGUAGES)
+  @IsIn(PRACTICAL_CODE_LANGUAGES)
   language?: string;
 }
 

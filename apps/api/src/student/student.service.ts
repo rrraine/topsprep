@@ -1029,7 +1029,12 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
   }
   const accuracyPercent =
     session.graded > 0 ? Math.round((session.correct / session.graded) * 100) : null;
-  const modeLabel = session.mode === SessionMode.TARGETED ? 'Practice' : 'Zen Mode';
+  const isPlayground = session.mode === SessionMode.TARGETED && session.practicalOnly;
+  const modeLabel = isPlayground
+    ? 'Practical Playground'
+    : session.mode === SessionMode.TARGETED
+      ? 'Practice'
+      : 'Zen Mode';
   const scoreLabel =
     session.mode === SessionMode.ZEN
       ? session.points !== null
@@ -1040,8 +1045,9 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
         : '—';
   return {
     id: session.id,
-    label:
-      session.mode === SessionMode.TARGETED
+    label: isPlayground
+      ? `Practical Playground #${session.sessionNumber}`
+      : session.mode === SessionMode.TARGETED
         ? targetedSessionLabel(session.targetedTopicNames)
         : `Zen Session #${session.sessionNumber}`,
     mode: modeLabel,

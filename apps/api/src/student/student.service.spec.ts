@@ -681,6 +681,37 @@ describe('StudentService', () => {
     });
   });
 
+  describe('getPracticeAreaOverview (Practical Playground)', () => {
+    it("toRecentSession labels a practicalOnly TARGETED session 'Practical Playground'", async () => {
+      progressSyncService.getRecentSessions.mockResolvedValue([
+        {
+          id: 'pp_1',
+          mode: 'TARGETED',
+          completedAt: new Date('2026-10-08T03:00:00Z'),
+          sessionNumber: 3,
+          practicalOnly: true,
+          targetedTopicNames: [],
+          projectedScore: null,
+          answered: 4,
+          graded: 4,
+          correct: 3,
+          points: null,
+        },
+      ]);
+
+      const overview = await service.getPracticeAreaOverview('user_1');
+
+      expect(overview.recentSessions[0]).toMatchObject({
+        id: 'pp_1',
+        label: 'Practical Playground #3',
+        mode: 'Practical Playground',
+        scoreLabel: '75%',
+        accuracyPercent: 75,
+        href: '/sessions/pp_1/results',
+      });
+    });
+  });
+
   describe('getStudyPlanOverview', () => {
     it("hands the roadmap the student's goal level", async () => {
       authService.findSafeUserById.mockResolvedValue({
