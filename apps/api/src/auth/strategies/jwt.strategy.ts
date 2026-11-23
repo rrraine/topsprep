@@ -26,6 +26,8 @@ interface AccessTokenPayload {
   sid?: string;
   /** Millisecond-precision issue time — what the per-user cutoff is compared against. */
   iatMs?: number;
+  /** "Remember me" choice, carried through every rotation. */
+  remember?: boolean;
   /** Standard claims `jsonwebtoken` stamps automatically, epoch seconds. */
   iat: number;
   exp: number;
@@ -108,6 +110,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       role: payload.role,
       jti: payload.jti,
       ...(payload.sid ? { sid: payload.sid } : {}),
+      remember: payload.remember !== false,
       issuedAt: payload.iat,
       expiresAt: payload.exp,
     };

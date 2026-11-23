@@ -14,6 +14,9 @@ export interface AuthenticatedUser {
   /** The session-chain id (`sid` claim) — revoked on logout so the paired refresh token dies too.
    * Absent on tokens minted before the claim existed. */
   sid?: string;
+  /** The session's "remember me" choice (`remember` claim). Absent on older tokens, which count
+   * as remembered. */
+  remember?: boolean;
   /** The token's `iat` claim, epoch seconds — compared against a per-user "revoked before" cutoff. */
   issuedAt: number;
   /** The token's `exp` claim, epoch seconds — bounds the TTL of any revocation entry we write for it. */

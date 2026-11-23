@@ -38,6 +38,8 @@ interface ModuleStatus {
 
 interface IssuedSession extends AuthSession {
   refreshToken: string;
+  /** The session's "remember me" choice — decides whether the refresh cookie persists. */
+  remember: boolean;
 }
 
 interface RefreshTokenPayload {
@@ -52,6 +54,8 @@ interface RefreshTokenPayload {
   sid?: string;
   /** Millisecond-precision issue time (see `TokenRevocationService#isUserSessionRevoked`). */
   iatMs?: number;
+  /** "Remember me" choice, carried over on rotation. Absent on older tokens (= remembered). */
+  remember?: boolean;
   /** Standard claims `jsonwebtoken` stamps automatically, epoch seconds. */
   iat: number;
   exp: number;
@@ -63,6 +67,8 @@ interface IssueSessionOptions {
   /** A per-user revocation cutoff (epoch ms) just written — the new tokens are stamped strictly
    * after it, so they can't be caught by it even if minted within the same millisecond. */
   issuedAfterMs?: number;
+  /** "Remember me": `false` makes the session end when the browser closes. Defaults to `true`. */
+  remember?: boolean;
 }
 
 type SafeUserRecord = Prisma.UserGetPayload<{ select: typeof userSafeSelect }>;
@@ -282,7 +288,11 @@ export class AuthService {
    * @param id - The authenticated user's id.
    * @param dto - Validated `ChangePasswordDto`.
    */
-  async changePassword(id: string, dto: ChangePasswordDto): Promise<IssuedSession> {
+  async changePassword(
+    id: string,
+    dto: ChangePasswordDto,
+    remember = true,
+  ): Promise<IssuedSession> {
     const user = await this.prisma.user.findUnique({
       where: { id },
       select: { passwordHash: true },
@@ -312,7 +322,7 @@ export class AuthService {
     });
 
     const cutoffMs = await this.tokenRevocation.revokeAllSessionsForUser(id);
-    return this.issueSession(updated, { issuedAfterMs: cutoffMs });
+    return this.issueSession(updated, { issuedAfterMs: cutoffMs, remember });
   }
 
   /**
@@ -338,7 +348,7 @@ export class AuthService {
    * @param id - The authenticated user's id.
    * @param dto - Validated `SetPasswordDto`.
    */
-  async setPassword(id: string, dto: SetPasswordDto): Promise<IssuedSession> {
+  async setPassword(id: string, dto: SetPasswordDto, remember = true): Promise<IssuedSession> {
     const user = await this.prisma.user.findUnique({
       where: { id },
       select: { passwordHash: true },
@@ -368,7 +378,7 @@ export class AuthService {
     }
 
     const cutoffMs = await this.tokenRevocation.revokeAllSessionsForUser(id);
-    return this.issueSession(updated, { issuedAfterMs: cutoffMs });
+    return this.issueSession(updated, { issuedAfterMs: cutoffMs, remember });
   }
 
   /**
@@ -793,7 +803,7 @@ export class AuthService {
       throw new ForbiddenException('Please verify your email before signing in');
     }
 
-    return this.issueSession(this.toSafeUser(user));
+    return this.issueSession(this.toSafeUser(user), { remember: dto.rememberMe ?? true });
   }
 
   /**
@@ -870,7 +880,7 @@ export class AuthService {
       throw new UnauthorizedException('Session has ended; sign in again');
     }
 
-    return this.issueSession(user, { sid: payload.sid });
+    return this.issueSession(user, { sid: payload.sid, remember: payload.remember !== false });
   }
 
   /**
@@ -1044,7 +1054,14 @@ export class AuthService {
     // `iatMs` is the millisecond issue time the per-user cutoff compares against (`iat` is whole
     // seconds — too coarse when a cutoff and a new session land in the same second).
     const iatMs = Math.max(Date.now(), (options.issuedAfterMs ?? 0) + 1);
-    const basePayload = { sub: user.id, role: user.role, sid: options.sid ?? randomUUID(), iatMs };
+    const remember = options.remember ?? true;
+    const basePayload = {
+      sub: user.id,
+      role: user.role,
+      sid: options.sid ?? randomUUID(),
+      iatMs,
+      remember,
+    };
     // Access token uses JwtModule's configured default secret/expiry (JWT_ACCESS_SECRET). The
     // `type` claim is defense-in-depth on top of the distinct signing secret below: JwtStrategy
     // rejects anything but `type: 'access'`, so even a signature that somehow validated against
@@ -1060,6 +1077,6 @@ export class AuthService {
       },
     );
 
-    return { user, accessToken, refreshToken };
+    return { user, accessToken, refreshToken, remember };
   }
 }

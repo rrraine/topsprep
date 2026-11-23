@@ -254,6 +254,26 @@ describe('AuthService', () => {
       await expect(service.login(loginDto)).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    it.each([
+      ['defaults to a remembered session', undefined, true],
+      ['honours Remember me checked', true, true],
+      ['honours Remember me unchecked', false, false],
+    ])('%s', async (_label, rememberMe, expected) => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...safeUser,
+        passwordHash,
+        emailVerifiedAt: verifiedAt,
+      });
+
+      const result = await service.login({ ...loginDto, rememberMe });
+
+      expect(result.remember).toBe(expected);
+      // Stamped on both tokens so every later rotation keeps the same choice.
+      for (const [claims] of jwt.sign.mock.calls) {
+        expect(claims).toMatchObject({ remember: expected });
+      }
+    });
+
     it('verifies credentials and returns a signed session', async () => {
       prisma.user.findUnique.mockResolvedValue({
         ...safeUser,
@@ -487,6 +507,15 @@ describe('AuthService', () => {
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(result.refreshToken).toBe('signed.jwt.token');
       expect(result.user).toEqual(safeUser);
+    });
+
+    it('keeps a session-only login session-only when the refresh token is rotated', async () => {
+      jwt.verifyAsync.mockResolvedValue({ ...validPayload, remember: false });
+      prisma.user.findUnique.mockResolvedValue(safeUser);
+
+      const result = await service.refreshSession('raw.refresh.token');
+
+      expect(result.remember).toBe(false);
     });
 
     it('rejects a signature-invalid or expired token without touching revocation/prisma', async () => {
