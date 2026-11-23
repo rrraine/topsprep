@@ -39,6 +39,8 @@ const OPTION_MARKS = ['①', '②', '③', '④', '⑤', '⑥'];
 const ANSWER_INSTRUCTION: Record<MockExamQuestionData['type'], string> = {
   mcq: 'Select one answer',
   'short-answer': 'Write your answer',
+  diagram: 'Draw your diagram',
+  code: 'Write your code',
 };
 
 function answerStatus(saveState: AnswerSaveState, answered: boolean): string {

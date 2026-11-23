@@ -521,3 +521,7 @@ export type { MermaidDiagramProps } from './components/exam/MermaidDiagram';
 export { EXAM_DEFAULT_ZOOM, EXAM_CODE_FONT_PX } from './components/exam/ExamZoomControl';
 export { PbGuidedTour } from './components/pebble/PbGuidedTour';
 export type { PbGuidedTourProps, PbGuidedTourStep } from './components/pebble/PbGuidedTour';
+export { DrawioCanvas } from './components/diagram/DrawioCanvas';
+export type { DrawioCanvasProps } from './components/diagram/DrawioCanvas';
+export { buildDrawioEmbedUrl, parseDrawioMessage } from './components/diagram/drawio-protocol';
+export type { DrawioEvent, DrawioMessageLike } from './components/diagram/drawio-protocol';
