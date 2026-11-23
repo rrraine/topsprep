@@ -3,13 +3,8 @@
 import { PbButton, PebbleStudentShell } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  readStoredSessionId,
-  storageKey,
-  writeStoredSessionId,
-} from '../../../lib/hooks/use-adaptive-practice-session';
+import { storageKey, writeStoredSessionId } from '../../../lib/hooks/use-adaptive-practice-session';
 import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
-import { fetchPracticeSession } from '../../../lib/practice-routing-api';
 import { StartPracticeSessionError, startPracticeSession } from '../../../lib/practice-session-api';
 import { buildPracticalPlaygroundConfig } from '../../../lib/practical-playground';
 import { writePendingTargetedConfig } from '../../../lib/targeted-practice-config';
@@ -19,7 +14,7 @@ type StartState = 'starting' | 'empty' | 'error';
 const NO_PRACTICAL_MESSAGE = 'No practical questions are available yet';
 
 /**
- * @description Starts a Practical Playground: creates (or resumes this tab's open) TARGETED
+ * @description Starts a Practical Playground: creates a new TARGETED
  * session with the practical-only config, hands the config to the existing targeted flow, and
  * redirects to `/practice/targeted`, which opens that session. The session is created here —
  * not in the host — so a "no practical questions yet" 400 can show an empty state with a way
@@ -36,17 +31,10 @@ export default function PracticalPlaygroundStartPage(): React.JSX.Element {
     setState('starting');
     const config = buildPracticalPlaygroundConfig();
     try {
-      const key = storageKey('TARGETED', config);
-      const storedId = readStoredSessionId(key);
-      let resumable = false;
-      if (storedId) {
-        const existing = await fetchPracticeSession(storedId).catch(() => null);
-        resumable = existing?.status === 'IN_PROGRESS';
-      }
-      if (!resumable) {
-        const started = await startPracticeSession('TARGETED', config);
-        writeStoredSessionId(key, started.id);
-      }
+      // Always a fresh session: Start means a new Playground (the server closes any session
+      // left open). The id is stored under the targeted key so `/practice/targeted` opens it.
+      const started = await startPracticeSession('TARGETED', config);
+      writeStoredSessionId(storageKey('TARGETED', config), started.id);
       writePendingTargetedConfig(config);
       router.replace('/practice/targeted');
     } catch (caught: unknown) {

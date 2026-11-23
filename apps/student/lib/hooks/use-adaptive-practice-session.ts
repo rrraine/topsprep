@@ -76,7 +76,7 @@ export interface AdaptivePracticeSession {
 export const storageKey = (mode: AdaptivePracticeMode, config?: PracticeConfig): string =>
   `topsprep_practice_session:${mode}:${config ? JSON.stringify(config) : 'all'}`;
 
-export function readStoredSessionId(key: string): string | null {
+function readStoredSessionId(key: string): string | null {
   try {
     return window.sessionStorage.getItem(key);
   } catch {
