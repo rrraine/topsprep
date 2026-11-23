@@ -8,11 +8,28 @@ const msg = (data: unknown, origin = DRAWIO_ORIGIN, source: unknown = frame) => 
   source,
 });
 
+const urlWithLibs = (libs: string): string =>
+  `https://embed.diagrams.net/?embed=1&proto=json&spin=1&libs=${libs}&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`;
+
 describe('buildDrawioEmbedUrl', () => {
-  it('returns the exact embed URL', () => {
-    expect(buildDrawioEmbedUrl()).toBe(
-      'https://embed.diagrams.net/?embed=1&proto=json&spin=1&libs=uml&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0',
-    );
+  it('keeps the UML library when no kind is given', () => {
+    expect(buildDrawioEmbedUrl()).toBe(urlWithLibs('uml'));
+  });
+  it.each(['USE_CASE', 'CLASS', 'SEQUENCE', 'ACTIVITY', 'STATE'] as const)(
+    'loads the UML library for %s',
+    (kind) => {
+      expect(buildDrawioEmbedUrl(kind)).toBe(urlWithLibs('uml'));
+    },
+  );
+  it('loads the entity-relation library for ERD', () => {
+    expect(buildDrawioEmbedUrl('ERD')).toBe(urlWithLibs('er'));
+  });
+  it('loads the flowchart library for FLOWCHART', () => {
+    expect(buildDrawioEmbedUrl('FLOWCHART')).toBe(urlWithLibs('flowchart'));
+  });
+  it('keeps the UML library for OTHER_DIAGRAM and CODE', () => {
+    expect(buildDrawioEmbedUrl('OTHER_DIAGRAM')).toBe(urlWithLibs('uml'));
+    expect(buildDrawioEmbedUrl('CODE')).toBe(urlWithLibs('uml'));
   });
 });
 

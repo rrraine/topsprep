@@ -76,6 +76,7 @@ export function PracticalTaskFields({
               <DrawioCanvas
                 key={`${canvasKey}-${value.kind}`}
                 value={value.diagramXml}
+                kind={value.kind}
                 onChange={(diagramXml) => {
                   setEdited(true);
                   onChange({ ...value, diagramXml });

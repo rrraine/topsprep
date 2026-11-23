@@ -1,4 +1,9 @@
-import { DRAWIO_ORIGIN } from '../../constants/drawio.constant';
+import type { PracticalKindValue } from '@topsprep/types';
+import {
+  DRAWIO_DEFAULT_LIBS,
+  DRAWIO_LIBS_BY_KIND,
+  DRAWIO_ORIGIN,
+} from '../../constants/drawio.constant';
 
 export { DRAWIO_ORIGIN };
 
@@ -11,9 +16,13 @@ export interface DrawioMessageLike {
   source?: unknown;
 }
 
-/** URL of the embedded editor (JSON protocol, minimal UI, no save/exit buttons). */
-export function buildDrawioEmbedUrl(): string {
-  return `${DRAWIO_ORIGIN}/?embed=1&proto=json&spin=1&libs=uml&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`;
+/**
+ * URL of the embedded editor (JSON protocol, minimal UI, no save/exit buttons). `kind` picks the
+ * shape library the sidebar opens with; no kind (or one without its own library) keeps UML.
+ */
+export function buildDrawioEmbedUrl(kind?: PracticalKindValue): string {
+  const libs = (kind && DRAWIO_LIBS_BY_KIND[kind]) ?? DRAWIO_DEFAULT_LIBS;
+  return `${DRAWIO_ORIGIN}/?embed=1&proto=json&spin=1&libs=${libs}&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`;
 }
 
 /**

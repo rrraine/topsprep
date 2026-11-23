@@ -288,6 +288,7 @@ export function MockExamQuestion({
               <DrawioCanvas
                 key={question.id}
                 value={value}
+                kind={question.practicalKind}
                 onChange={(xml) =>
                   onDiagramChange ? onDiagramChange(question.id, xml) : onChange(xml)
                 }

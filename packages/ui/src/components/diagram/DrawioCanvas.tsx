@@ -1,5 +1,6 @@
 'use client';
 
+import type { PracticalKindValue } from '@topsprep/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DRAWIO_CHANGE_DEBOUNCE_MS,
@@ -16,6 +17,9 @@ export interface DrawioCanvasProps {
   /** Called (debounced) with the latest XML after the user edits. Never called when `readOnly`. */
   onChange: (xml: string) => void;
   readOnly?: boolean;
+  /** Optional diagram kind: picks the shape library the editor opens with (UML if omitted).
+   *  Like `value`, it only takes effect when the editor starts, so key the canvas by it. */
+  kind?: PracticalKindValue;
   height?: number;
   /** Optional. `true` while an edit is made but not yet passed to `onChange` (the debounce
    *  window), `false` once it has been. Lets a form hold its Save button for that moment. */
@@ -46,6 +50,7 @@ export function DrawioCanvas({
   value,
   onChange,
   readOnly = false,
+  kind,
   height = DRAWIO_DEFAULT_HEIGHT_PX,
   onPendingChange,
   registerFlush,
@@ -125,7 +130,7 @@ export function DrawioCanvas({
       <iframe
         key={attempt}
         ref={frameRef}
-        src={buildDrawioEmbedUrl()}
+        src={buildDrawioEmbedUrl(kind)}
         title={readOnly ? 'Diagram viewer' : 'Diagram editor'}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
         referrerPolicy="no-referrer"

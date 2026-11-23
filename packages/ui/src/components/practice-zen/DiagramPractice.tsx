@@ -112,6 +112,7 @@ export function DiagramPractice({
                 value={answer}
                 onChange={() => undefined}
                 readOnly
+                kind={question.practicalKind}
                 height={CANVAS_HEIGHT_PX}
               />
             </div>
@@ -126,6 +127,7 @@ export function DiagramPractice({
                     value={question.modelDiagramXml}
                     onChange={() => undefined}
                     readOnly
+                    kind={question.practicalKind}
                     height={CANVAS_HEIGHT_PX}
                   />
                 ) : (
@@ -143,6 +145,7 @@ export function DiagramPractice({
               key={`${question.id}-edit-${submitEpoch}`}
               value={answer}
               onChange={onAnswerChange}
+              kind={question.practicalKind}
               height={CANVAS_HEIGHT_PX}
             />
           </div>

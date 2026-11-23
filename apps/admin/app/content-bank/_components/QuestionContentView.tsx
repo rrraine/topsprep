@@ -49,6 +49,7 @@ function PracticalModel({
               value={modelDiagramXml}
               onChange={() => {}}
               readOnly
+              kind={kind}
               height={360}
             />
           ) : (
