@@ -500,6 +500,10 @@ function toItemContent(row: QuestionContentRow): ContentBankItemContent {
         criticalThinking: content.data,
         criticalThinkingScore: content.score,
       };
+    case 'diagram':
+    case 'code':
+      // The admin detail shape has no practical variant yet — a later task adds it.
+      throw new InternalServerErrorException('Practical items are not available in this view');
   }
 }
 

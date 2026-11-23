@@ -63,6 +63,14 @@ function readableAnswer(payload: unknown, content: GradableContent): string {
       const text = typeof record.text === 'string' ? record.text.trim() : '';
       return text || 'No answer';
     }
+    case 'diagram':
+      return typeof record.xml === 'string' && record.xml.trim()
+        ? 'Diagram submitted'
+        : 'No answer';
+    case 'code': {
+      const code = typeof record.code === 'string' ? record.code.trim() : '';
+      return code || 'No answer';
+    }
   }
 }
 
@@ -93,7 +101,8 @@ export function buildSessionResultItems(responses: SessionResponseDetail[]): Ses
     return {
       index: index + 1,
       questionId: response.questionId,
-      type: content.type,
+      // `SessionResultItem.type` (a `@topsprep/types` union) doesn't list the practical kinds yet.
+      type: content.type as SessionResultItem['type'],
       domain: response.domainCode,
       domainName: response.domainName,
       status: resultStatus(response),

@@ -19,6 +19,7 @@ import {
   SHORT_ANSWER_POINTS,
   type ContentBankItemType,
   type GradedPreAssessmentResponse,
+  type PracticalKindValue,
   type PracticeConfig,
   type PreAssessmentDomainScore,
   type TopcitModuleCode,
@@ -219,10 +220,11 @@ export interface SessionResponseDetail {
   responsePayload: Prisma.JsonValue;
   type: QuestionType;
   criticalThinkingScore: number | null;
+  practicalKind: PracticalKindValue | null;
   question: string;
   aiExplanationText: string;
   mcqOption: { options: string[]; correctAnswer: string[] } | null;
-  modelAnswer: { modelText: string[] } | null;
+  modelAnswer: { modelText: string[]; modelDiagramXml: string | null } | null;
   /** Domain code, e.g. `M1`. */
   domainCode: string;
   /** Domain name, e.g. `Software Development`. */
@@ -1248,10 +1250,11 @@ export class ProgressSyncService {
     const questionSelect = {
       type: true,
       criticalThinkingScore: true,
+      practicalKind: true,
       questionText: true,
       aiExplanationText: true,
       mcqOption: { select: { options: true, correctAnswer: true } },
-      modelAnswer: { select: { modelText: true } },
+      modelAnswer: { select: { modelText: true, modelDiagramXml: true } },
       topic: {
         select: {
           id: true,
@@ -1281,6 +1284,7 @@ export class ProgressSyncService {
       questionId,
       type: question.type,
       criticalThinkingScore: question.criticalThinkingScore,
+      practicalKind: question.practicalKind,
       question: question.questionText,
       aiExplanationText: question.aiExplanationText,
       mcqOption: question.mcqOption,

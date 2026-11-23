@@ -1,19 +1,25 @@
 import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
 import { QuestionType } from '@topsprep/db';
 import {
+  CODE_ANSWER_MAX_CHARS,
+  DIAGRAM_ANSWER_MAX_CHARS,
   DESCRIPTIVE_MAX_WORDS,
   DESCRIPTIVE_POINTS,
   MCQ_POINTS,
+  PRACTICAL_CODE_LANGUAGES,
   SHORT_ANSWER_POINTS,
   validateFreeTextResponse,
   type CriticalThinkingContentData,
   type DescriptiveContentData,
   type ItemAnswerReveal,
   type McqContentData,
+  type PracticalCodeLanguage,
+  type PracticalKindValue,
   type PracticeItemAnswer,
   type ShortAnswerContentData,
   type StudentItemContent,
 } from '@topsprep/types';
+import { parseDrawioXml } from './drawio.util.js';
 
 // Every cap sits under Express's default 100kb JSON body limit (main.ts sets no override), so an
 // over-long answer gets this module's clear 400 rather than an opaque 413 from the body parser.
@@ -32,15 +38,25 @@ export type GradableContent =
   | { type: 'description'; data: DescriptiveContentData }
   /** `score` is `Question.criticalThinkingScore` — a dedicated column, not part of the stored
    *  content array. */
-  | { type: 'critical-thinking'; data: CriticalThinkingContentData; score: number };
+  | { type: 'critical-thinking'; data: CriticalThinkingContentData; score: number }
+  /** A Practical Playground UML/ERD/flowchart item — stored as a `CRITICAL_THINKING` question with
+   *  a `practicalKind`; `score` is `Question.criticalThinkingScore`. */
+  | {
+      type: 'diagram';
+      data: { modelDiagramXml: string; practicalKind: PracticalKindValue };
+      score: number;
+    }
+  /** A Practical Playground code item (`practicalKind` `CODE`); `modelCode` is `modelText[0]`. */
+  | { type: 'code'; data: { modelCode: string }; score: number };
 
 /** The DB row shape `readGradableContent` needs — `ContentBankService` selects exactly this via
  *  `include: { mcqOption: true, modelAnswer: true }`. */
 export interface QuestionContentRow {
   type: QuestionType;
   criticalThinkingScore: number | null;
+  practicalKind: PracticalKindValue | null;
   mcqOption: { options: string[]; correctAnswer: string[] } | null;
-  modelAnswer: { modelText: string[] } | null;
+  modelAnswer: { modelText: string[]; modelDiagramXml: string | null } | null;
 }
 
 /**
@@ -112,6 +128,22 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
       return { type: 'description', data: { modelAnswerText: modelText[0]! } };
     }
     case QuestionType.CRITICAL_THINKING: {
+      if (row.practicalKind) {
+        const score = row.criticalThinkingScore;
+        if (typeof score !== 'number') return malformed();
+        if (row.practicalKind === 'CODE') {
+          const modelCode = row.modelAnswer?.modelText[0];
+          if (!modelCode || modelCode.trim().length === 0) return malformed();
+          return { type: 'code', data: { modelCode }, score };
+        }
+        const modelDiagramXml = row.modelAnswer?.modelDiagramXml;
+        if (!modelDiagramXml || modelDiagramXml.trim().length === 0) return malformed();
+        return {
+          type: 'diagram',
+          data: { modelDiagramXml, practicalKind: row.practicalKind },
+          score,
+        };
+      }
       const modelText = row.modelAnswer?.modelText;
       if (!modelText || modelText.length === 0 || typeof row.criticalThinkingScore !== 'number') {
         return malformed();
@@ -184,6 +216,8 @@ export function maxPointsFor(content: GradableContent): number {
     case 'description':
       return DESCRIPTIVE_POINTS;
     case 'critical-thinking':
+    case 'diagram':
+    case 'code':
       return content.score;
   }
 }
@@ -215,6 +249,14 @@ export function toStudentItemContent(content: GradableContent): StudentItemConte
           ? { subQuestionCount: content.data.subQuestionCount }
           : {}),
       };
+    case 'diagram':
+      return {
+        type: 'diagram',
+        practicalKind: content.data.practicalKind,
+        totalScore: content.score,
+      };
+    case 'code':
+      return { type: 'code', practicalKind: 'CODE', totalScore: content.score };
   }
 }
 
@@ -224,6 +266,7 @@ export function toAnswerReveal(content: GradableContent): ItemAnswerReveal {
     correctOptionId: null,
     acceptedAnswers: [],
     modelAnswer: null,
+    modelDiagramXml: null,
   };
   switch (content.type) {
     case 'multiple-choice':
@@ -234,7 +277,27 @@ export function toAnswerReveal(content: GradableContent): ItemAnswerReveal {
       return { ...reveal, modelAnswer: content.data.modelAnswerText };
     case 'critical-thinking':
       return { ...reveal, modelAnswer: content.data.modelAnswerText };
+    case 'diagram':
+      return { ...reveal, modelDiagramXml: content.data.modelDiagramXml };
+    case 'code':
+      return { ...reveal, modelAnswer: content.data.modelCode };
   }
+}
+
+/** A drawn diagram: draw.io XML with at least one shape — a blank canvas has none. */
+function isDiagramNonBlank(xml: string): boolean {
+  return (
+    (xml.includes('<mxGraphModel') || xml.includes('<mxfile')) &&
+    parseDrawioXml(xml).nodes.length >= 1
+  );
+}
+
+/** Code with at least one non-empty line that isn't purely a line comment (`#` or `//`). */
+function isCodeNonBlank(code: string): boolean {
+  return code.split(/\r?\n/).some((line) => {
+    const trimmed = line.trim();
+    return trimmed.length > 0 && !trimmed.startsWith('#') && !trimmed.startsWith('//');
+  });
 }
 
 /**
@@ -254,6 +317,8 @@ export function isFreeTextResponseValid(
   if (content.type === 'critical-thinking' && answer.type === 'critical-thinking') {
     return validateFreeTextResponse(answer.text, content.data.subQuestionCount).valid;
   }
+  if (content.type === 'diagram' && answer.type === 'diagram') return isDiagramNonBlank(answer.xml);
+  if (content.type === 'code' && answer.type === 'code') return isCodeNonBlank(answer.code);
   return true;
 }
 
@@ -278,6 +343,12 @@ export function validFreeTextPartCount(
     return validateFreeTextResponse(answer.text, content.data.subQuestionCount).parts.filter(
       (part) => part.error === null,
     ).length;
+  }
+  if (
+    isFreeTextResponseValid(content, answer) &&
+    (content.type === 'diagram' || content.type === 'code')
+  ) {
+    return 1;
   }
   return 0;
 }
@@ -339,5 +410,26 @@ export function parsePracticeItemAnswer(
         type: 'critical-thinking',
         text: boundedString(raw.text, 'text', MAX_TEXT_ANSWER_CHARS),
       };
+    case 'diagram': {
+      const xml = boundedString(raw.xml, 'xml', DIAGRAM_ANSWER_MAX_CHARS);
+      // Only draw.io XML may reach the grader's prompt — arbitrary prose is rejected up front.
+      if (!xml.includes('<mxGraphModel') && !xml.includes('<mxfile')) {
+        throw new BadRequestException('answer.xml must be a draw.io diagram');
+      }
+      return { type: 'diagram', xml };
+    }
+    case 'code': {
+      const language = raw.language;
+      if (!PRACTICAL_CODE_LANGUAGES.includes(language as PracticalCodeLanguage)) {
+        throw new BadRequestException(
+          `answer.language must be one of ${PRACTICAL_CODE_LANGUAGES.join(', ')}`,
+        );
+      }
+      return {
+        type: 'code',
+        code: boundedString(raw.code, 'code', CODE_ANSWER_MAX_CHARS),
+        language: language as PracticalCodeLanguage,
+      };
+    }
   }
 }

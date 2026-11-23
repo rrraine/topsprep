@@ -133,6 +133,8 @@ const ITEM_TYPE_LABEL: Record<StudentPracticeItem['content']['type'], string> = 
   'short-answer': 'Short answer',
   description: 'Descriptive',
   'critical-thinking': 'Critical thinking',
+  diagram: 'Diagram design',
+  code: 'Program design',
 };
 
 /** The paper slot's subject — always one of `MOCK_EXAM_SUBJECTS`, since `assemblePaper` only
@@ -189,6 +191,10 @@ function toRawAnswer(item: GradableItemRecord, stored: StoredAnswer): Record<str
       return { type: 'description', text: stored.value };
     case 'critical-thinking':
       return { type: 'critical-thinking', text: stored.value };
+    case 'diagram':
+      return { type: 'diagram', xml: stored.value };
+    case 'code':
+      return { type: 'code', code: stored.value, language: stored.language ?? 'python' };
   }
 }
 
