@@ -327,7 +327,7 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
     const practicalProps = {
       submitted: true,
       readOnly: true,
-      result: toPracticalResult(detail.result),
+      result: { ...toPracticalResult(detail.result), answered: detail.answered },
       questionNumber: detail.index,
       topicName: graded.topic,
       maxPoints: detail.item.maxPoints,

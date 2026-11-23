@@ -92,7 +92,7 @@ export const GUIDED_TOURS: Record<string, PbGuidedTourStep[]> = {
     {
       targetId: 'r-recent',
       title: 'Recent sessions',
-      body: 'Open any past Zen Mode or Mock Exam session to see your answers and results.',
+      body: 'Open any past Zen Mode, Practical Playground or Mock Exam session to see your answers and results.',
     },
   ],
   progress: [
