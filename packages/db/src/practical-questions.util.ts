@@ -13,7 +13,10 @@ export interface PracticalQuestionInput {
   modelDiagramXml?: string;
   /** Required for `CODE`. */
   modelCode?: string;
-  topicId: string;
+  /** Exactly one of `topicId` / `topicCode` is set. Ids differ per database; codes do not. */
+  topicId?: string;
+  /** Stable `Topic.code` (e.g. `1.1.1.2`), resolved to a topic id in the target database. */
+  topicCode?: string;
   criticalThinkingScore: 40 | 60 | 80 | 100;
   /** Optional text context; the question must then mention `[Context]`. */
   context?: string;
@@ -46,7 +49,16 @@ export function parsePracticalQuestionFile(json: unknown): PracticalQuestionInpu
     if (!isRecord(raw)) throw new Error(`${label}: must be an object`);
 
     if (!nonEmptyString(raw.question)) throw new Error(`${label}: question is required`);
-    if (!nonEmptyString(raw.topicId)) throw new Error(`${label}: topicId is required`);
+    const hasId = raw.topicId !== undefined;
+    const hasCode = raw.topicCode !== undefined;
+    if (hasId === hasCode) {
+      throw new Error(`${label}: give exactly one of topicId or topicCode`);
+    }
+    if (hasId && !nonEmptyString(raw.topicId))
+      throw new Error(`${label}: topicId must be non-empty text`);
+    if (hasCode && !nonEmptyString(raw.topicCode)) {
+      throw new Error(`${label}: topicCode must be non-empty text`);
+    }
     const kind = raw.practicalKind;
     if (typeof kind !== 'string' || !(PRACTICAL_KINDS as readonly string[]).includes(kind)) {
       throw new Error(`${label}: practicalKind must be one of ${PRACTICAL_KINDS.join(', ')}`);
@@ -62,9 +74,10 @@ export function parsePracticalQuestionFile(json: unknown): PracticalQuestionInpu
     const entry: PracticalQuestionInput = {
       question: raw.question,
       practicalKind,
-      topicId: raw.topicId,
       criticalThinkingScore: score as PracticalQuestionInput['criticalThinkingScore'],
     };
+    if (hasId) entry.topicId = raw.topicId as string;
+    else entry.topicCode = raw.topicCode as string;
 
     if (isDiagramKind(practicalKind)) {
       if (!nonEmptyString(raw.modelDiagramXml)) {

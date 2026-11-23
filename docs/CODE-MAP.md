@@ -139,6 +139,7 @@ re-run of anything that still exists. The pre-assessment doesn't depend on this 
   draft/review flow (no auto-publish).
 - `packages/db/src`: root scripts `pnpm import:practical-questions` and
   `pnpm list:practical-candidates` (`import-practical-questions.ts`, `list-practical-candidates.ts`).
+  An import entry names its topic by `topicId` OR `topicCode` (exactly one; codes are stable across databases). `packages/db/seed-data/practical-dev-questions.json` (built by `build-practical-dev-questions.ts`) holds 10 original diagram questions for dev testing; imports are DRAFTs only, approved in Admin > Review queue.
 
 ## Frontend data layer (`apps/student/lib/`)
 

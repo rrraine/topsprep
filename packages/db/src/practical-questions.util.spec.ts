@@ -80,6 +80,33 @@ describe('parsePracticalQuestionFile', () => {
   });
 });
 
+describe('topic reference (topicId or topicCode)', () => {
+  const base = {
+    question: 'Draw a use case diagram.',
+    practicalKind: 'USE_CASE',
+    modelDiagramXml: '<mxGraphModel/>',
+    criticalThinkingScore: 60,
+  };
+
+  it('accepts a topicCode instead of a topicId', () => {
+    const [entry] = parsePracticalQuestionFile([{ ...base, topicCode: '1.1.1.2' }]);
+    expect(entry?.topicCode).toBe('1.1.1.2');
+    expect(entry?.topicId).toBeUndefined();
+  });
+
+  it('rejects an entry that gives both topicId and topicCode', () => {
+    expect(() =>
+      parsePracticalQuestionFile([{ ...base, topicId: TOPIC, topicCode: '1.1.1.2' }]),
+    ).toThrow(/entry 1.*exactly one of topicId or topicCode/);
+  });
+
+  it('rejects an entry that gives neither topicId nor topicCode', () => {
+    expect(() => parsePracticalQuestionFile([base])).toThrow(
+      /entry 1.*exactly one of topicId or topicCode/,
+    );
+  });
+});
+
 describe('findPracticalCandidates', () => {
   it('matches practical-looking questions only', () => {
     const ids = findPracticalCandidates([
