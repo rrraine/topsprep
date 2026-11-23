@@ -24,20 +24,45 @@ validates this file in CI.
 - **You now stay signed in after closing your browser** on the same device, for up to 7 days of
   not signing out. Logging out still ends the session right away.
 
+---
+
+## [1.2.2] — 2026-11-19 — Google sign-in and Terms fixes
+
 ### Student
 
-- **Returning Google sign-ins now go to your dashboard** instead of through onboarding again.
+- **Returning Google sign-ins now go to your dashboard** instead of through onboarding again
+  (PR #85).
 - **Signing in with Google now works if you'd started signing up by email but never verified it** —
   your account is linked and verified. If the email is already verified, you're asked to log in
-  with your password, and signing up by email with a Google-only address now points you to Google.
+  with your password, and signing up by email with a Google-only address now points you to Google
+  (PR #85).
 - **Accepting the Terms & Conditions is now saved to your account**, so you aren't asked again on
-  another device.
+  another device (PR #85).
 
 ### Under the hood
 
-- Added `users.terms_accepted_at`, backfilled for students who had already finished onboarding.
+- Added `users.terms_accepted_at`, backfilled for students who had already finished onboarding
+  (PR #85).
 
 ---
+
+## [1.2.1] — 2026-11-13 — Google passwords and onboarding fixes
+
+### Student
+
+- **Signed up with Google? You can now set a password** in Account → Privacy, so you can also log
+  in with your email and password. (PR #83)
+- Onboarding no longer sends you back to the start when saving your exam goal fails. Pebble tries
+  again and shows an error if it still can't save. (PR #83)
+- The Study Plan now shows the exam date you picked, instead of sometimes showing it a day off.
+  (PR #83)
+- The AI Grading Usage bar moved off the Dashboard. You still see it on the practice pages.
+  (PR #83)
+
+### Security
+
+- Setting a password for a Google-only account works only while the account has no password, and
+  signs out your other sessions. (PR #83)
 
 ## [1.2.0] — 2026-11-10
 
@@ -305,7 +330,9 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/rrraine/topsprep/compare/v1.2.1...v1.2.2
+[1.2.1]: https://github.com/rrraine/topsprep/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/rrraine/topsprep/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/rrraine/topsprep/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/rrraine/topsprep/compare/v0.7.0...v1.0.0
