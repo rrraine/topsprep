@@ -209,14 +209,26 @@ export function targetedSessionLabel(topicNames: string[]): string {
   return rest.length > 0 ? `${first} +${rest.length} more` : first;
 }
 
-export function sessionResultTitle(mode: ReviewableSessionMode, sessionNumber: number): string {
-  return `${MODE_TITLE[mode]} #${sessionNumber} ${mode === 'MOCK_EXAM' ? 'review' : 'complete'}`;
+/**
+ * @description The Results/review header, e.g. "Zen Session #3 complete". A Practical Playground
+ * run is a TARGETED session flagged `practicalOnly`, so it is named "Practical Playground" rather
+ * than "Practice Session" (matching its Recent sessions label).
+ */
+export function sessionResultTitle(
+  mode: ReviewableSessionMode,
+  sessionNumber: number,
+  practicalOnly = false,
+): string {
+  const name = mode === 'TARGETED' && practicalOnly ? 'Practical Playground' : MODE_TITLE[mode];
+  return `${name} #${sessionNumber} ${mode === 'MOCK_EXAM' ? 'review' : 'complete'}`;
 }
 
 export function buildSessionResult(input: {
   id: string;
   mode: ReviewableSessionMode;
   sessionNumber: number;
+  /** TARGETED only — the session was a Practical Playground run. */
+  practicalOnly?: boolean;
   responses: SessionResponseDetail[];
   domainDeltas: SessionDomainDeltaRow[];
   /** TARGETED only — `null` for the other modes. */
@@ -224,7 +236,7 @@ export function buildSessionResult(input: {
 }): SessionResult {
   return {
     id: input.id,
-    title: sessionResultTitle(input.mode, input.sessionNumber),
+    title: sessionResultTitle(input.mode, input.sessionNumber, input.practicalOnly),
     mode: input.mode,
     items: buildSessionResultItems(input.responses),
     domainDeltas: buildSessionResultDomainDeltas(input.domainDeltas),

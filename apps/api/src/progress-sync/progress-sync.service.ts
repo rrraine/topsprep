@@ -206,8 +206,11 @@ export interface PracticeSessionInfo {
   id: string;
   mode: SessionMode;
   status: SessionStatus;
-  /** 1-based ordinal of this session among the student's sessions of the same mode. */
+  /** 1-based ordinal of this session among the student's sessions of the same mode (a Practical
+   *  Playground run is numbered among Practical Playground runs only, like Recent sessions). */
   sessionNumber: number;
+  /** Targeted only — the session was a Practical Playground run (`config.practicalOnly`). */
+  practicalOnly: boolean;
   /** Items already answered in this session, in answer order. */
   answeredItemIds: string[];
 }
@@ -1237,9 +1240,15 @@ export class ProgressSyncService {
     if (!session || session.userId !== userId) {
       throw new NotFoundException('Practice session not found');
     }
+    const practicalOnly = session.mode === SessionMode.TARGETED && isPracticalOnly(session.config);
     const [sessionNumber, answered] = await Promise.all([
       this.prisma.practiceSession.count({
-        where: { userId, mode: session.mode, startedAt: { lte: session.startedAt } },
+        where: {
+          userId,
+          mode: session.mode,
+          ...(practicalOnly ? { config: { path: ['practicalOnly'], equals: true } } : {}),
+          startedAt: { lte: session.startedAt },
+        },
       }),
       this.prisma.questionResponse.findMany({
         where: { sessionId },
@@ -1252,6 +1261,7 @@ export class ProgressSyncService {
       mode: session.mode,
       status: session.status,
       sessionNumber,
+      practicalOnly,
       answeredItemIds: answered.map((row) => row.questionId),
     };
   }
