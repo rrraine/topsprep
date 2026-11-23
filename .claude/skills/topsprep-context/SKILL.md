@@ -38,7 +38,11 @@ Judge0/draw.io — are scoped out for now; see Non-negotiable design principles/
    choice (achievement-goal theory: comparative feedback can harm lower-performing students).
    Progress visualizations (Knowledge Map, Study Profile Radar) compare a student **only to their
    own history**.
-2. **No real TOPCIT exam items exist in this system, anywhere.** No public archive of past
+2. **No real TOPCIT exam items exist in this system, anywhere — one sanctioned exception.**
+   (Developer-confirmed 2026-11-24: the team's TOPCIT Simulation Exam question set may be
+   reproduced for the fixed-paper "Official TOPCIT Mock Simulation Exam" only; it is never
+   committed to git, its items stay marked as simulation-set items, and no other real item may
+   be used. See `CLOSED_DECISIONS.md`. Everything below applies to every other item.) No public archive of past
    official TOPCIT items exists, and the team has no licensed access to any. Every practice item
    is **originally authored** against the official TOPCIT syllabus/competency framework, not
    sourced from, derived from, or paraphrased from real exam questions. This constraint must
