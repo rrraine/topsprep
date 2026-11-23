@@ -1,9 +1,9 @@
+import type { PracticalKindValue } from '../constants/practical.constant.js';
 import type { PracticeItemContext } from './practice-item-context.interface.js';
 import type { TopcitModuleCode } from './student-dashboard.interface.js';
 
-// The four `QuestionType`s are fixed — no Diagramming/Programming item type is coming, so those
-// variants were removed rather than kept as unreachable scaffolding.
-export type MockExamQuestionType = 'mcq' | 'short-answer';
+// `diagram`/`code` are the Practical Playground types (Task: UML playground).
+export type MockExamQuestionType = 'mcq' | 'short-answer' | 'diagram' | 'code';
 
 /** Fields every Mock Exam question carries, whatever its type. */
 export interface MockExamQuestionCommon {
@@ -37,7 +37,23 @@ export interface MockExamShortAnswerQuestion extends MockExamQuestionCommon {
   subQuestionCount?: number;
 }
 
-export type MockExamQuestion = MockExamMcqQuestion | MockExamShortAnswerQuestion;
+export interface MockExamDiagramQuestion extends MockExamQuestionCommon {
+  type: 'diagram';
+  prompt: string;
+  practicalKind: PracticalKindValue;
+}
+
+export interface MockExamCodeQuestion extends MockExamQuestionCommon {
+  type: 'code';
+  prompt: string;
+  practicalKind: PracticalKindValue;
+}
+
+export type MockExamQuestion =
+  | MockExamMcqQuestion
+  | MockExamShortAnswerQuestion
+  | MockExamDiagramQuestion
+  | MockExamCodeQuestion;
 
 export interface MockExamMeta {
   title: string;

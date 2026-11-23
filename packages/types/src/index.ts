@@ -25,6 +25,7 @@ export * from './interfaces/session-result.interface.js';
 export * from './interfaces/short-answer-item.interface.js';
 export * from './interfaces/description-item.interface.js';
 export * from './constants/critical-thinking-item.constant.js';
+export * from './constants/practical.constant.js';
 export * from './interfaces/item-grading.interface.js';
 export * from './constants/grading-rubric.constant.js';
 export * from './constants/mock-exam.constant.js';

@@ -1,4 +1,5 @@
 import type { TopicMasteryEstimate } from './knowledge-map.interface.js';
+import type { PracticalCodeLanguage, PracticalKindValue } from '../constants/practical.constant.js';
 import type { PracticeItemContext } from './practice-item-context.interface.js';
 
 /**
@@ -42,7 +43,9 @@ export type StudentItemContent =
       /** Present when the item has sub-questions (2 or more) — the screen shows one answer box per
        *  part. Absent for a single-part item. Same convention as Description's. */
       subQuestionCount?: number;
-    };
+    }
+  | { type: 'diagram'; practicalKind: PracticalKindValue; totalScore: number }
+  | { type: 'code'; practicalKind: 'CODE'; totalScore: number };
 
 /** One practice item, safe to send to a student before they answer. */
 export interface StudentPracticeItem {
@@ -69,7 +72,9 @@ export type PracticeItemAnswer =
   | { type: 'multiple-choice'; selectedOptionId: string }
   | { type: 'short-answer'; answers: string[] }
   | { type: 'description'; text: string }
-  | { type: 'critical-thinking'; text: string };
+  | { type: 'critical-thinking'; text: string }
+  | { type: 'diagram'; xml: string }
+  | { type: 'code'; code: string; language: PracticalCodeLanguage };
 
 export type RubricQualityLevel =
   'excellent' | 'satisfactory' | 'unsatisfactory' | 'poor' | 'incorrect';
@@ -134,6 +139,9 @@ export interface ItemAnswerReveal {
   acceptedAnswers: string[];
   /** Written/Description/Critical Thinking's stored `ModelAnswer.modelText`. */
   modelAnswer: string | null;
+  /** Diagram items only — the model diagram's draw.io XML; `null` for every other type (a code
+   *  item's model source goes in `modelAnswer`). */
+  modelDiagramXml: string | null;
 }
 
 /** Response to `POST /student/practice/sessions/:id/responses`. */

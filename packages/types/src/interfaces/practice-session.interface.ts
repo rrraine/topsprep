@@ -1,3 +1,4 @@
+import type { PracticalKindValue } from '../constants/practical.constant.js';
 import type { PracticeItemContext } from './practice-item-context.interface.js';
 
 // Note: Descriptive and Critical Thinking each get their own `type` here (reinstated
@@ -7,7 +8,8 @@ import type { PracticeItemContext } from './practice-item-context.interface.js';
 // `ShortAnswerPractice` in `packages/ui`). The four `QuestionType`s are fixed — no
 // Diagramming/Programming item type is coming, so those variants (and `CodeTestCase`'s import
 // here) were removed rather than kept as unreachable scaffolding.
-export type PracticeQuestionType = 'mcq' | 'short-answer' | 'description' | 'critical-thinking';
+export type PracticeQuestionType =
+  'mcq' | 'short-answer' | 'description' | 'critical-thinking' | 'diagram' | 'code';
 
 /** Student's own self-rating for a question — distinct from the knowledge-tracing mastery
  *  estimate; this is a self-report tag, never compared across students (design rule #1). */
@@ -116,6 +118,26 @@ export interface PracticeMcqQuestion extends PracticeQuestionMeta {
   wrongOptionReasons: Record<string, string>;
 }
 
+/** A Practical Playground diagram item (UML/ERD/flowchart) as shown in Study Area/Zen Mode. */
+export interface PracticeDiagramQuestion extends PracticeQuestionMeta {
+  type: 'diagram';
+  prompt: string;
+  practicalKind: PracticalKindValue;
+  modelAnswer: string;
+  /** The model diagram's draw.io XML, revealed after grading. */
+  modelDiagramXml: string;
+  explanation: string;
+}
+
+/** A Practical Playground code item as shown in Study Area/Zen Mode. */
+export interface PracticeCodeQuestion extends PracticeQuestionMeta {
+  type: 'code';
+  prompt: string;
+  practicalKind: PracticalKindValue;
+  modelAnswer: string;
+  explanation: string;
+}
+
 /**
  * Any Study Area/Zen Mode question, regardless of type — a real Zen session mixes these (see the
  * "Item types" sidebar legend). Discriminate on `type` to narrow.
@@ -124,7 +146,9 @@ export type PracticeQuestion =
   | PracticeMcqQuestion
   | PracticeShortAnswerQuestion
   | PracticeDescriptiveQuestion
-  | PracticeCriticalThinkingQuestion;
+  | PracticeCriticalThinkingQuestion
+  | PracticeDiagramQuestion
+  | PracticeCodeQuestion;
 
 /** The three question types that share the free-text template (`ShortAnswerPractice`) — Short
  *  Answer, Descriptive, and Critical Thinking all answer into one text box (or sub-question tabs
