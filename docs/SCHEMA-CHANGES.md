@@ -255,6 +255,23 @@ them. Don't remove them when editing those migrations:
 
 ---
 
+### 7a. Practical Playground questions (2026-11-23)
+
+Migration `20261123073038_practical_questions` (applied to the local dev DB).
+
+- New enum `PracticalKind`: `USE_CASE`, `CLASS`, `SEQUENCE`, `ACTIVITY`, `STATE`, `ERD`,
+  `FLOWCHART`, `OTHER_DIAGRAM`, `CODE`.
+- `questions.practical_kind` (nullable `PracticalKind`) plus index `questions_practical_kind_idx`.
+- `model_answers.model_diagram_xml` (nullable `TEXT`): draw.io XML of the model diagram.
+- CHECK `questions_practical_kind_type_check`: `practical_kind IS NULL OR type = 'CRITICAL_THINKING'`
+  (added by hand in the migration).
+- Downstream: `@topsprep/db` now exports `PracticalKind`, `Question.practicalKind` and
+  `ModelAnswer.modelDiagramXml`. After pulling, run
+  `pnpm --filter @topsprep/db generate && pnpm --filter @topsprep/db build`.
+  Shared Neon DB: apply with `migrate:deploy` (not run here).
+
+---
+
 ## 8. Rules going forward
 
 1. **Never run `prisma migrate dev` against the shared Neon DB.** It's the command that offers to
