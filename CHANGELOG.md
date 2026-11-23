@@ -19,7 +19,11 @@ validates this file in CI.
 
 ## [Unreleased]
 
-Nothing yet. Add new work here until the next version is cut.
+### Student
+
+- **You can now review a submitted Mock Exam question by question**, with your answers, the correct
+  answers and explanations, using the same review as Zen Mode. Open it from the Mock Exam result
+  page or your Mock Exam history. The review stays locked until you submit.
 
 ---
 

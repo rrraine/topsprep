@@ -71,9 +71,9 @@ export interface SessionResultTopicDelta {
  *  (`MockExamResult`) this doesn't replace. */
 export interface SessionResult {
   id: string;
-  /** "Zen Session #N complete" / "Practice Session #N complete". */
+  /** "Zen Session #N complete" / "Practice Session #N complete" / "Mock Exam #N review". */
   title: string;
-  mode: 'ZEN' | 'TARGETED';
+  mode: 'ZEN' | 'TARGETED' | 'MOCK_EXAM';
   items: SessionResultItem[];
   domainDeltas: SessionResultDomainDelta[];
   /** TARGETED only — one row per topic chosen in Practice setup; `null` for Zen. */

@@ -21,9 +21,14 @@ import type {
   StudentPracticeItem,
 } from '@topsprep/types';
 
-const MODE_TITLE: Record<'ZEN' | 'TARGETED', string> = {
+/** The session modes the Results/review screens can show. A Mock Exam is only reviewable once
+ *  submitted (checked in `StudentService`, not here). */
+export type ReviewableSessionMode = Extract<SessionMode, 'ZEN' | 'TARGETED' | 'MOCK_EXAM'>;
+
+const MODE_TITLE: Record<ReviewableSessionMode, string> = {
   ZEN: 'Zen Session',
   TARGETED: 'Practice Session',
+  MOCK_EXAM: 'Mock Exam',
 };
 
 /** First sentence of `text` (its first `.`/`!`/`?` plus whatever follows the final match's
@@ -196,16 +201,13 @@ export function targetedSessionLabel(topicNames: string[]): string {
   return rest.length > 0 ? `${first} +${rest.length} more` : first;
 }
 
-export function sessionResultTitle(
-  mode: Extract<SessionMode, 'ZEN' | 'TARGETED'>,
-  sessionNumber: number,
-): string {
-  return `${MODE_TITLE[mode]} #${sessionNumber} complete`;
+export function sessionResultTitle(mode: ReviewableSessionMode, sessionNumber: number): string {
+  return `${MODE_TITLE[mode]} #${sessionNumber} ${mode === 'MOCK_EXAM' ? 'review' : 'complete'}`;
 }
 
 export function buildSessionResult(input: {
   id: string;
-  mode: Extract<SessionMode, 'ZEN' | 'TARGETED'>;
+  mode: ReviewableSessionMode;
   sessionNumber: number;
   responses: SessionResponseDetail[];
   domainDeltas: SessionDomainDeltaRow[];

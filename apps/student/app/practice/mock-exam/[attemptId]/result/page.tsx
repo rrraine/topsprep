@@ -477,6 +477,13 @@ export default function MockExamResultPage(): React.JSX.Element {
             <PbButton size="md" onClick={() => router.push('/dashboard')}>
               Return to dashboard
             </PbButton>
+            <PbButton
+              size="md"
+              variant="green"
+              onClick={() => router.push(`/sessions/${attemptId}/results`)}
+            >
+              Review answers
+            </PbButton>
             <span className="text-[13px] text-pb-muted">
               {formatElapsed(result.elapsedSeconds)} used
             </span>

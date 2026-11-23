@@ -22,6 +22,7 @@ type ResultsFilter = 'all' | 'right' | 'wrong';
 const MODE_LABEL: Record<SessionResult['mode'], string> = {
   ZEN: 'Zen Mode',
   TARGETED: 'Targeted Practice',
+  MOCK_EXAM: 'Mock Exam',
 };
 
 const PAGE_SIZE = 5;
@@ -143,9 +144,18 @@ export default function SessionResultsPage(): React.JSX.Element {
               ) : null}
             </div>
             <div className="mt-1.5 flex items-center gap-4">
-              <PbButton size="md" onClick={() => router.push('/dashboard')}>
-                Return to dashboard
-              </PbButton>
+              {data.mode === 'MOCK_EXAM' ? (
+                <PbButton
+                  size="md"
+                  onClick={() => router.push(`/practice/mock-exam/${sessionId}/result`)}
+                >
+                  Back to score
+                </PbButton>
+              ) : (
+                <PbButton size="md" onClick={() => router.push('/dashboard')}>
+                  Return to dashboard
+                </PbButton>
+              )}
               {canReview ? (
                 <PbButton
                   size="md"
@@ -160,28 +170,31 @@ export default function SessionResultsPage(): React.JSX.Element {
           </div>
         </div>
 
-        {/* This session card */}
-        <div className="rounded-[20px] border border-pb-border bg-pb-surface p-5">
-          <h2 className="text-[15px] font-bold text-pb-ink">This session</h2>
-          {data.topicDeltas ? (
-            <>
-              <p className="mt-0.5 text-[12px] text-pb-muted">
-                {data.topicDeltas.length === 1 ? 'Topic you chose' : 'Topics you chose'}
-              </p>
+        {/* This session card — mastery change per domain/topic; a Mock Exam has none (its score
+            summary lives on its own result page). */}
+        {data.mode !== 'MOCK_EXAM' ? (
+          <div className="rounded-[20px] border border-pb-border bg-pb-surface p-5">
+            <h2 className="text-[15px] font-bold text-pb-ink">This session</h2>
+            {data.topicDeltas ? (
+              <>
+                <p className="mt-0.5 text-[12px] text-pb-muted">
+                  {data.topicDeltas.length === 1 ? 'Topic you chose' : 'Topics you chose'}
+                </p>
+                <div className="mt-3 flex flex-col divide-y divide-pb-divider">
+                  {data.topicDeltas.map((delta) => (
+                    <TopicDeltaRow key={delta.topicId} delta={delta} />
+                  ))}
+                </div>
+              </>
+            ) : (
               <div className="mt-3 flex flex-col divide-y divide-pb-divider">
-                {data.topicDeltas.map((delta) => (
-                  <TopicDeltaRow key={delta.topicId} delta={delta} />
+                {data.domainDeltas.map((delta) => (
+                  <DomainDeltaRow key={delta.code} delta={delta} />
                 ))}
               </div>
-            </>
-          ) : (
-            <div className="mt-3 flex flex-col divide-y divide-pb-divider">
-              {data.domainDeltas.map((delta) => (
-                <DomainDeltaRow key={delta.code} delta={delta} />
-              ))}
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        ) : null}
 
         {/* Questions card */}
         <div className="rounded-[20px] border border-pb-border bg-pb-surface p-5">
