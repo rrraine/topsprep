@@ -20,6 +20,8 @@ export { AuthApiError };
 export interface LoginCredentials {
   email: string;
   password: string;
+  /** "Remember me" — omitted means remembered (the server's default). */
+  rememberMe?: boolean;
 }
 
 export interface RegisterDetails {

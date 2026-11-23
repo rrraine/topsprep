@@ -55,6 +55,23 @@ export class AuthController {
     private readonly googleOAuthExchange: GoogleOAuthExchangeService,
   ) {}
 
+  /**
+   * @description Sets the httpOnly refresh-token cookie. Remembered sessions get the token's full
+   * lifetime so they survive closing the browser; otherwise it is a session cookie the browser
+   * drops on exit ("Remember me" unchecked).
+   */
+  private setRefreshCookie(res: Response, refreshToken: string, remember: boolean): void {
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      buildRefreshTokenCookieOptions(
+        this.appConfig.cookieSecure,
+        this.appConfig.cookieDomain,
+        remember ? this.appConfig.refreshTokenExpiresIn : undefined,
+      ),
+    );
+  }
+
   @Get('status')
   getStatus(): ReturnType<AuthService['getModuleStatus']> {
     return this.authService.getModuleStatus();
@@ -82,16 +99,8 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthSession> {
-    const { user, accessToken, refreshToken } = await this.authService.login(dto);
-    res.cookie(
-      REFRESH_TOKEN_COOKIE_NAME,
-      refreshToken,
-      buildRefreshTokenCookieOptions(
-        this.appConfig.cookieSecure,
-        this.appConfig.cookieDomain,
-        this.appConfig.refreshTokenExpiresIn,
-      ),
-    );
+    const { user, accessToken, refreshToken, remember } = await this.authService.login(dto);
+    this.setRefreshCookie(res, refreshToken, remember);
     return { user, accessToken };
   }
 
@@ -117,17 +126,9 @@ export class AuthController {
       throw new UnauthorizedException('Missing refresh token; sign in again');
     }
 
-    const { user, accessToken, refreshToken } =
+    const { user, accessToken, refreshToken, remember } =
       await this.authService.refreshSession(currentRefreshToken);
-    res.cookie(
-      REFRESH_TOKEN_COOKIE_NAME,
-      refreshToken,
-      buildRefreshTokenCookieOptions(
-        this.appConfig.cookieSecure,
-        this.appConfig.cookieDomain,
-        this.appConfig.refreshTokenExpiresIn,
-      ),
-    );
+    this.setRefreshCookie(res, refreshToken, remember);
     return { user, accessToken };
   }
 
@@ -186,16 +187,9 @@ export class AuthController {
       user: updatedUser,
       accessToken,
       refreshToken,
-    } = await this.authService.changePassword(user.id, dto);
-    res.cookie(
-      REFRESH_TOKEN_COOKIE_NAME,
-      refreshToken,
-      buildRefreshTokenCookieOptions(
-        this.appConfig.cookieSecure,
-        this.appConfig.cookieDomain,
-        this.appConfig.refreshTokenExpiresIn,
-      ),
-    );
+      remember,
+    } = await this.authService.changePassword(user.id, dto, user.remember);
+    this.setRefreshCookie(res, refreshToken, remember);
     return { user: updatedUser, accessToken };
   }
 
@@ -214,16 +208,9 @@ export class AuthController {
       user: updatedUser,
       accessToken,
       refreshToken,
-    } = await this.authService.setPassword(user.id, dto);
-    res.cookie(
-      REFRESH_TOKEN_COOKIE_NAME,
-      refreshToken,
-      buildRefreshTokenCookieOptions(
-        this.appConfig.cookieSecure,
-        this.appConfig.cookieDomain,
-        this.appConfig.refreshTokenExpiresIn,
-      ),
-    );
+      remember,
+    } = await this.authService.setPassword(user.id, dto, user.remember);
+    this.setRefreshCookie(res, refreshToken, remember);
     return { user: updatedUser, accessToken };
   }
 
@@ -331,18 +318,9 @@ export class AuthController {
   @UseGuards(GoogleAuthCallbackGuard)
   @UseFilters(GoogleOAuthRedirectFilter)
   async googleAuthCallback(@Req() req: Request, @Res() res: Response): Promise<void> {
-    const { user, accessToken, refreshToken } = await this.authService.loginOrRegisterWithGoogle(
-      req.user as GoogleProfile,
-    );
-    res.cookie(
-      REFRESH_TOKEN_COOKIE_NAME,
-      refreshToken,
-      buildRefreshTokenCookieOptions(
-        this.appConfig.cookieSecure,
-        this.appConfig.cookieDomain,
-        this.appConfig.refreshTokenExpiresIn,
-      ),
-    );
+    const { user, accessToken, refreshToken, remember } =
+      await this.authService.loginOrRegisterWithGoogle(req.user as GoogleProfile);
+    this.setRefreshCookie(res, refreshToken, remember);
     const code = await this.googleOAuthExchange.createExchangeCode({ user, accessToken });
     res.redirect(`${this.appConfig.frontendUrl}/auth/callback?code=${code}`);
   }

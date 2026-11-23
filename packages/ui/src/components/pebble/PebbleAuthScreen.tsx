@@ -8,6 +8,7 @@ import { CheckCircleIcon } from '../icons/CheckCircleIcon';
 import { DiagnosticIcon } from '../icons/DiagnosticIcon';
 import { GoogleIcon } from '../icons/GoogleIcon';
 import type { IconProps } from '../icons/icon-props';
+import { Checkbox } from '../Checkbox';
 import { PebbleMarkIcon } from '../icons/PebbleMarkIcon';
 import { RoadmapIcon } from '../icons/RoadmapIcon';
 import type { SignInCredentials } from '../auth/SignInForm';
@@ -257,6 +258,9 @@ function PebbleSignInFormBody({
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState<{ email?: boolean; password?: boolean }>({});
   const [submitted, setSubmitted] = useState(false);
+  // On by default: it keeps the stay-signed-in behaviour, and unchecking is the opt-out for
+  // shared computers.
+  const [rememberMe, setRememberMe] = useState(true);
 
   const fieldErrors = validateSignIn(email, password);
   const showEmailError = (touched.email || submitted) && fieldErrors.email;
@@ -267,7 +271,7 @@ function PebbleSignInFormBody({
     if (isSubmitting) return;
     setSubmitted(true);
     if (Object.keys(validateSignIn(email, password)).length > 0) return;
-    onSignIn?.({ email, password });
+    onSignIn?.({ email, password, rememberMe });
   }
 
   return (
@@ -302,7 +306,12 @@ function PebbleSignInFormBody({
             placeholder="Your password"
             error={showPasswordError ? fieldErrors.password : undefined}
           />
-          <div className="mt-2 flex min-h-4 items-center justify-end">
+          <div className="mt-2 flex min-h-4 items-center justify-between">
+            <Checkbox
+              checked={rememberMe}
+              onChange={() => setRememberMe((previous) => !previous)}
+              label="Remember me"
+            />
             <button
               type="button"
               onClick={onForgotPasswordClick}

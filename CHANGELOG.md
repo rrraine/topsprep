@@ -23,6 +23,8 @@ validates this file in CI.
 
 - **You now stay signed in after closing your browser** on the same device, for up to 7 days of
   not signing out. Logging out still ends the session right away.
+- **A new "Remember me" checkbox on the Student log-in page.** It's ticked by default; untick it on a
+  shared computer and you're signed out as soon as the browser closes.
 
 ---
 

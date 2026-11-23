@@ -18,6 +18,9 @@
 
 export const AUTH_COOKIE_NAME = 'topsprep_session';
 export const AUTH_IDENTITY_COOKIE_NAME = 'topsprep_identity';
+// Marker: present only while the session is "remembered" (Remember me). Lets
+// `renewSessionCookie` extend a remembered session without turning a session-only one persistent.
+export const AUTH_REMEMBER_COOKIE_NAME = 'topsprep_remember';
 
 /** `reviewer` is the Admin reviewer: signs in to the Admin app with fewer pages than `admin`. */
 export type SessionRole = 'student' | 'admin' | 'reviewer';
@@ -73,13 +76,25 @@ const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
  * @description Sets the demo session cookie. Browser-only — call from a Client Component after
  * a successful sign-in/sign-up submit, never from middleware or a Server Component.
  * @param role - The role to persist for subsequent route-guard checks.
+ * @param identity - Name/email shown in the profile menu.
+ * @param options - `remember: false` ("Remember me" unchecked) writes session cookies that the
+ * browser drops on exit; otherwise they last `SESSION_MAX_AGE_SECONDS`. Defaults to remembered.
  */
-export function setSessionCookie(role: SessionRole, identity?: SessionIdentity): void {
+export function setSessionCookie(
+  role: SessionRole,
+  identity?: SessionIdentity,
+  options: { remember?: boolean } = {},
+): void {
   if (typeof document === 'undefined') return;
-  document.cookie = `${AUTH_COOKIE_NAME}=${role}; path=/; max-age=${SESSION_MAX_AGE_SECONDS}; samesite=lax`;
+  const remember = options.remember ?? true;
+  const lifetime = remember ? `; max-age=${SESSION_MAX_AGE_SECONDS}` : '';
+  document.cookie = `${AUTH_COOKIE_NAME}=${role}; path=/${lifetime}; samesite=lax`;
   if (identity) {
-    document.cookie = `${AUTH_IDENTITY_COOKIE_NAME}=${encodeURIComponent(JSON.stringify(identity))}; path=/; max-age=${SESSION_MAX_AGE_SECONDS}; samesite=lax`;
+    document.cookie = `${AUTH_IDENTITY_COOKIE_NAME}=${encodeURIComponent(JSON.stringify(identity))}; path=/${lifetime}; samesite=lax`;
   }
+  document.cookie = remember
+    ? `${AUTH_REMEMBER_COOKIE_NAME}=1; path=/; max-age=${SESSION_MAX_AGE_SECONDS}; samesite=lax`
+    : `${AUTH_REMEMBER_COOKIE_NAME}=; path=/; max-age=0`;
 }
 
 /**
@@ -90,7 +105,12 @@ export function setSessionCookie(role: SessionRole, identity?: SessionIdentity):
  */
 export function renewSessionCookie(): void {
   if (typeof document === 'undefined') return;
-  for (const name of [AUTH_COOKIE_NAME, AUTH_IDENTITY_COOKIE_NAME]) {
+  // A session-only login (no marker) must stay session-only — never extend it.
+  const isRemembered = document.cookie
+    .split('; ')
+    .some((part) => part === `${AUTH_REMEMBER_COOKIE_NAME}=1`);
+  if (!isRemembered) return;
+  for (const name of [AUTH_COOKIE_NAME, AUTH_IDENTITY_COOKIE_NAME, AUTH_REMEMBER_COOKIE_NAME]) {
     const entry = document.cookie.split('; ').find((part) => part.startsWith(`${name}=`));
     if (!entry) continue;
     document.cookie = `${entry}; path=/; max-age=${SESSION_MAX_AGE_SECONDS}; samesite=lax`;
@@ -152,4 +172,5 @@ export function clearSessionCookie(): void {
   if (typeof document === 'undefined') return;
   document.cookie = `${AUTH_COOKIE_NAME}=; path=/; max-age=0`;
   document.cookie = `${AUTH_IDENTITY_COOKIE_NAME}=; path=/; max-age=0`;
+  document.cookie = `${AUTH_REMEMBER_COOKIE_NAME}=; path=/; max-age=0`;
 }
