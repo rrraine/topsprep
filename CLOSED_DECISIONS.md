@@ -36,12 +36,26 @@ out into the dated sections below.
 
 ## BACKEND
 
-- **2026-11-23 — UML Playground will use an embedded draw.io canvas (approach A).** The developer
-  chose to embed real draw.io (diagrams.net) for students to draw UML answers, graded by the AI
-  against an admin-authored model diagram (draw.io XML → `drawio.util.ts` → Mermaid text → AI).
-  Rejected: building our own diagram editor, and screenshot/vision grading. Design:
+- **2026-11-23 — Practical Playground will use an embedded draw.io canvas (approach A).** (Originally
+  scoped as "UML Playground"; widened — see the scope entry below.) The developer chose to embed
+  real draw.io (diagrams.net) for students to draw diagram answers (use case, class, sequence,
+  activity, state, ERD, flowchart, other), graded by the AI against an admin-authored model
+  diagram (draw.io XML → `drawio.util.ts` → Mermaid text → AI). Rejected: building our own diagram
+  editor, and screenshot/vision grading. Design:
   `docs/superpowers/specs/2026-11-23-uml-playground-design.md`. Schema changes still need separate
   confirmation before they are made.
+
+- **2026-11-23 — Practical Playground scope: diagram and code tasks, AI-graded, no Judge0
+  grading.** The developer decided: **(1)** a practical question is a `CRITICAL_THINKING`
+  `Question` with a non-null `practicalKind` (diagram kinds or `CODE`); **(2)** both diagram and
+  code answers are graded by the AI through `ai-gateway/` (diagram → Mermaid text, code → source
+  text), charged to the same AI-grading budget as other free-text answers; Judge0 is not used for
+  grading (a blank canvas or comment-only code scores 0 without an AI call); **(3)** practical
+  items appear in Zen, targeted and Mock Exam pools as ordinary critical-thinking items (Mock Exam
+  zero-feedback kept; the model answer is never in the attempt payload); **(4)** the Playground is
+  a `TARGETED` session with `config.practicalOnly: true` — no new `SessionMode`; **(5)** the name
+  is "Practical Playground" (a `PracticeSessionMode` label only). Practical items still go through
+  the existing draft/review flow — no auto-publish.
 
 - **2026-11-23 — Added Groq as the first-choice AI provider, Gemini as the automatic backup.** The
   developer approved: **(1)** providers live behind one `AiProvider` interface in `ai-gateway/`
@@ -609,6 +623,15 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   `PRE_ASSESSMENT_NOT_REVIEWED` (503).
 
 ## DATABASE
+
+- **2026-11-23 — Practical questions schema (migration `20261123073038_practical_questions`).**
+  Confirmed with the developer: new enum `PracticalKind` (`USE_CASE`, `CLASS`, `SEQUENCE`,
+  `ACTIVITY`, `STATE`, `ERD`, `FLOWCHART`, `OTHER_DIAGRAM`, `CODE`); nullable
+  `questions.practical_kind` (indexed); nullable `model_answers.model_diagram_xml` (draw.io XML of
+  the model diagram; a `CODE` item's model source stays in `modelText[0]`); hand-added CHECK
+  `questions_practical_kind_type_check` (`practical_kind IS NULL OR type = 'CRITICAL_THINKING'`).
+  Applied to the local DB only — the shared Neon DB still needs
+  `pnpm --filter @topsprep/db migrate:deploy`. See `docs/SCHEMA-CHANGES.md` §7a.
 
 - **2026-10-31 — Questions/review-queue/session schema rewrite.** Renamed `PracticeItem` →
   `Question`, `ItemDraft` → `QuestionDraft`, `ItemResponse` → `QuestionResponse`, `ItemType` →

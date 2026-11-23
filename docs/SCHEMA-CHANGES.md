@@ -252,6 +252,7 @@ them. Don't remove them when editing those migrations:
 - `mastery_estimates_estimate_is_probability`, `mastery_snapshots_estimate_is_probability`
 - `item_responses_points_within_max`
 - `mock_exam_reports_readiness_level_range`, `mock_exam_reports_projected_score_range`
+- `questions_practical_kind_type_check`: `practical_kind` only on `CRITICAL_THINKING` questions
 
 ---
 
@@ -268,7 +269,7 @@ Migration `20261123073038_practical_questions` (applied to the local dev DB).
 - Downstream: `@topsprep/db` now exports `PracticalKind`, `Question.practicalKind` and
   `ModelAnswer.modelDiagramXml`. After pulling, run
   `pnpm --filter @topsprep/db generate && pnpm --filter @topsprep/db build`.
-  Shared Neon DB: apply with `migrate:deploy` (not run here).
+  Shared Neon DB: still needs `pnpm --filter @topsprep/db migrate:deploy` (not run here).
 
 ---
 
