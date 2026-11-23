@@ -20,6 +20,9 @@ export interface DrawioCanvasProps {
   /** Optional. `true` while an edit is made but not yet passed to `onChange` (the debounce
    *  window), `false` once it has been. Lets a form hold its Save button for that moment. */
   onPendingChange?: (pending: boolean) => void;
+  /** Optional. Called with this canvas's "emit the pending edit now" function; returns an
+   *  unregister function (run on unmount). Lets a screen force the last edit out before it submits. */
+  registerFlush?: (flush: () => void) => () => void;
 }
 
 type Status = 'loading' | 'ready' | 'error';
@@ -45,6 +48,7 @@ export function DrawioCanvas({
   readOnly = false,
   height = DRAWIO_DEFAULT_HEIGHT_PX,
   onPendingChange,
+  registerFlush,
 }: DrawioCanvasProps): React.JSX.Element {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [status, setStatus] = useState<Status>('loading');
@@ -55,6 +59,8 @@ export function DrawioCanvas({
   const readOnlyRef = useRef(readOnly);
   const onPendingChangeRef = useRef(onPendingChange);
   onPendingChangeRef.current = onPendingChange;
+  const registerFlushRef = useRef(registerFlush);
+  registerFlushRef.current = registerFlush;
   valueRef.current = value;
   onChangeRef.current = onChange;
   readOnlyRef.current = readOnly;
@@ -66,6 +72,10 @@ export function DrawioCanvas({
       (pending) => onPendingChangeRef.current?.(pending),
     );
     const failTimer = setTimeout(() => setStatus('error'), DRAWIO_INIT_TIMEOUT_MS);
+    // Read-only canvases never have anything pending, so only an editor registers.
+    const unregisterFlush = readOnlyRef.current
+      ? undefined
+      : registerFlushRef.current?.(emitter.flush);
 
     function handle(event: MessageEvent): void {
       const frameWindow = frameRef.current?.contentWindow;
@@ -95,6 +105,7 @@ export function DrawioCanvas({
     window.addEventListener('message', handle);
     return () => {
       window.removeEventListener('message', handle);
+      unregisterFlush?.();
       // Unmounting (e.g. Next/Submit right after drawing) must not lose the last edit: hand the
       // pending XML to the parent once, now. Never for read-only. The listener is already gone,
       // so any later autosave from the iframe is ignored.

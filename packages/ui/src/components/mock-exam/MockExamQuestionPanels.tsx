@@ -34,6 +34,9 @@ export interface MockExamQuestionProps {
    *  already debounces, and hands over its last edit as it unmounts — by then the shell may be
    *  showing another question, so the id travels with the edit). */
   readonly onDiagramChange?: (questionId: string, xml: string) => void;
+  /** Diagram answers: lets the shell force the canvas's still-debounced edit out before it
+   *  submits (see `DrawioCanvas.registerFlush`). */
+  readonly registerDiagramFlush?: (flush: () => void) => () => void;
   /** Code answers: the language the code is saved with. */
   readonly language?: PracticalCodeLanguage;
   readonly onLanguageChange?: (language: PracticalCodeLanguage) => void;
@@ -104,6 +107,7 @@ export function MockExamQuestion({
   onChange,
   saveState,
   onDiagramChange,
+  registerDiagramFlush,
   language = 'python',
   onLanguageChange,
   flagged,
@@ -288,6 +292,7 @@ export function MockExamQuestion({
                   onDiagramChange ? onDiagramChange(question.id, xml) : onChange(xml)
                 }
                 height={DIAGRAM_CANVAS_HEIGHT_PX}
+                registerFlush={registerDiagramFlush}
               />
             </div>
             {value.length > DIAGRAM_ANSWER_MAX_CHARS ? (

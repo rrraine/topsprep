@@ -8,6 +8,7 @@ import type {
 } from '@topsprep/types';
 import { PRACTICAL_CODE_LANGUAGES } from '@topsprep/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createFlushRegistry } from '../diagram/flush-registry';
 import type { QuestionReport } from '../shared/ReportQuestionLink';
 import { EXAM_DEFAULT_ZOOM } from '../exam/ExamZoomControl';
 import { useExamTools } from '../exam/useExamTools';
@@ -106,6 +107,8 @@ export function MockExamShell({
   const tools = useExamTools(runScratchCode, ['diagram']);
 
   const debounceHandle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The diagram canvas registers here so a submit can force out an edit still inside its debounce.
+  const diagramFlush = useRef(createFlushRegistry()).current;
   const totalQuestions = questions.length;
   const currentQuestion = questions[currentIndex] as MockExamQuestionData | undefined;
   const groups = useMemo(() => groupQuestionsBySubject(questions), [questions]);
@@ -119,6 +122,13 @@ export function MockExamShell({
     debounceHandle.current = null;
     onAnswerChange(questionId, value, languageFor(questionId));
   };
+
+  /** Hands over every edit still waiting to be saved — the typed draft and the diagram canvas's
+   *  debounced edit — so a submit never leaves the student's last change behind. */
+  function flushEverythingPending(): void {
+    if (currentQuestion) flushPendingSave(currentQuestion.id, draft);
+    diagramFlush.flushAll();
+  }
 
   /** Only code answers carry a language — `undefined` for every other type. */
   function languageFor(questionId: string): PracticalCodeLanguage | undefined {
@@ -146,6 +156,12 @@ export function MockExamShell({
   useEffect(() => {
     setDisplaySaveState(answerSaveState);
   }, [answerSaveState]);
+
+  // Time's up: hand over any unsaved edit now. This child effect runs before the parent's
+  // auto-submit effect in the same commit, so the edit is queued before the submit flushes.
+  useEffect(() => {
+    if (remainingSeconds === 0) flushEverythingPending();
+  }, [remainingSeconds]);
 
   if (status === 'pending') return <MockExamShellSkeleton />;
   if (status === 'error') {
@@ -194,7 +210,7 @@ export function MockExamShell({
   }
 
   function handleSubmitConfirmed(): void {
-    if (currentQuestion) flushPendingSave(currentQuestion.id, draft);
+    flushEverythingPending();
     onSubmitExam();
   }
 
@@ -258,6 +274,7 @@ export function MockExamShell({
               onChange={handleDraftChange}
               saveState={displaySaveState}
               onDiagramChange={(questionId, xml) => onAnswerChange(questionId, xml)}
+              registerDiagramFlush={diagramFlush.register}
               language={draftLanguage}
               onLanguageChange={handleLanguageChange}
               flagged={flaggedQuestionIds.includes(currentQuestion.id)}
