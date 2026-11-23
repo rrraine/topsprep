@@ -630,8 +630,11 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   `questions.practical_kind` (indexed); nullable `model_answers.model_diagram_xml` (draw.io XML of
   the model diagram; a `CODE` item's model source stays in `modelText[0]`); hand-added CHECK
   `questions_practical_kind_type_check` (`practical_kind IS NULL OR type = 'CRITICAL_THINKING'`).
-  Applied to the local DB only — the shared Neon DB still needs
-  `pnpm --filter @topsprep/db migrate:deploy`. See `docs/SCHEMA-CHANGES.md` §7a.
+  Applied to the local DB, then to the shared Neon DB on 2026-11-23 with
+  `pnpm --filter @topsprep/db migrate:deploy` (the only pending migration; `migrate:status` then
+  reported "Database schema is up to date"). That was done before PR #92 merged, which rule 2 in
+  `docs/SCHEMA-CHANGES.md` §8 discourages; it is safe here because the change is purely additive
+  (nullable columns, one index, a CHECK every existing row passes). See `docs/SCHEMA-CHANGES.md` §7a.
 
 - **2026-10-31 — Questions/review-queue/session schema rewrite.** Renamed `PracticeItem` →
   `Question`, `ItemDraft` → `QuestionDraft`, `ItemResponse` → `QuestionResponse`, `ItemType` →

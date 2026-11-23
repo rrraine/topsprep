@@ -269,7 +269,9 @@ Migration `20261123073038_practical_questions` (applied to the local dev DB).
 - Downstream: `@topsprep/db` now exports `PracticalKind`, `Question.practicalKind` and
   `ModelAnswer.modelDiagramXml`. After pulling, run
   `pnpm --filter @topsprep/db generate && pnpm --filter @topsprep/db build`.
-  Shared Neon DB: still needs `pnpm --filter @topsprep/db migrate:deploy` (not run here).
+  Shared Neon DB: applied on 2026-11-23 with `pnpm --filter @topsprep/db migrate:deploy`, before
+  PR #92 merged (an exception to rule 2 in §8: the change is additive, so code without it keeps
+  working). It was the only pending migration.
 
 ---
 
