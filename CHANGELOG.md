@@ -50,7 +50,7 @@ validates this file in CI.
 ### Admin
 
 - **You can now author and review practical questions.** Add a diagram or coding question with a
-  model answer drawn on the canvas, filter the Review queue by "Practical tasks", and see the model
+  model answer drawn on the canvas, filter the Content Bank by "Practical tasks", and see the model
   answer while reviewing. They still go through the normal review before students see them.
   (PR #86)
 
