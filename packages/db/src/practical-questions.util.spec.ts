@@ -66,6 +66,18 @@ describe('parsePracticalQuestionFile', () => {
   it('rejects a non-array file', () => {
     expect(() => parsePracticalQuestionFile({})).toThrow(/array/);
   });
+
+  it('rejects an empty array', () => {
+    expect(() => parsePracticalQuestionFile([])).toThrow(/at least one question/);
+  });
+
+  it('rejects an unknown practicalKind', () => {
+    expect(() =>
+      parsePracticalQuestionFile([
+        { question: 'Q', practicalKind: 'BOGUS', topicId: TOPIC, criticalThinkingScore: 40 },
+      ]),
+    ).toThrow(/entry 1.*practicalKind/);
+  });
 });
 
 describe('findPracticalCandidates', () => {

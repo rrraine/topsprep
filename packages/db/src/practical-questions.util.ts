@@ -39,6 +39,7 @@ function nonEmptyString(value: unknown): value is string {
  */
 export function parsePracticalQuestionFile(json: unknown): PracticalQuestionInput[] {
   if (!Array.isArray(json)) throw new Error('The import file must be a JSON array of questions');
+  if (json.length === 0) throw new Error('The import file must contain at least one question');
 
   return json.map((raw: unknown, index): PracticalQuestionInput => {
     const label = `entry ${index + 1}`;
