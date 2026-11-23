@@ -1,5 +1,6 @@
 import type { ContentBankItemContent, PracticeItemContext } from '@topsprep/types';
-import { ExampleCodeBlock, PB_CHIP, PB_CHIP_TONE } from '@topsprep/ui';
+import { isDiagramKind, PRACTICAL_KIND_LABELS, type PracticalKindValue } from '@topsprep/types';
+import { DrawioCanvas, ExampleCodeBlock, PB_CHIP, PB_CHIP_TONE } from '@topsprep/ui';
 import type { ReactNode } from 'react';
 import { STUDENT_APP_URL } from '../../../lib/env';
 
@@ -17,6 +18,48 @@ function Section({ label, children }: { label: string; children: ReactNode }): R
 
 function Prose({ children }: { children: string }): React.JSX.Element {
   return <p className="text-sm leading-relaxed whitespace-pre-line text-pb-ink">{children}</p>;
+}
+
+/**
+ * @description A Practical Playground item's kind and model answer, read-only: the model diagram
+ * in a view-only draw.io canvas, or the model code as plain text (never rendered as HTML).
+ */
+function PracticalModel({
+  kind,
+  modelDiagramXml,
+  modelCode,
+}: {
+  kind: PracticalKindValue;
+  modelDiagramXml?: string;
+  modelCode: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <Section label="Practical task">
+        <p className="text-sm font-semibold text-pb-ink">{PRACTICAL_KIND_LABELS[kind]}</p>
+      </Section>
+      <Section label="Model answer">
+        {isDiagramKind(kind) ? (
+          modelDiagramXml ? (
+            // The canvas reads its diagram once, so a different kind or diagram restarts it.
+            <DrawioCanvas
+              key={`${kind}-${modelDiagramXml.length}-${modelDiagramXml.slice(0, 64)}`}
+              value={modelDiagramXml}
+              onChange={() => {}}
+              readOnly
+              height={360}
+            />
+          ) : (
+            <p className="text-sm text-pb-muted italic">No model diagram yet.</p>
+          )
+        ) : (
+          <pre className="max-h-80 overflow-auto rounded-xl border border-pb-border bg-pb-surface-2 p-3 font-mono text-xs whitespace-pre text-pb-ink">
+            {modelCode}
+          </pre>
+        )}
+      </Section>
+    </>
+  );
 }
 
 /**
@@ -82,9 +125,17 @@ export function QuestionContentView({
     case 'critical-thinking':
       return (
         <>
-          <Section label="Model answer">
-            <Prose>{content.criticalThinking.modelAnswerText}</Prose>
-          </Section>
+          {content.practicalKind ? (
+            <PracticalModel
+              kind={content.practicalKind}
+              modelDiagramXml={content.modelDiagramXml}
+              modelCode={content.criticalThinking.modelAnswerText}
+            />
+          ) : (
+            <Section label="Model answer">
+              <Prose>{content.criticalThinking.modelAnswerText}</Prose>
+            </Section>
+          )}
           <Section label={`Score · ${content.criticalThinkingScore} points`}>
             <p className="text-sm text-pb-muted">
               Graded by AI against the model answer above, to one fixed standard.

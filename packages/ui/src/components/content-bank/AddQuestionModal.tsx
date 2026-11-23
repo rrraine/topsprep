@@ -24,6 +24,14 @@ import { PbGuidedTour, type PbGuidedTourStep } from '../pebble/PbGuidedTour';
 import { splitSubQuestionPrompt } from '../shared/AnswerInputs';
 import { MAX_OPTIONS, MIN_OPTIONS, optionLetterAt } from './mcq-options.constant';
 import {
+  BLANK_PRACTICAL_STATE,
+  buildPracticalPayload,
+  practicalStateFromItem,
+  validatePracticalFields,
+  type PracticalFieldsState,
+} from './practical-fields';
+import { PracticalTaskFields } from './PracticalTaskFields';
+import {
   createBlankShortAnswer,
   isShortAnswerContentValid,
   ShortAnswerAnswersEditor,
@@ -180,6 +188,8 @@ interface FormState {
   descriptionModelAnswerText: string;
   criticalThinkingModelAnswerText: string;
   criticalThinkingScore: number;
+  /** Critical Thinking only: a Practical Playground (diagram/code) task. */
+  practical: PracticalFieldsState;
 }
 
 function buildDefaultFormState(
@@ -230,6 +240,7 @@ function buildDefaultFormState(
     criticalThinkingModelAnswerText:
       subQuestions.length > 0 ? '' : (initialValues?.criticalThinking?.modelAnswerText ?? ''),
     criticalThinkingScore: initialValues?.criticalThinkingScore ?? CRITICAL_THINKING_SCORE_TIERS[0],
+    practical: initialValues ? practicalStateFromItem(initialValues) : BLANK_PRACTICAL_STATE,
   };
 }
 
@@ -258,8 +269,14 @@ function buildQuestionText(stem: string, subQuestions: SubQuestionDraft[]): stri
   return `${stem}\n\n///SUBQUESTIONS\n${parts.join('\n')}`;
 }
 
+/** A practical task (diagram/code) is a single, unsplit question. */
+function isPractical(form: FormState): boolean {
+  return form.type === 'critical-thinking' && form.practical.enabled;
+}
+
 function hasSubQuestions(form: FormState): boolean {
   return (
+    !isPractical(form) &&
     (form.type === 'description' || form.type === 'critical-thinking') &&
     form.subQuestions.length > 0
   );
@@ -334,6 +351,11 @@ function toCreateInput(
     };
   }
 
+  const practical = isPractical(form) ? buildPracticalPayload(form.practical) : null;
+  if (practical) {
+    return { ...base, ...practical, criticalThinkingScore: form.criticalThinkingScore };
+  }
+
   return {
     ...base,
     criticalThinking: {
@@ -379,7 +401,9 @@ function isDescriptionSectionValid(form: FormState): boolean {
 }
 
 function isCriticalThinkingSectionValid(form: FormState): boolean {
-  if (form.type !== 'critical-thinking' || hasSubQuestions(form)) return true;
+  if (form.type !== 'critical-thinking') return true;
+  if (isPractical(form)) return validatePracticalFields(form.practical) === null;
+  if (hasSubQuestions(form)) return true;
   return form.criticalThinkingModelAnswerText.trim().length > 0;
 }
 
@@ -730,6 +754,8 @@ export function AddQuestionModal({
     buildDefaultFormState(taxonomy, initialValues, statusOptions),
   );
   const [submitting, setSubmitting] = useState(false);
+  // Bumped whenever the form is reloaded, so the model-diagram editor restarts with the new item.
+  const [formVersion, setFormVersion] = useState(0);
   // Auto-plays the first time this account opens the Add form on this device: the email is
   // withheld while the modal is closed (and when editing), so `useGuidedTour` decides on open.
   const email = useSessionIdentity()?.email ?? '';
@@ -740,6 +766,7 @@ export function AddQuestionModal({
   useEffect(() => {
     if (open) {
       setForm(buildDefaultFormState(taxonomy, initialValues, statusOptions));
+      setFormVersion((version) => version + 1);
       setSubmitting(false);
     }
   }, [open]);
@@ -847,6 +874,7 @@ export function AddQuestionModal({
           contextImageUrl: prev.contextImageUrl,
           contextImageAltText: prev.contextImageAltText,
         }));
+        setFormVersion((version) => version + 1);
       }
     } finally {
       setSubmitting(false);
@@ -1060,14 +1088,21 @@ export function AddQuestionModal({
               </>
             ) : (
               <>
-                <ModelAnswerSection
-                  modelAnswerText={form.criticalThinkingModelAnswerText}
-                  onModelAnswerTextChange={(value) =>
-                    updateForm('criticalThinkingModelAnswerText', value)
-                  }
-                  subQuestions={form.subQuestions}
-                  onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
+                <PracticalTaskFields
+                  value={form.practical}
+                  onChange={(value) => updateForm('practical', value)}
+                  canvasKey={`${isEdit ? 'edit' : 'new'}-${formVersion}`}
                 />
+                {form.practical.enabled ? null : (
+                  <ModelAnswerSection
+                    modelAnswerText={form.criticalThinkingModelAnswerText}
+                    onModelAnswerTextChange={(value) =>
+                      updateForm('criticalThinkingModelAnswerText', value)
+                    }
+                    subQuestions={form.subQuestions}
+                    onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
+                  />
+                )}
                 <FieldTextarea
                   label="AI Explanation (shown to the student after answering)"
                   value={form.aiExplanationText}
