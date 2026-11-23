@@ -19,7 +19,11 @@ validates this file in CI.
 
 ## [Unreleased]
 
-Nothing yet. Add new work here until the next version is cut.
+### Student
+
+- **The Privacy tab now waits for your account details before showing a password form**, so a
+  Google account no longer briefly (or wrongly) sees "Change password" instead of "Set a password".
+  If the details can't load, you get a "Try again" button.
 
 ---
 
