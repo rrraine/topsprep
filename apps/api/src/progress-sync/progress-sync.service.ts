@@ -1301,7 +1301,18 @@ export class ProgressSyncService {
     }));
 
     const answeredById = new Map(answered.map((detail) => [detail.questionId, detail]));
-    const servedIds = [...new Set(session.servedItemIds)];
+    // A Mock Exam doesn't track `servedItemIds`: its paper is fixed, so the review lists every
+    // slot in paper order — questions left blank included — instead of only the answered ones.
+    const servedIds =
+      session.mode === SessionMode.MOCK_EXAM
+        ? (
+            await this.prisma.mockExamItem.findMany({
+              where: { sessionId },
+              orderBy: { position: 'asc' },
+              select: { questionId: true },
+            })
+          ).map((slot) => slot.questionId)
+        : [...new Set(session.servedItemIds)];
     const skippedIds = servedIds.filter((questionId) => !answeredById.has(questionId));
     const skippedQuestions = skippedIds.length
       ? await this.prisma.question.findMany({

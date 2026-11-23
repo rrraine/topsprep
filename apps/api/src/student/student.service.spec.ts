@@ -36,6 +36,10 @@ describe('StudentService', () => {
     getAnswerStatsSince: ReturnType<typeof vi.fn>;
     getRecentSessions: ReturnType<typeof vi.fn>;
     hasCompletedSessionSince: ReturnType<typeof vi.fn>;
+    getPracticeSessionSummary: ReturnType<typeof vi.fn>;
+    getSessionResponseDetails: ReturnType<typeof vi.fn>;
+    getSessionDomainDeltas: ReturnType<typeof vi.fn>;
+    getSessionTopicDeltas: ReturnType<typeof vi.fn>;
   };
   let mockExamService: {
     getAggregateEstimatedScore: ReturnType<typeof vi.fn>;
@@ -96,6 +100,10 @@ describe('StudentService', () => {
       getAnswerStatsSince: vi.fn().mockResolvedValue({ answered: 0, graded: 0, correct: 0 }),
       getRecentSessions: vi.fn().mockResolvedValue([]),
       hasCompletedSessionSince: vi.fn().mockResolvedValue(false),
+      getPracticeSessionSummary: vi.fn(),
+      getSessionResponseDetails: vi.fn().mockResolvedValue([]),
+      getSessionDomainDeltas: vi.fn().mockResolvedValue([]),
+      getSessionTopicDeltas: vi.fn().mockResolvedValue([]),
     };
     mockExamService = {
       getAggregateEstimatedScore: vi.fn().mockResolvedValue({
@@ -1584,6 +1592,39 @@ describe('StudentService', () => {
         ...graded,
       });
       expect(result.submittedAt).toBe('2026-11-01T05:00:00.000Z');
+    });
+  });
+
+  describe('Mock Exam answer review', () => {
+    const summary = (status: string) => ({
+      id: 'attempt_1',
+      mode: 'MOCK_EXAM',
+      status,
+      sessionNumber: 4,
+      answeredItemIds: [],
+    });
+
+    it('refuses the review while the attempt is still in progress (no feedback mid-exam)', async () => {
+      progressSyncService.getPracticeSessionSummary.mockResolvedValue(summary('IN_PROGRESS'));
+
+      await expect(service.getSessionResults('user_1', 'attempt_1')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(
+        service.getSessionResultItemDetail('user_1', 'attempt_1', 1),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(progressSyncService.getSessionResponseDetails).not.toHaveBeenCalled();
+    });
+
+    it('returns a titled review for a submitted attempt, without mastery-change data', async () => {
+      progressSyncService.getPracticeSessionSummary.mockResolvedValue(summary('SUBMITTED'));
+
+      const result = await service.getSessionResults('user_1', 'attempt_1');
+
+      expect(result.mode).toBe('MOCK_EXAM');
+      expect(result.title).toBe('Mock Exam #4 review');
+      expect(result.topicDeltas).toBeNull();
+      expect(progressSyncService.getSessionDomainDeltas).not.toHaveBeenCalled();
     });
   });
 });

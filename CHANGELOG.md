@@ -26,6 +26,12 @@ validates this file in CI.
 - **A new "Remember me" checkbox on the Student log-in page.** It's ticked by default; untick it on a
   shared computer and you're signed out as soon as the browser closes.
 
+### Student
+
+- **You can now review a submitted Mock Exam question by question**, with your answers, the correct
+  answers and explanations, using the same review as Zen Mode. Open it from the Mock Exam result
+  page or your Mock Exam history. The review stays locked until you submit.
+
 ---
 
 ## [1.2.2] — 2026-11-19 — Google sign-in and Terms fixes

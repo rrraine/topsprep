@@ -47,6 +47,9 @@ describe('ProgressSyncService', () => {
       create: ReturnType<typeof vi.fn>;
       count: ReturnType<typeof vi.fn>;
     };
+    mockExamItem: {
+      findMany: ReturnType<typeof vi.fn>;
+    };
     $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
   };
@@ -91,6 +94,7 @@ describe('ProgressSyncService', () => {
         create: vi.fn(),
         count: vi.fn().mockResolvedValue(0),
       },
+      mockExamItem: { findMany: vi.fn().mockResolvedValue([]) },
       $executeRaw: vi.fn(),
       // Interactive transactions run against the same mocked client — every model method above
       // is reachable through `tx` exactly as it is through `prisma`.
@@ -1084,6 +1088,56 @@ describe('ProgressSyncService', () => {
         submittedAt,
       });
       expect(await service.hasPreAssessmentResult('user_1')).toBe(true);
+    });
+  });
+
+  describe('getSessionResponseDetails (Mock Exam)', () => {
+    const question = (text: string) => ({
+      type: 'MCQ',
+      criticalThinkingScore: null,
+      questionText: text,
+      aiExplanationText: '',
+      mcqOption: { options: ['a', 'b'], correctAnswer: ['a'] },
+      modelAnswer: null,
+      topic: {
+        id: 'topic_1',
+        name: 'Topic',
+        subsection: { section: { domain: { code: 'M1', name: 'Domain' } } },
+      },
+    });
+
+    it('lists every paper slot in paper order, with unanswered questions marked', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue({
+        id: 'attempt_1',
+        userId: 'user_1',
+        mode: 'MOCK_EXAM',
+        servedItemIds: [],
+      });
+      // Paper order is q2, q1, q3; only q1 and q3 were answered (recorded in a different order).
+      prisma.mockExamItem.findMany.mockResolvedValue([
+        { questionId: 'q2' },
+        { questionId: 'q1' },
+        { questionId: 'q3' },
+      ]);
+      prisma.questionResponse.findMany.mockResolvedValue(
+        ['q3', 'q1'].map((questionId) => ({
+          questionId,
+          isCorrect: true,
+          pointsAwarded: 5,
+          maxPoints: 5,
+          responsePayload: { value: 'a' },
+          question: question(questionId),
+        })),
+      );
+      prisma.question.findMany.mockResolvedValue([{ id: 'q2', ...question('q2') }]);
+
+      const details = await service.getSessionResponseDetails('user_1', 'attempt_1');
+
+      expect(details.map((detail) => [detail.questionId, detail.answered])).toEqual([
+        ['q2', false],
+        ['q1', true],
+        ['q3', true],
+      ]);
     });
   });
 });

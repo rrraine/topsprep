@@ -160,6 +160,7 @@ describe('sessionResultTitle', () => {
   it('names the session by mode and ordinal', () => {
     expect(sessionResultTitle('ZEN', 3)).toBe('Zen Session #3 complete');
     expect(sessionResultTitle('TARGETED', 7)).toBe('Practice Session #7 complete');
+    expect(sessionResultTitle('MOCK_EXAM', 2)).toBe('Mock Exam #2 review');
   });
 });
 
