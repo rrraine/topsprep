@@ -36,6 +36,13 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-11-23 — UML Playground will use an embedded draw.io canvas (approach A).** The developer
+  chose to embed real draw.io (diagrams.net) for students to draw UML answers, graded by the AI
+  against an admin-authored model diagram (draw.io XML → `drawio.util.ts` → Mermaid text → AI).
+  Rejected: building our own diagram editor, and screenshot/vision grading. Design:
+  `docs/superpowers/specs/2026-11-23-uml-playground-design.md`. Schema changes still need separate
+  confirmation before they are made.
+
 - **2026-11-23 — Added Groq as the first-choice AI provider, Gemini as the automatic backup.** The
   developer approved: **(1)** providers live behind one `AiProvider` interface in `ai-gateway/`
   (`providers/groq.provider.ts`, `gemini.provider.ts`); order comes from `AI_PROVIDER_ORDER`
