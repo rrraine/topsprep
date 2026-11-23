@@ -32,7 +32,7 @@ validates this file in CI.
   a use case, class, sequence, activity, state, ERD or flowchart diagram on a real draw.io canvas,
   or write code, and get AI feedback against a model answer. Practical questions also show up in
   Zen Mode, targeted practice and the Mock Exam, where you still see nothing until you submit.
-  (PR #86)
+  (PR #92)
 - **You can now review a submitted Mock Exam question by question**, with your answers, the correct
   answers and explanations, using the same review as Zen Mode. Open it from the Mock Exam result
   page or your Mock Exam history. The review stays locked until you submit.
@@ -52,7 +52,7 @@ validates this file in CI.
 - **You can now author and review practical questions.** Add a diagram or coding question with a
   model answer drawn on the canvas, filter the Content Bank by "Practical tasks", and see the model
   answer while reviewing. They still go through the normal review before students see them.
-  (PR #86)
+  (PR #92)
 
 ### Under the hood
 
