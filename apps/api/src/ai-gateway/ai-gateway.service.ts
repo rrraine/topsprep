@@ -2,8 +2,13 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppConfigService } from '../config/app-config.service.js';
 import { RedisService } from '../redis/index.js';
 import { AiCallLimiter } from './ai-call-limiter.js';
+import { AiCallError, toAiCallError, type AiProvider } from './providers/ai-provider.js';
+import { GeminiProvider } from './providers/gemini.provider.js';
+import { GroqProvider } from './providers/groq.provider.js';
 import {
   AI_BUSY_TTL_SECONDS,
+  AI_GATEWAY_ATTEMPTS_BEFORE_FAILOVER,
+  AI_GATEWAY_DEFAULT_GROQ_MAX_PER_MINUTE,
   AI_GATEWAY_DEFAULT_MAX_CONCURRENT,
   AI_GATEWAY_DEFAULT_MAX_PER_MINUTE,
   AI_GATEWAY_GRADING_MAX_OUTPUT_TOKENS,
@@ -18,7 +23,6 @@ import {
   AI_GATEWAY_TOTAL_BUDGET_MS,
   AI_UNAVAILABLE_REDIS_KEY,
   AI_UNAVAILABLE_TTL_SECONDS,
-  GEMINI_API_BASE_URL,
 } from './constants/ai-gateway.constant.js';
 import type {
   AiFailureReason,
@@ -28,18 +32,6 @@ import type {
   RubricPartsGradingRequest,
   RubricPartsGradingResult,
 } from './interfaces/ai-grading.interface.js';
-
-interface GeminiResponse {
-  candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-}
-
-interface GenerateOptions {
-  maxOutputTokens: number;
-  timeoutMs: number;
-  temperature: number;
-  /** Ask Gemini for a bare JSON body (`responseMimeType: application/json`). */
-  json?: boolean;
-}
 
 /** One criterion's percentages, parsed from a model reply. */
 type ParsedCriteria = Array<{ id: string; matchPercent: number }>;
@@ -75,39 +67,15 @@ function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
-/**
- * An AI call that did not produce a grade, with what went wrong and whether trying again could
- * help. Internal to the gateway — it never escapes: the public methods turn it into a
- * `succeeded: false` result carrying the `reason`.
- */
-class AiCallError extends Error {
-  constructor(
-    message: string,
-    readonly reason: AiFailureReason,
-    readonly retryable: boolean,
-    /** The provider's own "try again in" hint, when it sent one. */
-    readonly retryAfterMs?: number,
-    /** A *daily* quota — retrying within the day cannot help. */
-    readonly dailyQuota = false,
-  ) {
-    super(message);
-  }
+/** One configured provider with its own call limiter (each has its own quota). */
+interface ProviderSlot {
+  provider: AiProvider;
+  limiter: AiCallLimiter;
 }
 
-function toAiCallError(error: unknown): AiCallError {
-  if (error instanceof AiCallError) return error;
-  return new AiCallError(
-    error instanceof Error ? error.message : String(error),
-    'unavailable',
-    false,
-  );
-}
-
-/** Reads a `Retry-After` header (seconds) off a response, if present and sane. */
-function readRetryAfterMs(response: Response): number | undefined {
-  const raw = response.headers?.get?.('retry-after');
-  const seconds = raw ? Number(raw) : Number.NaN;
-  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
+/** Redis flag for "this provider is out of quota right now". */
+function unavailableKey(providerName: string): string {
+  return `${AI_UNAVAILABLE_REDIS_KEY}:${providerName}`;
 }
 
 /** Parses one `criteria` array from a model reply — every requested criterion must be present. */
@@ -152,33 +120,56 @@ function parseCriteria(rows: unknown, requested: AiRubricCriterion[]): ParsedCri
 @Injectable()
 export class AiGatewayService {
   private readonly logger = new Logger(AiGatewayService.name);
-  private readonly apiKey: string;
-  private readonly model: string;
-  private readonly limiter: AiCallLimiter;
+  /** Providers in the order they're tried — only those with an API key configured. */
+  private readonly slots: ProviderSlot[];
 
   constructor(
     appConfig: AppConfigService,
     private readonly redis: RedisService,
   ) {
-    this.apiKey = appConfig.aiApiKey;
-    this.model = appConfig.aiModel;
-    this.limiter = new AiCallLimiter(
-      appConfig.aiMaxConcurrentCalls ?? AI_GATEWAY_DEFAULT_MAX_CONCURRENT,
-      appConfig.aiMaxCallsPerMinute ?? AI_GATEWAY_DEFAULT_MAX_PER_MINUTE,
-    );
+    const concurrent = appConfig.aiMaxConcurrentCalls ?? AI_GATEWAY_DEFAULT_MAX_CONCURRENT;
+    const available: Record<string, () => ProviderSlot | null> = {
+      groq: () =>
+        appConfig.groqApiKey
+          ? {
+              provider: new GroqProvider(appConfig.groqApiKey, appConfig.groqModel),
+              limiter: new AiCallLimiter(
+                concurrent,
+                appConfig.aiGroqMaxCallsPerMinute ?? AI_GATEWAY_DEFAULT_GROQ_MAX_PER_MINUTE,
+              ),
+            }
+          : null,
+      gemini: () =>
+        appConfig.aiApiKey
+          ? {
+              provider: new GeminiProvider(appConfig.aiApiKey, appConfig.aiModel),
+              limiter: new AiCallLimiter(
+                concurrent,
+                appConfig.aiMaxCallsPerMinute ?? AI_GATEWAY_DEFAULT_MAX_PER_MINUTE,
+              ),
+            }
+          : null,
+    };
+    const order = appConfig.aiProviderOrder ?? ['groq', 'gemini'];
+    this.slots = [...new Set(order)].flatMap((name) => available[name]?.() ?? []);
   }
 
   /**
-   * @description Whether the AI Gateway is currently expected to work — `false` once a call has
-   * failed on a quota-exhaustion signal that retrying didn't clear (see `markAiUnavailable`): for
-   * about a day for a daily quota, about a minute for a per-minute one. Powers the AI Grading Usage
+   * @description Whether the AI Gateway is currently expected to work — `false` only when EVERY
+   * configured provider has failed on a quota-exhaustion signal that retrying didn't clear (see
+   * `markUnavailable`): for about a day for a daily quota, about a minute for a per-minute one.
+   * One provider being out is not an outage — the next one covers it. Powers the AI Grading Usage
    * bar's "AI is not available right now" state (`StudentService.getAiGradingBudget`) — read-only,
    * never itself calls the AI or spends any account's grading budget. Fails open (reports
    * available) on a Redis outage, same rationale as `RedisRateLimiterService`'s failure mode.
    */
   async isAiAvailable(): Promise<boolean> {
+    if (this.slots.length === 0) return true;
     try {
-      return !(await this.redis.exists(AI_UNAVAILABLE_REDIS_KEY));
+      const flags = await Promise.all(
+        this.slots.map((slot) => this.redis.exists(unavailableKey(slot.provider.name))),
+      );
+      return flags.some((flagged) => !flagged);
     } catch (error) {
       this.logger.warn(
         `Redis unavailable for AI-availability check — reporting available: ${(error as Error).message}`,
@@ -202,8 +193,8 @@ export class AiGatewayService {
       feedback: null,
       failure,
     });
-    if (!this.apiKey) {
-      this.logger.warn('AI_API_KEY is not set — cannot rubric-grade');
+    if (this.slots.length === 0) {
+      this.logger.warn('No AI provider has an API key set — cannot rubric-grade');
       return failed('not-configured');
     }
 
@@ -217,10 +208,9 @@ export class AiGatewayService {
           feedback: stringOrNull(body.feedback),
         }),
       );
-      await this.clearAiUnavailable();
       return { succeeded: true, ...graded };
     } catch (caught) {
-      return failed(await this.recordFailure('Rubric grading', caught));
+      return failed(this.recordFailure('Rubric grading', caught));
     }
   }
 
@@ -240,8 +230,8 @@ export class AiGatewayService {
       parts: [],
       failure,
     });
-    if (!this.apiKey) {
-      this.logger.warn('AI_API_KEY is not set — cannot rubric-grade');
+    if (this.slots.length === 0) {
+      this.logger.warn('No AI provider has an API key set — cannot rubric-grade');
       return failed('not-configured');
     }
 
@@ -270,35 +260,29 @@ export class AiGatewayService {
           };
         });
       });
-      await this.clearAiUnavailable();
       return { succeeded: true, parts };
     } catch (caught) {
-      return failed(await this.recordFailure('Rubric grading (parts)', caught));
+      return failed(this.recordFailure('Rubric grading (parts)', caught));
     }
   }
 
-  /**
-   * Logs why a call failed for good and, for a quota failure that outlasted the retries, flips the
-   * app-wide "AI unavailable" flag — for a day if the *daily* quota is gone, for about a minute
-   * for a per-minute one. Returns the reason for the caller's `failure` field.
-   */
-  private async recordFailure(what: string, caught: unknown): Promise<AiFailureReason> {
+  /** Logs why a grading call failed on every provider, and returns the reason for the caller's
+   *  `failure` field. (Quota flags were already set per provider as each one failed.) */
+  private recordFailure(what: string, caught: unknown): AiFailureReason {
     const error = toAiCallError(caught);
-    this.logger.warn(`${what} failed (${error.reason}): ${error.message}`);
-    if (error.reason === 'quota') {
-      await this.markAiUnavailable(
-        error.dailyQuota ? AI_UNAVAILABLE_TTL_SECONDS : AI_BUSY_TTL_SECONDS,
-      );
-    }
+    this.logger.warn(`${what} failed on every provider (${error.reason}): ${error.message}`);
     return error.reason;
   }
 
   /**
-   * One model call through the shared limiter, retried with a growing wait for failures that can
-   * clear on their own. Never retries a failure that can't (a bad key, a spent daily quota), and
-   * stops once the call's total time budget would be exceeded — so a struggling AI can't hold a
-   * Mock Exam submission for minutes. `parse` turns the JSON reply into the caller's result and
-   * throws a `bad-response` error on an unusable one, which is retried like any other.
+   * One grading call: try each configured provider in order and return the first usable result.
+   * A provider that is flagged out of quota is skipped while another is left; on a provider that
+   * has a backup behind it a failure is retried once and then handed over, so a rate-limited first
+   * choice costs a second, not a long wait. The last provider gets the full retry allowance. Quota
+   * failures flag that provider (a day for a daily limit, ~90s per-minute). Logs which provider
+   * graded. `parse` turns the JSON reply into the caller's result and throws a `bad-response`
+   * error on an unusable one, which counts as a failed attempt like any other. The total time
+   * across every provider and wait is capped, so a struggling AI can't hold a submission.
    */
   private async callWithRetries<T>(
     prompt: string,
@@ -306,18 +290,79 @@ export class AiGatewayService {
     parse: (body: Record<string, unknown>) => T,
   ): Promise<T> {
     const startedAt = Date.now();
+    const candidates = await this.candidateSlots();
+    let lastError: AiCallError | null = null;
+
+    for (const [position, slot] of candidates.entries()) {
+      const hasBackup = position < candidates.length - 1;
+      const maxAttempts = hasBackup ? AI_GATEWAY_ATTEMPTS_BEFORE_FAILOVER : AI_GATEWAY_MAX_ATTEMPTS;
+      const name = slot.provider.name;
+      try {
+        const result = await this.tryProvider(
+          slot,
+          prompt,
+          maxOutputTokens,
+          parse,
+          maxAttempts,
+          startedAt,
+        );
+        await this.clearUnavailable(name);
+        if (position > 0) this.logger.log(`AI grading served by backup provider "${name}"`);
+        return result;
+      } catch (caught) {
+        lastError = toAiCallError(caught);
+        this.logger.warn(
+          `AI provider "${name}" failed (${lastError.reason}: ${lastError.message})` +
+            (hasBackup ? ' — trying the next provider' : ''),
+        );
+        if (lastError.reason === 'quota') {
+          await this.markUnavailable(
+            name,
+            lastError.dailyQuota ? AI_UNAVAILABLE_TTL_SECONDS : AI_BUSY_TTL_SECONDS,
+          );
+        }
+        if (Date.now() - startedAt > AI_GATEWAY_TOTAL_BUDGET_MS) break;
+      }
+    }
+    throw lastError ?? new AiCallError('No AI provider is configured', 'not-configured', false);
+  }
+
+  /** Providers to try, in order: the ones not flagged out of quota — or, if every one is flagged,
+   *  all of them (the flag may be stale, and a failed attempt costs little). */
+  private async candidateSlots(): Promise<ProviderSlot[]> {
+    try {
+      const flagged = await Promise.all(
+        this.slots.map((slot) => this.redis.exists(unavailableKey(slot.provider.name))),
+      );
+      const open = this.slots.filter((_, i) => !flagged[i]);
+      return open.length > 0 ? open : this.slots;
+    } catch {
+      return this.slots;
+    }
+  }
+
+  /** Up to `maxAttempts` tries on ONE provider, through its limiter, with a growing wait between
+   *  them. Never retries a failure that can't clear up, and stops at the total time budget. */
+  private async tryProvider<T>(
+    slot: ProviderSlot,
+    prompt: string,
+    maxOutputTokens: number,
+    parse: (body: Record<string, unknown>) => T,
+    maxAttempts: number,
+    startedAt: number,
+  ): Promise<T> {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await this.limiter.run(async () =>
-          parse(await this.generateJson(prompt, maxOutputTokens)),
+        return await slot.limiter.run(async () =>
+          parse(await this.generateJson(slot.provider, prompt, maxOutputTokens)),
         );
       } catch (caught) {
         const error = toAiCallError(caught);
         const delay = this.retryDelayMs(attempt, error);
         const outOfTime = Date.now() - startedAt + delay > AI_GATEWAY_TOTAL_BUDGET_MS;
-        if (!error.retryable || attempt >= AI_GATEWAY_MAX_ATTEMPTS || outOfTime) throw error;
+        if (!error.retryable || attempt >= maxAttempts || outOfTime) throw error;
         this.logger.warn(
-          `AI call attempt ${attempt} failed (${error.reason}: ${error.message}) — retrying in ${delay}ms`,
+          `AI call to "${slot.provider.name}" attempt ${attempt} failed (${error.reason}: ${error.message}) — retrying in ${delay}ms`,
         );
         await this.sleep(delay);
       }
@@ -336,24 +381,23 @@ export class AiGatewayService {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  /** Flips `isAiAvailable()` to `false` app-wide for `ttlSeconds` — never throws, so a Redis outage
-   *  on top of a quota failure still returns the (already-decided) `failed` grading result rather
-   *  than surfacing a second, unrelated error. */
-  private async markAiUnavailable(ttlSeconds: number): Promise<void> {
+  /** Flags one provider out of quota for `ttlSeconds` — never throws, so a Redis outage on top of
+   *  a quota failure still returns the (already-decided) `failed` grading result rather than
+   *  surfacing a second, unrelated error. */
+  private async markUnavailable(providerName: string, ttlSeconds: number): Promise<void> {
     try {
-      await this.redis.setWithTtl(AI_UNAVAILABLE_REDIS_KEY, '1', ttlSeconds);
+      await this.redis.setWithTtl(unavailableKey(providerName), '1', ttlSeconds);
     } catch (error) {
       this.logger.warn(`Could not record AI-unavailable flag: ${(error as Error).message}`);
     }
   }
 
-  /** Un-flips `isAiAvailable()` as soon as a call actually succeeds, rather than leaving the AI
-   *  Grading Usage bar stuck on "not available" for the rest of the flag's lifetime — the quota
-   *  this guards against can reset mid-window. Never throws, for the same reason
-   *  `markAiUnavailable` doesn't. */
-  private async clearAiUnavailable(): Promise<void> {
+  /** Un-flags a provider as soon as one of its calls actually succeeds, rather than leaving the AI
+   *  Grading Usage bar stuck on "not available" — the quota this guards against can reset
+   *  mid-window. Never throws, for the same reason `markUnavailable` doesn't. */
+  private async clearUnavailable(providerName: string): Promise<void> {
     try {
-      await this.redis.takeOnce(AI_UNAVAILABLE_REDIS_KEY);
+      await this.redis.takeOnce(unavailableKey(providerName));
     } catch (error) {
       this.logger.warn(`Could not clear AI-unavailable flag: ${(error as Error).message}`);
     }
@@ -446,99 +490,29 @@ export class AiGatewayService {
     return lines.join('\n');
   }
 
-  /** `generateContent` in JSON mode, parsed to an object — throws an `AiCallError` on anything
+  /** One provider call in JSON mode, parsed to an object — throws an `AiCallError` on anything
    *  else (an unusable reply is `bad-response`, and retryable). */
   private async generateJson(
+    provider: AiProvider,
     prompt: string,
     maxOutputTokens: number,
   ): Promise<Record<string, unknown>> {
-    const text = await this.generateContent(prompt, {
+    const text = await provider.generateJson(prompt, {
       maxOutputTokens,
       timeoutMs: AI_GATEWAY_GRADING_TIMEOUT_MS,
       temperature: 0,
-      json: true,
     });
-    if (!text) throw new AiCallError('Gemini returned an empty response', 'bad-response', true);
+    if (!text) throw new AiCallError('The AI returned an empty response', 'bad-response', true);
 
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
     } catch {
-      throw new AiCallError('Gemini returned text that is not valid JSON', 'bad-response', true);
+      throw new AiCallError('The AI returned text that is not valid JSON', 'bad-response', true);
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new AiCallError('Gemini returned non-object JSON', 'bad-response', true);
+      throw new AiCallError('The AI returned non-object JSON', 'bad-response', true);
     }
     return parsed as Record<string, unknown>;
-  }
-
-  private async generateContent(
-    prompt: string,
-    options: GenerateOptions,
-  ): Promise<string | undefined> {
-    const url = `${GEMINI_API_BASE_URL}/models/${this.model}:generateContent`;
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: 'POST',
-        // The key header, not `?key=` in the URL — Gemini supports both, but a query-string key
-        // risks landing in server/proxy access logs; the header form never does.
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            maxOutputTokens: options.maxOutputTokens,
-            temperature: options.temperature,
-            ...(options.json ? { responseMimeType: 'application/json' } : {}),
-            // Gemini 2.5's "thinking" mode spends part of maxOutputTokens on internal reasoning
-            // before any visible text — not needed for a short, direct response like this, and it
-            // was eating nearly the whole budget (finishReason: MAX_TOKENS after a handful of
-            // visible words). Disabling it keeps the full budget for the actual answer.
-            thinkingConfig: { thinkingBudget: 0 },
-          },
-        }),
-        signal: AbortSignal.timeout(options.timeoutMs),
-      });
-    } catch (error) {
-      const name = (error as { name?: string }).name;
-      if (name === 'TimeoutError' || name === 'AbortError') {
-        throw new AiCallError(
-          `The AI call timed out after ${options.timeoutMs}ms`,
-          'timeout',
-          true,
-        );
-      }
-      throw new AiCallError(
-        `Could not reach the AI API: ${(error as Error).message}`,
-        'unavailable',
-        true,
-      );
-    }
-
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '');
-      const message =
-        `AI API returned ${response.status}` + (detail ? `: ${detail.slice(0, 200)}` : '');
-      if (response.status === 429) {
-        // Gemini reports a spent *daily* quota with a "...PerDay..." quota id; retrying within
-        // the day cannot help, whereas a per-minute limit usually clears within seconds.
-        const dailyQuota = /per\s*day/i.test(detail);
-        return Promise.reject(
-          new AiCallError(message, 'quota', !dailyQuota, readRetryAfterMs(response), dailyQuota),
-        );
-      }
-      if (response.status === 408 || response.status === 504) {
-        return Promise.reject(
-          new AiCallError(message, 'timeout', true, readRetryAfterMs(response)),
-        );
-      }
-      // Server-side trouble clears on its own; anything else (a bad key, a bad request) won't.
-      return Promise.reject(
-        new AiCallError(message, 'unavailable', response.status >= 500, readRetryAfterMs(response)),
-      );
-    }
-
-    const body = (await response.json()) as GeminiResponse;
-    return body.candidates?.[0]?.content?.parts?.[0]?.text;
   }
 }

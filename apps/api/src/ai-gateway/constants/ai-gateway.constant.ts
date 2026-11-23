@@ -54,3 +54,12 @@ export const AI_BUSY_TTL_SECONDS = 90;
 export const AI_GATEWAY_PARTS_BASE_OUTPUT_TOKENS = 256;
 export const AI_GATEWAY_PARTS_OUTPUT_TOKENS_PER_PART = 256;
 export const AI_GATEWAY_PARTS_MAX_OUTPUT_TOKENS = 2_048;
+
+export const GROQ_API_BASE_URL = 'https://api.groq.com/openai/v1';
+
+/** Tries on a provider that has a backup behind it, before handing over: the first attempt plus
+ *  one retry. The last provider in line still gets the full `AI_GATEWAY_MAX_ATTEMPTS`. */
+export const AI_GATEWAY_ATTEMPTS_BEFORE_FAILOVER = 2;
+
+/** Default cap on Groq calls started per minute (`AI_GROQ_MAX_CALLS_PER_MINUTE`; 0 = no cap). */
+export const AI_GATEWAY_DEFAULT_GROQ_MAX_PER_MINUTE = 25;

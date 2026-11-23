@@ -123,6 +123,27 @@ export class EnvironmentVariables {
   // Shared gate in front of every AI call (ai-gateway/), so one Mock Exam submission — or several
   // students at once — can't burst past the provider's quota. Set the per-minute figure to the
   // plan's requests-per-minute; 0 = no per-minute cap.
+  // Groq (console.groq.com) — the first-choice AI provider; Gemini above is the backup. Leave
+  // GROQ_API_KEY empty to run on Gemini alone. AI_PROVIDER_ORDER is a comma list, first = tried
+  // first (`groq,gemini`); a provider without a key is skipped.
+  @IsOptional()
+  @IsString()
+  GROQ_API_KEY = '';
+
+  @IsOptional()
+  @IsString()
+  GROQ_MODEL = 'openai/gpt-oss-120b';
+
+  @IsOptional()
+  @IsString()
+  AI_PROVIDER_ORDER = 'groq,gemini';
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  AI_GROQ_MAX_CALLS_PER_MINUTE = 25;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()

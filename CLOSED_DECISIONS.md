@@ -36,6 +36,19 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-11-23 — Added Groq as the first-choice AI provider, Gemini as the automatic backup.** The
+  developer approved: **(1)** providers live behind one `AiProvider` interface in `ai-gateway/`
+  (`providers/groq.provider.ts`, `gemini.provider.ts`); order comes from `AI_PROVIDER_ORDER`
+  (default `groq,gemini`) and a provider with no key is skipped. **(2)** A provider with a backup
+  behind it gets one retry then hands over; the last gets the full 3 attempts. **(3)** Each provider
+  has its own call limiter and its own Redis "out of quota" flag
+  (`ai-gateway:unavailable:<provider>`); a flagged provider is skipped while another is available,
+  and `isAiAvailable()` is false only when every configured provider is flagged. **(4)** Default
+  Groq model `openai/gpt-oss-120b` (the account does not have Llama 3.3 70B), with low reasoning
+  effort. **(5)** Which provider graded an answer is logged only, not stored (no schema change;
+  revisit if per-answer provenance is needed). Student answers now go to a second vendor — check
+  Groq's terms against the privacy notice.
+
 - **2026-11-23 — Make Mock Exam grading and saving reliable (first set of fixes, no schema change).**
   Students were seeing "N answers couldn't be graded — AI is not available" and "Couldn't save".
   The developer approved all five fixes: **(1)** `AiGatewayService` retries quota (per-minute),

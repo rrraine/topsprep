@@ -296,7 +296,7 @@ describe('AiGatewayService', () => {
 
       expect(result).toMatchObject({ succeeded: false, failure: 'quota' });
       expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(redis.setWithTtl).toHaveBeenCalledWith('ai-gateway:unavailable', '1', 86_400);
+      expect(redis.setWithTtl).toHaveBeenCalledWith('ai-gateway:unavailable:gemini', '1', 86_400);
     });
 
     it('retries a per-minute 429 with waiting, and flags AI busy for only ~90s if it never clears', async () => {
@@ -308,7 +308,7 @@ describe('AiGatewayService', () => {
       expect(result).toMatchObject({ succeeded: false, failure: 'quota' });
       expect(fetchMock).toHaveBeenCalledTimes(3);
       expect(sleepSpy).toHaveBeenCalledTimes(2);
-      expect(redis.setWithTtl).toHaveBeenCalledWith('ai-gateway:unavailable', '1', 90);
+      expect(redis.setWithTtl).toHaveBeenCalledWith('ai-gateway:unavailable:gemini', '1', 90);
     });
 
     it('recovers when a retry succeeds after a transient failure', async () => {
@@ -361,7 +361,7 @@ describe('AiGatewayService', () => {
       fetchMock.mockResolvedValueOnce(ok(geminiText(successBodyJson)));
 
       expect((await service.gradeWithRubric(request)).succeeded).toBe(true);
-      expect(redis.takeOnce).toHaveBeenCalledWith('ai-gateway:unavailable');
+      expect(redis.takeOnce).toHaveBeenCalledWith('ai-gateway:unavailable:gemini');
     });
 
     it('does not clear the AI-unavailable flag on a failed grading call', async () => {
@@ -463,13 +463,178 @@ describe('AiGatewayService', () => {
     });
   });
 
+  describe('with Groq as the first choice and Gemini as the backup', () => {
+    const request = {
+      itemKind: 'Description',
+      question: 'Explain encapsulation.',
+      modelAnswer: null,
+      studentAnswer: 'It hides state.',
+      criteria: [
+        {
+          id: 'accuracy',
+          label: 'Accuracy',
+          levels: {
+            excellent: 'e',
+            satisfactory: 's',
+            unsatisfactory: 'u',
+            poor: 'p',
+            incorrect: 'i',
+          },
+        },
+      ],
+    };
+    const grade = JSON.stringify({ criteria: [{ id: 'accuracy', matchPercent: 80 }] });
+    const groqOk = ok({ choices: [{ message: { content: grade } }] });
+    const bothKeys = { groqApiKey: 'groq-key', groqModel: 'openai/gpt-oss-120b' };
+    const urlOf = (call: unknown[]): string => String(call[0]);
+
+    it('uses Groq first, with its key, model and JSON mode, and never touches Gemini', async () => {
+      service = await build(bothKeys);
+      fetchMock.mockResolvedValueOnce(groqOk);
+
+      const result = await service.gradeWithRubric(request);
+
+      expect(result).toMatchObject({
+        succeeded: true,
+        criteria: [{ id: 'accuracy', matchPercent: 80 }],
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
+      expect((init.headers as Record<string, string>).Authorization).toBe('Bearer groq-key');
+      const body = JSON.parse(init.body as string) as Record<string, unknown>;
+      expect(body.model).toBe('openai/gpt-oss-120b');
+      expect(body.response_format).toEqual({ type: 'json_object' });
+      // gpt-oss models reason first: low effort, and extra room so the JSON is never cut off.
+      expect(body.reasoning_effort).toBe('low');
+      expect(body.max_completion_tokens).toBeGreaterThan(1_024);
+    });
+
+    it('falls back to Gemini when Groq is rate-limited, after one quick retry', async () => {
+      service = await build(bothKeys);
+      fetchMock.mockImplementation(async (url: string) =>
+        url.includes('groq.com')
+          ? httpError(429, 'Rate limit reached ... (RPM)')
+          : ok(geminiText(grade)),
+      );
+
+      const result = await service.gradeWithRubric(request);
+
+      expect(result.succeeded).toBe(true);
+      const urls = fetchMock.mock.calls.map(urlOf);
+      expect(urls.filter((u) => u.includes('groq.com'))).toHaveLength(2); // 1 try + 1 retry
+      expect(urls.filter((u) => u.includes('googleapis.com'))).toHaveLength(1);
+      // A per-minute limit on Groq flags only Groq, briefly — not the whole AI.
+      expect(redis.setWithTtl).toHaveBeenCalledWith('ai-gateway:unavailable:groq', '1', 90);
+      expect(redis.setWithTtl).not.toHaveBeenCalledWith(
+        'ai-gateway:unavailable:gemini',
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
+    it('falls back to Gemini straight away when Groq answers with something unusable', async () => {
+      service = await build(bothKeys);
+      fetchMock.mockImplementation(async (url: string) =>
+        url.includes('groq.com')
+          ? ok({ choices: [{ message: { content: 'not json' } }] })
+          : ok(geminiText(grade)),
+      );
+
+      expect((await service.gradeWithRubric(request)).succeeded).toBe(true);
+    });
+
+    it('skips Groq entirely while its daily quota flag is set', async () => {
+      service = await build(bothKeys);
+      redis.exists.mockImplementation(async (key: string) => key.endsWith(':groq'));
+      fetchMock.mockResolvedValue(ok(geminiText(grade)));
+
+      expect((await service.gradeWithRubric(request)).succeeded).toBe(true);
+      expect(fetchMock.mock.calls.map(urlOf).every((u) => u.includes('googleapis.com'))).toBe(true);
+    });
+
+    it('flags Groq for a day on a daily token limit, then lets Gemini answer', async () => {
+      service = await build(bothKeys);
+      fetchMock.mockImplementation(async (url: string) =>
+        url.includes('groq.com')
+          ? httpError(429, 'Rate limit reached for tokens per day (TPD)')
+          : ok(geminiText(grade)),
+      );
+
+      expect((await service.gradeWithRubric(request)).succeeded).toBe(true);
+      expect(redis.setWithTtl).toHaveBeenCalledWith('ai-gateway:unavailable:groq', '1', 86_400);
+      // A daily limit is not retried on Groq.
+      expect(fetchMock.mock.calls.map(urlOf).filter((u) => u.includes('groq.com'))).toHaveLength(1);
+    });
+
+    it('fails only when BOTH providers fail', async () => {
+      service = await build(bothKeys);
+      fetchMock.mockResolvedValue(httpError(503, 'down'));
+
+      const result = await service.gradeWithRubric(request);
+
+      expect(result).toMatchObject({ succeeded: false, failure: 'unavailable' });
+      const urls = fetchMock.mock.calls.map(urlOf);
+      expect(urls.filter((u) => u.includes('groq.com'))).toHaveLength(2);
+      expect(urls.filter((u) => u.includes('googleapis.com'))).toHaveLength(3); // last in line: full retries
+    });
+
+    it('honours AI_PROVIDER_ORDER and skips a provider with no key', async () => {
+      service = await build({ ...bothKeys, aiProviderOrder: ['gemini', 'groq'] });
+      fetchMock.mockResolvedValueOnce(ok(geminiText(grade)));
+      expect((await service.gradeWithRubric(request)).succeeded).toBe(true);
+      expect(urlOf(fetchMock.mock.calls[0]!)).toContain('googleapis.com');
+
+      fetchMock.mockClear();
+      service = await build({ groqApiKey: '', aiProviderOrder: ['groq', 'gemini'] });
+      fetchMock.mockResolvedValueOnce(ok(geminiText(grade)));
+      expect((await service.gradeWithRubric(request)).succeeded).toBe(true);
+      expect(urlOf(fetchMock.mock.calls[0]!)).toContain('googleapis.com');
+    });
+
+    it('reports AI available while one provider still works, unavailable only when both are out', async () => {
+      service = await build(bothKeys);
+      redis.exists.mockImplementation(async (key: string) => key.endsWith(':groq'));
+      expect(await service.isAiAvailable()).toBe(true);
+
+      redis.exists.mockResolvedValue(true);
+      expect(await service.isAiAvailable()).toBe(false);
+    });
+
+    it('batches a multi-part answer through Groq in one request too', async () => {
+      service = await build(bothKeys);
+      const row = (part: number): Record<string, unknown> => ({
+        part,
+        criteria: [{ id: 'accuracy', matchPercent: 70 }],
+        feedback: null,
+      });
+      fetchMock.mockResolvedValueOnce(
+        ok({ choices: [{ message: { content: JSON.stringify({ parts: [row(1), row(2)] }) } }] }),
+      );
+
+      const result = await service.gradeWithRubricParts({
+        itemKind: 'Description',
+        question: 'Q',
+        criteria: request.criteria,
+        parts: [
+          { index: 0, modelAnswer: 'a', studentAnswer: 'x' },
+          { index: 1, modelAnswer: 'b', studentAnswer: 'y' },
+        ],
+      });
+
+      expect(result.succeeded).toBe(true);
+      expect(result.parts).toHaveLength(2);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('isAiAvailable', () => {
     it('reports available when the unavailable flag is unset', async () => {
       service = await build();
       redis.exists.mockResolvedValue(false);
 
       expect(await service.isAiAvailable()).toBe(true);
-      expect(redis.exists).toHaveBeenCalledWith('ai-gateway:unavailable');
+      expect(redis.exists).toHaveBeenCalledWith('ai-gateway:unavailable:gemini');
     });
 
     it('reports unavailable while the quota-exhaustion flag is set', async () => {

@@ -44,6 +44,10 @@ validates this file in CI.
 
 ### Under the hood
 
+- **Groq is now the first-choice AI for grading, with Gemini as the automatic backup**
+  (`GROQ_API_KEY`, `GROQ_MODEL`, `AI_PROVIDER_ORDER`). If Groq is rate-limited, down or gives an
+  unusable reply, the same answer is graded by Gemini, so students don't see the switch. The
+  "AI unavailable" notice only appears when both are out.
 - AI grading retries quota, timeout and server errors with growing waits, shares one limit on
   concurrent and per-minute AI calls across all students (`AI_MAX_CONCURRENT_CALLS`,
   `AI_MAX_CALLS_PER_MINUTE`), and grades a multi-part answer in a single request instead of one per
