@@ -41,7 +41,11 @@ echo "==> Pruning build cache down to ${BUILD_CACHE_MAX}"
 docker builder prune -f --max-used-space "$BUILD_CACHE_MAX"
 
 echo "==> Building images"
-compose build
+# --profile tools also rebuilds the `migrate` image. Without it `compose build` skips that service
+# (it only lives in the tools profile) and `compose run migrate` reuses a stale image whose
+# migrations folder is out of date, so new migrations silently never apply ("No pending
+# migrations") while the new API code already expects them.
+compose --profile tools build
 
 echo "==> Applying database migrations"
 compose run --rm migrate

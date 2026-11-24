@@ -63,6 +63,8 @@ validates this file in CI.
 
 ### Under the hood
 
+- **Deploys now always apply new database migrations.** The migration step was reusing an old
+  build, so a new migration could be skipped and break pages that read questions. (PR #97)
 - **Groq is now the first-choice AI for grading, with Gemini as the automatic backup**
   (`GROQ_API_KEY`, `GROQ_MODEL`, `AI_PROVIDER_ORDER`). If Groq is rate-limited, down or gives an
   unusable reply, the same answer is graded by Gemini, so students don't see the switch. The
