@@ -46,6 +46,8 @@ validates this file in CI.
 - **The Privacy tab now waits for your account details before showing a password form**, so a
   Google account no longer briefly (or wrongly) sees "Change password" instead of "Set a password".
   If the details can't load, you get a "Try again" button.
+- **C and C++ compile errors now show the compiler message** instead of a "service unavailable"
+  error. (PR #96)
 
 ### Admin
 
@@ -54,8 +56,15 @@ validates this file in CI.
   answer while reviewing. They still go through the normal review before students see them.
   (PR #92)
 
+- **Admin reviewers can now use their Dashboard, notifications and Profile**, which failed to load
+  before. They see question-bank figures and activity only, never student sign-ups or emails, and
+  are notified when questions are added, sent for review, approved or rejected.
+- **Admin reviewers' password reset emails now open the Admin app** instead of the Student app.
+
 ### Under the hood
 
+- **Deploys now always apply new database migrations.** The migration step was reusing an old
+  build, so a new migration could be skipped and break pages that read questions. (PR #97)
 - **Groq is now the first-choice AI for grading, with Gemini as the automatic backup**
   (`GROQ_API_KEY`, `GROQ_MODEL`, `AI_PROVIDER_ORDER`). If Groq is rate-limited, down or gives an
   unusable reply, the same answer is graded by Gemini, so students don't see the switch. The

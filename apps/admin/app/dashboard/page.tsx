@@ -75,9 +75,9 @@ const REVIEWER_ACTIVITY_ICONS: DashboardActivityItem['icon'][] = ['content', 're
  * figure never blanks the whole page. Rows stack into one column on phones.
  *
  * The Admin reviewer gets a trimmed version: the Students card without its "View students" link,
- * no User Growth or Weekly Sessions, and Recent Activity limited to question-bank events. The
- * backend should also leave those parts out of a reviewer's response; until it does, they're
- * filtered here.
+ * no User Growth or Weekly Sessions, and Recent Activity limited to question-bank events. The API
+ * leaves those parts out of a reviewer's response; they're also filtered here so the
+ * development-only `/preview/reviewer` (an admin's data, reviewer view) looks the same.
  */
 export default function AdminDashboardPage(): React.JSX.Element {
   // Must run before any guarded fetch below (e.g. `useAdminDashboardOverview`'s effect) picks up

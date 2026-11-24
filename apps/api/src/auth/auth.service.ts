@@ -460,14 +460,14 @@ export class AuthService {
    * awaited by it (see that method's doc comment for why). Never throws — `MailService` already
    * never throws, and `PasswordResetService`/Prisma failures here are logged rather than
    * propagated, since there is no caller left listening by the time this runs. The link points at
-   * the app the account actually signs in to — the Admin app for an ADMIN, the Student PWA for
-   * everyone else — so an admin finishing a reset lands on their own sign-in screen.
+   * the app the account actually signs in to — the Admin app for an ADMIN or ADMIN_REVIEWER, the
+   * Student PWA for a student — so staff finishing a reset land on their own sign-in screen.
    */
   private async sendResetEmail(userId: string, email: string, role: Role): Promise<void> {
     try {
       const token = await this.passwordReset.createResetToken(userId);
       const appUrl =
-        role === Role.ADMIN ? this.appConfig.adminFrontendUrl : this.appConfig.frontendUrl;
+        role === Role.STUDENT ? this.appConfig.frontendUrl : this.appConfig.adminFrontendUrl;
       const resetLink = `${appUrl}/reset-password?token=${token}`;
       await this.mail.sendPasswordResetEmail(
         email,
@@ -641,13 +641,18 @@ export class AuthService {
     });
   }
 
-  /** Ids of every admin except `exceptId` — who hears about another admin's Content Bank change. */
-  async listAdminIdsExcept(exceptId: string): Promise<string[]> {
-    const admins = await this.prisma.user.findMany({
-      where: { role: Role.ADMIN, id: { not: exceptId } },
+  /** Ids of every Admin and Admin reviewer except `exceptId` — who hears about someone else's
+   *  question bank change. */
+  async listStaffIdsExcept(exceptId: string): Promise<string[]> {
+    const staff = await this.prisma.user.findMany({
+      where: {
+        role: { in: [Role.ADMIN, Role.ADMIN_REVIEWER] },
+        softDeletedAt: null,
+        id: { not: exceptId },
+      },
       select: { id: true },
     });
-    return admins.map((admin) => admin.id);
+    return staff.map((user) => user.id);
   }
 
   /**

@@ -43,6 +43,13 @@ interface Judge0Result {
 const RUNNER_FIELDS = 'stdout,stderr,compile_output,message,time,memory,status';
 const REQUEST_TIMEOUT_MS = EXECUTION_MAX_POLL_MS + 5_000;
 
+/** Text fields Judge0 returns base64-encoded when `base64_encoded=true`. */
+const ENCODED_RESULT_FIELDS = ['stdout', 'stderr', 'compile_output', 'message'] as const;
+
+const toBase64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64');
+const fromBase64 = (encoded: string | null): string | null =>
+  encoded === null ? null : Buffer.from(encoded, 'base64').toString('utf8');
+
 /**
  * @description The only path from this backend to Judge0 (design rule #6, ARCHITECTURE.md §4).
  * Runs a coding practice item's source against each of its test cases and returns a pass/fail
@@ -50,7 +57,9 @@ const REQUEST_TIMEOUT_MS = EXECUTION_MAX_POLL_MS + 5_000;
  *
  * Flow: one `POST /submissions/batch` submits every test case as a separate Judge0 submission
  * (same source, different stdin/expected_output), then `GET /submissions/batch` is polled with a
- * fixed cap. If the batch is still running past `EXECUTION_MAX_POLL_MS` the call returns a
+ * fixed cap. Everything crosses the wire base64-encoded: with `base64_encoded=false` Judge0 refuses
+ * to return output that isn't valid UTF-8 (e.g. GCC diagnostics with typographic quotes) and the
+ * poll fails, which surfaced as a 503 on every C/C++ compile error. If the batch is still running past `EXECUTION_MAX_POLL_MS` the call returns a
  * `queued` verdict rather than blocking further (ARCHITECTURE.md §6) — the caller retries.
  *
  * This service never decides *whether* the student sees the result — the Mock Exam flow withholds
@@ -84,9 +93,9 @@ export class ExecutionService {
 
     const submissions: Judge0Submission[] = request.testCases.map((testCase) => ({
       language_id: languageId,
-      source_code: request.sourceCode,
-      stdin: testCase.stdin,
-      expected_output: testCase.expectedOutput,
+      source_code: toBase64(request.sourceCode),
+      stdin: toBase64(testCase.stdin),
+      expected_output: toBase64(testCase.expectedOutput),
       cpu_time_limit: EXECUTION_CPU_TIME_LIMIT_SECONDS,
       memory_limit: EXECUTION_MEMORY_LIMIT_KB,
     }));
@@ -136,7 +145,7 @@ export class ExecutionService {
   private async createBatch(submissions: Judge0Submission[]): Promise<string[]> {
     const body = await this.request<Array<{ token?: string }>>(
       'POST',
-      '/submissions/batch?base64_encoded=false',
+      '/submissions/batch?base64_encoded=true',
       { submissions },
     );
     const tokens = body
@@ -153,7 +162,7 @@ export class ExecutionService {
 
   /** @returns the per-token results, or `null` if the batch is still running past the cap. */
   private async pollBatch(tokens: string[]): Promise<Judge0Result[] | null> {
-    const query = `tokens=${tokens.join(',')}&base64_encoded=false&fields=${RUNNER_FIELDS}`;
+    const query = `tokens=${tokens.join(',')}&base64_encoded=true&fields=${RUNNER_FIELDS}`;
     const maxAttempts = Math.max(1, Math.ceil(EXECUTION_MAX_POLL_MS / EXECUTION_POLL_INTERVAL_MS));
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -166,10 +175,16 @@ export class ExecutionService {
           submission.status.id === JUDGE0_STATUS.IN_QUEUE ||
           submission.status.id === JUDGE0_STATUS.PROCESSING,
       );
-      if (!stillRunning) return submissions;
+      if (!stillRunning) return submissions.map((submission) => this.decodeResult(submission));
       if (attempt < maxAttempts - 1) await this.sleep(EXECUTION_POLL_INTERVAL_MS);
     }
     return null;
+  }
+
+  private decodeResult(result: Judge0Result): Judge0Result {
+    const decoded = { ...result };
+    for (const field of ENCODED_RESULT_FIELDS) decoded[field] = fromBase64(result[field]);
+    return decoded;
   }
 
   private toTestCaseResult(result: Judge0Result, name?: string): TestCaseResult {

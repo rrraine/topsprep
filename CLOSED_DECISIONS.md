@@ -50,6 +50,15 @@ out into the dated sections below.
   via the review queue's second-admin step) is decided when the exam is built — see the follow-up
   entry then. `.claude/CLAUDE.md` and the `topsprep-context` skill were updated to match.
 
+- **2026-11-24 — Admin reviewers may use the Dashboard, notifications and Profile.** The developer
+  asked for `ADMIN_REVIEWER` to be allowed on `GET /admin/dashboard/overview`,
+  `/admin/notifications/*` and `GET`/`PATCH /admin/profile` (the Admin app already showed those
+  pages; the API refused them). Implementation choice: the API trims what a reviewer gets. The
+  dashboard has no sign-ups, growth or sessions; the bell has question-bank notices only (pending
+  review, Mock Exam pool, other staff's question changes), with no students, Mock Exam results or
+  grading failures. User Management, publishing from the Content Bank and deleting stay Admin-only.
+  Reviewers count as admins for sign-in links, so their password-reset email opens the Admin app.
+
 - **2026-11-23 — Practical Playground will use an embedded draw.io canvas (approach A).** (Originally
   scoped as "UML Playground"; widened — see the scope entry below.) The developer chose to embed
   real draw.io (diagrams.net) for students to draw diagram answers (use case, class, sequence,
