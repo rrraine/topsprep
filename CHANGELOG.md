@@ -54,6 +54,11 @@ validates this file in CI.
   answer while reviewing. They still go through the normal review before students see them.
   (PR #92)
 
+- **Admin reviewers can now use their Dashboard, notifications and Profile**, which failed to load
+  before. They see question-bank figures and activity only, never student sign-ups or emails, and
+  are notified when questions are added, sent for review, approved or rejected.
+- **Admin reviewers' password reset emails now open the Admin app** instead of the Student app.
+
 ### Under the hood
 
 - **Groq is now the first-choice AI for grading, with Gemini as the automatic backup**
