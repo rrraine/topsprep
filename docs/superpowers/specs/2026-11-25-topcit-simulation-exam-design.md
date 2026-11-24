@@ -81,3 +81,5 @@ the Mock Exam and Practical Playground cards.
 ## Out of scope
 
 TOPCIT level estimate, leaderboard/percentile, offline use, any other real item.
+
+> **Plan:** `docs/superpowers/plans/2026-11-25-topcit-simulation-exam.md` is authoritative where it differs from this design (simulation-specific time options 60/90/120/180, server-enforced feedback timing and time limit, uneven multi-part questions split, figures served by https URL).
