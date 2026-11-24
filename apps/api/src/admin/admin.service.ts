@@ -35,6 +35,12 @@ const NEW_USER_ROLE_TO_ROLE: Record<NewUserRole, Role> = {
   'admin-reviewer': Role.ADMIN_REVIEWER,
 };
 
+/** Profile page's "Account type" for the roles that can open it. */
+const ACCOUNT_TYPE_LABEL: Partial<Record<Role, string>> = {
+  [Role.ADMIN]: 'Administrator',
+  [Role.ADMIN_REVIEWER]: 'Admin reviewer',
+};
+
 const MEMBER_SINCE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Manila',
   month: 'short',
@@ -62,8 +68,13 @@ export class AdminService {
    * "With roadmap" counts students with answer-backed mastery estimates, since the roadmap is
    * computed from them on read. Every published item is eligible for Mock Exam papers, so the
    * Mock Exam pool equals the published count.
+   *
+   * An Admin reviewer gets a trimmed version: `userGrowth` and `weeklySessions` are empty and
+   * `recentActivity` has question-bank events only, so no student's email reaches them.
+   * @param role - The viewer's role, from the JWT.
    */
-  async getDashboardOverview(): Promise<AdminDashboardOverview> {
+  async getDashboardOverview(role: Role): Promise<AdminDashboardOverview> {
+    const isAdmin = role === Role.ADMIN;
     const weekStart = startOfStudyWeek(new Date());
     const [
       userStats,
@@ -77,8 +88,8 @@ export class AdminService {
       this.authService.getStudentStats(),
       this.contentBankService.getContentStats(),
       this.contentBankService.listTopicsWithItemCounts(),
-      this.authService.getMonthlyRegistrationCounts(6),
-      this.buildRecentActivity(),
+      isAdmin ? this.authService.getMonthlyRegistrationCounts(6) : [],
+      this.buildRecentActivity(isAdmin),
       this.progressSyncService.getPlatformActivity(weekStart),
       this.progressSyncService.getCohortMastery(),
     ]);
@@ -108,10 +119,12 @@ export class AdminService {
         label: entry.monthStart.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }),
         value: entry.count,
       })),
-      weeklySessions: WEEKDAY_LABELS.map((label, index) => ({
-        label,
-        value: activity.sessionsByDay[index] ?? 0,
-      })),
+      weeklySessions: isAdmin
+        ? WEEKDAY_LABELS.map((label, index) => ({
+            label,
+            value: activity.sessionsByDay[index] ?? 0,
+          }))
+        : [],
       contentDistribution: toContentDistribution(topics),
       recentActivity,
       studentMastery: {
@@ -143,7 +156,7 @@ export class AdminService {
   }
 
   /**
-   * @description The signed-in Admin's own Profile page. Only identity fields `User` actually
+   * @description The signed-in Admin's or Admin reviewer's own Profile page. Only identity fields `User` actually
    * stores are real (name, email, member-since); department, last login, 2FA, active
    * sessions, and notification preferences have no backing data yet and return their empty shapes
    * rather than fabricated values — the Admin client already renders those as empty states.
@@ -167,7 +180,7 @@ export class AdminService {
           .toUpperCase(),
       },
       accountDetails: {
-        accountType: 'Administrator',
+        accountType: ACCOUNT_TYPE_LABEL[user.role] ?? '',
         memberSince: MEMBER_SINCE_FORMATTER.format(user.createdAt),
         lastLogin: '',
       },
@@ -234,10 +247,17 @@ export class AdminService {
     };
   }
 
-  /** Merges recent registrations and recent review-queue events into one timestamp-sorted feed. */
-  private async buildRecentActivity(): Promise<DashboardActivityItem[]> {
+  /**
+   * Merges recent registrations and recent review-queue events into one timestamp-sorted feed.
+   * Registrations carry student emails, so they're only read when `includeRegistrations` is set.
+   */
+  private async buildRecentActivity(
+    includeRegistrations: boolean,
+  ): Promise<DashboardActivityItem[]> {
     const [recentUsers, recentDrafts] = await Promise.all([
-      this.authService.getRecentRegistrations(RECENT_ACTIVITY_SOURCE_LIMIT),
+      includeRegistrations
+        ? this.authService.getRecentRegistrations(RECENT_ACTIVITY_SOURCE_LIMIT)
+        : [],
       this.contentBankService.getRecentDraftEvents(RECENT_ACTIVITY_SOURCE_LIMIT),
     ]);
 
