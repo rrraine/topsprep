@@ -46,6 +46,8 @@ validates this file in CI.
 - **The Privacy tab now waits for your account details before showing a password form**, so a
   Google account no longer briefly (or wrongly) sees "Change password" instead of "Set a password".
   If the details can't load, you get a "Try again" button.
+- **C and C++ compile errors now show the compiler message** instead of a "service unavailable"
+  error. (PR #96)
 
 ### Admin
 
