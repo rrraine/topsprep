@@ -59,3 +59,9 @@ Thumbs.db
 
 # Misc
 *.local
+
+# TOPCIT Simulation Exam source material and generated import data — real TOPCIT items, never
+# committed (CLAUDE.md design rule 2; CLOSED_DECISIONS.md BACKEND 2026-11-24).
+docs/TOPCIT Simulation Pre-Assessment Exam Questions.txt
+docs/Simulation Question Images/
+packages/db/seed-data/private/
