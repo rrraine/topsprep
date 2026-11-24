@@ -36,6 +36,16 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-11-25 — TOPCIT Simulation Exam: fixed paper, raw points, per-attempt feedback and timer.**
+  Confirmed with the developer: a fixed paper from the TOPCIT simulation set (see 2026-11-24); the
+  result is raw points out of the paper total, no TOPCIT level; before each attempt the student
+  chooses **instant feedback (default) or feedback at the end**, and **no time limit (default) or
+  a time limit**; the AI drafts the answer key and the developer approves it in chat. Built on the
+  Zen/targeted practice-session engine with a fixed item list (not the Mock Exam engine), so Mock
+  Exam rule 5 does not apply to it. Q18 is held back until its missing status/interview text is
+  supplied. Name proposed as "TOPCIT Simulation Exam" (not "Official"); design:
+  `docs/superpowers/specs/2026-11-25-topcit-simulation-exam-design.md`.
+
 - **2026-11-24 — Real TOPCIT simulation-exam questions allowed for ONE fixed-paper exam
   ("Official TOPCIT Mock Simulation Exam"); design rule 2 amended.** The developer stated the team
   may reproduce the TOPCIT Simulation Exam question set it holds
@@ -646,6 +656,12 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   `PRE_ASSESSMENT_NOT_REVIEWED` (503).
 
 ## DATABASE
+
+- **2026-11-25 — Schema change confirmed for the TOPCIT Simulation Exam.** The developer confirmed:
+  new `simulation_exams` and `simulation_exam_items` tables (the fixed paper: exam, question,
+  position, points), a nullable `questions.simulation_exam_id` marking simulation-only questions,
+  and the way a practice session records that it is running the simulation (settled in the plan).
+  Nothing existing is changed. Details and the migration report follow when it is built.
 
 - **2026-11-23 — Practical questions schema (migration `20261123073038_practical_questions`).**
   Confirmed with the developer: new enum `PracticalKind` (`USE_CASE`, `CLASS`, `SEQUENCE`,

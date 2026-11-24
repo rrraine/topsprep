@@ -1,6 +1,6 @@
 # TOPCIT Simulation Exam — design
 
-Date: 2026-11-25 · Status: **draft, awaiting approval** · Branch base: `feat/gianna/uml-playground`
+Date: 2026-11-25 · Status: **approved by the developer (2026-11-25), revised for per-attempt options** · Branch base: `feat/gianna/uml-playground`
 
 This document describes the feature only. It contains none of the exam's question text: that
 material is real TOPCIT content (CLAUDE.md rule 2 exception, `CLOSED_DECISIONS.md` BACKEND
@@ -18,16 +18,20 @@ the Mock Exam and Practical Playground cards.
 - Source: the TOPCIT Simulation Exam question set in `docs/` (20 questions, 510 raw points).
 - Score shown as **raw points out of the paper total** (and a percentage). No TOPCIT level and
   no `readinessEstimate` (a 510-point paper cannot honestly be scaled to the 1000-point scale).
-- **No time limit.**
+- **Chosen before each attempt** (the developer's rule): _feedback_ = instant feedback after each
+  question (**default**) or only at the end; _time_ = no time limit (**default**) or a time limit
+  picked from the same choices Zen setup offers.
 - The AI drafts the answer key; the developer reviews it in chat before anything goes live.
 
 ## My calls (change any of these)
 
 1. **Name:** "TOPCIT Simulation Exam", not "Official …". The paper is a practice set; the word
    "official" would imply it is the real exam, which the project's wording rules avoid.
-2. **Exam conditions without a timer:** answer all questions, then submit; no answer key,
-   explanations or correctness shown until submission (same as Mock Exam rule 5). Answers
-   autosave and the attempt can be resumed. Unlimited retakes; one open attempt at a time.
+2. **Feedback and timer are the student's choice** (see above). Because the student may choose
+   instant feedback, this exam is **not** a Mock Exam and Mock Exam rule 5 (zero feedback)
+   does not apply to it; with "at the end" chosen, no key or correctness is shown until the
+   attempt is submitted. The attempt can be resumed; unlimited retakes; one open attempt at
+   a time.
 3. **Question types:** MCQ / short answer / descriptive / critical-thinking with
    sub-questions as the content bank already models them. Q19 mixes three kinds of task, and
    a question may not mix types, so it becomes three linked questions (activity diagram,
@@ -35,12 +39,13 @@ the Mock Exam and Practical Playground cards.
    code/pseudo-code/SQL answers stay as text answers (the code kinds do not cover pseudo-code
    or SQL).
 4. **Kept out of every other pool.** Simulation questions are marked so Zen, targeted
-   practice, the adaptive Mock Exam, Practical Playground, the Knowledge Map/mastery updates
-   and the original-authored bank never serve them. Simulation attempts are excluded from
-   Mock Exam history, benchmark and mastery so they cannot skew either.
-5. **Reuse the Mock Exam engine** (attempt, autosave, grading, per-item results, report) with a
-   fixed item list instead of assembling a random paper; only the paper source, the missing
-   timer and the scoring display differ.
+   practice, the adaptive Mock Exam, Practical Playground and the original-authored bank never
+   serve them. Simulation attempts do not update mastery, and are excluded from Mock Exam
+   history and benchmark, so they cannot skew either (my call; reversible later).
+5. **Reuse the Zen/targeted practice-session engine** (it already supports "check each / check at
+   the end", an optional time limit, per-item grading and the results pages, as the Practical
+   Playground does) with a **fixed item list** instead of adaptive selection. Only the paper
+   source and the raw-points display differ. Not the Mock Exam engine.
 6. **Figures** (three images supplied) are attached to the questions as image context blocks;
    they are git-ignored like the text.
 
@@ -51,8 +56,8 @@ the Mock Exam and Practical Playground cards.
 - New nullable `questions.simulation_exam_id` FK marking a question as simulation-only.
 - Pool reads add `simulation_exam_id IS NULL` through the central `PUBLISHED_QUESTION_FILTER`;
   the simulation engine reads with its own filter.
-- Possibly a nullable `simulation_exam_id` on the mock-exam attempt rows (to be settled in
-  the plan after reading the attempt model).
+- A new `PracticeSession` mode (or a `simulationExamId` link on the session) so a session knows
+  it is running the fixed paper; to be settled in the plan after reading the session model.
 
 ## Content and review
 
@@ -64,13 +69,15 @@ the Mock Exam and Practical Playground cards.
 
 ## Open items
 
-- **Q18** (customer system backup, 60 points): the supplied image is a copy of the Q3
-  Person/Beverage class diagram, and the status/interview text the question refers to is
-  absent. It cannot be answered as given. Excluded until the real text is supplied.
+- **Q18** (customer system backup, 60 points): the two sub-questions were supplied (analyse the
+  current backup policy's problems; recommend the best total/differential/archive-log backup
+  method from the interview) but **not** the "current status" and interview text they depend
+  on; the supplied image is a copy of the Q3 class diagram. It cannot be answered as given.
+  Excluded until that text is supplied.
 - **Q20 sub-question 2** says "Functional requirement"; the paper has none. It is read as the
   Performance requirement.
 - Q4's figure (supplied) disagrees with the garbled text in the file; the figure wins.
 
 ## Out of scope
 
-Timer, TOPCIT level estimate, leaderboard/percentile, offline use, any other real item.
+TOPCIT level estimate, leaderboard/percentile, offline use, any other real item.
