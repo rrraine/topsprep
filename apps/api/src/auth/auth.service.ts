@@ -641,13 +641,18 @@ export class AuthService {
     });
   }
 
-  /** Ids of every admin except `exceptId` — who hears about another admin's Content Bank change. */
-  async listAdminIdsExcept(exceptId: string): Promise<string[]> {
-    const admins = await this.prisma.user.findMany({
-      where: { role: Role.ADMIN, id: { not: exceptId } },
+  /** Ids of every Admin and Admin reviewer except `exceptId` — who hears about someone else's
+   *  question bank change. */
+  async listStaffIdsExcept(exceptId: string): Promise<string[]> {
+    const staff = await this.prisma.user.findMany({
+      where: {
+        role: { in: [Role.ADMIN, Role.ADMIN_REVIEWER] },
+        softDeletedAt: null,
+        id: { not: exceptId },
+      },
       select: { id: true },
     });
-    return admins.map((admin) => admin.id);
+    return staff.map((user) => user.id);
   }
 
   /**
