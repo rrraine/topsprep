@@ -19,6 +19,7 @@ import {
   SHORT_ANSWER_POINTS,
   type ContentBankItemType,
   type GradedPreAssessmentResponse,
+  type PracticalKindValue,
   type PracticeConfig,
   type PreAssessmentDomainScore,
   type TopcitModuleCode,
@@ -172,8 +173,11 @@ export interface RecentSessionInfo {
   completedAt: Date;
   /** Zen/Mock Exam only — 1-based ordinal among the student's sessions of the same mode
    *  (`getPracticeSessionSummary`'s same scheme), e.g. "Zen Session #3". `null` for Targeted,
-   *  which is named by its topic instead (Standards §6.11). */
+   *  which is named by its topic instead (Standards §6.11) — except a Practical Playground
+   *  (`practicalOnly`) Targeted session, which is numbered among those sessions. */
   sessionNumber: number | null;
+  /** Targeted only — the session was a Practical Playground run (`config.practicalOnly`). */
+  practicalOnly: boolean;
   /** Targeted only — names of the Topics the session was started against, in pick order. Empty
    *  when none can be resolved (e.g. a Topic was removed). */
   targetedTopicNames: string[];
@@ -202,8 +206,11 @@ export interface PracticeSessionInfo {
   id: string;
   mode: SessionMode;
   status: SessionStatus;
-  /** 1-based ordinal of this session among the student's sessions of the same mode. */
+  /** 1-based ordinal of this session among the student's sessions of the same mode (a Practical
+   *  Playground run is numbered among Practical Playground runs only, like Recent sessions). */
   sessionNumber: number;
+  /** Targeted only — the session was a Practical Playground run (`config.practicalOnly`). */
+  practicalOnly: boolean;
   /** Items already answered in this session, in answer order. */
   answeredItemIds: string[];
 }
@@ -219,10 +226,11 @@ export interface SessionResponseDetail {
   responsePayload: Prisma.JsonValue;
   type: QuestionType;
   criticalThinkingScore: number | null;
+  practicalKind: PracticalKindValue | null;
   question: string;
   aiExplanationText: string;
   mcqOption: { options: string[]; correctAnswer: string[] } | null;
-  modelAnswer: { modelText: string[] } | null;
+  modelAnswer: { modelText: string[]; modelDiagramXml: string | null } | null;
   /** Domain code, e.g. `M1`. */
   domainCode: string;
   /** Domain name, e.g. `Software Development`. */
@@ -348,6 +356,11 @@ function toDomainMatches(
 // Practice setup) does, regardless of its own check:'each'/'end' choice — it's deliberate
 // practice on chosen topics either way, not a withheld-feedback exam.
 const LEARNING_MODES: ReadonlySet<SessionMode> = new Set([SessionMode.ZEN, SessionMode.TARGETED]);
+
+/** Whether a stored session `config` JSON is a Practical Playground run (`practicalOnly`). */
+function isPracticalOnly(config: unknown): boolean {
+  return (config as { practicalOnly?: unknown } | null)?.practicalOnly === true;
+}
 
 /** `ContentBankItemType`/`LibraryQuestionType` → `QuestionType` — the same mapping
  *  `ContentBankService`'s (private) `fromContentBankItemType` makes, duplicated here in miniature
@@ -632,6 +645,14 @@ export class ProgressSyncService {
     }
     if (mode === SessionMode.TARGETED && !config) {
       throw new BadRequestException('TARGETED sessions need a config');
+    }
+    if (config?.practicalOnly) {
+      const practicalCount = await this.prisma.question.count({
+        where: { ...PUBLISHED_QUESTION_FILTER, practicalKind: { not: null } },
+      });
+      if (practicalCount === 0) {
+        throw new BadRequestException('No practical questions are available yet');
+      }
     }
 
     return this.prisma.practiceSession.create({
@@ -1076,10 +1097,19 @@ export class ProgressSyncService {
     const sessionNumbers = new Map<string, number>();
     await Promise.all(
       sessions
-        .filter((session) => session.mode !== SessionMode.TARGETED)
+        .filter(
+          (session) => session.mode !== SessionMode.TARGETED || isPracticalOnly(session.config),
+        )
         .map(async (session) => {
           const sessionNumber = await this.prisma.practiceSession.count({
-            where: { userId, mode: session.mode, startedAt: { lte: session.startedAt } },
+            where: {
+              userId,
+              mode: session.mode,
+              ...(session.mode === SessionMode.TARGETED
+                ? { config: { path: ['practicalOnly'], equals: true } }
+                : {}),
+              startedAt: { lte: session.startedAt },
+            },
           });
           sessionNumbers.set(session.id, sessionNumber);
         }),
@@ -1090,6 +1120,7 @@ export class ProgressSyncService {
       mode: session.mode,
       completedAt: session.completedAt ?? session.startedAt,
       sessionNumber: sessionNumbers.get(session.id) ?? null,
+      practicalOnly: session.mode === SessionMode.TARGETED && isPracticalOnly(session.config),
       targetedTopicNames: (topicIdsBySession.get(session.id) ?? []).flatMap((id) => {
         const name = topicNameById.get(id);
         return name ? [name] : [];
@@ -1209,9 +1240,15 @@ export class ProgressSyncService {
     if (!session || session.userId !== userId) {
       throw new NotFoundException('Practice session not found');
     }
+    const practicalOnly = session.mode === SessionMode.TARGETED && isPracticalOnly(session.config);
     const [sessionNumber, answered] = await Promise.all([
       this.prisma.practiceSession.count({
-        where: { userId, mode: session.mode, startedAt: { lte: session.startedAt } },
+        where: {
+          userId,
+          mode: session.mode,
+          ...(practicalOnly ? { config: { path: ['practicalOnly'], equals: true } } : {}),
+          startedAt: { lte: session.startedAt },
+        },
       }),
       this.prisma.questionResponse.findMany({
         where: { sessionId },
@@ -1224,6 +1261,7 @@ export class ProgressSyncService {
       mode: session.mode,
       status: session.status,
       sessionNumber,
+      practicalOnly,
       answeredItemIds: answered.map((row) => row.questionId),
     };
   }
@@ -1248,10 +1286,11 @@ export class ProgressSyncService {
     const questionSelect = {
       type: true,
       criticalThinkingScore: true,
+      practicalKind: true,
       questionText: true,
       aiExplanationText: true,
       mcqOption: { select: { options: true, correctAnswer: true } },
-      modelAnswer: { select: { modelText: true } },
+      modelAnswer: { select: { modelText: true, modelDiagramXml: true } },
       topic: {
         select: {
           id: true,
@@ -1281,6 +1320,7 @@ export class ProgressSyncService {
       questionId,
       type: question.type,
       criticalThinkingScore: question.criticalThinkingScore,
+      practicalKind: question.practicalKind,
       question: question.questionText,
       aiExplanationText: question.aiExplanationText,
       mcqOption: question.mcqOption,
@@ -1301,7 +1341,18 @@ export class ProgressSyncService {
     }));
 
     const answeredById = new Map(answered.map((detail) => [detail.questionId, detail]));
-    const servedIds = [...new Set(session.servedItemIds)];
+    // A Mock Exam doesn't track `servedItemIds`: its paper is fixed, so the review lists every
+    // slot in paper order — questions left blank included — instead of only the answered ones.
+    const servedIds =
+      session.mode === SessionMode.MOCK_EXAM
+        ? (
+            await this.prisma.mockExamItem.findMany({
+              where: { sessionId },
+              orderBy: { position: 'asc' },
+              select: { questionId: true },
+            })
+          ).map((slot) => slot.questionId)
+        : [...new Set(session.servedItemIds)];
     const skippedIds = servedIds.filter((questionId) => !answeredById.has(questionId));
     const skippedQuestions = skippedIds.length
       ? await this.prisma.question.findMany({
@@ -1619,11 +1670,15 @@ export class ProgressSyncService {
         select: { questionId: true },
       }),
       this.prisma.question.findMany({
-        where: {
-          ...PUBLISHED_QUESTION_FILTER,
-          topicId: { in: config.subtopicIds },
-          ...(config.types.length > 0 ? { type: { in: config.types.map(itemTypeFor) } } : {}),
-        },
+        // Practical Playground draws from every published practical item — it has no topic or
+        // type picker, so an empty `subtopicIds` must not produce an empty pool.
+        where: config.practicalOnly
+          ? { ...PUBLISHED_QUESTION_FILTER, practicalKind: { not: null } }
+          : {
+              ...PUBLISHED_QUESTION_FILTER,
+              topicId: { in: config.subtopicIds },
+              ...(config.types.length > 0 ? { type: { in: config.types.map(itemTypeFor) } } : {}),
+            },
         select: { id: true },
         orderBy: { createdAt: 'asc' },
       }),

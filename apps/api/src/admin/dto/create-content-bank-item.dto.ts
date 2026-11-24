@@ -15,6 +15,9 @@ import {
   CONTENT_BANK_ITEM_TYPES,
   CONTENT_BANK_STATUSES,
   CRITICAL_THINKING_SCORE_TIERS,
+  DIAGRAM_ANSWER_MAX_CHARS,
+  PRACTICAL_KINDS,
+  type PracticalKindValue,
   type ContentBankItemType,
   type ContentBankStatus,
   type CreateContentBankItemInput,
@@ -108,4 +111,14 @@ export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @IsInt()
   @IsIn(CRITICAL_THINKING_SCORE_TIERS)
   criticalThinkingScore?: number;
+
+  // --- practical (critical-thinking only; cross-field rules are checked in the service) ---
+  @IsOptional()
+  @IsIn(PRACTICAL_KINDS)
+  practicalKind?: PracticalKindValue;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(DIAGRAM_ANSWER_MAX_CHARS)
+  modelDiagramXml?: string;
 }

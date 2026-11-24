@@ -2,12 +2,15 @@
 
 import { useState } from 'react';
 import { GoogleIcon } from '../icons/GoogleIcon';
+import { Checkbox } from '../Checkbox';
 import { PasswordField } from '../PasswordField';
 import { AUTH_BRAND_TOKENS, type AuthBrand } from './auth-brand';
 
 export interface SignInCredentials {
   email: string;
   password: string;
+  /** "Remember me": keep the session across a browser restart. */
+  rememberMe: boolean;
 }
 
 export interface SignInFormProps {
@@ -74,6 +77,9 @@ export function SignInForm({
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState<{ email?: boolean; password?: boolean }>({});
   const [submitted, setSubmitted] = useState(false);
+  // On by default: it keeps the stay-signed-in behaviour, and unchecking is the opt-out for
+  // shared computers.
+  const [rememberMe, setRememberMe] = useState(true);
   const tokens = AUTH_BRAND_TOKENS[brand];
 
   const fieldErrors = validate(email, password);
@@ -85,7 +91,7 @@ export function SignInForm({
     if (isSubmitting) return;
     setSubmitted(true);
     if (Object.keys(validate(email, password)).length > 0) return;
-    onSignIn?.({ email, password });
+    onSignIn?.({ email, password, rememberMe });
   }
 
   return (
@@ -144,6 +150,14 @@ export function SignInForm({
             errorInputClassName={`w-full ${tokens.errorInput}`}
             errorTextClassName={tokens.errorText}
             toggleClassName={tokens.toggle}
+          />
+        </div>
+
+        <div className="pb-3">
+          <Checkbox
+            checked={rememberMe}
+            onChange={() => setRememberMe((previous) => !previous)}
+            label="Remember me"
           />
         </div>
 

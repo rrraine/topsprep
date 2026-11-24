@@ -1,6 +1,9 @@
 import type { SessionResultItem } from '@topsprep/types';
 import { ChevronDownIcon } from '@topsprep/ui';
-import { LIBRARY_QUESTION_TYPE_LABEL } from '../../../../constants/library.constant';
+import {
+  LIBRARY_QUESTION_TYPE_LABEL,
+  PRACTICAL_QUESTION_TYPE_LABEL,
+} from '../../../../constants/library.constant';
 
 export interface QuestionRowProps {
   item: SessionResultItem;
@@ -44,7 +47,10 @@ export function QuestionRow({ item, onOpen }: QuestionRowProps): React.JSX.Eleme
         </span>
         <span className="min-w-0">
           <p className="truncate text-[11px] text-pb-muted">
-            {item.domain} {item.domainName} · {LIBRARY_QUESTION_TYPE_LABEL[item.type]}
+            {item.domain} {item.domainName} ·{' '}
+            {item.type === 'diagram' || item.type === 'code'
+              ? PRACTICAL_QUESTION_TYPE_LABEL[item.type]
+              : LIBRARY_QUESTION_TYPE_LABEL[item.type]}
           </p>
           <p className="truncate text-[13px] font-semibold text-pb-ink">{item.questionText}</p>
         </span>

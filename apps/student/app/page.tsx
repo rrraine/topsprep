@@ -146,11 +146,11 @@ function SignInPage(): React.JSX.Element {
       .then(({ user, accessToken }) => {
         setAccessToken(accessToken);
         const role = toSessionRole(user.role);
-        setSessionCookie(role, {
-          email: user.email,
-          firstName: user.firstName,
-          lastName: user.lastName,
-        });
+        setSessionCookie(
+          role,
+          { email: user.email, firstName: user.firstName, lastName: user.lastName },
+          { remember: credentials.rememberMe },
+        );
 
         if (isStaffRole(role)) {
           // An Admin or Admin reviewer account signed in from the Student app — hand off to the Admin app instead

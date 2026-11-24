@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsIn,
   IsInt,
@@ -14,6 +15,7 @@ import {
   IsUUID,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -24,11 +26,13 @@ const CHECK_MODES = ['each', 'end'] as const;
 export class PracticeConfigDto {
   /** `Area.code`, e.g. `M1` — carried for display only, never used to scope the item pool
    *  (`subtopicIds` already pins it exactly). */
+  @ValidateIf((config: PracticeConfigDto) => !config.practicalOnly)
   @IsString()
   @IsNotEmpty()
   domain!: string;
 
   /** `Topic.id`s (the Library's "Subtopic" — see `library.interface.ts`). */
+  @ValidateIf((config: PracticeConfigDto) => !config.practicalOnly)
   @IsArray()
   @ArrayMinSize(1)
   @ArrayUnique()
@@ -51,6 +55,12 @@ export class PracticeConfigDto {
 
   @IsIn(CHECK_MODES)
   check!: (typeof CHECK_MODES)[number];
+
+  /** Practical Playground: draws from every published practical item, so `domain` and
+   *  `subtopicIds` are not required (the Playground has no topic picker). */
+  @IsOptional()
+  @IsBoolean()
+  practicalOnly?: boolean;
 }
 
 /** Payload for `POST /student/practice/sessions`. `config` is TARGETED-only — omitted for every

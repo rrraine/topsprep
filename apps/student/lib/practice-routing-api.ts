@@ -1,13 +1,15 @@
-import type {
-  CodeExecutionResult,
-  CodeTestCase,
-  NextPracticeItemsResult,
-  PracticeItemAnswer,
-  PracticeQuestion,
-  PracticeResponseResult,
-  PracticeSessionSummary,
-  RubricCriterionScore,
-  StudentPracticeItem,
+import {
+  PRACTICAL_CODE_LANGUAGES,
+  type CodeExecutionResult,
+  type CodeTestCase,
+  type NextPracticeItemsResult,
+  type PracticeItemAnswer,
+  type PracticeQuestion,
+  type PracticalCodeLanguage,
+  type PracticeResponseResult,
+  type PracticeSessionSummary,
+  type RubricCriterionScore,
+  type StudentPracticeItem,
 } from '@topsprep/types';
 import { readApiErrorMessage } from '@topsprep/ui/api-error';
 import { authHeader } from '@topsprep/ui/auth-token';
@@ -134,6 +136,27 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
       explanation: '',
     };
   }
+  if (content.type === 'diagram') {
+    return {
+      ...meta,
+      type: 'diagram',
+      prompt: item.question,
+      practicalKind: content.practicalKind,
+      modelAnswer: '',
+      modelDiagramXml: '',
+      explanation: '',
+    };
+  }
+  if (content.type === 'code') {
+    return {
+      ...meta,
+      type: 'code',
+      prompt: item.question,
+      practicalKind: content.practicalKind,
+      modelAnswer: '',
+      explanation: '',
+    };
+  }
   return {
     ...meta,
     type: 'critical-thinking',
@@ -151,8 +174,14 @@ export function toPracticeQuestion(item: StudentPracticeItem): PracticeQuestion 
  * Critical Thinking are each sent whole, tagged with their own matching type — the backend's
  * `parsePracticeItemAnswer` rejects an `answer.type` that doesn't match `content.type`.
  */
-export function toFreeTextAnswer(item: StudentPracticeItem, value: string): PracticeItemAnswer {
+export function toFreeTextAnswer(
+  item: StudentPracticeItem,
+  value: string,
+  language: PracticalCodeLanguage = 'python',
+): PracticeItemAnswer {
   const content = item.content;
+  if (content.type === 'diagram') return { type: 'diagram', xml: value };
+  if (content.type === 'code') return { type: 'code', code: value, language };
   if (content.type === 'short-answer') {
     // Several-answer questions keep one answer per line (an answer may itself contain a comma);
     // single-answer ones also accept comma/semicolon-separated entries.
@@ -186,6 +215,29 @@ export function gradeFeedbackOf(result: PracticeResponseResult): string | null {
   if (grading.methods.includes('revealed')) return null;
   if (grading.status === 'ungraded' || grading.pointsAwarded === null) return null;
   return grading.feedback ?? null;
+}
+
+/** The score and AI feedback the practical (diagram/code) templates show once graded — `pointsAwarded`
+ *  is `null` when grading couldn't produce a verdict or the answer was revealed unanswered. */
+export function toPracticalResult(result: PracticeResponseResult): {
+  pointsAwarded: number | null;
+  maxPoints: number;
+  feedback: string | null;
+} {
+  const { grading } = result;
+  const noVerdict = grading.status === 'ungraded' || grading.pointsAwarded === null;
+  return {
+    pointsAwarded: noVerdict ? null : grading.pointsAwarded,
+    maxPoints: grading.maxPoints,
+    feedback: gradeFeedbackOf(result),
+  };
+}
+
+/** Narrows a stored language string to a supported one — python when missing or unknown. */
+export function toPracticalLanguage(value: string | undefined): PracticalCodeLanguage {
+  return (PRACTICAL_CODE_LANGUAGES as readonly string[]).includes(value ?? '')
+    ? (value as PracticalCodeLanguage)
+    : 'python';
 }
 
 /** Multi-part Description/Critical Thinking criterion ids are prefixed `qN-` by `GradingService`
@@ -256,6 +308,17 @@ export function applyGradedResult(
       correctOptionId: reveal.correctOptionId ?? '',
       explanation: result.explanation,
     };
+  }
+  if (question.type === 'diagram') {
+    return {
+      ...question,
+      modelAnswer: reveal.modelAnswer ?? '',
+      modelDiagramXml: reveal.modelDiagramXml ?? '',
+      explanation: result.explanation,
+    };
+  }
+  if (question.type === 'code') {
+    return { ...question, modelAnswer: reveal.modelAnswer ?? '', explanation: result.explanation };
   }
   const subQuestionCount =
     question.type === 'description' || question.type === 'critical-thinking'

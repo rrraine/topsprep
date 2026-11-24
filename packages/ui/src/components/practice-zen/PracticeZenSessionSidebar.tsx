@@ -32,6 +32,8 @@ const ITEM_TYPE_DOT_CLASSES: Record<PracticeQuestionType, string> = {
   'short-answer': 'bg-pb-domain-arch',
   description: 'bg-pb-domain-data',
   'critical-thinking': 'bg-pb-domain-sec',
+  diagram: 'bg-pb-domain-sec',
+  code: 'bg-pb-domain-sec',
 };
 
 const ITEM_TYPE_LABELS: Record<PracticeQuestionType, string> = {
@@ -39,6 +41,8 @@ const ITEM_TYPE_LABELS: Record<PracticeQuestionType, string> = {
   'short-answer': 'Short Answer',
   description: 'Descriptive',
   'critical-thinking': 'Critical Thinking',
+  diagram: 'Diagram design',
+  code: 'Program design',
 };
 
 export interface PracticeZenSessionSidebarProps {

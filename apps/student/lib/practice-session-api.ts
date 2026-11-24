@@ -6,6 +6,18 @@ import { API_BASE_URL } from './env';
 
 export type PracticeSessionMode = 'ZEN' | 'MOCK_EXAM' | 'TARGETED';
 
+/** Thrown when `POST /student/practice/sessions` is rejected; `serverMessage` is the API's own
+ *  message (e.g. "No practical questions are available yet"), when it sent one. */
+export class StartPracticeSessionError extends Error {
+  constructor(
+    readonly status: number,
+    readonly serverMessage: string | null,
+  ) {
+    super(`Failed to start practice session: ${status}`);
+    this.name = 'StartPracticeSessionError';
+  }
+}
+
 export interface StartedPracticeSession {
   id: string;
   startedAt: string;
@@ -30,7 +42,11 @@ export async function startPracticeSession(
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to start practice session: ${response.status}`);
+    const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
+    throw new StartPracticeSessionError(
+      response.status,
+      typeof body?.message === 'string' ? body.message : null,
+    );
   }
 
   return (await response.json()) as StartedPracticeSession;

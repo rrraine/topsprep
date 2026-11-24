@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
-import { SessionMode } from '@topsprep/db';
+import { SessionMode, SessionStatus } from '@topsprep/db';
 import type {
   AiGradingBudgetStatus,
   CodeExecutionRequest,
@@ -106,9 +106,14 @@ const AI_GRADING_WINDOW_MS = 600_000;
 const AI_GRADING_LIMIT = 30;
 
 /** MCQ and Short Answer (always exact-match now) grade deterministically; Description/Critical
- *  Thinking reach the AI. */
+ *  Thinking and the Practical Playground kinds (diagram, code) reach the AI. */
 function mayCallAi(content: GradableContent): boolean {
-  return content.type === 'description' || content.type === 'critical-thinking';
+  return (
+    content.type === 'description' ||
+    content.type === 'critical-thinking' ||
+    content.type === 'diagram' ||
+    content.type === 'code'
+  );
 }
 
 interface StudentModuleStatus {
@@ -588,28 +593,52 @@ export class StudentService {
   }
 
   /**
+   * @description Guards the Results/review endpoints. Study Area/Zen/Targeted sessions are always
+   * reviewable. A Mock Exam is reviewable only after it is submitted — design rule 5: no answer
+   * key, explanations or correctness before the final submission. Returns the narrowed mode.
+   */
+  private assertReviewable(summary: {
+    mode: SessionMode;
+    status: SessionStatus;
+  }): 'ZEN' | 'TARGETED' | 'MOCK_EXAM' {
+    if (summary.mode === SessionMode.MOCK_EXAM) {
+      if (summary.status !== SessionStatus.SUBMITTED) {
+        throw new BadRequestException('Submit the Mock Exam before reviewing its answers');
+      }
+      return 'MOCK_EXAM';
+    }
+    if (summary.mode !== SessionMode.ZEN && summary.mode !== SessionMode.TARGETED) {
+      throw new BadRequestException('This session type has its own results page');
+    }
+    return summary.mode;
+  }
+
+  /**
    * @description The Results page for a completed Study Area/Zen/Targeted session (Standards
-   * §6.18) — Mock Exam keeps its own existing result page/shape. Rejects a mode this page
-   * doesn't cover, same defensiveness as `startPracticeSession`'s Mock Exam guard.
+   * §6.18), and the answer review for a submitted Mock Exam (whose score summary stays on its own
+   * result page). Rejects a mode or state this page doesn't cover.
    */
   async getSessionResults(userId: string, sessionId: string): Promise<SessionResult> {
     const summary = await this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
-    if (summary.mode !== 'ZEN' && summary.mode !== 'TARGETED') {
-      throw new BadRequestException('This session type has its own results page');
-    }
+    const mode = this.assertReviewable(summary);
 
+    // A Mock Exam doesn't move mastery per session the way Zen/Targeted do (its scoring lives on
+    // its own result page), so its review skips the mastery-change card's data.
     const [responses, domainDeltas, topicDeltas] = await Promise.all([
       this.progressSyncService.getSessionResponseDetails(userId, sessionId),
-      this.progressSyncService.getSessionDomainDeltas(userId, sessionId),
-      summary.mode === 'TARGETED'
+      mode === 'MOCK_EXAM'
+        ? Promise.resolve([])
+        : this.progressSyncService.getSessionDomainDeltas(userId, sessionId),
+      mode === 'TARGETED'
         ? this.progressSyncService.getSessionTopicDeltas(userId, sessionId)
         : Promise.resolve(null),
     ]);
 
     return buildSessionResult({
       id: summary.id,
-      mode: summary.mode,
+      mode,
       sessionNumber: summary.sessionNumber,
+      practicalOnly: summary.practicalOnly,
       responses,
       domainDeltas,
       topicDeltas,
@@ -629,9 +658,7 @@ export class StudentService {
     index: number,
   ): Promise<SessionResultItemDetail> {
     const summary = await this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
-    if (summary.mode !== 'ZEN' && summary.mode !== 'TARGETED') {
-      throw new BadRequestException('This session type has its own results page');
-    }
+    this.assertReviewable(summary);
 
     const responses = await this.progressSyncService.getSessionResponseDetails(userId, sessionId);
     const response = responses[index - 1];
@@ -1008,7 +1035,12 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
   }
   const accuracyPercent =
     session.graded > 0 ? Math.round((session.correct / session.graded) * 100) : null;
-  const modeLabel = session.mode === SessionMode.TARGETED ? 'Practice' : 'Zen Mode';
+  const isPlayground = session.mode === SessionMode.TARGETED && session.practicalOnly;
+  const modeLabel = isPlayground
+    ? 'Practical Playground'
+    : session.mode === SessionMode.TARGETED
+      ? 'Practice'
+      : 'Zen Mode';
   const scoreLabel =
     session.mode === SessionMode.ZEN
       ? session.points !== null
@@ -1019,8 +1051,9 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
         : '—';
   return {
     id: session.id,
-    label:
-      session.mode === SessionMode.TARGETED
+    label: isPlayground
+      ? `Practical Playground #${session.sessionNumber}`
+      : session.mode === SessionMode.TARGETED
         ? targetedSessionLabel(session.targetedTopicNames)
         : `Zen Session #${session.sessionNumber}`,
     mode: modeLabel,

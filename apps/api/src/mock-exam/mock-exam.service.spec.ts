@@ -289,6 +289,26 @@ describe('MockExamService', () => {
   });
 
   describe('getAttempt', () => {
+    it('returns the saved language of a code answer', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(session());
+      prisma.practiceSession.count.mockResolvedValue(1);
+      prisma.mockExamItem.findMany.mockResolvedValue([
+        {
+          questionId: 'c1',
+          domainId: 1,
+          position: 0,
+          answer: { value: 'print(1)', language: 'java' },
+          flagged: false,
+          savedAt: NOW,
+        },
+      ]);
+      contentBank.getStudentItems.mockResolvedValue([]);
+
+      const attempt = await service.getAttempt('user_1', 'attempt_1');
+
+      expect(attempt.answers.c1).toMatchObject({ value: 'print(1)', language: 'java' });
+    });
+
     it('serves questions without answer keys plus the time left', async () => {
       prisma.practiceSession.findUnique.mockResolvedValue(session());
       prisma.practiceSession.count.mockResolvedValue(3);
@@ -337,7 +357,110 @@ describe('MockExamService', () => {
     });
   });
 
+  describe('practical items', () => {
+    it('toMockExamQuestion for diagram and code items never includes model XML or model code', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(session());
+      prisma.mockExamItem.findMany.mockResolvedValue([
+        { questionId: 'd1', domainId: 1, position: 0, answer: null, flagged: false, savedAt: null },
+        { questionId: 'c1', domainId: 2, position: 1, answer: null, flagged: false, savedAt: null },
+      ]);
+      contentBank.getStudentItems.mockResolvedValue([
+        {
+          id: 'd1',
+          question: 'Draw it',
+          maxPoints: 10,
+          modelDiagramXml: '<mxfile>SECRET</mxfile>',
+          content: {
+            type: 'diagram',
+            practicalKind: 'UML_CLASS',
+            totalScore: 10,
+            modelDiagramXml: '<mxfile>SECRET</mxfile>',
+          },
+        },
+        {
+          id: 'c1',
+          question: 'Code it',
+          maxPoints: 10,
+          content: {
+            type: 'code',
+            practicalKind: 'CODE',
+            totalScore: 10,
+            modelCode: 'SECRET_CODE',
+          },
+        },
+      ]);
+
+      const attempt = await service.getAttempt('user_1', 'attempt_1');
+
+      expect(attempt.questions).toMatchObject([
+        {
+          id: 'd1',
+          type: 'diagram',
+          practicalKind: 'UML_CLASS',
+          prompt: 'Draw it',
+          typeLabel: 'Diagram design',
+        },
+        {
+          id: 'c1',
+          type: 'code',
+          practicalKind: 'CODE',
+          prompt: 'Code it',
+          typeLabel: 'Program design',
+        },
+      ]);
+      const serialized = JSON.stringify(attempt.questions);
+      expect(serialized).not.toContain('SECRET');
+      expect(serialized).not.toMatch(/modelDiagramXml|modelCode/);
+    });
+  });
+
   describe('saveAnswer', () => {
+    const openSession = () => prisma.practiceSession.findUnique.mockResolvedValue(session());
+
+    it('saves a diagram answer of exactly 90000 chars and rejects 90001 with 400', async () => {
+      openSession();
+      contentBank.getStudentItems.mockResolvedValue([
+        { id: 'd1', content: { type: 'diagram', practicalKind: 'UML_CLASS' } },
+      ]);
+
+      await service.saveAnswer('user_1', 'attempt_1', 'd1', { value: 'x'.repeat(90_000) });
+      expect(prisma.mockExamItem.updateMany).toHaveBeenCalledTimes(1);
+
+      await expect(
+        service.saveAnswer('user_1', 'attempt_1', 'd1', { value: 'x'.repeat(90_001) }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.mockExamItem.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects a code answer over 10000 chars with 400 but saves exactly 10000', async () => {
+      openSession();
+      contentBank.getStudentItems.mockResolvedValue([
+        { id: 'c1', content: { type: 'code', practicalKind: 'CODE' } },
+      ]);
+
+      await service.saveAnswer('user_1', 'attempt_1', 'c1', {
+        value: 'x'.repeat(10_000),
+        language: 'python',
+      });
+      expect(prisma.mockExamItem.updateMany).toHaveBeenCalledTimes(1);
+
+      await expect(
+        service.saveAnswer('user_1', 'attempt_1', 'c1', { value: 'x'.repeat(10_001) }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.mockExamItem.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects an unsupported language on a code answer', async () => {
+      openSession();
+      contentBank.getStudentItems.mockResolvedValue([
+        { id: 'c1', content: { type: 'code', practicalKind: 'CODE' } },
+      ]);
+
+      await expect(
+        service.saveAnswer('user_1', 'attempt_1', 'c1', { value: 'x', language: 'cobol' }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
     it('rejects answers after the deadline', async () => {
       prisma.practiceSession.findUnique.mockResolvedValue(
         session({ startedAt: new Date(NOW.getTime() - 160 * 60 * 1000) }),
@@ -390,6 +513,54 @@ describe('MockExamService', () => {
           totalCount: 3,
         }),
       });
+    });
+
+    it('toRawAnswer maps stored diagram and code values to typed answers for grading', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(session());
+      prisma.mockExamItem.findMany.mockResolvedValue([
+        { questionId: 'd1', domain: { code: 'M1' }, position: 0, answer: { value: '<mxfile/>' } },
+        {
+          questionId: 'c1',
+          domain: { code: 'M1' },
+          position: 1,
+          answer: { value: 'print(1)', language: 'java' },
+        },
+      ]);
+      const base = { topicId: 'topic_a', type: 'CRITICAL_THINKING', question: 'Q', context: null };
+      contentBank.getGradableItems.mockResolvedValue([
+        {
+          ...base,
+          id: 'd1',
+          content: {
+            type: 'diagram',
+            data: { modelDiagramXml: '<m/>', practicalKind: 'UML_CLASS' },
+            score: 10,
+          },
+        },
+        { ...base, id: 'c1', content: { type: 'code', data: { modelCode: 'x' }, score: 10 } },
+      ]);
+      grading.grade.mockResolvedValue({
+        status: 'graded',
+        pointsAwarded: 5,
+        maxPoints: 10,
+        isCorrect: false,
+        methods: [],
+        rubric: [],
+        matchedAnswers: [],
+        matchedByIndex: [],
+        feedback: null,
+      });
+
+      await service.submitAttempt('user_1', 'attempt_1');
+
+      expect(grading.grade).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'd1' }),
+        expect.objectContaining({ type: 'diagram', xml: '<mxfile/>' }),
+      );
+      expect(grading.grade).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'c1' }),
+        expect.objectContaining({ type: 'code', code: 'print(1)', language: 'java' }),
+      );
     });
 
     it('refuses to grade an attempt twice', async () => {

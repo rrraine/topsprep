@@ -39,6 +39,14 @@ function toEditInput(item: ReviewQueueItem): CreateContentBankItemInput {
           : {
               criticalThinking: content.criticalThinking,
               criticalThinkingScore: content.criticalThinkingScore,
+              ...(content.practicalKind
+                ? {
+                    practicalKind: content.practicalKind,
+                    ...(content.modelDiagramXml
+                      ? { modelDiagramXml: content.modelDiagramXml }
+                      : {}),
+                  }
+                : {}),
             }),
   };
 }

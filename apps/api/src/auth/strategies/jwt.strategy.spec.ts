@@ -42,11 +42,18 @@ describe('JwtStrategy#validate', () => {
       role: Role.STUDENT,
       jti: 'jti-1',
       sid: 'sid-1',
+      remember: true,
       issuedAt: payload.iat,
       expiresAt: payload.exp,
     });
     expect(revocation.isUserSessionRevoked).toHaveBeenCalledWith('user_1', payload.iatMs);
     expect(revocation.isSessionRevoked).toHaveBeenCalledWith('sid-1');
+  });
+
+  it('reports a session started without "Remember me" so password changes keep it session-only', async () => {
+    await expect(strategy.validate({ ...payload, remember: false })).resolves.toMatchObject({
+      remember: false,
+    });
   });
 
   it('rejects a token whose session chain was logged out', async () => {

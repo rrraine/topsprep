@@ -23,10 +23,11 @@ describe('GradingService', () => {
   let service: GradingService;
   let ai: {
     gradeWithRubric: ReturnType<typeof vi.fn>;
+    gradeWithRubricParts: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
-    ai = { gradeWithRubric: vi.fn() };
+    ai = { gradeWithRubric: vi.fn(), gradeWithRubricParts: vi.fn() };
     const module: TestingModule = await Test.createTestingModule({
       providers: [GradingService, { provide: AiGatewayService, useValue: ai }],
     }).compile();
@@ -265,70 +266,212 @@ describe('GradingService', () => {
       expect(result.feedback).toContain('Question 2:');
     });
 
-    it('grades each subquestion with its own AI call once every part clears the floor', async () => {
-      ai.gradeWithRubric.mockResolvedValue({
+    const fullPart = {
+      criteria: [
+        { id: 'conceptual-accuracy', matchPercent: 100 },
+        { id: 'completeness', matchPercent: 100 },
+        { id: 'application-justification', matchPercent: 100 },
+        { id: 'clarity-organization', matchPercent: 100 },
+      ],
+      feedback: null,
+    };
+    const twoPartAnswer = {
+      type: 'description' as const,
+      text:
+        'Question 1:\nA full, well-developed answer for the first part\n\n' +
+        'Question 2:\nA full, well-developed answer for the second part',
+    };
+
+    it('grades a multi-part answer in ONE AI request carrying every part', async () => {
+      ai.gradeWithRubricParts.mockResolvedValue({
         succeeded: true,
-        criteria: [
-          { id: 'conceptual-accuracy', matchPercent: 100 },
-          { id: 'completeness', matchPercent: 100 },
-          { id: 'application-justification', matchPercent: 100 },
-          { id: 'clarity-organization', matchPercent: 100 },
-        ],
-        feedback: null,
+        parts: [fullPart, fullPart],
       });
 
       const result = await service.grade(
         descriptive(['first model answer', 'second model answer']),
-        {
-          type: 'description',
-          text:
-            'Question 1:\nA full, well-developed answer for the first part\n\n' +
-            'Question 2:\nA full, well-developed answer for the second part',
-        },
+        twoPartAnswer,
       );
 
-      // N subquestions → N independent AI calls, each against only its own part.
-      expect(ai.gradeWithRubric).toHaveBeenCalledTimes(2);
-      expect(ai.gradeWithRubric.mock.calls[0]![0]).toMatchObject({
-        modelAnswer: 'first model answer',
-        studentAnswer: 'A full, well-developed answer for the first part',
-      });
-      expect(ai.gradeWithRubric.mock.calls[1]![0]).toMatchObject({
-        modelAnswer: 'second model answer',
-        studentAnswer: 'A full, well-developed answer for the second part',
-      });
-      // Each call's rubric is worth half of the item's total (30 / 2 = 15 each) so the combined
+      // N subquestions -> one request, not N: less quota used, fewer chances to fail.
+      expect(ai.gradeWithRubric).not.toHaveBeenCalled();
+      expect(ai.gradeWithRubricParts).toHaveBeenCalledTimes(1);
+      const request = ai.gradeWithRubricParts.mock.calls[0]![0] as {
+        question: string;
+        parts: Array<{ modelAnswer: string; studentAnswer: string }>;
+      };
+      expect(request.question).not.toContain('Grade sub-question');
+      expect(request.parts).toMatchObject([
+        {
+          modelAnswer: 'first model answer',
+          studentAnswer: 'A full, well-developed answer for the first part',
+        },
+        {
+          modelAnswer: 'second model answer',
+          studentAnswer: 'A full, well-developed answer for the second part',
+        },
+      ]);
+      // Each part's rubric is worth half of the item's total (30 / 2 = 15 each) so the combined
       // score still caps at the item's full 30, not double-counted.
       expect(result).toMatchObject({ pointsAwarded: 30, maxPoints: 30, methods: ['ai-rubric'] });
       expect(result.rubric).toHaveLength(8);
     });
 
-    it('leaves the whole multi-part answer ungraded when just one subquestion call fails', async () => {
-      ai.gradeWithRubric
-        .mockResolvedValueOnce({
-          succeeded: true,
-          criteria: [
-            { id: 'conceptual-accuracy', matchPercent: 100 },
-            { id: 'completeness', matchPercent: 100 },
-            { id: 'application-justification', matchPercent: 100 },
-            { id: 'clarity-organization', matchPercent: 100 },
-          ],
-          feedback: null,
-        })
-        .mockResolvedValueOnce({ succeeded: false, criteria: [], feedback: null });
+    it('leaves the whole multi-part answer ungraded when the batched request fails', async () => {
+      ai.gradeWithRubricParts.mockResolvedValue({
+        succeeded: false,
+        parts: [],
+        failure: 'quota',
+      });
 
       const result = await service.grade(
         descriptive(['first model answer', 'second model answer']),
-        {
-          type: 'description',
-          text:
-            'Question 1:\nA full, well-developed answer for the first part\n\n' +
-            'Question 2:\nA full, well-developed answer for the second part',
-        },
+        twoPartAnswer,
       );
 
-      expect(ai.gradeWithRubric).toHaveBeenCalledTimes(2);
+      expect(ai.gradeWithRubricParts).toHaveBeenCalledTimes(1);
       expect(result).toMatchObject({ status: 'ungraded', pointsAwarded: null, isCorrect: null });
+    });
+
+    it('treats a reply with the wrong number of parts as ungraded, never a guessed score', async () => {
+      ai.gradeWithRubricParts.mockResolvedValue({ succeeded: true, parts: [fullPart] });
+
+      const result = await service.grade(
+        descriptive(['first model answer', 'second model answer']),
+        twoPartAnswer,
+      );
+
+      expect(result).toMatchObject({ status: 'ungraded' });
+    });
+  });
+
+  describe('practical diagram and code items', () => {
+    const modelXml =
+      '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+      '<mxCell id="2" value="Customer" vertex="1" parent="1"/></root></mxGraphModel>';
+    const studentXml =
+      '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+      '<mxCell id="2" value="Client" vertex="1" parent="1"/></root></mxGraphModel>';
+    const blankXml =
+      '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
+    const diagramItem = (): GradableItem =>
+      item({
+        type: 'CRITICAL_THINKING',
+        practicalKind: 'CLASS',
+        criticalThinkingScore: 60,
+        mcqOption: null,
+        modelAnswer: { modelText: ['notes'], modelDiagramXml: modelXml },
+      });
+    const codeItem = (): GradableItem =>
+      item({
+        type: 'CRITICAL_THINKING',
+        practicalKind: 'CODE',
+        criticalThinkingScore: 80,
+        mcqOption: null,
+        modelAnswer: { modelText: ['def model_fn(): return 1'], modelDiagramXml: null },
+      });
+    const fullMarks = (ids: string[]) => ({
+      succeeded: true,
+      criteria: ids.map((id) => ({ id, matchPercent: 100 })),
+      feedback: 'Good.',
+    });
+
+    it('grades a diagram by sending both diagrams as Mermaid text', async () => {
+      ai.gradeWithRubric.mockResolvedValue(
+        fullMarks(['elements-actors', 'relationships', 'notation', 'scenario-fit']),
+      );
+
+      const result = await service.grade(diagramItem(), { type: 'diagram', xml: studentXml });
+
+      const request = ai.gradeWithRubric.mock.calls[0]![0] as {
+        itemKind: string;
+        modelAnswer: string;
+        studentAnswer: string;
+      };
+      expect(request.itemKind).toBe('Diagram Design');
+      expect(request.modelAnswer).toContain('Customer');
+      expect(request.studentAnswer).toContain('Client');
+      expect(request.modelAnswer).not.toContain('<mxCell');
+      expect(request.studentAnswer).not.toContain('<mxCell');
+      expect(result).toMatchObject({ pointsAwarded: 60, maxPoints: 60, isCorrect: true });
+    });
+
+    it('grades code by sending model and student source', async () => {
+      ai.gradeWithRubric.mockResolvedValue(
+        fullMarks([
+          'logic-correctness',
+          'design-structure',
+          'completeness-edge-cases',
+          'readability',
+        ]),
+      );
+
+      const result = await service.grade(codeItem(), {
+        type: 'code',
+        code: 'def student_fn(): return 1',
+        language: 'python',
+      });
+
+      const request = ai.gradeWithRubric.mock.calls[0]![0] as {
+        itemKind: string;
+        modelAnswer: string;
+        studentAnswer: string;
+        context?: string;
+      };
+      expect(request.itemKind).toBe('Program Design / Coding');
+      expect(request.modelAnswer).toContain('def model_fn(): return 1');
+      expect(request.studentAnswer).toContain('def student_fn(): return 1');
+      expect(request.context).toBe('Language: python');
+      expect(result).toMatchObject({ pointsAwarded: 80, maxPoints: 80 });
+    });
+
+    it('scores a blank canvas 0 as too-short without calling the AI', async () => {
+      const result = await service.grade(diagramItem(), { type: 'diagram', xml: blankXml });
+
+      expect(result).toMatchObject({ pointsAwarded: 0, methods: ['too-short'] });
+      expect(ai.gradeWithRubric).not.toHaveBeenCalled();
+    });
+
+    it('scores comment-only code 0 as too-short without calling the AI', async () => {
+      const result = await service.grade(codeItem(), {
+        type: 'code',
+        code: '# todo\n// nothing yet\n',
+        language: 'python',
+      });
+
+      expect(result).toMatchObject({ pointsAwarded: 0, methods: ['too-short'] });
+      expect(ai.gradeWithRubric).not.toHaveBeenCalled();
+    });
+
+    it('leaves the result ungraded when the AI fails', async () => {
+      ai.gradeWithRubric.mockResolvedValue({ succeeded: false, criteria: [], feedback: null });
+
+      const result = await service.grade(diagramItem(), { type: 'diagram', xml: studentXml });
+
+      expect(result).toMatchObject({ status: 'ungraded', pointsAwarded: null, maxPoints: 60 });
+    });
+
+    it('computes points server-side from criterion matches', async () => {
+      ai.gradeWithRubric.mockResolvedValue({
+        succeeded: true,
+        criteria: [
+          { id: 'logic-correctness', matchPercent: 100 },
+          { id: 'design-structure', matchPercent: 0 },
+          { id: 'completeness-edge-cases', matchPercent: 0 },
+          { id: 'readability', matchPercent: 0 },
+        ],
+        feedback: null,
+        pointsAwarded: 80,
+      });
+
+      const result = await service.grade(codeItem(), {
+        type: 'code',
+        code: 'def student_fn(): return 1',
+        language: 'python',
+      });
+
+      // 40% of 80 pts; the AI's own claimed total is ignored.
+      expect(result).toMatchObject({ pointsAwarded: 32, isCorrect: false });
     });
   });
 });

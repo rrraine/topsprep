@@ -8,6 +8,8 @@ export interface UseStudentProfileOverviewResult {
   data: StudentProfileOverview;
   isLoading: boolean;
   error: Error | null;
+  /** Re-runs the load after a failure. */
+  retry: () => void;
 }
 
 /**
@@ -20,6 +22,7 @@ export function useStudentProfileOverview(): UseStudentProfileOverviewResult {
   const [data, setData] = useState<StudentProfileOverview>(EMPTY_STUDENT_PROFILE_OVERVIEW);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -39,7 +42,13 @@ export function useStudentProfileOverview(): UseStudentProfileOverviewResult {
       });
 
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
-  return { data, isLoading, error };
+  function retry(): void {
+    setIsLoading(true);
+    setError(null);
+    setAttempt((count) => count + 1);
+  }
+
+  return { data, isLoading, error, retry };
 }

@@ -250,6 +250,8 @@ export type {
   PracticeModeCardProps,
   RecentSessionsListProps,
 } from './components/practice/PracticeAreaCards';
+export { PracticeModeCardWide } from './components/practice/PracticeModeCardWide';
+export type { PracticeModeCardWideProps } from './components/practice/PracticeModeCardWide';
 export { MockExamCooldownChip } from './components/practice/MockExamCooldownChip';
 export type { MockExamCooldownChipProps } from './components/practice/MockExamCooldownChip';
 export { AiTokensBar } from './components/practice/AiTokensBar';
@@ -257,6 +259,7 @@ export type { AiTokensBarProps } from './components/practice/AiTokensBar';
 
 export { PulseIcon } from './components/icons/PulseIcon';
 export { ZenIcon } from './components/icons/ZenIcon';
+export { PlaygroundIcon } from './components/icons/PlaygroundIcon';
 export { SquareCheckIcon } from './components/icons/SquareCheckIcon';
 export { CheckIcon } from './components/icons/CheckIcon';
 
@@ -347,6 +350,11 @@ export { PracticeZenExitModal } from './components/practice-zen/PracticeZenExitM
 export type { PracticeZenExitModalProps } from './components/practice-zen/PracticeZenExitModal';
 export { ShortAnswerPractice } from './components/practice-zen/ShortAnswerPractice';
 export type { ShortAnswerPracticeProps } from './components/practice-zen/ShortAnswerPractice';
+export { DiagramPractice } from './components/practice-zen/DiagramPractice';
+export type { DiagramPracticeProps } from './components/practice-zen/DiagramPractice';
+export { CodePractice } from './components/practice-zen/CodePractice';
+export type { CodePracticeProps } from './components/practice-zen/CodePractice';
+export type { PracticalResultSummary } from './components/practice-zen/PracticalResultPanel';
 export { McqPractice } from './components/practice-zen/McqPractice';
 export type { McqPracticeProps } from './components/practice-zen/McqPractice';
 export { RevealAnswerToggle } from './components/practice-zen/RevealAnswerToggle';
@@ -521,3 +529,7 @@ export type { MermaidDiagramProps } from './components/exam/MermaidDiagram';
 export { EXAM_DEFAULT_ZOOM, EXAM_CODE_FONT_PX } from './components/exam/ExamZoomControl';
 export { PbGuidedTour } from './components/pebble/PbGuidedTour';
 export type { PbGuidedTourProps, PbGuidedTourStep } from './components/pebble/PbGuidedTour';
+export { DrawioCanvas } from './components/diagram/DrawioCanvas';
+export type { DrawioCanvasProps } from './components/diagram/DrawioCanvas';
+export { buildDrawioEmbedUrl, parseDrawioMessage } from './components/diagram/drawio-protocol';
+export type { DrawioEvent, DrawioMessageLike } from './components/diagram/drawio-protocol';

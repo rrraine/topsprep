@@ -85,4 +85,6 @@ export interface PracticeConfig {
   count: number;
   timeLimitMin: 0 | 5 | 10 | 20 | 30 | 60;
   check: 'each' | 'end';
+  /** Only serve Practical Playground (diagram/code) items. */
+  practicalOnly?: boolean;
 }

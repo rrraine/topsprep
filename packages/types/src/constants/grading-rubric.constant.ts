@@ -98,3 +98,115 @@ export const DESCRIPTIVE_RUBRIC: readonly StaticRubricCriterion[] = [
     },
   },
 ];
+
+/** Practical Playground diagram items (UML / ERD / flowchart drawn in draw.io). The AI sees both
+ *  diagrams as Mermaid text, so layout and position are never part of the grade. */
+export const DIAGRAM_RUBRIC: readonly StaticRubricCriterion[] = [
+  {
+    id: 'elements-actors',
+    label: 'Elements & Actors',
+    weightPercent: 35,
+    levels: {
+      excellent:
+        'Every required element (classes, actors, entities, steps) is present, with correct names. Reasonable naming variants count as matches.',
+      satisfactory: 'All key elements are present, but one minor element is missing or misnamed.',
+      unsatisfactory: 'Several required elements are missing, or one key element is missing.',
+      poor: 'Only a few of the required elements appear.',
+      incorrect: 'Required elements are absent or unrelated to the scenario.',
+    },
+  },
+  {
+    id: 'relationships',
+    label: 'Relationships',
+    weightPercent: 35,
+    levels: {
+      excellent:
+        'Every required relationship or flow is present, connects the right elements, and has the right direction and multiplicity where it applies.',
+      satisfactory:
+        'All key relationships are present, with one minor error in direction or label.',
+      unsatisfactory: 'Several relationships are missing or connect the wrong elements.',
+      poor: 'Most relationships are missing or wrong.',
+      incorrect: 'No meaningful relationships between elements.',
+    },
+  },
+  {
+    id: 'notation',
+    label: 'Notation',
+    weightPercent: 15,
+    levels: {
+      excellent:
+        'Uses the correct notation for the diagram type throughout (for example inheritance vs. association vs. composition arrows, actor vs. use case shapes).',
+      satisfactory: 'Notation is correct apart from one minor slip.',
+      unsatisfactory: 'Several notation errors that change the meaning of the diagram.',
+      poor: 'Mostly wrong notation, such as using one arrow type for every relationship.',
+      incorrect: 'Notation is not recognizable for this diagram type.',
+    },
+  },
+  {
+    id: 'scenario-fit',
+    label: 'Scenario Fit',
+    weightPercent: 15,
+    levels: {
+      excellent:
+        'The diagram models the scenario in the question fully, with nothing irrelevant added.',
+      satisfactory: 'Fits the scenario, with one minor extra or missing detail.',
+      unsatisfactory: 'Only partly fits the scenario, or includes notable irrelevant content.',
+      poor: 'Loosely related to the scenario.',
+      incorrect: 'Does not model the scenario in the question.',
+    },
+  },
+];
+
+/** Practical Playground code items. The AI reads the source only; nothing is executed. */
+export const CODE_RUBRIC: readonly StaticRubricCriterion[] = [
+  {
+    id: 'logic-correctness',
+    label: 'Logic & Correctness',
+    weightPercent: 40,
+    levels: {
+      excellent:
+        'The logic solves the problem correctly. Any valid approach counts, not only the model answer.',
+      satisfactory: 'Correct overall, with one minor logic slip that rarely matters.',
+      unsatisfactory: 'The approach is reasonable but has a notable bug or misses a case.',
+      poor: 'Mostly incorrect logic, with only a fragment of a working idea.',
+      incorrect: 'Does not solve the problem, or is unrelated.',
+    },
+  },
+  {
+    id: 'design-structure',
+    label: 'Design & Structure',
+    weightPercent: 25,
+    levels: {
+      excellent:
+        'Sensible decomposition into functions, classes, or data structures that fit the problem.',
+      satisfactory: 'Good structure with one minor design weakness.',
+      unsatisfactory: 'Works but is poorly organized or uses a clearly unsuitable data structure.',
+      poor: 'Little structure, with everything tangled together.',
+      incorrect: 'No assessable structure.',
+    },
+  },
+  {
+    id: 'completeness-edge-cases',
+    label: 'Completeness & Edge Cases',
+    weightPercent: 20,
+    levels: {
+      excellent: 'Covers every requirement in the prompt and handles the relevant edge cases.',
+      satisfactory: 'Covers every requirement but misses one minor edge case.',
+      unsatisfactory: 'Omits one requirement or several edge cases.',
+      poor: 'Covers only a small part of what was asked.',
+      incorrect: 'Covers none of the requirements.',
+    },
+  },
+  {
+    id: 'readability',
+    label: 'Readability',
+    weightPercent: 15,
+    levels: {
+      excellent: 'Clear, consistent naming and formatting that makes the intent easy to follow.',
+      satisfactory: 'Readable, with minor naming or formatting issues.',
+      unsatisfactory: 'Hard to follow in places.',
+      poor: 'Very hard to follow.',
+      incorrect: 'Unreadable.',
+    },
+  },
+];

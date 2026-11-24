@@ -20,6 +20,10 @@ export const CONTENT_BANK_FETCH_PAGE_SIZE = 100;
 /** Rows the table shows at first, and how many more each "Show More" reveals. */
 export const CONTENT_BANK_VISIBLE_STEP = 20;
 
+/** The Practical filter's only option: every item that has a `practicalKind` (diagram or code),
+ *  mirroring the list endpoint's `practicalKind=any`. */
+export const PRACTICAL_FILTER_ANY = 'any';
+
 /**
  * Filter groups for the "Filter by" popover, minus Topic — Type/Status mirror
  * `ContentBankItemType` / `ContentBankStatus` from `@topsprep/types`. `difficulty` was removed
@@ -38,6 +42,11 @@ export const CONTENT_BANK_FILTER_GROUPS: FilterGroup[] = [
       { value: 'description', label: 'Description' },
       { value: 'critical-thinking', label: 'Critical Thinking' },
     ],
+  },
+  {
+    id: 'practical',
+    label: 'Practical Playground',
+    options: [{ value: PRACTICAL_FILTER_ANY, label: 'Practical tasks' }],
   },
   {
     id: 'status',

@@ -393,6 +393,9 @@ export class StudentController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('STUDENT')
   @Put('mock-exam/attempts/:id/answers/:itemId')
+  // Autosave fires on every pause in typing and retries on failure — its own, higher per-account
+  // limit (each route has its own bucket) so a long exam of quick edits never trips a 429.
+  @Throttle({ default: { limit: 300, ttl: 60_000 } })
   @HttpCode(HttpStatus.NO_CONTENT)
   saveMockExamAnswer(
     @CurrentUser() user: AuthenticatedUser,

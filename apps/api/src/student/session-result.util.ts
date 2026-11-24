@@ -21,9 +21,14 @@ import type {
   StudentPracticeItem,
 } from '@topsprep/types';
 
-const MODE_TITLE: Record<'ZEN' | 'TARGETED', string> = {
+/** The session modes the Results/review screens can show. A Mock Exam is only reviewable once
+ *  submitted (checked in `StudentService`, not here). */
+export type ReviewableSessionMode = Extract<SessionMode, 'ZEN' | 'TARGETED' | 'MOCK_EXAM'>;
+
+const MODE_TITLE: Record<ReviewableSessionMode, string> = {
   ZEN: 'Zen Session',
   TARGETED: 'Practice Session',
+  MOCK_EXAM: 'Mock Exam',
 };
 
 /** First sentence of `text` (its first `.`/`!`/`?` plus whatever follows the final match's
@@ -57,6 +62,14 @@ function readableAnswer(payload: unknown, content: GradableContent): string {
     case 'critical-thinking': {
       const text = typeof record.text === 'string' ? record.text.trim() : '';
       return text || 'No answer';
+    }
+    case 'diagram':
+      return typeof record.xml === 'string' && record.xml.trim()
+        ? 'Diagram submitted'
+        : 'No answer';
+    case 'code': {
+      const code = typeof record.code === 'string' ? record.code.trim() : '';
+      return code || 'No answer';
     }
   }
 }
@@ -196,17 +209,26 @@ export function targetedSessionLabel(topicNames: string[]): string {
   return rest.length > 0 ? `${first} +${rest.length} more` : first;
 }
 
+/**
+ * @description The Results/review header, e.g. "Zen Session #3 complete". A Practical Playground
+ * run is a TARGETED session flagged `practicalOnly`, so it is named "Practical Playground" rather
+ * than "Practice Session" (matching its Recent sessions label).
+ */
 export function sessionResultTitle(
-  mode: Extract<SessionMode, 'ZEN' | 'TARGETED'>,
+  mode: ReviewableSessionMode,
   sessionNumber: number,
+  practicalOnly = false,
 ): string {
-  return `${MODE_TITLE[mode]} #${sessionNumber} complete`;
+  const name = mode === 'TARGETED' && practicalOnly ? 'Practical Playground' : MODE_TITLE[mode];
+  return `${name} #${sessionNumber} ${mode === 'MOCK_EXAM' ? 'review' : 'complete'}`;
 }
 
 export function buildSessionResult(input: {
   id: string;
-  mode: Extract<SessionMode, 'ZEN' | 'TARGETED'>;
+  mode: ReviewableSessionMode;
   sessionNumber: number;
+  /** TARGETED only — the session was a Practical Playground run. */
+  practicalOnly?: boolean;
   responses: SessionResponseDetail[];
   domainDeltas: SessionDomainDeltaRow[];
   /** TARGETED only — `null` for the other modes. */
@@ -214,7 +236,7 @@ export function buildSessionResult(input: {
 }): SessionResult {
   return {
     id: input.id,
-    title: sessionResultTitle(input.mode, input.sessionNumber),
+    title: sessionResultTitle(input.mode, input.sessionNumber, input.practicalOnly),
     mode: input.mode,
     items: buildSessionResultItems(input.responses),
     domainDeltas: buildSessionResultDomainDeltas(input.domainDeltas),

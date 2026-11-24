@@ -23,6 +23,12 @@ export const LIBRARY_QUESTION_TYPE_LABEL: Partial<Record<LibraryQuestionType, st
   'critical-thinking': 'Critical Thinking',
 };
 
+/** Result-row labels for the Practical Playground item types, which the Library does not list. */
+export const PRACTICAL_QUESTION_TYPE_LABEL = {
+  diagram: 'Diagram design',
+  code: 'Program design',
+} as const;
+
 /** The Library search row's type `<select>` options (README "Search row") — also the source
  *  Practice Setup's own type picker derives from. Deliberately omits `performance` (see
  *  `LIBRARY_QUESTION_TYPE_LABEL`). */

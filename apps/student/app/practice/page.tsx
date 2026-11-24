@@ -7,7 +7,9 @@ import {
   PageHeader,
   PbGuidedTour,
   PebbleStudentShell,
+  PlaygroundIcon,
   PracticeModeCard,
+  PracticeModeCardWide,
   RecentSessionsList,
   ZenIcon,
   useGuidedTour,
@@ -87,6 +89,19 @@ export default function PracticeAreaPage(): React.JSX.Element {
               }
             />
           </div>
+        </div>
+
+        <div id="r-practical">
+          <PracticeModeCardWide
+            icon={<PlaygroundIcon className="size-9" />}
+            title="Practical Playground"
+            eyebrow="Design it · Code it · AI-graded"
+            description="Work through practical tasks — draw a diagram or write code for a real scenario — and get it graded against a model answer."
+            chips={['Critical thinking', 'Diagram & code']}
+            tone="surface"
+            buttonLabel="Start"
+            onStart={() => router.push('/practice/practical')}
+          />
         </div>
 
         <div

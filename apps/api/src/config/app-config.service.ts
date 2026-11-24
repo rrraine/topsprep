@@ -71,6 +71,35 @@ export class AppConfigService {
     return this.config.get('AI_MODEL', { infer: true });
   }
 
+  get groqApiKey(): string {
+    return this.config.get('GROQ_API_KEY', { infer: true });
+  }
+
+  get groqModel(): string {
+    return this.config.get('GROQ_MODEL', { infer: true });
+  }
+
+  /** Provider names in the order they're tried, e.g. `['groq', 'gemini']`. */
+  get aiProviderOrder(): string[] {
+    return this.config
+      .get('AI_PROVIDER_ORDER', { infer: true })
+      .split(',')
+      .map((name) => name.trim().toLowerCase())
+      .filter(Boolean);
+  }
+
+  get aiGroqMaxCallsPerMinute(): number {
+    return this.config.get('AI_GROQ_MAX_CALLS_PER_MINUTE', { infer: true });
+  }
+
+  get aiMaxConcurrentCalls(): number {
+    return this.config.get('AI_MAX_CONCURRENT_CALLS', { infer: true });
+  }
+
+  get aiMaxCallsPerMinute(): number {
+    return this.config.get('AI_MAX_CALLS_PER_MINUTE', { infer: true });
+  }
+
   get googleOAuthClientId(): string {
     return this.config.get('GOOGLE_OAUTH_CLIENT_ID', { infer: true });
   }

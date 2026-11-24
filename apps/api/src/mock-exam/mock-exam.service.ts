@@ -8,11 +8,14 @@ import {
 } from '@nestjs/common';
 import { QuestionType, SessionMode, SessionStatus, type PracticeSession } from '@topsprep/db';
 import {
+  CODE_ANSWER_MAX_CHARS,
+  DIAGRAM_ANSWER_MAX_CHARS,
   MOCK_EXAM_DURATION_SECONDS,
   MOCK_EXAM_SCORE_RANGE_MARGIN,
   MOCK_EXAM_SUBJECTS,
   MOCK_EXAM_TOTAL_ITEMS,
   MOCK_EXAM_TOTAL_POINTS,
+  PRACTICAL_CODE_LANGUAGES,
   topcitGoalLevelLabel,
   type ItemGradingResult,
   type MockExamAttempt,
@@ -133,6 +136,8 @@ const ITEM_TYPE_LABEL: Record<StudentPracticeItem['content']['type'], string> = 
   'short-answer': 'Short answer',
   description: 'Descriptive',
   'critical-thinking': 'Critical thinking',
+  diagram: 'Diagram design',
+  code: 'Program design',
 };
 
 /** The paper slot's subject — always one of `MOCK_EXAM_SUBJECTS`, since `assemblePaper` only
@@ -157,6 +162,16 @@ function toMockExamQuestion(item: StudentPracticeItem, subjectCode: string): Moc
   };
   if (content.type === 'multiple-choice') {
     return { ...common, type: 'mcq', prompt: item.question, options: content.options };
+  }
+  // Practical items: the student view of the content carries only the kind (never the model
+  // diagram/code) — keep it that way, the Mock Exam gives zero feedback during the attempt.
+  if (content.type === 'diagram' || content.type === 'code') {
+    return {
+      ...common,
+      type: content.type,
+      practicalKind: content.practicalKind,
+      prompt: item.question,
+    };
   }
   return {
     ...common,
@@ -189,6 +204,10 @@ function toRawAnswer(item: GradableItemRecord, stored: StoredAnswer): Record<str
       return { type: 'description', text: stored.value };
     case 'critical-thinking':
       return { type: 'critical-thinking', text: stored.value };
+    case 'diagram':
+      return { type: 'diagram', xml: stored.value };
+    case 'code':
+      return { type: 'code', code: stored.value, language: stored.language ?? 'python' };
   }
 }
 
@@ -402,6 +421,7 @@ export class MockExamService {
       if (stored) {
         answers[slot.questionId] = {
           value: stored.value,
+          ...(stored.language ? { language: stored.language } : {}),
           savedAt: slot.savedAt?.toISOString() ?? null,
         };
       }
@@ -434,6 +454,7 @@ export class MockExamService {
     answer: StoredAnswer,
   ): Promise<void> {
     await this.assertOpenForAnswers(userId, attemptId);
+    await this.assertAnswerWithinItemLimits(itemId, answer);
     const { count } = await this.prisma.mockExamItem.updateMany({
       where: { sessionId: attemptId, questionId: itemId },
       data: {
@@ -442,6 +463,35 @@ export class MockExamService {
       },
     });
     if (count === 0) throw new NotFoundException('Item is not part of this Mock Exam');
+  }
+
+  /** The DTO caps every answer at the largest (diagram) size; code answers are capped lower and
+   *  need a supported language, which only the loaded item can tell. The item is only loaded
+   *  when the value is over the code cap or a language was sent, so ordinary autosaves stay cheap. */
+  private async assertAnswerWithinItemLimits(itemId: string, answer: StoredAnswer): Promise<void> {
+    if (answer.value.length <= CODE_ANSWER_MAX_CHARS && answer.language === undefined) return;
+    const [item] = await this.contentBank.getStudentItems([itemId]);
+    if (!item) return; // not part of the attempt — the write below reports it as 404
+    const type = item.content.type;
+    if (type === 'diagram') {
+      if (answer.value.length > DIAGRAM_ANSWER_MAX_CHARS) {
+        throw new BadRequestException(
+          `A diagram answer can be at most ${DIAGRAM_ANSWER_MAX_CHARS} characters`,
+        );
+      }
+    } else if (type === 'code') {
+      if (answer.value.length > CODE_ANSWER_MAX_CHARS) {
+        throw new BadRequestException(
+          `A code answer can be at most ${CODE_ANSWER_MAX_CHARS} characters`,
+        );
+      }
+      if (
+        answer.language !== undefined &&
+        !(PRACTICAL_CODE_LANGUAGES as readonly string[]).includes(answer.language)
+      ) {
+        throw new BadRequestException('Unsupported programming language');
+      }
+    }
   }
 
   async setFlag(

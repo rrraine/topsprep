@@ -16,7 +16,9 @@
     "format:check": "prettier --check .",
     "changelog:check": "node scripts/changelog.mjs check",
     "release": "node scripts/changelog.mjs release",
-    "prepare": "husky"
+    "prepare": "husky",
+    "import:practical-questions": "pnpm --filter @topsprep/db import:practical-questions",
+    "list:practical-candidates": "pnpm --filter @topsprep/db list:practical-candidates"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.2",

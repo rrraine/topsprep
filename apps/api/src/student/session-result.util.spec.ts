@@ -160,6 +160,13 @@ describe('sessionResultTitle', () => {
   it('names the session by mode and ordinal', () => {
     expect(sessionResultTitle('ZEN', 3)).toBe('Zen Session #3 complete');
     expect(sessionResultTitle('TARGETED', 7)).toBe('Practice Session #7 complete');
+    expect(sessionResultTitle('MOCK_EXAM', 2)).toBe('Mock Exam #2 review');
+  });
+
+  it('names a Practical Playground run by its own label, not Practice Session', () => {
+    expect(sessionResultTitle('TARGETED', 4, true)).toBe('Practical Playground #4 complete');
+    expect(sessionResultTitle('TARGETED', 4, false)).toBe('Practice Session #4 complete');
+    expect(sessionResultTitle('ZEN', 3, true)).toBe('Zen Session #3 complete');
   });
 });
 
