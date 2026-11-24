@@ -67,23 +67,25 @@ export class AdminController {
     return this.adminService.getModuleStatus();
   }
 
+  // Admin reviewers get a trimmed payload: no student sign-ups, growth or sessions.
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
   @Get('dashboard/overview')
-  getDashboardOverview(): Promise<AdminDashboardOverview> {
-    return this.adminService.getDashboardOverview();
+  getDashboardOverview(@CurrentUser() user: AuthenticatedUser): Promise<AdminDashboardOverview> {
+    return this.adminService.getDashboardOverview(user.role);
   }
 
   // In-app notifications (header bell) — platform events, refreshed on read at most once a minute.
+  // Admin reviewers only get the question-bank ones.
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
   @Get('notifications/overview')
   getNotificationsOverview(@CurrentUser() user: AuthenticatedUser): Promise<NotificationsOverview> {
-    return this.adminNotifications.getOverview(user.id);
+    return this.adminNotifications.getOverview(user.id, user.role);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
   @Post('notifications/read-all')
   @HttpCode(HttpStatus.NO_CONTENT)
   markAllNotificationsRead(@CurrentUser() user: AuthenticatedUser): Promise<void> {
@@ -91,7 +93,7 @@ export class AdminController {
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
   @Patch('notifications/:id/read')
   @HttpCode(HttpStatus.NO_CONTENT)
   markNotificationRead(
@@ -263,10 +265,10 @@ export class AdminController {
     return this.adminService.getSyllabusTaxonomy();
   }
 
-  // The signed-in Admin's own Profile page. Always the caller's own record (`user.id` from the
+  // The signed-in Admin's or Admin reviewer's own Profile page. Always the caller's own record (`user.id` from the
   // verified JWT) — there is no id parameter to point it at anyone else.
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
   @Get('profile')
   getProfile(@CurrentUser() user: AuthenticatedUser): Promise<AdminProfileOverview> {
     return this.adminService.getAdminProfile(user.id);
@@ -275,7 +277,7 @@ export class AdminController {
   // Password changes go through `POST /auth/change-password` (shared with students), since that
   // route already re-issues the session after revoking the old tokens.
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
   @Patch('profile')
   @HttpCode(HttpStatus.NO_CONTENT)
   updateProfile(

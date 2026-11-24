@@ -28,7 +28,7 @@ function assertMayAuthorWithStatus(actor: AuthenticatedUser, status: ContentBank
 /**
  * @description The Admin Content Bank actions that change the question bank (add, import, view,
  * move status, delete). Each successful change is added to the Review queue's activity history
- * and notifies every *other* admin with a `QUESTION_BANK_ACTIVITY` notification. Both are
+ * and notifies every *other* Admin and Admin reviewer with a `QUESTION_BANK_ACTIVITY` notification. Both are
  * best-effort: the change has already been saved, so a failure is logged and never turns the
  * request into an error.
  */
@@ -150,7 +150,7 @@ export class AdminContentBankService {
     try {
       const [actor, recipients] = await Promise.all([
         this.authService.findSafeUserById(actorId),
-        this.authService.listAdminIdsExcept(actorId),
+        this.authService.listStaffIdsExcept(actorId),
       ]);
       const actorName = [actor.firstName, actor.lastName].filter(Boolean).join(' ') || actor.email;
       await this.notifications.push(recipients, {

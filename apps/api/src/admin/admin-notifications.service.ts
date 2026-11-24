@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Role } from '@topsprep/db';
 import type { NotificationsOverview } from '@topsprep/types';
 import { AuthService } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
@@ -17,7 +18,10 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
  * @description The admin's notification bell (`/admin/notifications/*`): platform events gathered
  * from the modules that own them — new students, Mock Exam submissions (aggregate
  * scores only), the review queue, AI grading failures, and whether the Mock Exam pool can still
- * assemble a paper. Content Bank changes arrive separately, pushed by `QuestionBankNotifier`.
+ * assemble a paper. Content Bank changes arrive separately, pushed by `AdminContentBankService`.
+ *
+ * An Admin reviewer works on questions only, so their bell leaves out students, Mock Exam results
+ * and grading failures: those are never even read for them.
  */
 @Injectable()
 export class AdminNotificationsService {
@@ -29,8 +33,8 @@ export class AdminNotificationsService {
     private readonly mockExam: MockExamService,
   ) {}
 
-  getOverview(userId: string): Promise<NotificationsOverview> {
-    return this.notifications.getOverview(userId, (now) => this.buildPlan(now));
+  getOverview(userId: string, role: Role): Promise<NotificationsOverview> {
+    return this.notifications.getOverview(userId, (now) => this.buildPlan(now, role));
   }
 
   markRead(userId: string, notificationId: string): Promise<void> {
@@ -41,13 +45,14 @@ export class AdminNotificationsService {
     return this.notifications.markAllRead(userId);
   }
 
-  private async buildPlan(now: Date): Promise<NotificationPlan> {
+  private async buildPlan(now: Date, role: Role): Promise<NotificationPlan> {
+    const isAdmin = role === Role.ADMIN;
     const since = new Date(now.getTime() - NOTIFICATION_LOOKBACK_DAYS * MS_PER_DAY);
     const [registrations, mockExamReports, pendingReview, ungraded, poolReady] = await Promise.all([
-      this.authService.listStudentsRegisteredSince(since),
-      this.mockExam.listReportsSince(since),
+      isAdmin ? this.authService.listStudentsRegisteredSince(since) : [],
+      isAdmin ? this.mockExam.listReportsSince(since) : [],
       this.contentBank.getPendingReviewSummary(),
-      this.progressSync.listUngradedResponseTimesSince(since),
+      isAdmin ? this.progressSync.listUngradedResponseTimesSince(since) : [],
       this.mockExam.isPaperPoolReady(),
     ]);
 
