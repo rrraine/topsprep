@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- **Real TOPCIT content stays out of git.** The question text, answer keys, figure images and the generated import file live only under git-ignored paths: `docs/TOPCIT Simulation Pre-Assessment Exam Questions.txt`, `docs/Simulation Question Images/`, `packages/db/seed-data/private/`. Never `git add` them; never write question text into a spec, test, fixture, CHANGELOG, commit message or log. Tests use invented placeholder questions.
+- **Real TOPCIT question text and answer keys stay out of git.** They live only under git-ignored paths: `docs/TOPCIT Simulation Pre-Assessment Exam Questions.txt`, `docs/Simulation Question Images/` (the source figures) and `packages/db/seed-data/private/` (the import file). Never `git add` them; never write question text into a spec, test, fixture, CHANGELOG, commit message or log. Tests use invented placeholder questions. **Exception (developer decision 2026-11-25, "do the same as the current image import"):** the figure images themselves are copied into the tracked `apps/student/public/question-images/` folder, like every other question image, and referenced as `/question-images/<file>`.
 - Design rule 3: imported items are `DRAFT` + `QuestionDraft` only (no `QuestionItem`). Approval of this set is by the developer's chat review; how it is recorded is task 11. No code path may publish without that explicit step.
 - Mock Exam rule 5 is unchanged for the real Mock Exam. A simulation session is `TARGETED`, never `MOCK_EXAM`.
 - Schema changes already confirmed (`CLOSED_DECISIONS.md` DATABASE 2026-11-25); the task that edits `schema.prisma` must still produce the CLAUDE.md schema report afterwards.
@@ -35,7 +35,7 @@
 - No `questions.simulation_exam_id` column: membership is the `simulation_exam_items` row (unique on `question_id`); the pool filter is `simulationExamItems: { none: {} }`. Smaller schema, same effect.
 - Time options are simulation-specific (60/90/120/180), not Zen's 5-60.
 - Uneven multi-part questions are split into separate linked questions, because sub-question points are always equal shares. Q9 (10/20/20) and Q20 (40/30/30) split like Q19; the even ones (Q3, Q4, Q8, Q14, Q18, 2 parts each) stay multi-part.
-- Figure images cannot be committed and Vercel builds from git, so they are served by `https://` URL from storage the developer chooses (task 9 reads the URL from the private file).
+- Figures follow the existing image convention (tracked `public/question-images/`, path `/question-images/...`): the importer copies them from the private source folder, as the Pebble importer does. No external hosting.
 
 ---
 
@@ -126,9 +126,9 @@
 
 **Files:** Create `packages/db/src/import-simulation-exam.ts` + `simulation-exam.util.ts` (+ spec with **invented** placeholder questions); root script `import:simulation-exam`; Modify `docs/CODE-MAP.md`.
 
-**Interfaces:** Input is a private JSON (path argument; refuses a path inside a tracked directory): `{ name, items: [ { position, points, topicCode, type: 'multiple-choice'|'short-answer'|'description'|'critical-thinking', question, ...type fields as `CreateContentBankItemInput` (options/correctAnswer, shortAnswer.answers, description.modelAnswerText, criticalThinking.modelAnswerText, criticalThinkingScore), practicalKind?/modelDiagramXml?, context?: { type:'text', ... } | { type:'image', imageUrl (https only), altText } } ] }`.
+**Interfaces:** Input is a private JSON (path argument; refuses a path inside a tracked directory): `{ name, items: [ { position, points, topicCode, type: 'multiple-choice'|'short-answer'|'description'|'critical-thinking', question, ...type fields as `CreateContentBankItemInput`(options/correctAnswer, shortAnswer.answers, description.modelAnswerText, criticalThinking.modelAnswerText, criticalThinkingScore), practicalKind?/modelDiagramXml?, context?: { type:'text', ... } | { type:'image', sourceFile (a file under the private source folder, copied to`apps/student/public/question-images/simulation-<name>.png`; stored `imagePath`is`/question-images/simulation-<name>.png`), altText } } ] }`.
 
-- [ ] **Step 1:** TDD validation (duplicate/missing positions, `points` ≤ 0, unknown topicCode, image URL not https, MCQ answer not among options, sub-question markers/model-answer parts mismatch). Implement one transaction: create the `SimulationExam` (idempotent by name), each question as `DRAFT` + `QuestionDraft` (no `QuestionItem`), the `SimulationExamItem` rows; reuse the content-bank child-create logic by exporting it from one place (do not copy the practical importer's NUL-prone key; use `JSON.stringify`).
+- [ ] **Step 1:** TDD validation (duplicate/missing positions, `points` ≤ 0, unknown topicCode, image source file missing or not a PNG/JPG, MCQ answer not among options, sub-question markers/model-answer parts mismatch). Implement one transaction: create the `SimulationExam` (idempotent by name), each question as `DRAFT` + `QuestionDraft` (no `QuestionItem`), the `SimulationExamItem` rows; reuse the content-bank child-create logic by exporting it from one place (do not copy the practical importer's NUL-prone key; use `JSON.stringify`).
 - [ ] **Step 2:** Local dry run with the invented fixture file (never the real set): drafts created, none published, second run is a no-op, bad entry aborts everything; clean the rows up.
 - [ ] **Step 3:** Commit `[DB] feat: Import a private simulation exam paper as drafts`.
 
@@ -136,7 +136,7 @@
 
 - [ ] **Step 1:** Convert the 20 questions (figures: Q4 circular seating, Q15 critical path; Q18's missing scenario is a **team-written supplement** marked as such) into the private JSON under `packages/db/seed-data/private/`, splitting Q9 and Q20 per part and Q19 into activity diagram / ERD / SQL (points 30 / 50 / 20), keeping each question's paper points. Q20 part 2's "Functional requirement" is read as "Performance requirement". Draft the model answers (Q15 answer: G–H–I–F = 13).
 - [ ] **Step 2:** Post the answer key to the developer in chat in batches; revise until approved. Nothing is imported or published before approval.
-- [ ] **Step 3:** Get the figure hosting decision (https URLs) from the developer before importing figures.
+- [ ] **Step 3:** Copy the two figures (Q4, Q15) via the importer; the committed image files are the only real-exam artefact in git (developer decision above).
 
 ### Task 11: Approval, publish step, docs and verification
 
