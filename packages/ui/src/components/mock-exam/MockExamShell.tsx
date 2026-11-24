@@ -4,8 +4,11 @@ import type {
   MockExamAnswer,
   MockExamMeta,
   MockExamQuestion as MockExamQuestionData,
+  PracticalCodeLanguage,
 } from '@topsprep/types';
+import { PRACTICAL_CODE_LANGUAGES } from '@topsprep/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createFlushRegistry } from '../diagram/flush-registry';
 import type { QuestionReport } from '../shared/ReportQuestionLink';
 import { EXAM_DEFAULT_ZOOM } from '../exam/ExamZoomControl';
 import { useExamTools } from '../exam/useExamTools';
@@ -17,6 +20,13 @@ import { MockExamQuestion } from './MockExamQuestionPanels';
 import { groupQuestionsBySubject, MockExamSidebar } from './MockExamSidebar';
 
 const AUTOSAVE_DEBOUNCE_MS = 600;
+
+/** A saved language string narrowed to a supported one — python when missing or unknown. */
+function asCodeLanguage(value: string | undefined): PracticalCodeLanguage {
+  return (PRACTICAL_CODE_LANGUAGES as readonly string[]).includes(value ?? '')
+    ? (value as PracticalCodeLanguage)
+    : 'python';
+}
 
 export interface MockExamShellProps {
   /** Mirrors TanStack Query's `status` for the attempt fetch — the shell renders a matching
@@ -33,7 +43,11 @@ export interface MockExamShellProps {
   readonly remainingSeconds: number;
 
   /** Fires (already debounced by this shell) whenever the current question's answer settles. */
-  readonly onAnswerChange: (questionId: string, value: string) => void;
+  readonly onAnswerChange: (
+    questionId: string,
+    value: string,
+    language?: PracticalCodeLanguage,
+  ) => void;
   /** Save status of the question currently being edited — drives the "Saving…/Saved" indicator. */
   readonly answerSaveState: AnswerSaveState;
   readonly onToggleFlag: (questionId: string) => void;
@@ -88,9 +102,13 @@ export function MockExamShell({
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [draft, setDraft] = useState('');
+  // Code answers only: the language the draft is saved with.
+  const [draftLanguage, setDraftLanguage] = useState<PracticalCodeLanguage>('python');
   const tools = useExamTools(runScratchCode, ['diagram']);
 
   const debounceHandle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The diagram canvas registers here so a submit can force out an edit still inside its debounce.
+  const diagramFlush = useRef(createFlushRegistry()).current;
   const totalQuestions = questions.length;
   const currentQuestion = questions[currentIndex] as MockExamQuestionData | undefined;
   const groups = useMemo(() => groupQuestionsBySubject(questions), [questions]);
@@ -102,8 +120,22 @@ export function MockExamShell({
     if (!debounceHandle.current) return;
     clearTimeout(debounceHandle.current);
     debounceHandle.current = null;
-    onAnswerChange(questionId, value);
+    onAnswerChange(questionId, value, languageFor(questionId));
   };
+
+  /** Hands over every edit still waiting to be saved — the typed draft and the diagram canvas's
+   *  debounced edit — so a submit never leaves the student's last change behind. */
+  function flushEverythingPending(): void {
+    if (currentQuestion) flushPendingSave(currentQuestion.id, draft);
+    diagramFlush.flushAll();
+  }
+
+  /** Only code answers carry a language — `undefined` for every other type. */
+  function languageFor(questionId: string): PracticalCodeLanguage | undefined {
+    return questions.find((question) => question.id === questionId)?.type === 'code'
+      ? draftLanguage
+      : undefined;
+  }
 
   // Re-sync the draft whenever the visible question changes, and flush any not-yet-fired
   // autosave for the question being left so a fast Next/Previous never drops an edit. Also resets
@@ -114,6 +146,7 @@ export function MockExamShell({
   useEffect(() => {
     if (!currentQuestion) return;
     setDraft(answers[currentQuestion.id]?.value ?? '');
+    setDraftLanguage(asCodeLanguage(answers[currentQuestion.id]?.language));
     setDisplaySaveState('idle');
     return () => {
       if (debounceHandle.current) clearTimeout(debounceHandle.current);
@@ -123,6 +156,12 @@ export function MockExamShell({
   useEffect(() => {
     setDisplaySaveState(answerSaveState);
   }, [answerSaveState]);
+
+  // Time's up: hand over any unsaved edit now. This child effect runs before the parent's
+  // auto-submit effect in the same commit, so the edit is queued before the submit flushes.
+  useEffect(() => {
+    if (remainingSeconds === 0) flushEverythingPending();
+  }, [remainingSeconds]);
 
   if (status === 'pending') return <MockExamShellSkeleton />;
   if (status === 'error') {
@@ -157,12 +196,21 @@ export function MockExamShell({
     if (debounceHandle.current) clearTimeout(debounceHandle.current);
     debounceHandle.current = setTimeout(() => {
       debounceHandle.current = null;
-      onAnswerChange(currentQuestion.id, value);
+      onAnswerChange(currentQuestion.id, value, languageFor(currentQuestion.id));
     }, AUTOSAVE_DEBOUNCE_MS);
   }
 
+  /** A language switch saves straight away, together with the code as it stands. */
+  function handleLanguageChange(language: PracticalCodeLanguage): void {
+    setDraftLanguage(language);
+    if (!currentQuestion) return;
+    if (debounceHandle.current) clearTimeout(debounceHandle.current);
+    debounceHandle.current = null;
+    onAnswerChange(currentQuestion.id, draft, language);
+  }
+
   function handleSubmitConfirmed(): void {
-    if (currentQuestion) flushPendingSave(currentQuestion.id, draft);
+    flushEverythingPending();
     onSubmitExam();
   }
 
@@ -225,6 +273,10 @@ export function MockExamShell({
               value={draft}
               onChange={handleDraftChange}
               saveState={displaySaveState}
+              onDiagramChange={(questionId, xml) => onAnswerChange(questionId, xml)}
+              registerDiagramFlush={diagramFlush.register}
+              language={draftLanguage}
+              onLanguageChange={handleLanguageChange}
               flagged={flaggedQuestionIds.includes(currentQuestion.id)}
               onToggleFlag={() => onToggleFlag(currentQuestion.id)}
               zoomLevel={zoomLevel}

@@ -11,6 +11,7 @@ export {
   SessionStatus,
   NotificationKind,
   ReportProblemType,
+  PracticalKind,
 } from '../generated/prisma/client.js';
 export type {
   User,

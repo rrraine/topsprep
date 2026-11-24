@@ -11,7 +11,12 @@ import {
 } from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
 
-const VALID_SESSION_MODES = new Set(['Zen Mode', 'Study Area', 'Mock Exam']);
+const VALID_SESSION_MODES = new Set([
+  'Zen Mode',
+  'Study Area',
+  'Mock Exam',
+  'Practical Playground',
+]);
 
 /**
  * @description Type guard for one `recentSessions` entry. There's no sensible empty/zero

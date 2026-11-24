@@ -289,6 +289,160 @@ describe('ContentBankService.createItem question-bank format', () => {
   });
 });
 
+describe('ContentBankService.createItem practical questions', () => {
+  const MODEL_XML =
+    '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+    '<mxCell id="a" value="Student" vertex="1" parent="1"><mxGeometry as="geometry"/></mxCell>' +
+    '<mxCell id="b" value="Course" vertex="1" parent="1"><mxGeometry as="geometry"/></mxCell>' +
+    '</root></mxGraphModel>';
+  const ONE_SHAPE_XML =
+    '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+    '<mxCell id="a" value="Student" vertex="1" parent="1"><mxGeometry as="geometry"/></mxCell>' +
+    '<mxCell id="b" value="" vertex="1" parent="1"><mxGeometry as="geometry"/></mxCell>' +
+    '</root></mxGraphModel>';
+
+  const practicalInput = (
+    overrides: Partial<CreateContentBankItemInput> = {},
+  ): CreateContentBankItemInput => ({
+    question: 'Draw a class diagram for enrolment.',
+    topic: 'Topic',
+    topicId: 'topic-1',
+    type: 'critical-thinking',
+    status: 'draft',
+    aiExplanationText: 'Shows the entities.',
+    criticalThinking: { modelAnswerText: 'Student enrols in Course.' },
+    criticalThinkingScore: 60,
+    practicalKind: 'CLASS',
+    modelDiagramXml: MODEL_XML,
+    ...overrides,
+  });
+
+  it('stores practicalKind and modelDiagramXml for a diagram item', async () => {
+    const { service, questionCreate } = setup();
+    await service.createItem(practicalInput(), 'author-1');
+
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        type: 'CRITICAL_THINKING',
+        practicalKind: 'CLASS',
+        criticalThinkingScore: 60,
+        modelAnswer: {
+          create: { modelText: ['Student enrols in Course.'], modelDiagramXml: MODEL_XML },
+        },
+        questionDraft: expect.anything(),
+      }),
+    });
+  });
+
+  it('stores a CODE item with its model code in modelText', async () => {
+    const { service, questionCreate } = setup();
+    await service.createItem(
+      practicalInput({
+        practicalKind: 'CODE',
+        modelDiagramXml: undefined,
+        criticalThinking: { modelAnswerText: 'print("hi")' },
+      }),
+      'author-1',
+    );
+
+    expect(questionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        practicalKind: 'CODE',
+        modelAnswer: { create: { modelText: ['print("hi")'] } },
+      }),
+    });
+  });
+
+  it('rejects practicalKind on a non-critical-thinking type', async () => {
+    const { service, questionCreate } = setup();
+    await expect(
+      service.createItem(mcqInput({ practicalKind: 'CLASS' }), 'author-1'),
+    ).rejects.toThrow(BadRequestException);
+    expect(questionCreate).not.toHaveBeenCalled();
+  });
+
+  it('rejects a diagram item whose model has fewer than 2 labelled shapes', async () => {
+    const { service, questionCreate } = setup();
+    await expect(
+      service.createItem(practicalInput({ modelDiagramXml: ONE_SHAPE_XML }), 'author-1'),
+    ).rejects.toThrow(BadRequestException);
+    expect(questionCreate).not.toHaveBeenCalled();
+  });
+
+  it('rejects modelDiagramXml on a CODE item', async () => {
+    const { service, questionCreate } = setup();
+    await expect(
+      service.createItem(
+        practicalInput({
+          practicalKind: 'CODE',
+          criticalThinking: { modelAnswerText: 'print("hi")' },
+        }),
+        'author-1',
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(questionCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('ContentBankService practical reads and filter', () => {
+  it('listItems with practicalKind=any returns only practical questions', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const count = vi.fn().mockResolvedValue(0);
+    const service = new ContentBankService({ question: { findMany, count } } as never);
+
+    await service.listItems({ page: 1, pageSize: 20, practicalKind: 'any' });
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ practicalKind: { not: null } }),
+      }),
+    );
+  });
+
+  it('listItems with a specific practicalKind filters on it', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const count = vi.fn().mockResolvedValue(0);
+    const service = new ContentBankService({ question: { findMany, count } } as never);
+
+    await service.listItems({ page: 1, pageSize: 20, practicalKind: 'ERD' });
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ practicalKind: 'ERD' }) }),
+    );
+  });
+
+  it('getItemDetail maps a diagram question with its practicalKind and model XML', async () => {
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'q1',
+      questionText: 'Draw it',
+      aiExplanationText: 'why',
+      type: 'CRITICAL_THINKING',
+      criticalThinkingScore: 60,
+      practicalKind: 'CLASS',
+      mcqOption: null,
+      modelAnswer: { modelText: [], modelDiagramXml: '<mxGraphModel/>' },
+      contextBlock: null,
+      topic: { code: '1.1.1', name: 'T' },
+      domain: { code: 'M1' },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      questionItem: { id: 'i' },
+      questionDraft: null,
+      _count: { responses: 0, mockExamItems: 0 },
+    });
+    const service = new ContentBankService({ question: { findUnique } } as never);
+
+    const detail = await service.getItemDetail('q1', 'admin-1');
+
+    expect(detail.points).toBe(60);
+    expect(detail.content).toMatchObject({
+      type: 'critical-thinking',
+      practicalKind: 'CLASS',
+      modelDiagramXml: '<mxGraphModel/>',
+    });
+  });
+});
+
 describe('ContentBankService published-only read filters', () => {
   it('getStudentItems filters on PUBLISHED_QUESTION_FILTER', async () => {
     const findMany = vi.fn().mockResolvedValue([]);

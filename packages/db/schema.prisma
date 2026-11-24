@@ -239,6 +239,21 @@ enum QuestionType {
   CRITICAL_THINKING
 }
 
+/// Kind of practical (Practical Playground) critical-thinking question: a diagram type or CODE.
+/// CHECK (questions_practical_kind_type_check) added by hand in the migration: `practicalKind` is
+/// only set when `type = CRITICAL_THINKING`.
+enum PracticalKind {
+  USE_CASE
+  CLASS
+  SEQUENCE
+  ACTIVITY
+  STATE
+  ERD
+  FLOWCHART
+  OTHER_DIAGRAM
+  CODE
+}
+
 /// Whether a `ContextBlock` carries prose/table/code (`TEXTCODE`) or an image (`IMAGE`).
 enum ContextType {
   TEXTCODE
@@ -290,6 +305,9 @@ model Question {
   /// Only for `CRITICAL_THINKING`, one of the bank's {40,60,80,100} tiers. CHECK
   /// (critical_thinking_score_check) added by hand in the migration.
   criticalThinkingScore Int? @map("critical_thinking_score") @db.SmallInt
+  /// Practical Playground kind; only for `CRITICAL_THINKING`. CHECK
+  /// (questions_practical_kind_type_check) added by hand in the migration.
+  practicalKind PracticalKind? @map("practical_kind")
 
   /// `updated_at` is maintained by a Postgres trigger (`set_updated_at`, added by hand in the
   /// migration), not Prisma's `@updatedAt` — intentional per the pasted spec.
@@ -312,6 +330,7 @@ model Question {
   @@index([domainId])
   @@index([topicId])
   @@index([type])
+  @@index([practicalKind])
   @@map("questions")
 }
 
@@ -355,6 +374,8 @@ model ModelAnswer {
   id        String   @id @db.Uuid
   question  Question @relation(fields: [id], references: [id], onDelete: Cascade)
   modelText String[] @map("model_text")
+  /// draw.io XML of the model diagram (practical diagram questions only).
+  modelDiagramXml String? @map("model_diagram_xml")
 
   @@map("model_answers")
 }

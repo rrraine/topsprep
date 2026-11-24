@@ -67,3 +67,68 @@ describe('diagramToMermaid', () => {
     );
   });
 });
+
+describe('parseDrawioXml — hostile input stays fast', () => {
+  const crafted: Array<[string, string]> = [
+    ['unclosed <object> run', '<mxGraphModel' + '<object '.repeat(11000)],
+    ['unclosed <diagram> run', '<mxfile' + '<diagram>'.repeat(9990)],
+    ['unclosed <mxCell run', '<mxGraphModel' + '<mxCell '.repeat(11000)],
+    ['nested objects', '<mxGraphModel>' + '<object id="a">'.repeat(6000)],
+    ['long attribute word run', '<mxGraphModel><mxCell ' + 'a'.repeat(80000)],
+    [
+      'unclosed escaped tags in a label',
+      `<mxGraphModel><mxCell id="a" vertex="1" value="${'&lt;'.repeat(20000)}"/>`,
+    ],
+  ];
+
+  it.each(crafted)('parses %s in well under a second and finds no nodes', (_name, xml) => {
+    const started = performance.now();
+    const graph = parseDrawioXml(xml);
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(graph.nodes).toHaveLength(0);
+  });
+
+  it('stops collecting once the total inflated size passes the cap', () => {
+    const filler = `<mxGraphModel><root><mxCell id="x" value="${'a'.repeat(1_400_000)}" vertex="1"/></root></mxGraphModel>`;
+    const page = (id: string): string => `<mxCell id="${id}" value="${id}" vertex="1"/>`;
+    const big = (id: string): string =>
+      deflateRawSync(Buffer.from(encodeURIComponent(filler + page(id)))).toString('base64');
+    const small = deflateRawSync(
+      Buffer.from(encodeURIComponent(`<mxGraphModel>${page('late')}</mxGraphModel>`)),
+    ).toString('base64');
+    // Each big page inflates to ~1.4 MB+: the first fits, the second overflows the shared 2 MB budget.
+    const xml = `<mxfile><diagram>${big('p1')}</diagram><diagram>${big('p2')}</diagram><diagram>${small}</diagram></mxfile>`;
+
+    const labels = parseDrawioXml(xml).nodes.map((node) => node.id);
+
+    expect(labels).toContain('p1');
+    expect(labels).not.toContain('p2');
+    expect(labels).not.toContain('late');
+  });
+});
+
+describe('parseDrawioXml — hostile labels stay fast', () => {
+  const manyCells = (value: string): string =>
+    '<mxGraphModel><root>' +
+    Array.from({ length: 17 }, (_, i) => `<mxCell id="c${i}" value="${value}" vertex="1"/>`).join(
+      '',
+    ) +
+    '</root></mxGraphModel>';
+
+  it.each([
+    ['unclosed < run', '<'.repeat(5000)],
+    ['repeated <br', '<br'.repeat(1600)],
+    ['escaped < run', '&lt;'.repeat(1250)],
+  ])('strips tags from a %s label in linear time', (_name, label) => {
+    const started = performance.now();
+    const graph = parseDrawioXml(manyCells(label));
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(graph.nodes).toHaveLength(17);
+    expect(graph.nodes[0]?.label.length).toBeLessThanOrEqual(5000);
+  });
+
+  it('still strips well-formed tags from a label', () => {
+    const graph = parseDrawioXml(manyCells('&lt;b&gt;Hi&lt;/b&gt;&lt;br&gt;there'));
+    expect(graph.nodes[0]?.label).toBe('Hi there');
+  });
+});

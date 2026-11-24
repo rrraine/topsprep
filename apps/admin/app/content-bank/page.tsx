@@ -31,6 +31,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   buildTopicFilterGroup,
   CONTENT_BANK_FILTER_GROUPS,
+  PRACTICAL_FILTER_ANY,
   CONTENT_BANK_VISIBLE_STEP,
 } from '../constants/content-bank.constant';
 import { AdminShell } from '../_components/AdminShell';
@@ -250,7 +251,9 @@ export default function AdminContentBankPage(): React.JSX.Element {
     const matchesType = !selectedFilters.type?.length || selectedFilters.type.includes(item.type);
     const matchesStatus =
       !selectedFilters.status?.length || selectedFilters.status.includes(item.status);
-    return matchesSearch && matchesTopic && matchesType && matchesStatus;
+    const matchesPractical =
+      !selectedFilters.practical?.includes(PRACTICAL_FILTER_ANY) || Boolean(item.practicalKind);
+    return matchesSearch && matchesTopic && matchesType && matchesStatus && matchesPractical;
   });
 
   const isFiltering = normalizedQuery !== '' || hasActiveFilters;

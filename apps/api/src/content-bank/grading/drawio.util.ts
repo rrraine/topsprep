@@ -4,6 +4,8 @@ import { inflateRawSync } from 'node:zlib';
 // far past any diagram a TOPCIT task asks for.
 const MAX_NODES = 200;
 const MAX_EDGES = 400;
+/** Largest decompressed draw.io page accepted (compressed diagrams only). */
+const MAX_INFLATED_BYTES = 2_000_000;
 
 interface DiagramNode {
   id: string;
@@ -46,13 +48,15 @@ function decodeEntities(value: string): string {
 function toPlainLabel(raw: string): string {
   const html = decodeEntities(raw)
     .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<[^>]*>/g, ' ');
+    .replace(/<[^<>]*>/g, ' ');
   return decodeEntities(html).replace(/\s+/g, ' ').trim();
 }
 
 function readAttributes(fragment: string): Map<string, string> {
   const attributes = new Map<string, string>();
-  for (const match of fragment.matchAll(/([\w:-]+)="([^"]*)"/g)) {
+  // The lookbehind keeps every start at a name boundary, so a long run of name characters is
+  // scanned once rather than once per position.
+  for (const match of fragment.matchAll(/(?<![\w:-])([\w:-]+)="([^"]*)"/g)) {
     attributes.set(match[1] ?? '', match[2] ?? '');
   }
   return attributes;
@@ -76,49 +80,135 @@ function styleShape(style: string): string | null {
 
 /**
  * draw.io's "compressed" format stores each page as base64(deflateRaw(encodeURIComponent(xml))).
- * Uncompressed files carry an `<mxGraphModel>` inline instead — returned as-is.
+ * Uncompressed files carry an `<mxGraphModel>` inline instead — returned as-is. Pages are found
+ * with an `indexOf` scan (never a backtracking regex) so a crafted file costs linear time, and the
+ * decompressed size is capped across ALL pages together.
  */
 function expandDiagramPages(xml: string): string {
   if (xml.includes('<mxGraphModel')) return xml;
-  const pages = [...xml.matchAll(/<diagram\b[^>]*>([\s\S]*?)<\/diagram>/g)];
-  return pages
-    .map((page) => {
-      const encoded = (page[1] ?? '').trim();
-      try {
-        return decodeURIComponent(inflateRawSync(Buffer.from(encoded, 'base64')).toString('utf8'));
-      } catch {
-        return '';
-      }
-    })
-    .join('\n');
+  const decoded: string[] = [];
+  let inflatedTotal = 0;
+  let from = 0;
+  for (;;) {
+    const open = xml.indexOf('<diagram', from);
+    if (open === -1) break;
+    const next = xml.charAt(open + 8);
+    if (/\w/.test(next)) {
+      from = open + 8;
+      continue;
+    }
+    const openEnd = xml.indexOf('>', open);
+    if (openEnd === -1) break;
+    const close = xml.indexOf('</diagram>', openEnd);
+    if (close === -1) break;
+    from = close + 10;
+
+    const remaining = MAX_INFLATED_BYTES - inflatedTotal;
+    if (remaining <= 0) break;
+    const encoded = xml.slice(openEnd + 1, close).trim();
+    try {
+      // Capped output: a tiny student-supplied payload must not inflate into a huge buffer.
+      const inflated = inflateRawSync(Buffer.from(encoded, 'base64'), {
+        maxOutputLength: remaining,
+      });
+      inflatedTotal += inflated.length;
+      decoded.push(decodeURIComponent(inflated.toString('utf8')));
+    } catch (error) {
+      // A corrupt page is skipped. One that overflows the remaining budget ends collection.
+      if ((error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE') break;
+    }
+  }
+  return decoded.join('\n');
 }
+
+interface RawCell {
+  wrapper: string | null;
+  cell: string;
+}
+
+/** Longest tag (attributes included) the scanner reads; anything longer is not a real draw.io cell. */
+const MAX_TAG_LENGTH = 20_000;
+/** Longest label text condensed — far past any shape caption, and bounds the tag-strip cost. */
+const MAX_LABEL_LENGTH = 5_000;
+
+/** Reads one tag starting at `<` — returns its name, attribute text and end index, or null. */
+function readTag(
+  model: string,
+  start: number,
+): { name: string; attrs: string; end: number } | null {
+  const end = model.indexOf('>', start);
+  if (end === -1) return null;
+  const inner = model.slice(start + 1, end);
+  const name = /^\w+/.exec(inner)?.[0] ?? '';
+  const attrs = inner.slice(name.length).replace(/\/\s*$/, '');
+  return { name, attrs, end };
+}
+
+/**
+ * Linear scan for `<mxCell>` tags and `<object>`/`<UserObject>` wrappers directly followed by one.
+ * An unclosed tag ends the scan (no later `>` exists), so each position is read at most once.
+ */
+function scanCells(model: string): RawCell[] {
+  const cells: RawCell[] = [];
+  let i = model.indexOf('<');
+  while (i !== -1) {
+    const tag = readTag(model, i);
+    if (!tag) break;
+    let next = tag.end + 1;
+    if (tag.attrs.length <= MAX_TAG_LENGTH) {
+      if (tag.name === 'mxCell') {
+        cells.push({ wrapper: null, cell: tag.attrs });
+      } else if (tag.name === 'object' || tag.name === 'UserObject') {
+        let j = tag.end + 1;
+        while (j < model.length && /\s/.test(model.charAt(j))) j++;
+        if (model.charAt(j) === '<') {
+          const inner = readTag(model, j);
+          if (inner?.name === 'mxCell' && inner.attrs.length <= MAX_TAG_LENGTH) {
+            cells.push({ wrapper: tag.attrs, cell: inner.attrs });
+            next = inner.end + 1;
+          }
+        }
+      }
+    }
+    i = model.indexOf('<', next);
+  }
+  return cells;
+}
+
+let lastParsed: { xml: string; graph: DiagramGraph } | null = null;
 
 /**
  * @description Extracts the labelled vertices and connecting edges from a draw.io (mxGraph) XML
  * export, compressed or not. Cells wrapped in `<object>`/`<UserObject>` (draw.io's form for cells
  * with custom properties) take their id/label from the wrapper. Edges whose ends aren't attached to
- * a vertex are dropped — a dangling arrow carries no relationship.
+ * a vertex are dropped — a dangling arrow carries no relationship. Runs in linear time on any input,
+ * and the last result is remembered so a submission validated then graded parses once.
  */
 export function parseDrawioXml(xml: string): DiagramGraph {
+  if (lastParsed?.xml === xml) return lastParsed.graph;
   const model = expandDiagramPages(xml);
   const nodes = new Map<string, DiagramNode>();
   const edges: DiagramEdge[] = [];
 
-  const cellPattern =
-    /<(object|UserObject)\b([^>]*)>\s*<mxCell\b([^>]*?)\/?>|<mxCell\b([^>]*?)\/?>/g;
-  for (const match of model.matchAll(cellPattern)) {
-    const wrapper = match[2] ? readAttributes(match[2]) : null;
-    const cell = readAttributes(match[3] ?? match[4] ?? '');
+  for (const raw of scanCells(model)) {
+    const wrapper = raw.wrapper !== null ? readAttributes(raw.wrapper) : null;
+    const cell = readAttributes(raw.cell);
     const id = wrapper?.get('id') ?? cell.get('id');
     if (!id) continue;
 
-    const label = toPlainLabel(wrapper?.get('label') ?? cell.get('value') ?? '');
+    const isEdge = cell.get('edge') === '1';
+    const isVertex = !isEdge && cell.get('vertex') === '1';
+    if (isEdge ? edges.length >= MAX_EDGES : !isVertex || nodes.size >= MAX_NODES) continue;
+
+    const label = toPlainLabel(
+      (wrapper?.get('label') ?? cell.get('value') ?? '').slice(0, MAX_LABEL_LENGTH),
+    );
     const style = cell.get('style') ?? '';
 
-    if (cell.get('edge') === '1') {
+    if (isEdge) {
       const source = cell.get('source');
       const target = cell.get('target');
-      if (source && target && edges.length < MAX_EDGES) {
+      if (source && target) {
         edges.push({
           source,
           target,
@@ -127,15 +217,17 @@ export function parseDrawioXml(xml: string): DiagramGraph {
           endArrow: styleValue(style, 'endArrow'),
         });
       }
-    } else if (cell.get('vertex') === '1' && nodes.size < MAX_NODES) {
+    } else {
       nodes.set(id, { id, label, shape: styleShape(style) });
     }
   }
 
-  return {
+  const graph = {
     nodes: [...nodes.values()],
     edges: edges.filter((edge) => nodes.has(edge.source) && nodes.has(edge.target)),
   };
+  lastParsed = { xml, graph };
+  return graph;
 }
 
 /**

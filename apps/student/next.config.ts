@@ -25,6 +25,8 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
+  // Embedded draw.io canvas (packages/ui DrawioCanvas); the iframe's own requests follow its own CSP.
+  'frame-src https://embed.diagrams.net',
   "frame-ancestors 'none'",
 ].join('; ');
 

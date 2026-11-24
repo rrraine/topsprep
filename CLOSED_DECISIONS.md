@@ -36,6 +36,56 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-11-23 — Practical Playground will use an embedded draw.io canvas (approach A).** (Originally
+  scoped as "UML Playground"; widened — see the scope entry below.) The developer chose to embed
+  real draw.io (diagrams.net) for students to draw diagram answers (use case, class, sequence,
+  activity, state, ERD, flowchart, other), graded by the AI against an admin-authored model
+  diagram (draw.io XML → `drawio.util.ts` → Mermaid text → AI). Rejected: building our own diagram
+  editor, and screenshot/vision grading. Design:
+  `docs/superpowers/specs/2026-11-23-uml-playground-design.md`. Schema changes still need separate
+  confirmation before they are made.
+
+- **2026-11-23 — Practical Playground scope: diagram and code tasks, AI-graded, no Judge0
+  grading.** The developer decided: **(1)** a practical question is a `CRITICAL_THINKING`
+  `Question` with a non-null `practicalKind` (diagram kinds or `CODE`); **(2)** both diagram and
+  code answers are graded by the AI through `ai-gateway/` (diagram → Mermaid text, code → source
+  text), charged to the same AI-grading budget as other free-text answers; Judge0 is not used for
+  grading (a blank canvas or comment-only code scores 0 without an AI call); **(3)** practical
+  items appear in Zen, targeted and Mock Exam pools as ordinary critical-thinking items (Mock Exam
+  zero-feedback kept; the model answer is never in the attempt payload); **(4)** the Playground is
+  a `TARGETED` session with `config.practicalOnly: true` — no new `SessionMode`; **(5)** the name
+  is "Practical Playground" (a `PracticeSessionMode` label only). Practical items still go through
+  the existing draft/review flow — no auto-publish.
+
+- **2026-11-23 — Added Groq as the first-choice AI provider, Gemini as the automatic backup.** The
+  developer approved: **(1)** providers live behind one `AiProvider` interface in `ai-gateway/`
+  (`providers/groq.provider.ts`, `gemini.provider.ts`); order comes from `AI_PROVIDER_ORDER`
+  (default `groq,gemini`) and a provider with no key is skipped. **(2)** A provider with a backup
+  behind it gets one retry then hands over; the last gets the full 3 attempts. **(3)** Each provider
+  has its own call limiter and its own Redis "out of quota" flag
+  (`ai-gateway:unavailable:<provider>`); a flagged provider is skipped while another is available,
+  and `isAiAvailable()` is false only when every configured provider is flagged. **(4)** Default
+  Groq model `openai/gpt-oss-120b` (the account does not have Llama 3.3 70B), with low reasoning
+  effort. **(5)** Which provider graded an answer is logged only, not stored (no schema change;
+  revisit if per-answer provenance is needed). Student answers now go to a second vendor — check
+  Groq's terms against the privacy notice.
+
+- **2026-11-23 — Make Mock Exam grading and saving reliable (first set of fixes, no schema change).**
+  Students were seeing "N answers couldn't be graded — AI is not available" and "Couldn't save".
+  The developer approved all five fixes: **(1)** `AiGatewayService` retries quota (per-minute),
+  timeout, 5xx and unusable-reply failures up to 3 attempts with doubling waits, honouring
+  `Retry-After`, within a 60 s total budget; a _daily_ quota (`PerDay` in the 429 body) is never
+  retried and flags AI unavailable for a day, a per-minute one for 90 s. **(2)** One shared
+  in-process `AiCallLimiter` (`AI_MAX_CONCURRENT_CALLS`=4, `AI_MAX_CALLS_PER_MINUTE`=30) in front of
+  every AI call. **(3)** A multi-part answer is graded in ONE request (`gradeWithRubricParts`);
+  still all-or-nothing, never a guessed partial score. **(4)** Failures carry a reason
+  (`quota`/`timeout`/`unavailable`/`bad-response`/`not-configured`) in logs and results; the result
+  page no longer blames "AI is not available". **(5)** Student autosave goes through an ordered
+  per-question queue with retry, a localStorage copy until confirmed, a "N answers aren't saved"
+  banner, Submit waits for saves (forced at time-up), and the autosave route has its own 300/min
+  limit. Deferred to a second set (needs a schema change, confirm first): a provisional score with
+  background re-grade of ungraded answers. Paid Gemini quota remains the real ceiling fix.
+
 - **2026-11-10 — Reversed the 2026-11-10 "confidence-weighted blend" entry below: the Dashboard/
   Progress Estimated TOPCIT Score is Mock-Exam-only again, with practice mastery split out into a
   separate "Rough Practice Progress" indicator shown alongside it, never blended in.** The
@@ -573,6 +623,18 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
   `PRE_ASSESSMENT_NOT_REVIEWED` (503).
 
 ## DATABASE
+
+- **2026-11-23 — Practical questions schema (migration `20261123073038_practical_questions`).**
+  Confirmed with the developer: new enum `PracticalKind` (`USE_CASE`, `CLASS`, `SEQUENCE`,
+  `ACTIVITY`, `STATE`, `ERD`, `FLOWCHART`, `OTHER_DIAGRAM`, `CODE`); nullable
+  `questions.practical_kind` (indexed); nullable `model_answers.model_diagram_xml` (draw.io XML of
+  the model diagram; a `CODE` item's model source stays in `modelText[0]`); hand-added CHECK
+  `questions_practical_kind_type_check` (`practical_kind IS NULL OR type = 'CRITICAL_THINKING'`).
+  Applied to the local DB, then to the shared Neon DB on 2026-11-23 with
+  `pnpm --filter @topsprep/db migrate:deploy` (the only pending migration; `migrate:status` then
+  reported "Database schema is up to date"). That was done before PR #92 merged, which rule 2 in
+  `docs/SCHEMA-CHANGES.md` §8 discourages; it is safe here because the change is purely additive
+  (nullable columns, one index, a CHECK every existing row passes). See `docs/SCHEMA-CHANGES.md` §7a.
 
 - **2026-10-31 — Questions/review-queue/session schema rewrite.** Renamed `PracticeItem` →
   `Question`, `ItemDraft` → `QuestionDraft`, `ItemResponse` → `QuestionResponse`, `ItemType` →

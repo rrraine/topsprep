@@ -28,9 +28,54 @@ export interface RubricGradingRequest {
   context?: string;
 }
 
+/** Why an AI grading call ended without a grade — lets logs and messages say what really
+ *  happened instead of a blanket "AI is not available". */
+export type AiFailureReason =
+  /** The provider's quota ran out (per-minute limits are retried; daily ones are not). */
+  | 'quota'
+  /** The call took longer than the timeout. */
+  | 'timeout'
+  /** The provider errored or could not be reached. */
+  | 'unavailable'
+  /** The provider answered, but not with a usable grade. */
+  | 'bad-response'
+  /** No API key is configured. */
+  | 'not-configured';
+
 /** Per-criterion match percentage (0–100); mapped to a quality level by the caller, not the AI. */
 export interface RubricGradingResult {
   succeeded: boolean;
   criteria: Array<{ id: string; matchPercent: number }>;
   feedback: string | null;
+  /** Set when `succeeded` is false. */
+  failure?: AiFailureReason;
+}
+
+/** One sub-question of a multi-part answer, graded in the same request as its siblings. */
+export interface RubricPartRequest {
+  /** 0-based position of the sub-question within the item. */
+  index: number;
+  modelAnswer: string | null;
+  studentAnswer: string;
+}
+
+/**
+ * A multi-part answer graded in ONE request (instead of one call per sub-question): the shared
+ * question, rubric and context are sent once, plus each part's own answer. Fewer calls means less
+ * quota used and fewer chances to fail.
+ */
+export interface RubricPartsGradingRequest {
+  itemKind: string;
+  /** The whole item's question text (context already folded in by the caller). */
+  question: string;
+  parts: RubricPartRequest[];
+  criteria: AiRubricCriterion[];
+  context?: string;
+}
+
+export interface RubricPartsGradingResult {
+  succeeded: boolean;
+  /** Parallel to the request's `parts` when `succeeded`. */
+  parts: Array<{ criteria: Array<{ id: string; matchPercent: number }>; feedback: string | null }>;
+  failure?: AiFailureReason;
 }

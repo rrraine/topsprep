@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
+  CODE_RUBRIC,
   decodeSubAnswers,
+  DIAGRAM_RUBRIC,
   DESCRIPTIVE_POINTS,
   DESCRIPTIVE_RUBRIC,
   validateFreeTextResponse,
@@ -12,7 +14,13 @@ import {
   type StaticRubricCriterion,
 } from '@topsprep/types';
 import { AiGatewayService } from '../../ai-gateway/index.js';
-import { maxPointsFor, type GradableContent } from './item-content.util.js';
+import { diagramToMermaid, parseDrawioXml } from './drawio.util.js';
+import {
+  isCodeNonBlank,
+  isDiagramNonBlank,
+  maxPointsFor,
+  type GradableContent,
+} from './item-content.util.js';
 import {
   fromStaticRubric,
   scoreRubric,
@@ -73,6 +81,29 @@ interface RubricPlan {
   /** Subquestions that never reach the AI — too short/empty, scored 0 deterministically. */
   skippedIndexes: number[];
   multiPart: boolean;
+  /** The item's own question text (no per-part suffix) — what the one batched multi-part AI
+   *  request is built from. Set only for multi-part plans. */
+  sharedQuestion?: string;
+}
+
+/** The single-pass plan shared by single-part free-text answers and practical (diagram/code)
+ *  answers: one AI call against the whole answer, nothing skipped. */
+function singlePassPlan(spec: Omit<RubricGradingSpec, 'subQuestionCount'>): RubricPlan {
+  return {
+    passes: [
+      {
+        itemKind: spec.itemKind,
+        question: spec.question,
+        modelAnswer: spec.modelAnswer,
+        studentAnswer: spec.studentAnswer,
+        criteria: fromStaticRubric(spec.rubric, spec.totalPoints),
+        context: spec.context,
+      },
+    ],
+    passIndexes: [0],
+    skippedIndexes: [],
+    multiPart: false,
+  };
 }
 
 /**
@@ -93,21 +124,7 @@ function buildRubricPlan(spec: RubricGradingSpec): RubricPlan {
     if (!validation.valid) {
       return { passes: [], passIndexes: [], skippedIndexes: [0], multiPart: false };
     }
-    return {
-      passes: [
-        {
-          itemKind: spec.itemKind,
-          question: spec.question,
-          modelAnswer: spec.modelAnswer,
-          studentAnswer: spec.studentAnswer,
-          criteria: fromStaticRubric(spec.rubric, spec.totalPoints),
-          context: spec.context,
-        },
-      ],
-      passIndexes: [0],
-      skippedIndexes: [],
-      multiPart: false,
-    };
+    return singlePassPlan(spec);
   }
 
   const studentParts = decodeSubAnswers(spec.studentAnswer, count);
@@ -133,7 +150,7 @@ function buildRubricPlan(spec: RubricGradingSpec): RubricPlan {
     passIndexes.push(index);
   });
 
-  return { passes, passIndexes, skippedIndexes, multiPart: true };
+  return { passes, passIndexes, skippedIndexes, multiPart: true, sharedQuestion: spec.question };
 }
 
 function emptyResult(maxPoints: number): ItemGradingResult {
@@ -178,6 +195,10 @@ function rejectTooShort(base: ItemGradingResult): ItemGradingResult {
  *   `TO-RESOLVE.md`).
  * - **Critical Thinking** — same deterministic gate, then the same AI-rubric grading as
  *   Description, against the item's own admin-adjustable `criticalThinkingScore`.
+ *
+ * - **Diagram / Code** (Practical Playground) — a blank canvas or comment-only code is `too-short`
+ *   (no AI); otherwise the same AI-rubric flow (`DIAGRAM_RUBRIC` over Mermaid text, `CODE_RUBRIC`
+ *   over source that is read, never executed) against the item's own score.
  *
  * The AI only ever returns per-criterion match percentages or concept ids — points are always
  * computed here (`rubric-score.util.ts`), so scoring is reproducible from the stored detail. When an
@@ -242,6 +263,39 @@ export class GradingService {
       );
     }
 
+    if (content.type === 'diagram' && answer.type === 'diagram') {
+      if (!isDiagramNonBlank(answer.xml)) return rejectTooShort(base);
+      // The AI only ever sees Mermaid text, never raw draw.io XML.
+      return this.withRubric(
+        base,
+        singlePassPlan({
+          itemKind: 'Diagram Design',
+          question: questionWithContext(item),
+          modelAnswer: diagramToMermaid(parseDrawioXml(content.data.modelDiagramXml)),
+          studentAnswer: diagramToMermaid(parseDrawioXml(answer.xml)),
+          totalPoints: content.score,
+          rubric: DIAGRAM_RUBRIC,
+        }),
+      );
+    }
+
+    if (content.type === 'code' && answer.type === 'code') {
+      if (!isCodeNonBlank(answer.code)) return rejectTooShort(base);
+      return this.withRubric(
+        base,
+        singlePassPlan({
+          itemKind: 'Program Design / Coding',
+          question: questionWithContext(item),
+          modelAnswer: content.data.modelCode,
+          studentAnswer: answer.code,
+          totalPoints: content.score,
+          rubric: CODE_RUBRIC,
+          // Trusted grader-side text (not the fenced student answer): the language the code is in.
+          context: `Language: ${answer.language}`,
+        }),
+      );
+    }
+
     // `parsePracticeItemAnswer` guarantees answer/item agreement before grading — reaching here
     // means a caller skipped it.
     throw new Error('Answer does not match the item type');
@@ -258,20 +312,18 @@ export class GradingService {
   private async withRubric(base: ItemGradingResult, plan: RubricPlan): Promise<ItemGradingResult> {
     if (plan.passes.length === 0) return rejectTooShort(base);
 
-    const rubricResults = await Promise.all(plan.passes.map((pass) => this.runRubric(pass)));
-    if (rubricResults.some((result) => !result)) {
-      return ungraded({ ...base, methods: ['ai-rubric'] });
-    }
+    const rubricResults = await this.runPasses(plan);
+    if (!rubricResults) return ungraded({ ...base, methods: ['ai-rubric'] });
 
     const scores = rubricResults.flatMap((result, i) => {
       const subIndex = plan.passIndexes[i]!;
       return plan.multiPart
-        ? result!.scores.map((score) => ({
+        ? result.scores.map((score) => ({
             ...score,
             criterionId: `q${subIndex + 1}-${score.criterionId}`,
             label: `Question ${subIndex + 1}: ${score.label}`,
           }))
-        : result!.scores;
+        : result.scores;
     });
 
     // Feedback is keyed by subquestion index and sorted back into order before joining, so an
@@ -279,11 +331,11 @@ export class GradingService {
     // rather than every skip landing at the end regardless of position.
     const feedbackByIndex = new Map<number, string>();
     rubricResults.forEach((result, i) => {
-      if (!result!.feedback) return;
+      if (!result.feedback) return;
       const subIndex = plan.passIndexes[i]!;
       feedbackByIndex.set(
         subIndex,
-        plan.multiPart ? `Question ${subIndex + 1}: ${result!.feedback}` : result!.feedback,
+        plan.multiPart ? `Question ${subIndex + 1}: ${result.feedback}` : result.feedback,
       );
     });
     plan.skippedIndexes.forEach((index) => {
@@ -312,6 +364,44 @@ export class GradingService {
       rubric: scores,
       feedback,
     };
+  }
+
+  /**
+   * One AI request for a multi-part answer with 2+ parts to grade (one call instead of one per
+   * part — less quota used, fewer chances to fail), otherwise a single call. `null` when the AI
+   * could not grade it: all or nothing, never a partial score.
+   */
+  private async runPasses(
+    plan: RubricPlan,
+  ): Promise<Array<{ scores: RubricCriterionScore[]; feedback: string | null }> | null> {
+    if (!plan.multiPart || plan.passes.length < 2) {
+      const results = await Promise.all(plan.passes.map((pass) => this.runRubric(pass)));
+      return results.every((result) => result !== null)
+        ? (results as Array<{ scores: RubricCriterionScore[]; feedback: string | null }>)
+        : null;
+    }
+
+    const first = plan.passes[0]!;
+    const ai = await this.aiGateway.gradeWithRubricParts({
+      itemKind: first.itemKind,
+      question: plan.sharedQuestion ?? first.question,
+      context: first.context,
+      criteria: first.criteria.map(({ id, label, levels }) => ({ id, label, levels })),
+      parts: plan.passes.map((pass, i) => ({
+        index: plan.passIndexes[i]!,
+        modelAnswer: pass.modelAnswer,
+        studentAnswer: pass.studentAnswer,
+      })),
+    });
+    if (!ai.succeeded || ai.parts.length !== plan.passes.length) return null;
+
+    return plan.passes.map((pass, i) => {
+      const part = ai.parts[i]!;
+      const matches = new Map(
+        part.criteria.map((row) => [row.id, { matchPercent: row.matchPercent }]),
+      );
+      return { scores: scoreRubric(pass.criteria, matches), feedback: part.feedback };
+    });
   }
 
   private async runRubric(

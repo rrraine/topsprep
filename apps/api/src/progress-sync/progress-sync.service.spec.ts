@@ -20,6 +20,7 @@ describe('ProgressSyncService', () => {
     };
     question: {
       findMany: ReturnType<typeof vi.fn>;
+      count: ReturnType<typeof vi.fn>;
     };
     questionResponse: {
       create: ReturnType<typeof vi.fn>;
@@ -67,6 +68,7 @@ describe('ProgressSyncService', () => {
       },
       question: {
         findMany: vi.fn(),
+        count: vi.fn(),
       },
       questionResponse: {
         create: vi.fn(),
@@ -512,6 +514,31 @@ describe('ProgressSyncService', () => {
       );
     });
 
+    it('numbers a practicalOnly TARGETED session among practical sessions and flags it', async () => {
+      prisma.practiceSession.findMany.mockResolvedValueOnce([
+        {
+          id: 'p1',
+          mode: 'TARGETED',
+          completedAt: new Date('2026-10-09T00:00:00Z'),
+          startedAt: new Date('2026-10-09T00:00:00Z'),
+          config: { subtopicIds: [], practicalOnly: true },
+          servedItemIds: [],
+          mockExamReport: null,
+        },
+      ]);
+      prisma.practiceSession.count.mockResolvedValueOnce(2);
+
+      const [session] = await service.getRecentSessions('user_1', 5);
+
+      expect(session).toMatchObject({ id: 'p1', practicalOnly: true, sessionNumber: 2 });
+      expect(prisma.practiceSession.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          mode: 'TARGETED',
+          config: { path: ['practicalOnly'], equals: true },
+        }),
+      });
+    });
+
     it("counts a viewed-but-skipped item's full points toward possible, 0 toward earned", async () => {
       prisma.practiceSession.findMany.mockResolvedValueOnce([
         {
@@ -672,6 +699,33 @@ describe('ProgressSyncService', () => {
       });
     });
 
+    it('with practicalOnly and zero published practical questions throws BadRequest', async () => {
+      prisma.question.count.mockResolvedValue(0);
+
+      await expect(
+        service.startSession('user_1', 'TARGETED' as never, {
+          ...targetedConfig,
+          subtopicIds: [],
+          practicalOnly: true,
+        }),
+      ).rejects.toThrow(new BadRequestException('No practical questions are available yet'));
+      expect(prisma.question.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({ practicalKind: { not: null } }),
+      });
+      expect(prisma.practiceSession.create).not.toHaveBeenCalled();
+    });
+
+    it('with practicalOnly and a published practical pool creates the session', async () => {
+      prisma.question.count.mockResolvedValue(3);
+      const config = { ...targetedConfig, subtopicIds: [], practicalOnly: true };
+
+      await service.startSession('user_1', 'TARGETED' as never, config);
+
+      expect(prisma.practiceSession.create).toHaveBeenCalledWith({
+        data: { userId: 'user_1', mode: 'TARGETED', config },
+      });
+    });
+
     it('creates a bare session for ZEN with no config', async () => {
       await service.startSession('user_1', 'ZEN' as never);
 
@@ -754,6 +808,33 @@ describe('ProgressSyncService', () => {
         }),
       );
       expect(result.itemIds).toEqual(['item_1', 'item_2']);
+    });
+
+    it('with practicalOnly returns only practical questions and ignores empty subtopicIds', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue({
+        ...targetedSession,
+        config: {
+          ...targetedSession.config,
+          subtopicIds: [],
+          types: ['multiple-choice'],
+          practicalOnly: true,
+        },
+      });
+      prisma.question.findMany.mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]);
+
+      const result = await service.routeNextItemIds({
+        userId: 'user_1',
+        sessionId: 'session_1',
+        count: 5,
+        servedItemIds: [],
+        targetMastery: 0.75,
+      });
+
+      const where = prisma.question.findMany.mock.calls[0]![0].where;
+      expect(where).toMatchObject({ questionItem: { isNot: null }, practicalKind: { not: null } });
+      expect(where).not.toHaveProperty('topicId');
+      expect(where).not.toHaveProperty('type');
+      expect(result.itemIds).toEqual(['p1', 'p2']);
     });
 
     it('excludes answered and already-served items', async () => {

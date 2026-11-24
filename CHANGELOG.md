@@ -28,12 +28,42 @@ validates this file in CI.
 
 ### Student
 
+- **A new Practical Playground on the Review page lets you practise design and coding tasks.** Draw
+  a use case, class, sequence, activity, state, ERD or flowchart diagram on a real draw.io canvas,
+  or write code, and get AI feedback against a model answer. Practical questions also show up in
+  Zen Mode, targeted practice and the Mock Exam, where you still see nothing until you submit.
+  (PR #92)
 - **You can now review a submitted Mock Exam question by question**, with your answers, the correct
   answers and explanations, using the same review as Zen Mode. Open it from the Mock Exam result
   page or your Mock Exam history. The review stays locked until you submit.
+- **Mock Exam answers are now saved far more reliably.** A failed save is retried automatically,
+  your latest text is kept on your device until it is confirmed, and a banner tells you if any
+  answer isn't saved yet, with a "Retry now" button. Submitting now waits for every answer to be
+  saved first, so a last-second answer is never graded as blank.
+- **Fewer Mock Exam answers are left ungraded.** Grading now retries when the AI service is briefly
+  busy, and the result page says plainly what happened instead of a generic "AI is not available"
+  message.
 - **The Privacy tab now waits for your account details before showing a password form**, so a
   Google account no longer briefly (or wrongly) sees "Change password" instead of "Set a password".
   If the details can't load, you get a "Try again" button.
+
+### Admin
+
+- **You can now author and review practical questions.** Add a diagram or coding question with a
+  model answer drawn on the canvas, filter the Content Bank by "Practical tasks", and see the model
+  answer while reviewing. They still go through the normal review before students see them.
+  (PR #92)
+
+### Under the hood
+
+- **Groq is now the first-choice AI for grading, with Gemini as the automatic backup**
+  (`GROQ_API_KEY`, `GROQ_MODEL`, `AI_PROVIDER_ORDER`). If Groq is rate-limited, down or gives an
+  unusable reply, the same answer is graded by Gemini, so students don't see the switch. The
+  "AI unavailable" notice only appears when both are out.
+- AI grading retries quota, timeout and server errors with growing waits, shares one limit on
+  concurrent and per-minute AI calls across all students (`AI_MAX_CONCURRENT_CALLS`,
+  `AI_MAX_CALLS_PER_MINUTE`), and grades a multi-part answer in a single request instead of one per
+  part. Autosave got its own higher rate limit.
 
 ---
 

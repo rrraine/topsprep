@@ -2,6 +2,8 @@
 
 import {
   AiTokensBar,
+  CodePractice,
+  DiagramPractice,
   McqPractice,
   PbButton,
   PracticeSessionFrame,
@@ -11,7 +13,12 @@ import {
   type QuestionReport,
 } from '@topsprep/ui';
 import { useQuery } from '@tanstack/react-query';
-import type { LibraryOverview, PracticeConfig, PracticeMcqQuestion } from '@topsprep/types';
+import type {
+  LibraryOverview,
+  PracticalCodeLanguage,
+  PracticeConfig,
+  PracticeMcqQuestion,
+} from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchLibraryOverview } from '../../../lib/library-api';
@@ -22,7 +29,12 @@ import {
   type PracticeSlot,
 } from '../../../lib/hooks/use-adaptive-practice-session';
 import { useAiGradingBudget } from '../../../lib/hooks/use-ai-grading-budget';
-import { gradeFeedbackOf, gradeScoreOf, toFreeTextAnswer } from '../../../lib/practice-routing-api';
+import {
+  gradeFeedbackOf,
+  gradeScoreOf,
+  toFreeTextAnswer,
+  toPracticalResult,
+} from '../../../lib/practice-routing-api';
 import { reportQuestion } from '../../../lib/report-question';
 
 export interface AdaptivePracticeHostProps {
@@ -103,6 +115,10 @@ export function AdaptivePracticeHost({
   const router = useRouter();
   const session = useAdaptivePracticeSession(mode, config);
   const [currentIndex, setCurrentIndex] = useState(0);
+  // The newest diagram/code draft per item, written the moment an edit arrives. A diagram canvas
+  // hands over its last edit as it unmounts (right as Submit/Next is clicked), which is before
+  // React has re-rendered with it — Submit reads here so it always sends the latest answer.
+  const latestPracticalDraft = useRef(new Map<string, string>());
   const aiBudgetQuery = useAiGradingBudget();
 
   const { slots, ensureLookahead } = session;
@@ -351,6 +367,55 @@ export function AdaptivePracticeHost({
               .grade(slot.item.id, answer.trim() ? toFreeTextAnswer(slot.item, answer) : null)
               .catch(() => undefined);
           }}
+        />
+      );
+    }
+
+    if (question?.type === 'diagram' || question?.type === 'code') {
+      const itemId = slot.item.id;
+      const practicalProps = {
+        submitted: slot.result !== null,
+        pending: slot.pending,
+        result: slot.result ? toPracticalResult(slot.result) : undefined,
+        feedbackHidden: !revealFeedback,
+        questionNumber: currentIndex + 1,
+        topicName,
+        maxPoints: slot.item.maxPoints,
+        flagged: slot.flagged,
+        onToggleFlag: sharedProps.onToggleFlag,
+        onReportQuestion: sharedProps.onReportQuestion,
+      };
+      const handleAnswerChange = (value: string): void => {
+        latestPracticalDraft.current.set(itemId, value);
+        session.updateSlot(itemId, { draft: value });
+      };
+      const submitPractical = (): void => {
+        if (slot.result || slot.pending) return;
+        const draft = latestPracticalDraft.current.get(itemId) ?? slot.draft;
+        const language: PracticalCodeLanguage = slot.language ?? 'python';
+        void session
+          .grade(itemId, toFreeTextAnswer(slot.item, draft, language))
+          .catch(() => undefined);
+      };
+      return question.type === 'diagram' ? (
+        <DiagramPractice
+          key={itemId}
+          {...practicalProps}
+          question={question}
+          answer={slot.draft}
+          onAnswerChange={handleAnswerChange}
+          onSubmit={submitPractical}
+        />
+      ) : (
+        <CodePractice
+          key={itemId}
+          {...practicalProps}
+          question={question}
+          answer={slot.draft}
+          onAnswerChange={handleAnswerChange}
+          language={slot.language ?? 'python'}
+          onLanguageChange={(language) => session.updateSlot(itemId, { language })}
+          onSubmit={submitPractical}
         />
       );
     }

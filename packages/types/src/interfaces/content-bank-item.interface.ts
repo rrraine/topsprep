@@ -2,6 +2,7 @@ import type {
   CriticalThinkingContentData,
   DescriptiveContentData,
 } from './description-item.interface.js';
+import type { PracticalKindValue } from '../constants/practical.constant.js';
 import type { PracticeItemContext } from './practice-item-context.interface.js';
 import type { ShortAnswerContentData } from './short-answer-item.interface.js';
 
@@ -34,6 +35,8 @@ export interface ContentBankItem {
   topic: string;
   type: ContentBankItemType;
   status: ContentBankStatus;
+  /** Set for a Practical Playground (diagram/code) item; absent for every other item. */
+  practicalKind?: PracticalKindValue;
   /** ISO 8601 timestamp of the item's last edit. */
   lastUpdated: string;
 }
@@ -89,6 +92,10 @@ export interface CreateContentBankItemInput {
   /** critical-thinking only — admin-adjustable, one of {40,60,80,100} —
    * `Question.criticalThinkingScore`, a dedicated column rather than JSON content. */
   criticalThinkingScore?: number;
+  /** critical-thinking only — set for a Practical Playground (diagram/code) item. */
+  practicalKind?: PracticalKindValue;
+  /** critical-thinking only — the model diagram's draw.io XML for a diagram item. */
+  modelDiagramXml?: string;
 }
 
 /** An item's type-specific body as stored, with every answer key (Admin only, never students). */
@@ -100,6 +107,8 @@ export type ContentBankItemContent =
       type: 'critical-thinking';
       criticalThinking: CriticalThinkingContentData;
       criticalThinkingScore: number;
+      practicalKind?: PracticalKindValue;
+      modelDiagramXml?: string;
     };
 
 /**

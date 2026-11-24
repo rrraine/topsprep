@@ -6,6 +6,8 @@ import type {
   SessionResultItemDetail,
 } from '@topsprep/types';
 import {
+  CodePractice,
+  DiagramPractice,
   McqPractice,
   PbBrandMark,
   PbButton,
@@ -21,6 +23,8 @@ import {
   applyGradedResult,
   gradeFeedbackOf,
   gradeScoreOf,
+  toPracticalLanguage,
+  toPracticalResult,
   toPracticeQuestion,
 } from '../../../../../../lib/practice-routing-api';
 import { useSessionResult } from '../../../../../../lib/hooks/use-session-result';
@@ -317,9 +321,43 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
     );
   }
 
+  if (question.type === 'diagram' || question.type === 'code') {
+    // Practical Playground items: the student's own answer beside the model, both read-only.
+    const submitted = detail.submittedAnswer;
+    const practicalProps = {
+      submitted: true,
+      readOnly: true,
+      result: { ...toPracticalResult(detail.result), answered: detail.answered },
+      questionNumber: detail.index,
+      topicName: graded.topic,
+      maxPoints: detail.item.maxPoints,
+      onReportQuestion: sharedProps.onReportQuestion,
+      onSubmit: noop,
+      onAnswerChange: noop,
+    };
+    if (question.type === 'diagram') {
+      return (
+        <DiagramPractice
+          {...practicalProps}
+          question={question}
+          answer={submitted?.type === 'diagram' ? submitted.xml : ''}
+        />
+      );
+    }
+    return (
+      <CodePractice
+        {...practicalProps}
+        question={question}
+        answer={submitted?.type === 'code' ? submitted.code : ''}
+        language={toPracticalLanguage(submitted?.type === 'code' ? submitted.language : undefined)}
+        onLanguageChange={noop}
+      />
+    );
+  }
+
   if (question.type !== 'mcq') {
-    // Unreachable — `PracticeQuestion` only has these four variants (Diagramming/Programming were
-    // removed, not just unreachable). Satisfies the type narrowing for `McqPractice` below.
+    // Unreachable — every `PracticeQuestion` variant is handled above. Satisfies the type
+    // narrowing for `McqPractice` below.
     return (
       <div className="flex min-h-screen w-full flex-col bg-pb-surface">
         <PebbleMinimalTopBar label="Review" />

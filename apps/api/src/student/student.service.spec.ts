@@ -421,6 +421,80 @@ describe('StudentService', () => {
       expect(gradingService.grade).toHaveBeenCalled();
     });
 
+    describe('Practical Playground AI budget', () => {
+      const diagramItem = {
+        ...mcqItem,
+        type: 'CRITICAL_THINKING',
+        content: {
+          type: 'diagram',
+          data: { modelDiagramXml: '<mxGraphModel/>', practicalKind: 'UML_CLASS' },
+          score: 10,
+        },
+      };
+      const codeItem = {
+        ...mcqItem,
+        type: 'CRITICAL_THINKING',
+        content: { type: 'code', data: { modelCode: 'print(1)' }, score: 10 },
+      };
+      const realDiagram =
+        '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+        '<mxCell id="2" value="User" vertex="1" parent="1"><mxGeometry as="geometry"/></mxCell>' +
+        '</root></mxGraphModel>';
+      const emptyCanvas =
+        '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
+
+      it('charges the AI budget once for a valid diagram answer', async () => {
+        contentBankService.getGradableItem.mockResolvedValue(diagramItem);
+        await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'diagram',
+          xml: realDiagram,
+        });
+        expect(rateLimiter.checkAndIncrement).toHaveBeenCalledTimes(1);
+        expect(gradingService.grade).toHaveBeenCalled();
+      });
+
+      it('charges the AI budget once for a valid code answer', async () => {
+        contentBankService.getGradableItem.mockResolvedValue(codeItem);
+        await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'code',
+          code: 'print(1)',
+          language: 'python',
+        });
+        expect(rateLimiter.checkAndIncrement).toHaveBeenCalledTimes(1);
+      });
+
+      it('charges nothing for a blank canvas', async () => {
+        contentBankService.getGradableItem.mockResolvedValue(diagramItem);
+        await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'diagram',
+          xml: emptyCanvas,
+        });
+        expect(rateLimiter.checkAndIncrement).not.toHaveBeenCalled();
+      });
+
+      it('charges nothing for comment-only code', async () => {
+        contentBankService.getGradableItem.mockResolvedValue(codeItem);
+        await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'code',
+          code: '# TODO\n// later',
+          language: 'python',
+        });
+        expect(rateLimiter.checkAndIncrement).not.toHaveBeenCalled();
+      });
+
+      it('stops a valid diagram answer when the budget is exhausted', async () => {
+        contentBankService.getGradableItem.mockResolvedValue(diagramItem);
+        rateLimiter.checkAndIncrement.mockResolvedValue({ isBlocked: true, timeToBlockExpire: 60 });
+        await expect(
+          service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+            type: 'diagram',
+            xml: realDiagram,
+          }),
+        ).rejects.toThrow(/try again/);
+        expect(gradingService.grade).not.toHaveBeenCalled();
+      });
+    });
+
     it('records a Description response and reveals its stored model answer text', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
@@ -678,6 +752,37 @@ describe('StudentService', () => {
           href: '/sessions/zen_1/results',
         },
       ]);
+    });
+  });
+
+  describe('getPracticeAreaOverview (Practical Playground)', () => {
+    it("toRecentSession labels a practicalOnly TARGETED session 'Practical Playground'", async () => {
+      progressSyncService.getRecentSessions.mockResolvedValue([
+        {
+          id: 'pp_1',
+          mode: 'TARGETED',
+          completedAt: new Date('2026-10-08T03:00:00Z'),
+          sessionNumber: 3,
+          practicalOnly: true,
+          targetedTopicNames: [],
+          projectedScore: null,
+          answered: 4,
+          graded: 4,
+          correct: 3,
+          points: null,
+        },
+      ]);
+
+      const overview = await service.getPracticeAreaOverview('user_1');
+
+      expect(overview.recentSessions[0]).toMatchObject({
+        id: 'pp_1',
+        label: 'Practical Playground #3',
+        mode: 'Practical Playground',
+        scoreLabel: '75%',
+        accuracyPercent: 75,
+        href: '/sessions/pp_1/results',
+      });
     });
   });
 
