@@ -1028,23 +1028,26 @@ describe('AuthService', () => {
       expect(passwordReset.createResetToken).toHaveBeenCalledWith(safeUser.id);
     });
 
-    it("points an ADMIN account's reset link at the Admin app", async () => {
-      prisma.user.findUnique.mockResolvedValue({
-        ...safeUser,
-        role: Role.ADMIN,
-        passwordHash: 'some-hash',
-      });
+    it.each([Role.ADMIN, Role.ADMIN_REVIEWER])(
+      "points an %s account's reset link at the Admin app",
+      async (role) => {
+        prisma.user.findUnique.mockResolvedValue({
+          ...safeUser,
+          role,
+          passwordHash: 'some-hash',
+        });
 
-      await service.requestPasswordReset(safeUser.email);
+        await service.requestPasswordReset(safeUser.email);
 
-      await vi.waitFor(() => {
-        expect(mail.sendPasswordResetEmail).toHaveBeenCalledWith(
-          safeUser.email,
-          'https://admin.topsprep.io/reset-password?token=raw-reset-token',
-          30,
-        );
-      });
-    });
+        await vi.waitFor(() => {
+          expect(mail.sendPasswordResetEmail).toHaveBeenCalledWith(
+            safeUser.email,
+            'https://admin.topsprep.io/reset-password?token=raw-reset-token',
+            30,
+          );
+        });
+      },
+    );
 
     it('is a silent no-op for an unknown email (anti-enumeration)', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
