@@ -23,21 +23,32 @@ const httpError = (status: number, body = ''): Partial<Response> => ({
   text: async () => body,
 });
 
-/** A Judge0 batch-result entry. */
+const b64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64');
+const unb64 = (encoded: string): string => Buffer.from(encoded, 'base64').toString('utf8');
+
+/**
+ * A Judge0 batch-result entry. Text fields are given in plain text and base64-encoded here,
+ * the way Judge0 returns them with `base64_encoded=true`.
+ */
 const j0 = (
   id: number,
   description: string,
-  extra: Record<string, unknown> = {},
-): Record<string, unknown> => ({
-  stdout: null,
-  stderr: null,
-  compile_output: null,
-  message: null,
-  time: '0.012',
-  memory: 860,
-  status: { id, description },
-  ...extra,
-});
+  extra: Partial<Record<'stdout' | 'stderr' | 'compile_output' | 'message', string>> = {},
+): Record<string, unknown> => {
+  const encoded = Object.fromEntries(
+    Object.entries(extra).map(([key, value]) => [key, value === undefined ? null : b64(value)]),
+  );
+  return {
+    stdout: null,
+    stderr: null,
+    compile_output: null,
+    message: null,
+    time: '0.012',
+    memory: 860,
+    status: { id, description },
+    ...encoded,
+  };
+};
 
 const twoCaseRequest: CodeExecutionRequest = {
   language: 'python',
@@ -246,18 +257,41 @@ describe('ExecutionService', () => {
     await service.run(twoCaseRequest);
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('http://judge0.test/submissions/batch?base64_encoded=false');
+    expect(url).toBe('http://judge0.test/submissions/batch?base64_encoded=true');
     expect((init.headers as Record<string, string>)['X-Auth-Token']).toBe('secret-token');
     expect(init.method).toBe('POST');
 
     const body = JSON.parse(init.body as string) as {
-      submissions: Array<{ language_id: number; stdin: string; expected_output: string }>;
+      submissions: Array<{
+        language_id: number;
+        source_code: string;
+        stdin: string;
+        expected_output: string;
+      }>;
     };
     expect(body.submissions).toHaveLength(2);
-    expect(body.submissions[0]).toMatchObject({
-      language_id: 71,
-      stdin: '3 4',
-      expected_output: '7',
+    const [first] = body.submissions;
+    expect(first?.language_id).toBe(71);
+    expect(unb64(first?.source_code ?? '')).toBe(twoCaseRequest.sourceCode);
+    expect(unb64(first?.stdin ?? '')).toBe('3 4');
+    expect(unb64(first?.expected_output ?? '')).toBe('7');
+
+    const [pollUrl] = fetchMock.mock.calls[1] as [string];
+    expect(pollUrl).toContain('base64_encoded=true');
+  });
+
+  it('decodes non-ASCII compiler output (GCC typographic quotes) instead of failing with 503', async () => {
+    const gccError =
+      'main.c: In function ‘main’:\nmain.c:3:5: error: expected ‘;’ before ‘}’ token\n';
+    mockJudge0(1, [[j0(6, 'Compilation Error', { compile_output: gccError })]]);
+
+    const result = await service.run({
+      language: 'c',
+      sourceCode: 'int main() { return 0 }',
+      testCases: [{ stdin: '', expectedOutput: '' }],
     });
+
+    expect(result.verdict).toBe('compilation-error');
+    expect(result.compileOutput).toBe(gccError.trim());
   });
 });
