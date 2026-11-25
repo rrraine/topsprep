@@ -243,8 +243,15 @@ export interface OpenSimulationSession {
   /** Minutes; 0 = no limit. */
   timeLimitMin: number;
   check: 'each' | 'end';
+  /** Stored questions (parts) answered, out of `totalCount`. The screen shows numbers instead. */
   answeredCount: number;
   totalCount: number;
+  /** Original numbers fully answered (every part answered). */
+  answeredNumberCount: number;
+  /** Original numbers with some, but not all, parts answered. */
+  partialNumberCount: number;
+  /** Original numbers on the paper (parts count once). */
+  numberedQuestionCount: number;
 }
 
 /** `GET /student/simulation-exams/open` — the open attempt, or `null` when there is none. */

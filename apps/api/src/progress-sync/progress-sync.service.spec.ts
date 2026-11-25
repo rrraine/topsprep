@@ -1461,6 +1461,41 @@ describe('ProgressSyncService', () => {
         // qc answered 30/30, qa and qb skipped at their 20 and 50 (not 5 each).
         expect(session!.points).toEqual({ earned: 30, possible: 100 });
       });
+
+      it('reports answered numbers for a simulation row: a number counts once all its parts are answered', async () => {
+        const row = (): Record<string, unknown> => ({
+          id: 'sim1',
+          mode: 'TARGETED',
+          completedAt: new Date('2026-11-25T03:00:00Z'),
+          startedAt: new Date('2026-11-25T01:00:00Z'),
+          config: simConfig,
+          servedItemIds: ['qa', 'qb', 'qc'],
+          mockExamReport: null,
+        });
+        const response = (questionId: string): Record<string, unknown> => ({
+          sessionId: 'sim1',
+          questionId,
+          isCorrect: true,
+          pointsAwarded: 1,
+          maxPoints: 1,
+        });
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+        prisma.question.findMany.mockResolvedValue([]);
+
+        prisma.practiceSession.findMany.mockResolvedValueOnce([row()]);
+        prisma.questionResponse.findMany.mockResolvedValue([response('qa'), response('qb')]);
+        const [partial] = await service.getRecentSessions('user_1', 5);
+        expect(partial).toMatchObject({ answeredNumberCount: 1 });
+
+        prisma.practiceSession.findMany.mockResolvedValueOnce([row()]);
+        prisma.questionResponse.findMany.mockResolvedValue([
+          response('qa'),
+          response('qb'),
+          response('qc'),
+        ]);
+        const [whole] = await service.getRecentSessions('user_1', 5);
+        expect(whole).toMatchObject({ answeredNumberCount: 2 });
+      });
     });
   });
 
@@ -1586,7 +1621,7 @@ describe('ProgressSyncService', () => {
     it('getOpenSimulationSession returns the newest open simulation attempt with progress', async () => {
       prisma.practiceSession.findMany.mockResolvedValue([sessionRow()]);
       prisma.simulationExamItem.findMany.mockResolvedValue(paper);
-      prisma.questionResponse.count.mockResolvedValue(1);
+      prisma.questionResponse.findMany.mockResolvedValue([{ questionId: 'q1' }]);
 
       const open = await service.getOpenSimulationSession('user_1');
 
@@ -1608,6 +1643,32 @@ describe('ProgressSyncService', () => {
         check: 'end',
         answeredCount: 1,
         totalCount: 2,
+        answeredNumberCount: 1,
+        partialNumberCount: 0,
+        numberedQuestionCount: 2,
+      });
+    });
+
+    it('getOpenSimulationSession counts numbers: a part of a split number is only partial', async () => {
+      prisma.practiceSession.findMany.mockResolvedValue([sessionRow()]);
+      prisma.simulationExamItem.findMany.mockResolvedValue([
+        { questionId: 'q1', position: 1, points: 5, displayNumber: 1, partNumber: null },
+        { questionId: 'q2', position: 2, points: 5, displayNumber: 2, partNumber: 1 },
+        { questionId: 'q3', position: 3, points: 5, displayNumber: 2, partNumber: 2 },
+      ]);
+      prisma.questionResponse.findMany.mockResolvedValue([
+        { questionId: 'q1' },
+        { questionId: 'q2' },
+      ]);
+
+      const open = await service.getOpenSimulationSession('user_1');
+
+      expect(open).toMatchObject({
+        answeredCount: 2,
+        totalCount: 3,
+        answeredNumberCount: 1,
+        partialNumberCount: 1,
+        numberedQuestionCount: 2,
       });
     });
 

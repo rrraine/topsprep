@@ -1169,7 +1169,8 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
       scoreLabel: total !== undefined ? `${session.points?.earned ?? 0} / ${total} pts` : '—',
       dateLabel,
       timeLabel,
-      questionCount: session.answered,
+      // Original numbers fully answered, not stored parts.
+      questionCount: session.answeredNumberCount ?? session.answered,
       accuracyPercent:
         total && total > 0 ? Math.round(((session.points?.earned ?? 0) / total) * 100) : null,
       href: `/sessions/${session.id}/results`,

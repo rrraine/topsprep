@@ -30,7 +30,12 @@ import {
 import { useSessionResult } from '../../../../../../lib/hooks/use-session-result';
 import { useSessionResultItems } from '../../../../../../lib/hooks/use-session-result-items';
 import { reportQuestion } from '../../../../../../lib/report-question';
-import { partLabel, resultTileLabel } from '../../../../../../lib/simulation-exam-numbers';
+import {
+  filterResultRowsByNumber,
+  numberPosition,
+  partLabel,
+  resultTileLabel,
+} from '../../../../../../lib/simulation-exam-numbers';
 
 type ReviewView = 'all' | 'single';
 
@@ -73,19 +78,14 @@ export default function SessionResultReviewPage(): React.JSX.Element {
 
   const { data: session, error: sessionError, isLoading } = useSessionResult(sessionId);
 
-  // v4.1: nav order always follows question order, narrowed by the Results list's filter.
-  // Wrong also includes unanswered questions — they count as wrong there too (see the Results
-  // page's `wrongCount`).
-  const navOrder = useMemo(() => {
-    const items = session?.items ?? [];
-    return items
-      .filter((item) => {
-        if (filter === 'all') return true;
-        if (filter === 'wrong') return item.status === 'wrong' || item.status === 'unanswered';
-        return item.status === filter;
-      })
-      .map((item) => item.index);
-  }, [session, filter]);
+  // v4.1: nav order always follows question order, narrowed by the Results list's filter. The
+  // filter works on whole original numbers (a Simulation Exam's parts stay together, see
+  // `resultNumberStatus`); Wrong also includes unanswered questions, like the Results page.
+  const navRows = useMemo(
+    () => filterResultRowsByNumber(session?.items ?? [], filter),
+    [session, filter],
+  );
+  const navOrder = useMemo(() => navRows.map((item) => item.index), [navRows]);
 
   const { detailsByIndex, error: detailError } = useSessionResultItems(sessionId, navOrder);
   const [view, setView] = useState<ReviewView>('all');
@@ -146,6 +146,8 @@ export default function SessionResultReviewPage(): React.JSX.Element {
   }
 
   const position = Math.max(0, navOrder.indexOf(currentIndex));
+  // Simulation Exam: "of N" counts original numbers, not stored parts.
+  const numbered = numberPosition(navRows, currentIndex);
   const currentDetail = detailsByIndex.get(currentIndex);
   const currentRow = session.items.find((item) => item.index === currentIndex);
 
@@ -201,7 +203,7 @@ export default function SessionResultReviewPage(): React.JSX.Element {
       <footer className="flex h-16 shrink-0 items-center gap-2.5 border-t border-pb-border bg-pb-surface px-5">
         <span className="text-[12px] font-semibold text-pb-muted tabular-nums">
           {currentRow?.displayNumber !== undefined
-            ? `Question ${resultTileLabel(currentRow)} · ${position + 1} of ${navOrder.length}`
+            ? `Question ${resultTileLabel(currentRow)} · ${numbered.position} of ${numbered.total}`
             : `Question ${position + 1} of ${navOrder.length}`}
         </span>
         <div className="flex-1" />

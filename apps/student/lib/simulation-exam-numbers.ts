@@ -250,3 +250,84 @@ export function resultTileLabel(row: {
   const number = row.displayNumber ?? row.index;
   return row.partNumber ? `${number}.${row.partNumber}` : String(number);
 }
+
+/** A results row's own status (`SessionResultItem.status`). */
+export type ResultRowStatus = 'right' | 'wrong' | 'self' | 'unanswered';
+
+/** The Results page's filter ids. */
+export type ResultFilter = 'all' | 'right' | 'wrong';
+
+/** A results row as far as counting and filtering by number goes. */
+export interface StatusedResultRow extends ResultRowInput {
+  readonly status: ResultRowStatus;
+}
+
+/**
+ * @description One original number's status from its parts' statuses. Rules, chosen to surprise
+ * the student least:
+ * - `right`: every gradable part is right. Parts that are self-checked (`self`: the AI could not
+ *   grade them, e.g. a diagram) are left out of the decision, so they never turn a number wrong.
+ * - `unanswered`: no part was answered.
+ * - `wrong` (shown as "missed"): anything else, i.e. at least one part is wrong or unanswered. A
+ *   number with only some parts right is therefore missed, not correct.
+ * - `self`: every part is self-checked.
+ * A single-part number (or a row of a non-simulation session) is simply its own status.
+ */
+export function resultNumberStatus(rows: readonly { status: ResultRowStatus }[]): ResultRowStatus {
+  if (rows.every((row) => row.status === 'unanswered')) return 'unanswered';
+  const gradable = rows.filter((row) => row.status !== 'self');
+  if (gradable.length === 0) return 'self';
+  return gradable.every((row) => row.status === 'right') ? 'right' : 'wrong';
+}
+
+/** Whether a number of this status shows under a filter; Wrong also holds unanswered numbers. */
+function statusMatchesFilter(status: ResultRowStatus, filter: ResultFilter | string): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'wrong') return status === 'wrong' || status === 'unanswered';
+  return status === filter;
+}
+
+/**
+ * @description The Results filter chips' counts by original number (parts count once; a
+ * non-simulation row counts as one). `wrong` includes `unanswered`, like the filter itself.
+ */
+export function countResultNumbers(rows: readonly StatusedResultRow[]): {
+  all: number;
+  right: number;
+  wrong: number;
+  unanswered: number;
+} {
+  const counts = { all: 0, right: 0, wrong: 0, unanswered: 0 };
+  for (const group of groupResultRows(rows)) {
+    const status = resultNumberStatus(group.rows);
+    counts.all += 1;
+    if (status === 'right') counts.right += 1;
+    if (status === 'wrong' || status === 'unanswered') counts.wrong += 1;
+    if (status === 'unanswered') counts.unanswered += 1;
+  }
+  return counts;
+}
+
+/** The rows of every number that matches the filter, parts kept together and in paper order. */
+export function filterResultRowsByNumber<T extends StatusedResultRow>(
+  rows: readonly T[],
+  filter: ResultFilter | string,
+): T[] {
+  return groupResultRows(rows)
+    .filter((group) => statusMatchesFilter(resultNumberStatus(group.rows), filter))
+    .flatMap((group) => group.rows);
+}
+
+/**
+ * @description Where a row's number sits in a (filtered) row list, counted by number: 1-based
+ * `position` of the number out of `total` numbers. Falls back to the first number for an unknown
+ * row index.
+ */
+export function numberPosition(
+  rows: readonly ResultRowInput[],
+  rowIndex: number,
+): { position: number; total: number } {
+  const groups = groupResultRows(rows);
+  const found = groups.findIndex((group) => group.rows.some((row) => row.index === rowIndex));
+  return { position: found === -1 ? 1 : found + 1, total: groups.length };
+}

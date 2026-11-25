@@ -43,6 +43,7 @@ import {
 } from './item-routing.util.js';
 import { SIMULATION_TIME_GRACE_SECONDS } from './constants/simulation-exam.constant.js';
 import {
+  countAnsweredNumbers,
   isSimulationAttemptStale,
   isSimulationTimeUp,
   loadSimulationPaper,
@@ -50,6 +51,7 @@ import {
   paperNumbersById,
   paperPointsById,
   paperTotalPoints,
+  type SimulationPaperItem,
 } from './simulation-exam.util.js';
 import { startOfStudyDay, studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 import {
@@ -192,6 +194,9 @@ export interface RecentSessionInfo {
   paperTotalPoints?: number;
   /** Simulation Exam only — the session ran a TOPCIT Simulation Exam paper. */
   simulation?: boolean;
+  /** Simulation Exam only: original numbers fully answered (all parts), the row's question
+   *  count. `answered` still counts stored parts. */
+  answeredNumberCount?: number;
   /** Targeted only — names of the Topics the session was started against, in pick order. Empty
    *  when none can be resolved (e.g. a Topic was removed). */
   targetedTopicNames: string[];
@@ -926,6 +931,9 @@ export class ProgressSyncService {
     check: 'each' | 'end';
     answeredCount: number;
     totalCount: number;
+    answeredNumberCount: number;
+    partialNumberCount: number;
+    numberedQuestionCount: number;
   } | null> {
     const open = await this.prisma.practiceSession.findMany({
       where: {
@@ -944,18 +952,28 @@ export class ProgressSyncService {
       timeLimitMin?: number;
       check?: 'each' | 'end';
     };
-    const [paper, answeredCount] = await Promise.all([
+    const [paper, responses] = await Promise.all([
       loadSimulationPaper(this.prisma, config.simulationExamId),
-      this.prisma.questionResponse.count({ where: { sessionId: session.id } }),
+      this.prisma.questionResponse.findMany({
+        where: { sessionId: session.id },
+        select: { questionId: true },
+      }),
     ]);
+    const numbers = countAnsweredNumbers(
+      paper,
+      new Set(responses.map((response) => response.questionId)),
+    );
     return {
       id: session.id,
       simulationExamId: config.simulationExamId,
       startedAt: session.startedAt,
       timeLimitMin: config.timeLimitMin ?? 0,
       check: config.check === 'end' ? 'end' : 'each',
-      answeredCount,
+      answeredCount: responses.length,
       totalCount: paper.length,
+      answeredNumberCount: numbers.answered,
+      partialNumberCount: numbers.partial,
+      numberedQuestionCount: numberedQuestionCount(paper),
     };
   }
 
@@ -1511,15 +1529,15 @@ export class ProgressSyncService {
     );
 
     const paperTotalByExam = new Map<string, number>();
+    const paperByExam = new Map<string, SimulationPaperItem[]>();
     for (const examId of new Set(
       sessions.flatMap((session) =>
         isSimulationConfig(session.config) ? [session.config.simulationExamId] : [],
       ),
     )) {
-      paperTotalByExam.set(
-        examId,
-        paperTotalPoints(await loadSimulationPaper(this.prisma, examId)),
-      );
+      const paper = await loadSimulationPaper(this.prisma, examId);
+      paperByExam.set(examId, paper);
+      paperTotalByExam.set(examId, paperTotalPoints(paper));
     }
 
     return sessions.map((session) => ({
@@ -1530,6 +1548,10 @@ export class ProgressSyncService {
         ? {
             simulation: true,
             paperTotalPoints: paperTotalByExam.get(session.config.simulationExamId),
+            answeredNumberCount: countAnsweredNumbers(
+              paperByExam.get(session.config.simulationExamId) ?? [],
+              answeredIdsBySession.get(session.id) ?? new Set<string>(),
+            ).answered,
           }
         : {}),
       sessionNumber: sessionNumbers.get(session.id) ?? null,

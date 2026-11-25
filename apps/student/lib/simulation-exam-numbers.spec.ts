@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   groupByDisplayNumber,
+  countResultNumbers,
+  filterResultRowsByNumber,
   groupResultRows,
+  numberPosition,
+  resultNumberStatus,
   locateSlot,
   numberAnsweredState,
   numberIndexSets,
@@ -195,5 +199,82 @@ describe('groupResultRows', () => {
     expect(resultTileLabel(rows[2]!)).toBe('2.2');
     expect(resultTileLabel(rows[0]!)).toBe('1');
     expect(resultTileLabel({ index: 9 })).toBe('9');
+  });
+});
+
+describe('result number status and counts', () => {
+  const row = (
+    index: number,
+    displayNumber: number | undefined,
+    status: 'right' | 'wrong' | 'self' | 'unanswered',
+  ): {
+    index: number;
+    displayNumber?: number;
+    partNumber: number | null;
+    points: number;
+    maxPoints: number;
+    status: 'right' | 'wrong' | 'self' | 'unanswered';
+  } => ({ index, displayNumber, partNumber: null, points: 0, maxPoints: 1, status });
+
+  // 1 right | 2 parts right+right | 3 parts right+wrong | 4 parts wrong+unanswered |
+  // 5 parts unanswered x2 | 6 single unanswered | 7 parts self+right | 8 parts self+self
+  const rows = [
+    row(1, 1, 'right'),
+    row(2, 2, 'right'),
+    row(3, 2, 'right'),
+    row(4, 3, 'right'),
+    row(5, 3, 'wrong'),
+    row(6, 4, 'wrong'),
+    row(7, 4, 'unanswered'),
+    row(8, 5, 'unanswered'),
+    row(9, 5, 'unanswered'),
+    row(10, 6, 'unanswered'),
+    row(11, 7, 'self'),
+    row(12, 7, 'right'),
+    row(13, 8, 'self'),
+    row(14, 8, 'self'),
+  ];
+
+  it('is right only when every gradable part is right, ignoring self-checked parts', () => {
+    const status = (n: number): string =>
+      resultNumberStatus(rows.filter((r) => r.displayNumber === n));
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map(status)).toEqual([
+      'right',
+      'right',
+      'wrong',
+      'wrong',
+      'unanswered',
+      'unanswered',
+      'right',
+      'self',
+    ]);
+  });
+
+  it('counts numbers, folding unanswered into wrong like the row filter does', () => {
+    expect(countResultNumbers(rows)).toEqual({ all: 8, right: 3, wrong: 4, unanswered: 2 });
+  });
+
+  it('counts unnumbered rows one each', () => {
+    expect(countResultNumbers([row(1, undefined, 'right'), row(2, undefined, 'wrong')])).toEqual({
+      all: 2,
+      right: 1,
+      wrong: 1,
+      unanswered: 0,
+    });
+  });
+
+  it('filters whole numbers, keeping every part of a matching number', () => {
+    expect(filterResultRowsByNumber(rows, 'wrong').map((r) => r.index)).toEqual([
+      4, 5, 6, 7, 8, 9, 10,
+    ]);
+    expect(filterResultRowsByNumber(rows, 'right').map((r) => r.index)).toEqual([1, 2, 3, 11, 12]);
+    expect(filterResultRowsByNumber(rows, 'all')).toHaveLength(14);
+  });
+
+  it('positions a row by its number within a filtered list', () => {
+    const wrong = filterResultRowsByNumber(rows, 'wrong');
+    expect(numberPosition(wrong, 7)).toEqual({ position: 2, total: 4 });
+    expect(numberPosition(wrong, 10)).toEqual({ position: 4, total: 4 });
+    expect(numberPosition(wrong, 999)).toEqual({ position: 1, total: 4 });
   });
 });

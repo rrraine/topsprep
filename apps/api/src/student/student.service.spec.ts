@@ -1119,6 +1119,9 @@ describe('StudentService', () => {
         check: 'end',
         answeredCount: 1,
         totalCount: 3,
+        answeredNumberCount: 1,
+        partialNumberCount: 0,
+        numberedQuestionCount: 2,
       });
       await expect(service.getOpenSimulationSession('user_1')).resolves.toEqual({
         session: {
@@ -1129,6 +1132,9 @@ describe('StudentService', () => {
           check: 'end',
           answeredCount: 1,
           totalCount: 3,
+          answeredNumberCount: 1,
+          partialNumberCount: 0,
+          numberedQuestionCount: 2,
         },
       });
       simulationSync().getOpenSimulationSession.mockResolvedValueOnce(null);
@@ -1349,11 +1355,18 @@ describe('StudentService', () => {
       practicalOnly: false,
       targetedTopicNames: [],
       projectedScore: null,
-      answered: 1,
+      answered: 2,
+      answeredNumberCount: 1,
       graded: 1,
       correct: 1,
       points: { earned: 12, possible: 12 },
     };
+
+    it('counts the row by answered numbers, not answered parts', async () => {
+      progressSyncService.getRecentSessions.mockResolvedValue([simulationRow]);
+      const overview = await service.getPracticeAreaOverview('user_1');
+      expect(overview.recentSessions[0]?.questionCount).toBe(1);
+    });
 
     it('labels the row and scores it in raw points out of the paper total', async () => {
       progressSyncService.getRecentSessions.mockResolvedValue([simulationRow]);

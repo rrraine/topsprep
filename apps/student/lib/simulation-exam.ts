@@ -217,10 +217,18 @@ function formatTimeLeft(seconds: number): string {
  * timer). `timeUp` means opening it goes straight to the results.
  */
 export function describeOpenAttempt(
-  open: { startedAt: string; timeLimitMin: number; answeredCount: number; totalCount: number },
+  open: {
+    startedAt: string;
+    timeLimitMin: number;
+    answeredNumberCount: number;
+    partialNumberCount: number;
+    numberedQuestionCount: number;
+  },
   nowMs: number,
 ): { progress: string; timeLeft: string | null; timeUp: boolean } {
-  const progress = `${open.answeredCount} of ${open.totalCount} answered`;
+  // By original question number: a number with several parts is answered once all of them are.
+  const partly = open.partialNumberCount > 0 ? ` · ${open.partialNumberCount} partly answered` : '';
+  const progress = `${open.answeredNumberCount} of ${open.numberedQuestionCount} answered${partly}`;
   const remaining = simulationRemainingSeconds(open.startedAt, open.timeLimitMin, nowMs);
   if (remaining === null) return { progress, timeLeft: null, timeUp: false };
   if (remaining === 0) return { progress, timeLeft: 'Time is up', timeUp: true };

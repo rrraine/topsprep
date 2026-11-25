@@ -242,14 +242,15 @@ describe('describeOpenAttempt', () => {
   const open = (over: Record<string, unknown> = {}): Parameters<typeof describeOpenAttempt>[0] => ({
     startedAt: '2026-09-08T10:00:00Z',
     timeLimitMin: 0,
-    answeredCount: 4,
-    totalCount: 25,
+    answeredNumberCount: 4,
+    partialNumberCount: 0,
+    numberedQuestionCount: 20,
     ...over,
   });
 
   it('untimed: shows progress only', () => {
     expect(describeOpenAttempt(open(), start + 5000)).toEqual({
-      progress: '4 of 25 answered',
+      progress: '4 of 20 answered',
       timeLeft: null,
       timeUp: false,
     });
@@ -258,7 +259,7 @@ describe('describeOpenAttempt', () => {
   it('timed: shows the time left derived from the start', () => {
     const result = describeOpenAttempt(open({ timeLimitMin: 120 }), start + 40 * 60_000);
     expect(result).toEqual({
-      progress: '4 of 25 answered',
+      progress: '4 of 20 answered',
       timeLeft: '1h 20m left',
       timeUp: false,
     });
@@ -266,7 +267,15 @@ describe('describeOpenAttempt', () => {
 
   it('timed: reports time up once the limit has passed', () => {
     const result = describeOpenAttempt(open({ timeLimitMin: 60 }), start + 61 * 60_000);
-    expect(result).toEqual({ progress: '4 of 25 answered', timeLeft: 'Time is up', timeUp: true });
+    expect(result).toEqual({ progress: '4 of 20 answered', timeLeft: 'Time is up', timeUp: true });
+  });
+
+  it('counts numbers and mentions a partly answered one', () => {
+    const result = describeOpenAttempt(
+      open({ answeredNumberCount: 1, partialNumberCount: 2 }),
+      start,
+    );
+    expect(result.progress).toBe('1 of 20 answered · 2 partly answered');
   });
 
   it('under an hour left reads in minutes', () => {

@@ -68,6 +68,31 @@ export function numberedQuestionCount(paper: SimulationPaperItem[]): number {
   return new Set(paper.map((slot) => slot.displayNumber)).size;
 }
 
+/**
+ * @description How many original numbers a student has answered on a paper. A number is
+ * `answered` only when every one of its parts has a response; a number with some (not all) parts
+ * answered is `partial`. Answered ids that are not on the paper are ignored.
+ */
+export function countAnsweredNumbers(
+  paper: SimulationPaperItem[],
+  answeredQuestionIds: ReadonlySet<string>,
+): { answered: number; partial: number } {
+  const byNumber = new Map<number, { total: number; done: number }>();
+  for (const slot of paper) {
+    const entry = byNumber.get(slot.displayNumber) ?? { total: 0, done: 0 };
+    entry.total += 1;
+    if (answeredQuestionIds.has(slot.questionId)) entry.done += 1;
+    byNumber.set(slot.displayNumber, entry);
+  }
+  let answered = 0;
+  let partial = 0;
+  for (const { total, done } of byNumber.values()) {
+    if (done === total) answered += 1;
+    else if (done > 0) partial += 1;
+  }
+  return { answered, partial };
+}
+
 /** Sum of a paper's points — `PracticeSessionSummary.paperTotalPoints`. */
 export function paperTotalPoints(paper: SimulationPaperItem[]): number {
   return paper.reduce((sum, slot) => sum + slot.points, 0);

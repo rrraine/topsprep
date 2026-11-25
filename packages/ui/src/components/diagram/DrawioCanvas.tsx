@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DRAWIO_CHANGE_DEBOUNCE_MS,
   DRAWIO_DEFAULT_HEIGHT_PX,
+  DRAWIO_FOCUS_RESTORE_DELAYS_MS,
   DRAWIO_INIT_TIMEOUT_MS,
   DRAWIO_ORIGIN,
 } from '../../constants/drawio.constant';
@@ -77,6 +78,20 @@ export function DrawioCanvas({
       (pending) => onPendingChangeRef.current?.(pending),
     );
     const failTimer = setTimeout(() => setStatus('error'), DRAWIO_INIT_TIMEOUT_MS);
+    // The editor grabs keyboard focus once it loads. If the user was on something outside it when
+    // the canvas started (e.g. switching a Simulation Exam's Part button with the arrow keys),
+    // hand focus back there so keyboard navigation carries on from where it was.
+    const focusedAtStart = document.activeElement;
+    const returnFocus =
+      focusedAtStart instanceof HTMLElement && focusedAtStart !== document.body
+        ? focusedAtStart
+        : null;
+    function restoreFocus(): void {
+      if (returnFocus?.isConnected && document.activeElement === frameRef.current) {
+        returnFocus.focus({ preventScroll: true });
+      }
+    }
+    const focusTimers: ReturnType<typeof setTimeout>[] = [];
     // Read-only canvases never have anything pending, so only an editor registers.
     const unregisterFlush = readOnlyRef.current
       ? undefined
@@ -102,6 +117,12 @@ export function DrawioCanvas({
           DRAWIO_ORIGIN,
         );
         setStatus('ready');
+        if (returnFocus) {
+          restoreFocus();
+          for (const delay of DRAWIO_FOCUS_RESTORE_DELAYS_MS) {
+            focusTimers.push(setTimeout(restoreFocus, delay));
+          }
+        }
       } else if (parsed.kind === 'change' && !readOnlyRef.current) {
         emitter.push(parsed.xml);
       }
@@ -117,6 +138,7 @@ export function DrawioCanvas({
       if (readOnlyRef.current) emitter.cancel();
       else emitter.flush();
       clearTimeout(failTimer);
+      focusTimers.forEach(clearTimeout);
     };
   }, [attempt]);
 

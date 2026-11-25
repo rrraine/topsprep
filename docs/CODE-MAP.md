@@ -172,6 +172,11 @@ re-run of anything that still exists. The pre-assessment doesn't depend on this 
   and a split number (Q9, Q19, Q20) shows "Part 1 | Part 2 | Part 3" tabs via `MockExamQuestion`'s
   optional `parts` prop. Results group rows under "Question N — x / y pts" (`groupResultRows`);
   the Review card and options page read `numberedQuestionCount`.
+  Counting by number: the open-attempt summary returns `answeredNumberCount` / `partialNumberCount` /
+  `numberedQuestionCount` (`countAnsweredNumbers`), Recent Sessions rows use `answeredNumberCount`,
+  and the results page / review navigation count via `resultNumberStatus`, `countResultNumbers` and
+  `filterResultRowsByNumber` (right = every gradable part right; missed = any part wrong or
+  unanswered; self-checked parts ignored).
 
 ## Frontend data layer (`apps/student/lib/`)
 
