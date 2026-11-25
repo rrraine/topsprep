@@ -21,7 +21,6 @@ import {
   splitSubQuestionPrompt,
   SubQuestionAnswer,
   SubQuestionNote,
-  SubQuestionStatements,
 } from '../shared/AnswerInputs';
 import { MarkdownText } from '../shared/MarkdownText';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
@@ -424,8 +423,9 @@ export function ShortAnswerPractice({
         </div>
       ) : null}
 
-      {/* A multi-part question reads as one box: stem, "(N subquestions)", the Example and every
-       *  part's statement together, with the answering panel (tabs + text box) below it. */}
+      {/* A multi-part question: stem, "(N subquestions)" and the Example in this box; the answering
+       *  panel below holds the Question 1 | Question 2 buttons, the open part's statement and its
+       *  text box — the same layout as the Mock Exam. */}
       <div
         className={
           subCount > 1
@@ -444,7 +444,6 @@ export function ShortAnswerPractice({
           </div>
         ) : null}
         {question.context ? <ExampleCodeBlock context={question.context} className="mt-9" /> : null}
-        {subCount > 1 ? <SubQuestionStatements parts={subPrompts} /> : null}
       </div>
 
       <div
@@ -473,6 +472,7 @@ export function ShortAnswerPractice({
                 onChange={handleAnswerDraftChange}
                 readOnly={answerLocked || readOnly}
                 idPrefix={`answer-${question.id}`}
+                prompts={subPrompts}
                 blockedErrors={errorsByIndex}
                 validByIndex={validByIndex}
                 gradedByIndex={subQuestionsGradedByIndex}
