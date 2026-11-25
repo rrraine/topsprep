@@ -28,6 +28,8 @@ validates this file in CI.
 
 ### Student
 
+- **The TOPCIT Simulation Exam now looks like the Mock Exam.** It uses the same exam screen, with
+  every question of the paper in one list on the left, in paper order. (PR #TBD)
 - **Multi-part questions now show each part under its Question 1 / Question 2 button.** The main
   question box keeps only the question and the "(2 subquestions)" label; each part's text appears
   above its own answer box, in the Mock Exam, the Simulation Exam and every practice mode. (PR #TBD)

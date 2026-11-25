@@ -291,6 +291,7 @@ export type { MockExamHeaderProps } from './components/mock-exam/MockExamHeader'
 export { MockExamSidebar, groupQuestionsBySubject } from './components/mock-exam/MockExamSidebar';
 export type {
   MockExamSidebarProps,
+  MockExamSidebarQuestion,
   MockExamSubjectGroup,
 } from './components/mock-exam/MockExamSidebar';
 export { MockExamModuleTabs } from './components/mock-exam/MockExamModuleTabs';
@@ -303,7 +304,16 @@ export type {
   MockExamSubmitModalProps,
 } from './components/mock-exam/MockExamModals';
 export { MockExamQuestion } from './components/mock-exam/MockExamQuestionPanels';
-export type { MockExamQuestionProps } from './components/mock-exam/MockExamQuestionPanels';
+export type {
+  ExamQuestionView,
+  MockExamQuestionProps,
+} from './components/mock-exam/MockExamQuestionPanels';
+export {
+  MockExamLayout,
+  MockExamLayoutError,
+  MockExamLayoutSkeleton,
+} from './components/mock-exam/MockExamLayout';
+export type { MockExamLayoutProps } from './components/mock-exam/MockExamLayout';
 export { SaveIndicator } from './components/shared/SaveIndicator';
 export type { AnswerSaveState } from './components/shared/SaveIndicator';
 export {
@@ -350,12 +360,17 @@ export type {
 } from './components/practice-zen/PracticeZenSessionSidebar';
 export { PracticeZenExitModal } from './components/practice-zen/PracticeZenExitModal';
 export type { PracticeZenExitModalProps } from './components/practice-zen/PracticeZenExitModal';
-export { ShortAnswerPractice } from './components/practice-zen/ShortAnswerPractice';
+export {
+  FreeTextRationalePanel,
+  ShortAnswerPractice,
+  subQuestionGradesOf,
+} from './components/practice-zen/ShortAnswerPractice';
 export type { ShortAnswerPracticeProps } from './components/practice-zen/ShortAnswerPractice';
 export { DiagramPractice } from './components/practice-zen/DiagramPractice';
 export type { DiagramPracticeProps } from './components/practice-zen/DiagramPractice';
 export { CodePractice } from './components/practice-zen/CodePractice';
 export type { CodePracticeProps } from './components/practice-zen/CodePractice';
+export { PracticalResultPanel } from './components/practice-zen/PracticalResultPanel';
 export type { PracticalResultSummary } from './components/practice-zen/PracticalResultPanel';
 export { McqPractice } from './components/practice-zen/McqPractice';
 export type { McqPracticeProps } from './components/practice-zen/McqPractice';
@@ -532,6 +547,7 @@ export { EXAM_DEFAULT_ZOOM, EXAM_CODE_FONT_PX } from './components/exam/ExamZoom
 export { PbGuidedTour } from './components/pebble/PbGuidedTour';
 export type { PbGuidedTourProps, PbGuidedTourStep } from './components/pebble/PbGuidedTour';
 export { DrawioCanvas } from './components/diagram/DrawioCanvas';
+export { createFlushRegistry } from './components/diagram/flush-registry';
 export type { DrawioCanvasProps } from './components/diagram/DrawioCanvas';
 export { buildDrawioEmbedUrl, parseDrawioMessage } from './components/diagram/drawio-protocol';
 export type { DrawioEvent, DrawioMessageLike } from './components/diagram/drawio-protocol';

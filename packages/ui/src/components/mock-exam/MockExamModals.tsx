@@ -15,7 +15,14 @@ export interface MockExamExitModalProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly onConfirm: () => void;
+  /** Defaults to the Mock Exam's "Quit the mock exam?". */
+  readonly title?: string;
+  /** Defaults to the Mock Exam's saved-answers/running-timer notice. */
+  readonly description?: string;
 }
+
+const MOCK_EXAM_EXIT_DESCRIPTION =
+  "Your answers so far are saved, but the timer can't be paused — it keeps running while you're away, and the exam is submitted automatically when time runs out.";
 
 /**
  * @description "Quit the mock exam?" (prototype `exitAsk`, mock mode), with "Keep going" as the
@@ -27,13 +34,15 @@ export function MockExamExitModal({
   open,
   onClose,
   onConfirm,
+  title = 'Quit the mock exam?',
+  description = MOCK_EXAM_EXIT_DESCRIPTION,
 }: MockExamExitModalProps): React.JSX.Element {
   return (
     <PbDialog
       open={open}
       onClose={onClose}
-      title="Quit the mock exam?"
-      description="Your answers so far are saved, but the timer can't be paused — it keeps running while you're away, and the exam is submitted automatically when time runs out."
+      title={title}
+      description={description}
       footer={
         <>
           <button type="button" onClick={onClose} className={KEEP_BUTTON_CLASS}>
@@ -58,6 +67,8 @@ export interface MockExamSubmitModalProps {
   readonly onConfirm: () => void;
   readonly unansweredCount: number;
   readonly submitting?: boolean;
+  /** Defaults to the Mock Exam's "scored as incorrect" notice. */
+  readonly description?: string;
 }
 
 /**
@@ -71,6 +82,7 @@ export function MockExamSubmitModal({
   onConfirm,
   unansweredCount,
   submitting = false,
+  description = "Unanswered questions are scored as incorrect. You can't change your answers after submitting.",
 }: MockExamSubmitModalProps): React.JSX.Element {
   return (
     <PbDialog
@@ -78,7 +90,7 @@ export function MockExamSubmitModal({
       onClose={submitting ? () => {} : onClose}
       closeOnBackdropClick={!submitting}
       title={`Submit with ${unansweredCount} ${unansweredCount === 1 ? 'question' : 'questions'} unanswered?`}
-      description="Unanswered questions are scored as incorrect. You can't change your answers after submitting."
+      description={description}
       footer={
         <>
           <button

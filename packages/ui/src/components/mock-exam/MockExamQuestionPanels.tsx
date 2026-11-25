@@ -6,6 +6,7 @@ import {
   type MockExamQuestion as MockExamQuestionData,
   type PracticalCodeLanguage,
 } from '@topsprep/types';
+import type { ReactNode } from 'react';
 import { DrawioCanvas } from '../diagram/DrawioCanvas';
 import { ExampleCodeBlock } from '../practice-zen/ExampleCodeBlock';
 import {
@@ -21,8 +22,16 @@ import { EXAM_OPTION_FONT_PX, EXAM_QUESTION_FONT_PX } from '../exam/ExamZoomCont
 
 export type { AnswerSaveState };
 
+/** A Mock Exam question without its subject fields — the question panel never reads them, so the
+ *  Simulation Exam (whose paper isn't grouped by subject) passes the same shape without them. */
+export type ExamQuestionView = MockExamQuestionData extends infer Question
+  ? Question extends MockExamQuestionData
+    ? Omit<Question, 'subjectCode' | 'subjectName'>
+    : never
+  : never;
+
 export interface MockExamQuestionProps {
-  readonly question: MockExamQuestionData;
+  readonly question: ExamQuestionView;
   /** 1-based position in the whole paper — the big number tile. */
   readonly number: number;
   /** Current answer draft — the exact option text, or free text, depending on `question.type`.
@@ -47,6 +56,22 @@ export interface MockExamQuestionProps {
   /** Shows a "Report this question" link under the answer when given. Reporting gives the
    *  student no feedback on their answer, so it's allowed mid-attempt (design rule #5). */
   readonly onReportQuestion?: OnReportQuestion;
+  /** Locks every input — the answer was already submitted (Simulation Exam). */
+  readonly readOnly?: boolean;
+  /** MCQ only, once feedback may be shown (Simulation Exam, feedback after each question): the
+   *  correct option, colored green, with a wrongly picked option colored red. Never set in the
+   *  Mock Exam (design rule #5). */
+  readonly correctOption?: string | null;
+  /** Multi-part answers once graded: each part's own verdict (see `SubQuestionAnswer`). */
+  readonly subQuestionGrades?: ReadonlyMap<number, boolean> | null;
+  /** The AI grading call failed — parts turn amber, not red/green. */
+  readonly ungraded?: boolean;
+  /** Replaces the answer card's "Answer saved" status line, e.g. "Checked". */
+  readonly statusLabel?: string;
+  /** Shown at the bottom of the answer card, e.g. a "Submit answer" button. */
+  readonly answerFooter?: ReactNode;
+  /** Shown under the answer card, e.g. the score, model answer and explanation. */
+  readonly feedback?: ReactNode;
 }
 
 const CODE_LANGUAGE_LABELS: Record<PracticalCodeLanguage, string> = {
@@ -67,6 +92,26 @@ const ANSWER_INSTRUCTION: Record<MockExamQuestionData['type'], string> = {
   diagram: 'Draw your diagram',
   code: 'Write your code',
 };
+
+type McqOptionTone = 'idle' | 'selected' | 'correct' | 'wrong';
+
+const MCQ_TONE_CLASS: Record<McqOptionTone, string> = {
+  idle: 'border-pb-border bg-pb-surface text-pb-ink hover:bg-pb-surface-2',
+  selected: 'border-pb-choice-border bg-pb-choice text-pb-ink hover:bg-pb-choice-hover',
+  correct: 'border-pb-green-300 bg-pb-choice text-pb-green-700',
+  wrong: 'border-pb-red-300 bg-pb-red-50 text-pb-red-700',
+};
+
+/** An option's color: the plain picked/unpicked look, or — once the correct option is known —
+ *  green for it and red for a wrong pick. */
+function mcqOptionTone(option: string, value: string, correctOption: string | null): McqOptionTone {
+  if (correctOption) {
+    if (option === correctOption) return 'correct';
+    if (option === value) return 'wrong';
+    return 'idle';
+  }
+  return option === value ? 'selected' : 'idle';
+}
 
 function answerStatus(saveState: AnswerSaveState, answered: boolean): string {
   if (saveState === 'saving') return 'Saving…';
@@ -114,6 +159,13 @@ export function MockExamQuestion({
   onToggleFlag,
   zoomLevel,
   onReportQuestion,
+  readOnly = false,
+  correctOption = null,
+  subQuestionGrades = null,
+  ungraded = false,
+  statusLabel,
+  answerFooter,
+  feedback,
 }: MockExamQuestionProps): React.JSX.Element {
   const questionFontPx = EXAM_QUESTION_FONT_PX[zoomLevel] ?? EXAM_QUESTION_FONT_PX[1];
   const optionFontPx = EXAM_OPTION_FONT_PX[zoomLevel] ?? EXAM_OPTION_FONT_PX[1];
@@ -204,33 +256,41 @@ export function MockExamQuestion({
             className={`text-[12px] ${saveState === 'error' ? 'text-pb-red-600' : 'text-pb-muted'}`}
             aria-live="polite"
           >
-            {answerStatus(saveState, answered)}
+            {statusLabel ?? answerStatus(saveState, answered)}
           </span>
         </div>
 
         {question.type === 'mcq' ? (
-          <div className="flex flex-col gap-2.5" role="radiogroup" aria-label="Answer options">
+          <div
+            className="flex flex-col gap-2.5"
+            role="radiogroup"
+            aria-label="Answer options"
+            aria-readonly={readOnly || undefined}
+          >
             {question.options.map((option, index) => {
               const selected = value === option;
+              const tone = mcqOptionTone(option, value, correctOption);
               return (
                 <button
                   key={option}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  onClick={() => onChange(option)}
-                  className={`flex min-h-12 items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
-                    selected
-                      ? 'border-pb-choice-border bg-pb-choice hover:bg-pb-choice-hover'
-                      : 'border-pb-border bg-pb-surface hover:bg-pb-surface-2'
-                  }`}
+                  onClick={() => {
+                    if (!readOnly) onChange(option);
+                  }}
+                  className={`flex min-h-12 items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium transition-colors duration-200 ${
+                    readOnly ? 'cursor-default' : 'hover:border-pb-ink'
+                  } ${MCQ_TONE_CLASS[tone]}`}
                   style={{ fontSize: optionFontPx }}
                 >
                   <span
                     className={`size-[18px] shrink-0 rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--pb-surface)] ${
-                      selected
-                        ? 'border-pb-choice-border bg-pb-choice-border'
-                        : 'border-pb-border-strong bg-pb-surface'
+                      !selected
+                        ? 'border-pb-border-strong bg-pb-surface'
+                        : tone === 'selected'
+                          ? 'border-pb-choice-border bg-pb-choice-border'
+                          : 'border-current bg-current'
                     }`}
                   />
                   <span className="font-bold text-pb-muted">{OPTION_MARKS[index] ?? option}</span>
@@ -250,7 +310,10 @@ export function MockExamQuestion({
             fontSizePx={optionFontPx}
             idPrefix={`mock-${question.id}`}
             prompts={subPrompts}
-            validByIndex={validByIndex}
+            validByIndex={readOnly ? null : validByIndex}
+            readOnly={readOnly}
+            gradedByIndex={subQuestionGrades}
+            ungraded={ungraded}
           />
         ) : null}
 
@@ -260,6 +323,7 @@ export function MockExamQuestion({
             value={value}
             onChange={onChange}
             fontSizePx={optionFontPx}
+            readOnly={readOnly}
           />
         ) : null}
 
@@ -269,6 +333,7 @@ export function MockExamQuestion({
               aria-label="Your answer"
               value={value}
               onChange={(event) => onChange(event.target.value)}
+              readOnly={readOnly}
               placeholder="Write your answer…"
               className={`min-h-[220px] w-full resize-y rounded-[14px] border px-4 py-3.5 leading-[1.6] text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint ${
                 validByIndex?.get(0)
@@ -284,11 +349,13 @@ export function MockExamQuestion({
         {question.type === 'diagram' ? (
           <div className="flex flex-col gap-1.5">
             <div className="overflow-hidden rounded-[14px] border border-pb-border">
-              {/* Keyed by question: the canvas reads `value` only when it starts. */}
+              {/* Keyed by question and lock: the canvas reads `value` and `readOnly` only when it
+               *  starts, so a submitted answer restarts it as a viewer. */}
               <DrawioCanvas
-                key={question.id}
+                key={`${question.id}:${readOnly ? 'view' : 'edit'}`}
                 value={value}
                 kind={question.practicalKind}
+                readOnly={readOnly}
                 onChange={(xml) =>
                   onDiagramChange ? onDiagramChange(question.id, xml) : onChange(xml)
                 }
@@ -310,6 +377,7 @@ export function MockExamQuestion({
               Language
               <select
                 value={language}
+                disabled={readOnly}
                 onChange={(event) =>
                   onLanguageChange?.(event.target.value as PracticalCodeLanguage)
                 }
@@ -326,6 +394,7 @@ export function MockExamQuestion({
               aria-label="Your code"
               value={value}
               onChange={(event) => onChange(event.target.value)}
+              readOnly={readOnly}
               spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"
@@ -346,10 +415,21 @@ export function MockExamQuestion({
           </div>
         ) : null}
 
+        {answerFooter}
+
         {onReportQuestion ? (
           <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-1" />
         ) : null}
       </section>
+
+      {feedback ? (
+        <section
+          aria-label="Answer feedback"
+          className="flex flex-col gap-4 rounded-[20px] border border-pb-border bg-pb-surface px-6 py-5"
+        >
+          {feedback}
+        </section>
+      ) : null}
     </>
   );
 }

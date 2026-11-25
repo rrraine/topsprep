@@ -53,7 +53,7 @@ const SUB_QUESTION_KEY_POINT_RE = /^Question \d+ — ([\d.]+) \/ [\d.]+$/;
  *  score, `false` on exactly 0 — including a part the AI never graded (too-short/blank, or the
  *  whole item revealed before grading, both of which default to 0 in `groupRubricBySubQuestion`).
  *  `null` while ungraded (`keyPoints` not populated yet). */
-function subQuestionGradesOf(keyPoints: readonly string[]): Map<number, boolean> | null {
+export function subQuestionGradesOf(keyPoints: readonly string[]): Map<number, boolean> | null {
   const awardedByIndex = keyPoints
     .map((point) => SUB_QUESTION_KEY_POINT_RE.exec(point))
     .filter((match): match is RegExpExecArray => match !== null)
@@ -561,7 +561,7 @@ export function ShortAnswerPractice({
       {readOnly ? (
         <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
           <div className="p-5">
-            <RationaleTab
+            <FreeTextRationalePanel
               question={question}
               gradeScore={gradeScore}
               gradeFeedback={gradeFeedback}
@@ -601,7 +601,7 @@ export function ShortAnswerPractice({
 
           {revealed ? (
             <div className="mt-3">
-              <RationaleTab
+              <FreeTextRationalePanel
                 question={question}
                 gradeScore={gradeScore}
                 gradeFeedback={gradeFeedback}
@@ -697,7 +697,14 @@ export function ShortAnswerPractice({
   );
 }
 
-function RationaleTab({
+/**
+ * @description The feedback under a graded free-text answer (Short Answer, Descriptive, Critical
+ * Thinking): the score line, AI feedback, the answer key (model answer, split per part), the
+ * explanation and, for rubric-graded items, the Key Point Criteria table. Shared by this template
+ * and the Simulation Exam's Mock-Exam-style screen. Shows "Checking your answer…" until the
+ * model answer arrives.
+ */
+export function FreeTextRationalePanel({
   question,
   gradeScore,
   gradeFeedback,
