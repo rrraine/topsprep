@@ -10,6 +10,7 @@ vi.mock('./env', () => ({ API_BASE_URL: 'http://localhost' }));
 
 import {
   applyGradedResult,
+  formatAcceptedAnswers,
   toFreeTextAnswer,
   toPracticalResult,
   toPracticalLanguage,
@@ -151,5 +152,44 @@ describe('toPracticalLanguage', () => {
   it('falls back to python for unknown or missing values', () => {
     expect(toPracticalLanguage('cobol')).toBe('python');
     expect(toPracticalLanguage(undefined)).toBe('python');
+  });
+});
+
+describe('revealed answers for free-text items', () => {
+  it('keeps a single accepted answer (an attribute set) as one line', () => {
+    expect(formatAcceptedAnswers(['Class, name, Grade'])).toBe('Class, name, Grade');
+  });
+  it('letters several blanks', () => {
+    expect(formatAcceptedAnswers(['TCP', 'UDP'])).toBe('A. TCP\nB. UDP');
+  });
+  it('fills the short answer reveal on a miss', () => {
+    const q = applyGradedResult(
+      toPracticeQuestion(item({ type: 'short-answer', requiredCount: 1 })),
+      result({ acceptedAnswers: ['Class, name, Grade'] }),
+    );
+    expect(q).toMatchObject({ type: 'short-answer', modelAnswer: 'Class, name, Grade' });
+  });
+  it('carries a multi-part model answer through for a revealed descriptive item', () => {
+    const q = applyGradedResult(
+      toPracticeQuestion(item({ type: 'description', maxWords: 100, subQuestionCount: 2 })),
+      result({ modelAnswer: 'Question 1: a\n\nQuestion 2: b' }),
+    );
+    expect(q).toMatchObject({ modelAnswer: 'Question 1: a\n\nQuestion 2: b' });
+  });
+});
+
+describe('toFreeTextAnswer (short answer)', () => {
+  it('sends ONE entry for a single-blank question, even when it lists several attributes', () => {
+    expect(
+      toFreeTextAnswer(
+        item({ type: 'short-answer', requiredCount: 1 }),
+        'price and colour, weight',
+      ),
+    ).toEqual({ type: 'short-answer', answers: ['price and colour, weight'] });
+  });
+  it('sends one entry per line for a several-blank question', () => {
+    expect(
+      toFreeTextAnswer(item({ type: 'short-answer', requiredCount: 2 }), 'TCP\nUDP, x'),
+    ).toEqual({ type: 'short-answer', answers: ['TCP', 'UDP, x'] });
   });
 });

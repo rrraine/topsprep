@@ -275,6 +275,27 @@ Migration `20261123073038_practical_questions` (applied to the local dev DB).
 
 ---
 
+### 7b. Simulation exam paper (2026-11-25)
+
+Migration `20261124235520_simulation_exam` (applied to the local dev DB only; Neon is NOT
+migrated yet).
+
+- New table `simulation_exams` (`id` UUIDv7, `name`, `created_at`): the one fixed
+  "Official TOPCIT Mock Simulation Exam" paper.
+- New table `simulation_exam_items` (`id`, `exam_id`, `question_id`, `position`, `points`):
+  `exam_id` FK to `simulation_exams` with `ON DELETE CASCADE`; `question_id` FK to `questions`
+  with `ON DELETE RESTRICT` and a unique index (a question is on at most one paper); unique
+  `(exam_id, position)`; index on `exam_id`.
+- CHECK `simulation_exam_items_position_check`: `position > 0` (1-based; added by hand).
+- CHECK `simulation_exam_items_points_check`: `points > 0` (added by hand).
+- Downstream: `@topsprep/db` now exports the `SimulationExam` and `SimulationExamItem` types and
+  `Question.simulationExamItem`. After pulling, run
+  `pnpm --filter @topsprep/db generate && pnpm --filter @topsprep/db build`.
+  Shared Neon DB: not migrated yet. Apply later with `pnpm --filter @topsprep/db migrate:deploy`
+  (never `migrate:dev`).
+
+---
+
 ## 8. Rules going forward
 
 1. **Never run `prisma migrate dev` against the shared Neon DB.** It's the command that offers to

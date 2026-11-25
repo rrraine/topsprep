@@ -12,6 +12,7 @@ import {
   ShortAnswerBlanks,
   splitSubQuestionPrompt,
   SubQuestionAnswer,
+  SubQuestionStatements,
   SubQuestionNote,
 } from '../shared/AnswerInputs';
 import { MarkdownText } from '../shared/MarkdownText';
@@ -180,6 +181,7 @@ export function MockExamQuestion({
         <div className="flex min-w-0 flex-col gap-4">
           <div className="mt-1.5" style={{ fontSize: questionFontPx }}>
             <MarkdownText
+              questionText
               text={promptStem}
               className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
             />
@@ -187,6 +189,9 @@ export function MockExamQuestion({
           <SubQuestionNote count={subCount} />
           {question.context ? (
             <ExampleCodeBlock context={question.context} className="mt-6" />
+          ) : null}
+          {subCount > 1 ? (
+            <SubQuestionStatements parts={subPrompts} fontSizePx={questionFontPx} />
           ) : null}
         </div>
       </section>
@@ -249,7 +254,6 @@ export function MockExamQuestion({
             onChange={onChange}
             fontSizePx={optionFontPx}
             idPrefix={`mock-${question.id}`}
-            prompts={subPrompts}
             validByIndex={validByIndex}
           />
         ) : null}

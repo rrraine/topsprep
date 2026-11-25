@@ -9,15 +9,14 @@ import {
 } from '@nestjs/common';
 import {
   ContextType,
+  POOL_QUESTION_FILTER,
   PUBLISHED_QUESTION_FILTER,
   QuestionType,
   ReviewStatus,
   type Prisma,
 } from '@topsprep/db';
 import {
-  CRITICAL_THINKING_SCORE_TIERS,
   DESCRIPTIVE_POINTS,
-  isDiagramKind,
   MCQ_POINTS,
   SHORT_ANSWER_POINTS,
   type StudentPracticeItem,
@@ -28,9 +27,10 @@ import {
   type ContentBankStatus,
   type CreateContentBankItemInput,
   type LibraryQuestionType,
+  buildQuestionChildRows,
+  QuestionChildRowsError,
   type PracticalKindValue,
   type PracticeItemContext,
-  type ShortAnswerContentData,
   type SyllabusTaxonomyDomain,
 } from '@topsprep/types';
 import { parseDrawioXml } from './grading/drawio.util.js';
@@ -42,10 +42,8 @@ import {
 } from './content-bank-rules.util.js';
 import type { GradableItem } from './grading/grading.service.js';
 import {
-  countSubQuestionParts,
   maxPointsFor,
   readGradableContent,
-  splitModelAnswerParts,
   toStudentItemContent,
   type QuestionContentRow,
 } from './grading/item-content.util.js';
@@ -191,115 +189,6 @@ interface ListItemsResult {
 /** Upper bound on the Review queue's list (every question not yet published). */
 const MAX_REVIEW_DRAFTS = 1000;
 
-/**
- * Hand-rolled runtime check for `shortAnswer` — see `CreateContentBankItemDto`'s doc comment for
- * why this isn't a class-validator nested DTO tree. Deliberately structural/shallow (right shape,
- * right primitive types) — this exists to reject garbage, not to re-validate a trusted admin's
- * already-checked form. Identification style only now — one accepted answer per blank already
- * named in the question text.
- */
-function assertValidShortAnswerContentData(
-  value: unknown,
-): asserts value is ShortAnswerContentData {
-  const invalid = (): never => {
-    throw new BadRequestException('Invalid shortAnswer content');
-  };
-  if (!value || typeof value !== 'object') invalid();
-  const record = value as Record<string, unknown>;
-
-  if (
-    !Array.isArray(record.answers) ||
-    record.answers.length === 0 ||
-    record.answers.some((answer) => typeof answer !== 'string' || !answer.trim())
-  ) {
-    invalid();
-  }
-}
-
-/** Hand-rolled runtime check for `description`/`criticalThinking` — same reasoning as
- *  `assertValidShortAnswerContentData`. No leniency pick anymore (removed; a redesigned rubric is
- *  deferred, see `TO-RESOLVE.md`). */
-function assertValidModelAnswerContentData(
-  value: unknown,
-): asserts value is { modelAnswerText: string } {
-  const invalid = (): never => {
-    throw new BadRequestException('Invalid content: expected a modelAnswerText');
-  };
-  if (!value || typeof value !== 'object') invalid();
-  const record = value as Record<string, unknown>;
-  if (typeof record.modelAnswerText !== 'string' || !record.modelAnswerText.trim()) invalid();
-}
-
-/** Hand-rolled runtime check for an item's shared `context` block — any item type may set one. */
-function assertValidContext(value: unknown): asserts value is PracticeItemContext | null {
-  if (value === null || value === undefined) return;
-  const invalid = (): never => {
-    throw new BadRequestException('Invalid context block');
-  };
-  if (typeof value !== 'object') invalid();
-  const record = value as Record<string, unknown>;
-  if (record.type === 'text') {
-    if (typeof record.markdown !== 'string' || !record.markdown.trim()) invalid();
-    return;
-  }
-  if (record.type === 'image') {
-    // A site path (the Student app's `/question-images/…`) or an https URL — nothing else is a
-    // safe `<img src>`. Alt text is required: it's what shows when the image doesn't load.
-    if (typeof record.imageUrl !== 'string' || !/^(\/[^/]|https:\/\/)/.test(record.imageUrl)) {
-      invalid();
-    }
-    if (typeof record.altText !== 'string' || !record.altText.trim()) invalid();
-    return;
-  }
-  invalid();
-}
-
-/** How a question points at its context block — every context-backed item in
- *  `Pebble_Question_Bank.xlsx` says "the [Context]" in its question text. */
-const CONTEXT_REFERENCE = '[Context]';
-
-/** A context block and a "[Context]" mention in the question text come together or not at all —
- *  otherwise the student either sees a block nothing refers to, or is pointed at one that isn't
- *  there. */
-function assertContextReference(question: string, context: PracticeItemContext | null): void {
-  const mentionsContext = question.includes(CONTEXT_REFERENCE);
-  if (context && !mentionsContext) {
-    throw new BadRequestException(
-      `A question with a context block must refer to it as "${CONTEXT_REFERENCE}" in the question text`,
-    );
-  }
-  if (!context && mentionsContext) {
-    throw new BadRequestException(
-      `The question refers to "${CONTEXT_REFERENCE}" but has no context block`,
-    );
-  }
-}
-
-/**
- * @description `ModelAnswer.modelText` for a Description/Critical Thinking item: one entry per
- * sub-question. A question with a `///SUBQUESTIONS` block of N parts needs its model answer
- * written as N parts labelled "Question 1:" … "Question N:" (the shape `readGradableContent`
- * joins them back into); a single-part question stores its model answer whole.
- */
-function buildModelText(question: string, modelAnswerText: string): string[] {
-  const partCount = countSubQuestionParts(question);
-  if (partCount <= 1) return [modelAnswerText];
-  const parts = splitModelAnswerParts(modelAnswerText, partCount);
-  if (!parts) {
-    throw new BadRequestException(
-      `The question has ${partCount} sub-questions, so the model answer needs ${partCount} parts labelled "Question 1:" to "Question ${partCount}:"`,
-    );
-  }
-  return parts;
-}
-
-function isValidCriticalThinkingScore(value: unknown): value is number {
-  return (
-    typeof value === 'number' &&
-    (CRITICAL_THINKING_SCORE_TIERS as readonly number[]).includes(value)
-  );
-}
-
 function fromContentBankItemType(type: ContentBankItemType): QuestionType {
   switch (type) {
     case 'multiple-choice':
@@ -338,139 +227,18 @@ interface ChildCreates {
   practicalKind?: PracticalKindValue;
 }
 
-/** Smallest model diagram that can grade anything: two labelled shapes. */
-const MIN_MODEL_DIAGRAM_LABELLED_SHAPES = 2;
-
-/**
- * @description Child rows for a Practical Playground item (a critical-thinking question with a
- * `practicalKind`). A `CODE` item's model code is its single `modelText` entry and takes no
- * diagram; a diagram item keeps its model draw.io XML in `modelDiagramXml`, which must hold at
- * least two labelled shapes or there is nothing to compare an answer against. Sub-question
- * splitting does not apply to practical items.
- */
-function buildPracticalChildCreates(
-  input: CreateContentBankItemInput,
-  practicalKind: PracticalKindValue,
-  contextBlock: Prisma.ContextBlockCreateWithoutQuestionInput | undefined,
-): ChildCreates {
-  if (!isValidCriticalThinkingScore(input.criticalThinkingScore)) {
-    throw new BadRequestException(
-      `criticalThinkingScore must be one of ${CRITICAL_THINKING_SCORE_TIERS.join(', ')}`,
-    );
-  }
-  if (input.criticalThinking) assertValidModelAnswerContentData(input.criticalThinking);
-  const modelText = input.criticalThinking ? [input.criticalThinking.modelAnswerText] : [];
-
-  if (!isDiagramKind(practicalKind)) {
-    if (input.modelDiagramXml !== undefined) {
-      throw new BadRequestException('A code item cannot have a modelDiagramXml');
-    }
-    if (modelText.length === 0) {
-      throw new BadRequestException('A code item needs its model code in criticalThinking');
-    }
-    return {
-      modelAnswer: { modelText },
-      practicalKind,
-      contextBlock,
-      criticalThinkingScore: input.criticalThinkingScore,
-    };
-  }
-
-  const xml = input.modelDiagramXml;
-  if (typeof xml !== 'string' || !xml.trim()) {
-    throw new BadRequestException('A diagram item needs a modelDiagramXml');
-  }
-  const labelled = parseDrawioXml(xml).nodes.filter((node) => node.label.trim().length > 0);
-  if (labelled.length < MIN_MODEL_DIAGRAM_LABELLED_SHAPES) {
-    throw new BadRequestException(
-      `The model diagram needs at least ${MIN_MODEL_DIAGRAM_LABELLED_SHAPES} labelled shapes`,
-    );
-  }
-  return {
-    modelAnswer: { modelText, modelDiagramXml: xml },
-    practicalKind,
-    contextBlock,
-    criticalThinkingScore: input.criticalThinkingScore,
-  };
-}
-
-/** Builds the type-specific child rows from a create request's type-specific fields — mirrors
- *  exactly what each `AddQuestionModal` branch sends. Throws `BadRequestException` on a
- *  missing/malformed payload for the chosen `type` rather than silently persisting an incomplete
- *  item. */
+/** Builds the type-specific child rows from a create request via the shared
+ *  `buildQuestionChildRows` (also used by the simulation-exam importer), turning its validation
+ *  error into a `BadRequestException` rather than silently persisting an incomplete item. */
 function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
-  const contextBlock = buildContextBlockCreate(input.context ?? null);
-  assertContextReference(input.question, input.context ?? null);
-  if (
-    (input.practicalKind || input.modelDiagramXml !== undefined) &&
-    input.type !== 'critical-thinking'
-  ) {
-    throw new BadRequestException(
-      'practicalKind and modelDiagramXml are only valid on critical-thinking items',
-    );
-  }
-
-  switch (input.type) {
-    case 'multiple-choice': {
-      if (!input.options || input.options.length < 2 || !input.correctAnswer) {
-        throw new BadRequestException(
-          'Multiple-choice items need at least 2 options and a correctAnswer',
-        );
-      }
-      return {
-        mcqOption: { options: input.options, correctAnswer: [input.correctAnswer] },
-        contextBlock,
-        criticalThinkingScore: null,
-      };
-    }
-    case 'short-answer': {
-      if (!input.shortAnswer) {
-        throw new BadRequestException('Short-answer items need shortAnswer content');
-      }
-      assertValidShortAnswerContentData(input.shortAnswer);
-      return {
-        mcqOption: { options: [], correctAnswer: input.shortAnswer.answers },
-        contextBlock,
-        criticalThinkingScore: null,
-      };
-    }
-    case 'description': {
-      if (!input.description) {
-        throw new BadRequestException('Description items need description content');
-      }
-      assertValidModelAnswerContentData(input.description);
-      return {
-        modelAnswer: {
-          modelText: buildModelText(input.question, input.description.modelAnswerText),
-        },
-        contextBlock,
-        criticalThinkingScore: null,
-      };
-    }
-    case 'critical-thinking': {
-      if (input.practicalKind) {
-        return buildPracticalChildCreates(input, input.practicalKind, contextBlock);
-      }
-      if (input.modelDiagramXml !== undefined) {
-        throw new BadRequestException('modelDiagramXml is only valid with a diagram practicalKind');
-      }
-      if (!input.criticalThinking) {
-        throw new BadRequestException('Critical-thinking items need criticalThinking content');
-      }
-      assertValidModelAnswerContentData(input.criticalThinking);
-      if (!isValidCriticalThinkingScore(input.criticalThinkingScore)) {
-        throw new BadRequestException(
-          `criticalThinkingScore must be one of ${CRITICAL_THINKING_SCORE_TIERS.join(', ')}`,
-        );
-      }
-      return {
-        modelAnswer: {
-          modelText: buildModelText(input.question, input.criticalThinking.modelAnswerText),
-        },
-        contextBlock,
-        criticalThinkingScore: input.criticalThinkingScore,
-      };
-    }
+  try {
+    return buildQuestionChildRows(input, {
+      countLabelledDiagramShapes: (xml) =>
+        parseDrawioXml(xml).nodes.filter((node) => node.label.trim().length > 0).length,
+    });
+  } catch (error) {
+    if (error instanceof QuestionChildRowsError) throw new BadRequestException(error.message);
+    throw error;
   }
 }
 
@@ -652,20 +420,6 @@ function draftStatusData(next: 'draft' | 'under-review'): Prisma.QuestionDraftUp
     rejectionReason: null,
     rejectedBy: { disconnect: true },
     rejectedAt: null,
-  };
-}
-
-function buildContextBlockCreate(
-  context: PracticeItemContext | null,
-): Prisma.ContextBlockCreateWithoutQuestionInput | undefined {
-  assertValidContext(context);
-  if (!context) return undefined;
-  if (context.type === 'text') {
-    return { contextType: 'TEXTCODE', contextTextcode: context.markdown };
-  }
-  return {
-    contextType: 'IMAGE',
-    image: { create: { imagePath: context.imageUrl, altText: context.altText } },
   };
 }
 
@@ -1019,11 +773,21 @@ export class ContentBankService {
         topic: { select: { name: true } },
         questionItem: { select: { id: true } },
         questionDraft: { select: { status: true, submittedById: true } },
+        simulationExamItem: { select: { id: true } },
         _count: { select: { responses: true, mockExamItems: true } },
       },
     });
     if (!question || (!question.questionItem && !question.questionDraft)) {
       throw new NotFoundException('Question not found');
+    }
+    if (question.simulationExamItem) {
+      throw new ConflictException(
+        deleteBlockedReason('draft', {
+          responses: 0,
+          mockExamUses: 0,
+          onSimulationPaper: true,
+        }) ?? undefined,
+      );
     }
 
     if (question.questionItem) {
@@ -1066,7 +830,7 @@ export class ContentBankService {
     const topics = await this.prisma.topic.findMany({
       orderBy: { id: 'asc' },
       include: {
-        _count: { select: { questions: { where: PUBLISHED_QUESTION_FILTER } } },
+        _count: { select: { questions: { where: POOL_QUESTION_FILTER } } },
       },
     });
     return topics.map((topic) => ({
@@ -1120,7 +884,7 @@ export class ContentBankService {
   /** Summary counts for the Admin dashboard's Total Questions / Awaiting Review KPI cards. */
   async getContentStats(): Promise<ContentStats> {
     const [totalPublished, totalPendingReview] = await Promise.all([
-      this.prisma.question.count({ where: PUBLISHED_QUESTION_FILTER }),
+      this.prisma.question.count({ where: POOL_QUESTION_FILTER }),
       this.prisma.questionDraft.count({ where: { status: ReviewStatus.PENDING } }),
     ]);
     return { totalPublished, totalPendingReview };
@@ -1144,7 +908,7 @@ export class ContentBankService {
    *  items" notifications. Capped: only per-day and per-subject counts are shown. */
   async listItemsCreatedSince(since: Date): Promise<CreatedItemEvent[]> {
     const items = await this.prisma.question.findMany({
-      where: { ...PUBLISHED_QUESTION_FILTER, createdAt: { gte: since } },
+      where: { ...POOL_QUESTION_FILTER, createdAt: { gte: since } },
       orderBy: { createdAt: 'desc' },
       take: 5000,
       select: { createdAt: true, domain: { select: { code: true } } },
@@ -1292,7 +1056,7 @@ export class ContentBankService {
                 topics: {
                   orderBy: { id: 'asc' },
                   include: {
-                    _count: { select: { questions: { where: PUBLISHED_QUESTION_FILTER } } },
+                    _count: { select: { questions: { where: POOL_QUESTION_FILTER } } },
                   },
                 },
               },
@@ -1342,7 +1106,7 @@ export class ContentBankService {
                   orderBy: { id: 'asc' },
                   include: {
                     questions: {
-                      where: PUBLISHED_QUESTION_FILTER,
+                      where: POOL_QUESTION_FILTER,
                       orderBy: { createdAt: 'asc' },
                       select: { id: true, type: true, questionText: true, createdAt: true },
                     },
@@ -1419,7 +1183,7 @@ export class ContentBankService {
    *  paper's assembly pool. No content, so it stays cheap at the full bank's size. */
   async listMockExamCandidates(): Promise<MockExamCandidate[]> {
     const items = await this.prisma.question.findMany({
-      where: PUBLISHED_QUESTION_FILTER,
+      where: POOL_QUESTION_FILTER,
       select: { id: true, topicId: true, type: true, domain: { select: { code: true } } },
     });
     return items.map((item) => ({
@@ -1439,11 +1203,11 @@ export class ContentBankService {
     const [grouped, variableScoreItems] = await Promise.all([
       this.prisma.question.groupBy({
         by: ['topicId', 'type'],
-        where: PUBLISHED_QUESTION_FILTER,
+        where: POOL_QUESTION_FILTER,
         _count: { _all: true },
       }),
       this.prisma.question.findMany({
-        where: { ...PUBLISHED_QUESTION_FILTER, type: QuestionType.CRITICAL_THINKING },
+        where: { ...POOL_QUESTION_FILTER, type: QuestionType.CRITICAL_THINKING },
         select: { criticalThinkingScore: true },
       }),
     ]);

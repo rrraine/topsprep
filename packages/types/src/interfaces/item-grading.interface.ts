@@ -154,6 +154,27 @@ export interface PracticeResponseResult {
   mastery: TopicMasteryEstimate | null;
 }
 
+/**
+ * What an answer or a reveal returns while feedback is withheld (a Simulation Exam attempt with
+ * `check: 'end'`): the response was saved and graded server-side, but nothing about the grade, the
+ * answer key or the explanation is sent until the attempt is completed.
+ */
+export interface PracticeResponseWithheld {
+  saved: true;
+  /** Discriminator — only the withheld shape carries it. */
+  feedbackWithheld: true;
+}
+
+/** Response to an answer or a reveal: the full feedback, or the withheld acknowledgement. */
+export type PracticeAnswerResult = PracticeResponseResult | PracticeResponseWithheld;
+
+/** Narrows a {@link PracticeAnswerResult} to the withheld acknowledgement. */
+export function isFeedbackWithheld(
+  result: PracticeAnswerResult,
+): result is PracticeResponseWithheld {
+  return 'feedbackWithheld' in result && result.feedbackWithheld === true;
+}
+
 /** `GET /student/practice/sessions/:id` — the session header and resume state. */
 export interface PracticeSessionSummary {
   id: string;
@@ -163,6 +184,54 @@ export interface PracticeSessionSummary {
   sessionNumber: number;
   /** Items already answered in this session, in answer order. */
   answeredItemIds: string[];
+  /** When the session started (ISO string) — a Simulation Exam's countdown is measured from it. */
+  startedAt: string;
+  /** Targeted only — the stored `PracticeConfig.timeLimitMin` (0 or absent = no limit). */
+  timeLimitMin?: number;
+  /** Targeted only — the stored `PracticeConfig.check` (`'end'` withholds feedback until the end). */
+  check?: 'each' | 'end';
+  /** Simulation Exam only — the `SimulationExam` this attempt runs. */
+  simulationExamId?: string;
+  /** Simulation Exam only — the paper's total points (sum of the per-paper question points). */
+  paperTotalPoints?: number;
+}
+
+/** One already-answered paper question in a Simulation Exam resume. */
+export interface SimulationSavedAnswer {
+  /** The question as served (answer-stripped), at its paper points. */
+  item: StudentPracticeItem;
+  /** The student's own submitted answer; `null` if the question was revealed unanswered. */
+  submittedAnswer: PracticeItemAnswer | null;
+  /** The feedback the student already saw. Always `null` when the attempt withholds feedback
+   *  until the end (`check: 'end'`), so that case carries no key, explanation or score. */
+  result: PracticeResponseResult | null;
+}
+
+/** `GET /student/practice/sessions/:id/resume` — everything needed to reopen an in-progress
+ *  Simulation Exam attempt with its answers. Owner-only. */
+export interface SimulationResumeState {
+  check: 'each' | 'end';
+  /** Every question id of the paper, in paper order. */
+  paperOrder: string[];
+  /** The questions already answered (or revealed), in paper order. */
+  answers: SimulationSavedAnswer[];
+}
+
+/** An open (`IN_PROGRESS`) Simulation Exam attempt — `GET /student/simulation-exams/open`. */
+export interface OpenSimulationSession {
+  id: string;
+  simulationExamId: string;
+  startedAt: string;
+  /** Minutes; 0 = no limit. */
+  timeLimitMin: number;
+  check: 'each' | 'end';
+  answeredCount: number;
+  totalCount: number;
+}
+
+/** `GET /student/simulation-exams/open` — the open attempt, or `null` when there is none. */
+export interface OpenSimulationSessionResult {
+  session: OpenSimulationSession | null;
 }
 
 /** `POST /student/practice/sessions/:id/next-items` — the next adaptively routed items. */

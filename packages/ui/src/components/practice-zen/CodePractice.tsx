@@ -90,6 +90,7 @@ export function CodePractice({
       ) : null}
 
       <MarkdownText
+        questionText
         text={question.prompt}
         className="mt-4 text-base text-pb-ink sm:text-[17px] [&_p]:whitespace-pre-line"
       />

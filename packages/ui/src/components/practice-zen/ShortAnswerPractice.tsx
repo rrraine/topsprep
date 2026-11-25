@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  splitModelAnswerParts,
   validateFreeTextResponse,
   type FreeTextValidationError,
   type PracticeFreeTextQuestion,
@@ -20,6 +21,7 @@ import {
   splitSubQuestionPrompt,
   SubQuestionAnswer,
   SubQuestionNote,
+  SubQuestionStatements,
 } from '../shared/AnswerInputs';
 import { MarkdownText } from '../shared/MarkdownText';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
@@ -422,12 +424,28 @@ export function ShortAnswerPractice({
         </div>
       ) : null}
 
-      <MarkdownText
-        text={promptStem}
-        className="mt-4 text-base text-pb-ink sm:text-[17px] [&_p]:whitespace-pre-line"
-      />
-
-      {question.context ? <ExampleCodeBlock context={question.context} className="mt-8" /> : null}
+      {/* A multi-part question reads as one box: stem, "(N subquestions)", the Example and every
+       *  part's statement together, with the answering panel (tabs + text box) below it. */}
+      <div
+        className={
+          subCount > 1
+            ? 'mt-4 rounded-2xl border border-pb-border-strong bg-pb-surface px-6 py-6 sm:px-7 sm:py-7'
+            : 'mt-4'
+        }
+      >
+        <MarkdownText
+          questionText
+          text={promptStem}
+          className="text-base leading-[1.75] text-pb-ink sm:text-[17px] [&_p]:whitespace-pre-line"
+        />
+        {subCount > 1 ? (
+          <div className="mt-3">
+            <SubQuestionNote count={subCount} />
+          </div>
+        ) : null}
+        {question.context ? <ExampleCodeBlock context={question.context} className="mt-9" /> : null}
+        {subCount > 1 ? <SubQuestionStatements parts={subPrompts} /> : null}
+      </div>
 
       <div
         className={`mt-6 flex flex-col gap-6 rounded-2xl border border-pb-border-strong bg-pb-surface px-6 pb-6 sm:px-7 sm:pb-7 ${
@@ -448,7 +466,6 @@ export function ShortAnswerPractice({
           </div>
           {subCount > 1 ? (
             <>
-              <SubQuestionNote count={subCount} />
               <SubQuestionAnswer
                 count={subCount}
                 totalPoints={currentMaxPoints}
@@ -456,7 +473,6 @@ export function ShortAnswerPractice({
                 onChange={handleAnswerDraftChange}
                 readOnly={answerLocked || readOnly}
                 idPrefix={`answer-${question.id}`}
-                prompts={subPrompts}
                 blockedErrors={errorsByIndex}
                 validByIndex={validByIndex}
                 gradedByIndex={subQuestionsGradedByIndex}
@@ -749,9 +765,12 @@ function RationaleTab({
         </div>
       ) : null}
 
-      {/* The authored/accepted model answer itself is never shown to students — only the AI
-       *  Explanation below, which gives feedback without the raw answer key. `question.modelAnswer`
-       *  (truthy once graded) still gates "Checking your answer…" above. */}
+      {/* The answer key: the accepted answer(s) for a short answer, the model answer for
+       *  Descriptive/Critical Thinking (one block per part for a multi-part item). The server only
+       *  sends it once the attempt may show feedback (a Simulation Exam with check "at the end"
+       *  withholds it until submission). */}
+      <ModelAnswerPanel question={question} />
+
       <AiExplanationPanel status={explainStatus} explanation={explanation} />
 
       {!hasKeyPoints && onReportQuestion ? (
@@ -843,6 +862,44 @@ function RationaleTab({
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** "Correct answer" (short answer) / "Model answer" (Descriptive, Critical Thinking) — split per
+ *  sub-question when the model answer carries the server's "Question 1: …" labels. */
+function ModelAnswerPanel({
+  question,
+}: {
+  question: PracticeFreeTextQuestion;
+}): React.JSX.Element | null {
+  const answer = question.modelAnswer.trim();
+  if (!answer || answer === '—') return null;
+  const subCount = question.type === 'short-answer' ? 0 : (question.subQuestionCount ?? 1);
+  const parts = subCount > 1 ? splitModelAnswerParts(answer, subCount) : null;
+  const heading = question.type === 'short-answer' ? 'Correct answer' : 'Model answer';
+
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-pb-green-200 bg-pb-green-50 p-3.5">
+      <p className="text-[10px] font-bold tracking-wider text-pb-green-700 uppercase">{heading}</p>
+      {parts ? (
+        <ol className="flex flex-col gap-3">
+          {parts.map((part, index) => (
+            <li key={index} className="flex flex-col gap-1">
+              <span className="text-[11px] font-bold text-pb-ink">Question {index + 1}</span>
+              <MarkdownText
+                text={part}
+                className="text-sm leading-[1.7] text-pb-ink [&_p]:whitespace-pre-line"
+              />
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <MarkdownText
+          text={answer}
+          className="text-sm leading-[1.7] text-pb-ink [&_p]:whitespace-pre-line"
+        />
+      )}
     </div>
   );
 }

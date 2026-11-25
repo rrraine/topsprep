@@ -19,7 +19,9 @@ export class PracticeSessionCleanupTask {
   async sweep(): Promise<void> {
     const count = await this.progressSync.sweepAbandonedSessions();
     if (count > 0) {
-      this.logger.log(`Marked ${count} stale practice session(s) ABANDONED`);
+      this.logger.log(
+        `Cleaned up ${count} stale practice session(s) (abandoned, or submitted if a timed simulation)`,
+      );
     }
   }
 }

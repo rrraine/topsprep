@@ -5,6 +5,7 @@ import {
   DIAGRAM_ANSWER_MAX_CHARS,
   DESCRIPTIVE_MAX_WORDS,
   DESCRIPTIVE_POINTS,
+  joinModelAnswerParts,
   MCQ_POINTS,
   PRACTICAL_CODE_LANGUAGES,
   SHORT_ANSWER_POINTS,
@@ -20,6 +21,13 @@ import {
   type StudentItemContent,
 } from '@topsprep/types';
 import { parseDrawioXml } from './drawio.util.js';
+
+// Sub-question helpers live in @topsprep/types (shared with the importers).
+export {
+  countSubQuestionParts,
+  joinModelAnswerParts,
+  splitModelAnswerParts,
+} from '@topsprep/types';
 
 // Every cap sits under Express's default 100kb JSON body limit (main.ts sets no override), so an
 // over-long answer gets this module's clear 400 rather than an opaque 413 from the body parser.
@@ -168,41 +176,6 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
       };
     }
   }
-}
-
-const SUBQUESTIONS_MARKER = '///SUBQUESTIONS';
-const SUB_PART_HEADER = /\/\/\/\(\d+\)/g;
-const SUB_ANSWER_LABEL = /^Question (\d+):[ \t]*/gm;
-
-/** How many `///(1)`, `///(2)`… parts follow a question's `///SUBQUESTIONS` marker — 0 when it
- *  has none (a single-part question). Same convention `splitSubQuestionPrompt` (@topsprep/ui)
- *  splits on for the student view. */
-export function countSubQuestionParts(questionText: string): number {
-  const markerIndex = questionText.indexOf(SUBQUESTIONS_MARKER);
-  if (markerIndex === -1) return 0;
-  return [...questionText.slice(markerIndex).matchAll(SUB_PART_HEADER)].length;
-}
-
-/** One model answer per sub-question, labelled the way the student's answer is ("Question 1: …"). */
-export function joinModelAnswerParts(parts: string[]): string {
-  return parts.map((text, index) => `Question ${index + 1}: ${text}`).join('\n\n');
-}
-
-/** Reverse of `joinModelAnswerParts` — `null` unless `text` is exactly `count` parts labelled
- *  "Question 1:" … "Question {count}:" in order, with nothing before the first label. */
-export function splitModelAnswerParts(text: string, count: number): string[] | null {
-  const labels = [...text.matchAll(SUB_ANSWER_LABEL)];
-  if (labels.length !== count || text.slice(0, labels[0]?.index).trim()) return null;
-  const parts: string[] = [];
-  for (const [position, label] of labels.entries()) {
-    if (Number(label[1]) !== position + 1) return null;
-    const start = label.index! + label[0].length;
-    const end = labels[position + 1]?.index ?? text.length;
-    const part = text.slice(start, end).trim();
-    if (!part) return null;
-    parts.push(part);
-  }
-  return parts;
 }
 
 /** Points an item is worth — fixed for MCQ (5) / short-answer (10) / description (30), admin-set

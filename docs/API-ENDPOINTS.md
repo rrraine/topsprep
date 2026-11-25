@@ -539,3 +539,13 @@ current tables.
 - `apps/student/app/study-plan/session/page.tsx` — starts/completes a session around the page visit
 - `packages/ui/src/components/profile/StudentProfileCards.tsx` — pluralize "day"/"days"
 - `packages/types/src/interfaces/student-dashboard.interface.ts` — `heatmap` doc comment clarified
+
+## Student Simulation Exam
+
+All `@Roles('STUDENT')`, served by `StudentController`. See `docs/CODE-MAP.md` for the owning services.
+
+- `GET /student/simulation-exams`: published papers (`SimulationExamOption[]`: id, name, itemCount, totalPoints); empty until a paper is fully published.
+- `GET /student/simulation-exams/open`: the student's own open attempt, if any (`OpenSimulationSessionResult`).
+- `GET /student/practice/sessions/:id/resume`: saved answers for an open attempt (`SimulationResumeState`); no key under feedback "end".
+- `POST /student/practice/sessions/:id/abandon`: 204, abandons the student's own open attempt.
+- Starting and answering reuse the TARGETED routes: `simulationExamId` in the start body, limits 0/60/90/120/180; under feedback "end" answer/reveal return `{ saved, feedbackWithheld }` and results are 403 until submit; past the limit plus 30 s the session returns 409.

@@ -18,6 +18,8 @@
     "release": "node scripts/changelog.mjs release",
     "prepare": "husky",
     "import:practical-questions": "pnpm --filter @topsprep/db import:practical-questions",
+    "import:simulation-exam": "pnpm --filter @topsprep/db import:simulation-exam",
+    "publish:simulation-exam": "pnpm --filter @topsprep/db publish:simulation-exam",
     "list:practical-candidates": "pnpm --filter @topsprep/db list:practical-candidates"
   },
   "devDependencies": {

@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import { SessionMode, SessionStatus } from '@topsprep/db';
 import type {
@@ -14,12 +19,19 @@ import type {
   LibraryOverview,
   MockExamHistoryOverview,
   PracticeAreaOverview,
+  SimulationExamOption,
   PracticeConfig,
   PracticeRecentSession,
   StudyProfileRadar,
   MockExamRunResult,
   NextPracticeItemsResult,
+  OpenSimulationSessionResult,
+  PracticeAnswerResult,
+  PracticeItemAnswer,
   PracticeResponseResult,
+  PracticeResponseWithheld,
+  SimulationResumeState,
+  SimulationSavedAnswer,
   PracticeSessionSummary,
   ReportProblemPayload,
   RunCodeContext,
@@ -58,6 +70,7 @@ import {
   ProgressSyncService,
   startOfStudyWeek,
   toStudyDayKey,
+  withholdsSimulationFeedback,
   type AnswerStats,
   type StoredPreAssessmentResult,
   type RecentSessionInfo,
@@ -69,14 +82,19 @@ import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 import { buildLibraryOverview, libraryPercentByTopic } from './library-overview.util.js';
+import { withPaperPoints } from './simulation-exam.util.js';
 import { studyDaysUntilExam } from './study-days-remaining.util.js';
 import {
   buildSessionResult,
+  buildSessionResultFeedback,
   buildSessionResultItemDetail,
   targetedSessionLabel,
 } from './session-result.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
+
+/** The whole body of an answer/reveal response while a Simulation Exam withholds feedback. */
+const WITHHELD_RESULT: PracticeResponseWithheld = { saved: true, feedbackWithheld: true };
 
 // Today's Mission is one Study Area round on the roadmap's top topic — about ten items in the
 // roadmap's per-topic time estimate.
@@ -193,6 +211,59 @@ export class StudentService {
     return { id: session.id, startedAt: session.startedAt };
   }
 
+  /** @description The student's open Simulation Exam attempt (for "Resume attempt"), if any. */
+  async getOpenSimulationSession(userId: string): Promise<OpenSimulationSessionResult> {
+    const open = await this.progressSyncService.getOpenSimulationSession(userId);
+    return open
+      ? { session: { ...open, startedAt: open.startedAt.toISOString() } }
+      : { session: null };
+  }
+
+  /** @description "Start over": abandons the student's own open Simulation Exam attempt. */
+  async abandonSimulationSession(userId: string, sessionId: string): Promise<void> {
+    await this.progressSyncService.abandonSimulationSession(userId, sessionId);
+  }
+
+  /**
+   * @description Everything needed to reopen an in-progress Simulation Exam attempt with its
+   * answers, owner-only. For `check: 'end'` this is only the student's own submitted answers and
+   * the paper order — never a key, explanation, correctness or score (the base read selects only
+   * the payload, and no review read is used). For `check: 'each'` it also carries the feedback
+   * the student already saw, rebuilt from the stored response.
+   */
+  async getSimulationResumeState(
+    userId: string,
+    sessionId: string,
+  ): Promise<SimulationResumeState> {
+    const base = await this.progressSyncService.getSimulationResumeBase(userId, sessionId);
+    const answeredIds = base.answers.map((answer) => answer.questionId);
+    const items = answeredIds.length
+      ? await this.contentBankService.getStudentItems(answeredIds)
+      : [];
+    const itemById = new Map(items.map((item) => [item.id, item]));
+
+    const feedbackById = new Map<string, PracticeResponseResult>();
+    if (base.check === 'each') {
+      const details = await this.progressSyncService.getSessionResponseDetails(userId, sessionId);
+      for (const detail of details) {
+        if (detail.answered)
+          feedbackById.set(detail.questionId, buildSessionResultFeedback(detail));
+      }
+    }
+
+    const answers: SimulationSavedAnswer[] = [];
+    for (const answer of base.answers) {
+      const item = itemById.get(answer.questionId);
+      if (!item) continue;
+      answers.push({
+        item: withPaperPoints(item, base.paperPoints.get(answer.questionId)),
+        submittedAnswer: (answer.responsePayload as PracticeItemAnswer | null) ?? null,
+        result: base.check === 'each' ? (feedbackById.get(answer.questionId) ?? null) : null,
+      });
+    }
+    return { check: base.check, paperOrder: base.paperOrder, answers };
+  }
+
   async completePracticeSession(
     userId: string,
     sessionId: string,
@@ -211,6 +282,11 @@ export class StudentService {
   async getStudyProfileRadar(userId: string): Promise<StudyProfileRadar> {
     const user = await this.authService.findSafeUserById(userId);
     return this.progressInsightsService.getStudyProfileRadar(userId, user.goalCompetencyLevel);
+  }
+
+  /** @description The Simulation Exams a student can start (complete papers only). */
+  listSimulationExams(): Promise<SimulationExamOption[]> {
+    return this.progressSyncService.listAvailableSimulationExams();
   }
 
   /**
@@ -234,7 +310,8 @@ export class StudentService {
 
   /** The session header and resume state for a Study Area/Zen page. */
   async getPracticeSession(userId: string, sessionId: string): Promise<PracticeSessionSummary> {
-    return this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
+    const summary = await this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
+    return { ...summary, startedAt: summary.startedAt.toISOString() };
   }
 
   /**
@@ -256,7 +333,10 @@ export class StudentService {
       servedItemIds,
       targetMastery: targetMasteryFor(user.goalCompetencyLevel),
     });
-    const items = await this.contentBankService.getStudentItems(routed.itemIds);
+    // A Simulation Exam serves each question at its paper points, not its own fixed points.
+    const items = (await this.contentBankService.getStudentItems(routed.itemIds)).map((item) =>
+      withPaperPoints(item, routed.paperPoints?.[item.id]),
+    );
     // Remembered so Results can list questions the student was given but skipped.
     await this.progressSyncService.recordServedItems(
       userId,
@@ -275,11 +355,13 @@ export class StudentService {
     userId: string,
     sessionId: string,
     itemId: string,
-  ): Promise<PracticeResponseResult> {
+  ): Promise<PracticeAnswerResult> {
     const item = await this.contentBankService.getGradableItem(itemId);
-    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
+    const session = await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
 
-    const maxPoints = maxPointsFor(item.content);
+    // A Simulation Exam scores out of the paper's points, so a peek is a miss out of those too.
+    const paperPoints = await this.progressSyncService.getPaperPoints(session.config, itemId);
+    const maxPoints = paperPoints ?? maxPointsFor(item.content);
     const grading: ItemGradingResult = {
       status: 'graded',
       pointsAwarded: 0,
@@ -302,6 +384,7 @@ export class StudentService {
       responsePayload: { revealed: true },
     });
 
+    if (withholdsSimulationFeedback(session.config)) return WITHHELD_RESULT;
     return {
       grading,
       reveal: toAnswerReveal(item.content),
@@ -328,19 +411,25 @@ export class StudentService {
     sessionId: string,
     itemId: string,
     rawAnswer: Record<string, unknown>,
-  ): Promise<PracticeResponseResult> {
+  ): Promise<PracticeAnswerResult> {
     const item = await this.contentBankService.getGradableItem(itemId);
-    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
+    const session = await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
+    const paperPoints = await this.progressSyncService.getPaperPoints(session.config, itemId);
 
     const answer = parsePracticeItemAnswer(item.content, rawAnswer);
     // Only the subquestions the deterministic gate clears reach the AI (`GradingService` grades
     // each one independently) — the budget charge mirrors that exactly, one use per part that
     // will actually call the AI, 0 if none will.
-    if (mayCallAi(item.content)) {
+    // A Simulation Exam is exempt from the per-account brake (the paper bounds its AI spend, and
+    // a 429 mid-attempt would drop the answer); the app-wide AI throttle still applies.
+    if (paperPoints === null && mayCallAi(item.content)) {
       const validParts = validFreeTextPartCount(item.content, answer);
       if (validParts > 0) await this.chargeAiGradingBudget(userId, validParts);
     }
-    const grading = await this.gradingService.grade(item, answer);
+    const grading =
+      paperPoints === null
+        ? await this.gradingService.grade(item, answer)
+        : await this.gradingService.grade(item, answer, { maxPoints: paperPoints });
 
     const mastery = await this.progressSyncService.recordPracticeResponse({
       userId,
@@ -353,6 +442,9 @@ export class StudentService {
       responsePayload: answer,
     });
 
+    // A Simulation Exam with `check: 'end'` saves and grades the answer but tells the browser
+    // nothing about it until the attempt is completed (design rule 5's spirit, server-enforced).
+    if (withholdsSimulationFeedback(session.config)) return WITHHELD_RESULT;
     return {
       grading,
       reveal: toAnswerReveal(item.content),
@@ -600,7 +692,17 @@ export class StudentService {
   private assertReviewable(summary: {
     mode: SessionMode;
     status: SessionStatus;
+    simulationExamId?: string;
+    check?: 'each' | 'end';
   }): 'ZEN' | 'TARGETED' | 'MOCK_EXAM' {
+    // A Simulation Exam with `check: 'end'` shows no scores, keys or explanations until it ends.
+    if (
+      summary.status === SessionStatus.IN_PROGRESS &&
+      summary.simulationExamId &&
+      summary.check === 'end'
+    ) {
+      throw new ForbiddenException('Results are available after you submit this exam');
+    }
     if (summary.mode === SessionMode.MOCK_EXAM) {
       if (summary.status !== SessionStatus.SUBMITTED) {
         throw new BadRequestException('Submit the Mock Exam before reviewing its answers');
@@ -639,6 +741,8 @@ export class StudentService {
       mode,
       sessionNumber: summary.sessionNumber,
       practicalOnly: summary.practicalOnly,
+      simulation: summary.simulationExamId !== undefined,
+      paperTotalPoints: summary.paperTotalPoints,
       responses,
       domainDeltas,
       topicDeltas,
@@ -667,7 +771,11 @@ export class StudentService {
     const [item] = await this.contentBankService.getStudentItems([response.questionId]);
     if (!item) throw new NotFoundException('Practice item not found');
 
-    return buildSessionResultItemDetail(index, response, item);
+    // A Simulation Exam's question is shown at the paper points its response was scored against.
+    const shown = summary.simulationExamId
+      ? withPaperPoints(item, response.maxPoints ?? undefined)
+      : item;
+    return buildSessionResultItemDetail(index, response, shown);
   }
 
   /** @description Records the student's Terms & Conditions acceptance on their account. */
@@ -1035,6 +1143,22 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
   }
   const accuracyPercent =
     session.graded > 0 ? Math.round((session.correct / session.graded) * 100) : null;
+  if (session.simulation) {
+    const total = session.paperTotalPoints;
+    return {
+      id: session.id,
+      label: `TOPCIT Simulation Exam #${session.sessionNumber}`,
+      mode: 'TOPCIT Simulation Exam',
+      // Raw points out of the paper total — never a TOPCIT level or readiness estimate.
+      scoreLabel: total !== undefined ? `${session.points?.earned ?? 0} / ${total} pts` : '—',
+      dateLabel,
+      timeLabel,
+      questionCount: session.answered,
+      accuracyPercent:
+        total && total > 0 ? Math.round(((session.points?.earned ?? 0) / total) * 100) : null,
+      href: `/sessions/${session.id}/results`,
+    };
+  }
   const isPlayground = session.mode === SessionMode.TARGETED && session.practicalOnly;
   const modeLabel = isPlayground
     ? 'Practical Playground'

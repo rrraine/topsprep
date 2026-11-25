@@ -13,6 +13,7 @@ import {
 import type {
   ItemGradingResult,
   PracticeItemAnswer,
+  PracticeResponseResult,
   SessionResult,
   SessionResultDomainDelta,
   SessionResultItem,
@@ -30,6 +31,9 @@ const MODE_TITLE: Record<ReviewableSessionMode, string> = {
   TARGETED: 'Practice Session',
   MOCK_EXAM: 'Mock Exam',
 };
+
+/** A TOPCIT Simulation Exam run is a TARGETED session carrying `config.simulationExamId`. */
+export const SIMULATION_TITLE = 'TOPCIT Simulation Exam';
 
 /** First sentence of `text` (its first `.`/`!`/`?` plus whatever follows the final match's
  *  boundary), trimmed — the Questions card's "Why" line. Falls back to the whole string if it
@@ -132,6 +136,23 @@ export function buildSessionResultItemDetail(
   response: SessionResponseDetail,
   item: StudentPracticeItem,
 ): SessionResultItemDetail {
+  return {
+    index,
+    answered: response.answered,
+    item,
+    submittedAnswer: (response.responsePayload as PracticeItemAnswer | null) ?? null,
+    result: buildSessionResultFeedback(response),
+  };
+}
+
+/**
+ * @description The feedback of one stored response (grading summary, answer key, explanation) in
+ * the same `PracticeResponseResult` shape a live answer returns. Shared by the results review and
+ * the Simulation Exam resume (check "each" only — a withheld attempt never calls this).
+ */
+export function buildSessionResultFeedback(
+  response: SessionResponseDetail,
+): PracticeResponseResult {
   const content = readGradableContent(response);
 
   // `gradingDetail` was removed from the schema — full per-criterion detail (rubric breakdowns,
@@ -149,16 +170,10 @@ export function buildSessionResultItemDetail(
   };
 
   return {
-    index,
-    answered: response.answered,
-    item,
-    submittedAnswer: (response.responsePayload as PracticeItemAnswer | null) ?? null,
-    result: {
-      grading,
-      reveal: toAnswerReveal(content),
-      explanation: response.aiExplanationText,
-      mastery: null,
-    },
+    grading,
+    reveal: toAnswerReveal(content),
+    explanation: response.aiExplanationText,
+    mastery: null,
   };
 }
 
@@ -218,8 +233,14 @@ export function sessionResultTitle(
   mode: ReviewableSessionMode,
   sessionNumber: number,
   practicalOnly = false,
+  simulation = false,
 ): string {
-  const name = mode === 'TARGETED' && practicalOnly ? 'Practical Playground' : MODE_TITLE[mode];
+  const name =
+    mode === 'TARGETED' && simulation
+      ? SIMULATION_TITLE
+      : mode === 'TARGETED' && practicalOnly
+        ? 'Practical Playground'
+        : MODE_TITLE[mode];
   return `${name} #${sessionNumber} ${mode === 'MOCK_EXAM' ? 'review' : 'complete'}`;
 }
 
@@ -229,6 +250,10 @@ export function buildSessionResult(input: {
   sessionNumber: number;
   /** TARGETED only — the session was a Practical Playground run. */
   practicalOnly?: boolean;
+  /** TARGETED only — the session was a TOPCIT Simulation Exam run. */
+  simulation?: boolean;
+  /** Simulation only — sum of the paper's per-question points. */
+  paperTotalPoints?: number;
   responses: SessionResponseDetail[];
   domainDeltas: SessionDomainDeltaRow[];
   /** TARGETED only — `null` for the other modes. */
@@ -236,8 +261,14 @@ export function buildSessionResult(input: {
 }): SessionResult {
   return {
     id: input.id,
-    title: sessionResultTitle(input.mode, input.sessionNumber, input.practicalOnly),
+    title: sessionResultTitle(
+      input.mode,
+      input.sessionNumber,
+      input.practicalOnly,
+      input.simulation,
+    ),
     mode: input.mode,
+    ...(input.paperTotalPoints !== undefined ? { paperTotalPoints: input.paperTotalPoints } : {}),
     items: buildSessionResultItems(input.responses),
     domainDeltas: buildSessionResultDomainDeltas(input.domainDeltas),
     topicDeltas: input.topicDeltas

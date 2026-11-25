@@ -38,7 +38,9 @@ export type {
   Notification,
   StudentNotificationPreference,
   ReportedProblem,
+  SimulationExam,
+  SimulationExamItem,
 } from '../generated/prisma/client.js';
 export { PrismaPg } from '@prisma/adapter-pg';
 export { userSafeSelect } from './user-safe-select.js';
-export { PUBLISHED_QUESTION_FILTER } from './published-question-filter.js';
+export { POOL_QUESTION_FILTER, PUBLISHED_QUESTION_FILTER } from './published-question-filter.js';

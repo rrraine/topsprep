@@ -45,6 +45,8 @@ export interface DeleteUsage {
   responses: number;
   /** Mock Exam papers the item was assembled into. */
   mockExamUses: number;
+  /** The question is a slot on the TOPCIT Simulation Exam paper (any status). */
+  onSimulationPaper?: boolean;
 }
 
 /**
@@ -56,6 +58,9 @@ export interface DeleteUsage {
  * @param usage - How many answers and Mock Exam papers reference it (published items only).
  */
 export function deleteBlockedReason(status: ContentBankStatus, usage: DeleteUsage): string | null {
+  if (usage.onSimulationPaper) {
+    return "This question is on the TOPCIT Simulation Exam paper and can't be deleted.";
+  }
   if (status !== 'published') return null;
   if (usage.responses > 0) {
     return "Students have already answered this question, so it can't be deleted. Their answers are part of their progress history.";
