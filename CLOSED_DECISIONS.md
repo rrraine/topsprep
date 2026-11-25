@@ -667,6 +667,14 @@ preferences`) — does not close Admin's identical gap (docs/TO-RESOLVE.md #40);
 
 ## DATABASE
 
+- **2026-11-26 — Simulation Exam keeps the original TOPCIT question numbers.** The developer
+  confirmed ("go ahead with the recommended"): `simulation_exam_items` gains `display_number`
+  (NOT NULL, the original question number, backfilled from `position`) and `part_number` (NULL
+  for a single-part question). Parts of one original question (Q9, Q19, Q20) stay SEPARATE stored
+  questions with their own type, points and grading; the numbers only group them for display.
+  Migration `20261126020000_simulation_exam_item_numbers`. Rejected alternative: merge the parts
+  into one stored question (would break one-type-per-question and uneven per-part points).
+
 - **2026-11-25 — Simulation Exam: no `questions.simulation_exam_id` column (supersedes the entry
   below).** Paper membership is the `simulation_exam_items` row itself, and every pool read uses
   `POOL_QUESTION_FILTER` (published and not on a paper), so no marker column was added. The

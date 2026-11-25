@@ -228,6 +228,97 @@ describe('validateSimulationExam', () => {
   });
 });
 
+describe('validateSimulationExam: original question numbers', () => {
+  const numbered = (position: number, number: number, part?: number): Record<string, unknown> =>
+    mcq(position, { number, ...(part === undefined ? {} : { part }) });
+  const plan = (items: unknown[]): { displayNumber: number; partNumber: number | null }[] => {
+    const result = validateSimulationExam(file(items), deps());
+    if (!result.ok) throw new Error(result.errors.join('; '));
+    return result.exam.items.map(({ displayNumber, partNumber }) => ({
+      displayNumber,
+      partNumber,
+    }));
+  };
+
+  it('defaults number to position with no part when no item carries one', () => {
+    expect(plan([mcq(1), mcq(2), mcq(3)])).toEqual([
+      { displayNumber: 1, partNumber: null },
+      { displayNumber: 2, partNumber: null },
+      { displayNumber: 3, partNumber: null },
+    ]);
+  });
+
+  it('keeps number and part from the file, parts only on a multi-part number', () => {
+    expect(
+      plan([
+        numbered(1, 1),
+        numbered(2, 2, 1),
+        numbered(3, 2, 2),
+        numbered(4, 3),
+        numbered(5, 4, 1),
+        numbered(6, 4, 2),
+        numbered(7, 4, 3),
+      ]),
+    ).toEqual([
+      { displayNumber: 1, partNumber: null },
+      { displayNumber: 2, partNumber: 1 },
+      { displayNumber: 2, partNumber: 2 },
+      { displayNumber: 3, partNumber: null },
+      { displayNumber: 4, partNumber: 1 },
+      { displayNumber: 4, partNumber: 2 },
+      { displayNumber: 4, partNumber: 3 },
+    ]);
+  });
+
+  it('rejects a bad number or part value', () => {
+    expect(errorsOf(file([numbered(1, 0)])).join('\n')).toContain('number must be a whole number');
+    expect(errorsOf(file([numbered(1, 1.5)])).join('\n')).toContain(
+      'number must be a whole number',
+    );
+    expect(errorsOf(file([numbered(1, 1, 0)])).join('\n')).toContain('part must be a whole number');
+    expect(errorsOf(file([mcq(1, { part: 1 })])).join('\n')).toContain('part needs a number');
+  });
+
+  it('requires every item to have a number once any item has one', () => {
+    expect(errorsOf(file([numbered(1, 1), mcq(2)])).join('\n')).toContain(
+      'number is required on every item',
+    );
+  });
+
+  it('rejects numbers that go down, and a number that comes back after another', () => {
+    expect(errorsOf(file([numbered(1, 1), numbered(2, 3), numbered(3, 2)])).join('\n')).toContain(
+      'must not go down',
+    );
+    expect(
+      errorsOf(file([numbered(1, 1, 1), numbered(2, 2), numbered(3, 1, 2)])).join('\n'),
+    ).toContain('must sit next to each other');
+  });
+
+  it('rejects parts that are not exactly 1..k in order, and a part on a single item', () => {
+    expect(errorsOf(file([numbered(1, 1, 1), numbered(2, 1, 3)])).join('\n')).toContain(
+      'parts must be 1 to 2',
+    );
+    expect(errorsOf(file([numbered(1, 1, 2), numbered(2, 1, 1)])).join('\n')).toContain(
+      'parts must be 1 to 2',
+    );
+    expect(errorsOf(file([numbered(1, 1, 1)])).join('\n')).toContain(
+      'only one item, so it has no part',
+    );
+    expect(errorsOf(file([numbered(1, 1), numbered(2, 1)])).join('\n')).toContain(
+      'parts must be 1 to 2',
+    );
+  });
+
+  it('rejects numbers that skip or do not start at 1', () => {
+    expect(errorsOf(file([numbered(1, 1), numbered(2, 3)])).join('\n')).toContain(
+      'numbers must run 1 to 2 with none missing',
+    );
+    expect(errorsOf(file([numbered(1, 2), numbered(2, 3)])).join('\n')).toContain(
+      'numbers must run 1 to 2 with none missing',
+    );
+  });
+});
+
 describe('slugifyExamName', () => {
   it('lowercases and hyphenates', () => {
     expect(slugifyExamName('  TOPCIT Sim #1!  ')).toBe('topcit-sim-1');
