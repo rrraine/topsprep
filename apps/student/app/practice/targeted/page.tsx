@@ -42,7 +42,7 @@ export default function TargetedPracticePage(): React.JSX.Element | null {
     <AdaptivePracticeHost
       mode="TARGETED"
       config={config}
-      exitDestination={config.practicalOnly ? '/practice' : '/library'}
+      exitDestination={config.practicalOnly || config.simulationExamId ? '/practice' : '/library'}
     />
   );
 }

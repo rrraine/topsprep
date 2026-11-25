@@ -90,6 +90,11 @@ export const GUIDED_TOURS: Record<string, PbGuidedTourStep[]> = {
       body: 'Draw a diagram or write code for a real scenario, then get it graded against a model answer.',
     },
     {
+      targetId: 'r-simulation',
+      title: 'TOPCIT Simulation Exam',
+      body: 'A fixed TOPCIT-style paper scored in raw points. You choose when feedback appears and whether a timer runs.',
+    },
+    {
       targetId: 'r-recent',
       title: 'Recent sessions',
       body: 'Open any past Zen Mode, Practical Playground or Mock Exam session to see your answers and results.',

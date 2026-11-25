@@ -23,6 +23,7 @@ import type {
   KnowledgeMapOverview,
   LibraryOverview,
   PracticeAreaOverview,
+  SimulationExamOption,
   SessionResult,
   SessionResultItemDetail,
   StudyProfileRadar,
@@ -358,6 +359,14 @@ export class StudentController {
   @Get('practice/overview')
   getPracticeAreaOverview(@CurrentUser() user: AuthenticatedUser): Promise<PracticeAreaOverview> {
     return this.studentService.getPracticeAreaOverview(user.id);
+  }
+
+  // Practice page: the TOPCIT Simulation Exam card — empty until the paper is fully published.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('simulation-exams')
+  listSimulationExams(): Promise<SimulationExamOption[]> {
+    return this.studentService.listSimulationExams();
   }
 
   // --- Mock Exam (SRS UC-3.3) — unlimited attempts, official TOPCIT structure. No

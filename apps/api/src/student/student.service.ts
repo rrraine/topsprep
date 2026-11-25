@@ -19,6 +19,7 @@ import type {
   LibraryOverview,
   MockExamHistoryOverview,
   PracticeAreaOverview,
+  SimulationExamOption,
   PracticeConfig,
   PracticeRecentSession,
   StudyProfileRadar,
@@ -222,6 +223,11 @@ export class StudentService {
   async getStudyProfileRadar(userId: string): Promise<StudyProfileRadar> {
     const user = await this.authService.findSafeUserById(userId);
     return this.progressInsightsService.getStudyProfileRadar(userId, user.goalCompetencyLevel);
+  }
+
+  /** @description The Simulation Exams a student can start (complete papers only). */
+  listSimulationExams(): Promise<SimulationExamOption[]> {
+    return this.progressSyncService.listAvailableSimulationExams();
   }
 
   /**

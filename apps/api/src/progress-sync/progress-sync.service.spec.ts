@@ -59,6 +59,10 @@ describe('ProgressSyncService', () => {
     simulationExamItem: {
       findMany: ReturnType<typeof vi.fn>;
       findFirst: ReturnType<typeof vi.fn>;
+      count: ReturnType<typeof vi.fn>;
+    };
+    simulationExam: {
+      findMany: ReturnType<typeof vi.fn>;
     };
     $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
@@ -110,7 +114,9 @@ describe('ProgressSyncService', () => {
       simulationExamItem: {
         findMany: vi.fn().mockResolvedValue([]),
         findFirst: vi.fn().mockResolvedValue(null),
+        count: vi.fn().mockResolvedValue(0),
       },
+      simulationExam: { findMany: vi.fn().mockResolvedValue([]) },
       $executeRaw: vi.fn(),
       // Interactive transactions run against the same mocked client — every model method above
       // is reachable through `tx` exactly as it is through `prisma`.
@@ -1040,6 +1046,17 @@ describe('ProgressSyncService', () => {
           id: 'session_new',
           startedAt: new Date(),
         });
+        // A complete paper: every slot is published unless a test says otherwise.
+        prisma.simulationExamItem.count.mockResolvedValue(paper.length);
+      });
+
+      it('400s when some paper slot is not published yet (half-published paper)', async () => {
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper.slice(0, 2));
+
+        await expect(
+          service.startSession('user_1', 'TARGETED' as never, simConfig),
+        ).rejects.toThrow(new BadRequestException('No simulation exam is available yet'));
+        expect(prisma.practiceSession.create).not.toHaveBeenCalled();
       });
 
       it('400s when the exam id is unknown or has no published item', async () => {
@@ -1898,6 +1915,44 @@ describe('ProgressSyncService', () => {
         ['q1', true],
         ['q3', true],
       ]);
+    });
+  });
+
+  describe('listAvailableSimulationExams', () => {
+    const paper = [
+      { questionId: 'qa', position: 1, points: 20 },
+      { questionId: 'qb', position: 2, points: 50 },
+    ];
+
+    it('lists a fully published exam with its item count and point total', async () => {
+      prisma.simulationExam.findMany.mockResolvedValue([
+        { id: 'e1', name: 'Paper A', _count: { items: 2 } },
+      ]);
+      prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+
+      await expect(service.listAvailableSimulationExams()).resolves.toEqual([
+        { id: 'e1', name: 'Paper A', itemCount: 2, totalPoints: 70 },
+      ]);
+    });
+
+    it('leaves out an exam with an unpublished slot', async () => {
+      prisma.simulationExam.findMany.mockResolvedValue([
+        { id: 'e1', name: 'Paper A', _count: { items: 3 } },
+      ]);
+      prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+
+      await expect(service.listAvailableSimulationExams()).resolves.toEqual([]);
+    });
+
+    it('leaves out an exam with no published slot, and returns [] with no exam', async () => {
+      prisma.simulationExam.findMany.mockResolvedValue([
+        { id: 'e1', name: 'Paper A', _count: { items: 2 } },
+      ]);
+      prisma.simulationExamItem.findMany.mockResolvedValue([]);
+      await expect(service.listAvailableSimulationExams()).resolves.toEqual([]);
+
+      prisma.simulationExam.findMany.mockResolvedValue([]);
+      await expect(service.listAvailableSimulationExams()).resolves.toEqual([]);
     });
   });
 });

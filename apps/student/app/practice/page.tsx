@@ -19,6 +19,7 @@ import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { useAiGradingBudget } from '../../lib/hooks/use-ai-grading-budget';
 import { useMockExamEligibility } from '../../lib/hooks/use-mock-exam-eligibility';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
+import { useSimulationExams } from '../../lib/hooks/use-simulation-exams';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 
 const ACTIVE_ITEM_ID = 'practice';
@@ -35,6 +36,8 @@ export default function PracticeAreaPage(): React.JSX.Element {
   const { data: eligibility } = useMockExamEligibility();
   const mockExamCoolingDown = eligibility?.availability === 'cooldown';
   const { data: aiBudget } = useAiGradingBudget();
+  const { exams: simulationExams, isLoading: simulationLoading } = useSimulationExams();
+  const simulationAvailable = simulationExams.length > 0;
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
   const [tourOpen, setTourOpen] = useGuidedTour('review', shellProps.identity.email);
 
@@ -101,6 +104,20 @@ export default function PracticeAreaPage(): React.JSX.Element {
             tone="surface"
             buttonLabel="Start"
             onStart={() => router.push('/practice/practical')}
+          />
+        </div>
+
+        <div id="r-simulation">
+          <PracticeModeCardWide
+            icon={<MockExamIcon className="size-9" />}
+            title="TOPCIT Simulation Exam"
+            eyebrow="TOPCIT-style paper · Raw points"
+            description="One fixed paper, scored in raw points out of the paper total. Pick whether you see answers after each question or only at the end, and whether the clock runs."
+            chips={['Fixed paper', 'Choose your feedback and timer']}
+            tone="surface"
+            buttonLabel={simulationAvailable || simulationLoading ? 'Start' : 'Coming soon'}
+            disabled={!simulationAvailable}
+            onStart={() => router.push('/practice/simulation')}
           />
         </div>
 

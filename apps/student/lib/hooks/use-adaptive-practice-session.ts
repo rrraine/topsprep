@@ -34,6 +34,11 @@ import {
   submitPracticeAnswer,
   toPracticeQuestion,
 } from '../practice-routing-api';
+import {
+  isSimulationConfig,
+  shouldCompleteOnPageHide,
+  simulationRemainingSeconds,
+} from '../simulation-exam';
 
 export type AdaptivePracticeMode = 'ZEN' | 'TARGETED';
 
@@ -98,6 +103,15 @@ export function writeStoredSessionId(key: string, value: string | null): void {
   }
 }
 
+/** Thrown on resume when a Simulation Exam attempt ran out of time while the page was closed; the
+ *  attempt has already been submitted, so the host sends the student to its results. */
+export class SimulationTimeUpError extends Error {
+  constructor(readonly sessionId: string) {
+    super('The time limit for this attempt has passed');
+    this.name = 'SimulationTimeUpError';
+  }
+}
+
 interface InitialSession {
   session: PracticeSessionSummary;
   items: StudentPracticeItem[];
@@ -121,6 +135,16 @@ async function resumeOrStart(
   if (storedId) {
     session = await fetchPracticeSession(storedId).catch(() => null);
     if (session?.status !== 'IN_PROGRESS') session = null;
+    if (
+      session &&
+      isSimulationConfig(config) &&
+      simulationRemainingSeconds(session.startedAt, session.timeLimitMin, Date.now()) === 0
+    ) {
+      // Out of time while away: submit the attempt now rather than serving more questions.
+      writeStoredSessionId(key, null);
+      await completePracticeSession(session.id, []).catch(() => undefined);
+      throw new SimulationTimeUpError(session.id);
+    }
   }
   if (!session) {
     const started = await startPracticeSession(mode, config);
@@ -228,8 +252,18 @@ export function useAdaptivePracticeSession(
     };
   }, [mode, config, key, attempt, blocked]);
 
-  // A tab close / hard refresh never runs the exit handlers — finish the session anyway.
+  // A tab close / hard refresh never runs the exit handlers — finish the session anyway. Not for
+  // a Simulation Exam attempt: a reload or tab close must never submit it (it resumes instead),
+  // so it gets a leave-page confirmation in place of the auto-submit.
   useEffect(() => {
+    if (!shouldCompleteOnPageHide(config)) {
+      const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
+        if (!sessionIdRef.current) return;
+        event.preventDefault();
+      };
+      window.addEventListener('beforeunload', handleBeforeUnload);
+      return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }
     const handlePageHide = (): void => {
       if (!sessionIdRef.current) return;
       const viewedItemIds = slotsRef.current
@@ -239,7 +273,7 @@ export function useAdaptivePracticeSession(
     };
     window.addEventListener('pagehide', handlePageHide);
     return () => window.removeEventListener('pagehide', handlePageHide);
-  }, []);
+  }, [config]);
 
   const ensureLookahead = useCallback((index: number): void => {
     const sessionId = sessionIdRef.current;

@@ -714,6 +714,32 @@ export class ProgressSyncService {
   }
 
   /**
+   * @description The Simulation Exams a student can start: only an exam whose every paper slot is
+   * published (a complete paper). An exam with an unpublished slot, or no slots, is left out, so
+   * the list is empty until the paper is fully approved.
+   */
+  async listAvailableSimulationExams(): Promise<
+    { id: string; name: string; itemCount: number; totalPoints: number }[]
+  > {
+    const exams = await this.prisma.simulationExam.findMany({
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, name: true, _count: { select: { items: true } } },
+    });
+    const available: { id: string; name: string; itemCount: number; totalPoints: number }[] = [];
+    for (const exam of exams) {
+      const paper = await loadSimulationPaper(this.prisma, exam.id);
+      if (paper.length === 0 || paper.length !== exam._count.items) continue;
+      available.push({
+        id: exam.id,
+        name: exam.name,
+        itemCount: paper.length,
+        totalPoints: paperTotalPoints(paper),
+      });
+    }
+    return available;
+  }
+
+  /**
    * @description Starts a new practice session for `userId`. `config` (the Library Practice
    * setup's `PracticeConfig`) is required for TARGETED and forbidden for every other mode —
    * rejected rather than silently stored (the DB's `practice_sessions_config_scoped` CHECK
@@ -737,6 +763,13 @@ export class ProgressSyncService {
       }
       const paper = await loadSimulationPaper(this.prisma, config.simulationExamId);
       if (paper.length === 0) {
+        throw new BadRequestException('No simulation exam is available yet');
+      }
+      // A half-published paper would end early, so it is refused until every slot is published.
+      const slotCount = await this.prisma.simulationExamItem.count({
+        where: { examId: config.simulationExamId },
+      });
+      if (paper.length !== slotCount) {
         throw new BadRequestException('No simulation exam is available yet');
       }
       // The paper is fixed: the session's length is always the paper's, whatever the client sent.

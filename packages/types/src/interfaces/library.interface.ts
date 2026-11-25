@@ -91,3 +91,12 @@ export interface PracticeConfig {
   /** Marks a TOPCIT Simulation Exam attempt: such sessions never move mastery or answer stats. */
   simulationExamId?: string;
 }
+
+/** One startable Simulation Exam — `GET /student/simulation-exams`. Only a complete (fully
+ *  published) paper is listed. `totalPoints` is the raw-point total of the paper. */
+export interface SimulationExamOption {
+  id: string;
+  name: string;
+  itemCount: number;
+  totalPoints: number;
+}
