@@ -311,6 +311,38 @@ describe('StudentService', () => {
       expect(gradingService.grade).not.toHaveBeenCalled();
     });
 
+    it('does not charge the per-account AI brake inside a simulation attempt', async () => {
+      contentBankService.getGradableItem.mockResolvedValue({
+        ...mcqItem,
+        type: 'DESCRIPTIVE',
+        content: {
+          type: 'description',
+          data: { leniencyLevel: 'standard', modelAnswerText: 'Model answer.' },
+        },
+      });
+      progressSyncService.getPaperPoints.mockResolvedValue(30);
+      rateLimiter.checkAndIncrement.mockResolvedValue({ isBlocked: true, timeToBlockExpire: 120 });
+      gradingService.grade.mockResolvedValue({
+        status: 'graded',
+        pointsAwarded: 10,
+        maxPoints: 30,
+        isCorrect: false,
+        methods: [],
+        rubric: [],
+        matchedAnswers: [],
+        matchedByIndex: [],
+        feedback: null,
+      });
+
+      await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+        type: 'description',
+        text: 'Encapsulation hides internal state behind an interface.',
+      });
+
+      expect(rateLimiter.checkAndIncrement).not.toHaveBeenCalled();
+      expect(gradingService.grade).toHaveBeenCalled();
+    });
+
     it('charges one AI budget use per subquestion, not one per response', async () => {
       contentBankService.getGradableItem.mockResolvedValue({
         ...mcqItem,
@@ -688,6 +720,30 @@ describe('StudentService', () => {
         type: 'multiple-choice',
         selectedOptionId: 'B',
       });
+    });
+
+    it('refuses to grade or record a paper question in a non-simulation session', async () => {
+      progressSyncService.assertPracticeSessionOpen.mockResolvedValue({ config: null });
+      progressSyncService.getPaperPoints.mockRejectedValue(new BadRequestException('paper only'));
+
+      await expect(
+        service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+          type: 'multiple-choice',
+          selectedOptionId: 'B',
+        }),
+      ).rejects.toThrow('paper only');
+      expect(gradingService.grade).not.toHaveBeenCalled();
+      expect(progressSyncService.recordPracticeResponse).not.toHaveBeenCalled();
+    });
+
+    it('refuses to reveal or record a paper question in a non-simulation session', async () => {
+      progressSyncService.assertPracticeSessionOpen.mockResolvedValue({ config: null });
+      progressSyncService.getPaperPoints.mockRejectedValue(new BadRequestException('paper only'));
+
+      await expect(service.revealPracticeItem('user_1', 'session_1', 'item_1')).rejects.toThrow(
+        'paper only',
+      );
+      expect(progressSyncService.recordPracticeResponse).not.toHaveBeenCalled();
     });
 
     it('records a reveal-as-miss out of the paper points', async () => {

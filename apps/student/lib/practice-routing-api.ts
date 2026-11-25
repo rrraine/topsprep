@@ -33,13 +33,22 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** Thrown when a practice session can't be loaded; `status` distinguishes "gone" (404) from a
+ *  transient failure. */
+export class PracticeSessionLoadError extends Error {
+  constructor(readonly status: number) {
+    super(`Failed to load practice session: ${status}`);
+    this.name = 'PracticeSessionLoadError';
+  }
+}
+
 /** @description `GET /student/practice/sessions/:id` — header + resume state for a session. */
 export async function fetchPracticeSession(sessionId: string): Promise<PracticeSessionSummary> {
   const response = await authorizedFetch(
     `${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}`,
     { credentials: 'include', headers: { ...authHeader() } },
   );
-  if (!response.ok) throw new Error(`Failed to load practice session: ${response.status}`);
+  if (!response.ok) throw new PracticeSessionLoadError(response.status);
   return (await response.json()) as PracticeSessionSummary;
 }
 

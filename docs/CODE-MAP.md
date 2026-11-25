@@ -154,6 +154,10 @@ re-run of anything that still exists. The pre-assessment doesn't depend on this 
   grace, `listAvailableSimulationExams`), `student.service.ts` (feedback withheld for "end", results
   locked until submit, paper points on grading). Mastery is untouched; streaks still count.
 - Data: `simulation_exams` + `simulation_exam_items`; pool reads use `POOL_QUESTION_FILTER`.
+- Rules: a paper question is rejected (400) when answered or revealed inside any non-simulation
+  session (`getPaperPoints`); a second start while an attempt is open is a 409 (per-student advisory
+  lock); the hourly sweep SUBMITS an expired timed attempt and abandons only untimed ones after 14
+  days; leaving a `check: 'end'` attempt waits for the completion before opening Results.
 - Scripts: `pnpm import:simulation-exam` (drafts) then `pnpm publish:simulation-exam --exam "<name>"
 --approved-by "<who>" [--dry-run] [--yes]` (`publish-simulation-exam.ts`): the only publisher of
   the paper; refuses unless every item is a clean draft, one transaction, no-op when published.

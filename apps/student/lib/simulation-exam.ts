@@ -39,6 +39,49 @@ export function isSimulationConfig(config: PracticeConfig | undefined): boolean 
 }
 
 /**
+ * Whether the attempt's results stay locked (server 403) until it is completed: a Simulation Exam
+ * with feedback "at the end". Leaving such an attempt must wait for the completion to land.
+ */
+export function withholdsSimulationFeedback(config: PracticeConfig | undefined): boolean {
+  return isSimulationConfig(config) && config?.check === 'end';
+}
+
+/**
+ * @description What leaving a session should do once `completion` is in flight. When the results
+ * are locked until completion (`mustComplete`), navigation waits for it and a failure keeps the
+ * student on the page (`'stay'`) instead of landing on a 403 results page. Ordinary sessions
+ * navigate straight away and let the completion finish in the background.
+ */
+export async function settleExit(
+  completion: Promise<boolean>,
+  mustComplete: boolean,
+): Promise<'navigate' | 'stay'> {
+  if (!mustComplete) {
+    completion.catch(() => undefined);
+    return 'navigate';
+  }
+  try {
+    return (await completion) ? 'navigate' : 'stay';
+  } catch {
+    return 'stay';
+  }
+}
+
+/** Polls `condition` every `intervalMs` until it holds (true) or `timeoutMs` passes (false). */
+export async function waitUntil(
+  condition: () => boolean,
+  timeoutMs: number,
+  intervalMs = 250,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  return true;
+}
+
+/**
  * Whether closing/hiding the page should submit the session. Ordinary sessions are completed on
  * `pagehide`; a Simulation Exam attempt is never submitted that way, so a reload or tab close
  * cannot end it.

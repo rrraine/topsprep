@@ -131,10 +131,10 @@ Neon.
 ### Importing and publishing the simulation exam paper
 
 1. Keep the paper JSON and its figure files outside the repo (or under git-ignored `packages/db/seed-data/private/`).
-2. Point `DIRECT_URL` at the target database, then `pnpm import:simulation-exam <paper.json> --dry-run`, then run it for real (drafts only).
+2. Point `DIRECT_URL` at the target database, then `pnpm import:simulation-exam <paper.json> --dry-run` (the script runs from `packages/db`, so give an absolute path or one relative to that folder), then run it for real (drafts only).
 3. Figures are copied to `apps/student/public/question-images/`; commit those files so the Student app serves them.
 4. Publish: `pnpm publish:simulation-exam --exam "<name>" --approved-by "<who>" --dry-run`, then without `--dry-run`.
-5. A non-localhost host prints the host and also needs `--yes`. Re-running is a no-op; a partly published paper is refused.
+5. A non-localhost host prints the host and also needs `--yes`. Re-running is a no-op; a partly published paper is refused. The publish script is the intended path to go live; approving the paper's drafts one at a time in the Review queue also works but leaves a partly published paper (hidden, and the script then refuses it) until the rest are approved.
 6. The tables must exist first (`migrate:deploy`; see `docs/SCHEMA-CHANGES.md` §7b).
 
 ## 6. Monitoring

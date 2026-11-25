@@ -12,13 +12,13 @@ describe('simulationScoreSummary', () => {
   it('flags how many questions were not graded without changing the denominator', () => {
     const summary = simulationScoreSummary({ earned: 100, paperTotal: 510, ungradedCount: 2 });
     expect(summary.earnedLabel).toBe('100 / 510 pts');
-    expect(summary.ungradedNote).toBe('2 questions were not graded and are not counted.');
+    expect(summary.ungradedNote).toBe('2 questions were not graded and score 0 for now.');
   });
 
   it('uses the singular for one ungraded question', () => {
     expect(
       simulationScoreSummary({ earned: 0, paperTotal: 510, ungradedCount: 1 }).ungradedNote,
-    ).toBe('1 question was not graded and is not counted.');
+    ).toBe('1 question was not graded and scores 0 for now.');
   });
 
   it('never mentions a level or readiness', () => {
@@ -59,6 +59,6 @@ describe('resultsScoreSummary', () => {
     const result = resultsScoreSummary(items, 510);
     expect(result.earned).toBe(5);
     expect(result.total).toBe(510);
-    expect(result.simulation?.ungradedNote).toBe('1 question was not graded and is not counted.');
+    expect(result.simulation?.ungradedNote).toBe('1 question was not graded and scores 0 for now.');
   });
 });

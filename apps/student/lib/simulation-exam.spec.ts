@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_SIMULATION_OPTIONS,
   SIMULATION_TIME_LIMIT_OPTIONS,
@@ -12,7 +12,10 @@ import {
   liveScoreDisplay,
   mergeSavedAnswers,
   orderByPaper,
+  settleExit,
   shouldCompleteOnPageHide,
+  waitUntil,
+  withholdsSimulationFeedback,
   simulationRemainingSeconds,
 } from './simulation-exam';
 
@@ -283,5 +286,55 @@ describe('configForOpenAttempt', () => {
       totalCount: 25,
     });
     expect(JSON.stringify(rebuilt)).toBe(JSON.stringify(started));
+  });
+});
+
+describe('withholdsSimulationFeedback', () => {
+  it('is true only for a simulation attempt that checks at the end', () => {
+    const end = buildSimulationConfig('e', { check: 'end', timeLimitMin: 0 }, 3);
+    const each = buildSimulationConfig('e', { check: 'each', timeLimitMin: 0 }, 3);
+    expect(withholdsSimulationFeedback(end)).toBe(true);
+    expect(withholdsSimulationFeedback(each)).toBe(false);
+    expect(withholdsSimulationFeedback(undefined)).toBe(false);
+  });
+});
+
+describe('settleExit', () => {
+  it('waits for completion before navigating when the attempt must complete first', async () => {
+    const order: string[] = [];
+    const complete = new Promise<boolean>((resolve) =>
+      setTimeout(() => {
+        order.push('completed');
+        resolve(true);
+      }, 5),
+    );
+    const outcome = await settleExit(complete, true);
+    order.push('navigate');
+    expect(outcome).toBe('navigate');
+    expect(order).toEqual(['completed', 'navigate']);
+  });
+
+  it('stays (so the retry state shows) when completion fails for a must-complete attempt', async () => {
+    await expect(settleExit(Promise.resolve(false), true)).resolves.toBe('stay');
+    await expect(settleExit(Promise.reject(new Error('net')), true)).resolves.toBe('stay');
+  });
+
+  it('navigates immediately, without waiting, for ordinary sessions', async () => {
+    const never = new Promise<boolean>(() => undefined);
+    await expect(settleExit(never, false)).resolves.toBe('navigate');
+    await expect(settleExit(Promise.reject(new Error('net')), false)).resolves.toBe('navigate');
+  });
+});
+
+describe('waitUntil', () => {
+  it('resolves true as soon as the condition holds', async () => {
+    let calls = 0;
+    await expect(waitUntil(() => ++calls >= 3, 1000, 1)).resolves.toBe(true);
+  });
+
+  it('resolves false when the timeout passes first', async () => {
+    const check = vi.fn(() => false);
+    await expect(waitUntil(check, 20, 5)).resolves.toBe(false);
+    expect(check).toHaveBeenCalled();
   });
 });

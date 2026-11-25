@@ -41,7 +41,10 @@ import {
   isAnsweredSlot,
   isSimulationConfig,
   liveScoreDisplay,
+  settleExit,
   simulationRemainingSeconds,
+  waitUntil,
+  withholdsSimulationFeedback,
 } from '../../../lib/simulation-exam';
 
 export interface AdaptivePracticeHostProps {
@@ -170,12 +173,33 @@ export function AdaptivePracticeHost({
     setCurrentIndex(Math.max(0, Math.min(totalQuestions - 1, index)));
   }
 
-  function exit(): void {
+  const exitingRef = useRef(false);
+  const slotsRef = useRef(slots);
+  useEffect(() => {
+    slotsRef.current = slots;
+  }, [slots]);
+  const [exitFailed, setExitFailed] = useState(false);
+
+  async function exit(): Promise<void> {
+    if (exitingRef.current) return;
+    exitingRef.current = true;
+    setExitFailed(false);
     // README/Standards §6.18: finishing a Zen/Targeted/Study Area session goes to its Results
     // page, not straight back to where it was launched from — captured before `complete()`
     // clears the hook's own session-id ref.
     const sessionId = session.summary?.id;
-    session.complete();
+    // With feedback at the end the results stay locked until the attempt is completed, so wait
+    // for any answer still saving, then for the completion itself, before leaving.
+    const mustComplete = withholdsSimulationFeedback(config);
+    if (mustComplete) {
+      await waitUntil(() => !slotsRef.current.some((entry) => entry.pending), 10_000);
+    }
+    const outcome = await settleExit(session.complete(), mustComplete);
+    if (outcome === 'stay') {
+      exitingRef.current = false;
+      setExitFailed(true);
+      return;
+    }
     router.push(sessionId ? `/sessions/${sessionId}/results` : exitDestination);
   }
 
@@ -211,7 +235,7 @@ export function AdaptivePracticeHost({
   useEffect(() => {
     if (remainingSeconds === 0 && !timeUpHandled.current) {
       timeUpHandled.current = true;
-      exit();
+      void exit();
     }
   });
 
@@ -241,7 +265,13 @@ export function AdaptivePracticeHost({
               ? "This topic doesn't have published practice items yet. Pick another topic from your Study Plan."
               : 'The question bank is empty right now. Please check back later.'}
           </p>
-          <PbButton type="button" variant="primary" size="md" onClick={exit} className="mt-2">
+          <PbButton
+            type="button"
+            variant="primary"
+            size="md"
+            onClick={() => void exit()}
+            className="mt-2"
+          >
             Back
           </PbButton>
         </div>
@@ -344,7 +374,7 @@ export function AdaptivePracticeHost({
     onPrevious: () => jumpTo(currentIndex - 1),
     // Moving forward past the last loaded question waits for the look-ahead refill.
     onNext: () => jumpTo(currentIndex + 1),
-    onExitConfirmed: exit,
+    onExitConfirmed: () => void exit(),
     remainingSeconds,
     revealFeedback,
     embedded: true,
@@ -369,7 +399,7 @@ export function AdaptivePracticeHost({
       onNext={sharedProps.onNext}
       remainingSeconds={remainingSeconds}
       totalSeconds={config?.timeLimitMin ? config.timeLimitMin * 60 : null}
-      onFinishConfirmed={exit}
+      onFinishConfirmed={() => void exit()}
       onRunScratchCode={runScratchCode}
       topic={mode === 'ZEN' ? null : topicHeading}
       scoreEarned={scoreEarned}
@@ -389,6 +419,18 @@ export function AdaptivePracticeHost({
       }
     >
       {status === 'success' && slot ? renderQuestion() : null}
+      {exitFailed ? (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-pb-border bg-pb-surface px-5 py-2.5 text-[13px] text-pb-ink"
+          style={{ boxShadow: 'var(--pb-shadow-pop)' }}
+        >
+          <span>We couldn&apos;t submit your attempt. Check your connection and try again.</span>
+          <PbButton type="button" size="md" onClick={() => void exit()}>
+            Retry
+          </PbButton>
+        </div>
+      ) : null}
     </PracticeSessionFrame>
   );
 

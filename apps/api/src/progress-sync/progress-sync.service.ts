@@ -774,7 +774,18 @@ export class ProgressSyncService {
         throw new BadRequestException('No simulation exam is available yet');
       }
       // The paper is fixed: the session's length is always the paper's, whatever the client sent.
-      storedConfig = { ...config, count: paper.length };
+      // Only the validated simulation fields are kept, so a crafted body can't leave junk in
+      // `domain`/`subtopicIds`/`types` for later readers of the stored config.
+      storedConfig = {
+        domain: '',
+        subtopicIds: [],
+        types: [],
+        count: paper.length,
+        timeLimitMin: config.timeLimitMin,
+        check: config.check,
+        simulationExamId: config.simulationExamId,
+      };
+      return this.createSimulationSession(userId, mode, storedConfig);
     }
     if (config?.practicalOnly) {
       const practicalCount = await this.prisma.question.count({
@@ -795,6 +806,34 @@ export class ProgressSyncService {
   }
 
   /**
+   * Creates a Simulation Exam attempt unless the student already has one open. The check and the
+   * insert run under a per-student advisory lock (the same mechanism as Mock Exam's one-open rule)
+   * so two simultaneous starts can't both succeed.
+   */
+  private async createSimulationSession(
+    userId: string,
+    mode: SessionMode,
+    config: PracticeConfig,
+  ): Promise<PracticeSession> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sim-start:${userId}`}))`;
+      const open = await tx.practiceSession.findFirst({
+        where: {
+          userId,
+          mode: SessionMode.TARGETED,
+          status: SessionStatus.IN_PROGRESS,
+          config: { path: ['simulationExamId'], not: Prisma.DbNull },
+        },
+        select: { id: true },
+      });
+      if (open) {
+        throw new ConflictException('You already have a simulation attempt in progress');
+      }
+      return tx.practiceSession.create({
+        data: { userId, mode, config: config as unknown as Prisma.InputJsonValue },
+      });
+    });
+  } /**
    * @description Bulk-flips every student's stale `IN_PROGRESS` ZEN/TARGETED sessions to
    * `ABANDONED` — the real scheduled-job replacement for the old per-`startSession` lazy sweep
    * (removed as collateral damage of the questions-schema rewrite; see `docs/TO-RESOLVE.md` #24).
@@ -803,9 +842,9 @@ export class ProgressSyncService {
    * scored, not discarded. Called on a timer by `PracticeSessionCleanupTask`, not from any
    * request path, so it never blocks a student-facing response.
    *
-   * Simulation Exam attempts are swept on their own clock (`isSimulationAttemptStale`): a full
-   * paper is a long sitting that a student resumes, so an untimed attempt survives for days, while
-   * a timed one is abandoned at the usual 6 hours (long past its limit).
+   * Simulation Exam attempts are swept on their own clock: a timed one whose limit has passed is
+   * SUBMITTED (completed and scored, never abandoned); an untimed one is a long sitting a student
+   * resumes, so it survives for days (`isSimulationAttemptStale`) before being abandoned.
    */
   async sweepAbandonedSessions(): Promise<number> {
     const staleThreshold = new Date(Date.now() - STALE_SESSION_HOURS * 60 * 60 * 1000);
@@ -823,20 +862,33 @@ export class ProgressSyncService {
       where: {
         status: SessionStatus.IN_PROGRESS,
         mode: SessionMode.TARGETED,
-        startedAt: { lt: staleThreshold },
         config: { path: ['simulationExamId'], not: Prisma.DbNull },
       },
-      select: { id: true, startedAt: true, config: true },
+      select: { id: true, userId: true, startedAt: true, config: true },
     });
+
+    // A timed attempt that ran out is SUBMITTED and scored (its answers and unopened questions
+    // count), exactly as Mock Exam's `finalizeExpiredAttempts` does, never discarded.
+    let swept = count;
+    for (const row of simulations) {
+      if (!isSimulationTimeUp(row.config, row.startedAt, SIMULATION_TIME_GRACE_SECONDS)) continue;
+      try {
+        await this.completeSession(row.userId, row.id, []);
+        swept += 1;
+      } catch {
+        // Raced with the student's own submit, or a transient failure: the next hourly run retries.
+      }
+    }
+
     const abandonIds = simulations
       .filter((row) => isSimulationAttemptStale(row.config, row.startedAt))
       .map((row) => row.id);
-    if (abandonIds.length === 0) return count;
+    if (abandonIds.length === 0) return swept;
     const simulationSwept = await this.prisma.practiceSession.updateMany({
       where: { id: { in: abandonIds }, status: SessionStatus.IN_PROGRESS },
       data: { status: SessionStatus.ABANDONED },
     });
-    return count + simulationSwept.count;
+    return swept + simulationSwept.count;
   }
 
   /**
@@ -2090,10 +2142,24 @@ export class ProgressSyncService {
   /**
    * @description The paper points a Simulation Exam session scores `questionId` at, or `null` for
    * any other session (the question's own fixed points apply). A question that is not on the
-   * session's paper is rejected, so an attempt can't be padded with off-paper answers.
+   * session's paper is rejected, so an attempt can't be padded with off-paper answers; and a paper
+   * question is rejected inside any non-simulation session.
    */
   async getPaperPoints(config: unknown, questionId: string): Promise<number | null> {
-    if (!isSimulationConfig(config)) return null;
+    if (!isSimulationConfig(config)) {
+      // A paper question is never answerable or revealable outside its own attempt, or its key
+      // and a mastery move would leak into Zen/Targeted.
+      const onPaper = await this.prisma.simulationExamItem.findFirst({
+        where: { questionId },
+        select: { id: true },
+      });
+      if (onPaper) {
+        throw new BadRequestException(
+          'This question is only available inside the TOPCIT Simulation Exam',
+        );
+      }
+      return null;
+    }
     const slot = await this.prisma.simulationExamItem.findFirst({
       where: { examId: config.simulationExamId, questionId },
       select: { points: true },

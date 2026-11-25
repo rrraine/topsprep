@@ -42,6 +42,7 @@ export default function SimulationExamOptionsPage(): React.JSX.Element | null {
   const {
     open: openAttempt,
     isLoading: openLoading,
+    refresh: refreshOpenAttempt,
     prepareResume,
     startOver,
   } = useOpenSimulationSession();
@@ -83,6 +84,11 @@ export default function SimulationExamOptionsPage(): React.JSX.Element | null {
     } catch (caught: unknown) {
       startingRef.current = false;
       setStarting(false);
+      if (caught instanceof StartPracticeSessionError && caught.status === 409) {
+        // An attempt is already open (another tab, or a lost resume): offer Resume / Start over.
+        await refreshOpenAttempt();
+        return;
+      }
       setStartError(
         caught instanceof StartPracticeSessionError && caught.status === 400
           ? 'The simulation exam is not available right now.'
@@ -229,7 +235,11 @@ export default function SimulationExamOptionsPage(): React.JSX.Element | null {
 
           <section>
             <h2 className="text-[14px] font-bold text-pb-ink">Time</h2>
-            <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-2">
+            <div
+              role="group"
+              aria-label="Time limit"
+              className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-2"
+            >
               {SIMULATION_TIME_LIMIT_OPTIONS.map((option) => (
                 <PbChoiceGridCell
                   className={CELL_CLASS}

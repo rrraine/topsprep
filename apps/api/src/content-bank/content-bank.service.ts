@@ -773,11 +773,21 @@ export class ContentBankService {
         topic: { select: { name: true } },
         questionItem: { select: { id: true } },
         questionDraft: { select: { status: true, submittedById: true } },
+        simulationExamItem: { select: { id: true } },
         _count: { select: { responses: true, mockExamItems: true } },
       },
     });
     if (!question || (!question.questionItem && !question.questionDraft)) {
       throw new NotFoundException('Question not found');
+    }
+    if (question.simulationExamItem) {
+      throw new ConflictException(
+        deleteBlockedReason('draft', {
+          responses: 0,
+          mockExamUses: 0,
+          onSimulationPaper: true,
+        }) ?? undefined,
+      );
     }
 
     if (question.questionItem) {

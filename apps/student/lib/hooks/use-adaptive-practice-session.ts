@@ -23,6 +23,7 @@ import {
   PRACTICE_REFILL_BATCH,
 } from '../../app/constants/practice.constant';
 import {
+  CompletePracticeSessionError,
   completePracticeSession,
   completePracticeSessionOnUnload,
   startPracticeSession,
@@ -32,6 +33,7 @@ import {
   fetchNextPracticeItems,
   fetchPracticeSession,
   fetchSimulationResume,
+  PracticeSessionLoadError,
   revealPracticeItem,
   submitPracticeAnswer,
   toPracticeQuestion,
@@ -85,8 +87,9 @@ export interface AdaptivePracticeSession {
   updateSlot: (itemId: string, patch: Partial<Omit<PracticeSlot, 'item'>>) => void;
   /** Grades an answer server-side (or records a peek when `answer` is `null`). */
   grade: (itemId: string, answer: PracticeItemAnswer | null) => Promise<PracticeAnswerResult>;
-  /** Ends the session (counts toward the Study Streak) — call once, on exit. */
-  complete: () => void;
+  /** Ends the session (counts toward the Study Streak) — call once, on exit. Resolves `true` once
+   *  it is completed, `false` if the request failed (the session stays open so a retry works). */
+  complete: () => Promise<boolean>;
 }
 
 /** ZEN has no `PracticeConfig` to key by — TARGETED's stands in for one, so reloading the same
@@ -144,7 +147,17 @@ async function resumeOrStart(
   let resumed = false;
   const storedId = readStoredSessionId(key);
   if (storedId) {
-    session = await fetchPracticeSession(storedId).catch(() => null);
+    session = await fetchPracticeSession(storedId).catch((caught: unknown) => {
+      // A Simulation Exam is never silently restarted because of a network blip: only a session
+      // that is really gone (404) falls through to a new start.
+      if (
+        isSimulationConfig(config) &&
+        !(caught instanceof PracticeSessionLoadError && caught.status === 404)
+      ) {
+        throw caught;
+      }
+      return null;
+    });
     if (session?.status !== 'IN_PROGRESS') session = null;
     resumed = session !== null;
     if (
@@ -153,8 +166,15 @@ async function resumeOrStart(
       simulationRemainingSeconds(session.startedAt, session.timeLimitMin, Date.now()) === 0
     ) {
       // Out of time while away: submit the attempt now rather than serving more questions.
+      // A failed submit surfaces as the error state (with Retry) instead of redirecting to a
+      // results page that is still locked.
+      try {
+        await completePracticeSession(session.id, []);
+      } catch (caught) {
+        if (!(caught instanceof CompletePracticeSessionError && caught.status === 404))
+          throw caught;
+      }
       writeStoredSessionId(key, null);
-      await completePracticeSession(session.id, []).catch(() => undefined);
       throw new SimulationTimeUpError(session.id);
     }
   }
@@ -306,6 +326,8 @@ export function useAdaptivePracticeSession(
       const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
         if (!sessionIdRef.current) return;
         event.preventDefault();
+        // Safari and older Chromium only prompt when returnValue is set.
+        event.returnValue = '';
       };
       window.addEventListener('beforeunload', handleBeforeUnload);
       return () => window.removeEventListener('beforeunload', handleBeforeUnload);
@@ -393,23 +415,31 @@ export function useAdaptivePracticeSession(
     [toast, updateSlot],
   );
 
-  const complete = useCallback((): void => {
+  const complete = useCallback(async (): Promise<boolean> => {
     const sessionId = sessionIdRef.current;
-    if (!sessionId) return;
+    if (!sessionId) return true;
     sessionIdRef.current = null;
     writeStoredSessionId(key, null);
     const viewedItemIds = slotsRef.current
       .filter((slot) => slot.viewed)
       .map((slot) => slot.item.id);
-    completePracticeSession(sessionId, viewedItemIds).catch(() => {
-      // Best-effort — the stale-session sweep closes it eventually either way.
-    });
+    try {
+      await completePracticeSession(sessionId, viewedItemIds);
+      return true;
+    } catch (caught) {
+      // Already submitted (or gone): nothing left to complete.
+      if (caught instanceof CompletePracticeSessionError && caught.status === 404) return true;
+      // Keep the session open locally so the caller can retry.
+      sessionIdRef.current = sessionId;
+      writeStoredSessionId(key, sessionId);
+      return false;
+    }
   }, [key]);
 
   if (blocked) {
     return {
       status: 'error',
-      error: new Error('No practice setup found — start one from the Library.'),
+      error: new Error('No practice setup found — start one from the Review page or the Library.'),
       summary: null,
       slots: [],
       exhausted: true,

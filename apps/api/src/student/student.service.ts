@@ -420,7 +420,9 @@ export class StudentService {
     // Only the subquestions the deterministic gate clears reach the AI (`GradingService` grades
     // each one independently) — the budget charge mirrors that exactly, one use per part that
     // will actually call the AI, 0 if none will.
-    if (mayCallAi(item.content)) {
+    // A Simulation Exam is exempt from the per-account brake (the paper bounds its AI spend, and
+    // a 429 mid-attempt would drop the answer); the app-wide AI throttle still applies.
+    if (paperPoints === null && mayCallAi(item.content)) {
       const validParts = validFreeTextPartCount(item.content, answer);
       if (validParts > 0) await this.chargeAiGradingBudget(userId, validParts);
     }

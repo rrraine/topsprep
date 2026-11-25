@@ -28,7 +28,7 @@ export function simulationScoreSummary(input: {
     percentLabel: `${percent}%`,
     ungradedNote:
       ungradedCount > 0
-        ? `${ungradedCount} ${ungradedCount === 1 ? 'question was' : 'questions were'} not graded and ${ungradedCount === 1 ? 'is' : 'are'} not counted.`
+        ? `${ungradedCount} ${ungradedCount === 1 ? 'question was' : 'questions were'} not graded and score${ungradedCount === 1 ? 's' : ''} 0 for now.`
         : null,
   };
 }

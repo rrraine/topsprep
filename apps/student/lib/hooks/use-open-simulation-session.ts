@@ -11,6 +11,8 @@ export interface UseOpenSimulationSessionResult {
   /** The student's open attempt — `null` while loading, on error, and when there is none. */
   open: OpenSimulationSession | null;
   isLoading: boolean;
+  /** Re-reads the open attempt (after a start was refused because one already exists). */
+  refresh: () => Promise<void>;
   /** Points the session host at this attempt so `/practice/targeted` reopens it with its answers. */
   prepareResume: (attempt: OpenSimulationSession) => void;
   /** "Start over": abandons the attempt on the server and forgets it here. Throws on failure. */
@@ -36,6 +38,14 @@ export function useOpenSimulationSession(): UseOpenSimulationSessionResult {
     return () => controller.abort();
   }, []);
 
+  const refresh = useCallback(async (): Promise<void> => {
+    try {
+      setOpen(await fetchOpenSimulationSession());
+    } catch {
+      setOpen(null);
+    }
+  }, []);
+
   const prepareResume = useCallback((attempt: OpenSimulationSession): void => {
     const config = configForOpenAttempt(attempt);
     writeStoredSessionId(storageKey('TARGETED', config), attempt.id);
@@ -48,5 +58,5 @@ export function useOpenSimulationSession(): UseOpenSimulationSessionResult {
     setOpen(null);
   }, []);
 
-  return { open, isLoading, prepareResume, startOver };
+  return { open, isLoading, refresh, prepareResume, startOver };
 }

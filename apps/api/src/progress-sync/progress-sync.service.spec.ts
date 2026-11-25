@@ -1084,6 +1084,7 @@ describe('ProgressSyncService', () => {
       it('forces config.count to the paper length', async () => {
         prisma.simulationExamItem.findMany.mockResolvedValue(paper);
 
+        prisma.practiceSession.findFirst.mockResolvedValue(null);
         await service.startSession('user_1', 'TARGETED' as never, simConfig);
 
         expect(prisma.practiceSession.create).toHaveBeenCalledWith({
@@ -1093,6 +1094,56 @@ describe('ProgressSyncService', () => {
             config: { ...simConfig, count: 3 },
           },
         });
+      });
+
+      it('stores a canonical config, dropping anything the client padded in', async () => {
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+
+        await service.startSession('user_1', 'TARGETED' as never, {
+          ...simConfig,
+          domain: 'M9',
+          subtopicIds: 'x' as never,
+          types: [{ big: 'nested' }] as never,
+        });
+
+        expect(prisma.practiceSession.create).toHaveBeenCalledWith({
+          data: {
+            userId: 'user_1',
+            mode: 'TARGETED',
+            config: {
+              domain: '',
+              subtopicIds: [],
+              types: [],
+              count: 3,
+              timeLimitMin: 120,
+              check: 'end',
+              simulationExamId: EXAM,
+            },
+          },
+        });
+      });
+
+      it('takes a per-student lock and 409s when a simulation attempt is already open', async () => {
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+        prisma.practiceSession.findFirst.mockResolvedValue({ id: 'open_1' });
+
+        await expect(
+          service.startSession('user_1', 'TARGETED' as never, simConfig),
+        ).rejects.toThrow(
+          new ConflictException('You already have a simulation attempt in progress'),
+        );
+        expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(prisma.practiceSession.findFirst).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              userId: 'user_1',
+              mode: 'TARGETED',
+              status: 'IN_PROGRESS',
+              config: { path: ['simulationExamId'], not: Prisma.DbNull },
+            }),
+          }),
+        );
+        expect(prisma.practiceSession.create).not.toHaveBeenCalled();
       });
 
       it('rejects simulationExamId on a non-TARGETED mode', async () => {
@@ -1167,10 +1218,26 @@ describe('ProgressSyncService', () => {
     });
 
     describe('getPaperPoints', () => {
-      it('is null for a non-simulation session without a query', async () => {
+      it('is null for a non-simulation session when the question is not on any paper', async () => {
+        prisma.simulationExamItem.findFirst.mockResolvedValue(null);
+
         await expect(service.getPaperPoints(null, 'qa')).resolves.toBeNull();
         await expect(service.getPaperPoints({ practicalOnly: true }, 'qa')).resolves.toBeNull();
-        expect(prisma.simulationExamItem.findFirst).not.toHaveBeenCalled();
+        expect(prisma.simulationExamItem.findFirst).toHaveBeenCalledWith({
+          where: { questionId: 'qa' },
+          select: { id: true },
+        });
+      });
+
+      it('rejects a simulation paper question inside a non-simulation session', async () => {
+        prisma.simulationExamItem.findFirst.mockResolvedValue({ id: 'slot_1' });
+
+        await expect(service.getPaperPoints(null, 'qa')).rejects.toThrow(
+          'This question is only available inside the TOPCIT Simulation Exam',
+        );
+        await expect(service.getPaperPoints({ domain: 'M1' }, 'qa')).rejects.toThrow(
+          BadRequestException,
+        );
       });
 
       it('returns the paper points for the question', async () => {
@@ -1386,35 +1453,72 @@ describe('ProgressSyncService', () => {
       await expect(service.sweepAbandonedSessions()).resolves.toBe(0);
     });
 
-    it('spares an untimed simulation attempt for days but abandons an expired timed one', async () => {
+    it('submits an expired timed simulation attempt and abandons only an untimed one after 14 days', async () => {
       vi.useFakeTimers().setSystemTime(NOW_SWEEP);
       prisma.practiceSession.updateMany.mockResolvedValue({ count: 0 });
+      const completeSession = vi.spyOn(service, 'completeSession').mockResolvedValue();
       prisma.practiceSession.findMany.mockResolvedValue([
-        { id: 'untimed_young', startedAt: hoursAgo(48), config: { simulationExamId: 'e' } },
-        { id: 'untimed_old', startedAt: hoursAgo(15 * 24), config: { simulationExamId: 'e' } },
+        {
+          id: 'untimed_young',
+          userId: 'u1',
+          startedAt: hoursAgo(48),
+          config: { simulationExamId: 'e' },
+        },
+        {
+          id: 'untimed_old',
+          userId: 'u2',
+          startedAt: hoursAgo(15 * 24),
+          config: { simulationExamId: 'e' },
+        },
         {
           id: 'timed_expired',
-          startedAt: hoursAgo(7),
+          userId: 'u3',
+          startedAt: hoursAgo(3),
+          config: { simulationExamId: 'e', timeLimitMin: 120 },
+        },
+        {
+          id: 'timed_running',
+          userId: 'u4',
+          startedAt: hoursAgo(1),
           config: { simulationExamId: 'e', timeLimitMin: 120 },
         },
       ]);
 
-      await service.sweepAbandonedSessions();
+      const count = await service.sweepAbandonedSessions();
 
       expect(prisma.practiceSession.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
             status: 'IN_PROGRESS',
             mode: 'TARGETED',
-            startedAt: { lt: new Date('2026-09-08T06:00:00Z') },
             config: { path: ['simulationExamId'], not: Prisma.DbNull },
           }),
         }),
       );
+      expect(completeSession).toHaveBeenCalledTimes(1);
+      expect(completeSession).toHaveBeenCalledWith('u3', 'timed_expired', []);
       const abandonedIds = prisma.practiceSession.updateMany.mock.calls
         .map(([args]) => args.where.id?.in as string[] | undefined)
         .find(Boolean);
-      expect([...(abandonedIds ?? [])].sort()).toEqual(['timed_expired', 'untimed_old']);
+      expect(abandonedIds).toEqual(['untimed_old']);
+      expect(count).toBe(1); // the mocked abandon update reports 0
+    });
+
+    it('keeps sweeping when one expired attempt fails to submit', async () => {
+      vi.useFakeTimers().setSystemTime(NOW_SWEEP);
+      prisma.practiceSession.updateMany.mockResolvedValue({ count: 0 });
+      const completeSession = vi
+        .spyOn(service, 'completeSession')
+        .mockRejectedValueOnce(new Error('boom'))
+        .mockResolvedValueOnce();
+      const timed = { simulationExamId: 'e', timeLimitMin: 60 };
+      prisma.practiceSession.findMany.mockResolvedValue([
+        { id: 'a', userId: 'u1', startedAt: hoursAgo(3), config: timed },
+        { id: 'b', userId: 'u2', startedAt: hoursAgo(3), config: timed },
+      ]);
+
+      await expect(service.sweepAbandonedSessions()).resolves.toBe(1);
+      expect(completeSession).toHaveBeenCalledTimes(2);
     });
   });
 
