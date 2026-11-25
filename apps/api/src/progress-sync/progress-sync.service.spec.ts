@@ -1357,9 +1357,13 @@ describe('ProgressSyncService', () => {
       vi.useRealTimers();
     });
 
-    it('flips stale non-Mock-Exam sessions to ABANDONED, excluding MOCK_EXAM', async () => {
-      vi.useFakeTimers().setSystemTime(new Date('2026-09-08T12:00:00Z'));
+    const NOW_SWEEP = new Date('2026-09-08T12:00:00Z');
+    const hoursAgo = (hours: number): Date => new Date(NOW_SWEEP.getTime() - hours * 3_600_000);
+
+    it('flips stale non-simulation, non-Mock-Exam sessions to ABANDONED', async () => {
+      vi.useFakeTimers().setSystemTime(NOW_SWEEP);
       prisma.practiceSession.updateMany.mockResolvedValue({ count: 3 });
+      prisma.practiceSession.findMany.mockResolvedValue([]);
 
       const count = await service.sweepAbandonedSessions();
 
@@ -1369,6 +1373,7 @@ describe('ProgressSyncService', () => {
           status: 'IN_PROGRESS',
           startedAt: { lt: new Date('2026-09-08T06:00:00Z') },
           mode: { not: 'MOCK_EXAM' },
+          ...NOT_SIMULATION_SESSION,
         },
         data: { status: 'ABANDONED' },
       });
@@ -1376,8 +1381,144 @@ describe('ProgressSyncService', () => {
 
     it('returns 0 when nothing is stale', async () => {
       prisma.practiceSession.updateMany.mockResolvedValue({ count: 0 });
+      prisma.practiceSession.findMany.mockResolvedValue([]);
 
       await expect(service.sweepAbandonedSessions()).resolves.toBe(0);
+    });
+
+    it('spares an untimed simulation attempt for days but abandons an expired timed one', async () => {
+      vi.useFakeTimers().setSystemTime(NOW_SWEEP);
+      prisma.practiceSession.updateMany.mockResolvedValue({ count: 0 });
+      prisma.practiceSession.findMany.mockResolvedValue([
+        { id: 'untimed_young', startedAt: hoursAgo(48), config: { simulationExamId: 'e' } },
+        { id: 'untimed_old', startedAt: hoursAgo(15 * 24), config: { simulationExamId: 'e' } },
+        {
+          id: 'timed_expired',
+          startedAt: hoursAgo(7),
+          config: { simulationExamId: 'e', timeLimitMin: 120 },
+        },
+      ]);
+
+      await service.sweepAbandonedSessions();
+
+      expect(prisma.practiceSession.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: 'IN_PROGRESS',
+            mode: 'TARGETED',
+            startedAt: { lt: new Date('2026-09-08T06:00:00Z') },
+            config: { path: ['simulationExamId'], not: Prisma.DbNull },
+          }),
+        }),
+      );
+      const abandonedIds = prisma.practiceSession.updateMany.mock.calls
+        .map(([args]) => args.where.id?.in as string[] | undefined)
+        .find(Boolean);
+      expect([...(abandonedIds ?? [])].sort()).toEqual(['timed_expired', 'untimed_old']);
+    });
+  });
+
+  describe('simulation resume reads', () => {
+    const exam = 'exam_1';
+    const sessionRow = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+      id: 'session_1',
+      userId: 'user_1',
+      mode: 'TARGETED',
+      status: 'IN_PROGRESS',
+      startedAt: new Date('2026-09-08T10:00:00Z'),
+      config: { simulationExamId: exam, check: 'end', timeLimitMin: 60 },
+      ...over,
+    });
+    const paper = [
+      { questionId: 'q1', position: 1, points: 20 },
+      { questionId: 'q2', position: 2, points: 50 },
+    ];
+
+    it('getOpenSimulationSession returns the newest open simulation attempt with progress', async () => {
+      prisma.practiceSession.findMany.mockResolvedValue([sessionRow()]);
+      prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+      prisma.questionResponse.count.mockResolvedValue(1);
+
+      const open = await service.getOpenSimulationSession('user_1');
+
+      expect(prisma.practiceSession.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            userId: 'user_1',
+            mode: 'TARGETED',
+            status: 'IN_PROGRESS',
+            config: { path: ['simulationExamId'], not: Prisma.DbNull },
+          }),
+        }),
+      );
+      expect(open).toEqual({
+        id: 'session_1',
+        simulationExamId: exam,
+        startedAt: new Date('2026-09-08T10:00:00Z'),
+        timeLimitMin: 60,
+        check: 'end',
+        answeredCount: 1,
+        totalCount: 2,
+      });
+    });
+
+    it('getOpenSimulationSession is null when none is open', async () => {
+      prisma.practiceSession.findMany.mockResolvedValue([]);
+      await expect(service.getOpenSimulationSession('user_1')).resolves.toBeNull();
+    });
+
+    it('getSimulationResumeBase returns the paper order and answers for the owner', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(sessionRow());
+      prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+      prisma.questionResponse.findMany.mockResolvedValue([
+        { questionId: 'q1', responsePayload: { type: 'multiple-choice', selectedOptionId: 'B' } },
+      ]);
+
+      const base = await service.getSimulationResumeBase('user_1', 'session_1');
+
+      expect(base.paperOrder).toEqual(['q1', 'q2']);
+      expect(base.paperPoints.get('q2')).toBe(50);
+      expect(base.check).toBe('end');
+      expect(base.answers).toEqual([
+        { questionId: 'q1', responsePayload: { type: 'multiple-choice', selectedOptionId: 'B' } },
+      ]);
+      // Only the payload is read: no key, correctness or score column is selected.
+      expect(prisma.questionResponse.findMany).toHaveBeenCalledWith({
+        where: { sessionId: 'session_1' },
+        select: { questionId: true, responsePayload: true },
+      });
+    });
+
+    it.each([
+      ['another student', { userId: 'other' }, NotFoundException],
+      ['a non-simulation session', { config: { subtopicIds: ['t'] } }, NotFoundException],
+      ['a finished session', { status: 'SUBMITTED' }, BadRequestException],
+    ])('getSimulationResumeBase rejects %s', async (_label, over, error) => {
+      prisma.practiceSession.findUnique.mockResolvedValue(sessionRow(over));
+      await expect(service.getSimulationResumeBase('user_1', 'session_1')).rejects.toThrow(error);
+    });
+
+    it('abandonSimulationSession abandons only the owner open simulation attempt', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(sessionRow());
+      prisma.practiceSession.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.abandonSimulationSession('user_1', 'session_1');
+
+      expect(prisma.practiceSession.updateMany).toHaveBeenCalledWith({
+        where: { id: 'session_1', userId: 'user_1', status: 'IN_PROGRESS' },
+        data: { status: 'ABANDONED' },
+      });
+    });
+
+    it.each([
+      ['another student', { userId: 'other' }],
+      ['a non-simulation session', { config: { subtopicIds: ['t'] } }],
+    ])('abandonSimulationSession refuses %s', async (_label, over) => {
+      prisma.practiceSession.findUnique.mockResolvedValue(sessionRow(over));
+      await expect(service.abandonSimulationSession('user_1', 'session_1')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.practiceSession.updateMany).not.toHaveBeenCalled();
     });
   });
 

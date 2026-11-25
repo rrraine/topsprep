@@ -9,6 +9,7 @@ import type {
   PracticeResponseResult,
   PracticeSelfAssessment,
   PracticeSessionSummary,
+  SimulationResumeState,
   StudentPracticeItem,
 } from '@topsprep/types';
 import { isFeedbackWithheld } from '@topsprep/types';
@@ -30,12 +31,16 @@ import {
   applyGradedResult,
   fetchNextPracticeItems,
   fetchPracticeSession,
+  fetchSimulationResume,
   revealPracticeItem,
   submitPracticeAnswer,
   toPracticeQuestion,
 } from '../practice-routing-api';
 import {
+  firstUnansweredIndex,
   isSimulationConfig,
+  mergeSavedAnswers,
+  orderByPaper,
   shouldCompleteOnPageHide,
   simulationRemainingSeconds,
 } from '../simulation-exam';
@@ -71,6 +76,9 @@ export interface AdaptivePracticeSession {
   slots: PracticeSlot[];
   /** Every item in scope has been served — no more will be routed. */
   exhausted: boolean;
+  /** The slot to open on: 0, except a resumed Simulation Exam, which opens on its first
+   *  unanswered question. */
+  initialIndex: number;
   retry: () => void;
   /** Keeps a few routed items ahead of `index` so moving forward never waits on routing. */
   ensureLookahead: (index: number) => void;
@@ -116,6 +124,8 @@ interface InitialSession {
   session: PracticeSessionSummary;
   items: StudentPracticeItem[];
   exhausted: boolean;
+  /** A resumed Simulation Exam only: the student's saved answers, to merge into the paper. */
+  saved?: SimulationResumeState['answers'];
 }
 
 /**
@@ -131,10 +141,12 @@ async function resumeOrStart(
   config?: PracticeConfig,
 ): Promise<InitialSession> {
   let session: PracticeSessionSummary | null = null;
+  let resumed = false;
   const storedId = readStoredSessionId(key);
   if (storedId) {
     session = await fetchPracticeSession(storedId).catch(() => null);
     if (session?.status !== 'IN_PROGRESS') session = null;
+    resumed = session !== null;
     if (
       session &&
       isSimulationConfig(config) &&
@@ -158,16 +170,31 @@ async function resumeOrStart(
     const first = await fetchNextPracticeItems(session.id, PRACTICE_INITIAL_BATCH, []);
     return { session, items: first.items, exhausted: first.exhausted };
   }
-  const items: StudentPracticeItem[] = [];
+  // A resumed Simulation Exam first loads the questions already answered (served answer-stripped,
+  // with the student's own answers), then routes only the unanswered rest of the paper.
+  const resume =
+    resumed && isSimulationConfig(config) && session.answeredItemIds.length > 0
+      ? await fetchSimulationResume(session.id)
+      : null;
+  const items: StudentPracticeItem[] = resume ? resume.answers.map((entry) => entry.item) : [];
+  const answeredCount = items.length;
   let exhausted = false;
   while (items.length < config.count && !exhausted && items.length < PRACTICE_MAX_HELD_ITEMS) {
     const next = await fetchNextPracticeItems(
       session.id,
       Math.min(PRACTICE_MAX_FETCH_BATCH, config.count - items.length),
-      items.map((item) => item.id),
+      items.slice(answeredCount).map((item) => item.id),
     );
     items.push(...next.items);
     exhausted = next.exhausted || next.items.length === 0;
+  }
+  if (resume) {
+    return {
+      session,
+      items: orderByPaper(items, resume.paperOrder),
+      exhausted: exhausted || items.length >= config.count,
+      saved: resume.answers,
+    };
   }
   return { session, items, exhausted: exhausted || items.length >= config.count };
 }
@@ -206,6 +233,7 @@ export function useAdaptivePracticeSession(
   const [summary, setSummary] = useState<PracticeSessionSummary | null>(null);
   const [slots, setSlots] = useState<PracticeSlot[]>([]);
   const [exhausted, setExhausted] = useState(false);
+  const [initialIndex, setInitialIndex] = useState(0);
   const [attempt, setAttempt] = useState(0);
 
   const sessionIdRef = useRef<string | null>(null);
@@ -233,11 +261,29 @@ export function useAdaptivePracticeSession(
     }
 
     start
-      .then(({ session, items, exhausted: noMore }) => {
+      .then(({ session, items, exhausted: noMore, saved }) => {
         if (cancelled) return;
         sessionIdRef.current = session.id;
         setSummary(session);
-        setSlots(items.map(toSlot));
+        const fresh = items.map(toSlot);
+        const restored = saved
+          ? mergeSavedAnswers(
+              fresh,
+              saved.map((entry) => ({
+                id: entry.item.id,
+                submittedAnswer: entry.submittedAnswer,
+                result: entry.result,
+              })),
+            ).map((slot) => {
+              const answered = slot.result !== null || slot.saved === true;
+              const question = slot.result
+                ? applyGradedResult(slot.question, slot.result)
+                : slot.question;
+              return answered ? { ...slot, question, viewed: true } : slot;
+            })
+          : fresh;
+        setInitialIndex(saved ? firstUnansweredIndex(restored) : 0);
+        setSlots(restored);
         setExhausted(noMore);
         setStatus('success');
       })
@@ -367,6 +413,7 @@ export function useAdaptivePracticeSession(
       summary: null,
       slots: [],
       exhausted: true,
+      initialIndex: 0,
       retry: () => undefined,
       ensureLookahead,
       updateSlot,
@@ -381,6 +428,7 @@ export function useAdaptivePracticeSession(
     summary,
     slots,
     exhausted,
+    initialIndex,
     retry: () => {
       setStatus('pending');
       setError(null);

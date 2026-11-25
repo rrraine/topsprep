@@ -196,6 +196,44 @@ export interface PracticeSessionSummary {
   paperTotalPoints?: number;
 }
 
+/** One already-answered paper question in a Simulation Exam resume. */
+export interface SimulationSavedAnswer {
+  /** The question as served (answer-stripped), at its paper points. */
+  item: StudentPracticeItem;
+  /** The student's own submitted answer; `null` if the question was revealed unanswered. */
+  submittedAnswer: PracticeItemAnswer | null;
+  /** The feedback the student already saw. Always `null` when the attempt withholds feedback
+   *  until the end (`check: 'end'`), so that case carries no key, explanation or score. */
+  result: PracticeResponseResult | null;
+}
+
+/** `GET /student/practice/sessions/:id/resume` — everything needed to reopen an in-progress
+ *  Simulation Exam attempt with its answers. Owner-only. */
+export interface SimulationResumeState {
+  check: 'each' | 'end';
+  /** Every question id of the paper, in paper order. */
+  paperOrder: string[];
+  /** The questions already answered (or revealed), in paper order. */
+  answers: SimulationSavedAnswer[];
+}
+
+/** An open (`IN_PROGRESS`) Simulation Exam attempt — `GET /student/simulation-exams/open`. */
+export interface OpenSimulationSession {
+  id: string;
+  simulationExamId: string;
+  startedAt: string;
+  /** Minutes; 0 = no limit. */
+  timeLimitMin: number;
+  check: 'each' | 'end';
+  answeredCount: number;
+  totalCount: number;
+}
+
+/** `GET /student/simulation-exams/open` — the open attempt, or `null` when there is none. */
+export interface OpenSimulationSessionResult {
+  session: OpenSimulationSession | null;
+}
+
 /** `POST /student/practice/sessions/:id/next-items` — the next adaptively routed items. */
 export interface NextPracticeItemsResult {
   items: StudentPracticeItem[];

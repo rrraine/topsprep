@@ -43,6 +43,7 @@ import {
 } from './item-routing.util.js';
 import { SIMULATION_TIME_GRACE_SECONDS } from './constants/simulation-exam.constant.js';
 import {
+  isSimulationAttemptStale,
   isSimulationTimeUp,
   loadSimulationPaper,
   paperPointsById,
@@ -801,6 +802,10 @@ export class ProgressSyncService {
    * `finalizeExpiredAttempts` instead, since it already used the week's attempt and must be
    * scored, not discarded. Called on a timer by `PracticeSessionCleanupTask`, not from any
    * request path, so it never blocks a student-facing response.
+   *
+   * Simulation Exam attempts are swept on their own clock (`isSimulationAttemptStale`): a full
+   * paper is a long sitting that a student resumes, so an untimed attempt survives for days, while
+   * a timed one is abandoned at the usual 6 hours (long past its limit).
    */
   async sweepAbandonedSessions(): Promise<number> {
     const staleThreshold = new Date(Date.now() - STALE_SESSION_HOURS * 60 * 60 * 1000);
@@ -809,10 +814,143 @@ export class ProgressSyncService {
         status: SessionStatus.IN_PROGRESS,
         startedAt: { lt: staleThreshold },
         mode: { not: SessionMode.MOCK_EXAM },
+        ...NOT_SIMULATION_SESSION,
       },
       data: { status: SessionStatus.ABANDONED },
     });
-    return count;
+
+    const simulations = await this.prisma.practiceSession.findMany({
+      where: {
+        status: SessionStatus.IN_PROGRESS,
+        mode: SessionMode.TARGETED,
+        startedAt: { lt: staleThreshold },
+        config: { path: ['simulationExamId'], not: Prisma.DbNull },
+      },
+      select: { id: true, startedAt: true, config: true },
+    });
+    const abandonIds = simulations
+      .filter((row) => isSimulationAttemptStale(row.config, row.startedAt))
+      .map((row) => row.id);
+    if (abandonIds.length === 0) return count;
+    const simulationSwept = await this.prisma.practiceSession.updateMany({
+      where: { id: { in: abandonIds }, status: SessionStatus.IN_PROGRESS },
+      data: { status: SessionStatus.ABANDONED },
+    });
+    return count + simulationSwept.count;
+  }
+
+  /**
+   * @description The student's open (`IN_PROGRESS`) Simulation Exam attempt, newest first, with
+   * how many questions are answered out of the paper; `null` when there is none. Lets the Review
+   * card and options page offer "Resume attempt" instead of silently starting another.
+   */
+  async getOpenSimulationSession(userId: string): Promise<{
+    id: string;
+    simulationExamId: string;
+    startedAt: Date;
+    timeLimitMin: number;
+    check: 'each' | 'end';
+    answeredCount: number;
+    totalCount: number;
+  } | null> {
+    const open = await this.prisma.practiceSession.findMany({
+      where: {
+        userId,
+        mode: SessionMode.TARGETED,
+        status: SessionStatus.IN_PROGRESS,
+        config: { path: ['simulationExamId'], not: Prisma.DbNull },
+      },
+      orderBy: { startedAt: 'desc' },
+      take: 1,
+    });
+    const session = open[0];
+    if (!session || !isSimulationConfig(session.config)) return null;
+    const config = session.config as unknown as {
+      simulationExamId: string;
+      timeLimitMin?: number;
+      check?: 'each' | 'end';
+    };
+    const [paper, answeredCount] = await Promise.all([
+      loadSimulationPaper(this.prisma, config.simulationExamId),
+      this.prisma.questionResponse.count({ where: { sessionId: session.id } }),
+    ]);
+    return {
+      id: session.id,
+      simulationExamId: config.simulationExamId,
+      startedAt: session.startedAt,
+      timeLimitMin: config.timeLimitMin ?? 0,
+      check: config.check === 'end' ? 'end' : 'each',
+      answeredCount,
+      totalCount: paper.length,
+    };
+  }
+
+  /**
+   * @description What reopening an in-progress Simulation Exam needs, owner-only: the paper order,
+   * the paper points, and the student's own saved answers. Deliberately selects only
+   * `questionId` + `responsePayload` — never correctness, points or any key — so a `check: 'end'`
+   * attempt cannot leak through this read. (For `check: 'each'` the caller adds the feedback the
+   * student already saw.) 404 for another student's session, 400 if it is not an in-progress
+   * Simulation Exam attempt.
+   */
+  async getSimulationResumeBase(
+    userId: string,
+    sessionId: string,
+  ): Promise<{
+    check: 'each' | 'end';
+    paperOrder: string[];
+    paperPoints: Map<string, number>;
+    answers: { questionId: string; responsePayload: unknown }[];
+  }> {
+    const session = await this.loadOwnedSimulationSession(userId, sessionId);
+    if (session.status !== SessionStatus.IN_PROGRESS) {
+      throw new BadRequestException('Session is not in progress');
+    }
+    const config = session.config as unknown as { simulationExamId: string; check?: string };
+    const [paper, answers] = await Promise.all([
+      loadSimulationPaper(this.prisma, config.simulationExamId),
+      this.prisma.questionResponse.findMany({
+        where: { sessionId },
+        select: { questionId: true, responsePayload: true },
+      }),
+    ]);
+    const order = new Map(paper.map((slot, index) => [slot.questionId, index]));
+    return {
+      check: config.check === 'end' ? 'end' : 'each',
+      paperOrder: paper.map((slot) => slot.questionId),
+      paperPoints: paperPointsById(paper),
+      answers: [...answers].sort(
+        (a, b) => (order.get(a.questionId) ?? 0) - (order.get(b.questionId) ?? 0),
+      ),
+    };
+  }
+
+  /**
+   * @description "Start over": abandons the student's own in-progress Simulation Exam attempt (no
+   * results, no streak credit) so a fresh one can start. 404 for another student's session or a
+   * session that is not a Simulation Exam attempt; a no-op if it is already closed.
+   */
+  async abandonSimulationSession(userId: string, sessionId: string): Promise<void> {
+    await this.loadOwnedSimulationSession(userId, sessionId);
+    await this.prisma.practiceSession.updateMany({
+      where: { id: sessionId, userId, status: SessionStatus.IN_PROGRESS },
+      data: { status: SessionStatus.ABANDONED },
+    });
+  }
+
+  /** Owner-checked load of a Simulation Exam session; anything else reads as not found/bad. */
+  private async loadOwnedSimulationSession(
+    userId: string,
+    sessionId: string,
+  ): Promise<PracticeSession> {
+    const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+    if (!isSimulationConfig(session.config)) {
+      throw new NotFoundException('Practice session not found');
+    }
+    return session;
   }
 
   /**

@@ -1,4 +1,8 @@
 import { PUBLISHED_QUESTION_FILTER, type Prisma } from '@topsprep/db';
+import {
+  SIMULATION_TIMED_STALE_HOURS,
+  SIMULATION_UNTIMED_STALE_DAYS,
+} from './constants/simulation-exam.constant.js';
 
 /** One slot of a fixed simulation paper — see `SimulationExamItem`. */
 export interface SimulationPaperItem {
@@ -73,4 +77,22 @@ export function isSimulationTimeUp(
   const limit = stored.timeLimitMin;
   if (typeof limit !== 'number' || limit <= 0) return false;
   return now.getTime() > startedAt.getTime() + (limit * 60 + graceSeconds) * 1000;
+}
+
+/**
+ * Whether the stale-session sweep may abandon a Simulation Exam attempt: an untimed one only after
+ * `SIMULATION_UNTIMED_STALE_DAYS`, a timed one after `SIMULATION_TIMED_STALE_HOURS` (its limit
+ * is far shorter, so it is expired by then).
+ */
+export function isSimulationAttemptStale(
+  config: unknown,
+  startedAt: Date,
+  now: Date = new Date(),
+): boolean {
+  const limit = (config as SimulationConfigShape | null)?.timeLimitMin;
+  const timed = typeof limit === 'number' && limit > 0;
+  const maxAgeMs = timed
+    ? SIMULATION_TIMED_STALE_HOURS * 3_600_000
+    : SIMULATION_UNTIMED_STALE_DAYS * 86_400_000;
+  return now.getTime() - startedAt.getTime() > maxAgeMs;
 }

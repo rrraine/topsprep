@@ -40,6 +40,7 @@ import { reportQuestion } from '../../../lib/report-question';
 import {
   isAnsweredSlot,
   isSimulationConfig,
+  liveScoreDisplay,
   simulationRemainingSeconds,
 } from '../../../lib/simulation-exam';
 
@@ -144,6 +145,14 @@ export function AdaptivePracticeHost({
     [libraryQuery.data],
   );
   const topicHeading = slot ? (topicHeadings?.get(slot.item.topicId) ?? null) : null;
+
+  // A resumed Simulation Exam opens on its first unanswered question (0 for everything else).
+  const openedAtInitialIndex = useRef(false);
+  useEffect(() => {
+    if (session.status !== 'success' || openedAtInitialIndex.current) return;
+    openedAtInitialIndex.current = true;
+    setCurrentIndex(session.initialIndex);
+  }, [session.status, session.initialIndex]);
 
   useEffect(() => {
     if (session.status === 'success') ensureLookahead(currentIndex);
@@ -289,6 +298,20 @@ export function AdaptivePracticeHost({
     return sum + entry.item.maxPoints;
   }, 0);
 
+  // A Simulation Exam's sidebar box: no score under feedback at the end (just how many are
+  // answered); under feedback after each question, earned points out of the whole paper total.
+  const liveScore = simulation
+    ? liveScoreDisplay({
+        check: config?.check === 'end' ? 'end' : 'each',
+        answered: slots.filter((entry) => isAnsweredSlot(entry)).length,
+        total: totalQuestions,
+        earned: scoreEarned,
+        paperTotal:
+          session.summary?.paperTotalPoints ??
+          slots.reduce((sum, entry) => sum + entry.item.maxPoints, 0),
+      })
+    : undefined;
+
   const sharedProps = {
     status,
     error: session.error,
@@ -351,6 +374,7 @@ export function AdaptivePracticeHost({
       topic={mode === 'ZEN' ? null : topicHeading}
       scoreEarned={scoreEarned}
       scoreMax={scoreMax}
+      liveScore={liveScore}
       aiTokensBar={
         aiBudgetQuery.data ? (
           <AiTokensBar

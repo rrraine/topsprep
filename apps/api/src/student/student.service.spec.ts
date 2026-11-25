@@ -943,6 +943,135 @@ describe('StudentService', () => {
     });
   });
 
+  describe('Simulation Exam resume', () => {
+    const studentItem = (id: string): Record<string, unknown> => ({
+      id,
+      topicId: 'topic_a',
+      topicName: 'Topic A',
+      domainCode: 'M1',
+      domainName: 'Software Development',
+      maxPoints: 5,
+      content: { type: 'multiple-choice', options: ['x', 'y'], totalScore: 5 },
+    });
+    const payload = { type: 'multiple-choice', selectedOptionId: 'y' };
+    const detail = {
+      questionId: 'item_1',
+      answered: true,
+      isCorrect: true,
+      pointsAwarded: 20,
+      maxPoints: 20,
+      responsePayload: payload,
+      type: 'MULTIPLE_CHOICE',
+      criticalThinkingScore: null,
+      question: 'Placeholder question?',
+      aiExplanationText: 'Placeholder explanation SECRET.',
+      mcqOption: { options: ['x', 'y'], correctAnswer: ['y'] },
+      modelAnswer: null,
+      domainCode: 'M1',
+      domainName: 'Software Development',
+      topicId: 'topic_a',
+      topicName: 'Topic A',
+    };
+    const base = (check: 'each' | 'end'): Record<string, unknown> => ({
+      check,
+      paperOrder: ['item_1', 'item_2'],
+      paperPoints: new Map([
+        ['item_1', 20],
+        ['item_2', 50],
+      ]),
+      answers: [{ questionId: 'item_1', responsePayload: payload }],
+    });
+
+    const simulationSync = (): Record<
+      'getSimulationResumeBase' | 'getOpenSimulationSession' | 'abandonSimulationSession',
+      ReturnType<typeof vi.fn>
+    > => progressSyncService as unknown as ReturnType<typeof simulationSync>;
+
+    beforeEach(() => {
+      Object.assign(progressSyncService, {
+        getSimulationResumeBase: vi.fn(),
+        getOpenSimulationSession: vi.fn(),
+        abandonSimulationSession: vi.fn().mockResolvedValue(undefined),
+      });
+      contentBankService.getStudentItems.mockResolvedValue([studentItem('item_1')]);
+    });
+
+    it('check "end": returns only the own answer and the paper order, never key or score', async () => {
+      simulationSync().getSimulationResumeBase.mockResolvedValue(base('end'));
+
+      const state = await service.getSimulationResumeState('user_1', 'session_1');
+
+      expect(Object.keys(state).sort()).toEqual(['answers', 'check', 'paperOrder']);
+      expect(state.paperOrder).toEqual(['item_1', 'item_2']);
+      expect(state.answers).toHaveLength(1);
+      expect(Object.keys(state.answers[0]!).sort()).toEqual(['item', 'result', 'submittedAnswer']);
+      expect(state.answers[0]).toMatchObject({ submittedAnswer: payload, result: null });
+      expect(state.answers[0]!.item).toMatchObject({ id: 'item_1', maxPoints: 20 });
+      const wire = JSON.stringify(state);
+      for (const leak of [
+        'SECRET',
+        'explanation',
+        'correctOptionId',
+        'pointsAwarded',
+        'isCorrect',
+      ]) {
+        expect(wire).not.toContain(leak);
+      }
+      // The gated review reads are never touched for a withheld attempt.
+      expect(progressSyncService.getSessionResponseDetails).not.toHaveBeenCalled();
+    });
+
+    it('check "each": adds the feedback the student already saw', async () => {
+      simulationSync().getSimulationResumeBase.mockResolvedValue(base('each'));
+      progressSyncService.getSessionResponseDetails.mockResolvedValue([
+        detail,
+        { ...detail, questionId: 'item_2', answered: false, responsePayload: null },
+      ]);
+
+      const state = await service.getSimulationResumeState('user_1', 'session_1');
+
+      expect(state.answers).toHaveLength(1);
+      expect(state.answers[0]?.result?.grading).toMatchObject({
+        pointsAwarded: 20,
+        maxPoints: 20,
+        isCorrect: true,
+      });
+      expect(state.answers[0]?.result?.explanation).toContain('SECRET');
+      expect(state.answers[0]?.submittedAnswer).toEqual(payload);
+    });
+
+    it('getOpenSimulationSession wraps the attempt with an ISO start, or null', async () => {
+      const startedAt = new Date('2026-09-08T10:00:00Z');
+      simulationSync().getOpenSimulationSession.mockResolvedValueOnce({
+        id: 'session_1',
+        simulationExamId: 'exam_1',
+        startedAt,
+        timeLimitMin: 60,
+        check: 'end',
+        answeredCount: 1,
+        totalCount: 3,
+      });
+      await expect(service.getOpenSimulationSession('user_1')).resolves.toEqual({
+        session: {
+          id: 'session_1',
+          simulationExamId: 'exam_1',
+          startedAt: startedAt.toISOString(),
+          timeLimitMin: 60,
+          check: 'end',
+          answeredCount: 1,
+          totalCount: 3,
+        },
+      });
+      simulationSync().getOpenSimulationSession.mockResolvedValueOnce(null);
+      await expect(service.getOpenSimulationSession('user_1')).resolves.toEqual({ session: null });
+    });
+
+    it('abandonSimulationSession delegates with the owner id', async () => {
+      await service.abandonSimulationSession('user_1', 'session_1');
+      expect(simulationSync().abandonSimulationSession).toHaveBeenCalledWith('user_1', 'session_1');
+    });
+  });
+
   describe('getNextPracticeItems', () => {
     it("routes against the student's goal and serves the items without answer keys", async () => {
       authService.findSafeUserById.mockResolvedValue({ id: 'user_1', goalCompetencyLevel: 5 });

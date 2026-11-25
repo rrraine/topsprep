@@ -13,6 +13,7 @@ import {
 import type {
   ItemGradingResult,
   PracticeItemAnswer,
+  PracticeResponseResult,
   SessionResult,
   SessionResultDomainDelta,
   SessionResultItem,
@@ -135,6 +136,23 @@ export function buildSessionResultItemDetail(
   response: SessionResponseDetail,
   item: StudentPracticeItem,
 ): SessionResultItemDetail {
+  return {
+    index,
+    answered: response.answered,
+    item,
+    submittedAnswer: (response.responsePayload as PracticeItemAnswer | null) ?? null,
+    result: buildSessionResultFeedback(response),
+  };
+}
+
+/**
+ * @description The feedback of one stored response (grading summary, answer key, explanation) in
+ * the same `PracticeResponseResult` shape a live answer returns. Shared by the results review and
+ * the Simulation Exam resume (check "each" only — a withheld attempt never calls this).
+ */
+export function buildSessionResultFeedback(
+  response: SessionResponseDetail,
+): PracticeResponseResult {
   const content = readGradableContent(response);
 
   // `gradingDetail` was removed from the schema — full per-criterion detail (rubric breakdowns,
@@ -152,16 +170,10 @@ export function buildSessionResultItemDetail(
   };
 
   return {
-    index,
-    answered: response.answered,
-    item,
-    submittedAnswer: (response.responsePayload as PracticeItemAnswer | null) ?? null,
-    result: {
-      grading,
-      reveal: toAnswerReveal(content),
-      explanation: response.aiExplanationText,
-      mastery: null,
-    },
+    grading,
+    reveal: toAnswerReveal(content),
+    explanation: response.aiExplanationText,
+    mastery: null,
   };
 }
 

@@ -3,8 +3,15 @@ import {
   DEFAULT_SIMULATION_OPTIONS,
   SIMULATION_TIME_LIMIT_OPTIONS,
   buildSimulationConfig,
+  configForOpenAttempt,
   isAnsweredSlot,
+  describeOpenAttempt,
+  draftFromAnswer,
+  firstUnansweredIndex,
   isSimulationConfig,
+  liveScoreDisplay,
+  mergeSavedAnswers,
+  orderByPaper,
   shouldCompleteOnPageHide,
   simulationRemainingSeconds,
 } from './simulation-exam';
@@ -107,5 +114,174 @@ describe('isAnsweredSlot', () => {
     expect(isAnsweredSlot({ result: null })).toBe(false);
     expect(isAnsweredSlot({ result: null, saved: true })).toBe(true);
     expect(isAnsweredSlot({ result: {} as never, saved: false })).toBe(true);
+  });
+});
+
+describe('draftFromAnswer', () => {
+  it('turns each saved answer shape back into the editor draft', () => {
+    expect(draftFromAnswer({ type: 'multiple-choice', selectedOptionId: 'B' })).toEqual({
+      draft: 'B',
+    });
+    expect(draftFromAnswer({ type: 'short-answer', answers: ['one', 'two'] })).toEqual({
+      draft: 'one\ntwo',
+    });
+    expect(draftFromAnswer({ type: 'description', text: 'my essay' })).toEqual({
+      draft: 'my essay',
+    });
+    expect(draftFromAnswer({ type: 'critical-thinking', text: 'my view' })).toEqual({
+      draft: 'my view',
+    });
+    expect(draftFromAnswer({ type: 'diagram', xml: '<x/>' })).toEqual({ draft: '<x/>' });
+    expect(draftFromAnswer({ type: 'code', code: 'print(1)', language: 'python' })).toEqual({
+      draft: 'print(1)',
+      language: 'python',
+    });
+  });
+
+  it('gives an empty draft for a revealed (unanswered) question', () => {
+    expect(draftFromAnswer(null)).toEqual({ draft: '' });
+  });
+});
+
+describe('orderByPaper', () => {
+  it('sorts items into paper order, unknown ids last', () => {
+    const items = [{ id: 'c' }, { id: 'x' }, { id: 'a' }, { id: 'b' }];
+    expect(orderByPaper(items, ['a', 'b', 'c']).map((i) => i.id)).toEqual(['a', 'b', 'c', 'x']);
+  });
+});
+
+describe('mergeSavedAnswers', () => {
+  interface TestResult {
+    grading: { pointsAwarded: number };
+  }
+  interface TestSlot {
+    item: { id: string };
+    draft: string;
+    result: TestResult | null;
+    saved?: boolean;
+  }
+  const slot = (id: string): TestSlot => ({ item: { id }, draft: '', result: null });
+  const fullResult = { grading: { pointsAwarded: 20 } };
+
+  it('marks a withheld answer as saved with its own draft and no result', () => {
+    const merged = mergeSavedAnswers<TestSlot, TestResult>(
+      [slot('q1'), slot('q2')],
+      [
+        {
+          id: 'q1',
+          submittedAnswer: { type: 'multiple-choice', selectedOptionId: 'B' },
+          result: null,
+        },
+      ],
+    );
+    expect(merged[0]).toMatchObject({ draft: 'B', saved: true, result: null });
+    expect(merged[1]).toEqual(slot('q2'));
+  });
+
+  it('attaches the feedback for check "each" and does not flag it saved-only', () => {
+    const merged = mergeSavedAnswers<TestSlot, TestResult>(
+      [slot('q1')],
+      [
+        {
+          id: 'q1',
+          submittedAnswer: { type: 'multiple-choice', selectedOptionId: 'B' },
+          result: fullResult,
+        },
+      ],
+    );
+    expect(merged[0]).toMatchObject({ draft: 'B', result: fullResult });
+    expect(merged[0]?.saved).toBeUndefined();
+  });
+
+  it('ignores a saved answer for a question that is not on the paper', () => {
+    const merged = mergeSavedAnswers<TestSlot, TestResult>(
+      [slot('q1')],
+      [{ id: 'zzz', submittedAnswer: null, result: null }],
+    );
+    expect(merged).toEqual([slot('q1')]);
+  });
+});
+
+describe('firstUnansweredIndex', () => {
+  it('points at the first slot with no result and not saved', () => {
+    expect(
+      firstUnansweredIndex([
+        { result: {}, saved: undefined },
+        { result: null, saved: true },
+        { result: null },
+        { result: null },
+      ]),
+    ).toBe(2);
+  });
+
+  it('stays on the last question when everything is answered, and 0 for an empty paper', () => {
+    expect(firstUnansweredIndex([{ result: {} }, { result: null, saved: true }])).toBe(1);
+    expect(firstUnansweredIndex([])).toBe(0);
+  });
+});
+
+describe('liveScoreDisplay', () => {
+  it('hides the score for feedback at the end and shows how many are answered', () => {
+    expect(
+      liveScoreDisplay({ check: 'end', answered: 3, total: 50, earned: 0, paperTotal: 1000 }),
+    ).toEqual({ title: 'Answered', value: '3 of 50' });
+  });
+
+  it('shows earned points out of the whole paper for feedback after each question', () => {
+    expect(
+      liveScoreDisplay({ check: 'each', answered: 3, total: 50, earned: 45, paperTotal: 1000 }),
+    ).toEqual({ title: 'Live score', value: '45 / 1000' });
+  });
+});
+
+describe('describeOpenAttempt', () => {
+  const start = Date.parse('2026-09-08T10:00:00Z');
+  const open = (over: Record<string, unknown> = {}): Parameters<typeof describeOpenAttempt>[0] => ({
+    startedAt: '2026-09-08T10:00:00Z',
+    timeLimitMin: 0,
+    answeredCount: 4,
+    totalCount: 25,
+    ...over,
+  });
+
+  it('untimed: shows progress only', () => {
+    expect(describeOpenAttempt(open(), start + 5000)).toEqual({
+      progress: '4 of 25 answered',
+      timeLeft: null,
+      timeUp: false,
+    });
+  });
+
+  it('timed: shows the time left derived from the start', () => {
+    const result = describeOpenAttempt(open({ timeLimitMin: 120 }), start + 40 * 60_000);
+    expect(result).toEqual({
+      progress: '4 of 25 answered',
+      timeLeft: '1h 20m left',
+      timeUp: false,
+    });
+  });
+
+  it('timed: reports time up once the limit has passed', () => {
+    const result = describeOpenAttempt(open({ timeLimitMin: 60 }), start + 61 * 60_000);
+    expect(result).toEqual({ progress: '4 of 25 answered', timeLeft: 'Time is up', timeUp: true });
+  });
+
+  it('under an hour left reads in minutes', () => {
+    expect(describeOpenAttempt(open({ timeLimitMin: 60 }), start + 45 * 60_000).timeLeft).toBe(
+      '15m left',
+    );
+  });
+});
+
+describe('configForOpenAttempt', () => {
+  it('rebuilds exactly the config the attempt started with (so the storage key matches)', () => {
+    const started = buildSimulationConfig('exam-1', { check: 'end', timeLimitMin: 90 }, 25);
+    const rebuilt = configForOpenAttempt({
+      simulationExamId: 'exam-1',
+      check: 'end',
+      timeLimitMin: 90,
+      totalCount: 25,
+    });
+    expect(JSON.stringify(rebuilt)).toBe(JSON.stringify(started));
   });
 });

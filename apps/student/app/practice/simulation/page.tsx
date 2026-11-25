@@ -11,6 +11,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { storageKey, writeStoredSessionId } from '../../../lib/hooks/use-adaptive-practice-session';
+import { useOpenSimulationSession } from '../../../lib/hooks/use-open-simulation-session';
 import { useSimulationExams } from '../../../lib/hooks/use-simulation-exams';
 import { useStudentShellProps } from '../../../lib/hooks/use-student-shell';
 import { StartPracticeSessionError, startPracticeSession } from '../../../lib/practice-session-api';
@@ -18,6 +19,7 @@ import {
   DEFAULT_SIMULATION_OPTIONS,
   SIMULATION_TIME_LIMIT_OPTIONS,
   buildSimulationConfig,
+  describeOpenAttempt,
   type SimulationOptions,
 } from '../../../lib/simulation-exam';
 import { writePendingTargetedConfig } from '../../../lib/targeted-practice-config';
@@ -33,16 +35,37 @@ const RADIO_CARD_CLASS = 'py-3!';
  * (the same session host Practical Playground uses). A ref guard keeps a double click from
  * creating two sessions. Raw points only — nothing here compares the student with anyone.
  */
-export default function SimulationExamOptionsPage(): React.JSX.Element {
+export default function SimulationExamOptionsPage(): React.JSX.Element | null {
   const router = useRouter();
   const shellProps = useStudentShellProps('practice');
   const { exams, isLoading, error } = useSimulationExams();
+  const {
+    open: openAttempt,
+    isLoading: openLoading,
+    prepareResume,
+    startOver,
+  } = useOpenSimulationSession();
+  const [nowMs] = useState(() => Date.now());
+  const [startingOver, setStartingOver] = useState(false);
   const [options, setOptions] = useState<SimulationOptions>(DEFAULT_SIMULATION_OPTIONS);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const startingRef = useRef(false);
 
   const exam = exams[0];
+
+  async function handleStartOver(): Promise<void> {
+    if (!openAttempt || startingOver) return;
+    setStartingOver(true);
+    setStartError(null);
+    try {
+      await startOver(openAttempt);
+    } catch {
+      setStartError("Couldn't discard your attempt. Try again in a moment.");
+    } finally {
+      setStartingOver(false);
+    }
+  }
 
   async function handleStart(): Promise<void> {
     if (!exam || startingRef.current) return;
@@ -68,7 +91,7 @@ export default function SimulationExamOptionsPage(): React.JSX.Element {
     }
   }
 
-  if (isLoading || error || !exam) {
+  if (isLoading || openLoading || error || (!exam && !openAttempt)) {
     return (
       <PebbleStudentShell {...shellProps}>
         <div className="flex flex-col items-center gap-3 py-16 text-center">
@@ -97,6 +120,59 @@ export default function SimulationExamOptionsPage(): React.JSX.Element {
       </PebbleStudentShell>
     );
   }
+
+  // An attempt already in progress: the student must choose Resume or Start over before the
+  // options appear — a fresh start never silently closes it.
+  if (openAttempt) {
+    const lines = describeOpenAttempt(openAttempt, nowMs);
+    return (
+      <PebbleStudentShell {...shellProps}>
+        <div className="mx-auto flex max-w-[640px] flex-col gap-4 pb-24">
+          <h1 className="text-[24px] font-bold tracking-[-0.02em] text-pb-ink">
+            {exam?.name ?? 'TOPCIT Simulation Exam'}
+          </h1>
+          <div className="flex flex-col gap-3 rounded-[22px] border border-pb-border bg-pb-surface p-5">
+            <h2 className="text-[16px] font-bold text-pb-ink">You have an attempt in progress</h2>
+            <p className="text-[13px] text-pb-muted">
+              {[lines.progress, lines.timeLeft].filter(Boolean).join(' · ')}
+            </p>
+            <p className="text-[12px] text-pb-muted">
+              {lines.timeUp
+                ? 'Time ran out. Open it to submit and see your results.'
+                : 'Resume to pick up at your first unanswered question, or start over to discard it and begin a new attempt.'}
+            </p>
+            {startError ? (
+              <p role="alert" className="text-[12px] text-pb-red-600">
+                {startError}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <PbButton
+                size="lg"
+                iconLeft={<PlayIcon className="size-4" />}
+                onClick={() => {
+                  prepareResume(openAttempt);
+                  router.replace('/practice/targeted');
+                }}
+              >
+                {lines.timeUp ? 'View results' : 'Resume attempt'}
+              </PbButton>
+              <PbButton
+                size="lg"
+                variant="secondary"
+                disabled={startingOver}
+                onClick={() => void handleStartOver()}
+              >
+                {startingOver ? 'Discarding…' : 'Start over'}
+              </PbButton>
+            </div>
+          </div>
+        </div>
+      </PebbleStudentShell>
+    );
+  }
+
+  if (!exam) return null;
 
   const checkLabel =
     options.check === 'each' ? 'Answers after each question' : 'Answers at the end';

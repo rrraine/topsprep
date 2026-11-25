@@ -25,8 +25,13 @@ import type {
   StudyProfileRadar,
   MockExamRunResult,
   NextPracticeItemsResult,
+  OpenSimulationSessionResult,
   PracticeAnswerResult,
+  PracticeItemAnswer,
+  PracticeResponseResult,
   PracticeResponseWithheld,
+  SimulationResumeState,
+  SimulationSavedAnswer,
   PracticeSessionSummary,
   ReportProblemPayload,
   RunCodeContext,
@@ -81,6 +86,7 @@ import { withPaperPoints } from './simulation-exam.util.js';
 import { studyDaysUntilExam } from './study-days-remaining.util.js';
 import {
   buildSessionResult,
+  buildSessionResultFeedback,
   buildSessionResultItemDetail,
   targetedSessionLabel,
 } from './session-result.util.js';
@@ -203,6 +209,59 @@ export class StudentService {
     }
     const session = await this.progressSyncService.startSession(userId, mode, config);
     return { id: session.id, startedAt: session.startedAt };
+  }
+
+  /** @description The student's open Simulation Exam attempt (for "Resume attempt"), if any. */
+  async getOpenSimulationSession(userId: string): Promise<OpenSimulationSessionResult> {
+    const open = await this.progressSyncService.getOpenSimulationSession(userId);
+    return open
+      ? { session: { ...open, startedAt: open.startedAt.toISOString() } }
+      : { session: null };
+  }
+
+  /** @description "Start over": abandons the student's own open Simulation Exam attempt. */
+  async abandonSimulationSession(userId: string, sessionId: string): Promise<void> {
+    await this.progressSyncService.abandonSimulationSession(userId, sessionId);
+  }
+
+  /**
+   * @description Everything needed to reopen an in-progress Simulation Exam attempt with its
+   * answers, owner-only. For `check: 'end'` this is only the student's own submitted answers and
+   * the paper order — never a key, explanation, correctness or score (the base read selects only
+   * the payload, and no review read is used). For `check: 'each'` it also carries the feedback
+   * the student already saw, rebuilt from the stored response.
+   */
+  async getSimulationResumeState(
+    userId: string,
+    sessionId: string,
+  ): Promise<SimulationResumeState> {
+    const base = await this.progressSyncService.getSimulationResumeBase(userId, sessionId);
+    const answeredIds = base.answers.map((answer) => answer.questionId);
+    const items = answeredIds.length
+      ? await this.contentBankService.getStudentItems(answeredIds)
+      : [];
+    const itemById = new Map(items.map((item) => [item.id, item]));
+
+    const feedbackById = new Map<string, PracticeResponseResult>();
+    if (base.check === 'each') {
+      const details = await this.progressSyncService.getSessionResponseDetails(userId, sessionId);
+      for (const detail of details) {
+        if (detail.answered)
+          feedbackById.set(detail.questionId, buildSessionResultFeedback(detail));
+      }
+    }
+
+    const answers: SimulationSavedAnswer[] = [];
+    for (const answer of base.answers) {
+      const item = itemById.get(answer.questionId);
+      if (!item) continue;
+      answers.push({
+        item: withPaperPoints(item, base.paperPoints.get(answer.questionId)),
+        submittedAnswer: (answer.responsePayload as PracticeItemAnswer | null) ?? null,
+        result: base.check === 'each' ? (feedbackById.get(answer.questionId) ?? null) : null,
+      });
+    }
+    return { check: base.check, paperOrder: base.paperOrder, answers };
   }
 
   async completePracticeSession(

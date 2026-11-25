@@ -13,6 +13,8 @@ export interface PracticeModeCardWideProps {
   readonly disabled?: boolean;
   /** Label of the Start button (default "Start"). */
   readonly buttonLabel?: string;
+  /** An optional quieter second button beside Start (e.g. "Start over"). */
+  readonly secondaryAction?: { label: string; onClick: () => void; disabled?: boolean };
 }
 
 const TONE_CLASSES: Record<'green' | 'surface', string> = {
@@ -42,6 +44,7 @@ export function PracticeModeCardWide({
   onStart,
   disabled = false,
   buttonLabel = 'Start',
+  secondaryAction,
 }: PracticeModeCardWideProps): React.JSX.Element {
   return (
     <div
@@ -71,15 +74,28 @@ export function PracticeModeCardWide({
         </div>
       </div>
 
-      <PbButton
-        size="lg"
-        onClick={onStart}
-        disabled={disabled}
-        iconLeft={<PlayIcon className="size-4" />}
-        className="w-full shrink-0 sm:w-auto"
-      >
-        {buttonLabel}
-      </PbButton>
+      <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto">
+        <PbButton
+          size="lg"
+          onClick={onStart}
+          disabled={disabled}
+          iconLeft={<PlayIcon className="size-4" />}
+          className="w-full sm:w-auto"
+        >
+          {buttonLabel}
+        </PbButton>
+        {secondaryAction ? (
+          <PbButton
+            size="lg"
+            variant="secondary"
+            onClick={secondaryAction.onClick}
+            disabled={secondaryAction.disabled}
+            className="w-full sm:w-auto"
+          >
+            {secondaryAction.label}
+          </PbButton>
+        ) : null}
+      </div>
     </div>
   );
 }

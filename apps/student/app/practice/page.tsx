@@ -15,12 +15,15 @@ import {
   useGuidedTour,
 } from '@topsprep/ui';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { GUIDED_TOURS } from '../../lib/guided-tours.constant';
 import { useAiGradingBudget } from '../../lib/hooks/use-ai-grading-budget';
 import { useMockExamEligibility } from '../../lib/hooks/use-mock-exam-eligibility';
 import { usePracticeAreaOverview } from '../../lib/hooks/use-practice-area-overview';
+import { useOpenSimulationSession } from '../../lib/hooks/use-open-simulation-session';
 import { useSimulationExams } from '../../lib/hooks/use-simulation-exams';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
+import { describeOpenAttempt } from '../../lib/simulation-exam';
 
 const ACTIVE_ITEM_ID = 'practice';
 
@@ -38,6 +41,9 @@ export default function PracticeAreaPage(): React.JSX.Element {
   const { data: aiBudget } = useAiGradingBudget();
   const { exams: simulationExams, isLoading: simulationLoading } = useSimulationExams();
   const simulationAvailable = simulationExams.length > 0;
+  const { open: openAttempt, prepareResume, startOver } = useOpenSimulationSession();
+  const [nowMs] = useState(() => Date.now());
+  const attemptLines = openAttempt ? describeOpenAttempt(openAttempt, nowMs) : null;
   const shellProps = useStudentShellProps(ACTIVE_ITEM_ID);
   const [tourOpen, setTourOpen] = useGuidedTour('review', shellProps.identity.email);
 
@@ -112,12 +118,45 @@ export default function PracticeAreaPage(): React.JSX.Element {
             icon={<MockExamIcon className="size-9" />}
             title="TOPCIT Simulation Exam"
             eyebrow="TOPCIT-style paper · Raw points"
-            description="One fixed paper, scored in raw points out of the paper total. Pick whether you see answers after each question or only at the end, and whether the clock runs."
+            description={
+              attemptLines
+                ? `You have an attempt in progress: ${[attemptLines.progress, attemptLines.timeLeft]
+                    .filter(Boolean)
+                    .join(' · ')}.`
+                : 'One fixed paper, scored in raw points out of the paper total. Pick whether you see answers after each question or only at the end, and whether the clock runs.'
+            }
             chips={['Fixed paper', 'Choose your feedback and timer']}
             tone="surface"
-            buttonLabel={simulationAvailable || simulationLoading ? 'Start' : 'Coming soon'}
-            disabled={!simulationAvailable}
-            onStart={() => router.push('/practice/simulation')}
+            buttonLabel={
+              openAttempt
+                ? attemptLines?.timeUp
+                  ? 'View results'
+                  : 'Resume attempt'
+                : simulationAvailable || simulationLoading
+                  ? 'Start'
+                  : 'Coming soon'
+            }
+            disabled={!openAttempt && !simulationAvailable}
+            onStart={() => {
+              if (openAttempt) {
+                prepareResume(openAttempt);
+                router.push('/practice/targeted');
+              } else {
+                router.push('/practice/simulation');
+              }
+            }}
+            secondaryAction={
+              openAttempt
+                ? {
+                    label: 'Start over',
+                    onClick: () => {
+                      void startOver(openAttempt)
+                        .then(() => router.push('/practice/simulation'))
+                        .catch(() => undefined);
+                    },
+                  }
+                : undefined
+            }
           />
         </div>
 

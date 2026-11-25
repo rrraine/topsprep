@@ -10,6 +10,7 @@ import {
   type PracticeResponseResult,
   type PracticeSessionSummary,
   type RubricCriterionScore,
+  type SimulationResumeState,
   type StudentPracticeItem,
 } from '@topsprep/types';
 import { readApiErrorMessage } from '@topsprep/ui/api-error';
@@ -40,6 +41,19 @@ export async function fetchPracticeSession(sessionId: string): Promise<PracticeS
   );
   if (!response.ok) throw new Error(`Failed to load practice session: ${response.status}`);
   return (await response.json()) as PracticeSessionSummary;
+}
+
+/**
+ * @description `GET /student/practice/sessions/:id/resume` — the saved answers of an in-progress
+ * Simulation Exam (own answers only; feedback only for check "each").
+ */
+export async function fetchSimulationResume(sessionId: string): Promise<SimulationResumeState> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/resume`,
+    { credentials: 'include', headers: { ...authHeader() } },
+  );
+  if (!response.ok) throw new Error(`Failed to load the saved answers: ${response.status}`);
+  return (await response.json()) as SimulationResumeState;
 }
 
 /**
