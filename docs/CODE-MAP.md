@@ -144,6 +144,22 @@ re-run of anything that still exists. The pre-assessment doesn't depend on this 
   An import entry names its topic by `topicId` OR `topicCode` (exactly one; codes are stable across databases). `packages/db/seed-data/practical-dev-questions.json` (built by `build-practical-dev-questions.ts`) holds 10 original diagram questions for dev testing; imports are DRAFTs only, approved in Admin > Review queue.
 - `packages/db/src/import-simulation-exam.ts` + `simulation-exam.util.ts`: `pnpm import:simulation-exam <private.json> [--dry-run]`. Loads a private fixed paper (`{ name, items[{ position, points, topicCode, type, question, ...}] }`) as DRAFT + QuestionDraft rows plus `SimulationExamItem`s in one transaction (idempotent by exam name). Input must be outside the repo or under git-ignored `packages/db/seed-data/private/`; image contexts are copied to `apps/student/public/question-images/simulation-<slug>-<position>.<ext>`. Child rows come from the shared `buildQuestionChildRows` in `@topsprep/types` (also used by `content-bank.service.ts`).
 
+## TOPCIT Simulation Exam
+
+- Student routes (`StudentController`): `GET /student/simulation-exams` (published papers),
+  `GET /student/simulation-exams/open` (own open attempt), `GET /student/practice/sessions/:id/resume`
+  (saved answers), `POST /student/practice/sessions/:id/abandon`. The attempt itself reuses the
+  TARGETED practice-session routes with `simulationExamId` in the start body.
+- Services: `progress-sync/` (fixed-paper routing, `simulation-exam.util.ts`, time limit with a 30 s
+  grace, `listAvailableSimulationExams`), `student.service.ts` (feedback withheld for "end", results
+  locked until submit, paper points on grading). Mastery is untouched; streaks still count.
+- Data: `simulation_exams` + `simulation_exam_items`; pool reads use `POOL_QUESTION_FILTER`.
+- Scripts: `pnpm import:simulation-exam` (drafts) then `pnpm publish:simulation-exam --exam "<name>"
+--approved-by "<who>" [--dry-run] [--yes]` (`publish-simulation-exam.ts`): the only publisher of
+  the paper; refuses unless every item is a clean draft, one transaction, no-op when published.
+- Student pages: card on `app/practice/page.tsx`, options + start at `app/practice/simulation/page.tsx`,
+  attempt in `AdaptivePracticeHost`, results at `app/sessions/[id]/results`.
+
 ## Frontend data layer (`apps/student/lib/`)
 
 Every `*-api.ts` file is real (calls the actual backend via `authorizedFetch`) unless noted.

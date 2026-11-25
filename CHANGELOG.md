@@ -28,6 +28,9 @@ validates this file in CI.
 
 ### Student
 
+- **A new TOPCIT Simulation Exam on the Practice page lets you sit one fixed paper.** Choose
+  instant feedback or feedback at the end, and no time limit or a timer of 60 to 180 minutes. You
+  get raw points out of the paper total, and you can resume an unfinished attempt. (PR #TBD)
 - **A new Practical Playground on the Review page lets you practise design and coding tasks.** Draw
   a use case, class, sequence, activity, state, ERD or flowchart diagram on a real draw.io canvas,
   or write code, and get AI feedback against a model answer. Practical questions also show up in

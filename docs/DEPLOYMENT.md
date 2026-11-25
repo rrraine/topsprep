@@ -128,6 +128,15 @@ and avoids burning Neon's free-tier compute quota on normal dev work. **Keep the
 major version pinned to whatever Neon provisions**, so a migration behaves the same locally and on
 Neon.
 
+### Importing and publishing the simulation exam paper
+
+1. Keep the paper JSON and its figure files outside the repo (or under git-ignored `packages/db/seed-data/private/`).
+2. Point `DIRECT_URL` at the target database, then `pnpm import:simulation-exam <paper.json> --dry-run`, then run it for real (drafts only).
+3. Figures are copied to `apps/student/public/question-images/`; commit those files so the Student app serves them.
+4. Publish: `pnpm publish:simulation-exam --exam "<name>" --approved-by "<who>" --dry-run`, then without `--dry-run`.
+5. A non-localhost host prints the host and also needs `--yes`. Re-running is a no-op; a partly published paper is refused.
+6. The tables must exist first (`migrate:deploy`; see `docs/SCHEMA-CHANGES.md` §7b).
+
 ## 6. Monitoring
 
 - `deploy.sh` checks `/health` after every deploy and fails the workflow if the API doesn't answer

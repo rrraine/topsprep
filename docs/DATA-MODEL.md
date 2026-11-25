@@ -1265,6 +1265,30 @@ retained alongside it for analytics and future recalibration.
 :::
 :::
 
+### Simulation exam paper
+
+::: e-head
+[SimulationExam]{.e-model} [simulation_exams]{.e-table}
+:::
+
+::: e-body
+One fixed paper (`id`, `name`, `createdAt`). Parent of its slots.
+:::
+
+::: e-head
+[SimulationExamItem]{.e-model} [simulation_exam_items]{.e-table}
+:::
+
+::: e-body
+One slot: `examId` (FK, cascade), `questionId` (FK to `Question`, restrict, unique so a question is
+on at most one paper), `position` (>0), `points` (>0); unique `(examId, position)`.
+
+**Provenance:** simulation-set questions are real TOPCIT simulation material, the one sanctioned
+exception to "no real exam items" (`CLOSED_DECISIONS.md`, 2026-11-24). They are kept out of the
+original-authored bank by membership of this table: `POOL_QUESTION_FILTER` drops them from Zen,
+targeted practice, counts and the Mock Exam pool, while id-based serve/grade reads still reach them.
+:::
+
 ::: {#relationships .section}
 
 ## Part 5 · Relationships
