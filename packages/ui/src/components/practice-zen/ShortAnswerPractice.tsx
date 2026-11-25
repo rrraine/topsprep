@@ -18,7 +18,7 @@ import {
   FREE_TEXT_ERROR_LABEL,
   ShortAnswerBlanks,
   splitBlanks,
-  splitSubQuestionPrompt,
+  splitPromptForDisplay,
   SubQuestionAnswer,
   SubQuestionNote,
 } from '../shared/AnswerInputs';
@@ -294,8 +294,7 @@ export function ShortAnswerPractice({
         : 'Short answer';
   // The prompt itself carries the `///SUBQUESTIONS` block when there is one — split it into the
   // shared stem (shown once, above) and each part's own statement (shown in its own tab).
-  const { stem: promptStem, parts: subPrompts } =
-    subCount > 1 ? splitSubQuestionPrompt(question.prompt) : { stem: question.prompt, parts: [] };
+  const { stem: promptStem, parts: subPrompts } = splitPromptForDisplay(question.prompt, subCount);
   const wordCount = answerDraft.trim().length === 0 ? 0 : answerDraft.trim().split(/\s+/).length;
   // Deterministic pre-AI gate (Description/Critical Thinking only — Short Answer is exact-match,
   // one-word correct answers are expected there). Recomputed every render so the Submit button's

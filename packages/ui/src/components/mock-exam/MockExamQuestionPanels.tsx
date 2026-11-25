@@ -10,7 +10,7 @@ import { DrawioCanvas } from '../diagram/DrawioCanvas';
 import { ExampleCodeBlock } from '../practice-zen/ExampleCodeBlock';
 import {
   ShortAnswerBlanks,
-  splitSubQuestionPrompt,
+  splitPromptForDisplay,
   SubQuestionAnswer,
   SubQuestionNote,
 } from '../shared/AnswerInputs';
@@ -119,10 +119,9 @@ export function MockExamQuestion({
   const optionFontPx = EXAM_OPTION_FONT_PX[zoomLevel] ?? EXAM_OPTION_FONT_PX[1];
   const answered = value.trim().length > 0;
   const subCount = question.type === 'short-answer' ? (question.subQuestionCount ?? 0) : 0;
-  // The prompt itself carries the `///SUBQUESTIONS` block when there is one — split it into the
-  // shared stem (shown once, above) and each part's own statement (shown in its own tab).
-  const { stem: promptStem, parts: subPrompts } =
-    subCount > 1 ? splitSubQuestionPrompt(question.prompt) : { stem: question.prompt, parts: [] };
+  // The main card shows only the stem (plus "(N subquestions)" and the Example); each part's own
+  // statement appears only under its Question 1 | Question 2 button, above its answer box.
+  const { stem: promptStem, parts: subPrompts } = splitPromptForDisplay(question.prompt, subCount);
   const blankCount =
     question.type === 'short-answer' ? Math.max(1, question.requiredCount ?? 1) : 1;
   // Deterministic pre-AI gate (Descriptive/Critical Thinking only — `typeLabel` is the one field

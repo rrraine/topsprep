@@ -28,9 +28,9 @@ validates this file in CI.
 
 ### Student
 
-- **Multi-part questions now show each part under its Question 1 / Question 2 button.**
-  Switching parts shows that part's statement and its answer box, in the Mock Exam and every practice
-  mode. (PR #TBD)
+- **Multi-part questions now show each part under its Question 1 / Question 2 button.** The main
+  question box keeps only the question and the "(2 subquestions)" label; each part's text appears
+  above its own answer box, in the Mock Exam, the Simulation Exam and every practice mode. (PR #TBD)
 - **A new TOPCIT Simulation Exam on the Practice page lets you sit one fixed paper.** Choose
   instant feedback or feedback at the end, and no time limit or a timer of 60 to 180 minutes. You
   get raw points out of the paper total, and you can resume an unfinished attempt. (PR #101)

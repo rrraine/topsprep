@@ -7,6 +7,7 @@ import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { WarningIcon } from '../icons/WarningIcon';
 import { XIcon } from '../icons/XIcon';
 import { MarkdownText } from './MarkdownText';
+import { splitPromptForDisplay, splitSubQuestionPrompt } from './sub-question-prompt';
 
 // Re-exported so existing importers (`ShortAnswerPractice`, `MockExamQuestionPanels`) don't need
 // to reach into `@topsprep/types` directly — the encode/decode convention itself now lives there
@@ -112,36 +113,9 @@ export function ShortAnswerBlanks({
   );
 }
 
-// --- Sub-question prompts (the content bank's `///SUBQUESTIONS` block) -------------------------
+// --- Sub-question prompts: split/display rules live in `sub-question-prompt.ts` (pure, tested) --
 
-const SUBQUESTIONS_MARKER = '///SUBQUESTIONS';
-const SUB_PART_HEADER = /\/\/\/\((\d+)\)\s*\n?/g;
-
-/** Splits a `Question.questionText` authored with the content bank's `///SUBQUESTIONS` block —
- *  the shared stem, then `///SUBQUESTIONS` on its own line, then one `///(1)`/`///(2)`… header
- *  per part — into that stem and each part's own statement. A prompt without the marker (every
- *  single-part question, and multi-part ones written before this convention) comes back as the
- *  stem whole with no parts; the caller falls back to showing it unsplit. */
-export function splitSubQuestionPrompt(prompt: string): { stem: string; parts: string[] } {
-  const markerIndex = prompt.indexOf(SUBQUESTIONS_MARKER);
-  if (markerIndex === -1) return { stem: prompt, parts: [] };
-
-  const stem = prompt.slice(0, markerIndex).trim();
-  const block = prompt.slice(markerIndex + SUBQUESTIONS_MARKER.length);
-  const headers = [...block.matchAll(SUB_PART_HEADER)];
-  if (headers.length === 0) return { stem, parts: [] };
-
-  const byIndex = new Map<number, string>();
-  headers.forEach((header, position) => {
-    const index = Number(header[1]) - 1;
-    const start = header.index! + header[0].length;
-    const end = position + 1 < headers.length ? headers[position + 1]!.index! : block.length;
-    byIndex.set(index, block.slice(start, end).trim());
-  });
-
-  const parts = Array.from({ length: headers.length }, (_, index) => byIndex.get(index) ?? '');
-  return { stem, parts };
-}
+export { splitPromptForDisplay, splitSubQuestionPrompt };
 
 // --- Sub-questions (Question 1 | Question 2 …) --------------------------------------------------
 // `encodeSubAnswers`/`decodeSubAnswers` live in `@topsprep/types` (imported and re-exported
