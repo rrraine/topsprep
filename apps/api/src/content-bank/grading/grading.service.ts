@@ -3,7 +3,6 @@ import {
   CODE_RUBRIC,
   decodeSubAnswers,
   DIAGRAM_RUBRIC,
-  DESCRIPTIVE_POINTS,
   DESCRIPTIVE_RUBRIC,
   validateFreeTextResponse,
   type GradingMethod,
@@ -208,9 +207,18 @@ function rejectTooShort(base: ItemGradingResult): ItemGradingResult {
 export class GradingService {
   constructor(private readonly aiGateway: AiGatewayService) {}
 
-  async grade(item: GradableItem, answer: PracticeItemAnswer): Promise<ItemGradingResult> {
+  /**
+   * @param options.maxPoints - Per-paper points override (Simulation Exam): replaces the item's
+   *   own fixed points, caps the awarded score, and is the total every rubric/short-answer split
+   *   is taken from.
+   */
+  async grade(
+    item: GradableItem,
+    answer: PracticeItemAnswer,
+    options?: { maxPoints?: number },
+  ): Promise<ItemGradingResult> {
     const { content } = item;
-    const maxPoints = maxPointsFor(content);
+    const maxPoints = options?.maxPoints ?? maxPointsFor(content);
     const base = emptyResult(maxPoints);
 
     if (content.type === 'multiple-choice' && answer.type === 'multiple-choice') {
@@ -224,7 +232,7 @@ export class GradingService {
     }
 
     if (content.type === 'short-answer' && answer.type === 'short-answer') {
-      const grade = gradeShortAnswer(content.data, answer.answers);
+      const grade = gradeShortAnswer(content.data, answer.answers, maxPoints);
       return { ...base, ...grade };
     }
 
@@ -238,7 +246,7 @@ export class GradingService {
           modelAnswerParts: content.data.modelAnswerParts,
           studentAnswer: answer.text,
           subQuestionCount: content.data.subQuestionCount,
-          totalPoints: DESCRIPTIVE_POINTS,
+          totalPoints: maxPoints,
           rubric: DESCRIPTIVE_RUBRIC,
         }),
       );
@@ -257,7 +265,7 @@ export class GradingService {
           modelAnswerParts: content.data.modelAnswerParts,
           studentAnswer: answer.text,
           subQuestionCount: content.data.subQuestionCount,
-          totalPoints: content.score,
+          totalPoints: maxPoints,
           rubric: DESCRIPTIVE_RUBRIC,
         }),
       );
@@ -273,7 +281,7 @@ export class GradingService {
           question: questionWithContext(item),
           modelAnswer: diagramToMermaid(parseDrawioXml(content.data.modelDiagramXml)),
           studentAnswer: diagramToMermaid(parseDrawioXml(answer.xml)),
-          totalPoints: content.score,
+          totalPoints: maxPoints,
           rubric: DIAGRAM_RUBRIC,
         }),
       );
@@ -288,7 +296,7 @@ export class GradingService {
           question: questionWithContext(item),
           modelAnswer: content.data.modelCode,
           studentAnswer: answer.code,
-          totalPoints: content.score,
+          totalPoints: maxPoints,
           rubric: CODE_RUBRIC,
           // Trusted grader-side text (not the fenced student answer): the language the code is in.
           context: `Language: ${answer.language}`,

@@ -2,6 +2,7 @@ import { QuestionType } from '@topsprep/db';
 import { describe, expect, it } from 'vitest';
 import type { SessionDomainDeltaRow, SessionResponseDetail } from '../progress-sync/index.js';
 import {
+  buildSessionResult,
   buildSessionResultDomainDeltas,
   buildSessionResultItems,
   buildSessionResultTopicDeltas,
@@ -167,6 +168,56 @@ describe('sessionResultTitle', () => {
     expect(sessionResultTitle('TARGETED', 4, true)).toBe('Practical Playground #4 complete');
     expect(sessionResultTitle('TARGETED', 4, false)).toBe('Practice Session #4 complete');
     expect(sessionResultTitle('ZEN', 3, true)).toBe('Zen Session #3 complete');
+  });
+});
+
+describe('sessionResultTitle (simulation)', () => {
+  it('names a simulation run "TOPCIT Simulation Exam #N"', () => {
+    expect(sessionResultTitle('TARGETED', 2, false, true)).toBe(
+      'TOPCIT Simulation Exam #2 complete',
+    );
+  });
+
+  it('leaves the other modes untouched', () => {
+    expect(sessionResultTitle('TARGETED', 2, false, false)).toBe('Practice Session #2 complete');
+    expect(sessionResultTitle('ZEN', 2, false, false)).toBe('Zen Session #2 complete');
+  });
+});
+
+describe('buildSessionResult (simulation)', () => {
+  const base = {
+    id: 's1',
+    mode: 'TARGETED' as const,
+    sessionNumber: 1,
+    domainDeltas: [],
+    topicDeltas: null,
+  };
+
+  it('carries the paper total for a simulation run and lists the whole paper', () => {
+    const result = buildSessionResult({
+      ...base,
+      simulation: true,
+      paperTotalPoints: 510,
+      responses: [
+        mcqResponse(),
+        mcqResponse({
+          questionId: 'item_2',
+          answered: false,
+          isCorrect: null,
+          pointsAwarded: null,
+          maxPoints: 20,
+        }),
+      ],
+    });
+    expect(result.paperTotalPoints).toBe(510);
+    expect(result.title).toBe('TOPCIT Simulation Exam #1 complete');
+    expect(result.items).toHaveLength(2);
+    expect(result.items[1]?.status).toBe('unanswered');
+  });
+
+  it('omits paperTotalPoints for ordinary sessions', () => {
+    const result = buildSessionResult({ ...base, responses: [mcqResponse()] });
+    expect('paperTotalPoints' in result).toBe(false);
   });
 });
 

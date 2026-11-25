@@ -74,6 +74,9 @@ export interface SessionResult {
   /** "Zen Session #N complete" / "Practice Session #N complete" / "Mock Exam #N review". */
   title: string;
   mode: 'ZEN' | 'TARGETED' | 'MOCK_EXAM';
+  /** TOPCIT Simulation Exam only — the paper's total points: the score's denominator, however
+   *  many questions were answered. Absent for every other session. */
+  paperTotalPoints?: number;
   items: SessionResultItem[];
   domainDeltas: SessionResultDomainDelta[];
   /** TARGETED only — one row per topic chosen in Practice setup; `null` for Zen. */

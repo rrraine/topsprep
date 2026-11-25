@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  PUBLISHED_QUESTION_FILTER,
+  POOL_QUESTION_FILTER,
   QuestionType,
   Role,
   SessionMode,
@@ -41,6 +41,14 @@ import {
   type RoutingCandidate,
   type RoutingItemType,
 } from './item-routing.util.js';
+import { SIMULATION_TIME_GRACE_SECONDS } from './constants/simulation-exam.constant.js';
+import {
+  isSimulationAttemptStale,
+  isSimulationTimeUp,
+  loadSimulationPaper,
+  paperPointsById,
+  paperTotalPoints,
+} from './simulation-exam.util.js';
 import { startOfStudyDay, studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 import {
   nearestTopicPrior,
@@ -178,6 +186,10 @@ export interface RecentSessionInfo {
   sessionNumber: number | null;
   /** Targeted only — the session was a Practical Playground run (`config.practicalOnly`). */
   practicalOnly: boolean;
+  /** Simulation Exam only — sum of the paper's per-question points (the score's denominator). */
+  paperTotalPoints?: number;
+  /** Simulation Exam only — the session ran a TOPCIT Simulation Exam paper. */
+  simulation?: boolean;
   /** Targeted only — names of the Topics the session was started against, in pick order. Empty
    *  when none can be resolved (e.g. a Topic was removed). */
   targetedTopicNames: string[];
@@ -213,6 +225,15 @@ export interface PracticeSessionInfo {
   practicalOnly: boolean;
   /** Items already answered in this session, in answer order. */
   answeredItemIds: string[];
+  startedAt: Date;
+  /** Targeted only — the stored `PracticeConfig.timeLimitMin`. */
+  timeLimitMin?: number;
+  /** Targeted only — the stored `PracticeConfig.check`. */
+  check?: 'each' | 'end';
+  /** Simulation Exam only. */
+  simulationExamId?: string;
+  /** Simulation Exam only — sum of the paper's per-question points. */
+  paperTotalPoints?: number;
 }
 
 /** One given item's raw data for the Results page — see `getSessionResponseDetails`. Skipped
@@ -275,6 +296,9 @@ export interface RoutedItemIds {
   itemIds: string[];
   /** Fewer than `count` items were left — every item in scope has been served this session. */
   exhausted: boolean;
+  /** Simulation Exam only — the paper points of the routed paper (`questionId` to points), so the
+   *  caller can show the paper value instead of each question's own fixed points. */
+  paperPoints?: Record<string, number>;
 }
 
 // `Domain` is only recorded once, on `Section` — reaching it from a Topic walks the whole chain.
@@ -362,6 +386,63 @@ function isPracticalOnly(config: unknown): boolean {
   return (config as { practicalOnly?: unknown } | null)?.practicalOnly === true;
 }
 
+/** The stored TARGETED config's `timeLimitMin`/`check`, for the session header's countdown. */
+function targetedConfigFields(
+  config: unknown,
+): Pick<PracticeSessionInfo, 'timeLimitMin' | 'check'> {
+  const stored = (config ?? {}) as { timeLimitMin?: unknown; check?: unknown };
+  return {
+    ...(typeof stored.timeLimitMin === 'number' ? { timeLimitMin: stored.timeLimitMin } : {}),
+    ...(stored.check === 'each' || stored.check === 'end' ? { check: stored.check } : {}),
+  };
+}
+
+/**
+ * Whether a stored session `config` JSON marks a TOPCIT Simulation Exam attempt (a string
+ * `simulationExamId`). Such attempts are study activity but never mastery or answer-stat evidence.
+ */
+export function isSimulationConfig(config: unknown): config is { simulationExamId: string } {
+  return typeof (config as { simulationExamId?: unknown } | null)?.simulationExamId === 'string';
+}
+
+/**
+ * Prisma `where` for "this session is NOT a Simulation Exam attempt". A JSON-path `NOT (...)`
+ * would also drop sessions whose `config` is NULL or lacks the key (SQL three-valued logic), so it
+ * is written positively instead: the extracted path IS NULL (`equals: DbNull`) — true for a NULL
+ * `config` (ZEN/MOCK_EXAM) and for a config without `simulationExamId`. Checked against Postgres.
+ */
+export const NOT_SIMULATION_SESSION: Prisma.PracticeSessionWhereInput = {
+  config: { path: ['simulationExamId'], equals: Prisma.DbNull },
+};
+
+/**
+ * Prisma `where` narrowing a session count to the session's own numbering series: a Simulation
+ * Exam is numbered among simulation sessions (positive form: the `simulationExamId` path is NOT
+ * NULL), a Practical Playground run among Playground runs, a plain Targeted "Practice Session"
+ * among Targeted sessions that are neither, and Zen/Mock Exam among their whole mode.
+ */
+export function sessionSeriesWhere(
+  mode: SessionMode,
+  config: unknown,
+): Prisma.PracticeSessionWhereInput {
+  if (mode !== SessionMode.TARGETED) return {};
+  if (isSimulationConfig(config)) {
+    return { config: { path: ['simulationExamId'], not: Prisma.DbNull } };
+  }
+  if (isPracticalOnly(config)) return { config: { path: ['practicalOnly'], equals: true } };
+  return {
+    AND: [
+      NOT_SIMULATION_SESSION,
+      {
+        OR: [
+          { config: { path: ['practicalOnly'], equals: Prisma.DbNull } },
+          { config: { path: ['practicalOnly'], equals: false } },
+        ],
+      },
+    ],
+  };
+}
+
 /** `ContentBankItemType`/`LibraryQuestionType` → `QuestionType` — the same mapping
  *  `ContentBankService`'s (private) `fromContentBankItemType` makes, duplicated here in miniature
  *  rather than importing across modules (progress-sync has no other content-bank dependency). */
@@ -395,7 +476,11 @@ async function loadTopicObservations(
       userId,
       question: { topicId: { in: topicIds } },
       isCorrect: { not: null },
-      ...(options?.modes ? { session: { mode: { in: options.modes } } } : {}),
+      // Simulation Exam attempts are never mastery evidence — see `NOT_SIMULATION_SESSION`.
+      session: {
+        ...NOT_SIMULATION_SESSION,
+        ...(options?.modes ? { mode: { in: options.modes } } : {}),
+      },
     },
     orderBy: { recordedAt: 'asc' },
     select: {
@@ -630,6 +715,32 @@ export class ProgressSyncService {
   }
 
   /**
+   * @description The Simulation Exams a student can start: only an exam whose every paper slot is
+   * published (a complete paper). An exam with an unpublished slot, or no slots, is left out, so
+   * the list is empty until the paper is fully approved.
+   */
+  async listAvailableSimulationExams(): Promise<
+    { id: string; name: string; itemCount: number; totalPoints: number }[]
+  > {
+    const exams = await this.prisma.simulationExam.findMany({
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, name: true, _count: { select: { items: true } } },
+    });
+    const available: { id: string; name: string; itemCount: number; totalPoints: number }[] = [];
+    for (const exam of exams) {
+      const paper = await loadSimulationPaper(this.prisma, exam.id);
+      if (paper.length === 0 || paper.length !== exam._count.items) continue;
+      available.push({
+        id: exam.id,
+        name: exam.name,
+        itemCount: paper.length,
+        totalPoints: paperTotalPoints(paper),
+      });
+    }
+    return available;
+  }
+
+  /**
    * @description Starts a new practice session for `userId`. `config` (the Library Practice
    * setup's `PracticeConfig`) is required for TARGETED and forbidden for every other mode —
    * rejected rather than silently stored (the DB's `practice_sessions_config_scoped` CHECK
@@ -646,9 +757,39 @@ export class ProgressSyncService {
     if (mode === SessionMode.TARGETED && !config) {
       throw new BadRequestException('TARGETED sessions need a config');
     }
+    let storedConfig = config;
+    if (config?.simulationExamId) {
+      if (config.practicalOnly) {
+        throw new BadRequestException('A simulation exam cannot be a Practical Playground run');
+      }
+      const paper = await loadSimulationPaper(this.prisma, config.simulationExamId);
+      if (paper.length === 0) {
+        throw new BadRequestException('No simulation exam is available yet');
+      }
+      // A half-published paper would end early, so it is refused until every slot is published.
+      const slotCount = await this.prisma.simulationExamItem.count({
+        where: { examId: config.simulationExamId },
+      });
+      if (paper.length !== slotCount) {
+        throw new BadRequestException('No simulation exam is available yet');
+      }
+      // The paper is fixed: the session's length is always the paper's, whatever the client sent.
+      // Only the validated simulation fields are kept, so a crafted body can't leave junk in
+      // `domain`/`subtopicIds`/`types` for later readers of the stored config.
+      storedConfig = {
+        domain: '',
+        subtopicIds: [],
+        types: [],
+        count: paper.length,
+        timeLimitMin: config.timeLimitMin,
+        check: config.check,
+        simulationExamId: config.simulationExamId,
+      };
+      return this.createSimulationSession(userId, mode, storedConfig);
+    }
     if (config?.practicalOnly) {
       const practicalCount = await this.prisma.question.count({
-        where: { ...PUBLISHED_QUESTION_FILTER, practicalKind: { not: null } },
+        where: { ...POOL_QUESTION_FILTER, practicalKind: { not: null } },
       });
       if (practicalCount === 0) {
         throw new BadRequestException('No practical questions are available yet');
@@ -659,12 +800,40 @@ export class ProgressSyncService {
       data: {
         userId,
         mode,
-        config: config ? (config as unknown as Prisma.InputJsonValue) : undefined,
+        config: storedConfig ? (storedConfig as unknown as Prisma.InputJsonValue) : undefined,
       },
     });
   }
 
   /**
+   * Creates a Simulation Exam attempt unless the student already has one open. The check and the
+   * insert run under a per-student advisory lock (the same mechanism as Mock Exam's one-open rule)
+   * so two simultaneous starts can't both succeed.
+   */
+  private async createSimulationSession(
+    userId: string,
+    mode: SessionMode,
+    config: PracticeConfig,
+  ): Promise<PracticeSession> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sim-start:${userId}`}))`;
+      const open = await tx.practiceSession.findFirst({
+        where: {
+          userId,
+          mode: SessionMode.TARGETED,
+          status: SessionStatus.IN_PROGRESS,
+          config: { path: ['simulationExamId'], not: Prisma.DbNull },
+        },
+        select: { id: true },
+      });
+      if (open) {
+        throw new ConflictException('You already have a simulation attempt in progress');
+      }
+      return tx.practiceSession.create({
+        data: { userId, mode, config: config as unknown as Prisma.InputJsonValue },
+      });
+    });
+  } /**
    * @description Bulk-flips every student's stale `IN_PROGRESS` ZEN/TARGETED sessions to
    * `ABANDONED` — the real scheduled-job replacement for the old per-`startSession` lazy sweep
    * (removed as collateral damage of the questions-schema rewrite; see `docs/TO-RESOLVE.md` #24).
@@ -672,6 +841,10 @@ export class ProgressSyncService {
    * `finalizeExpiredAttempts` instead, since it already used the week's attempt and must be
    * scored, not discarded. Called on a timer by `PracticeSessionCleanupTask`, not from any
    * request path, so it never blocks a student-facing response.
+   *
+   * Simulation Exam attempts are swept on their own clock: a timed one whose limit has passed is
+   * SUBMITTED (completed and scored, never abandoned); an untimed one is a long sitting a student
+   * resumes, so it survives for days (`isSimulationAttemptStale`) before being abandoned.
    */
   async sweepAbandonedSessions(): Promise<number> {
     const staleThreshold = new Date(Date.now() - STALE_SESSION_HOURS * 60 * 60 * 1000);
@@ -680,10 +853,156 @@ export class ProgressSyncService {
         status: SessionStatus.IN_PROGRESS,
         startedAt: { lt: staleThreshold },
         mode: { not: SessionMode.MOCK_EXAM },
+        ...NOT_SIMULATION_SESSION,
       },
       data: { status: SessionStatus.ABANDONED },
     });
-    return count;
+
+    const simulations = await this.prisma.practiceSession.findMany({
+      where: {
+        status: SessionStatus.IN_PROGRESS,
+        mode: SessionMode.TARGETED,
+        config: { path: ['simulationExamId'], not: Prisma.DbNull },
+      },
+      select: { id: true, userId: true, startedAt: true, config: true },
+    });
+
+    // A timed attempt that ran out is SUBMITTED and scored (its answers and unopened questions
+    // count), exactly as Mock Exam's `finalizeExpiredAttempts` does, never discarded.
+    let swept = count;
+    for (const row of simulations) {
+      if (!isSimulationTimeUp(row.config, row.startedAt, SIMULATION_TIME_GRACE_SECONDS)) continue;
+      try {
+        await this.completeSession(row.userId, row.id, []);
+        swept += 1;
+      } catch {
+        // Raced with the student's own submit, or a transient failure: the next hourly run retries.
+      }
+    }
+
+    const abandonIds = simulations
+      .filter((row) => isSimulationAttemptStale(row.config, row.startedAt))
+      .map((row) => row.id);
+    if (abandonIds.length === 0) return swept;
+    const simulationSwept = await this.prisma.practiceSession.updateMany({
+      where: { id: { in: abandonIds }, status: SessionStatus.IN_PROGRESS },
+      data: { status: SessionStatus.ABANDONED },
+    });
+    return swept + simulationSwept.count;
+  }
+
+  /**
+   * @description The student's open (`IN_PROGRESS`) Simulation Exam attempt, newest first, with
+   * how many questions are answered out of the paper; `null` when there is none. Lets the Review
+   * card and options page offer "Resume attempt" instead of silently starting another.
+   */
+  async getOpenSimulationSession(userId: string): Promise<{
+    id: string;
+    simulationExamId: string;
+    startedAt: Date;
+    timeLimitMin: number;
+    check: 'each' | 'end';
+    answeredCount: number;
+    totalCount: number;
+  } | null> {
+    const open = await this.prisma.practiceSession.findMany({
+      where: {
+        userId,
+        mode: SessionMode.TARGETED,
+        status: SessionStatus.IN_PROGRESS,
+        config: { path: ['simulationExamId'], not: Prisma.DbNull },
+      },
+      orderBy: { startedAt: 'desc' },
+      take: 1,
+    });
+    const session = open[0];
+    if (!session || !isSimulationConfig(session.config)) return null;
+    const config = session.config as unknown as {
+      simulationExamId: string;
+      timeLimitMin?: number;
+      check?: 'each' | 'end';
+    };
+    const [paper, answeredCount] = await Promise.all([
+      loadSimulationPaper(this.prisma, config.simulationExamId),
+      this.prisma.questionResponse.count({ where: { sessionId: session.id } }),
+    ]);
+    return {
+      id: session.id,
+      simulationExamId: config.simulationExamId,
+      startedAt: session.startedAt,
+      timeLimitMin: config.timeLimitMin ?? 0,
+      check: config.check === 'end' ? 'end' : 'each',
+      answeredCount,
+      totalCount: paper.length,
+    };
+  }
+
+  /**
+   * @description What reopening an in-progress Simulation Exam needs, owner-only: the paper order,
+   * the paper points, and the student's own saved answers. Deliberately selects only
+   * `questionId` + `responsePayload` — never correctness, points or any key — so a `check: 'end'`
+   * attempt cannot leak through this read. (For `check: 'each'` the caller adds the feedback the
+   * student already saw.) 404 for another student's session, 400 if it is not an in-progress
+   * Simulation Exam attempt.
+   */
+  async getSimulationResumeBase(
+    userId: string,
+    sessionId: string,
+  ): Promise<{
+    check: 'each' | 'end';
+    paperOrder: string[];
+    paperPoints: Map<string, number>;
+    answers: { questionId: string; responsePayload: unknown }[];
+  }> {
+    const session = await this.loadOwnedSimulationSession(userId, sessionId);
+    if (session.status !== SessionStatus.IN_PROGRESS) {
+      throw new BadRequestException('Session is not in progress');
+    }
+    const config = session.config as unknown as { simulationExamId: string; check?: string };
+    const [paper, answers] = await Promise.all([
+      loadSimulationPaper(this.prisma, config.simulationExamId),
+      this.prisma.questionResponse.findMany({
+        where: { sessionId },
+        select: { questionId: true, responsePayload: true },
+      }),
+    ]);
+    const order = new Map(paper.map((slot, index) => [slot.questionId, index]));
+    return {
+      check: config.check === 'end' ? 'end' : 'each',
+      paperOrder: paper.map((slot) => slot.questionId),
+      paperPoints: paperPointsById(paper),
+      answers: [...answers].sort(
+        (a, b) => (order.get(a.questionId) ?? 0) - (order.get(b.questionId) ?? 0),
+      ),
+    };
+  }
+
+  /**
+   * @description "Start over": abandons the student's own in-progress Simulation Exam attempt (no
+   * results, no streak credit) so a fresh one can start. 404 for another student's session or a
+   * session that is not a Simulation Exam attempt; a no-op if it is already closed.
+   */
+  async abandonSimulationSession(userId: string, sessionId: string): Promise<void> {
+    await this.loadOwnedSimulationSession(userId, sessionId);
+    await this.prisma.practiceSession.updateMany({
+      where: { id: sessionId, userId, status: SessionStatus.IN_PROGRESS },
+      data: { status: SessionStatus.ABANDONED },
+    });
+  }
+
+  /** Owner-checked load of a Simulation Exam session; anything else reads as not found/bad. */
+  private async loadOwnedSimulationSession(
+    userId: string,
+    sessionId: string,
+  ): Promise<PracticeSession> {
+    const session = await this.prisma.practiceSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException('Practice session not found');
+    }
+    if (!isSimulationConfig(session.config)) {
+      throw new NotFoundException('Practice session not found');
+    }
+    return session;
   }
 
   /**
@@ -723,10 +1042,33 @@ export class ProgressSyncService {
         where: { sessionId },
         select: { questionId: true },
       });
+      // A Simulation Exam attempt covers the whole fixed paper, so every paper question counts as
+      // served: one never opened still shows in Results (as skipped, at 0 points).
+      const sessionRow = await tx.practiceSession.findUnique({
+        where: { id: sessionId },
+        select: { config: true },
+      });
+      const paperIds = isSimulationConfig(sessionRow?.config)
+        ? (await loadSimulationPaper(tx, sessionRow.config.simulationExamId)).map(
+            (slot) => slot.questionId,
+          )
+        : [];
       const servedItemIds = [
-        ...new Set([...viewedItemIds, ...allResponses.map((response) => response.questionId)]),
+        ...new Set([
+          ...paperIds,
+          ...viewedItemIds,
+          ...allResponses.map((response) => response.questionId),
+        ]),
       ];
       await tx.practiceSession.update({ where: { id: sessionId }, data: { servedItemIds } });
+
+      // A Simulation Exam attempt never moves mastery, so it leaves no Radar/Knowledge Map trend
+      // point either — it still completes (and counts as study activity) above.
+      const completed = await tx.practiceSession.findFirst({
+        where: { id: sessionId, ...NOT_SIMULATION_SESSION },
+        select: { id: true },
+      });
+      if (!completed) return;
 
       const responses = await tx.questionResponse.findMany({
         where: { sessionId, isCorrect: { not: null } },
@@ -844,13 +1186,15 @@ export class ProgressSyncService {
    *  ungraded/self-assessed responses, so accuracy only counts real grades. */
   async getAnswerStatsSince(userId: string, since: Date, until?: Date): Promise<AnswerStats> {
     const recordedAt = until ? { gte: since, lt: until } : { gte: since };
+    // Simulation Exam answers stay out of the weekly stats (they are not practice).
+    const notSimulation = { session: NOT_SIMULATION_SESSION };
     const [answered, graded, correct] = await Promise.all([
-      this.prisma.questionResponse.count({ where: { userId, recordedAt } }),
+      this.prisma.questionResponse.count({ where: { userId, recordedAt, ...notSimulation } }),
       this.prisma.questionResponse.count({
-        where: { userId, recordedAt, isCorrect: { not: null } },
+        where: { userId, recordedAt, isCorrect: { not: null }, ...notSimulation },
       }),
       this.prisma.questionResponse.count({
-        where: { userId, recordedAt, isCorrect: true },
+        where: { userId, recordedAt, isCorrect: true, ...notSimulation },
       }),
     ]);
     return { answered, graded, correct };
@@ -1087,9 +1431,31 @@ export class ProgressSyncService {
       const maxPointsById = new Map(
         skippedQuestions.map((question) => [question.id, skippedQuestionMaxPoints(question)]),
       );
+      // A Simulation Exam's skipped questions are worth their paper points, not the fixed
+      // per-type value.
+      const examIdBySession = new Map(
+        sessions.flatMap((session) =>
+          isSimulationConfig(session.config)
+            ? [[session.id, session.config.simulationExamId] as const]
+            : [],
+        ),
+      );
+      const paperPointsByExam = new Map<string, Map<string, number>>();
+      for (const examId of new Set(
+        [...skippedIdsBySession.keys()].flatMap((id) => examIdBySession.get(id) ?? []),
+      )) {
+        paperPointsByExam.set(
+          examId,
+          paperPointsById(await loadSimulationPaper(this.prisma, examId)),
+        );
+      }
       for (const [sessionId, skippedIds] of skippedIdsBySession) {
         const entry = points.get(sessionId) ?? { earned: 0, possible: 0 };
-        for (const id of skippedIds) entry.possible += maxPointsById.get(id) ?? 0;
+        const examId = examIdBySession.get(sessionId);
+        const paperPoints = examId ? paperPointsByExam.get(examId) : undefined;
+        for (const id of skippedIds) {
+          entry.possible += paperPoints?.get(id) ?? maxPointsById.get(id) ?? 0;
+        }
         points.set(sessionId, entry);
       }
     }
@@ -1098,16 +1464,17 @@ export class ProgressSyncService {
     await Promise.all(
       sessions
         .filter(
-          (session) => session.mode !== SessionMode.TARGETED || isPracticalOnly(session.config),
+          (session) =>
+            session.mode !== SessionMode.TARGETED ||
+            isPracticalOnly(session.config) ||
+            isSimulationConfig(session.config),
         )
         .map(async (session) => {
           const sessionNumber = await this.prisma.practiceSession.count({
             where: {
               userId,
               mode: session.mode,
-              ...(session.mode === SessionMode.TARGETED
-                ? { config: { path: ['practicalOnly'], equals: true } }
-                : {}),
+              ...sessionSeriesWhere(session.mode, session.config),
               startedAt: { lte: session.startedAt },
             },
           });
@@ -1115,10 +1482,28 @@ export class ProgressSyncService {
         }),
     );
 
+    const paperTotalByExam = new Map<string, number>();
+    for (const examId of new Set(
+      sessions.flatMap((session) =>
+        isSimulationConfig(session.config) ? [session.config.simulationExamId] : [],
+      ),
+    )) {
+      paperTotalByExam.set(
+        examId,
+        paperTotalPoints(await loadSimulationPaper(this.prisma, examId)),
+      );
+    }
+
     return sessions.map((session) => ({
       id: session.id,
       mode: session.mode,
       completedAt: session.completedAt ?? session.startedAt,
+      ...(isSimulationConfig(session.config)
+        ? {
+            simulation: true,
+            paperTotalPoints: paperTotalByExam.get(session.config.simulationExamId),
+          }
+        : {}),
       sessionNumber: sessionNumbers.get(session.id) ?? null,
       practicalOnly: session.mode === SessionMode.TARGETED && isPracticalOnly(session.config),
       targetedTopicNames: (topicIdsBySession.get(session.id) ?? []).flatMap((id) => {
@@ -1191,6 +1576,7 @@ export class ProgressSyncService {
         userId,
         recordedAt: { gte: startOfStudyDay(now) },
         question: { topicId: { in: topicIds } },
+        session: NOT_SIMULATION_SESSION,
       },
       select: { question: { select: { topicId: true } } },
     });
@@ -1201,7 +1587,7 @@ export class ProgressSyncService {
    *  "questions completed". Distinct by item, so re-answering an item doesn't inflate it. */
   async getAnsweredItemCountsByTopic(userId: string): Promise<Map<string, number>> {
     const answered = await this.prisma.questionResponse.findMany({
-      where: { userId },
+      where: { userId, session: NOT_SIMULATION_SESSION },
       distinct: ['questionId'],
       select: { question: { select: { topicId: true } } },
     });
@@ -1229,8 +1615,8 @@ export class ProgressSyncService {
    * submission never spends an AI call. The session must be this student's, in progress, and a
    * practice mode (Mock Exam withholds feedback and is out of this flow — design rule #5).
    */
-  async assertPracticeSessionOpen(userId: string, sessionId: string): Promise<void> {
-    await this.loadOpenPracticeSession(userId, sessionId);
+  async assertPracticeSessionOpen(userId: string, sessionId: string): Promise<PracticeSession> {
+    return this.loadOpenPracticeSession(userId, sessionId);
   }
 
   /** The session's identity for the practice header — title source, ordinal, and status — plus
@@ -1246,7 +1632,7 @@ export class ProgressSyncService {
         where: {
           userId,
           mode: session.mode,
-          ...(practicalOnly ? { config: { path: ['practicalOnly'], equals: true } } : {}),
+          ...sessionSeriesWhere(session.mode, session.config),
           startedAt: { lte: session.startedAt },
         },
       }),
@@ -1263,6 +1649,16 @@ export class ProgressSyncService {
       sessionNumber,
       practicalOnly,
       answeredItemIds: answered.map((row) => row.questionId),
+      startedAt: session.startedAt,
+      ...(session.mode === SessionMode.TARGETED ? targetedConfigFields(session.config) : {}),
+      ...(isSimulationConfig(session.config)
+        ? {
+            simulationExamId: session.config.simulationExamId,
+            paperTotalPoints: paperTotalPoints(
+              await loadSimulationPaper(this.prisma, session.config.simulationExamId),
+            ),
+          }
+        : {}),
     };
   }
 
@@ -1343,16 +1739,26 @@ export class ProgressSyncService {
     const answeredById = new Map(answered.map((detail) => [detail.questionId, detail]));
     // A Mock Exam doesn't track `servedItemIds`: its paper is fixed, so the review lists every
     // slot in paper order — questions left blank included — instead of only the answered ones.
-    const servedIds =
-      session.mode === SessionMode.MOCK_EXAM
-        ? (
-            await this.prisma.mockExamItem.findMany({
-              where: { sessionId },
-              orderBy: { position: 'asc' },
-              select: { questionId: true },
-            })
-          ).map((slot) => slot.questionId)
-        : [...new Set(session.servedItemIds)];
+    // A Simulation Exam is a fixed paper too: the whole paper in `position` order, unopened
+    // questions included (they count as skipped, at 0 of their paper points).
+    const paper = isSimulationConfig(session.config)
+      ? await loadSimulationPaper(this.prisma, session.config.simulationExamId)
+      : null;
+    const paperPoints = paper ? paperPointsById(paper) : null;
+    let servedIds: string[];
+    if (paper) {
+      servedIds = paper.map((slot) => slot.questionId);
+    } else if (session.mode === SessionMode.MOCK_EXAM) {
+      servedIds = (
+        await this.prisma.mockExamItem.findMany({
+          where: { sessionId },
+          orderBy: { position: 'asc' },
+          select: { questionId: true },
+        })
+      ).map((slot) => slot.questionId);
+    } else {
+      servedIds = [...new Set(session.servedItemIds)];
+    }
     const skippedIds = servedIds.filter((questionId) => !answeredById.has(questionId));
     const skippedQuestions = skippedIds.length
       ? await this.prisma.question.findMany({
@@ -1373,7 +1779,7 @@ export class ProgressSyncService {
           answered: false,
           isCorrect: null,
           pointsAwarded: null,
-          maxPoints: null,
+          maxPoints: paperPoints?.get(questionId) ?? null,
           responsePayload: null,
         },
       ];
@@ -1591,7 +1997,7 @@ export class ProgressSyncService {
         // `QuestionType`s only) — reinstated per the 2026-11-06 decision (`CLOSED_DECISIONS.md`)
         // reversing that exclusion; it now rotates through `ROUTING_ITEM_TYPES` like every other
         // type. Mock Exam's own paper-type weighting is unaffected and still has no slot for it.
-        where: PUBLISHED_QUESTION_FILTER,
+        where: POOL_QUESTION_FILTER,
         select: {
           id: true,
           topicId: true,
@@ -1662,6 +2068,7 @@ export class ProgressSyncService {
     session: PracticeSession,
     input: RouteNextItemsInput,
   ): Promise<RoutedItemIds> {
+    if (isSimulationConfig(session.config)) return this.routeSimulationItemIds(session, input);
     const config = session.config as unknown as PracticeConfig;
 
     const [answeredInSession, items] = await Promise.all([
@@ -1673,9 +2080,9 @@ export class ProgressSyncService {
         // Practical Playground draws from every published practical item — it has no topic or
         // type picker, so an empty `subtopicIds` must not produce an empty pool.
         where: config.practicalOnly
-          ? { ...PUBLISHED_QUESTION_FILTER, practicalKind: { not: null } }
+          ? { ...POOL_QUESTION_FILTER, practicalKind: { not: null } }
           : {
-              ...PUBLISHED_QUESTION_FILTER,
+              ...POOL_QUESTION_FILTER,
               topicId: { in: config.subtopicIds },
               ...(config.types.length > 0 ? { type: { in: config.types.map(itemTypeFor) } } : {}),
             },
@@ -1698,6 +2105,69 @@ export class ProgressSyncService {
     };
   }
 
+  /**
+   * @description The Simulation Exam counterpart of the targeted branch: the fixed paper in
+   * `position` order, minus anything answered in the session or already served to the client.
+   * No pool filter or topic/type scoping applies (simulation questions are excluded from every
+   * pool by design), but only published paper slots are ever served (`loadSimulationPaper`): a
+   * slot whose question is not published is skipped, so a half-imported paper just ends early
+   * (`exhausted: true`) rather than serving a draft. Also returns the paper points so the caller
+   * can show them.
+   */
+  private async routeSimulationItemIds(
+    session: PracticeSession,
+    input: RouteNextItemsInput,
+  ): Promise<RoutedItemIds> {
+    const { simulationExamId } = session.config as unknown as { simulationExamId: string };
+    const [answeredInSession, paper] = await Promise.all([
+      this.prisma.questionResponse.findMany({
+        where: { sessionId: input.sessionId },
+        select: { questionId: true },
+      }),
+      loadSimulationPaper(this.prisma, simulationExamId),
+    ]);
+    const excludedItemIds = new Set([
+      ...answeredInSession.map((row) => row.questionId),
+      ...input.servedItemIds,
+    ]);
+    const remaining = paper.filter((slot) => !excludedItemIds.has(slot.questionId));
+    const take = Math.min(input.count, remaining.length);
+    return {
+      itemIds: remaining.slice(0, take).map((slot) => slot.questionId),
+      exhausted: take < input.count,
+      paperPoints: Object.fromEntries(paper.map((slot) => [slot.questionId, slot.points])),
+    };
+  }
+
+  /**
+   * @description The paper points a Simulation Exam session scores `questionId` at, or `null` for
+   * any other session (the question's own fixed points apply). A question that is not on the
+   * session's paper is rejected, so an attempt can't be padded with off-paper answers; and a paper
+   * question is rejected inside any non-simulation session.
+   */
+  async getPaperPoints(config: unknown, questionId: string): Promise<number | null> {
+    if (!isSimulationConfig(config)) {
+      // A paper question is never answerable or revealable outside its own attempt, or its key
+      // and a mastery move would leak into Zen/Targeted.
+      const onPaper = await this.prisma.simulationExamItem.findFirst({
+        where: { questionId },
+        select: { id: true },
+      });
+      if (onPaper) {
+        throw new BadRequestException(
+          'This question is only available inside the TOPCIT Simulation Exam',
+        );
+      }
+      return null;
+    }
+    const slot = await this.prisma.simulationExamItem.findFirst({
+      where: { examId: config.simulationExamId, questionId },
+      select: { points: true },
+    });
+    if (!slot) throw new BadRequestException('This question is not on the simulation paper');
+    return slot.points;
+  }
+
   /** Owner + in-progress + practice-mode check shared by every Zen/Targeted operation. TARGETED
    *  (the Library's Practice setup) reuses this same routing/response pipeline rather than a
    *  forked one — see `routeNextItemIds`'s TARGETED branch. */
@@ -1715,6 +2185,12 @@ export class ProgressSyncService {
     if (session.status !== SessionStatus.IN_PROGRESS) {
       throw new BadRequestException('Session is not in progress');
     }
+    // A timed Simulation Exam stops taking answers, reveals and new items once the limit (plus a
+    // short grace) has passed. `completeSession` does not come through here, so the host can
+    // still submit at expiry.
+    if (isSimulationTimeUp(session.config, session.startedAt, SIMULATION_TIME_GRACE_SECONDS)) {
+      throw new ConflictException('The time limit for this attempt has passed');
+    }
     return session;
   }
 
@@ -1728,17 +2204,20 @@ export class ProgressSyncService {
    * answers on the same topic committing together could each fold a history missing the other's
    * row, leaving a stale estimate as the last write.
    *
-   * @returns The topic's updated estimate, or `null` when this response doesn't move mastery.
+   * @returns The topic's updated estimate, or `null` when this response doesn't move mastery
+   * (ungraded, or part of a Simulation Exam attempt).
    */
   async recordPracticeResponse(input: PracticeResponseInput): Promise<TopicMasteryResult | null> {
     return this.prisma.$transaction(async (tx) => {
       const session = await tx.practiceSession.findFirst({
         where: { id: input.sessionId, userId: input.userId, status: SessionStatus.IN_PROGRESS },
-        select: { id: true },
+        select: { id: true, config: true },
       });
       if (!session) {
         throw new BadRequestException('Session is not in progress');
       }
+      // A Simulation Exam attempt records its answers but never moves mastery.
+      const isSimulation = isSimulationConfig(session.config);
 
       // One answer per item per session — a double-submit or an answer after a reveal-as-miss
       // must not record twice (or let a peeked answer count as correct). Serialized per
@@ -1752,7 +2231,7 @@ export class ProgressSyncService {
         throw new ConflictException('This item was already answered in this session');
       }
 
-      const movesMastery = input.isCorrect !== null;
+      const movesMastery = input.isCorrect !== null && !isSimulation;
       if (movesMastery) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mastery:${input.userId}:${input.topicId}`}))`;
       }

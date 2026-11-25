@@ -474,4 +474,88 @@ describe('GradingService', () => {
       expect(result).toMatchObject({ pointsAwarded: 32, isCorrect: false });
     });
   });
+  describe('per-paper points override (Simulation Exam)', () => {
+    const fullCriteria = [
+      { id: 'conceptual-accuracy', matchPercent: 100 },
+      { id: 'completeness', matchPercent: 100 },
+      { id: 'application-justification', matchPercent: 100 },
+      { id: 'clarity-organization', matchPercent: 100 },
+    ];
+
+    it('scores an MCQ out of the paper points', async () => {
+      const mcq = item({
+        type: 'MULTIPLE_CHOICE',
+        criticalThinkingScore: null,
+        mcqOption: mcqOption(['x', 'y'], ['y']),
+        modelAnswer: null,
+      });
+      const result = await service.grade(
+        mcq,
+        { type: 'multiple-choice', selectedOptionId: 'y' },
+        { maxPoints: 20 },
+      );
+      expect(result).toMatchObject({ pointsAwarded: 20, maxPoints: 20, isCorrect: true });
+    });
+
+    it('scales short-answer partial credit from the paper points', async () => {
+      const shortAnswer = item({
+        type: 'SHORT_ANSWER',
+        criticalThinkingScore: null,
+        mcqOption: mcqOption([], ['TCP', 'UDP']),
+        modelAnswer: null,
+      });
+      const result = await service.grade(
+        shortAnswer,
+        { type: 'short-answer', answers: ['TCP', 'wrong'] },
+        { maxPoints: 50 },
+      );
+      expect(result).toMatchObject({ pointsAwarded: 25, maxPoints: 50, isCorrect: false });
+    });
+
+    it('caps a rubric-graded item at the paper points', async () => {
+      ai.gradeWithRubric.mockResolvedValue({
+        succeeded: true,
+        criteria: fullCriteria,
+        feedback: null,
+      });
+      const result = await service.grade(
+        item({
+          type: 'DESCRIPTIVE',
+          criticalThinkingScore: null,
+          mcqOption: null,
+          modelAnswer: modelAnswer('Model explanation'),
+        }),
+        { type: 'description', text: 'An answer with enough words to pass the length check' },
+        { maxPoints: 20 },
+      );
+      expect(result).toMatchObject({ pointsAwarded: 20, maxPoints: 20, isCorrect: true });
+    });
+
+    it('splits a multi-part rubric evenly from the override', async () => {
+      const part = { criteria: fullCriteria, feedback: null };
+      ai.gradeWithRubricParts.mockResolvedValue({ succeeded: true, parts: [part, part] });
+      const result = await service.grade(
+        item({
+          type: 'DESCRIPTIVE',
+          criticalThinkingScore: null,
+          mcqOption: null,
+          modelAnswer: { modelText: ['first model', 'second model'] },
+        }),
+        {
+          type: 'description',
+          text:
+            'Question 1:\nA full, well-developed answer for the first part\n\n' +
+            'Question 2:\nA full, well-developed answer for the second part',
+        },
+        { maxPoints: 50 },
+      );
+      expect(result).toMatchObject({ pointsAwarded: 50, maxPoints: 50, isCorrect: true });
+      // 50 / 2 = 25 per part, four criteria each.
+      const partSum = (prefix: string): number =>
+        result.rubric
+          .filter((row) => row.criterionId.startsWith(prefix))
+          .reduce((n, row) => n + row.pointsAwarded, 0);
+      expect([partSum('q1-'), partSum('q2-')]).toEqual([25, 25]);
+    });
+  });
 });

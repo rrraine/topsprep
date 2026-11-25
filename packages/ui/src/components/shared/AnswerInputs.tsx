@@ -156,6 +156,41 @@ export function SubQuestionNote({ count }: { count: number }): React.JSX.Element
   return <p className="text-xs font-semibold text-pb-red-600">({count} subquestions)</p>;
 }
 
+/**
+ * @description The sub-question statements ("Question 1 …", "Question 2 …") listed inside the main
+ * question box, under the stem and Example, so the whole question reads in one place and the
+ * answering panel below only holds the tabs and the text box. Renders nothing for a part list
+ * without any text (multi-part questions authored without the `///SUBQUESTIONS` block).
+ */
+export function SubQuestionStatements({
+  parts,
+  fontSizePx,
+}: {
+  readonly parts: readonly string[];
+  readonly fontSizePx?: number;
+}): React.JSX.Element | null {
+  if (!parts.some((part) => part.trim())) return null;
+  return (
+    <ol
+      className="mt-6 flex flex-col gap-5 border-t border-pb-border pt-5"
+      style={fontSizePx ? { fontSize: fontSizePx } : undefined}
+    >
+      {parts.map((part, index) => (
+        <li key={index} className="flex flex-col gap-1.5">
+          <span className="w-fit rounded-md bg-pb-surface-3 px-2 py-0.5 text-[11px] font-bold text-pb-ink">
+            Question {index + 1}
+          </span>
+          <MarkdownText
+            questionText
+            text={part}
+            className="text-[0.95em] leading-[1.7] text-pb-ink [&_p]:whitespace-pre-line"
+          />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** Bottom-right, inside-the-textarea label shown for a part the deterministic gate blocked —
  *  exported so the single-textarea case (`ShortAnswerPractice`, no sub-questions) shows the same
  *  wording. */
@@ -176,10 +211,6 @@ export interface SubQuestionAnswerProps {
   readonly fontSizePx?: number;
   /** Prefix for element ids, so two on one page don't clash. */
   readonly idPrefix?: string;
-  /** Each part's own statement, from `splitSubQuestionPrompt` — shown above that part's answer
-   *  box so the student doesn't have to hold every part in their head while answering one at a
-   *  time. Omitted (or an empty part) falls back to just the label, today's behavior. */
-  readonly prompts?: readonly string[];
   /** Set by the caller after a blocked Submit click (`validateFreeTextResponse`'s failing parts)
    *  — colors that part's tab and textarea border red and shows the matching label bottom-right
    *  inside the textarea. Jumps the open tab to the first blocked part whenever this changes. */
@@ -211,9 +242,9 @@ export interface SubQuestionAnswerProps {
 /**
  * @description The answer area for a question with sub-questions: "Question 1 | Question 2 …" tabs,
  * each showing a checkmark once that part has an answer and, once graded, a green check or red
- * x for correct/wrong — otherwise no icon. One answer box for the open part, with that part's own
- * statement (`prompts`) shown above it when given. All parts save together in one string via
- * `encodeSubAnswers`.
+ * x for correct/wrong — otherwise no icon. One answer box for the open part (that part's own
+ * statement is shown by `SubQuestionStatements` in the main question box). All parts save
+ * together in one string via `encodeSubAnswers`.
  */
 export function SubQuestionAnswer({
   count,
@@ -223,7 +254,6 @@ export function SubQuestionAnswer({
   readOnly = false,
   fontSizePx,
   idPrefix = 'sub',
-  prompts,
   blockedErrors,
   validByIndex = null,
   gradedByIndex = null,
@@ -337,12 +367,6 @@ export function SubQuestionAnswer({
         aria-labelledby={`${idPrefix}-tab-${active}`}
         className="flex flex-col gap-2"
       >
-        {prompts?.[active]?.trim() ? (
-          <MarkdownText
-            text={prompts[active]!}
-            className="text-sm leading-[1.6] text-pb-ink [&_p]:whitespace-pre-line"
-          />
-        ) : null}
         <div className="relative">
           <textarea
             id={`${idPrefix}-answer`}

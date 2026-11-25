@@ -319,6 +319,9 @@ model Question {
   contextBlock  ContextBlock?
   responses     QuestionResponse[]
   mockExamItems MockExamItem[]
+  /// Present iff this `Question` is on the fixed Official TOPCIT Mock Simulation Exam paper
+  /// (at most one paper — `questionId` is unique on `SimulationExamItem`).
+  simulationExamItem SimulationExamItem?
 
   /// Present iff this `Question` is published — see `QuestionItem`'s doc comment.
   questionItem  QuestionItem?
@@ -640,6 +643,38 @@ model MockExamItem {
   @@unique([sessionId, position])
   @@unique([sessionId, questionId])
   @@map("mock_exam_items")
+}
+
+/// The fixed-paper "Official TOPCIT Mock Simulation Exam" — a single, hand-assembled paper (the
+/// only sanctioned use of real TOPCIT items, see CLAUDE.md design rule 2). Items live in
+/// `SimulationExamItem`.
+model SimulationExam {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  items SimulationExamItem[]
+
+  @@map("simulation_exams")
+}
+
+/// One slot of the fixed simulation paper. `questionId` is unique, so a question sits on at most
+/// one paper. CHECKs (simulation_exam_items_position_check, simulation_exam_items_points_check)
+/// added by hand in the migration.
+model SimulationExamItem {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  examId     String         @map("exam_id") @db.Uuid
+  exam       SimulationExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  questionId String         @unique @map("question_id") @db.Uuid
+  question   Question       @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  /// 1-based display order on the paper. CHECK `position > 0`.
+  position   Int
+  /// Paper value shown and scored for this item. CHECK `points > 0`.
+  points     Int
+
+  @@unique([examId, position])
+  @@index([examId])
+  @@map("simulation_exam_items")
 }
 
 /// One per submitted Mock Exam. Carries both the 5-level `readinessEstimate` shown to the student
