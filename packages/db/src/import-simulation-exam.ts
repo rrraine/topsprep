@@ -20,6 +20,10 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL }),
 });
 
+// Prisma's default interactive-transaction timeout is 5 s. Over the internet to Neon, creating all
+// the questions takes longer, and the timeout surfaces as a misleading foreign-key error.
+const IMPORT_TRANSACTION_OPTIONS = { maxWait: 30_000, timeout: 120_000 };
+
 const TYPE_BY_INPUT = {
   'multiple-choice': QuestionType.MULTIPLE_CHOICE,
   'short-answer': QuestionType.SHORT_ANSWER,
@@ -165,7 +169,7 @@ async function main(): Promise<void> {
           },
         });
       }
-    });
+    }, IMPORT_TRANSACTION_OPTIONS);
     console.warn(
       `Imported ${exam.items.length} draft question(s) and ${exam.items.length} paper slot(s). Review them in the review queue.`,
     );

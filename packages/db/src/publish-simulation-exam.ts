@@ -18,6 +18,10 @@ config({ path: resolve(__dirname, '../../../.env'), quiet: true });
 const connectionString = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
+// Prisma's default interactive-transaction timeout is 5 s, too short for publishing a whole paper
+// over the internet to Neon (it surfaces as a misleading error).
+const PUBLISH_TRANSACTION_OPTIONS = { maxWait: 30_000, timeout: 120_000 };
+
 /**
  * Publishes ONE named simulation exam paper: for each slot, what an admin approval does in
  * `ReviewQueueService.approve` (delete the `QuestionDraft`, create the `QuestionItem`), all in one
@@ -99,7 +103,7 @@ async function main(): Promise<void> {
   const ids = rows.map((row) => row.questionId);
   await prisma.$transaction(async (tx) => {
     await publishQuestions(tx, ids);
-  });
+  }, PUBLISH_TRANSACTION_OPTIONS);
   console.warn(
     `Published ${plan.count} item(s) of the simulation exam. Approved by: ${args.approvedBy}. At: ${new Date().toISOString()}.`,
   );
