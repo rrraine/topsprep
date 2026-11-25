@@ -208,9 +208,9 @@ export function toFreeTextAnswer(
   if (content.type === 'code') return { type: 'code', code: value, language };
   if (content.type === 'short-answer') {
     // Several-answer questions keep one answer per line (an answer may itself contain a comma);
-    // single-answer ones also accept comma/semicolon-separated entries.
-    const answers = value
-      .split(content.requiredCount > 1 ? /\n+/ : /[\n,;]+/)
+    // A single-blank question always sends ONE entry (the server accepts exactly one per blank);
+    // an attribute-set key ("Class, name, Grade") is split and matched order-insensitively there.
+    const answers = (content.requiredCount > 1 ? value.split(/\n+/) : [value])
       .map((entry) => entry.trim())
       .filter(Boolean);
     return { type: 'short-answer', answers: answers.length > 0 ? answers : [value] };
@@ -312,6 +312,16 @@ function roundToHundredths(value: number): number {
 }
 
 /**
+ * @description The accepted short answers as the student reads them once revealed: a single
+ * answer (including a comma-separated attribute set) as-is; several blanks as "A. x" lines in
+ * blank order, matching the A/B/C labels beside the inputs.
+ */
+export function formatAcceptedAnswers(answers: readonly string[]): string {
+  if (answers.length <= 1) return answers[0] ?? '';
+  return answers.map((answer, index) => `${String.fromCharCode(65 + index)}. ${answer}`).join('\n');
+}
+
+/**
  * @description Fills a question's answer fields in from a graded result, so the templates show
  * their normal feedback (MCQ colors + rationale, model answer for the three free-text types). The
  * non-MCQ branch is shared across Short Answer/Description/Critical Thinking — all three only
@@ -324,7 +334,7 @@ export function applyGradedResult(
   const { reveal, grading } = result;
   const modelAnswer =
     reveal.modelAnswer ??
-    (reveal.acceptedAnswers.length > 0 ? reveal.acceptedAnswers.join('; ') : '');
+    (reveal.acceptedAnswers.length > 0 ? formatAcceptedAnswers(reveal.acceptedAnswers) : '');
 
   if (question.type === 'mcq') {
     return {
