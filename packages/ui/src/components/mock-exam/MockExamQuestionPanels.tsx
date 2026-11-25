@@ -6,8 +6,11 @@ import {
   type MockExamQuestion as MockExamQuestionData,
   type PracticalCodeLanguage,
 } from '@topsprep/types';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { DrawioCanvas } from '../diagram/DrawioCanvas';
+import { CheckIcon } from '../icons/CheckIcon';
+import { XIcon } from '../icons/XIcon';
+import { isPartTabNavKey, nextPartTabIndex } from './question-list-nav';
 import { ExampleCodeBlock } from '../practice-zen/ExampleCodeBlock';
 import {
   ShortAnswerBlanks,
@@ -72,6 +75,27 @@ export interface MockExamQuestionProps {
   readonly answerFooter?: ReactNode;
   /** Shown under the answer card, e.g. the score, model answer and explanation. */
   readonly feedback?: ReactNode;
+  /** A question stored as several parts (Simulation Exam, e.g. Question 19 = 3 parts): shows
+   *  "Part 1 | Part 2 | Part 3" buttons over the selected part's own prompt, points and answer.
+   *  `question` is then the selected part. Omit for a one-part question (the Mock Exam never sets
+   *  it). Distinct from the "Question 1 | Question 2" sub-question tabs inside one answer. */
+  readonly parts?: ExamQuestionParts | null;
+}
+
+/** The part switcher of a question stored as several parts (see `MockExamQuestionProps.parts`). */
+export interface ExamQuestionParts {
+  /** How many parts the question has (2 or more). */
+  readonly count: number;
+  /** The selected part, 0-based. */
+  readonly active: number;
+  readonly onSelect: (index: number) => void;
+  /** The whole question's points (the sum of its parts), shown under the number tile. */
+  readonly totalPoints: number;
+  /** Parts (0-based) already answered: a check on their button. */
+  readonly answered?: ReadonlySet<number>;
+  /** Once feedback may be shown: each graded part's verdict (`true` = scored), coloring its button
+   *  green/red like the sub-question tabs. Never set in check-at-the-end mode. */
+  readonly graded?: ReadonlyMap<number, boolean> | null;
 }
 
 const CODE_LANGUAGE_LABELS: Record<PracticalCodeLanguage, string> = {
@@ -138,6 +162,78 @@ function FlagGlyph({ filled }: { filled: boolean }): React.JSX.Element {
 }
 
 /**
+ * @description "Part 1 | Part 2 | Part 3" buttons for a question stored as several parts — same
+ * look as the sub-question tabs (`SubQuestionAnswer`): the selected part filled, an answered part
+ * with a check, and, once graded with feedback, green/red per part. A WAI-ARIA tablist with a
+ * roving tab stop: Arrow Left/Right (wrapping), Home and End select and focus a part.
+ */
+function PartTabs({
+  parts,
+  idPrefix,
+}: {
+  parts: ExamQuestionParts;
+  idPrefix: string;
+}): React.JSX.Element {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
+    if (!isPartTabNavKey(event.key)) return;
+    const next = nextPartTabIndex(event.key, parts.active, parts.count);
+    if (next === -1) return;
+    event.preventDefault();
+    parts.onSelect(next);
+    listRef.current?.querySelector<HTMLButtonElement>(`#${idPrefix}-part-tab-${next}`)?.focus();
+  }
+
+  return (
+    <div
+      ref={listRef}
+      role="tablist"
+      aria-label="Question parts"
+      onKeyDown={handleKeyDown}
+      className="flex flex-wrap gap-1.5"
+    >
+      {Array.from({ length: parts.count }, (_, index) => {
+        const selected = index === parts.active;
+        const verdict = parts.graded?.get(index);
+        const answered = parts.answered?.has(index) ?? false;
+        const tone =
+          verdict === false
+            ? 'border-pb-red-300 bg-pb-red-50 text-pb-red-700'
+            : verdict === true
+              ? 'border-pb-green-300 bg-pb-choice text-pb-green-700'
+              : selected
+                ? 'border-pb-disabled bg-pb-disabled text-pb-ink'
+                : 'border-pb-border bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2';
+        return (
+          <button
+            key={index}
+            type="button"
+            role="tab"
+            id={`${idPrefix}-part-tab-${index}`}
+            aria-selected={selected}
+            aria-controls={`${idPrefix}-part-panel`}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => parts.onSelect(index)}
+            className={`flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-4 text-xs font-semibold transition-colors duration-150 ${tone}`}
+          >
+            Part {index + 1}
+            {verdict === true ? (
+              <CheckIcon className="size-3 shrink-0 text-pb-green-700" />
+            ) : verdict === false ? (
+              <XIcon className="size-3 shrink-0 text-pb-red-600" />
+            ) : answered ? (
+              <CheckIcon className="size-3 shrink-0 text-pb-muted" />
+            ) : null}
+            {answered || verdict !== undefined ? <span className="sr-only">, answered</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
  * @description The Mock Exam's problem-solving content (prototype `quizActive`, mock mode;
  * SCREEN_SPECS.md §S8): a question card — side column with the 56px number tile, item type,
  * "N points" and the Flag/Flagged toggle, beside the prompt — then a "•••" divider and an answer
@@ -166,7 +262,10 @@ export function MockExamQuestion({
   statusLabel,
   answerFooter,
   feedback,
+  parts = null,
 }: MockExamQuestionProps): React.JSX.Element {
+  const multiPart = parts !== null && parts.count > 1;
+  const partPrefix = `exam-q${number}`;
   const questionFontPx = EXAM_QUESTION_FONT_PX[zoomLevel] ?? EXAM_QUESTION_FONT_PX[1];
   const optionFontPx = EXAM_OPTION_FONT_PX[zoomLevel] ?? EXAM_OPTION_FONT_PX[1];
   const answered = value.trim().length > 0;
@@ -211,9 +310,11 @@ export function MockExamQuestion({
             {number}
           </div>
           <div className="text-center text-[11px] leading-[1.4] text-pb-muted">
-            {question.typeLabel}
+            {multiPart ? `${parts.count} parts` : question.typeLabel}
             <br />
-            <b className="font-bold text-pb-green-700">{question.points} points</b>
+            <b className="font-bold text-pb-green-700">
+              {multiPart ? parts.totalPoints : question.points} points
+            </b>
           </div>
           <button
             type="button"
@@ -229,17 +330,43 @@ export function MockExamQuestion({
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <div className="mt-1.5" style={{ fontSize: questionFontPx }}>
-            <MarkdownText
-              questionText
-              text={promptStem}
-              className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
-            />
-          </div>
-          <SubQuestionNote count={subCount} />
-          {question.context ? (
-            <ExampleCodeBlock context={question.context} className="mt-6" />
+          {multiPart ? (
+            <>
+              <h2 className="mt-1.5 text-[15px] font-bold text-pb-ink">Question {number}</h2>
+              <PartTabs parts={parts} idPrefix={partPrefix} />
+            </>
           ) : null}
+          {/* For a part, the selected part's own prompt, points and Example form the tab panel. */}
+          <div
+            key={question.id}
+            className="flex min-w-0 flex-col gap-4"
+            {...(multiPart
+              ? {
+                  role: 'tabpanel',
+                  id: `${partPrefix}-part-panel`,
+                  'aria-labelledby': `${partPrefix}-part-tab-${parts.active}`,
+                }
+              : {})}
+          >
+            {multiPart ? (
+              <p className="text-[12px] text-pb-muted">
+                <span className="font-semibold text-pb-ink">Part {parts.active + 1}</span> ·{' '}
+                {question.typeLabel} ·{' '}
+                <b className="font-bold text-pb-green-700">{question.points} points</b>
+              </p>
+            ) : null}
+            <div className={multiPart ? '' : 'mt-1.5'} style={{ fontSize: questionFontPx }}>
+              <MarkdownText
+                questionText
+                text={promptStem}
+                className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
+              />
+            </div>
+            <SubQuestionNote count={subCount} />
+            {question.context ? (
+              <ExampleCodeBlock context={question.context} className="mt-6" />
+            ) : null}
+          </div>
         </div>
       </section>
 
@@ -249,7 +376,12 @@ export function MockExamQuestion({
         <div className="h-px flex-1 bg-pb-border" />
       </div>
 
-      <section className="flex flex-col gap-2.5 rounded-[20px] border border-pb-border bg-pb-surface px-6 py-5">
+      {/* Keyed by question: switching parts starts the part's own answer inputs afresh. */}
+      <section
+        key={question.id}
+        aria-label={multiPart ? `Answer for part ${parts.active + 1}` : undefined}
+        className="flex flex-col gap-2.5 rounded-[20px] border border-pb-border bg-pb-surface px-6 py-5"
+      >
         <div className="mb-1 flex items-center justify-between gap-3">
           <span className="text-[13px] text-pb-ink">{instruction}</span>
           <span

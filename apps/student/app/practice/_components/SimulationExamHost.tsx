@@ -64,6 +64,20 @@ import {
   toExamQuestionView,
   toSidebarQuestion,
 } from '../../../lib/simulation-exam-view';
+import {
+  groupByDisplayNumber,
+  locateSlot,
+  numberIndexSets,
+  numberRowTypeLabel,
+  openSlotOfNumber,
+  partIndexSet,
+  partLabel,
+  partVerdicts,
+  questionProgressLabel,
+  resumeTarget,
+  stepNumber,
+  type NumberedQuestion,
+} from '../../../lib/simulation-exam-numbers';
 
 const MODEL_DIAGRAM_HEIGHT_PX = 360;
 
@@ -112,17 +126,37 @@ export function SimulationExamHost({
   const [diagramFlush] = useState(createFlushRegistry);
 
   const totalQuestions = slots.length;
+  // `currentIndex` is the paper slot on screen (a part, for a question split into parts); the
+  // list, the progress and Previous/Next go by the original TOPCIT question numbers.
   const slot = slots[currentIndex] as PracticeSlot | undefined;
   const check = config.check === 'end' ? 'end' : 'each';
   const showFeedback = check === 'each';
+  const groups: NumberedQuestion[] = useMemo(
+    () =>
+      groupByDisplayNumber(
+        slots.map((entry) => ({
+          displayNumber: entry.item.displayNumber,
+          partNumber: entry.item.partNumber,
+          points: entry.item.maxPoints,
+        })),
+      ),
+    [slots],
+  );
+  const location = locateSlot(groups, currentIndex);
+  // The part last viewed on each number (by group index), so coming back reopens it.
+  const lastPartByNumber = useRef(new Map<number, number>());
+  useEffect(() => {
+    lastPartByNumber.current.set(location.groupIndex, location.partIndex);
+  }, [location.groupIndex, location.partIndex]);
 
-  // A resumed attempt opens on its first unanswered question.
+  // A resumed attempt opens on the first unanswered part of its first unfinished number.
   const openedAtInitialIndex = useRef(false);
   useEffect(() => {
     if (session.status !== 'success' || openedAtInitialIndex.current) return;
     openedAtInitialIndex.current = true;
-    setCurrentIndex(session.initialIndex);
-  }, [session.status, session.initialIndex]);
+    const target = resumeTarget(groups, answeredIndexSet(slots));
+    setCurrentIndex(groups[target.groupIndex]?.slotIndexes[target.partIndex] ?? 0);
+  }, [session.status, groups, slots]);
 
   useEffect(() => {
     if (session.status === 'success') ensureLookahead(currentIndex);
@@ -198,9 +232,25 @@ export function SimulationExamHost({
     if (timeUpSessionId) router.replace(`/sessions/${timeUpSessionId}/results`);
   }, [timeUpSessionId, router]);
 
+  // One list row per original number: its total points, and "3 parts" for a split number.
   const sidebarQuestions = useMemo(
-    () => slots.map((entry) => toSidebarQuestion(entry.item)),
-    [slots],
+    () =>
+      groups.flatMap((group) => {
+        const rows = group.slotIndexes.flatMap((index) => {
+          const entry = slots[index];
+          return entry ? [toSidebarQuestion(entry.item)] : [];
+        });
+        const first = rows[0];
+        if (!first) return [];
+        return [
+          {
+            id: first.id,
+            typeLabel: numberRowTypeLabel(rows.map((row) => row.typeLabel)),
+            points: group.points,
+          },
+        ];
+      }),
+    [groups, slots],
   );
 
   if (session.status === 'pending' || timeUpSessionId) return <MockExamLayoutSkeleton />;
@@ -219,11 +269,30 @@ export function SimulationExamHost({
 
   const answeredIndexes = answeredIndexSet(slots);
   const flaggedIndexes = flaggedIndexSet(slots);
-  const unansweredCount = totalQuestions - answeredIndexes.size;
+  const numberSets = numberIndexSets(groups, answeredIndexes, flaggedIndexes);
+  // Numbers not fully answered (a partly answered number still has something left).
+  const unansweredCount = groups.length - numberSets.complete.size;
   const locked = isAnsweredSlot(current) || current.pending;
+  const group = groups[location.groupIndex];
+  const multiPart = group !== undefined && group.slotIndexes.length > 1;
 
-  function jumpTo(index: number): void {
-    setCurrentIndex(Math.max(0, Math.min(totalQuestions - 1, index)));
+  /** Opens an original question number (0-based in the list): the part last viewed on it, else
+   *  its first unanswered part. */
+  function jumpToNumber(groupIndex: number): void {
+    const target = groups[stepNumber(groupIndex, 0, groups.length)];
+    if (!target) return;
+    setCurrentIndex(
+      openSlotOfNumber(
+        target,
+        answeredIndexes,
+        lastPartByNumber.current.get(groups.indexOf(target)),
+      ),
+    );
+  }
+
+  function selectPart(partIndex: number): void {
+    const target = group?.slotIndexes[partIndex];
+    if (target !== undefined) setCurrentIndex(target);
   }
 
   function requestFinish(): void {
@@ -295,18 +364,21 @@ export function SimulationExamHost({
       sidebar={
         <MockExamSidebar
           questions={sidebarQuestions}
-          currentIndex={currentIndex}
-          answeredIndexes={answeredIndexes}
-          flaggedIndexes={flaggedIndexes}
-          onJumpTo={jumpTo}
+          currentIndex={location.groupIndex}
+          answeredIndexes={numberSets.complete}
+          partialIndexes={numberSets.partial}
+          flaggedIndexes={numberSets.flagged}
+          onJumpTo={jumpToNumber}
         />
       }
-      areaLabel={`Question ${currentIndex + 1} of ${totalQuestions}`}
+      areaLabel={`${questionProgressLabel(group?.number ?? currentIndex + 1, groups.length)}${
+        multiPart ? ` · ${partLabel(location.partIndex + 1)}` : ''
+      }`}
       docks={tools.docks}
       footerTools={tools.buttons}
-      currentIndex={currentIndex}
-      totalQuestions={totalQuestions}
-      onJumpTo={jumpTo}
+      currentIndex={location.groupIndex}
+      totalQuestions={groups.length}
+      onJumpTo={jumpToNumber}
       onFinish={requestFinish}
       finishing={finishing}
       overlays={
@@ -351,9 +423,25 @@ export function SimulationExamHost({
       }
     >
       <MockExamQuestion
-        key={current.item.id}
+        // Keyed by number, not part: the Part buttons stay mounted (and focused) while switching;
+        // the panel keys the part's own prompt and answer inputs by question itself.
+        key={multiPart ? `number-${group.number}` : current.item.id}
         question={view}
-        number={currentIndex + 1}
+        number={group?.number ?? currentIndex + 1}
+        parts={
+          multiPart
+            ? {
+                count: group.slotIndexes.length,
+                active: location.partIndex,
+                onSelect: selectPart,
+                totalPoints: group.points,
+                answered: partIndexSet(group, (index) => answeredIndexes.has(index)),
+                graded: showFeedback
+                  ? partVerdicts(group, (index) => slots[index]?.result?.grading)
+                  : null,
+              }
+            : null
+        }
         value={current.draft}
         onChange={handleChange}
         saveState={saveStateOf(current)}
@@ -366,7 +454,7 @@ export function SimulationExamHost({
         onToggleFlag={() => updateSlot(current.item.id, { flagged: !current.flagged })}
         zoomLevel={zoomLevel}
         onReportQuestion={(report: QuestionReport) =>
-          reportQuestion('Practice', current.item.id, currentIndex + 1, report)
+          reportQuestion('Practice', current.item.id, group?.number ?? currentIndex + 1, report)
         }
         readOnly={locked}
         correctOption={

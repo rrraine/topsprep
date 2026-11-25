@@ -30,6 +30,10 @@ validates this file in CI.
 
 - **The TOPCIT Simulation Exam now looks like the Mock Exam.** It uses the same exam screen, with
   every question of the paper in one list on the left, in paper order. (PR #TBD)
+- **The TOPCIT Simulation Exam keeps the original question numbers (20 questions, 520 points).**
+  Questions 9, 19 and 20 each have Part 1 / Part 2 / Part 3 buttons, with every part's own text,
+  points and answer box. The results group the parts under their question with its subtotal.
+  (PR #TBD)
 - **Multi-part questions now show each part under its Question 1 / Question 2 button.** The main
   question box keeps only the question and the "(2 subquestions)" label; each part's text appears
   above its own answer box, in the Mock Exam, the Simulation Exam and every practice mode. (PR #TBD)

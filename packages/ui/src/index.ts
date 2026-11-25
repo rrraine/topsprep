@@ -305,6 +305,7 @@ export type {
 } from './components/mock-exam/MockExamModals';
 export { MockExamQuestion } from './components/mock-exam/MockExamQuestionPanels';
 export type {
+  ExamQuestionParts,
   ExamQuestionView,
   MockExamQuestionProps,
 } from './components/mock-exam/MockExamQuestionPanels';

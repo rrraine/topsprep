@@ -13,6 +13,12 @@ import {
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { resultsScoreSummary } from '../../../../lib/simulation-score';
+import {
+  groupResultRows,
+  partLabel,
+  resultSubtotalLabel,
+  resultTileLabel,
+} from '../../../../lib/simulation-exam-numbers';
 import { useSessionResult } from '../../../../lib/hooks/use-session-result';
 import { DomainDeltaRow } from './_components/DomainDeltaRow';
 import { QuestionRow } from './_components/QuestionRow';
@@ -66,6 +72,15 @@ export default function SessionResultsPage(): React.JSX.Element {
     [items, filter],
   );
 
+  // A Simulation Exam lists its rows under the original TOPCIT question numbers (a number split
+  // into parts shows its subtotal over its part rows); pages then count numbers, not rows.
+  const numbered = items.some((item) => item.displayNumber !== undefined);
+  const subtotals = useMemo(
+    () => new Map(groupResultRows(items).map((group) => [group.number, group])),
+    [items],
+  );
+  const filteredGroups = useMemo(() => groupResultRows(filtered), [filtered]);
+  const pageGroups = filteredGroups.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   function changeFilter(next: string): void {
@@ -235,6 +250,42 @@ export default function SessionResultsPage(): React.JSX.Element {
               <p className="py-8 text-center text-[13px] text-pb-muted">
                 {filter === 'wrong' ? 'No missed questions. Nice work.' : 'No questions here.'}
               </p>
+            ) : numbered ? (
+              pageGroups.map((group) => {
+                const whole = subtotals.get(group.number) ?? group;
+                if (whole.rows.length <= 1) {
+                  const row = group.rows[0]!;
+                  return (
+                    <QuestionRow
+                      key={row.questionId}
+                      item={row}
+                      tileLabel={resultTileLabel(row)}
+                      onOpen={() => openQuestion(row.index)}
+                    />
+                  );
+                }
+                return (
+                  <section
+                    key={`number-${group.number}`}
+                    aria-label={`Question ${group.number}`}
+                    className="flex flex-col gap-2 rounded-2xl border border-pb-divider bg-pb-surface-2 p-2.5"
+                  >
+                    <h3 className="px-1.5 text-[13px] font-bold text-pb-ink">
+                      {resultSubtotalLabel(whole)}
+                    </h3>
+                    {group.rows.map((row) => (
+                      <QuestionRow
+                        key={row.questionId}
+                        item={row}
+                        tileLabel={resultTileLabel(row)}
+                        partLabel={row.partNumber ? partLabel(row.partNumber) : undefined}
+                        alwaysShowAnswers
+                        onOpen={() => openQuestion(row.index)}
+                      />
+                    ))}
+                  </section>
+                );
+              })
             ) : (
               pageItems.map((item) => (
                 <QuestionRow
@@ -250,7 +301,7 @@ export default function SessionResultsPage(): React.JSX.Element {
             className="mt-4"
             page={page}
             pageSize={PAGE_SIZE}
-            totalItems={filtered.length}
+            totalItems={numbered ? filteredGroups.length : filtered.length}
             onPageChange={setPage}
           />
         </div>

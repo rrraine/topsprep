@@ -44,6 +44,9 @@ export interface MockExamSidebarProps {
   readonly groups?: readonly MockExamSubjectGroup[];
   readonly currentIndex: number;
   readonly answeredIndexes: ReadonlySet<number>;
+  /** Rows that are only partly answered (a Simulation Exam number split into parts, some of them
+   *  answered). Shown with a dash in the box; they still count as left in the tracking table. */
+  readonly partialIndexes?: ReadonlySet<number>;
   readonly flaggedIndexes: ReadonlySet<number>;
   readonly onJumpTo: (index: number) => void;
 }
@@ -87,6 +90,7 @@ export function MockExamSidebar({
   groups,
   currentIndex,
   answeredIndexes,
+  partialIndexes,
   flaggedIndexes,
   onJumpTo,
 }: MockExamSidebarProps): React.JSX.Element {
@@ -103,6 +107,7 @@ export function MockExamSidebar({
     if (!question) return null;
     const current = index === currentIndex;
     const done = answeredIndexes.has(index);
+    const partial = !done && (partialIndexes?.has(index) ?? false);
     const flagged = flaggedIndexes.has(index);
     return (
       <button
@@ -112,7 +117,7 @@ export function MockExamSidebar({
         onClick={() => onJumpTo(index)}
         aria-current={current ? 'step' : undefined}
         aria-label={`Question ${index + 1}, ${question.typeLabel}, ${question.points} points${
-          done ? ', answered' : ', not answered'
+          done ? ', answered' : partial ? ', partly answered' : ', not answered'
         }${flagged ? ', flagged' : ''}`}
         className={`flex w-full items-center gap-2 rounded-[10px] border px-2 py-1.5 text-left text-[12px] text-pb-ink transition-colors duration-200 ${
           current
@@ -121,11 +126,15 @@ export function MockExamSidebar({
         }`}
       >
         <span
-          className={`flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border text-[10px] font-bold text-pb-surface ${
-            done ? 'border-pb-track-done bg-pb-track-done' : 'border-pb-border-strong bg-pb-surface'
+          className={`flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border text-[10px] font-bold ${
+            done
+              ? 'border-pb-track-done bg-pb-track-done text-pb-surface'
+              : partial
+                ? 'border-pb-track-done bg-pb-surface text-pb-track-done'
+                : 'border-pb-border-strong bg-pb-surface text-pb-surface'
           }`}
         >
-          {done ? '✓' : ''}
+          {done ? '✓' : partial ? '–' : ''}
         </span>
         <span className="shrink-0 whitespace-nowrap">No.{index + 1}</span>
         <span className="min-w-0 flex-1 truncate font-medium text-pb-muted">
