@@ -142,6 +142,7 @@ re-run of anything that still exists. The pre-assessment doesn't depend on this 
 - `packages/db/src`: root scripts `pnpm import:practical-questions` and
   `pnpm list:practical-candidates` (`import-practical-questions.ts`, `list-practical-candidates.ts`).
   An import entry names its topic by `topicId` OR `topicCode` (exactly one; codes are stable across databases). `packages/db/seed-data/practical-dev-questions.json` (built by `build-practical-dev-questions.ts`) holds 10 original diagram questions for dev testing; imports are DRAFTs only, approved in Admin > Review queue.
+- `packages/db/src/import-simulation-exam.ts` + `simulation-exam.util.ts`: `pnpm import:simulation-exam <private.json> [--dry-run]`. Loads a private fixed paper (`{ name, items[{ position, points, topicCode, type, question, ...}] }`) as DRAFT + QuestionDraft rows plus `SimulationExamItem`s in one transaction (idempotent by exam name). Input must be outside the repo or under git-ignored `packages/db/seed-data/private/`; image contexts are copied to `apps/student/public/question-images/simulation-<slug>-<position>.<ext>`. Child rows come from the shared `buildQuestionChildRows` in `@topsprep/types` (also used by `content-bank.service.ts`).
 
 ## Frontend data layer (`apps/student/lib/`)
 
