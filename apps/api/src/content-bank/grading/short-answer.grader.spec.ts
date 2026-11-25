@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShortAnswerContentData } from '@topsprep/types';
-import { gradeShortAnswer, shortAnswerPoints } from './short-answer.grader.js';
+import { attributeSetOf, gradeShortAnswer, shortAnswerPoints } from './short-answer.grader.js';
 import { normalizeAnswerText } from './text-match.util.js';
 
 describe('normalizeAnswerText', () => {
@@ -85,5 +85,43 @@ describe('gradeShortAnswer', () => {
     const grade = gradeShortAnswer(content, ['UDP', 'TCP', 'ICMP']);
 
     expect(grade.matchedByIndex).toEqual([false, false, true]);
+  });
+});
+
+describe('attribute-set short answers (one entry listing members)', () => {
+  const content: ShortAnswerContentData = { answers: ['Class, name, Grade'] };
+
+  it('detects a set only for ONE entry with 2+ members', () => {
+    expect(attributeSetOf(content)).toEqual(['Class', 'name', 'Grade']);
+    expect(attributeSetOf({ answers: ['TCP', 'UDP', 'ICMP'] })).toBeNull();
+    expect(attributeSetOf({ answers: ['Encapsulation'] })).toBeNull();
+  });
+
+  it('is order-, case- and separator-insensitive', () => {
+    for (const typed of [
+      ['grade', 'CLASS', 'Name'],
+      ['name; class; grade'],
+      ['Class, name and Grade'],
+      ['Class\nname\nGrade'],
+    ]) {
+      const grade = gradeShortAnswer(content, typed);
+      expect(grade.isCorrect).toBe(true);
+      expect(grade.pointsAwarded).toBe(10);
+      expect(grade.matchedByIndex).toEqual([true]);
+    }
+  });
+
+  it('gives partial credit for a subset and none for extras or duplicates', () => {
+    expect(gradeShortAnswer(content, ['class', 'name']).pointsAwarded).toBe(6.67);
+    expect(gradeShortAnswer(content, ['class', 'name']).isCorrect).toBe(false);
+    const extra = gradeShortAnswer(content, ['class', 'name', 'grade', 'age']);
+    expect(extra.isCorrect).toBe(false);
+    expect(extra.pointsAwarded).toBe(6.67);
+    expect(gradeShortAnswer(content, ['class', 'class', 'class']).isCorrect).toBe(false);
+  });
+
+  it('leaves multi-blank answers positional', () => {
+    const multi: ShortAnswerContentData = { answers: ['TCP', 'UDP'] };
+    expect(gradeShortAnswer(multi, ['UDP', 'TCP']).isCorrect).toBe(false);
   });
 });
