@@ -31,6 +31,9 @@ const MODE_TITLE: Record<ReviewableSessionMode, string> = {
   MOCK_EXAM: 'Mock Exam',
 };
 
+/** A TOPCIT Simulation Exam run is a TARGETED session carrying `config.simulationExamId`. */
+export const SIMULATION_TITLE = 'TOPCIT Simulation Exam';
+
 /** First sentence of `text` (its first `.`/`!`/`?` plus whatever follows the final match's
  *  boundary), trimmed — the Questions card's "Why" line. Falls back to the whole string if it
  *  has no sentence-ending punctuation. */
@@ -218,8 +221,14 @@ export function sessionResultTitle(
   mode: ReviewableSessionMode,
   sessionNumber: number,
   practicalOnly = false,
+  simulation = false,
 ): string {
-  const name = mode === 'TARGETED' && practicalOnly ? 'Practical Playground' : MODE_TITLE[mode];
+  const name =
+    mode === 'TARGETED' && simulation
+      ? SIMULATION_TITLE
+      : mode === 'TARGETED' && practicalOnly
+        ? 'Practical Playground'
+        : MODE_TITLE[mode];
   return `${name} #${sessionNumber} ${mode === 'MOCK_EXAM' ? 'review' : 'complete'}`;
 }
 
@@ -229,6 +238,10 @@ export function buildSessionResult(input: {
   sessionNumber: number;
   /** TARGETED only — the session was a Practical Playground run. */
   practicalOnly?: boolean;
+  /** TARGETED only — the session was a TOPCIT Simulation Exam run. */
+  simulation?: boolean;
+  /** Simulation only — sum of the paper's per-question points. */
+  paperTotalPoints?: number;
   responses: SessionResponseDetail[];
   domainDeltas: SessionDomainDeltaRow[];
   /** TARGETED only — `null` for the other modes. */
@@ -236,8 +249,14 @@ export function buildSessionResult(input: {
 }): SessionResult {
   return {
     id: input.id,
-    title: sessionResultTitle(input.mode, input.sessionNumber, input.practicalOnly),
+    title: sessionResultTitle(
+      input.mode,
+      input.sessionNumber,
+      input.practicalOnly,
+      input.simulation,
+    ),
     mode: input.mode,
+    ...(input.paperTotalPoints !== undefined ? { paperTotalPoints: input.paperTotalPoints } : {}),
     items: buildSessionResultItems(input.responses),
     domainDeltas: buildSessionResultDomainDeltas(input.domainDeltas),
     topicDeltas: input.topicDeltas

@@ -12,6 +12,7 @@ import {
 } from '@topsprep/ui';
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
+import { resultsScoreSummary } from '../../../../lib/simulation-score';
 import { useSessionResult } from '../../../../lib/hooks/use-session-result';
 import { DomainDeltaRow } from './_components/DomainDeltaRow';
 import { QuestionRow } from './_components/QuestionRow';
@@ -45,9 +46,12 @@ export default function SessionResultsPage(): React.JSX.Element {
   // A question the AI rubric couldn't grade (Description/Critical Thinking, `status: 'self'` —
   // see `SessionResultItem`'s doc comment) drops its `maxPoints` out of the total: it never
   // earned a verdict, so it shouldn't silently count against the score like a miss would.
-  const scored = items.filter((item) => item.status !== 'self');
-  const totalPoints = scored.reduce((sum, item) => sum + item.maxPoints, 0);
-  const earnedPoints = scored.reduce((sum, item) => sum + item.points, 0);
+  // A TOPCIT Simulation Exam scores against the whole paper's points (`paperTotalPoints`) instead.
+  const {
+    earned: earnedPoints,
+    total: totalPoints,
+    simulation,
+  } = resultsScoreSummary(items, data?.paperTotalPoints);
 
   // v4.1: the question-order sort toggle was removed — rows are always in question order.
   // Self-check questions have no filter of their own; they show under All. The Wrong filter
@@ -108,7 +112,11 @@ export default function SessionResultsPage(): React.JSX.Element {
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-pb-surface">
-      <PebbleMinimalTopBar label={MODE_LABEL[data.mode]} />
+      <PebbleMinimalTopBar
+        label={
+          data.paperTotalPoints !== undefined ? 'TOPCIT Simulation Exam' : MODE_LABEL[data.mode]
+        }
+      />
       <div
         className="mx-auto flex w-full max-w-[820px] flex-col gap-4 px-6 pt-6 pb-10"
         style={{
@@ -128,6 +136,14 @@ export default function SessionResultsPage(): React.JSX.Element {
 
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             <h1 className="text-[22px] font-bold tracking-[-0.02em] text-pb-ink">{data.title}</h1>
+            {simulation ? (
+              <p className="text-[13px] font-semibold text-pb-ink">
+                {simulation.earnedLabel} · {simulation.percentLabel}
+              </p>
+            ) : null}
+            {simulation?.ungradedNote ? (
+              <p className="text-[12px] text-pb-muted">{simulation.ungradedNote}</p>
+            ) : null}
             <div className="flex gap-2">
               <span className="rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold text-pb-green-700">
                 {correctCount} correct

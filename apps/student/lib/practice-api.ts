@@ -11,11 +11,13 @@ import {
 } from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
 
-const VALID_SESSION_MODES = new Set([
+export const VALID_SESSION_MODES: ReadonlySet<string> = new Set([
   'Zen Mode',
   'Study Area',
+  'Practice',
   'Mock Exam',
   'Practical Playground',
+  'TOPCIT Simulation Exam',
 ]);
 
 /**
@@ -25,7 +27,7 @@ const VALID_SESSION_MODES = new Set([
  * rather than partially rendered.
  * @param value - One element of the raw `recentSessions` array.
  */
-function isValidRecentSession(value: unknown): value is PracticeRecentSession {
+export function isValidRecentSession(value: unknown): value is PracticeRecentSession {
   if (!value || typeof value !== 'object') return false;
   const session = value as Partial<Record<keyof PracticeRecentSession, unknown>>;
 

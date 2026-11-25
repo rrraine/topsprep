@@ -674,6 +674,8 @@ export class StudentService {
       mode,
       sessionNumber: summary.sessionNumber,
       practicalOnly: summary.practicalOnly,
+      simulation: summary.simulationExamId !== undefined,
+      paperTotalPoints: summary.paperTotalPoints,
       responses,
       domainDeltas,
       topicDeltas,
@@ -1074,6 +1076,22 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
   }
   const accuracyPercent =
     session.graded > 0 ? Math.round((session.correct / session.graded) * 100) : null;
+  if (session.simulation) {
+    const total = session.paperTotalPoints;
+    return {
+      id: session.id,
+      label: `TOPCIT Simulation Exam #${session.sessionNumber}`,
+      mode: 'TOPCIT Simulation Exam',
+      // Raw points out of the paper total — never a TOPCIT level or readiness estimate.
+      scoreLabel: total !== undefined ? `${session.points?.earned ?? 0} / ${total} pts` : '—',
+      dateLabel,
+      timeLabel,
+      questionCount: session.answered,
+      accuracyPercent:
+        total && total > 0 ? Math.round(((session.points?.earned ?? 0) / total) * 100) : null,
+      href: `/sessions/${session.id}/results`,
+    };
+  }
   const isPlayground = session.mode === SessionMode.TARGETED && session.practicalOnly;
   const modeLabel = isPlayground
     ? 'Practical Playground'

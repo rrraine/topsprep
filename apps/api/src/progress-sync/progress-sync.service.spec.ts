@@ -1269,6 +1269,21 @@ describe('ProgressSyncService', () => {
         });
       });
 
+      it('numbers a simulation session among simulation sessions only', async () => {
+        prisma.practiceSession.findUnique.mockResolvedValue(simSession);
+        prisma.practiceSession.count.mockResolvedValue(3);
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+
+        const summary = await service.getPracticeSessionSummary('user_1', 'session_1');
+
+        expect(summary.sessionNumber).toBe(3);
+        expect(prisma.practiceSession.count).toHaveBeenCalledWith({
+          where: expect.objectContaining({
+            config: { path: ['simulationExamId'], not: Prisma.DbNull },
+          }),
+        });
+      });
+
       it('leaves paperTotalPoints off an ordinary session', async () => {
         prisma.practiceSession.findUnique.mockResolvedValue({
           ...simSession,

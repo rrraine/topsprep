@@ -1114,6 +1114,40 @@ describe('StudentService', () => {
     });
   });
 
+  describe('getPracticeAreaOverview (TOPCIT Simulation Exam)', () => {
+    const simulationRow = {
+      id: 'sim_1',
+      mode: 'TARGETED',
+      completedAt: new Date('2026-10-08T03:00:00Z'),
+      sessionNumber: 2,
+      simulation: true,
+      paperTotalPoints: 510,
+      practicalOnly: false,
+      targetedTopicNames: [],
+      projectedScore: null,
+      answered: 1,
+      graded: 1,
+      correct: 1,
+      points: { earned: 12, possible: 12 },
+    };
+
+    it('labels the row and scores it in raw points out of the paper total', async () => {
+      progressSyncService.getRecentSessions.mockResolvedValue([simulationRow]);
+
+      const overview = await service.getPracticeAreaOverview('user_1');
+
+      expect(overview.recentSessions[0]).toMatchObject({
+        id: 'sim_1',
+        label: 'TOPCIT Simulation Exam #2',
+        mode: 'TOPCIT Simulation Exam',
+        scoreLabel: '12 / 510 pts',
+        accuracyPercent: 2,
+        href: '/sessions/sim_1/results',
+      });
+      expect(JSON.stringify(overview.recentSessions[0])).not.toMatch(/level|readiness/i);
+    });
+  });
+
   describe('getStudyPlanOverview', () => {
     it("hands the roadmap the student's goal level", async () => {
       authService.findSafeUserById.mockResolvedValue({

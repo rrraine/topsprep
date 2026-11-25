@@ -185,6 +185,10 @@ export interface RecentSessionInfo {
   sessionNumber: number | null;
   /** Targeted only — the session was a Practical Playground run (`config.practicalOnly`). */
   practicalOnly: boolean;
+  /** Simulation Exam only — sum of the paper's per-question points (the score's denominator). */
+  paperTotalPoints?: number;
+  /** Simulation Exam only — the session ran a TOPCIT Simulation Exam paper. */
+  simulation?: boolean;
   /** Targeted only — names of the Topics the session was started against, in pick order. Empty
    *  when none can be resolved (e.g. a Topic was removed). */
   targetedTopicNames: string[];
@@ -409,6 +413,34 @@ export function isSimulationConfig(config: unknown): config is { simulationExamI
 export const NOT_SIMULATION_SESSION: Prisma.PracticeSessionWhereInput = {
   config: { path: ['simulationExamId'], equals: Prisma.DbNull },
 };
+
+/**
+ * Prisma `where` narrowing a session count to the session's own numbering series: a Simulation
+ * Exam is numbered among simulation sessions (positive form: the `simulationExamId` path is NOT
+ * NULL), a Practical Playground run among Playground runs, a plain Targeted "Practice Session"
+ * among Targeted sessions that are neither, and Zen/Mock Exam among their whole mode.
+ */
+export function sessionSeriesWhere(
+  mode: SessionMode,
+  config: unknown,
+): Prisma.PracticeSessionWhereInput {
+  if (mode !== SessionMode.TARGETED) return {};
+  if (isSimulationConfig(config)) {
+    return { config: { path: ['simulationExamId'], not: Prisma.DbNull } };
+  }
+  if (isPracticalOnly(config)) return { config: { path: ['practicalOnly'], equals: true } };
+  return {
+    AND: [
+      NOT_SIMULATION_SESSION,
+      {
+        OR: [
+          { config: { path: ['practicalOnly'], equals: Prisma.DbNull } },
+          { config: { path: ['practicalOnly'], equals: false } },
+        ],
+      },
+    ],
+  };
+}
 
 /** `ContentBankItemType`/`LibraryQuestionType` → `QuestionType` — the same mapping
  *  `ContentBankService`'s (private) `fromContentBankItemType` makes, duplicated here in miniature
@@ -1209,16 +1241,17 @@ export class ProgressSyncService {
     await Promise.all(
       sessions
         .filter(
-          (session) => session.mode !== SessionMode.TARGETED || isPracticalOnly(session.config),
+          (session) =>
+            session.mode !== SessionMode.TARGETED ||
+            isPracticalOnly(session.config) ||
+            isSimulationConfig(session.config),
         )
         .map(async (session) => {
           const sessionNumber = await this.prisma.practiceSession.count({
             where: {
               userId,
               mode: session.mode,
-              ...(session.mode === SessionMode.TARGETED
-                ? { config: { path: ['practicalOnly'], equals: true } }
-                : {}),
+              ...sessionSeriesWhere(session.mode, session.config),
               startedAt: { lte: session.startedAt },
             },
           });
@@ -1226,10 +1259,28 @@ export class ProgressSyncService {
         }),
     );
 
+    const paperTotalByExam = new Map<string, number>();
+    for (const examId of new Set(
+      sessions.flatMap((session) =>
+        isSimulationConfig(session.config) ? [session.config.simulationExamId] : [],
+      ),
+    )) {
+      paperTotalByExam.set(
+        examId,
+        paperTotalPoints(await loadSimulationPaper(this.prisma, examId)),
+      );
+    }
+
     return sessions.map((session) => ({
       id: session.id,
       mode: session.mode,
       completedAt: session.completedAt ?? session.startedAt,
+      ...(isSimulationConfig(session.config)
+        ? {
+            simulation: true,
+            paperTotalPoints: paperTotalByExam.get(session.config.simulationExamId),
+          }
+        : {}),
       sessionNumber: sessionNumbers.get(session.id) ?? null,
       practicalOnly: session.mode === SessionMode.TARGETED && isPracticalOnly(session.config),
       targetedTopicNames: (topicIdsBySession.get(session.id) ?? []).flatMap((id) => {
@@ -1358,7 +1409,7 @@ export class ProgressSyncService {
         where: {
           userId,
           mode: session.mode,
-          ...(practicalOnly ? { config: { path: ['practicalOnly'], equals: true } } : {}),
+          ...sessionSeriesWhere(session.mode, session.config),
           startedAt: { lte: session.startedAt },
         },
       }),
