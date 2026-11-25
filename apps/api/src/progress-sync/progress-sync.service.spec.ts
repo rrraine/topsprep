@@ -1040,6 +1040,13 @@ describe('ProgressSyncService', () => {
       config: simConfig,
     };
 
+    // simSession.startedAt is a fixed date with a 120-minute limit, so pin "now" one hour into
+    // the attempt; otherwise these tests only pass while the real clock is inside the limit.
+    // (The file-level afterEach restores real timers.)
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-25T02:00:00Z') });
+    });
+
     describe('startSession', () => {
       beforeEach(() => {
         prisma.practiceSession.create.mockResolvedValue({
