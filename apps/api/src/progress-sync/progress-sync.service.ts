@@ -41,7 +41,13 @@ import {
   type RoutingCandidate,
   type RoutingItemType,
 } from './item-routing.util.js';
-import { loadSimulationPaper, paperPointsById, paperTotalPoints } from './simulation-exam.util.js';
+import { SIMULATION_TIME_GRACE_SECONDS } from './constants/simulation-exam.constant.js';
+import {
+  isSimulationTimeUp,
+  loadSimulationPaper,
+  paperPointsById,
+  paperTotalPoints,
+} from './simulation-exam.util.js';
 import { startOfStudyDay, studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 import {
   nearestTopicPrior,
@@ -1890,6 +1896,12 @@ export class ProgressSyncService {
     }
     if (session.status !== SessionStatus.IN_PROGRESS) {
       throw new BadRequestException('Session is not in progress');
+    }
+    // A timed Simulation Exam stops taking answers, reveals and new items once the limit (plus a
+    // short grace) has passed. `completeSession` does not come through here, so the host can
+    // still submit at expiry.
+    if (isSimulationTimeUp(session.config, session.startedAt, SIMULATION_TIME_GRACE_SECONDS)) {
+      throw new ConflictException('The time limit for this attempt has passed');
     }
     return session;
   }

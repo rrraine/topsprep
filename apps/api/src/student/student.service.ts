@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import { SessionMode, SessionStatus } from '@topsprep/db';
 import type {
@@ -19,7 +24,8 @@ import type {
   StudyProfileRadar,
   MockExamRunResult,
   NextPracticeItemsResult,
-  PracticeResponseResult,
+  PracticeAnswerResult,
+  PracticeResponseWithheld,
   PracticeSessionSummary,
   ReportProblemPayload,
   RunCodeContext,
@@ -58,6 +64,7 @@ import {
   ProgressSyncService,
   startOfStudyWeek,
   toStudyDayKey,
+  withholdsSimulationFeedback,
   type AnswerStats,
   type StoredPreAssessmentResult,
   type RecentSessionInfo,
@@ -78,6 +85,9 @@ import {
 } from './session-result.util.js';
 
 const MAX_EXAM_DATE_YEARS_AHEAD = 5;
+
+/** The whole body of an answer/reveal response while a Simulation Exam withholds feedback. */
+const WITHHELD_RESULT: PracticeResponseWithheld = { saved: true, feedbackWithheld: true };
 
 // Today's Mission is one Study Area round on the roadmap's top topic — about ten items in the
 // roadmap's per-topic time estimate.
@@ -280,7 +290,7 @@ export class StudentService {
     userId: string,
     sessionId: string,
     itemId: string,
-  ): Promise<PracticeResponseResult> {
+  ): Promise<PracticeAnswerResult> {
     const item = await this.contentBankService.getGradableItem(itemId);
     const session = await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
 
@@ -309,6 +319,7 @@ export class StudentService {
       responsePayload: { revealed: true },
     });
 
+    if (withholdsSimulationFeedback(session.config)) return WITHHELD_RESULT;
     return {
       grading,
       reveal: toAnswerReveal(item.content),
@@ -335,7 +346,7 @@ export class StudentService {
     sessionId: string,
     itemId: string,
     rawAnswer: Record<string, unknown>,
-  ): Promise<PracticeResponseResult> {
+  ): Promise<PracticeAnswerResult> {
     const item = await this.contentBankService.getGradableItem(itemId);
     const session = await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
     const paperPoints = await this.progressSyncService.getPaperPoints(session.config, itemId);
@@ -364,6 +375,9 @@ export class StudentService {
       responsePayload: answer,
     });
 
+    // A Simulation Exam with `check: 'end'` saves and grades the answer but tells the browser
+    // nothing about it until the attempt is completed (design rule 5's spirit, server-enforced).
+    if (withholdsSimulationFeedback(session.config)) return WITHHELD_RESULT;
     return {
       grading,
       reveal: toAnswerReveal(item.content),
@@ -611,7 +625,17 @@ export class StudentService {
   private assertReviewable(summary: {
     mode: SessionMode;
     status: SessionStatus;
+    simulationExamId?: string;
+    check?: 'each' | 'end';
   }): 'ZEN' | 'TARGETED' | 'MOCK_EXAM' {
+    // A Simulation Exam with `check: 'end'` shows no scores, keys or explanations until it ends.
+    if (
+      summary.status === SessionStatus.IN_PROGRESS &&
+      summary.simulationExamId &&
+      summary.check === 'end'
+    ) {
+      throw new ForbiddenException('Results are available after you submit this exam');
+    }
     if (summary.mode === SessionMode.MOCK_EXAM) {
       if (summary.status !== SessionStatus.SUBMITTED) {
         throw new BadRequestException('Submit the Mock Exam before reviewing its answers');

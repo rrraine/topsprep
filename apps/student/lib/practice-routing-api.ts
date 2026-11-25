@@ -6,6 +6,7 @@ import {
   type PracticeItemAnswer,
   type PracticeQuestion,
   type PracticalCodeLanguage,
+  type PracticeAnswerResult,
   type PracticeResponseResult,
   type PracticeSessionSummary,
   type RubricCriterionScore,
@@ -62,7 +63,7 @@ export function submitPracticeAnswer(
   sessionId: string,
   itemId: string,
   answer: PracticeItemAnswer,
-): Promise<PracticeResponseResult> {
+): Promise<PracticeAnswerResult> {
   return postJson(`${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/responses`, { itemId, answer });
 }
 
@@ -70,7 +71,7 @@ export function submitPracticeAnswer(
 export function revealPracticeItem(
   sessionId: string,
   itemId: string,
-): Promise<PracticeResponseResult> {
+): Promise<PracticeAnswerResult> {
   return postJson(`${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/reveal`, { itemId });
 }
 

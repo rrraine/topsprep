@@ -40,3 +40,37 @@ export function paperPointsById(paper: SimulationPaperItem[]): Map<string, numbe
 export function paperTotalPoints(paper: SimulationPaperItem[]): number {
   return paper.reduce((sum, slot) => sum + slot.points, 0);
 }
+
+interface SimulationConfigShape {
+  simulationExamId?: unknown;
+  check?: unknown;
+  timeLimitMin?: unknown;
+}
+
+/**
+ * Whether a session's stored `config` is a Simulation Exam attempt that withholds all feedback
+ * until it is completed (`check: 'end'`). Server-side enforcement: the response to an answer or a
+ * reveal, and the Results/review reads, must carry no key, explanation or correctness while it
+ * runs. Zen, Targeted and Playground sessions never match.
+ */
+export function withholdsSimulationFeedback(config: unknown): boolean {
+  const stored = config as SimulationConfigShape | null;
+  return typeof stored?.simulationExamId === 'string' && stored.check === 'end';
+}
+
+/**
+ * Whether a Simulation Exam attempt is past `startedAt + timeLimitMin` plus the grace period. A
+ * limit of 0 or none never expires; a non-simulation config never expires here.
+ */
+export function isSimulationTimeUp(
+  config: unknown,
+  startedAt: Date,
+  graceSeconds: number,
+  now: Date = new Date(),
+): boolean {
+  const stored = config as SimulationConfigShape | null;
+  if (typeof stored?.simulationExamId !== 'string') return false;
+  const limit = stored.timeLimitMin;
+  if (typeof limit !== 'number' || limit <= 0) return false;
+  return now.getTime() > startedAt.getTime() + (limit * 60 + graceSeconds) * 1000;
+}

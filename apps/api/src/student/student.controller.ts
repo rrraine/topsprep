@@ -35,7 +35,7 @@ import type {
   MockExamRunResult,
   NotificationsOverview,
   NextPracticeItemsResult,
-  PracticeResponseResult,
+  PracticeAnswerResult,
   PracticeSessionSummary,
   StudentDashboardOverview,
   StudentNotificationPreferences,
@@ -332,7 +332,7 @@ export class StudentController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) sessionId: string,
     @Body() dto: RevealPracticeItemDto,
-  ): Promise<PracticeResponseResult> {
+  ): Promise<PracticeAnswerResult> {
     return this.studentService.revealPracticeItem(user.id, sessionId, dto.itemId);
   }
 
@@ -484,7 +484,7 @@ export class StudentController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) sessionId: string,
     @Body() dto: SubmitPracticeResponseDto,
-  ): Promise<PracticeResponseResult> {
+  ): Promise<PracticeAnswerResult> {
     return this.studentService.submitPracticeResponse(user.id, sessionId, dto.itemId, dto.answer);
   }
 

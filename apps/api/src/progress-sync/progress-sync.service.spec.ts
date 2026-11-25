@@ -337,6 +337,89 @@ describe('ProgressSyncService', () => {
     });
   });
 
+  describe('assertPracticeSessionOpen (Simulation Exam time limit)', () => {
+    const NOW = new Date('2026-11-25T03:00:00Z');
+    const sim = (timeLimitMin: number, startedAgoSeconds: number): Record<string, unknown> => ({
+      id: 'session_1',
+      userId: 'user_1',
+      mode: 'TARGETED',
+      status: 'IN_PROGRESS',
+      startedAt: new Date(NOW.getTime() - startedAgoSeconds * 1000),
+      config: { simulationExamId: 'exam_1', check: 'end', timeLimitMin },
+    });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('accepts an answer within the limit', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(sim(60, 59 * 60));
+
+      await expect(service.assertPracticeSessionOpen('user_1', 'session_1')).resolves.toBeDefined();
+    });
+
+    it('accepts an answer inside the 30 second grace', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(sim(60, 3600 + 30));
+
+      await expect(service.assertPracticeSessionOpen('user_1', 'session_1')).resolves.toBeDefined();
+    });
+
+    it('rejects after the grace with a clear message (409)', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(sim(60, 3600 + 31));
+
+      await expect(service.assertPracticeSessionOpen('user_1', 'session_1')).rejects.toThrow(
+        ConflictException,
+      );
+      await expect(service.assertPracticeSessionOpen('user_1', 'session_1')).rejects.toThrow(
+        'The time limit for this attempt has passed',
+      );
+    });
+
+    it('never rejects when the limit is 0', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(sim(0, 10 * 24 * 3600));
+
+      await expect(service.assertPracticeSessionOpen('user_1', 'session_1')).resolves.toBeDefined();
+    });
+
+    it('does not apply to an ordinary Targeted session with a time limit', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue({
+        ...sim(60, 7200),
+        config: { subtopicIds: ['t'], count: 5, timeLimitMin: 5 },
+      });
+
+      await expect(service.assertPracticeSessionOpen('user_1', 'session_1')).resolves.toBeDefined();
+    });
+
+    it('still lets completeSession submit long after expiry', async () => {
+      prisma.practiceSession.updateMany.mockResolvedValue({ count: 1 });
+      prisma.practiceSession.findUnique.mockResolvedValue(sim(60, 3 * 3600));
+      prisma.practiceSession.findFirst.mockResolvedValue(null);
+      prisma.simulationExamItem.findMany.mockResolvedValue([]);
+      prisma.questionResponse.findMany.mockResolvedValue([]);
+
+      await expect(service.completeSession('user_1', 'session_1', [])).resolves.toBeUndefined();
+      expect(prisma.practiceSession.updateMany).toHaveBeenCalled();
+    });
+
+    it('stops routing new items after expiry', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(sim(60, 3600 + 31));
+
+      await expect(
+        service.routeNextItemIds({
+          userId: 'user_1',
+          sessionId: 'session_1',
+          count: 5,
+          servedItemIds: [],
+          targetMastery: 0.7,
+        }),
+      ).rejects.toThrow(ConflictException);
+    });
+  });
+
   describe('recordPracticeResponse', () => {
     const input = {
       userId: 'user_1',

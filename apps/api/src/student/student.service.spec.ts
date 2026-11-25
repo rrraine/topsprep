@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { AiGatewayService } from '../ai-gateway/index.js';
 import { AuthService } from '../auth/index.js';
@@ -754,6 +754,191 @@ describe('StudentService', () => {
       expect(summary).toMatchObject({
         startedAt: '2026-11-25T01:00:00.000Z',
         paperTotalPoints: 100,
+      });
+    });
+  });
+
+  describe('Simulation Exam feedback timing (server-enforced)', () => {
+    const mcqItem = {
+      id: 'item_1',
+      topicId: 'topic_a',
+      type: 'MULTIPLE_CHOICE',
+      question: 'Placeholder question?',
+      aiExplanationText: 'Placeholder explanation.',
+      context: null,
+      content: {
+        type: 'multiple-choice',
+        data: {
+          options: [
+            { id: 'A', text: 'x' },
+            { id: 'B', text: 'y' },
+          ],
+          answer: 'B',
+        },
+      },
+    };
+    const graded = {
+      status: 'graded',
+      pointsAwarded: 20,
+      maxPoints: 20,
+      isCorrect: true,
+      methods: ['exact-match'],
+      rubric: [],
+      matchedAnswers: [],
+      matchedByIndex: [],
+      feedback: 'Placeholder feedback.',
+    };
+    const answer = { type: 'multiple-choice', selectedOptionId: 'B' };
+    const endConfig = { simulationExamId: 'exam_1', check: 'end', timeLimitMin: 120 };
+    const eachConfig = { simulationExamId: 'exam_1', check: 'each', timeLimitMin: 120 };
+    const estimate = {
+      topicId: 'topic_a',
+      topicCode: '1.1.1.1',
+      topicName: 'Topic A',
+      domainCode: 'M1',
+      estimate: 0.64,
+      observationCount: 3,
+    };
+
+    beforeEach(() => {
+      contentBankService.getGradableItem.mockResolvedValue(mcqItem);
+      gradingService.grade.mockResolvedValue(graded);
+      progressSyncService.getPaperPoints.mockResolvedValue(null);
+      progressSyncService.recordPracticeResponse.mockResolvedValue(estimate);
+    });
+
+    describe('check "end" while in progress', () => {
+      beforeEach(() => {
+        progressSyncService.assertPracticeSessionOpen.mockResolvedValue({ config: endConfig });
+        progressSyncService.getPaperPoints.mockResolvedValue(20);
+        progressSyncService.recordPracticeResponse.mockResolvedValue(null);
+      });
+
+      it('saves and grades the answer but returns only an acknowledgement', async () => {
+        const result = await service.submitPracticeResponse(
+          'user_1',
+          'session_1',
+          'item_1',
+          answer,
+        );
+
+        expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
+          expect.objectContaining({ isCorrect: true, pointsAwarded: 20, maxPoints: 20 }),
+        );
+        expect(Object.keys(result).sort()).toEqual(['feedbackWithheld', 'saved']);
+        expect(result).toEqual({ saved: true, feedbackWithheld: true });
+        const wire = JSON.stringify(result);
+        for (const leak of ['reveal', 'explanation', 'isCorrect', 'pointsAwarded', 'feedback"']) {
+          expect(wire).not.toContain(leak);
+        }
+        expect(wire).not.toContain('Placeholder explanation');
+        expect(wire).not.toContain('Placeholder feedback');
+      });
+
+      it('returns only an acknowledgement for a reveal, and still records the miss', async () => {
+        const result = await service.revealPracticeItem('user_1', 'session_1', 'item_1');
+
+        expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
+          expect.objectContaining({ isCorrect: false, pointsAwarded: 0, maxPoints: 20 }),
+        );
+        expect(Object.keys(result).sort()).toEqual(['feedbackWithheld', 'saved']);
+      });
+    });
+
+    it('check "each" still returns the full feedback', async () => {
+      progressSyncService.assertPracticeSessionOpen.mockResolvedValue({ config: eachConfig });
+      progressSyncService.getPaperPoints.mockResolvedValue(20);
+
+      const result = await service.submitPracticeResponse('user_1', 'session_1', 'item_1', answer);
+      const revealed = await service.revealPracticeItem('user_1', 'session_1', 'item_1');
+
+      expect(result).toMatchObject({ grading: graded, explanation: 'Placeholder explanation.' });
+      expect(result).toHaveProperty('reveal.correctOptionId', 'B');
+      expect(revealed).toHaveProperty('reveal.correctOptionId', 'B');
+    });
+
+    type PinnedConfig = { subtopicIds?: string[]; practicalOnly?: boolean; check?: 'end' } | null;
+    describe.each<[string, PinnedConfig]>([
+      ['Zen', null],
+      ['Targeted (even with check "end")', { subtopicIds: ['t'], check: 'end' }],
+      ['Playground', { practicalOnly: true, check: 'end' }],
+    ])('%s is unchanged', (_label, config) => {
+      beforeEach(() => {
+        progressSyncService.assertPracticeSessionOpen.mockResolvedValue({ config });
+      });
+
+      it('answer and reveal return the full feedback', async () => {
+        const result = await service.submitPracticeResponse(
+          'user_1',
+          'session_1',
+          'item_1',
+          answer,
+        );
+        const revealed = await service.revealPracticeItem('user_1', 'session_1', 'item_1');
+
+        for (const r of [result, revealed]) {
+          expect(Object.keys(r).sort()).toEqual(['explanation', 'grading', 'mastery', 'reveal']);
+        }
+      });
+
+      it('results are readable while in progress', async () => {
+        progressSyncService.getPracticeSessionSummary.mockResolvedValue({
+          id: 'session_1',
+          mode: config ? 'TARGETED' : 'ZEN',
+          status: 'IN_PROGRESS',
+          sessionNumber: 1,
+          practicalOnly: config?.practicalOnly === true,
+          answeredItemIds: [],
+          startedAt: new Date(),
+          ...(config?.check ? { check: config.check } : {}),
+        });
+
+        await expect(service.getSessionResults('user_1', 'session_1')).resolves.toBeDefined();
+      });
+    });
+
+    describe('results and review reads', () => {
+      const simSummary = (status: string, check: 'each' | 'end') => ({
+        id: 'session_1',
+        mode: 'TARGETED',
+        status,
+        sessionNumber: 1,
+        practicalOnly: false,
+        answeredItemIds: ['item_1'],
+        startedAt: new Date(),
+        check,
+        simulationExamId: 'exam_1',
+        paperTotalPoints: 100,
+      });
+
+      it('refuses results and the per-question review with 403 while a check "end" attempt runs', async () => {
+        progressSyncService.getPracticeSessionSummary.mockResolvedValue(
+          simSummary('IN_PROGRESS', 'end'),
+        );
+
+        await expect(service.getSessionResults('user_1', 'session_1')).rejects.toBeInstanceOf(
+          ForbiddenException,
+        );
+        await expect(service.getSessionResultItemDetail('user_1', 'session_1', 1)).rejects.toThrow(
+          'Results are available after you submit this exam',
+        );
+        expect(progressSyncService.getSessionResponseDetails).not.toHaveBeenCalled();
+      });
+
+      it('allows results once the attempt is completed', async () => {
+        progressSyncService.getPracticeSessionSummary.mockResolvedValue(
+          simSummary('SUBMITTED', 'end'),
+        );
+
+        await expect(service.getSessionResults('user_1', 'session_1')).resolves.toBeDefined();
+      });
+
+      it('allows results mid-attempt for check "each"', async () => {
+        progressSyncService.getPracticeSessionSummary.mockResolvedValue(
+          simSummary('IN_PROGRESS', 'each'),
+        );
+
+        await expect(service.getSessionResults('user_1', 'session_1')).resolves.toBeDefined();
       });
     });
   });

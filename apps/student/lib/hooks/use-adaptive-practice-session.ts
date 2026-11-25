@@ -5,11 +5,13 @@ import type {
   PracticeConfig,
   PracticeItemAnswer,
   PracticeQuestion,
+  PracticeAnswerResult,
   PracticeResponseResult,
   PracticeSelfAssessment,
   PracticeSessionSummary,
   StudentPracticeItem,
 } from '@topsprep/types';
+import { isFeedbackWithheld } from '@topsprep/types';
 import { useToast } from '@topsprep/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -48,6 +50,9 @@ export interface PracticeSlot {
   flagged: boolean;
   selfAssessment: PracticeSelfAssessment | null;
   result: PracticeResponseResult | null;
+  /** The server saved this answer but withheld its feedback (a Simulation Exam with feedback at
+   *  the end) — there is no `result` to show, and the slot must not be answered again. */
+  saved?: boolean;
   pending: boolean;
   /** Set once this slot has been the current question at least once — drives the "viewed"
    *  question-box state for questions opened but not yet answered. */
@@ -66,7 +71,7 @@ export interface AdaptivePracticeSession {
   ensureLookahead: (index: number) => void;
   updateSlot: (itemId: string, patch: Partial<Omit<PracticeSlot, 'item'>>) => void;
   /** Grades an answer server-side (or records a peek when `answer` is `null`). */
-  grade: (itemId: string, answer: PracticeItemAnswer | null) => Promise<PracticeResponseResult>;
+  grade: (itemId: string, answer: PracticeItemAnswer | null) => Promise<PracticeAnswerResult>;
   /** Ends the session (counts toward the Study Streak) — call once, on exit. */
   complete: () => void;
 }
@@ -270,7 +275,7 @@ export function useAdaptivePracticeSession(
   );
 
   const grade = useCallback(
-    async (itemId: string, answer: PracticeItemAnswer | null): Promise<PracticeResponseResult> => {
+    async (itemId: string, answer: PracticeItemAnswer | null): Promise<PracticeAnswerResult> => {
       const sessionId = sessionIdRef.current;
       if (!sessionId) throw new Error('No active session');
       updateSlot(itemId, { pending: true });
@@ -278,6 +283,14 @@ export function useAdaptivePracticeSession(
         const result = answer
           ? await submitPracticeAnswer(sessionId, itemId, answer)
           : await revealPracticeItem(sessionId, itemId);
+        if (isFeedbackWithheld(result)) {
+          setSlots((previous) =>
+            previous.map((slot) =>
+              slot.item.id === itemId ? { ...slot, pending: false, saved: true } : slot,
+            ),
+          );
+          return result;
+        }
         setSlots((previous) =>
           previous.map((slot) =>
             slot.item.id === itemId

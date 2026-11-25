@@ -154,6 +154,27 @@ export interface PracticeResponseResult {
   mastery: TopicMasteryEstimate | null;
 }
 
+/**
+ * What an answer or a reveal returns while feedback is withheld (a Simulation Exam attempt with
+ * `check: 'end'`): the response was saved and graded server-side, but nothing about the grade, the
+ * answer key or the explanation is sent until the attempt is completed.
+ */
+export interface PracticeResponseWithheld {
+  saved: true;
+  /** Discriminator — only the withheld shape carries it. */
+  feedbackWithheld: true;
+}
+
+/** Response to an answer or a reveal: the full feedback, or the withheld acknowledgement. */
+export type PracticeAnswerResult = PracticeResponseResult | PracticeResponseWithheld;
+
+/** Narrows a {@link PracticeAnswerResult} to the withheld acknowledgement. */
+export function isFeedbackWithheld(
+  result: PracticeAnswerResult,
+): result is PracticeResponseWithheld {
+  return 'feedbackWithheld' in result && result.feedbackWithheld === true;
+}
+
 /** `GET /student/practice/sessions/:id` — the session header and resume state. */
 export interface PracticeSessionSummary {
   id: string;
