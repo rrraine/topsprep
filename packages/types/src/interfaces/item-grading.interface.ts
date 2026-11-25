@@ -62,6 +62,12 @@ export interface StudentPracticeItem {
   context: PracticeItemContext | null;
   maxPoints: number;
   content: StudentItemContent;
+  /** Simulation Exam only: the original TOPCIT question number this item belongs to (several
+   *  parts share one). Absent for every other session. Carries no answer information. */
+  displayNumber?: number;
+  /** Simulation Exam only: 1, 2, 3... for a part of a multi-part question; `null` for a
+   *  single-part question. Absent outside a simulation. */
+  partNumber?: number | null;
 }
 
 /**
@@ -196,6 +202,15 @@ export interface PracticeSessionSummary {
   paperTotalPoints?: number;
 }
 
+/** Where one paper slot sits in the original TOPCIT numbering. Carries no answer information. */
+export interface SimulationPaperSlot {
+  questionId: string;
+  /** The original TOPCIT question number (1..N). */
+  displayNumber: number;
+  /** 1, 2, 3... for a part of a multi-part question; `null` for a single-part question. */
+  partNumber: number | null;
+}
+
 /** One already-answered paper question in a Simulation Exam resume. */
 export interface SimulationSavedAnswer {
   /** The question as served (answer-stripped), at its paper points. */
@@ -213,6 +228,9 @@ export interface SimulationResumeState {
   check: 'each' | 'end';
   /** Every question id of the paper, in paper order. */
   paperOrder: string[];
+  /** The same slots, in paper order, with their original question number and part, so the
+   *  client can group parts under one number before any of them has been opened. */
+  paperSlots: SimulationPaperSlot[];
   /** The questions already answered (or revealed), in paper order. */
   answers: SimulationSavedAnswer[];
 }

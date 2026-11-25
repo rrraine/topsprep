@@ -1,5 +1,5 @@
 import type { StudentPracticeItem } from '@topsprep/types';
-import { withPaperPoints } from './simulation-exam.util.js';
+import { withPaperPoints, withPaperSlot } from './simulation-exam.util.js';
 
 const item = (content: StudentPracticeItem['content']): StudentPracticeItem => ({
   id: 'i1',
@@ -35,5 +35,31 @@ describe('withPaperPoints', () => {
 
     expect(result.maxPoints).toBe(80);
     expect(result.content).toMatchObject({ totalScore: 80 });
+  });
+});
+
+describe('withPaperSlot', () => {
+  it('returns the item unchanged when it has no paper slot', () => {
+    const original = item({ type: 'multiple-choice', options: ['a'] });
+
+    expect(withPaperSlot(original)).toBe(original);
+  });
+
+  it('adds the original question number, with null for a single-part question', () => {
+    const result = withPaperSlot(item({ type: 'multiple-choice', options: ['a'] }), {
+      displayNumber: 3,
+      partNumber: null,
+    });
+
+    expect(result).toMatchObject({ id: 'i1', displayNumber: 3, partNumber: null });
+  });
+
+  it('adds the part number for a part of a multi-part question', () => {
+    const result = withPaperSlot(item({ type: 'multiple-choice', options: ['a'] }), {
+      displayNumber: 19,
+      partNumber: 2,
+    });
+
+    expect(result).toMatchObject({ displayNumber: 19, partNumber: 2 });
   });
 });

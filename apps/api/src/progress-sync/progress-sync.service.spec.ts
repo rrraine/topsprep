@@ -1026,9 +1026,9 @@ describe('ProgressSyncService', () => {
     };
     // Paper order is deliberately not the order the questions were created in.
     const paper = [
-      { questionId: 'qa', position: 1, points: 20 },
-      { questionId: 'qb', position: 2, points: 50 },
-      { questionId: 'qc', position: 3, points: 30 },
+      { questionId: 'qa', position: 1, points: 20, displayNumber: 1, partNumber: null },
+      { questionId: 'qb', position: 2, points: 50, displayNumber: 2, partNumber: 1 },
+      { questionId: 'qc', position: 3, points: 30, displayNumber: 2, partNumber: 2 },
     ];
     const simSession = {
       id: 'session_1',
@@ -1084,6 +1084,7 @@ describe('ProgressSyncService', () => {
           expect.objectContaining({
             where: { examId: EXAM, question: { questionItem: { isNot: null } } },
             orderBy: { position: 'asc' },
+            select: expect.objectContaining({ displayNumber: true, partNumber: true }),
           }),
         );
       });
@@ -1198,6 +1199,16 @@ describe('ProgressSyncService', () => {
         const result = await route([], 3);
 
         expect(result.paperPoints).toEqual({ qa: 20, qb: 50, qc: 30 });
+      });
+
+      it('returns the original question number and part of every paper slot', async () => {
+        const result = await route([], 3);
+
+        expect(result.paperSlots).toEqual({
+          qa: { displayNumber: 1, partNumber: null },
+          qb: { displayNumber: 2, partNumber: 1 },
+          qc: { displayNumber: 2, partNumber: 2 },
+        });
       });
 
       it('skips items already answered or already served, keeping paper order', async () => {
@@ -1339,6 +1350,33 @@ describe('ProgressSyncService', () => {
           ['qa', false, null, 20],
           ['qb', false, null, 50],
           ['qc', true, 30, 30],
+        ]);
+      });
+
+      it("carries each row's original question number and part (skipped rows too)", async () => {
+        prisma.practiceSession.findUnique.mockResolvedValue(simSession);
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+        prisma.questionResponse.findMany.mockResolvedValue([
+          {
+            questionId: 'qc',
+            isCorrect: true,
+            pointsAwarded: 30,
+            maxPoints: 30,
+            responsePayload: { value: 'a' },
+            question: question('qc'),
+          },
+        ]);
+        prisma.question.findMany.mockResolvedValue([
+          { id: 'qa', ...question('qa') },
+          { id: 'qb', ...question('qb') },
+        ]);
+
+        const details = await service.getSessionResponseDetails('user_1', 'session_1');
+
+        expect(details.map((d) => [d.questionId, d.displayNumber, d.partNumber])).toEqual([
+          ['qa', 1, null],
+          ['qb', 2, 1],
+          ['qc', 2, 2],
         ]);
       });
     });
@@ -1541,8 +1579,8 @@ describe('ProgressSyncService', () => {
       ...over,
     });
     const paper = [
-      { questionId: 'q1', position: 1, points: 20 },
-      { questionId: 'q2', position: 2, points: 50 },
+      { questionId: 'q1', position: 1, points: 20, displayNumber: 1, partNumber: null },
+      { questionId: 'q2', position: 2, points: 50, displayNumber: 2, partNumber: 1 },
     ];
 
     it('getOpenSimulationSession returns the newest open simulation attempt with progress', async () => {
@@ -1589,6 +1627,10 @@ describe('ProgressSyncService', () => {
 
       expect(base.paperOrder).toEqual(['q1', 'q2']);
       expect(base.paperPoints.get('q2')).toBe(50);
+      expect(base.paperSlots).toEqual([
+        { questionId: 'q1', displayNumber: 1, partNumber: null },
+        { questionId: 'q2', displayNumber: 2, partNumber: 1 },
+      ]);
       expect(base.check).toBe('end');
       expect(base.answers).toEqual([
         { questionId: 'q1', responsePayload: { type: 'multiple-choice', selectedOptionId: 'B' } },
@@ -2172,24 +2214,25 @@ describe('ProgressSyncService', () => {
 
   describe('listAvailableSimulationExams', () => {
     const paper = [
-      { questionId: 'qa', position: 1, points: 20 },
-      { questionId: 'qb', position: 2, points: 50 },
+      { questionId: 'qa', position: 1, points: 20, displayNumber: 1, partNumber: 1 },
+      { questionId: 'qb', position: 2, points: 50, displayNumber: 1, partNumber: 2 },
+      { questionId: 'qc', position: 3, points: 30, displayNumber: 2, partNumber: null },
     ];
 
     it('lists a fully published exam with its item count and point total', async () => {
       prisma.simulationExam.findMany.mockResolvedValue([
-        { id: 'e1', name: 'Paper A', _count: { items: 2 } },
+        { id: 'e1', name: 'Paper A', _count: { items: 3 } },
       ]);
       prisma.simulationExamItem.findMany.mockResolvedValue(paper);
 
       await expect(service.listAvailableSimulationExams()).resolves.toEqual([
-        { id: 'e1', name: 'Paper A', itemCount: 2, totalPoints: 70 },
+        { id: 'e1', name: 'Paper A', itemCount: 3, numberedQuestionCount: 2, totalPoints: 100 },
       ]);
     });
 
     it('leaves out an exam with an unpublished slot', async () => {
       prisma.simulationExam.findMany.mockResolvedValue([
-        { id: 'e1', name: 'Paper A', _count: { items: 3 } },
+        { id: 'e1', name: 'Paper A', _count: { items: 4 } },
       ]);
       prisma.simulationExamItem.findMany.mockResolvedValue(paper);
 

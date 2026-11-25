@@ -8,6 +8,16 @@ export interface SimulationPaperItem {
   position: number;
   /** Paper value of the question; overrides the question's own fixed points everywhere. */
   points: number;
+  /** The original TOPCIT question number (several parts share one). */
+  displayNumber: number;
+  /** 1, 2, 3... for a part of a multi-part question; `null` for a single-part question. */
+  partNumber: number | null;
+}
+
+/** A slot's place in the original numbering, see `SimulationPaperItem`. */
+export interface PaperSlotNumbers {
+  displayNumber: number;
+  partNumber: number | null;
 }
 
 type SimulationDb = Pick<Prisma.TransactionClient, 'simulationExamItem'>;
@@ -28,13 +38,34 @@ export async function loadSimulationPaper(
   return db.simulationExamItem.findMany({
     where: { examId, question: PUBLISHED_QUESTION_FILTER },
     orderBy: { position: 'asc' },
-    select: { questionId: true, position: true, points: true },
+    select: {
+      questionId: true,
+      position: true,
+      points: true,
+      displayNumber: true,
+      partNumber: true,
+    },
   });
 }
 
 /** `questionId` → paper points for a whole paper (one query, for per-session reuse). */
 export function paperPointsById(paper: SimulationPaperItem[]): Map<string, number> {
   return new Map(paper.map((slot) => [slot.questionId, slot.points]));
+}
+
+/** `questionId` to original question number and part, for a whole paper. */
+export function paperNumbersById(paper: SimulationPaperItem[]): Map<string, PaperSlotNumbers> {
+  return new Map(
+    paper.map((slot) => [
+      slot.questionId,
+      { displayNumber: slot.displayNumber, partNumber: slot.partNumber },
+    ]),
+  );
+}
+
+/** How many original TOPCIT questions a paper has: distinct display numbers, so parts count once. */
+export function numberedQuestionCount(paper: SimulationPaperItem[]): number {
+  return new Set(paper.map((slot) => slot.displayNumber)).size;
 }
 
 /** Sum of a paper's points — `PracticeSessionSummary.paperTotalPoints`. */

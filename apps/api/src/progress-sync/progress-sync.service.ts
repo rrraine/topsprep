@@ -46,6 +46,8 @@ import {
   isSimulationAttemptStale,
   isSimulationTimeUp,
   loadSimulationPaper,
+  numberedQuestionCount,
+  paperNumbersById,
   paperPointsById,
   paperTotalPoints,
 } from './simulation-exam.util.js';
@@ -258,6 +260,10 @@ export interface SessionResponseDetail {
   domainName: string;
   topicId: string;
   topicName: string;
+  /** Simulation Exam only: the original TOPCIT question number (parts share one). */
+  displayNumber?: number;
+  /** Simulation Exam only: 1, 2, 3... for a part; `null` for a single-part question. */
+  partNumber?: number | null;
 }
 
 /** One topic's mastery change for a TARGETED session's Results — see `getSessionTopicDeltas`.
@@ -299,6 +305,9 @@ export interface RoutedItemIds {
   /** Simulation Exam only — the paper points of the routed paper (`questionId` to points), so the
    *  caller can show the paper value instead of each question's own fixed points. */
   paperPoints?: Record<string, number>;
+  /** Simulation Exam only: each routed paper question's original number and part (`questionId`
+   *  to numbers), so the caller can label the served item. */
+  paperSlots?: Record<string, { displayNumber: number; partNumber: number | null }>;
 }
 
 // `Domain` is only recorded once, on `Section` — reaching it from a Topic walks the whole chain.
@@ -720,13 +729,25 @@ export class ProgressSyncService {
    * the list is empty until the paper is fully approved.
    */
   async listAvailableSimulationExams(): Promise<
-    { id: string; name: string; itemCount: number; totalPoints: number }[]
+    {
+      id: string;
+      name: string;
+      itemCount: number;
+      numberedQuestionCount: number;
+      totalPoints: number;
+    }[]
   > {
     const exams = await this.prisma.simulationExam.findMany({
       orderBy: { createdAt: 'asc' },
       select: { id: true, name: true, _count: { select: { items: true } } },
     });
-    const available: { id: string; name: string; itemCount: number; totalPoints: number }[] = [];
+    const available: {
+      id: string;
+      name: string;
+      itemCount: number;
+      numberedQuestionCount: number;
+      totalPoints: number;
+    }[] = [];
     for (const exam of exams) {
       const paper = await loadSimulationPaper(this.prisma, exam.id);
       if (paper.length === 0 || paper.length !== exam._count.items) continue;
@@ -734,6 +755,7 @@ export class ProgressSyncService {
         id: exam.id,
         name: exam.name,
         itemCount: paper.length,
+        numberedQuestionCount: numberedQuestionCount(paper),
         totalPoints: paperTotalPoints(paper),
       });
     }
@@ -952,6 +974,7 @@ export class ProgressSyncService {
     check: 'each' | 'end';
     paperOrder: string[];
     paperPoints: Map<string, number>;
+    paperSlots: { questionId: string; displayNumber: number; partNumber: number | null }[];
     answers: { questionId: string; responsePayload: unknown }[];
   }> {
     const session = await this.loadOwnedSimulationSession(userId, sessionId);
@@ -971,6 +994,11 @@ export class ProgressSyncService {
       check: config.check === 'end' ? 'end' : 'each',
       paperOrder: paper.map((slot) => slot.questionId),
       paperPoints: paperPointsById(paper),
+      paperSlots: paper.map((slot) => ({
+        questionId: slot.questionId,
+        displayNumber: slot.displayNumber,
+        partNumber: slot.partNumber,
+      })),
       answers: [...answers].sort(
         (a, b) => (order.get(a.questionId) ?? 0) - (order.get(b.questionId) ?? 0),
       ),
@@ -1745,6 +1773,7 @@ export class ProgressSyncService {
       ? await loadSimulationPaper(this.prisma, session.config.simulationExamId)
       : null;
     const paperPoints = paper ? paperPointsById(paper) : null;
+    const paperNumbers = paper ? paperNumbersById(paper) : null;
     let servedIds: string[];
     if (paper) {
       servedIds = paper.map((slot) => slot.questionId);
@@ -1785,7 +1814,11 @@ export class ProgressSyncService {
       ];
     });
     const servedSet = new Set(servedIds);
-    return [...ordered, ...answered.filter((detail) => !servedSet.has(detail.questionId))];
+    const all = [...ordered, ...answered.filter((detail) => !servedSet.has(detail.questionId))];
+    // A Simulation Exam row also carries its original question number and part.
+    return paperNumbers
+      ? all.map((detail) => ({ ...detail, ...paperNumbers.get(detail.questionId) }))
+      : all;
   }
 
   /**
@@ -2136,6 +2169,7 @@ export class ProgressSyncService {
       itemIds: remaining.slice(0, take).map((slot) => slot.questionId),
       exhausted: take < input.count,
       paperPoints: Object.fromEntries(paper.map((slot) => [slot.questionId, slot.points])),
+      paperSlots: Object.fromEntries(paperNumbersById(paper)),
     };
   }
 

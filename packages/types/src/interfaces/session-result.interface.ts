@@ -19,6 +19,11 @@ export interface SessionResultItem {
    *  from before served items were recorded) — the review view's "Qn of N". */
   index: number;
   questionId: string;
+  /** Simulation Exam only: the original TOPCIT question number; rows sharing one are parts of
+   *  the same question. Absent for every other session. */
+  displayNumber?: number;
+  /** Simulation Exam only: 1, 2, 3... for a part; `null` for a single-part question. */
+  partNumber?: number | null;
   type: LibraryQuestionType | 'diagram' | 'code';
   /** Domain code, e.g. `M1` — see `LibraryDomain.code`'s doc comment for the derivation. */
   domain: string;

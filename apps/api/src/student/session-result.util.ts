@@ -105,6 +105,9 @@ export function buildSessionResultItems(responses: SessionResponseDetail[]): Ses
     return {
       index: index + 1,
       questionId: response.questionId,
+      ...(response.displayNumber !== undefined
+        ? { displayNumber: response.displayNumber, partNumber: response.partNumber ?? null }
+        : {}),
       type: content.type,
       domain: response.domainCode,
       domainName: response.domainName,

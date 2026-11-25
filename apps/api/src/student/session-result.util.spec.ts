@@ -215,6 +215,32 @@ describe('buildSessionResult (simulation)', () => {
     expect(result.items[1]?.status).toBe('unanswered');
   });
 
+  it("carries each row's original question number and part, with its own points", () => {
+    const result = buildSessionResult({
+      ...base,
+      simulation: true,
+      paperTotalPoints: 510,
+      responses: [
+        mcqResponse({ displayNumber: 1, partNumber: null }),
+        mcqResponse({ questionId: 'item_2', displayNumber: 2, partNumber: 1, maxPoints: 20 }),
+        mcqResponse({ questionId: 'item_3', displayNumber: 2, partNumber: 2, maxPoints: 30 }),
+      ],
+    });
+    expect(
+      result.items.map((row) => [row.displayNumber, row.partNumber, row.maxPoints, row.points]),
+    ).toEqual([
+      [1, null, 5, 5],
+      [2, 1, 20, 5],
+      [2, 2, 30, 5],
+    ]);
+  });
+
+  it('leaves the number fields off ordinary sessions', () => {
+    const [row] = buildSessionResult({ ...base, responses: [mcqResponse()] }).items;
+    expect('displayNumber' in row!).toBe(false);
+    expect('partNumber' in row!).toBe(false);
+  });
+
   it('omits paperTotalPoints for ordinary sessions', () => {
     const result = buildSessionResult({ ...base, responses: [mcqResponse()] });
     expect('paperTotalPoints' in result).toBe(false);
