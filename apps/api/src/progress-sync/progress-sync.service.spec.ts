@@ -764,6 +764,85 @@ describe('ProgressSyncService', () => {
     });
   });
 
+  describe('simulation-question pool exclusion', () => {
+    const POOL = { questionItem: { isNot: null }, simulationExamItem: { is: null } };
+    const session = {
+      id: 'session_1',
+      userId: 'user_1',
+      mode: 'TARGETED',
+      status: 'IN_PROGRESS',
+      config: {
+        domain: 'M1',
+        subtopicIds: ['topic_1'],
+        types: [] as never[],
+        count: 10,
+        timeLimitMin: 0,
+        check: 'each',
+      },
+    };
+    const input = {
+      userId: 'user_1',
+      sessionId: 'session_1',
+      count: 5,
+      servedItemIds: [],
+      targetMastery: 0.75,
+    };
+
+    beforeEach(() => {
+      prisma.questionResponse.findMany.mockResolvedValue([]);
+      prisma.questionResponse.groupBy.mockResolvedValue([]);
+      prisma.masteryEstimate.findMany.mockResolvedValue([]);
+      prisma.practiceSession.updateMany.mockResolvedValue({ count: 0 });
+      prisma.practiceSession.create.mockResolvedValue({ id: 'session_new', startedAt: new Date() });
+      prisma.question.findMany.mockResolvedValue([]);
+    });
+
+    it('the practicalOnly session-start count excludes simulation questions', async () => {
+      prisma.question.count.mockResolvedValue(1);
+      await service.startSession(
+        'user_1',
+        'TARGETED' as never,
+        {
+          ...session.config,
+          subtopicIds: [],
+          practicalOnly: true,
+        } as never,
+      );
+      expect(prisma.question.count).toHaveBeenCalledWith({
+        where: { ...POOL, practicalKind: { not: null } },
+      });
+    });
+
+    it('Zen routing excludes simulation questions', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue({ ...session, mode: 'ZEN' });
+      await service.routeNextItemIds(input);
+      expect(prisma.question.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: POOL }),
+      );
+    });
+
+    it('targeted routing excludes simulation questions', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(session);
+      await service.routeNextItemIds(input);
+      expect(prisma.question.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ ...POOL, topicId: { in: ['topic_1'] } }),
+        }),
+      );
+    });
+
+    it('practicalOnly targeted routing excludes simulation questions', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue({
+        ...session,
+        config: { ...session.config, subtopicIds: [], practicalOnly: true },
+      });
+      await service.routeNextItemIds(input);
+      expect(prisma.question.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { ...POOL, practicalKind: { not: null } } }),
+      );
+    });
+  });
+
   describe('routeNextItemIds (TARGETED)', () => {
     function targetedSessionWith(count: number) {
       return {

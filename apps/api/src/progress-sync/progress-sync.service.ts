@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  PUBLISHED_QUESTION_FILTER,
+  POOL_QUESTION_FILTER,
   QuestionType,
   Role,
   SessionMode,
@@ -648,7 +648,7 @@ export class ProgressSyncService {
     }
     if (config?.practicalOnly) {
       const practicalCount = await this.prisma.question.count({
-        where: { ...PUBLISHED_QUESTION_FILTER, practicalKind: { not: null } },
+        where: { ...POOL_QUESTION_FILTER, practicalKind: { not: null } },
       });
       if (practicalCount === 0) {
         throw new BadRequestException('No practical questions are available yet');
@@ -1591,7 +1591,7 @@ export class ProgressSyncService {
         // `QuestionType`s only) — reinstated per the 2026-11-06 decision (`CLOSED_DECISIONS.md`)
         // reversing that exclusion; it now rotates through `ROUTING_ITEM_TYPES` like every other
         // type. Mock Exam's own paper-type weighting is unaffected and still has no slot for it.
-        where: PUBLISHED_QUESTION_FILTER,
+        where: POOL_QUESTION_FILTER,
         select: {
           id: true,
           topicId: true,
@@ -1673,9 +1673,9 @@ export class ProgressSyncService {
         // Practical Playground draws from every published practical item — it has no topic or
         // type picker, so an empty `subtopicIds` must not produce an empty pool.
         where: config.practicalOnly
-          ? { ...PUBLISHED_QUESTION_FILTER, practicalKind: { not: null } }
+          ? { ...POOL_QUESTION_FILTER, practicalKind: { not: null } }
           : {
-              ...PUBLISHED_QUESTION_FILTER,
+              ...POOL_QUESTION_FILTER,
               topicId: { in: config.subtopicIds },
               ...(config.types.length > 0 ? { type: { in: config.types.map(itemTypeFor) } } : {}),
             },

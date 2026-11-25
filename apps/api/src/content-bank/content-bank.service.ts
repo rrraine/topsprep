@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import {
   ContextType,
+  POOL_QUESTION_FILTER,
   PUBLISHED_QUESTION_FILTER,
   QuestionType,
   ReviewStatus,
@@ -1066,7 +1067,7 @@ export class ContentBankService {
     const topics = await this.prisma.topic.findMany({
       orderBy: { id: 'asc' },
       include: {
-        _count: { select: { questions: { where: PUBLISHED_QUESTION_FILTER } } },
+        _count: { select: { questions: { where: POOL_QUESTION_FILTER } } },
       },
     });
     return topics.map((topic) => ({
@@ -1120,7 +1121,7 @@ export class ContentBankService {
   /** Summary counts for the Admin dashboard's Total Questions / Awaiting Review KPI cards. */
   async getContentStats(): Promise<ContentStats> {
     const [totalPublished, totalPendingReview] = await Promise.all([
-      this.prisma.question.count({ where: PUBLISHED_QUESTION_FILTER }),
+      this.prisma.question.count({ where: POOL_QUESTION_FILTER }),
       this.prisma.questionDraft.count({ where: { status: ReviewStatus.PENDING } }),
     ]);
     return { totalPublished, totalPendingReview };
@@ -1144,7 +1145,7 @@ export class ContentBankService {
    *  items" notifications. Capped: only per-day and per-subject counts are shown. */
   async listItemsCreatedSince(since: Date): Promise<CreatedItemEvent[]> {
     const items = await this.prisma.question.findMany({
-      where: { ...PUBLISHED_QUESTION_FILTER, createdAt: { gte: since } },
+      where: { ...POOL_QUESTION_FILTER, createdAt: { gte: since } },
       orderBy: { createdAt: 'desc' },
       take: 5000,
       select: { createdAt: true, domain: { select: { code: true } } },
@@ -1292,7 +1293,7 @@ export class ContentBankService {
                 topics: {
                   orderBy: { id: 'asc' },
                   include: {
-                    _count: { select: { questions: { where: PUBLISHED_QUESTION_FILTER } } },
+                    _count: { select: { questions: { where: POOL_QUESTION_FILTER } } },
                   },
                 },
               },
@@ -1342,7 +1343,7 @@ export class ContentBankService {
                   orderBy: { id: 'asc' },
                   include: {
                     questions: {
-                      where: PUBLISHED_QUESTION_FILTER,
+                      where: POOL_QUESTION_FILTER,
                       orderBy: { createdAt: 'asc' },
                       select: { id: true, type: true, questionText: true, createdAt: true },
                     },
@@ -1419,7 +1420,7 @@ export class ContentBankService {
    *  paper's assembly pool. No content, so it stays cheap at the full bank's size. */
   async listMockExamCandidates(): Promise<MockExamCandidate[]> {
     const items = await this.prisma.question.findMany({
-      where: PUBLISHED_QUESTION_FILTER,
+      where: POOL_QUESTION_FILTER,
       select: { id: true, topicId: true, type: true, domain: { select: { code: true } } },
     });
     return items.map((item) => ({
@@ -1439,11 +1440,11 @@ export class ContentBankService {
     const [grouped, variableScoreItems] = await Promise.all([
       this.prisma.question.groupBy({
         by: ['topicId', 'type'],
-        where: PUBLISHED_QUESTION_FILTER,
+        where: POOL_QUESTION_FILTER,
         _count: { _all: true },
       }),
       this.prisma.question.findMany({
-        where: { ...PUBLISHED_QUESTION_FILTER, type: QuestionType.CRITICAL_THINKING },
+        where: { ...POOL_QUESTION_FILTER, type: QuestionType.CRITICAL_THINKING },
         select: { criticalThinkingScore: true },
       }),
     ]);

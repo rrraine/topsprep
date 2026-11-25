@@ -108,7 +108,9 @@ Review queue's audit fields (author, last editor, submitted-at, rejection reason
 former known gap where a draft lost its type-specific content until promoted (content now always
 lives on `Question`, regardless of lifecycle state). Every read of `Question` that must never
 surface draft/rejected content (design rule #3) filters with `PUBLISHED_QUESTION_FILTER`
-(`@topsprep/db`) rather than assuming every row is published.
+(`@topsprep/db`) rather than assuming every row is published. Pool reads (routing, topic/bank counts,
+Library, Mock Exam candidates) use `POOL_QUESTION_FILTER` instead, which also drops questions on the
+fixed Simulation Exam paper; id-based serve/grade reads and admin views keep the published filter.
 
 Also gone in the `20261031060000` rewrite: the `PERFORMANCE` question type (Coding/UML-Diagram/
 Case-Analysis — `execution/`'s Judge0 client and draw.io have no backing item type for now).

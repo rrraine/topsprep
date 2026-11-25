@@ -471,6 +471,95 @@ describe('ContentBankService published-only read filters', () => {
   });
 });
 
+describe('ContentBankService simulation-question pool exclusion', () => {
+  const EXCLUDED = { simulationExamItem: { is: null } };
+  const pooled = (where: unknown): unknown => expect.objectContaining({ where });
+
+  it('listMockExamCandidates leaves simulation questions out', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await new ContentBankService({ question: { findMany } } as never).listMockExamCandidates();
+    expect(findMany).toHaveBeenCalledWith(pooled(expect.objectContaining(EXCLUDED)));
+  });
+
+  it('listItemsCreatedSince leaves simulation questions out of the new-item notices', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await new ContentBankService({ question: { findMany } } as never).listItemsCreatedSince(
+      new Date(),
+    );
+    expect(findMany).toHaveBeenCalledWith(pooled(expect.objectContaining(EXCLUDED)));
+  });
+
+  it('getContentStats counts only pool questions', async () => {
+    const count = vi.fn().mockResolvedValue(0);
+    await new ContentBankService({
+      question: { count },
+      questionDraft: { count },
+    } as never).getContentStats();
+    expect(count).toHaveBeenCalledWith({
+      where: { questionItem: { isNot: null }, ...EXCLUDED },
+    });
+  });
+
+  it('getContentBankTotals counts only pool questions', async () => {
+    const groupBy = vi.fn().mockResolvedValue([]);
+    const findMany = vi.fn().mockResolvedValue([]);
+    await new ContentBankService({
+      question: { groupBy, findMany },
+    } as never).getContentBankTotals();
+    expect(groupBy).toHaveBeenCalledWith(pooled(expect.objectContaining(EXCLUDED)));
+    expect(findMany).toHaveBeenCalledWith(pooled(expect.objectContaining(EXCLUDED)));
+  });
+
+  it('listTopicsWithItemCounts counts only pool questions per topic', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    await new ContentBankService({ topic: { findMany } } as never).listTopicsWithItemCounts();
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: {
+          _count: {
+            select: { questions: { where: { questionItem: { isNot: null }, ...EXCLUDED } } },
+          },
+        },
+      }),
+    );
+  });
+
+  it('listSyllabusTopicsInOrder and listLibraryTopics read only pool questions', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const service = new ContentBankService({ domain: { findMany } } as never);
+    await service.listSyllabusTopicsInOrder();
+    await service.listLibraryTopics();
+    const serialized = findMany.mock.calls.map((call) => JSON.stringify(call[0]));
+    expect(serialized).toHaveLength(2);
+    for (const text of serialized) {
+      expect(text).toContain('"simulationExamItem":{"is":null}');
+    }
+  });
+
+  it('getStudentItems and getGradableItems still serve a simulation question', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const service = new ContentBankService({ question: { findMany } } as never);
+    await service.getStudentItems(['sim-1']);
+    await service.getGradableItems(['sim-1']);
+    expect(findMany).toHaveBeenCalledTimes(2);
+    for (const call of findMany.mock.calls) {
+      expect(call[0].where).toEqual({ id: { in: ['sim-1'] }, questionItem: { isNot: null } });
+    }
+  });
+
+  it('the admin list and review-queue reads still see simulation questions', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const count = vi.fn().mockResolvedValue(0);
+    const service = new ContentBankService({ question: { findMany, count } } as never);
+    await service.listItems({ page: 1, pageSize: 10 } as never);
+    await service.listReviewDrafts();
+    expect(findMany).toHaveBeenCalledTimes(2);
+    for (const call of findMany.mock.calls) {
+      expect(JSON.stringify(call[0].where)).not.toContain('simulationExamItem');
+    }
+  });
+});
+
 describe('ContentBankService context block mapping', () => {
   const studentRow = (contextBlock: unknown) => ({
     id: 'item-1',
