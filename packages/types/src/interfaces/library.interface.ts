@@ -87,4 +87,6 @@ export interface PracticeConfig {
   check: 'each' | 'end';
   /** Only serve Practical Playground (diagram/code) items. */
   practicalOnly?: boolean;
+  /** Marks a TOPCIT Simulation Exam attempt: such sessions never move mastery or answer stats. */
+  simulationExamId?: string;
 }

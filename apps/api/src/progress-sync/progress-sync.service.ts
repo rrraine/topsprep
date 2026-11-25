@@ -362,6 +362,24 @@ function isPracticalOnly(config: unknown): boolean {
   return (config as { practicalOnly?: unknown } | null)?.practicalOnly === true;
 }
 
+/**
+ * Whether a stored session `config` JSON marks a TOPCIT Simulation Exam attempt (a string
+ * `simulationExamId`). Such attempts are study activity but never mastery or answer-stat evidence.
+ */
+export function isSimulationConfig(config: unknown): config is { simulationExamId: string } {
+  return typeof (config as { simulationExamId?: unknown } | null)?.simulationExamId === 'string';
+}
+
+/**
+ * Prisma `where` for "this session is NOT a Simulation Exam attempt". A JSON-path `NOT (...)`
+ * would also drop sessions whose `config` is NULL or lacks the key (SQL three-valued logic), so it
+ * is written positively instead: the extracted path IS NULL (`equals: DbNull`) — true for a NULL
+ * `config` (ZEN/MOCK_EXAM) and for a config without `simulationExamId`. Checked against Postgres.
+ */
+export const NOT_SIMULATION_SESSION: Prisma.PracticeSessionWhereInput = {
+  config: { path: ['simulationExamId'], equals: Prisma.DbNull },
+};
+
 /** `ContentBankItemType`/`LibraryQuestionType` → `QuestionType` — the same mapping
  *  `ContentBankService`'s (private) `fromContentBankItemType` makes, duplicated here in miniature
  *  rather than importing across modules (progress-sync has no other content-bank dependency). */
@@ -395,7 +413,11 @@ async function loadTopicObservations(
       userId,
       question: { topicId: { in: topicIds } },
       isCorrect: { not: null },
-      ...(options?.modes ? { session: { mode: { in: options.modes } } } : {}),
+      // Simulation Exam attempts are never mastery evidence — see `NOT_SIMULATION_SESSION`.
+      session: {
+        ...NOT_SIMULATION_SESSION,
+        ...(options?.modes ? { mode: { in: options.modes } } : {}),
+      },
     },
     orderBy: { recordedAt: 'asc' },
     select: {
@@ -728,6 +750,14 @@ export class ProgressSyncService {
       ];
       await tx.practiceSession.update({ where: { id: sessionId }, data: { servedItemIds } });
 
+      // A Simulation Exam attempt never moves mastery, so it leaves no Radar/Knowledge Map trend
+      // point either — it still completes (and counts as study activity) above.
+      const completed = await tx.practiceSession.findFirst({
+        where: { id: sessionId, ...NOT_SIMULATION_SESSION },
+        select: { id: true },
+      });
+      if (!completed) return;
+
       const responses = await tx.questionResponse.findMany({
         where: { sessionId, isCorrect: { not: null } },
         select: { question: { select: { topicId: true } } },
@@ -844,13 +874,15 @@ export class ProgressSyncService {
    *  ungraded/self-assessed responses, so accuracy only counts real grades. */
   async getAnswerStatsSince(userId: string, since: Date, until?: Date): Promise<AnswerStats> {
     const recordedAt = until ? { gte: since, lt: until } : { gte: since };
+    // Simulation Exam answers stay out of the weekly stats (they are not practice).
+    const notSimulation = { session: NOT_SIMULATION_SESSION };
     const [answered, graded, correct] = await Promise.all([
-      this.prisma.questionResponse.count({ where: { userId, recordedAt } }),
+      this.prisma.questionResponse.count({ where: { userId, recordedAt, ...notSimulation } }),
       this.prisma.questionResponse.count({
-        where: { userId, recordedAt, isCorrect: { not: null } },
+        where: { userId, recordedAt, isCorrect: { not: null }, ...notSimulation },
       }),
       this.prisma.questionResponse.count({
-        where: { userId, recordedAt, isCorrect: true },
+        where: { userId, recordedAt, isCorrect: true, ...notSimulation },
       }),
     ]);
     return { answered, graded, correct };
@@ -1191,6 +1223,7 @@ export class ProgressSyncService {
         userId,
         recordedAt: { gte: startOfStudyDay(now) },
         question: { topicId: { in: topicIds } },
+        session: NOT_SIMULATION_SESSION,
       },
       select: { question: { select: { topicId: true } } },
     });
@@ -1201,7 +1234,7 @@ export class ProgressSyncService {
    *  "questions completed". Distinct by item, so re-answering an item doesn't inflate it. */
   async getAnsweredItemCountsByTopic(userId: string): Promise<Map<string, number>> {
     const answered = await this.prisma.questionResponse.findMany({
-      where: { userId },
+      where: { userId, session: NOT_SIMULATION_SESSION },
       distinct: ['questionId'],
       select: { question: { select: { topicId: true } } },
     });
@@ -1728,17 +1761,20 @@ export class ProgressSyncService {
    * answers on the same topic committing together could each fold a history missing the other's
    * row, leaving a stale estimate as the last write.
    *
-   * @returns The topic's updated estimate, or `null` when this response doesn't move mastery.
+   * @returns The topic's updated estimate, or `null` when this response doesn't move mastery
+   * (ungraded, or part of a Simulation Exam attempt).
    */
   async recordPracticeResponse(input: PracticeResponseInput): Promise<TopicMasteryResult | null> {
     return this.prisma.$transaction(async (tx) => {
       const session = await tx.practiceSession.findFirst({
         where: { id: input.sessionId, userId: input.userId, status: SessionStatus.IN_PROGRESS },
-        select: { id: true },
+        select: { id: true, config: true },
       });
       if (!session) {
         throw new BadRequestException('Session is not in progress');
       }
+      // A Simulation Exam attempt records its answers but never moves mastery.
+      const isSimulation = isSimulationConfig(session.config);
 
       // One answer per item per session — a double-submit or an answer after a reveal-as-miss
       // must not record twice (or let a peeked answer count as correct). Serialized per
@@ -1752,7 +1788,7 @@ export class ProgressSyncService {
         throw new ConflictException('This item was already answered in this session');
       }
 
-      const movesMastery = input.isCorrect !== null;
+      const movesMastery = input.isCorrect !== null && !isSimulation;
       if (movesMastery) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mastery:${input.userId}:${input.topicId}`}))`;
       }

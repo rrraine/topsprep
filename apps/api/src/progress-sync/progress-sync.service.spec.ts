@@ -4,7 +4,11 @@ import { Prisma } from '@topsprep/db';
 import { vi } from 'vitest';
 import { PrismaService } from '../prisma/index.js';
 import { BKT_GUESS, BKT_PRIOR_L0, bktUpdate } from './bkt.util.js';
-import { ProgressSyncService } from './progress-sync.service.js';
+import {
+  NOT_SIMULATION_SESSION,
+  ProgressSyncService,
+  isSimulationConfig,
+} from './progress-sync.service.js';
 
 describe('ProgressSyncService', () => {
   let service: ProgressSyncService;
@@ -28,6 +32,7 @@ describe('ProgressSyncService', () => {
       groupBy: ReturnType<typeof vi.fn>;
       createMany: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
+      count: ReturnType<typeof vi.fn>;
     };
     topic: {
       findMany: ReturnType<typeof vi.fn>;
@@ -76,6 +81,7 @@ describe('ProgressSyncService', () => {
         groupBy: vi.fn().mockResolvedValue([]),
         createMany: vi.fn(),
         findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
       },
       topic: {
         findMany: vi.fn(),
@@ -247,6 +253,11 @@ describe('ProgressSyncService', () => {
   });
 
   describe('completeSession snapshots', () => {
+    beforeEach(() => {
+      // The session is not a Simulation Exam attempt, so the not-simulation lookup finds it.
+      prisma.practiceSession.findFirst.mockResolvedValue({ id: 'session_1' });
+    });
+
     it('snapshots the current estimate of every topic the session moved, once per topic', async () => {
       prisma.practiceSession.updateMany.mockResolvedValue({ count: 1 });
       prisma.questionResponse.findMany.mockResolvedValue([
@@ -455,7 +466,7 @@ describe('ProgressSyncService', () => {
       expect(prisma.questionResponse.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            session: { mode: { in: ['ZEN', 'TARGETED'] } },
+            session: { ...NOT_SIMULATION_SESSION, mode: { in: ['ZEN', 'TARGETED'] } },
           }),
         }),
       );
@@ -610,6 +621,173 @@ describe('ProgressSyncService', () => {
     });
   });
 
+  describe('Simulation Exam isolation', () => {
+    const simConfig = { subtopicIds: [], simulationExamId: 'exam_1' };
+    const input = {
+      userId: 'user_1',
+      sessionId: 'session_1',
+      questionId: 'item_1',
+      topicId: 'topic_a',
+      isCorrect: true,
+      pointsAwarded: 5,
+      maxPoints: 5,
+      responsePayload: { type: 'multiple-choice', selectedOptionId: 'B' },
+    };
+
+    it('isSimulationConfig only accepts a string simulationExamId', () => {
+      expect(isSimulationConfig(simConfig)).toBe(true);
+      expect(isSimulationConfig({ practicalOnly: true })).toBe(false);
+      expect(isSimulationConfig({ simulationExamId: 3 })).toBe(false);
+      expect(isSimulationConfig(null)).toBe(false);
+      expect(isSimulationConfig(undefined)).toBe(false);
+    });
+
+    it('records a simulation answer but never touches mastery and returns null', async () => {
+      prisma.practiceSession.findFirst.mockResolvedValue({ id: 'session_1', config: simConfig });
+
+      const result = await service.recordPracticeResponse(input);
+
+      expect(result).toBeNull();
+      expect(prisma.questionResponse.create).toHaveBeenCalledTimes(1);
+      expect(prisma.masteryEstimate.upsert).not.toHaveBeenCalled();
+      expect(prisma.questionResponse.findMany).not.toHaveBeenCalled();
+      // Only the per-(session, item) response lock, never the per-topic mastery lock.
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('still updates mastery for a normal TARGETED session and a ZEN session (null config)', async () => {
+      prisma.topic.findUniqueOrThrow.mockResolvedValue({
+        id: 'topic_a',
+        name: 'Topic A',
+        subsection: { section: { domain: { code: 'M1' } } },
+      });
+      for (const config of [{ subtopicIds: ['s1'], practicalOnly: false }, null]) {
+        prisma.masteryEstimate.upsert.mockClear();
+        prisma.practiceSession.findFirst.mockResolvedValue({ id: 'session_1', config });
+        prisma.questionResponse.findMany.mockResolvedValue([
+          {
+            isCorrect: true,
+            question: { topicId: 'topic_a', type: 'MULTIPLE_CHOICE' },
+            session: { mode: 'TARGETED' },
+          },
+        ]);
+
+        const result = await service.recordPracticeResponse(input);
+
+        expect(result).toMatchObject({ topicId: 'topic_a', observationCount: 1 });
+        expect(prisma.masteryEstimate.upsert).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it('completeSession writes no snapshots for a simulation session, but still completes it', async () => {
+      prisma.practiceSession.updateMany.mockResolvedValue({ count: 1 });
+      prisma.practiceSession.findFirst.mockResolvedValue(null); // the not-simulation lookup misses
+      prisma.questionResponse.findMany.mockResolvedValue([{ questionId: 'item_1' }]);
+
+      await service.completeSession('user_1', 'session_1');
+
+      expect(prisma.practiceSession.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.practiceSession.findFirst).toHaveBeenCalledWith({
+        where: { id: 'session_1', ...NOT_SIMULATION_SESSION },
+        select: { id: true },
+      });
+      expect(prisma.masteryEstimate.findMany).not.toHaveBeenCalled();
+      expect(prisma.masterySnapshot.createMany).not.toHaveBeenCalled();
+    });
+
+    it('the Mock Exam recompute reads observations only from non-simulation sessions', async () => {
+      prisma.practiceSession.updateMany.mockResolvedValue({ count: 1 });
+      prisma.questionResponse.findMany.mockResolvedValue([]);
+
+      await service.recordMockExamResponses({
+        userId: 'user_1',
+        sessionId: 'mock_1',
+        scorePercent: 50,
+        responses: [
+          {
+            questionId: 'item_1',
+            topicId: 'topic_a',
+            isCorrect: true,
+            responsePayload: {},
+            pointsAwarded: 5,
+            maxPoints: 5,
+          },
+        ],
+      } as never);
+
+      expect(prisma.questionResponse.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ session: NOT_SIMULATION_SESSION }),
+        }),
+      );
+    });
+
+    it('the practice-only mastery read keeps both the mode filter and the simulation exclusion', async () => {
+      prisma.questionResponse.findMany.mockResolvedValue([]);
+
+      await service.getPracticeOnlyMasteryEstimates('user_1', ['topic_a']);
+
+      expect(prisma.questionResponse.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            session: { ...NOT_SIMULATION_SESSION, mode: { in: ['ZEN', 'TARGETED'] } },
+          }),
+        }),
+      );
+    });
+
+    it('the answer-stats and topics-completed-today reads exclude simulation sessions', async () => {
+      prisma.questionResponse.count.mockResolvedValue(0);
+      prisma.questionResponse.findMany.mockResolvedValue([]);
+
+      await service.getAnswerStatsSince('user_1', new Date('2026-09-01T00:00:00Z'));
+      await service.getTopicsCompletedToday('user_1', ['topic_a'], NOW);
+
+      expect(prisma.questionResponse.count).toHaveBeenCalledTimes(3);
+      for (const call of prisma.questionResponse.count.mock.calls) {
+        expect(call[0].where.session).toEqual(NOT_SIMULATION_SESSION);
+      }
+      expect(prisma.questionResponse.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ session: NOT_SIMULATION_SESSION }),
+        }),
+      );
+    });
+
+    it('a completed simulation session still counts as study activity and shows in recent sessions', async () => {
+      vi.useFakeTimers().setSystemTime(NOW);
+      prisma.practiceSession.findMany.mockResolvedValue([completedAt('2026-09-10')]);
+      prisma.practiceSession.count.mockResolvedValue(1);
+
+      const summary = await service.getStudyActivitySummary('user_1');
+
+      expect(summary.currentStreakDays).toBe(1);
+      expect(summary.hasData).toBe(true);
+      // Neither activity query narrows by config, so the simulation session is included.
+      for (const call of [
+        ...prisma.practiceSession.findMany.mock.calls,
+        ...prisma.practiceSession.count.mock.calls,
+      ]) {
+        expect(JSON.stringify(call[0].where)).not.toContain('simulationExamId');
+      }
+
+      prisma.practiceSession.findMany.mockReset();
+      prisma.practiceSession.findMany.mockResolvedValueOnce([
+        {
+          id: 'sim1',
+          mode: 'TARGETED',
+          config: simConfig,
+          completedAt: new Date('2026-09-10T00:00:00Z'),
+          startedAt: new Date('2026-09-10T00:00:00Z'),
+          servedItemIds: [],
+          mockExamReport: null,
+        },
+      ]);
+      const sessions = await service.getRecentSessions('user_1', 5);
+      expect(sessions.map((session) => session.id)).toEqual(['sim1']);
+    });
+  });
+
   describe('getPlatformActivity', () => {
     it('aggregates across all students, bucketing this week’s sessions Monday-first', async () => {
       const weekStart = new Date('2026-10-11T16:00:00Z'); // Mon 12 Oct, 00:00 Manila
@@ -650,7 +828,10 @@ describe('ProgressSyncService', () => {
       const counts = await service.getAnsweredItemCountsByTopic('user_1');
 
       expect(prisma.questionResponse.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { userId: 'user_1' }, distinct: ['questionId'] }),
+        expect.objectContaining({
+          where: { userId: 'user_1', session: NOT_SIMULATION_SESSION },
+          distinct: ['questionId'],
+        }),
       );
       expect([...counts]).toEqual([
         ['topic_a', 2],
