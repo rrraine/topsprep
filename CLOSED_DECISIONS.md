@@ -36,6 +36,20 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-11-24 — Real TOPCIT simulation-exam questions allowed for ONE fixed-paper exam
+  ("Official TOPCIT Mock Simulation Exam"); design rule 2 amended.** The developer stated the team
+  may reproduce the TOPCIT Simulation Exam question set it holds
+  (`docs/TOPCIT Simulation Pre-Assessment Exam Questions.txt`) and asked for rule 2 to be updated.
+  Scope: only that set, only for that exam. Every other item must still be originally authored.
+  Conditions: the file is never committed to git; its items stay marked as simulation-set items
+  and are not mixed into the original-authored bank, Zen, targeted practice or the adaptive Mock
+  Exam pool; no other real TOPCIT item may be added without a new decision. Not attached: written
+  evidence of the licence (the developer's word was taken; keep the permission on file). Rule 4
+  (syllabus excerpt redistribution) is unchanged. Answer keys for this set are written by the AI
+  and reviewed by the developer in chat before release; how that approval is recorded (rather than
+  via the review queue's second-admin step) is decided when the exam is built — see the follow-up
+  entry then. `.claude/CLAUDE.md` and the `topsprep-context` skill were updated to match.
+
 - **2026-11-24 — Admin reviewers may use the Dashboard, notifications and Profile.** The developer
   asked for `ADMIN_REVIEWER` to be allowed on `GET /admin/dashboard/overview`,
   `/admin/notifications/*` and `GET`/`PATCH /admin/profile` (the Admin app already showed those

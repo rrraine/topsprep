@@ -85,7 +85,13 @@ domain+item routing) lives in `progress-sync/`, not split with `student/` — im
    `MOCK_EXAM_BENCHMARK_MIN_GROUP_SIZE` show no numbers. See `CLOSED_DECISIONS.md` (BACKEND,
    2026-10-30, 2026-11-02, 2026-11-05) — don't flag this tab again as a rule violation.
 2. **No real TOPCIT exam items anywhere.** Every item is originally authored against the official
-   syllabus — never sourced/derived from real exam questions.
+   syllabus — never sourced/derived from real exam questions. **One sanctioned exception
+   (developer-confirmed 2026-11-24):** the TOPCIT Simulation Exam question set the team holds
+   (`docs/TOPCIT Simulation Pre-Assessment Exam Questions.txt`, never committed to git) may be
+   reproduced, and only for the fixed-paper "Official TOPCIT Mock Simulation Exam". Nothing else
+   may be sourced from real exam items, and set items must stay marked as such (not mixed into the
+   original-authored bank). See `CLOSED_DECISIONS.md` (BACKEND, 2026-11-24) — don't flag that
+   exam as a rule violation, but do flag any other use of real items.
 3. **AI-drafted items always route through `review-queue/`** before publishing — no auto-publish
    path, ever.
 4. **Reference-lesson content**: TOPCIT syllabus excerpt redistribution rights are unverified —
@@ -190,7 +196,7 @@ they decide.
 ## When something looks off
 
 Flag it, don't silently comply, if a request would: reintroduce gamification/leaderboards, imply
-access to real TOPCIT items, add a Faculty account role, split the backend into microservices, or
+access to real TOPCIT items (beyond the one sanctioned simulation-exam set in rule 2), add a Faculty account role, split the backend into microservices, or
 publish AI-drafted content without going through `review-queue/`. These are deliberate, already-
 decided constraints, not open questions.
 
