@@ -30,6 +30,7 @@ describe('StudentService', () => {
     recordPreAssessmentResult: ReturnType<typeof vi.fn>;
     getPreAssessmentResult: ReturnType<typeof vi.fn>;
     assertPracticeSessionOpen: ReturnType<typeof vi.fn>;
+    getPaperPoints: ReturnType<typeof vi.fn>;
     recordPracticeResponse: ReturnType<typeof vi.fn>;
     routeNextItemIds: ReturnType<typeof vi.fn>;
     recordServedItems: ReturnType<typeof vi.fn>;
@@ -93,7 +94,8 @@ describe('StudentService', () => {
       completeSession: vi.fn(),
       recordPreAssessmentResult: vi.fn(),
       getPreAssessmentResult: vi.fn().mockResolvedValue(null),
-      assertPracticeSessionOpen: vi.fn(),
+      assertPracticeSessionOpen: vi.fn().mockResolvedValue({ config: null }),
+      getPaperPoints: vi.fn().mockResolvedValue(null),
       recordPracticeResponse: vi.fn(),
       routeNextItemIds: vi.fn(),
       recordServedItems: vi.fn().mockResolvedValue(undefined),
@@ -612,6 +614,147 @@ describe('StudentService', () => {
       );
       expect(result.grading).toMatchObject({ methods: ['revealed'], pointsAwarded: 0 });
       expect(result.reveal.correctOptionId).toBe('A');
+    });
+  });
+
+  describe('Simulation Exam paper points', () => {
+    const simConfig = { simulationExamId: 'exam_1' };
+    const mcqItem = {
+      id: 'item_1',
+      topicId: 'topic_a',
+      type: 'MULTIPLE_CHOICE',
+      question: 'Placeholder question?',
+      aiExplanationText: 'Because.',
+      context: null,
+      content: {
+        type: 'multiple-choice',
+        data: {
+          options: [
+            { id: 'A', text: 'x' },
+            { id: 'B', text: 'y' },
+          ],
+          answer: 'B',
+        },
+      },
+    };
+
+    beforeEach(() => {
+      contentBankService.getGradableItem.mockResolvedValue(mcqItem);
+      progressSyncService.assertPracticeSessionOpen.mockResolvedValue({ config: simConfig });
+      progressSyncService.getPaperPoints.mockResolvedValue(20);
+      progressSyncService.recordPracticeResponse.mockResolvedValue(null);
+    });
+
+    it('grades against the paper points and stores that maximum', async () => {
+      gradingService.grade.mockResolvedValue({
+        status: 'graded',
+        pointsAwarded: 20,
+        maxPoints: 20,
+        isCorrect: true,
+        methods: ['exact-match'],
+        rubric: [],
+        matchedAnswers: [],
+        matchedByIndex: [],
+        feedback: null,
+      });
+
+      await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+        type: 'multiple-choice',
+        selectedOptionId: 'B',
+      });
+
+      expect(progressSyncService.getPaperPoints).toHaveBeenCalledWith(simConfig, 'item_1');
+      expect(gradingService.grade).toHaveBeenCalledWith(
+        mcqItem,
+        { type: 'multiple-choice', selectedOptionId: 'B' },
+        { maxPoints: 20 },
+      );
+      expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
+        expect.objectContaining({ pointsAwarded: 20, maxPoints: 20 }),
+      );
+    });
+
+    it('does not pass an override for an ordinary session', async () => {
+      progressSyncService.assertPracticeSessionOpen.mockResolvedValue({ config: null });
+      progressSyncService.getPaperPoints.mockResolvedValue(null);
+      gradingService.grade.mockResolvedValue({ pointsAwarded: 5, maxPoints: 5, isCorrect: true });
+
+      await service.submitPracticeResponse('user_1', 'session_1', 'item_1', {
+        type: 'multiple-choice',
+        selectedOptionId: 'B',
+      });
+
+      expect(gradingService.grade).toHaveBeenCalledWith(mcqItem, {
+        type: 'multiple-choice',
+        selectedOptionId: 'B',
+      });
+    });
+
+    it('records a reveal-as-miss out of the paper points', async () => {
+      progressSyncService.getPaperPoints.mockResolvedValue(50);
+
+      const result = await service.revealPracticeItem('user_1', 'session_1', 'item_1');
+
+      expect(result.grading).toMatchObject({ pointsAwarded: 0, maxPoints: 50 });
+      expect(progressSyncService.recordPracticeResponse).toHaveBeenCalledWith(
+        expect.objectContaining({ pointsAwarded: 0, maxPoints: 50, isCorrect: false }),
+      );
+    });
+
+    it('serves each routed item at its paper points', async () => {
+      progressSyncService.routeNextItemIds.mockResolvedValue({
+        itemIds: ['i1', 'i2'],
+        exhausted: false,
+        paperPoints: { i1: 20, i2: 80 },
+      });
+      contentBankService.getStudentItems.mockResolvedValue([
+        { id: 'i1', maxPoints: 5, content: { type: 'multiple-choice', options: [] } },
+        {
+          id: 'i2',
+          maxPoints: 40,
+          content: { type: 'critical-thinking', totalScore: 40, parts: [] },
+        },
+      ]);
+
+      const result = await service.getNextPracticeItems('user_1', 'session_1', 2, []);
+
+      expect(result.items[0]).toMatchObject({ id: 'i1', maxPoints: 20 });
+      expect(result.items[1]).toMatchObject({
+        id: 'i2',
+        maxPoints: 80,
+        content: { totalScore: 80 },
+      });
+    });
+
+    it('leaves ordinary items untouched', async () => {
+      progressSyncService.routeNextItemIds.mockResolvedValue({ itemIds: ['i1'], exhausted: false });
+      const item = { id: 'i1', maxPoints: 5, content: { type: 'multiple-choice', options: [] } };
+      contentBankService.getStudentItems.mockResolvedValue([item]);
+
+      const result = await service.getNextPracticeItems('user_1', 'session_1', 1, []);
+
+      expect(result.items).toEqual([item]);
+    });
+
+    it('serializes the session start time and passes the paper total through', async () => {
+      progressSyncService.getPracticeSessionSummary.mockResolvedValue({
+        id: 'session_1',
+        mode: 'TARGETED',
+        status: 'IN_PROGRESS',
+        sessionNumber: 1,
+        practicalOnly: false,
+        answeredItemIds: [],
+        startedAt: new Date('2026-11-25T01:00:00Z'),
+        simulationExamId: 'exam_1',
+        paperTotalPoints: 100,
+      });
+
+      const summary = await service.getPracticeSession('user_1', 'session_1');
+
+      expect(summary).toMatchObject({
+        startedAt: '2026-11-25T01:00:00.000Z',
+        paperTotalPoints: 100,
+      });
     });
   });
 

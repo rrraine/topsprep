@@ -69,6 +69,7 @@ import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 import { buildLibraryOverview, libraryPercentByTopic } from './library-overview.util.js';
+import { withPaperPoints } from './simulation-exam.util.js';
 import { studyDaysUntilExam } from './study-days-remaining.util.js';
 import {
   buildSessionResult,
@@ -234,7 +235,8 @@ export class StudentService {
 
   /** The session header and resume state for a Study Area/Zen page. */
   async getPracticeSession(userId: string, sessionId: string): Promise<PracticeSessionSummary> {
-    return this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
+    const summary = await this.progressSyncService.getPracticeSessionSummary(userId, sessionId);
+    return { ...summary, startedAt: summary.startedAt.toISOString() };
   }
 
   /**
@@ -256,7 +258,10 @@ export class StudentService {
       servedItemIds,
       targetMastery: targetMasteryFor(user.goalCompetencyLevel),
     });
-    const items = await this.contentBankService.getStudentItems(routed.itemIds);
+    // A Simulation Exam serves each question at its paper points, not its own fixed points.
+    const items = (await this.contentBankService.getStudentItems(routed.itemIds)).map((item) =>
+      withPaperPoints(item, routed.paperPoints?.[item.id]),
+    );
     // Remembered so Results can list questions the student was given but skipped.
     await this.progressSyncService.recordServedItems(
       userId,
@@ -277,9 +282,11 @@ export class StudentService {
     itemId: string,
   ): Promise<PracticeResponseResult> {
     const item = await this.contentBankService.getGradableItem(itemId);
-    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
+    const session = await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
 
-    const maxPoints = maxPointsFor(item.content);
+    // A Simulation Exam scores out of the paper's points, so a peek is a miss out of those too.
+    const paperPoints = await this.progressSyncService.getPaperPoints(session.config, itemId);
+    const maxPoints = paperPoints ?? maxPointsFor(item.content);
     const grading: ItemGradingResult = {
       status: 'graded',
       pointsAwarded: 0,
@@ -330,7 +337,8 @@ export class StudentService {
     rawAnswer: Record<string, unknown>,
   ): Promise<PracticeResponseResult> {
     const item = await this.contentBankService.getGradableItem(itemId);
-    await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
+    const session = await this.progressSyncService.assertPracticeSessionOpen(userId, sessionId);
+    const paperPoints = await this.progressSyncService.getPaperPoints(session.config, itemId);
 
     const answer = parsePracticeItemAnswer(item.content, rawAnswer);
     // Only the subquestions the deterministic gate clears reach the AI (`GradingService` grades
@@ -340,7 +348,10 @@ export class StudentService {
       const validParts = validFreeTextPartCount(item.content, answer);
       if (validParts > 0) await this.chargeAiGradingBudget(userId, validParts);
     }
-    const grading = await this.gradingService.grade(item, answer);
+    const grading =
+      paperPoints === null
+        ? await this.gradingService.grade(item, answer)
+        : await this.gradingService.grade(item, answer, { maxPoints: paperPoints });
 
     const mastery = await this.progressSyncService.recordPracticeResponse({
       userId,
@@ -667,7 +678,11 @@ export class StudentService {
     const [item] = await this.contentBankService.getStudentItems([response.questionId]);
     if (!item) throw new NotFoundException('Practice item not found');
 
-    return buildSessionResultItemDetail(index, response, item);
+    // A Simulation Exam's question is shown at the paper points its response was scored against.
+    const shown = summary.simulationExamId
+      ? withPaperPoints(item, response.maxPoints ?? undefined)
+      : item;
+    return buildSessionResultItemDetail(index, response, shown);
   }
 
   /** @description Records the student's Terms & Conditions acceptance on their account. */

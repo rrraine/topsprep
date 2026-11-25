@@ -163,6 +163,16 @@ export interface PracticeSessionSummary {
   sessionNumber: number;
   /** Items already answered in this session, in answer order. */
   answeredItemIds: string[];
+  /** When the session started (ISO string) — a Simulation Exam's countdown is measured from it. */
+  startedAt: string;
+  /** Targeted only — the stored `PracticeConfig.timeLimitMin` (0 or absent = no limit). */
+  timeLimitMin?: number;
+  /** Targeted only — the stored `PracticeConfig.check` (`'end'` withholds feedback until the end). */
+  check?: 'each' | 'end';
+  /** Simulation Exam only — the `SimulationExam` this attempt runs. */
+  simulationExamId?: string;
+  /** Simulation Exam only — the paper's total points (sum of the per-paper question points). */
+  paperTotalPoints?: number;
 }
 
 /** `POST /student/practice/sessions/:id/next-items` — the next adaptively routed items. */

@@ -41,6 +41,7 @@ import {
   type RoutingCandidate,
   type RoutingItemType,
 } from './item-routing.util.js';
+import { loadSimulationPaper, paperPointsById, paperTotalPoints } from './simulation-exam.util.js';
 import { startOfStudyDay, studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 import {
   nearestTopicPrior,
@@ -213,6 +214,15 @@ export interface PracticeSessionInfo {
   practicalOnly: boolean;
   /** Items already answered in this session, in answer order. */
   answeredItemIds: string[];
+  startedAt: Date;
+  /** Targeted only — the stored `PracticeConfig.timeLimitMin`. */
+  timeLimitMin?: number;
+  /** Targeted only — the stored `PracticeConfig.check`. */
+  check?: 'each' | 'end';
+  /** Simulation Exam only. */
+  simulationExamId?: string;
+  /** Simulation Exam only — sum of the paper's per-question points. */
+  paperTotalPoints?: number;
 }
 
 /** One given item's raw data for the Results page — see `getSessionResponseDetails`. Skipped
@@ -275,6 +285,9 @@ export interface RoutedItemIds {
   itemIds: string[];
   /** Fewer than `count` items were left — every item in scope has been served this session. */
   exhausted: boolean;
+  /** Simulation Exam only — the paper points of the routed paper (`questionId` to points), so the
+   *  caller can show the paper value instead of each question's own fixed points. */
+  paperPoints?: Record<string, number>;
 }
 
 // `Domain` is only recorded once, on `Section` — reaching it from a Topic walks the whole chain.
@@ -360,6 +373,17 @@ const LEARNING_MODES: ReadonlySet<SessionMode> = new Set([SessionMode.ZEN, Sessi
 /** Whether a stored session `config` JSON is a Practical Playground run (`practicalOnly`). */
 function isPracticalOnly(config: unknown): boolean {
   return (config as { practicalOnly?: unknown } | null)?.practicalOnly === true;
+}
+
+/** The stored TARGETED config's `timeLimitMin`/`check`, for the session header's countdown. */
+function targetedConfigFields(
+  config: unknown,
+): Pick<PracticeSessionInfo, 'timeLimitMin' | 'check'> {
+  const stored = (config ?? {}) as { timeLimitMin?: unknown; check?: unknown };
+  return {
+    ...(typeof stored.timeLimitMin === 'number' ? { timeLimitMin: stored.timeLimitMin } : {}),
+    ...(stored.check === 'each' || stored.check === 'end' ? { check: stored.check } : {}),
+  };
 }
 
 /**
@@ -668,6 +692,18 @@ export class ProgressSyncService {
     if (mode === SessionMode.TARGETED && !config) {
       throw new BadRequestException('TARGETED sessions need a config');
     }
+    let storedConfig = config;
+    if (config?.simulationExamId) {
+      if (config.practicalOnly) {
+        throw new BadRequestException('A simulation exam cannot be a Practical Playground run');
+      }
+      const paper = await loadSimulationPaper(this.prisma, config.simulationExamId);
+      if (paper.length === 0) {
+        throw new BadRequestException('No simulation exam is available yet');
+      }
+      // The paper is fixed: the session's length is always the paper's, whatever the client sent.
+      storedConfig = { ...config, count: paper.length };
+    }
     if (config?.practicalOnly) {
       const practicalCount = await this.prisma.question.count({
         where: { ...POOL_QUESTION_FILTER, practicalKind: { not: null } },
@@ -681,7 +717,7 @@ export class ProgressSyncService {
       data: {
         userId,
         mode,
-        config: config ? (config as unknown as Prisma.InputJsonValue) : undefined,
+        config: storedConfig ? (storedConfig as unknown as Prisma.InputJsonValue) : undefined,
       },
     });
   }
@@ -745,8 +781,23 @@ export class ProgressSyncService {
         where: { sessionId },
         select: { questionId: true },
       });
+      // A Simulation Exam attempt covers the whole fixed paper, so every paper question counts as
+      // served: one never opened still shows in Results (as skipped, at 0 points).
+      const sessionRow = await tx.practiceSession.findUnique({
+        where: { id: sessionId },
+        select: { config: true },
+      });
+      const paperIds = isSimulationConfig(sessionRow?.config)
+        ? (await loadSimulationPaper(tx, sessionRow.config.simulationExamId)).map(
+            (slot) => slot.questionId,
+          )
+        : [];
       const servedItemIds = [
-        ...new Set([...viewedItemIds, ...allResponses.map((response) => response.questionId)]),
+        ...new Set([
+          ...paperIds,
+          ...viewedItemIds,
+          ...allResponses.map((response) => response.questionId),
+        ]),
       ];
       await tx.practiceSession.update({ where: { id: sessionId }, data: { servedItemIds } });
 
@@ -1119,9 +1170,31 @@ export class ProgressSyncService {
       const maxPointsById = new Map(
         skippedQuestions.map((question) => [question.id, skippedQuestionMaxPoints(question)]),
       );
+      // A Simulation Exam's skipped questions are worth their paper points, not the fixed
+      // per-type value.
+      const examIdBySession = new Map(
+        sessions.flatMap((session) =>
+          isSimulationConfig(session.config)
+            ? [[session.id, session.config.simulationExamId] as const]
+            : [],
+        ),
+      );
+      const paperPointsByExam = new Map<string, Map<string, number>>();
+      for (const examId of new Set(
+        [...skippedIdsBySession.keys()].flatMap((id) => examIdBySession.get(id) ?? []),
+      )) {
+        paperPointsByExam.set(
+          examId,
+          paperPointsById(await loadSimulationPaper(this.prisma, examId)),
+        );
+      }
       for (const [sessionId, skippedIds] of skippedIdsBySession) {
         const entry = points.get(sessionId) ?? { earned: 0, possible: 0 };
-        for (const id of skippedIds) entry.possible += maxPointsById.get(id) ?? 0;
+        const examId = examIdBySession.get(sessionId);
+        const paperPoints = examId ? paperPointsByExam.get(examId) : undefined;
+        for (const id of skippedIds) {
+          entry.possible += paperPoints?.get(id) ?? maxPointsById.get(id) ?? 0;
+        }
         points.set(sessionId, entry);
       }
     }
@@ -1262,8 +1335,8 @@ export class ProgressSyncService {
    * submission never spends an AI call. The session must be this student's, in progress, and a
    * practice mode (Mock Exam withholds feedback and is out of this flow — design rule #5).
    */
-  async assertPracticeSessionOpen(userId: string, sessionId: string): Promise<void> {
-    await this.loadOpenPracticeSession(userId, sessionId);
+  async assertPracticeSessionOpen(userId: string, sessionId: string): Promise<PracticeSession> {
+    return this.loadOpenPracticeSession(userId, sessionId);
   }
 
   /** The session's identity for the practice header — title source, ordinal, and status — plus
@@ -1296,6 +1369,16 @@ export class ProgressSyncService {
       sessionNumber,
       practicalOnly,
       answeredItemIds: answered.map((row) => row.questionId),
+      startedAt: session.startedAt,
+      ...(session.mode === SessionMode.TARGETED ? targetedConfigFields(session.config) : {}),
+      ...(isSimulationConfig(session.config)
+        ? {
+            simulationExamId: session.config.simulationExamId,
+            paperTotalPoints: paperTotalPoints(
+              await loadSimulationPaper(this.prisma, session.config.simulationExamId),
+            ),
+          }
+        : {}),
     };
   }
 
@@ -1376,16 +1459,26 @@ export class ProgressSyncService {
     const answeredById = new Map(answered.map((detail) => [detail.questionId, detail]));
     // A Mock Exam doesn't track `servedItemIds`: its paper is fixed, so the review lists every
     // slot in paper order — questions left blank included — instead of only the answered ones.
-    const servedIds =
-      session.mode === SessionMode.MOCK_EXAM
-        ? (
-            await this.prisma.mockExamItem.findMany({
-              where: { sessionId },
-              orderBy: { position: 'asc' },
-              select: { questionId: true },
-            })
-          ).map((slot) => slot.questionId)
-        : [...new Set(session.servedItemIds)];
+    // A Simulation Exam is a fixed paper too: the whole paper in `position` order, unopened
+    // questions included (they count as skipped, at 0 of their paper points).
+    const paper = isSimulationConfig(session.config)
+      ? await loadSimulationPaper(this.prisma, session.config.simulationExamId)
+      : null;
+    const paperPoints = paper ? paperPointsById(paper) : null;
+    let servedIds: string[];
+    if (paper) {
+      servedIds = paper.map((slot) => slot.questionId);
+    } else if (session.mode === SessionMode.MOCK_EXAM) {
+      servedIds = (
+        await this.prisma.mockExamItem.findMany({
+          where: { sessionId },
+          orderBy: { position: 'asc' },
+          select: { questionId: true },
+        })
+      ).map((slot) => slot.questionId);
+    } else {
+      servedIds = [...new Set(session.servedItemIds)];
+    }
     const skippedIds = servedIds.filter((questionId) => !answeredById.has(questionId));
     const skippedQuestions = skippedIds.length
       ? await this.prisma.question.findMany({
@@ -1406,7 +1499,7 @@ export class ProgressSyncService {
           answered: false,
           isCorrect: null,
           pointsAwarded: null,
-          maxPoints: null,
+          maxPoints: paperPoints?.get(questionId) ?? null,
           responsePayload: null,
         },
       ];
@@ -1695,6 +1788,7 @@ export class ProgressSyncService {
     session: PracticeSession,
     input: RouteNextItemsInput,
   ): Promise<RoutedItemIds> {
+    if (isSimulationConfig(session.config)) return this.routeSimulationItemIds(session, input);
     const config = session.config as unknown as PracticeConfig;
 
     const [answeredInSession, items] = await Promise.all([
@@ -1729,6 +1823,55 @@ export class ProgressSyncService {
       itemIds: available.slice(0, take).map((item) => item.id),
       exhausted: take < input.count,
     };
+  }
+
+  /**
+   * @description The Simulation Exam counterpart of the targeted branch: the fixed paper in
+   * `position` order, minus anything answered in the session or already served to the client.
+   * No pool filter or topic/type scoping applies (simulation questions are excluded from every
+   * pool by design), but only published paper slots are ever served (`loadSimulationPaper`): a
+   * slot whose question is not published is skipped, so a half-imported paper just ends early
+   * (`exhausted: true`) rather than serving a draft. Also returns the paper points so the caller
+   * can show them.
+   */
+  private async routeSimulationItemIds(
+    session: PracticeSession,
+    input: RouteNextItemsInput,
+  ): Promise<RoutedItemIds> {
+    const { simulationExamId } = session.config as unknown as { simulationExamId: string };
+    const [answeredInSession, paper] = await Promise.all([
+      this.prisma.questionResponse.findMany({
+        where: { sessionId: input.sessionId },
+        select: { questionId: true },
+      }),
+      loadSimulationPaper(this.prisma, simulationExamId),
+    ]);
+    const excludedItemIds = new Set([
+      ...answeredInSession.map((row) => row.questionId),
+      ...input.servedItemIds,
+    ]);
+    const remaining = paper.filter((slot) => !excludedItemIds.has(slot.questionId));
+    const take = Math.min(input.count, remaining.length);
+    return {
+      itemIds: remaining.slice(0, take).map((slot) => slot.questionId),
+      exhausted: take < input.count,
+      paperPoints: Object.fromEntries(paper.map((slot) => [slot.questionId, slot.points])),
+    };
+  }
+
+  /**
+   * @description The paper points a Simulation Exam session scores `questionId` at, or `null` for
+   * any other session (the question's own fixed points apply). A question that is not on the
+   * session's paper is rejected, so an attempt can't be padded with off-paper answers.
+   */
+  async getPaperPoints(config: unknown, questionId: string): Promise<number | null> {
+    if (!isSimulationConfig(config)) return null;
+    const slot = await this.prisma.simulationExamItem.findFirst({
+      where: { examId: config.simulationExamId, questionId },
+      select: { points: true },
+    });
+    if (!slot) throw new BadRequestException('This question is not on the simulation paper');
+    return slot.points;
   }
 
   /** Owner + in-progress + practice-mode check shared by every Zen/Targeted operation. TARGETED

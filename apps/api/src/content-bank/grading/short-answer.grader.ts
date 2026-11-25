@@ -23,9 +23,13 @@ export interface ShortAnswerGrade {
  * @description Short Answer scoring formula (spec): `10 / answers.length × correct`, capped at
  * full credit — e.g. 3 of 4 accepted answers matched scores 7.5.
  */
-export function shortAnswerPoints(correctCount: number, requiredCount: number): number {
+export function shortAnswerPoints(
+  correctCount: number,
+  requiredCount: number,
+  maxPoints: number = SHORT_ANSWER_POINTS,
+): number {
   const required = Math.max(1, requiredCount);
-  return roundPoints((SHORT_ANSWER_POINTS / required) * Math.min(correctCount, required));
+  return roundPoints((maxPoints / required) * Math.min(correctCount, required));
 }
 
 /**
@@ -38,6 +42,7 @@ export function shortAnswerPoints(correctCount: number, requiredCount: number): 
 export function gradeShortAnswer(
   content: ShortAnswerContentData,
   answers: string[],
+  maxPoints: number = SHORT_ANSWER_POINTS,
 ): ShortAnswerGrade {
   const entries = answers.map(normalizeAnswerText);
   const normalizedAccepted = content.answers.map(normalizeAnswerText);
@@ -51,7 +56,7 @@ export function gradeShortAnswer(
   const methods: GradingMethod[] = matchedAnswers.length > 0 ? ['exact-match'] : [];
 
   return {
-    pointsAwarded: shortAnswerPoints(matchedAnswers.length, content.answers.length),
+    pointsAwarded: shortAnswerPoints(matchedAnswers.length, content.answers.length, maxPoints),
     isCorrect: matchedAnswers.length >= content.answers.length,
     matchedAnswers,
     matchedByIndex,

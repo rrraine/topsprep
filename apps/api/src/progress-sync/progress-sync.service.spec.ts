@@ -56,6 +56,10 @@ describe('ProgressSyncService', () => {
     mockExamItem: {
       findMany: ReturnType<typeof vi.fn>;
     };
+    simulationExamItem: {
+      findMany: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
+    };
     $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
   };
@@ -103,6 +107,10 @@ describe('ProgressSyncService', () => {
         count: vi.fn().mockResolvedValue(0),
       },
       mockExamItem: { findMany: vi.fn().mockResolvedValue([]) },
+      simulationExamItem: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
       $executeRaw: vi.fn(),
       // Interactive transactions run against the same mocked client — every model method above
       // is reachable through `tx` exactly as it is through `prisma`.
@@ -307,9 +315,9 @@ describe('ProgressSyncService', () => {
     it('accepts an in-progress Zen session', async () => {
       prisma.practiceSession.findUnique.mockResolvedValue(session({}));
 
-      await expect(
-        service.assertPracticeSessionOpen('user_1', 'session_1'),
-      ).resolves.toBeUndefined();
+      await expect(service.assertPracticeSessionOpen('user_1', 'session_1')).resolves.toMatchObject(
+        { id: 'session_1', mode: 'ZEN' },
+      );
     });
 
     it("hides another student's session as not found", async () => {
@@ -912,6 +920,319 @@ describe('ProgressSyncService', () => {
 
       expect(prisma.practiceSession.create).toHaveBeenCalledWith({
         data: { userId: 'user_1', mode: 'ZEN', config: undefined },
+      });
+    });
+  });
+
+  describe('Simulation Exam paper (fixed-paper routing and per-paper points)', () => {
+    const EXAM = '0192e7a0-0000-7000-8000-000000000001';
+    const simConfig = {
+      domain: '',
+      subtopicIds: [] as string[],
+      types: [] as never[],
+      count: 999,
+      timeLimitMin: 120 as const,
+      check: 'end' as const,
+      simulationExamId: EXAM,
+    };
+    // Paper order is deliberately not the order the questions were created in.
+    const paper = [
+      { questionId: 'qa', position: 1, points: 20 },
+      { questionId: 'qb', position: 2, points: 50 },
+      { questionId: 'qc', position: 3, points: 30 },
+    ];
+    const simSession = {
+      id: 'session_1',
+      userId: 'user_1',
+      mode: 'TARGETED',
+      status: 'IN_PROGRESS',
+      startedAt: new Date('2026-11-25T01:00:00Z'),
+      servedItemIds: [] as string[],
+      config: simConfig,
+    };
+
+    describe('startSession', () => {
+      beforeEach(() => {
+        prisma.practiceSession.create.mockResolvedValue({
+          id: 'session_new',
+          startedAt: new Date(),
+        });
+      });
+
+      it('400s when the exam id is unknown or has no published item', async () => {
+        prisma.simulationExamItem.findMany.mockResolvedValue([]);
+
+        await expect(
+          service.startSession('user_1', 'TARGETED' as never, simConfig),
+        ).rejects.toThrow(new BadRequestException('No simulation exam is available yet'));
+        expect(prisma.practiceSession.create).not.toHaveBeenCalled();
+      });
+
+      it('only counts published paper items, in position order', async () => {
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+
+        await service.startSession('user_1', 'TARGETED' as never, simConfig);
+
+        expect(prisma.simulationExamItem.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { examId: EXAM, question: { questionItem: { isNot: null } } },
+            orderBy: { position: 'asc' },
+          }),
+        );
+      });
+
+      it('forces config.count to the paper length', async () => {
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+
+        await service.startSession('user_1', 'TARGETED' as never, simConfig);
+
+        expect(prisma.practiceSession.create).toHaveBeenCalledWith({
+          data: {
+            userId: 'user_1',
+            mode: 'TARGETED',
+            config: { ...simConfig, count: 3 },
+          },
+        });
+      });
+
+      it('rejects simulationExamId on a non-TARGETED mode', async () => {
+        await expect(service.startSession('user_1', 'ZEN' as never, simConfig)).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(prisma.simulationExamItem.findMany).not.toHaveBeenCalled();
+      });
+
+      it('rejects a simulation exam that is also a practical-only run', async () => {
+        await expect(
+          service.startSession('user_1', 'TARGETED' as never, {
+            ...simConfig,
+            practicalOnly: true,
+          }),
+        ).rejects.toThrow(BadRequestException);
+      });
+    });
+
+    describe('routeNextItemIds', () => {
+      const route = (servedItemIds: string[], count = 5) =>
+        service.routeNextItemIds({
+          userId: 'user_1',
+          sessionId: 'session_1',
+          count,
+          servedItemIds,
+          targetMastery: 0.75,
+        });
+
+      beforeEach(() => {
+        prisma.practiceSession.findUnique.mockResolvedValue(simSession);
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+        prisma.questionResponse.findMany.mockResolvedValue([]);
+      });
+
+      it('serves the paper in position order and never touches the pool query', async () => {
+        const result = await route([], 2);
+
+        expect(result.itemIds).toEqual(['qa', 'qb']);
+        expect(result.exhausted).toBe(false);
+        expect(prisma.question.findMany).not.toHaveBeenCalled();
+      });
+
+      it('returns the paper points for the caller', async () => {
+        const result = await route([], 3);
+
+        expect(result.paperPoints).toEqual({ qa: 20, qb: 50, qc: 30 });
+      });
+
+      it('skips items already answered or already served, keeping paper order', async () => {
+        prisma.questionResponse.findMany.mockResolvedValue([{ questionId: 'qa' }]);
+
+        const result = await route(['qb'], 5);
+
+        expect(result.itemIds).toEqual(['qc']);
+        expect(result.exhausted).toBe(true);
+      });
+
+      it('is exhausted when the paper has fewer published items than asked (half-imported paper)', async () => {
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper.slice(0, 2));
+
+        const result = await route([], 5);
+
+        expect(result).toMatchObject({ itemIds: ['qa', 'qb'], exhausted: true });
+      });
+
+      it('is not exhausted when the batch exactly empties the paper', async () => {
+        const result = await route(['qa', 'qb'], 1);
+
+        expect(result).toMatchObject({ itemIds: ['qc'], exhausted: false });
+      });
+    });
+
+    describe('getPaperPoints', () => {
+      it('is null for a non-simulation session without a query', async () => {
+        await expect(service.getPaperPoints(null, 'qa')).resolves.toBeNull();
+        await expect(service.getPaperPoints({ practicalOnly: true }, 'qa')).resolves.toBeNull();
+        expect(prisma.simulationExamItem.findFirst).not.toHaveBeenCalled();
+      });
+
+      it('returns the paper points for the question', async () => {
+        prisma.simulationExamItem.findFirst.mockResolvedValue({ points: 50 });
+
+        await expect(service.getPaperPoints(simConfig, 'qb')).resolves.toBe(50);
+        expect(prisma.simulationExamItem.findFirst).toHaveBeenCalledWith({
+          where: { examId: EXAM, questionId: 'qb' },
+          select: { points: true },
+        });
+      });
+
+      it('rejects a question that is not on the paper', async () => {
+        await expect(service.getPaperPoints(simConfig, 'other')).rejects.toThrow(
+          BadRequestException,
+        );
+      });
+    });
+
+    describe('completeSession', () => {
+      it('counts every paper item as served so unopened questions still reach Results', async () => {
+        prisma.practiceSession.updateMany.mockResolvedValue({ count: 1 });
+        prisma.practiceSession.findUnique.mockResolvedValue({ config: simConfig });
+        prisma.practiceSession.findFirst.mockResolvedValue(null); // simulation: no snapshots
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+        prisma.questionResponse.findMany.mockResolvedValue([{ questionId: 'qb' }]);
+
+        await service.completeSession('user_1', 'session_1', ['qb']);
+
+        expect(prisma.practiceSession.update).toHaveBeenCalledWith({
+          where: { id: 'session_1' },
+          data: { servedItemIds: ['qa', 'qb', 'qc'] },
+        });
+      });
+
+      it('still trims a non-simulation session to viewed and answered items', async () => {
+        prisma.practiceSession.updateMany.mockResolvedValue({ count: 1 });
+        prisma.practiceSession.findUnique.mockResolvedValue({ config: null });
+        prisma.practiceSession.findFirst.mockResolvedValue({ id: 'session_1' });
+        prisma.questionResponse.findMany.mockResolvedValue([]);
+
+        await service.completeSession('user_1', 'session_1', ['x']);
+
+        expect(prisma.simulationExamItem.findMany).not.toHaveBeenCalled();
+        expect(prisma.practiceSession.update).toHaveBeenCalledWith({
+          where: { id: 'session_1' },
+          data: { servedItemIds: ['x'] },
+        });
+      });
+    });
+
+    describe('getSessionResponseDetails', () => {
+      const question = (text: string) => ({
+        type: 'MULTIPLE_CHOICE',
+        criticalThinkingScore: null,
+        practicalKind: null,
+        questionText: text,
+        aiExplanationText: '',
+        mcqOption: { options: ['a', 'b'], correctAnswer: ['a'] },
+        modelAnswer: null,
+        topic: {
+          id: 'topic_1',
+          name: 'Topic',
+          subsection: { section: { domain: { code: 'M1', name: 'Domain' } } },
+        },
+      });
+
+      it('lists the whole paper in position order: answered, skipped, never opened', async () => {
+        prisma.practiceSession.findUnique.mockResolvedValue(simSession);
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+        // Only qc answered; qa and qb were never opened and are absent from servedItemIds.
+        prisma.questionResponse.findMany.mockResolvedValue([
+          {
+            questionId: 'qc',
+            isCorrect: true,
+            pointsAwarded: 30,
+            maxPoints: 30,
+            responsePayload: { value: 'a' },
+            question: question('qc'),
+          },
+        ]);
+        prisma.question.findMany.mockResolvedValue([
+          { id: 'qa', ...question('qa') },
+          { id: 'qb', ...question('qb') },
+        ]);
+
+        const details = await service.getSessionResponseDetails('user_1', 'session_1');
+
+        expect(
+          details.map((d) => [d.questionId, d.answered, d.pointsAwarded, d.maxPoints]),
+        ).toEqual([
+          ['qa', false, null, 20],
+          ['qb', false, null, 50],
+          ['qc', true, 30, 30],
+        ]);
+      });
+    });
+
+    describe('getPracticeSessionSummary', () => {
+      it('adds the paper total, start time and config for a simulation session', async () => {
+        prisma.practiceSession.findUnique.mockResolvedValue(simSession);
+        prisma.practiceSession.count.mockResolvedValue(1);
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+
+        const summary = await service.getPracticeSessionSummary('user_1', 'session_1');
+
+        expect(summary).toMatchObject({
+          simulationExamId: EXAM,
+          paperTotalPoints: 100,
+          startedAt: simSession.startedAt,
+          timeLimitMin: 120,
+          check: 'end',
+        });
+      });
+
+      it('leaves paperTotalPoints off an ordinary session', async () => {
+        prisma.practiceSession.findUnique.mockResolvedValue({
+          ...simSession,
+          config: { subtopicIds: ['t1'], timeLimitMin: 10, check: 'each' },
+        });
+        prisma.practiceSession.count.mockResolvedValue(1);
+
+        const summary = await service.getPracticeSessionSummary('user_1', 'session_1');
+
+        expect(summary).not.toHaveProperty('paperTotalPoints');
+        expect(summary).toMatchObject({ timeLimitMin: 10, check: 'each' });
+        expect(prisma.simulationExamItem.findMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('getRecentSessions', () => {
+      it('counts a skipped simulation question at its paper points, not its fixed value', async () => {
+        prisma.practiceSession.findMany.mockResolvedValueOnce([
+          {
+            id: 'sim1',
+            mode: 'TARGETED',
+            completedAt: new Date('2026-11-25T03:00:00Z'),
+            startedAt: new Date('2026-11-25T01:00:00Z'),
+            config: simConfig,
+            servedItemIds: ['qa', 'qb', 'qc'],
+            mockExamReport: null,
+          },
+        ]);
+        prisma.questionResponse.findMany.mockResolvedValue([
+          {
+            sessionId: 'sim1',
+            questionId: 'qc',
+            isCorrect: true,
+            pointsAwarded: 30,
+            maxPoints: 30,
+          },
+        ]);
+        prisma.question.findMany.mockResolvedValue([
+          { id: 'qa', type: 'MULTIPLE_CHOICE', criticalThinkingScore: null },
+          { id: 'qb', type: 'MULTIPLE_CHOICE', criticalThinkingScore: null },
+        ]);
+        prisma.simulationExamItem.findMany.mockResolvedValue(paper);
+
+        const [session] = await service.getRecentSessions('user_1', 5);
+
+        // qc answered 30/30, qa and qb skipped at their 20 and 50 (not 5 each).
+        expect(session!.points).toEqual({ earned: 30, possible: 100 });
       });
     });
   });

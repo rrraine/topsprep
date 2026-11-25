@@ -83,7 +83,8 @@ export interface PracticeConfig {
   subtopicIds: string[];
   types: LibraryQuestionType[];
   count: number;
-  timeLimitMin: 0 | 5 | 10 | 20 | 30 | 60;
+  /** Minutes; the 90/120/180 values are only valid for a Simulation Exam (`simulationExamId`). */
+  timeLimitMin: 0 | 5 | 10 | 20 | 30 | 60 | 90 | 120 | 180;
   check: 'each' | 'end';
   /** Only serve Practical Playground (diagram/code) items. */
   practicalOnly?: boolean;
