@@ -323,6 +323,8 @@ export type {
 } from './components/shared/AiExplanationPanel';
 export { MarkdownText } from './components/shared/MarkdownText';
 export type { MarkdownTextProps } from './components/shared/MarkdownText';
+export { toStudentQuestionText } from './lib/question-text';
+export { splitSubQuestionPrompt } from './components/shared/AnswerInputs';
 
 export { ExternalLinkIcon } from './components/icons/ExternalLinkIcon';
 

@@ -95,6 +95,7 @@ export function StudySessionQuestionCard({
   return (
     <div className="flex flex-col gap-5 rounded-2xl border border-[#f3f4f6] bg-white p-6">
       <MarkdownText
+        questionText
         text={question.prompt}
         className="text-base text-[#101828] [&_p]:whitespace-pre-line"
       />

@@ -25,6 +25,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "import:practical-questions": "tsx src/import-practical-questions.ts",
+    "import:simulation-exam": "tsx src/import-simulation-exam.ts",
+    "publish:simulation-exam": "tsx src/publish-simulation-exam.ts",
     "list:practical-candidates": "tsx src/list-practical-candidates.ts"
   },
   "dependencies": {

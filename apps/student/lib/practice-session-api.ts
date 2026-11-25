@@ -59,6 +59,13 @@ export async function startPracticeSession(
  * max-points total is scoped to these (plus whatever was answered) instead of every item ever
  * prefetched into lookahead.
  */
+export class CompletePracticeSessionError extends Error {
+  constructor(readonly status: number) {
+    super(`Failed to complete practice session: ${status}`);
+    this.name = 'CompletePracticeSessionError';
+  }
+}
+
 export async function completePracticeSession(
   sessionId: string,
   viewedItemIds: string[] = [],
@@ -74,7 +81,7 @@ export async function completePracticeSession(
   );
 
   if (!response.ok) {
-    throw new Error(`Failed to complete practice session: ${response.status}`);
+    throw new CompletePracticeSessionError(response.status);
   }
 }
 

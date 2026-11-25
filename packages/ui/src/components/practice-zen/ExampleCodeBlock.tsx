@@ -105,14 +105,14 @@ export function ExampleCodeBlock({
   return (
     <div className={`relative ${className}`}>
       <span className="absolute -top-4 left-4 rounded-full bg-pb-green-100 px-3.5 py-1.5 text-[13px] font-semibold text-pb-green-700">
-        Context
+        Example
       </span>
       {context.type === 'image' ? (
         <div className="overflow-x-auto rounded-2xl border border-pb-ink bg-pb-surface p-5 pt-7">
           <ExampleImage imageUrl={context.imageUrl} altText={context.altText} />
         </div>
       ) : (
-        <div className="rounded-2xl border border-pb-ink bg-pb-surface p-5 pt-7">
+        <div className="rounded-2xl border border-pb-ink bg-pb-surface p-6 pt-8">
           {/* Long lines wrap instead of scrolling sideways; roughly ten lines of plain text
            *  show before it scrolls down (10 × the 1.625 line height, plus the top/bottom
            *  padding) — a block/table/fenced-code element inside may naturally run taller. */}
@@ -120,7 +120,12 @@ export function ExampleCodeBlock({
             className="overflow-x-hidden overflow-y-auto"
             style={{ maxHeight: 'calc(10 * 1.625em + 5.5rem)' }}
           >
-            <MarkdownText text={text} className="text-[13px] leading-relaxed text-pb-ink" />
+            <MarkdownText
+              text={text}
+              chips
+              questionText
+              className="text-sm leading-[1.75] text-pb-ink [&_p]:whitespace-pre-line"
+            />
           </div>
           {candidates.length > 0 ? (
             <div

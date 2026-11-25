@@ -265,6 +265,7 @@ function ReviewQuestionCard({
       </header>
 
       <MarkdownText
+        questionText
         text={question.stem}
         className="text-[15px] leading-[1.55] text-pb-ink [&_p]:whitespace-pre-line"
       />

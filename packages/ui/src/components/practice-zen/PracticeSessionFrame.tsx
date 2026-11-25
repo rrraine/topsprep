@@ -59,6 +59,10 @@ export interface PracticeSessionFrameProps {
   readonly scoreEarned: number;
   /** Running sum of `item.maxPoints` over those same graded slots. */
   readonly scoreMax: number;
+  /** Replaces the Live score box's title and value (a Simulation Exam hides the score under
+   *  feedback at the end, and shows earned points out of the whole paper total otherwise). Omit
+   *  for the default "Live score {scoreEarned} / {scoreMax}". */
+  readonly liveScore?: { title: string; value: string };
   readonly children: React.ReactNode;
 }
 
@@ -100,6 +104,7 @@ export function PracticeSessionFrame({
   aiTokensBar,
   scoreEarned,
   scoreMax,
+  liveScore,
   children,
 }: PracticeSessionFrameProps): React.JSX.Element {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -211,10 +216,10 @@ export function PracticeSessionFrame({
             <div className="flex flex-col gap-2 border-t border-pb-border px-3.5 pt-3.5 pb-4">
               <div className="flex flex-col gap-1.5 rounded-[14px] border border-pb-border bg-pb-surface px-3.5 py-3">
                 <p className="text-[10px] font-bold tracking-wider text-pb-muted uppercase">
-                  Live score
+                  {liveScore?.title ?? 'Live score'}
                 </p>
                 <div className="text-[26px] font-extrabold tracking-[-0.02em] tabular-nums text-pb-ink">
-                  {scoreEarned} / {scoreMax}
+                  {liveScore?.value ?? `${scoreEarned} / ${scoreMax}`}
                 </div>
               </div>
               <div className="overflow-hidden rounded-[14px] border border-pb-border bg-pb-surface text-[11px]">

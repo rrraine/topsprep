@@ -1,5 +1,5 @@
 import type { SessionResultItem } from '@topsprep/types';
-import { ChevronDownIcon } from '@topsprep/ui';
+import { ChevronDownIcon, splitSubQuestionPrompt, toStudentQuestionText } from '@topsprep/ui';
 import {
   LIBRARY_QUESTION_TYPE_LABEL,
   PRACTICAL_QUESTION_TYPE_LABEL,
@@ -52,7 +52,9 @@ export function QuestionRow({ item, onOpen }: QuestionRowProps): React.JSX.Eleme
               ? PRACTICAL_QUESTION_TYPE_LABEL[item.type]
               : LIBRARY_QUESTION_TYPE_LABEL[item.type]}
           </p>
-          <p className="truncate text-[13px] font-semibold text-pb-ink">{item.questionText}</p>
+          <p className="truncate text-[13px] font-semibold text-pb-ink">
+            {toStudentQuestionText(splitSubQuestionPrompt(item.questionText).stem)}
+          </p>
         </span>
         <span className={`text-[12px] font-bold whitespace-nowrap ${POINTS_TONE[item.status]}`}>
           {item.status === 'unanswered' ? 'Not answered' : `${item.points} / ${item.maxPoints} pts`}

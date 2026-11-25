@@ -139,6 +139,7 @@ export function ExamMcqQuestion({
 
       <div className="mt-1.5" style={{ fontSize: questionFont }}>
         <MarkdownText
+          questionText
           text={prompt}
           className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
         />
@@ -148,7 +149,7 @@ export function ExamMcqQuestion({
         // The same "Context" box every other question page uses.
         <div className="relative mt-2">
           <span className="absolute -top-3 left-4 z-10 rounded-full bg-pb-green-100 px-2.5 py-1 text-[11px] font-semibold text-pb-green-700">
-            Context
+            Example
           </span>
           <div className="flex flex-col gap-3 rounded-2xl border border-pb-border bg-pb-surface p-5 pt-6">
             {code ? (

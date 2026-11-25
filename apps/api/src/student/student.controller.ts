@@ -23,6 +23,9 @@ import type {
   KnowledgeMapOverview,
   LibraryOverview,
   PracticeAreaOverview,
+  OpenSimulationSessionResult,
+  SimulationExamOption,
+  SimulationResumeState,
   SessionResult,
   SessionResultItemDetail,
   StudyProfileRadar,
@@ -35,7 +38,7 @@ import type {
   MockExamRunResult,
   NotificationsOverview,
   NextPracticeItemsResult,
-  PracticeResponseResult,
+  PracticeAnswerResult,
   PracticeSessionSummary,
   StudentDashboardOverview,
   StudentNotificationPreferences,
@@ -332,7 +335,7 @@ export class StudentController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) sessionId: string,
     @Body() dto: RevealPracticeItemDto,
-  ): Promise<PracticeResponseResult> {
+  ): Promise<PracticeAnswerResult> {
     return this.studentService.revealPracticeItem(user.id, sessionId, dto.itemId);
   }
 
@@ -358,6 +361,48 @@ export class StudentController {
   @Get('practice/overview')
   getPracticeAreaOverview(@CurrentUser() user: AuthenticatedUser): Promise<PracticeAreaOverview> {
     return this.studentService.getPracticeAreaOverview(user.id);
+  }
+
+  // Practice page: the TOPCIT Simulation Exam card — empty until the paper is fully published.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('simulation-exams')
+  listSimulationExams(): Promise<SimulationExamOption[]> {
+    return this.studentService.listSimulationExams();
+  }
+
+  // The student's own open Simulation Exam attempt, so the card/options page can offer Resume.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('simulation-exams/open')
+  getOpenSimulationSession(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<OpenSimulationSessionResult> {
+    return this.studentService.getOpenSimulationSession(user.id);
+  }
+
+  // Reopen an in-progress Simulation Exam: the student's own saved answers (and, only for
+  // feedback "each", the feedback they already saw) — never a key for feedback "end".
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('practice/sessions/:id/resume')
+  getSimulationResumeState(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+  ): Promise<SimulationResumeState> {
+    return this.studentService.getSimulationResumeState(user.id, sessionId);
+  }
+
+  // "Start over": abandon the student's own open Simulation Exam attempt.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Post('practice/sessions/:id/abandon')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  abandonSimulationSession(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+  ): Promise<void> {
+    return this.studentService.abandonSimulationSession(user.id, sessionId);
   }
 
   // --- Mock Exam (SRS UC-3.3) — unlimited attempts, official TOPCIT structure. No
@@ -484,7 +529,7 @@ export class StudentController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) sessionId: string,
     @Body() dto: SubmitPracticeResponseDto,
-  ): Promise<PracticeResponseResult> {
+  ): Promise<PracticeAnswerResult> {
     return this.studentService.submitPracticeResponse(user.id, sessionId, dto.itemId, dto.answer);
   }
 

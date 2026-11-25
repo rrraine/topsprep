@@ -29,3 +29,5 @@ export {
   startOfStudyWeek,
   toStudyDayKey,
 } from './study-day.util.js';
+export { SIMULATION_TIME_GRACE_SECONDS } from './constants/simulation-exam.constant.js';
+export { withholdsSimulationFeedback } from './simulation-exam.util.js';

@@ -6,9 +6,11 @@ import {
   type PracticeItemAnswer,
   type PracticeQuestion,
   type PracticalCodeLanguage,
+  type PracticeAnswerResult,
   type PracticeResponseResult,
   type PracticeSessionSummary,
   type RubricCriterionScore,
+  type SimulationResumeState,
   type StudentPracticeItem,
 } from '@topsprep/types';
 import { readApiErrorMessage } from '@topsprep/ui/api-error';
@@ -31,14 +33,36 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** Thrown when a practice session can't be loaded; `status` distinguishes "gone" (404) from a
+ *  transient failure. */
+export class PracticeSessionLoadError extends Error {
+  constructor(readonly status: number) {
+    super(`Failed to load practice session: ${status}`);
+    this.name = 'PracticeSessionLoadError';
+  }
+}
+
 /** @description `GET /student/practice/sessions/:id` — header + resume state for a session. */
 export async function fetchPracticeSession(sessionId: string): Promise<PracticeSessionSummary> {
   const response = await authorizedFetch(
     `${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}`,
     { credentials: 'include', headers: { ...authHeader() } },
   );
-  if (!response.ok) throw new Error(`Failed to load practice session: ${response.status}`);
+  if (!response.ok) throw new PracticeSessionLoadError(response.status);
   return (await response.json()) as PracticeSessionSummary;
+}
+
+/**
+ * @description `GET /student/practice/sessions/:id/resume` — the saved answers of an in-progress
+ * Simulation Exam (own answers only; feedback only for check "each").
+ */
+export async function fetchSimulationResume(sessionId: string): Promise<SimulationResumeState> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/resume`,
+    { credentials: 'include', headers: { ...authHeader() } },
+  );
+  if (!response.ok) throw new Error(`Failed to load the saved answers: ${response.status}`);
+  return (await response.json()) as SimulationResumeState;
 }
 
 /**
@@ -62,7 +86,7 @@ export function submitPracticeAnswer(
   sessionId: string,
   itemId: string,
   answer: PracticeItemAnswer,
-): Promise<PracticeResponseResult> {
+): Promise<PracticeAnswerResult> {
   return postJson(`${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/responses`, { itemId, answer });
 }
 
@@ -70,7 +94,7 @@ export function submitPracticeAnswer(
 export function revealPracticeItem(
   sessionId: string,
   itemId: string,
-): Promise<PracticeResponseResult> {
+): Promise<PracticeAnswerResult> {
   return postJson(`${PRACTICE_SESSIONS_ENDPOINT}/${sessionId}/reveal`, { itemId });
 }
 
@@ -184,9 +208,9 @@ export function toFreeTextAnswer(
   if (content.type === 'code') return { type: 'code', code: value, language };
   if (content.type === 'short-answer') {
     // Several-answer questions keep one answer per line (an answer may itself contain a comma);
-    // single-answer ones also accept comma/semicolon-separated entries.
-    const answers = value
-      .split(content.requiredCount > 1 ? /\n+/ : /[\n,;]+/)
+    // A single-blank question always sends ONE entry (the server accepts exactly one per blank);
+    // an attribute-set key ("Class, name, Grade") is split and matched order-insensitively there.
+    const answers = (content.requiredCount > 1 ? value.split(/\n+/) : [value])
       .map((entry) => entry.trim())
       .filter(Boolean);
     return { type: 'short-answer', answers: answers.length > 0 ? answers : [value] };
@@ -288,6 +312,16 @@ function roundToHundredths(value: number): number {
 }
 
 /**
+ * @description The accepted short answers as the student reads them once revealed: a single
+ * answer (including a comma-separated attribute set) as-is; several blanks as "A. x" lines in
+ * blank order, matching the A/B/C labels beside the inputs.
+ */
+export function formatAcceptedAnswers(answers: readonly string[]): string {
+  if (answers.length <= 1) return answers[0] ?? '';
+  return answers.map((answer, index) => `${String.fromCharCode(65 + index)}. ${answer}`).join('\n');
+}
+
+/**
  * @description Fills a question's answer fields in from a graded result, so the templates show
  * their normal feedback (MCQ colors + rationale, model answer for the three free-text types). The
  * non-MCQ branch is shared across Short Answer/Description/Critical Thinking — all three only
@@ -300,7 +334,7 @@ export function applyGradedResult(
   const { reveal, grading } = result;
   const modelAnswer =
     reveal.modelAnswer ??
-    (reveal.acceptedAnswers.length > 0 ? reveal.acceptedAnswers.join('; ') : '');
+    (reveal.acceptedAnswers.length > 0 ? formatAcceptedAnswers(reveal.acceptedAnswers) : '');
 
   if (question.type === 'mcq') {
     return {

@@ -28,6 +28,13 @@ validates this file in CI.
 
 ### Student
 
+- **A new TOPCIT Simulation Exam on the Practice page lets you sit one fixed paper.** Choose
+  instant feedback or feedback at the end, and no time limit or a timer of 60 to 180 minutes. You
+  get raw points out of the paper total, and you can resume an unfinished attempt. (PR #101)
+- **Questions are easier to read, and revealing an answer now shows it.** Multi-part questions sit in
+  one box, the Example block shows candidate words as chips and circled letters on a background, and
+  Reveal and the review pages show the correct or model answer for each part. A question that
+  asks for several attributes in one answer accepts them in any order. (PR #101)
 - **A new Practical Playground on the Review page lets you practise design and coding tasks.** Draw
   a use case, class, sequence, activity, state, ERD or flowchart diagram on a real draw.io canvas,
   or write code, and get AI feedback against a model answer. Practical questions also show up in

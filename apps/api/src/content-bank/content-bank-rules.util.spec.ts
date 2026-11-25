@@ -37,3 +37,13 @@ describe('deleteBlockedReason', () => {
     );
   });
 });
+
+describe('deleteBlockedReason for a simulation paper question', () => {
+  it('blocks deleting it whatever its status', () => {
+    for (const status of ['draft', 'under-review', 'published'] as const) {
+      expect(
+        deleteBlockedReason(status, { responses: 0, mockExamUses: 0, onSimulationPaper: true }),
+      ).toMatch(/Simulation Exam paper/);
+    }
+  });
+});
