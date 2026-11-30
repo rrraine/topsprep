@@ -37,7 +37,7 @@ validates this file in CI.
 - **Multi-part questions in the TOPCIT Simulation Exam now read like the Mock Exam.** Questions 9,
   19 and 20 show their main question once, with each sub-question's text and points above its own
   answer box, instead of repeating the main question for every part. Scoring is unchanged: every
-  sub-question keeps its own points. (PR #TBD)
+  sub-question keeps its own points. (PR #105)
 - **The TOPCIT Simulation Exam now counts questions by their original numbers everywhere.** The
   Review card ("1 of 20 answered"), Recent sessions and the results page (correct, missed, filters
   and "Question x of y") count Question 19 once, not once per part. A question counts as answered
