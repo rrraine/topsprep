@@ -113,13 +113,6 @@ const DIAGRAM_CANVAS_HEIGHT_PX = 480;
 
 const OPTION_MARKS = ['①', '②', '③', '④', '⑤', '⑥'];
 
-const ANSWER_INSTRUCTION: Record<MockExamQuestionData['type'], string> = {
-  mcq: 'Select one answer',
-  'short-answer': 'Write your answer',
-  diagram: 'Draw your diagram',
-  code: 'Write your code',
-};
-
 type McqOptionTone = 'idle' | 'selected' | 'correct' | 'wrong';
 
 const MCQ_TONE_CLASS: Record<McqOptionTone, string> = {
@@ -240,7 +233,7 @@ function PartTabs({
  * @description The Mock Exam's problem-solving content (prototype `quizActive`, mock mode;
  * SCREEN_SPECS.md §S8): a question card — side column with the 56px number tile, item type,
  * "N points" and the Flag/Flagged toggle, beside the prompt — then a "•••" divider and an answer
- * card headed by the instruction and save status. The answer input depends on `question.type`:
+ * card headed by the save status (no "Write your answer"-style instruction). The answer input depends on `question.type`:
  * round-dot options numbered ①②③④ (ink outline on light mint when picked) or a text area. Never
  * shows correctness (design rule #5).
  */
@@ -296,16 +289,6 @@ export function MockExamQuestion({
   const validByIndex = freeTextValidation
     ? new Map(freeTextValidation.parts.map((part) => [part.index, part.error === null]))
     : null;
-  const instruction =
-    question.type === 'mcq'
-      ? ANSWER_INSTRUCTION.mcq
-      : question.type === 'diagram' || question.type === 'code'
-        ? ANSWER_INSTRUCTION[question.type]
-        : subCount > 1
-          ? ''
-          : blankCount > 1
-            ? `Write ${blankCount} answers`
-            : ANSWER_INSTRUCTION['short-answer'];
 
   return (
     <>
@@ -390,8 +373,7 @@ export function MockExamQuestion({
               />
             </div>
           ) : null}
-          <div className="mb-1 flex items-center justify-between gap-3">
-            <span className="text-[13px] text-pb-ink">{instruction}</span>
+          <div className="mb-1 flex items-center justify-end gap-3">
             <span
               className={`text-[12px] ${saveState === 'error' ? 'text-pb-red-600' : 'text-pb-muted'}`}
               aria-live="polite"
