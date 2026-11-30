@@ -382,19 +382,12 @@ export function MockExamQuestion({
             : {})}
         >
           {multiPart ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-[12px] text-pb-muted">
-                <span className="font-semibold text-pb-ink">Question {parts.active + 1}</span> ·{' '}
-                {question.typeLabel} ·{' '}
-                <b className="font-bold text-pb-green-700">{question.points} points</b>
-              </p>
-              <div style={{ fontSize: questionFontPx }}>
-                <MarkdownText
-                  questionText
-                  text={promptStem}
-                  className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
-                />
-              </div>
+            <div style={{ fontSize: questionFontPx }}>
+              <MarkdownText
+                questionText
+                text={promptStem}
+                className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
+              />
             </div>
           ) : null}
           <div className="mb-1 flex items-center justify-between gap-3">

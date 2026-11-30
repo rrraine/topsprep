@@ -19,6 +19,23 @@ function paragraphsOf(prompt: string): string[] {
     .filter((paragraph) => paragraph.length > 0);
 }
 
+/** An inline points tag as the paper text writes it, e.g. " (30 points)" or "(10 Points)". */
+const POINTS_TAG = /[ \t]*\(\s*\d+(?:\.\d+)?\s*points?\s*\)/gi;
+
+/**
+ * @description Ends a sub-question's text with its points, "(30 points)", as the paper does. Any
+ * points tag already written in the text (at the end or in the middle) is taken out first, so the
+ * points always show once, at the end, and always match the part's real points. After a bullet
+ * list the tag goes on its own line so it does not read as part of the last bullet.
+ */
+export function withPartPoints(statement: string, points: number): string {
+  if (!(points > 0)) return statement;
+  const text = statement.replace(POINTS_TAG, '').trim();
+  const label = `(${points} ${points === 1 ? 'point' : 'points'})`;
+  const lastLine = text.split('\n').pop() ?? '';
+  return /^\s*[-*]\s/.test(lastLine) ? `${text}\n\n${label}` : `${text} ${label}`;
+}
+
 /**
  * @description Splits the prompts of one question's parts into the paragraphs they all start with
  * (the main question, shown once) and what is left of each (its sub-question). At least one

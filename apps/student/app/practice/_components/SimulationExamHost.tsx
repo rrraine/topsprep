@@ -78,7 +78,7 @@ import {
   stepNumber,
   type NumberedQuestion,
 } from '../../../lib/simulation-exam-numbers';
-import { splitPartPrompts } from '../../../lib/simulation-exam-prompt';
+import { splitPartPrompts, withPartPoints } from '../../../lib/simulation-exam-prompt';
 
 const MODEL_DIAGRAM_HEIGHT_PX = 360;
 
@@ -346,7 +346,14 @@ export function SimulationExamHost({
     : null;
   const baseView = toExamQuestionView(current.item);
   const view = partPrompts
-    ? { ...baseView, prompt: partPrompts.statements[location.partIndex] ?? baseView.prompt }
+    ? {
+        ...baseView,
+        // The sub-question ends with its own points, "(30 points)", like the paper.
+        prompt: withPartPoints(
+          partPrompts.statements[location.partIndex] ?? baseView.prompt,
+          current.item.maxPoints,
+        ),
+      }
     : baseView;
   const result = current.result;
   const gradingFailed = result?.grading.status === 'ungraded';
