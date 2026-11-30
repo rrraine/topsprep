@@ -29,19 +29,19 @@ validates this file in CI.
 ### Student
 
 - **The TOPCIT Simulation Exam now looks like the Mock Exam.** It uses the same exam screen, with
-  every question of the paper in one list on the left, in paper order. (PR #TBD)
+  every question of the paper in one list on the left, in paper order. (PR #104)
 - **The TOPCIT Simulation Exam keeps the original question numbers (20 questions, 520 points).**
   Questions 9, 19 and 20 each have Part 1 / Part 2 / Part 3 buttons, with every part's own text,
   points and answer box. The results group the parts under their question with its subtotal.
-  (PR #TBD)
+  (PR #104)
 - **The TOPCIT Simulation Exam now counts questions by their original numbers everywhere.** The
   Review card ("1 of 20 answered"), Recent sessions and the results page (correct, missed, filters
   and "Question x of y") count Question 19 once, not once per part. A question counts as answered
   or correct only when all its parts are. Switching parts with the keyboard also keeps focus on the
-  Part button when a diagram opens. (PR #TBD)
+  Part button when a diagram opens. (PR #104)
 - **Multi-part questions now show each part under its Question 1 / Question 2 button.** The main
   question box keeps only the question and the "(2 subquestions)" label; each part's text appears
-  above its own answer box, in the Mock Exam, the Simulation Exam and every practice mode. (PR #TBD)
+  above its own answer box, in the Mock Exam, the Simulation Exam and every practice mode. (PR #104)
 - **A new TOPCIT Simulation Exam on the Practice page lets you sit one fixed paper.** Choose
   instant feedback or feedback at the end, and no time limit or a timer of 60 to 180 minutes. You
   get raw points out of the paper total, and you can resume an unfinished attempt. (PR #101)
