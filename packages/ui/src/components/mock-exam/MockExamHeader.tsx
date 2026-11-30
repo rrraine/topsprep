@@ -20,7 +20,8 @@ function formatTestDate(iso: string): string {
 }
 
 export interface MockExamHeaderProps {
-  readonly remainingSeconds: number;
+  /** Seconds left; `null` means the attempt has no time limit, so no timer is shown. */
+  readonly remainingSeconds: number | null;
   /** The paper's full time limit — the timer's "/ 02:30:00" and its elapsed fill. */
   readonly totalSeconds: number;
   /** ISO 8601 attempt start — shown as the Test date. */
@@ -31,6 +32,12 @@ export interface MockExamHeaderProps {
   readonly onZoomChange: (level: number) => void;
   /** Opens the "Quit the mock exam?" dialog — wired to the logo/title. */
   readonly onExit: () => void;
+  /** The exam's name beside the logo. Defaults to "Mock Exam". */
+  readonly title?: string;
+  /** The ink chip after the title. Defaults to "Timed · scored". */
+  readonly chipLabel?: string;
+  /** Accessible name of the logo/title quit control. Defaults to "Quit the mock exam". */
+  readonly exitLabel?: string;
 }
 
 /**
@@ -47,9 +54,12 @@ export function MockExamHeader({
   zoomLevel,
   onZoomChange,
   onExit,
+  title = 'Mock Exam',
+  chipLabel = 'Timed · scored',
+  exitLabel = 'Quit the mock exam',
 }: MockExamHeaderProps): React.JSX.Element {
   const elapsedPercent =
-    totalSeconds > 0
+    remainingSeconds !== null && totalSeconds > 0
       ? Math.min(100, Math.max(0, ((totalSeconds - remainingSeconds) / totalSeconds) * 100))
       : 0;
 
@@ -59,46 +69,54 @@ export function MockExamHeader({
         <button
           type="button"
           onClick={onExit}
-          aria-label="Quit the mock exam"
-          title="Quit the mock exam"
+          aria-label={exitLabel}
+          title={exitLabel}
           className="flex items-center gap-2.5 rounded-lg"
         >
           <PbBrandMark size={26} />
-          <span className="text-[15px] font-bold tracking-[-0.01em] text-pb-ink">Mock Exam</span>
+          <span className="text-[15px] font-bold tracking-[-0.01em] text-pb-ink">{title}</span>
         </button>
         <span className="hidden rounded-full bg-pb-ink px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-pb-surface sm:inline">
-          Timed · scored
+          {chipLabel}
         </span>
       </div>
 
-      <div
-        role="timer"
-        aria-label={`${formatCountdown(remainingSeconds)} remaining of ${formatCountdown(totalSeconds)}`}
-        className="relative flex h-[34px] shrink-0 items-center gap-2 overflow-hidden rounded-full border border-pb-border bg-pb-surface px-3.5"
-      >
-        <div
-          className="absolute inset-y-0 left-0 bg-pb-track-fill transition-[width] duration-1000 ease-linear"
-          style={{ width: `${elapsedPercent}%` }}
-        />
-        <svg
-          viewBox="0 0 24 24"
-          className="relative size-3.5 text-pb-ink"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="13" r="8" />
-          <path d="M12 9v4l2.5 2.5M9 2h6" />
-        </svg>
-        <span className="relative text-[12px] font-bold whitespace-nowrap text-pb-ink tabular-nums">
-          {formatCountdown(remainingSeconds)} / {formatCountdown(totalSeconds)}
+      {remainingSeconds === null ? (
+        <span className="hidden min-w-0 truncate text-[12px] text-pb-muted md:inline">
+          No time limit
         </span>
-      </div>
-      <span className="hidden min-w-0 truncate text-[12px] text-pb-muted md:inline">
-        Time remaining
-      </span>
+      ) : (
+        <>
+          <div
+            role="timer"
+            aria-label={`${formatCountdown(remainingSeconds)} remaining of ${formatCountdown(totalSeconds)}`}
+            className="relative flex h-[34px] shrink-0 items-center gap-2 overflow-hidden rounded-full border border-pb-border bg-pb-surface px-3.5"
+          >
+            <div
+              className="absolute inset-y-0 left-0 bg-pb-track-fill transition-[width] duration-1000 ease-linear"
+              style={{ width: `${elapsedPercent}%` }}
+            />
+            <svg
+              viewBox="0 0 24 24"
+              className="relative size-3.5 text-pb-ink"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="13" r="8" />
+              <path d="M12 9v4l2.5 2.5M9 2h6" />
+            </svg>
+            <span className="relative text-[12px] font-bold whitespace-nowrap text-pb-ink tabular-nums">
+              {formatCountdown(remainingSeconds)} / {formatCountdown(totalSeconds)}
+            </span>
+          </div>
+          <span className="hidden min-w-0 truncate text-[12px] text-pb-muted md:inline">
+            Time remaining
+          </span>
+        </>
+      )}
 
       <div className="min-w-0 flex-1" />
 

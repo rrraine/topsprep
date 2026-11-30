@@ -16,61 +16,61 @@ enum Role {
 }
 
 model User {
-  id              String    @id @default(uuid(7)) @db.Uuid
+  id                     String           @id @default(uuid(7)) @db.Uuid
   /// citext: case-insensitive, so Aaron@x.com and aaron@x.com cannot both register.
-  email           String    @unique @db.Citext
+  email                  String           @unique @db.Citext
   /// Nullable: a Google-only account has no password to hash (see DATA-MODEL.md A1).
-  passwordHash    String?   @map("password_hash")
+  passwordHash           String?          @map("password_hash")
   /// OAuth subject — plain text, not citext: an opaque provider identifier is case-sensitive.
-  googleId        String?   @unique @map("google_id")
-  firstName       String    @map("first_name")
-  lastName        String    @map("last_name")
+  googleId               String?          @unique @map("google_id")
+  firstName              String           @map("first_name")
+  lastName               String           @map("last_name")
   /// The student's school, from onboarding or Account › Profile. Null until set/skipped. FK to
   /// the admin-curated `School` table (replaces the old free-text `school` column — see
   /// `School`'s doc comment); the Benchmark tab's "My school" now groups by this id directly
   /// instead of re-normalizing text at read time.
-  schoolId        String?   @map("school_id") @db.Uuid
-  schoolRef       School?   @relation(fields: [schoolId], references: [id], onDelete: SetNull)
+  schoolId               String?          @map("school_id") @db.Uuid
+  schoolRef              School?          @relation(fields: [schoolId], references: [id], onDelete: SetNull)
   /// A `PH_REGIONS` code (@topsprep/types), e.g. "VII" — validated in UpdateProfileDto, not by a
   /// DB constraint. Null until set. Groups the Benchmark tab's "My region".
-  region          String?
-  role            Role      @default(STUDENT)
+  region                 String?
+  role                   Role             @default(STUDENT)
   /// ARCHITECTURE.md §9 requires email verification before an account is fully active.
-  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  emailVerifiedAt        DateTime?        @map("email_verified_at") @db.Timestamptz(3)
   /// When the student accepted the Terms & Conditions — per account, so it holds across devices.
   /// `null` = not accepted yet (a student who declined is asked again at next sign-in). Stamped once
   /// by `POST /student/terms/accept`; never cleared.
-  termsAcceptedAt DateTime? @map("terms_accepted_at") @db.Timestamptz(3)
+  termsAcceptedAt        DateTime?        @map("terms_accepted_at") @db.Timestamptz(3)
   /// Onboarding step 1. Must be an open registration window, not a free-form date — null means
   /// "haven't decided yet".
-  targetExamDate       DateTime?         @map("target_exam_date") @db.Date
-  targetExamDateRef    ExamDate?         @relation(fields: [targetExamDate], references: [date], onDelete: SetNull)
+  targetExamDate         DateTime?        @map("target_exam_date") @db.Date
+  targetExamDateRef      ExamDate?        @relation(fields: [targetExamDate], references: [date], onDelete: SetNull)
   /// Onboarding step 1 fallback: a student-picked date that isn't one of the admin-curated
   /// `ExamDate` windows. Mutually exclusive with `targetExamDate` (enforced by the CHECK below) —
   /// avoids violating the targetExamDate FK when the chosen date has no matching ExamDate row.
-  customTargetExamDate DateTime?         @map("custom_target_exam_date") @db.Date
+  customTargetExamDate   DateTime?        @map("custom_target_exam_date") @db.Date
   /// Onboarding step 2. FK, not a CHECK range, since the 5-level scale now lives in
   /// `CompetencyLevel`. Null until the student picks a goal.
-  goalCompetencyLevel  Int?              @map("goal_competency_level")
+  goalCompetencyLevel    Int?             @map("goal_competency_level")
   goalCompetencyLevelRef CompetencyLevel? @relation(fields: [goalCompetencyLevel], references: [competencyCode], onDelete: SetNull)
   /// Study Plan's "My plan" card: which weekdays the student wants to study, Monday-first (index
   /// 0 = Monday ... 6 = Sunday), matching STUDY_DAY_TIME_ZONE. Defaults to every day on until the student customizes it via "Edit plan".
-  studyDays       Boolean[] @default([true, true, true, true, true, true, true]) @map("study_days")
+  studyDays              Boolean[]        @default([true, true, true, true, true, true, true]) @map("study_days")
   /// Set the first time the student saves their study days / session length. `null` = still on the
   /// defaults (every day, 30 min), which the dashboard's Up next card uses to prompt plan setup.
-  studyPlanConfiguredAt DateTime? @map("study_plan_configured_at") @db.Timestamptz(3)
+  studyPlanConfiguredAt  DateTime?        @map("study_plan_configured_at") @db.Timestamptz(3)
   /// "My plan" card: the student's preferred session length in minutes — one of 15/30/45/60,
   /// enforced in UpdateStudyPlanDto, not by a DB constraint; the default must stay one of those
   /// four so a freshly-created row always matches a selectable "Session length" option.
-  sessionLengthMinutes Int  @default(30) @map("session_length_minutes")
+  sessionLengthMinutes   Int              @default(30) @map("session_length_minutes")
   /// "Up next" dashboard card: the Study Roadmap's #1 priority topic the first time it was ever
   /// computed for this student (diagnostic-takers and skippers alike — captured lazily on first
   /// dashboard load, not a separate per-path hook). Frozen from then on so "Up next" always shows
   /// the very first topic ever suggested, even as the live roadmap re-ranks with practice. `null`
   /// until that first capture, or again if the captured topic is later deleted (`onDelete:
   /// SetNull`) — either case falls back to the live top-priority topic at read time.
-  firstSuggestedTopicId String? @map("first_suggested_topic_id") @db.Uuid
-  firstSuggestedTopic   Topic?  @relation(fields: [firstSuggestedTopicId], references: [id], onDelete: SetNull)
+  firstSuggestedTopicId  String?          @map("first_suggested_topic_id") @db.Uuid
+  firstSuggestedTopic    Topic?           @relation(fields: [firstSuggestedTopicId], references: [id], onDelete: SetNull)
 
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -102,7 +102,7 @@ model User {
 /// SET zen_count = zen_count + 1`), not a Postgres-sequence auto-increment (that generates a
 /// unique value per inserted row, not a running total per user).
 model UserSessionCounter {
-  id            String @id @db.Uuid @map("user_id")
+  id            String @id @map("user_id") @db.Uuid
   user          User   @relation(fields: [id], references: [id], onDelete: Cascade)
   zenCount      Int    @default(0) @map("zen_count") @db.SmallInt
   mockExamCount Int    @default(0) @map("mock_exam_count") @db.SmallInt
@@ -180,12 +180,12 @@ model Domain {
 }
 
 model Section {
-  id          String  @id @default(uuid(7)) @db.Uuid
-  domainId    Int     @map("domain_id")
-  domain      Domain  @relation(fields: [domainId], references: [id], onDelete: Restrict)
+  id          String @id @default(uuid(7)) @db.Uuid
+  domainId    Int    @map("domain_id")
+  domain      Domain @relation(fields: [domainId], references: [id], onDelete: Restrict)
   /// `{domainId}.{1-based position within the domain}`, e.g. `1.1`. Assigned at seed time — see
   /// `seed.ts`.
-  code        String  @unique
+  code        String @unique
   name        String
   description String
 
@@ -220,9 +220,9 @@ model Topic {
   code         String     @unique
   name         String
 
-  questions        Question[]
-  masteryEstimates MasteryEstimate[]
-  masterySnapshots MasterySnapshot[]
+  questions             Question[]
+  masteryEstimates      MasteryEstimate[]
+  masterySnapshots      MasterySnapshot[]
   firstSuggestedByUsers User[]
 
   @@map("topics")
@@ -298,27 +298,27 @@ model Question {
   topic    Topic        @relation(fields: [topicId], references: [id], onDelete: Restrict)
   type     QuestionType
 
-  questionText      String  @map("question_text")
+  questionText          String         @map("question_text")
   /// AI-generated explanation shown after answering — generated once and stored directly (no
   /// separate per-model cache table, unlike the old `ItemExplanation`).
-  aiExplanationText String  @map("ai_explanation_text")
+  aiExplanationText     String         @map("ai_explanation_text")
   /// Only for `CRITICAL_THINKING`, one of the bank's {40,60,80,100} tiers. CHECK
   /// (critical_thinking_score_check) added by hand in the migration.
-  criticalThinkingScore Int? @map("critical_thinking_score") @db.SmallInt
+  criticalThinkingScore Int?           @map("critical_thinking_score") @db.SmallInt
   /// Practical Playground kind; only for `CRITICAL_THINKING`. CHECK
   /// (questions_practical_kind_type_check) added by hand in the migration.
-  practicalKind PracticalKind? @map("practical_kind")
+  practicalKind         PracticalKind? @map("practical_kind")
 
   /// `updated_at` is maintained by a Postgres trigger (`set_updated_at`, added by hand in the
   /// migration), not Prisma's `@updatedAt` — intentional per the pasted spec.
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
 
-  mcqOption     MCQOption?
-  modelAnswer   ModelAnswer?
-  contextBlock  ContextBlock?
-  responses     QuestionResponse[]
-  mockExamItems MockExamItem[]
+  mcqOption          MCQOption?
+  modelAnswer        ModelAnswer?
+  contextBlock       ContextBlock?
+  responses          QuestionResponse[]
+  mockExamItems      MockExamItem[]
   /// Present iff this `Question` is on the fixed Official TOPCIT Mock Simulation Exam paper
   /// (at most one paper — `questionId` is unique on `SimulationExamItem`).
   simulationExamItem SimulationExamItem?
@@ -374,11 +374,11 @@ model MCQOption {
 /// grading). No per-item leniency pick anymore (dropped along with `LeniencyLevel` — a future
 /// redesigned rubric is deferred, see `TO-RESOLVE.md`); grading uses one fixed standard.
 model ModelAnswer {
-  id        String   @id @db.Uuid
-  question  Question @relation(fields: [id], references: [id], onDelete: Cascade)
-  modelText String[] @map("model_text")
+  id              String   @id @db.Uuid
+  question        Question @relation(fields: [id], references: [id], onDelete: Cascade)
+  modelText       String[] @map("model_text")
   /// draw.io XML of the model diagram (practical diagram questions only).
-  modelDiagramXml String? @map("model_diagram_xml")
+  modelDiagramXml String?  @map("model_diagram_xml")
 
   @@map("model_answers")
 }
@@ -515,10 +515,10 @@ model PracticeSession {
 
   /// Mock Exam only — percentage-scored per the SRS. CHECK
   /// (practice_sessions_mock_exam_fields_scoped) added by hand in the migration.
-  scorePercent Decimal? @map("score_percent") @db.Decimal(5, 2)
+  scorePercent  Decimal? @map("score_percent") @db.Decimal(5, 2)
   /// TARGETED only — the `PracticeConfig` (@topsprep/types) it was started from. CHECK
   /// (practice_sessions_config_scoped) added by hand in the migration.
-  config       Json?
+  config        Json?
   /// ZEN/TARGETED — every item `next-items` handed out, in serve order, so Results can list
   /// questions the student was given but skipped (no `QuestionResponse` for those).
   servedItemIds String[] @default([]) @map("served_item_ids") @db.Uuid
@@ -624,21 +624,21 @@ model DiagnosticResult {
 /// One slot of a Mock Exam attempt's fixed paper — the 75 items assembled at start against the
 /// official TOPCIT subject blueprint, in display order.
 model MockExamItem {
-  id          String          @id @default(uuid(7)) @db.Uuid
-  sessionId   String          @map("session_id") @db.Uuid
-  session     PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  questionId  String          @map("question_id") @db.Uuid
-  question    Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  id         String          @id @default(uuid(7)) @db.Uuid
+  sessionId  String          @map("session_id") @db.Uuid
+  session    PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionId String          @map("question_id") @db.Uuid
+  question   Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
   /// 0-based display order.
-  position    Int             @db.SmallInt
+  position   Int             @db.SmallInt
   /// Official subject this slot fills — the scoring scale it counts toward. `M${Domain.id}`
   /// (1→M1 … 4→M4) is derived at the application boundary, same convention as `Question.domainId`.
-  domainId    Int             @map("domain_id")
-  domain      Domain          @relation(fields: [domainId], references: [id], onDelete: Restrict)
+  domainId   Int             @map("domain_id")
+  domain     Domain          @relation(fields: [domainId], references: [id], onDelete: Restrict)
   /// `{ value, language? }` — option id, free text, or source code. Null until saved.
-  answer      Json?
-  flagged     Boolean         @default(false)
-  savedAt     DateTime?       @map("saved_at") @db.Timestamptz(3)
+  answer     Json?
+  flagged    Boolean         @default(false)
+  savedAt    DateTime?       @map("saved_at") @db.Timestamptz(3)
 
   @@unique([sessionId, position])
   @@unique([sessionId, questionId])
@@ -659,20 +659,32 @@ model SimulationExam {
 }
 
 /// One slot of the fixed simulation paper. `questionId` is unique, so a question sits on at most
-/// one paper. CHECKs (simulation_exam_items_position_check, simulation_exam_items_points_check)
-/// added by hand in the migration.
+/// one paper. CHECKs (simulation_exam_items_position_check, simulation_exam_items_points_check,
+/// simulation_exam_items_display_number_check, simulation_exam_items_part_number_check) and the
+/// partial unique index `simulation_exam_items_exam_id_display_number_single_key` are added by
+/// hand in the migration.
 model SimulationExamItem {
-  id         String         @id @default(uuid(7)) @db.Uuid
-  examId     String         @map("exam_id") @db.Uuid
-  exam       SimulationExam @relation(fields: [examId], references: [id], onDelete: Cascade)
-  questionId String         @unique @map("question_id") @db.Uuid
-  question   Question       @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  id            String         @id @default(uuid(7)) @db.Uuid
+  examId        String         @map("exam_id") @db.Uuid
+  exam          SimulationExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  questionId    String         @unique @map("question_id") @db.Uuid
+  question      Question       @relation(fields: [questionId], references: [id], onDelete: Restrict)
   /// 1-based display order on the paper. CHECK `position > 0`.
-  position   Int
+  position      Int
   /// Paper value shown and scored for this item. CHECK `points > 0`.
-  points     Int
+  points        Int
+  /// The original TOPCIT question number this slot belongs to (1..N, N < the slot count when some
+  /// questions were split into parts). CHECK `display_number > 0`.
+  displayNumber Int            @map("display_number")
+  /// 1, 2, 3… for a part of a multi-part question (each part is its own stored question with its
+  /// own type, points and grading); NULL for a single-part question. CHECK `part_number IS NULL OR
+  /// part_number > 0`.
+  partNumber    Int?           @map("part_number")
 
   @@unique([examId, position])
+  /// Prisma treats NULLs as distinct, so two single-part rows with the same number are rejected
+  /// by the hand-written partial unique index (WHERE part_number IS NULL), not by this one.
+  @@unique([examId, displayNumber, partNumber])
   @@index([examId])
   @@map("simulation_exam_items")
 }

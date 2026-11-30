@@ -27,3 +27,9 @@ export const DRAWIO_INIT_TIMEOUT_MS = 10_000;
 export const DRAWIO_CHANGE_DEBOUNCE_MS = 800;
 
 export const DRAWIO_DEFAULT_HEIGHT_PX = 520;
+
+/**
+ * Delays after the editor's `init` at which focus is handed back to whatever held it when the
+ * canvas started, if the editor has taken it meanwhile (it focuses itself some time after load).
+ */
+export const DRAWIO_FOCUS_RESTORE_DELAYS_MS = [150, 500, 1200];

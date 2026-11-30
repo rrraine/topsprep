@@ -6,13 +6,16 @@ import {
   type MockExamQuestion as MockExamQuestionData,
   type PracticalCodeLanguage,
 } from '@topsprep/types';
+import { useRef, type ReactNode } from 'react';
 import { DrawioCanvas } from '../diagram/DrawioCanvas';
+import { CheckIcon } from '../icons/CheckIcon';
+import { XIcon } from '../icons/XIcon';
+import { isPartTabNavKey, nextPartTabIndex } from './question-list-nav';
 import { ExampleCodeBlock } from '../practice-zen/ExampleCodeBlock';
 import {
   ShortAnswerBlanks,
-  splitSubQuestionPrompt,
+  splitPromptForDisplay,
   SubQuestionAnswer,
-  SubQuestionStatements,
   SubQuestionNote,
 } from '../shared/AnswerInputs';
 import { MarkdownText } from '../shared/MarkdownText';
@@ -22,8 +25,16 @@ import { EXAM_OPTION_FONT_PX, EXAM_QUESTION_FONT_PX } from '../exam/ExamZoomCont
 
 export type { AnswerSaveState };
 
+/** A Mock Exam question without its subject fields — the question panel never reads them, so the
+ *  Simulation Exam (whose paper isn't grouped by subject) passes the same shape without them. */
+export type ExamQuestionView = MockExamQuestionData extends infer Question
+  ? Question extends MockExamQuestionData
+    ? Omit<Question, 'subjectCode' | 'subjectName'>
+    : never
+  : never;
+
 export interface MockExamQuestionProps {
-  readonly question: MockExamQuestionData;
+  readonly question: ExamQuestionView;
   /** 1-based position in the whole paper — the big number tile. */
   readonly number: number;
   /** Current answer draft — the exact option text, or free text, depending on `question.type`.
@@ -48,6 +59,43 @@ export interface MockExamQuestionProps {
   /** Shows a "Report this question" link under the answer when given. Reporting gives the
    *  student no feedback on their answer, so it's allowed mid-attempt (design rule #5). */
   readonly onReportQuestion?: OnReportQuestion;
+  /** Locks every input — the answer was already submitted (Simulation Exam). */
+  readonly readOnly?: boolean;
+  /** MCQ only, once feedback may be shown (Simulation Exam, feedback after each question): the
+   *  correct option, colored green, with a wrongly picked option colored red. Never set in the
+   *  Mock Exam (design rule #5). */
+  readonly correctOption?: string | null;
+  /** Multi-part answers once graded: each part's own verdict (see `SubQuestionAnswer`). */
+  readonly subQuestionGrades?: ReadonlyMap<number, boolean> | null;
+  /** The AI grading call failed — parts turn amber, not red/green. */
+  readonly ungraded?: boolean;
+  /** Replaces the answer card's "Answer saved" status line, e.g. "Checked". */
+  readonly statusLabel?: string;
+  /** Shown at the bottom of the answer card, e.g. a "Submit answer" button. */
+  readonly answerFooter?: ReactNode;
+  /** Shown under the answer card, e.g. the score, model answer and explanation. */
+  readonly feedback?: ReactNode;
+  /** A question stored as several parts (Simulation Exam, e.g. Question 19 = 3 parts): shows
+   *  "Part 1 | Part 2 | Part 3" buttons over the selected part's own prompt, points and answer.
+   *  `question` is then the selected part. Omit for a one-part question (the Mock Exam never sets
+   *  it). Distinct from the "Question 1 | Question 2" sub-question tabs inside one answer. */
+  readonly parts?: ExamQuestionParts | null;
+}
+
+/** The part switcher of a question stored as several parts (see `MockExamQuestionProps.parts`). */
+export interface ExamQuestionParts {
+  /** How many parts the question has (2 or more). */
+  readonly count: number;
+  /** The selected part, 0-based. */
+  readonly active: number;
+  readonly onSelect: (index: number) => void;
+  /** The whole question's points (the sum of its parts), shown under the number tile. */
+  readonly totalPoints: number;
+  /** Parts (0-based) already answered: a check on their button. */
+  readonly answered?: ReadonlySet<number>;
+  /** Once feedback may be shown: each graded part's verdict (`true` = scored), coloring its button
+   *  green/red like the sub-question tabs. Never set in check-at-the-end mode. */
+  readonly graded?: ReadonlyMap<number, boolean> | null;
 }
 
 const CODE_LANGUAGE_LABELS: Record<PracticalCodeLanguage, string> = {
@@ -68,6 +116,26 @@ const ANSWER_INSTRUCTION: Record<MockExamQuestionData['type'], string> = {
   diagram: 'Draw your diagram',
   code: 'Write your code',
 };
+
+type McqOptionTone = 'idle' | 'selected' | 'correct' | 'wrong';
+
+const MCQ_TONE_CLASS: Record<McqOptionTone, string> = {
+  idle: 'border-pb-border bg-pb-surface text-pb-ink hover:bg-pb-surface-2',
+  selected: 'border-pb-choice-border bg-pb-choice text-pb-ink hover:bg-pb-choice-hover',
+  correct: 'border-pb-green-300 bg-pb-choice text-pb-green-700',
+  wrong: 'border-pb-red-300 bg-pb-red-50 text-pb-red-700',
+};
+
+/** An option's color: the plain picked/unpicked look, or — once the correct option is known —
+ *  green for it and red for a wrong pick. */
+function mcqOptionTone(option: string, value: string, correctOption: string | null): McqOptionTone {
+  if (correctOption) {
+    if (option === correctOption) return 'correct';
+    if (option === value) return 'wrong';
+    return 'idle';
+  }
+  return option === value ? 'selected' : 'idle';
+}
 
 function answerStatus(saveState: AnswerSaveState, answered: boolean): string {
   if (saveState === 'saving') return 'Saving…';
@@ -94,6 +162,78 @@ function FlagGlyph({ filled }: { filled: boolean }): React.JSX.Element {
 }
 
 /**
+ * @description "Part 1 | Part 2 | Part 3" buttons for a question stored as several parts — same
+ * look as the sub-question tabs (`SubQuestionAnswer`): the selected part filled, an answered part
+ * with a check, and, once graded with feedback, green/red per part. A WAI-ARIA tablist with a
+ * roving tab stop: Arrow Left/Right (wrapping), Home and End select and focus a part.
+ */
+function PartTabs({
+  parts,
+  idPrefix,
+}: {
+  parts: ExamQuestionParts;
+  idPrefix: string;
+}): React.JSX.Element {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
+    if (!isPartTabNavKey(event.key)) return;
+    const next = nextPartTabIndex(event.key, parts.active, parts.count);
+    if (next === -1) return;
+    event.preventDefault();
+    parts.onSelect(next);
+    listRef.current?.querySelector<HTMLButtonElement>(`#${idPrefix}-part-tab-${next}`)?.focus();
+  }
+
+  return (
+    <div
+      ref={listRef}
+      role="tablist"
+      aria-label="Question parts"
+      onKeyDown={handleKeyDown}
+      className="flex flex-wrap gap-1.5"
+    >
+      {Array.from({ length: parts.count }, (_, index) => {
+        const selected = index === parts.active;
+        const verdict = parts.graded?.get(index);
+        const answered = parts.answered?.has(index) ?? false;
+        const tone =
+          verdict === false
+            ? 'border-pb-red-300 bg-pb-red-50 text-pb-red-700'
+            : verdict === true
+              ? 'border-pb-green-300 bg-pb-choice text-pb-green-700'
+              : selected
+                ? 'border-pb-disabled bg-pb-disabled text-pb-ink'
+                : 'border-pb-border bg-pb-surface text-pb-ink hover:border-pb-ink hover:bg-pb-surface-2';
+        return (
+          <button
+            key={index}
+            type="button"
+            role="tab"
+            id={`${idPrefix}-part-tab-${index}`}
+            aria-selected={selected}
+            aria-controls={`${idPrefix}-part-panel`}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => parts.onSelect(index)}
+            className={`flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-4 text-xs font-semibold transition-colors duration-150 ${tone}`}
+          >
+            Part {index + 1}
+            {verdict === true ? (
+              <CheckIcon className="size-3 shrink-0 text-pb-green-700" />
+            ) : verdict === false ? (
+              <XIcon className="size-3 shrink-0 text-pb-red-600" />
+            ) : answered ? (
+              <CheckIcon className="size-3 shrink-0 text-pb-muted" />
+            ) : null}
+            {answered || verdict !== undefined ? <span className="sr-only">, answered</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
  * @description The Mock Exam's problem-solving content (prototype `quizActive`, mock mode;
  * SCREEN_SPECS.md §S8): a question card — side column with the 56px number tile, item type,
  * "N points" and the Flag/Flagged toggle, beside the prompt — then a "•••" divider and an answer
@@ -115,15 +255,24 @@ export function MockExamQuestion({
   onToggleFlag,
   zoomLevel,
   onReportQuestion,
+  readOnly = false,
+  correctOption = null,
+  subQuestionGrades = null,
+  ungraded = false,
+  statusLabel,
+  answerFooter,
+  feedback,
+  parts = null,
 }: MockExamQuestionProps): React.JSX.Element {
+  const multiPart = parts !== null && parts.count > 1;
+  const partPrefix = `exam-q${number}`;
   const questionFontPx = EXAM_QUESTION_FONT_PX[zoomLevel] ?? EXAM_QUESTION_FONT_PX[1];
   const optionFontPx = EXAM_OPTION_FONT_PX[zoomLevel] ?? EXAM_OPTION_FONT_PX[1];
   const answered = value.trim().length > 0;
   const subCount = question.type === 'short-answer' ? (question.subQuestionCount ?? 0) : 0;
-  // The prompt itself carries the `///SUBQUESTIONS` block when there is one — split it into the
-  // shared stem (shown once, above) and each part's own statement (shown in its own tab).
-  const { stem: promptStem, parts: subPrompts } =
-    subCount > 1 ? splitSubQuestionPrompt(question.prompt) : { stem: question.prompt, parts: [] };
+  // The main card shows only the stem (plus "(N subquestions)" and the Example); each part's own
+  // statement appears only under its Question 1 | Question 2 button, above its answer box.
+  const { stem: promptStem, parts: subPrompts } = splitPromptForDisplay(question.prompt, subCount);
   const blankCount =
     question.type === 'short-answer' ? Math.max(1, question.requiredCount ?? 1) : 1;
   // Deterministic pre-AI gate (Descriptive/Critical Thinking only — `typeLabel` is the one field
@@ -161,9 +310,11 @@ export function MockExamQuestion({
             {number}
           </div>
           <div className="text-center text-[11px] leading-[1.4] text-pb-muted">
-            {question.typeLabel}
+            {multiPart ? `${parts.count} parts` : question.typeLabel}
             <br />
-            <b className="font-bold text-pb-green-700">{question.points} points</b>
+            <b className="font-bold text-pb-green-700">
+              {multiPart ? parts.totalPoints : question.points} points
+            </b>
           </div>
           <button
             type="button"
@@ -179,20 +330,43 @@ export function MockExamQuestion({
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <div className="mt-1.5" style={{ fontSize: questionFontPx }}>
-            <MarkdownText
-              questionText
-              text={promptStem}
-              className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
-            />
+          {multiPart ? (
+            <>
+              <h2 className="mt-1.5 text-[15px] font-bold text-pb-ink">Question {number}</h2>
+              <PartTabs parts={parts} idPrefix={partPrefix} />
+            </>
+          ) : null}
+          {/* For a part, the selected part's own prompt, points and Example form the tab panel. */}
+          <div
+            key={question.id}
+            className="flex min-w-0 flex-col gap-4"
+            {...(multiPart
+              ? {
+                  role: 'tabpanel',
+                  id: `${partPrefix}-part-panel`,
+                  'aria-labelledby': `${partPrefix}-part-tab-${parts.active}`,
+                }
+              : {})}
+          >
+            {multiPart ? (
+              <p className="text-[12px] text-pb-muted">
+                <span className="font-semibold text-pb-ink">Part {parts.active + 1}</span> ·{' '}
+                {question.typeLabel} ·{' '}
+                <b className="font-bold text-pb-green-700">{question.points} points</b>
+              </p>
+            ) : null}
+            <div className={multiPart ? '' : 'mt-1.5'} style={{ fontSize: questionFontPx }}>
+              <MarkdownText
+                questionText
+                text={promptStem}
+                className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
+              />
+            </div>
+            <SubQuestionNote count={subCount} />
+            {question.context ? (
+              <ExampleCodeBlock context={question.context} className="mt-6" />
+            ) : null}
           </div>
-          <SubQuestionNote count={subCount} />
-          {question.context ? (
-            <ExampleCodeBlock context={question.context} className="mt-6" />
-          ) : null}
-          {subCount > 1 ? (
-            <SubQuestionStatements parts={subPrompts} fontSizePx={questionFontPx} />
-          ) : null}
         </div>
       </section>
 
@@ -202,40 +376,53 @@ export function MockExamQuestion({
         <div className="h-px flex-1 bg-pb-border" />
       </div>
 
-      <section className="flex flex-col gap-2.5 rounded-[20px] border border-pb-border bg-pb-surface px-6 py-5">
+      {/* Keyed by question: switching parts starts the part's own answer inputs afresh. */}
+      <section
+        key={question.id}
+        aria-label={multiPart ? `Answer for part ${parts.active + 1}` : undefined}
+        className="flex flex-col gap-2.5 rounded-[20px] border border-pb-border bg-pb-surface px-6 py-5"
+      >
         <div className="mb-1 flex items-center justify-between gap-3">
           <span className="text-[13px] text-pb-ink">{instruction}</span>
           <span
             className={`text-[12px] ${saveState === 'error' ? 'text-pb-red-600' : 'text-pb-muted'}`}
             aria-live="polite"
           >
-            {answerStatus(saveState, answered)}
+            {statusLabel ?? answerStatus(saveState, answered)}
           </span>
         </div>
 
         {question.type === 'mcq' ? (
-          <div className="flex flex-col gap-2.5" role="radiogroup" aria-label="Answer options">
+          <div
+            className="flex flex-col gap-2.5"
+            role="radiogroup"
+            aria-label="Answer options"
+            aria-readonly={readOnly || undefined}
+          >
             {question.options.map((option, index) => {
               const selected = value === option;
+              const tone = mcqOptionTone(option, value, correctOption);
               return (
                 <button
                   key={option}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  onClick={() => onChange(option)}
-                  className={`flex min-h-12 items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium text-pb-ink transition-colors duration-200 hover:border-pb-ink ${
-                    selected
-                      ? 'border-pb-choice-border bg-pb-choice hover:bg-pb-choice-hover'
-                      : 'border-pb-border bg-pb-surface hover:bg-pb-surface-2'
-                  }`}
+                  onClick={() => {
+                    if (!readOnly) onChange(option);
+                  }}
+                  className={`flex min-h-12 items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium transition-colors duration-200 ${
+                    readOnly ? 'cursor-default' : 'hover:border-pb-ink'
+                  } ${MCQ_TONE_CLASS[tone]}`}
                   style={{ fontSize: optionFontPx }}
                 >
                   <span
                     className={`size-[18px] shrink-0 rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--pb-surface)] ${
-                      selected
-                        ? 'border-pb-choice-border bg-pb-choice-border'
-                        : 'border-pb-border-strong bg-pb-surface'
+                      !selected
+                        ? 'border-pb-border-strong bg-pb-surface'
+                        : tone === 'selected'
+                          ? 'border-pb-choice-border bg-pb-choice-border'
+                          : 'border-current bg-current'
                     }`}
                   />
                   <span className="font-bold text-pb-muted">{OPTION_MARKS[index] ?? option}</span>
@@ -254,7 +441,11 @@ export function MockExamQuestion({
             onChange={onChange}
             fontSizePx={optionFontPx}
             idPrefix={`mock-${question.id}`}
-            validByIndex={validByIndex}
+            prompts={subPrompts}
+            validByIndex={readOnly ? null : validByIndex}
+            readOnly={readOnly}
+            gradedByIndex={subQuestionGrades}
+            ungraded={ungraded}
           />
         ) : null}
 
@@ -264,6 +455,7 @@ export function MockExamQuestion({
             value={value}
             onChange={onChange}
             fontSizePx={optionFontPx}
+            readOnly={readOnly}
           />
         ) : null}
 
@@ -273,6 +465,7 @@ export function MockExamQuestion({
               aria-label="Your answer"
               value={value}
               onChange={(event) => onChange(event.target.value)}
+              readOnly={readOnly}
               placeholder="Write your answer…"
               className={`min-h-[220px] w-full resize-y rounded-[14px] border px-4 py-3.5 leading-[1.6] text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint ${
                 validByIndex?.get(0)
@@ -288,11 +481,13 @@ export function MockExamQuestion({
         {question.type === 'diagram' ? (
           <div className="flex flex-col gap-1.5">
             <div className="overflow-hidden rounded-[14px] border border-pb-border">
-              {/* Keyed by question: the canvas reads `value` only when it starts. */}
+              {/* Keyed by question and lock: the canvas reads `value` and `readOnly` only when it
+               *  starts, so a submitted answer restarts it as a viewer. */}
               <DrawioCanvas
-                key={question.id}
+                key={`${question.id}:${readOnly ? 'view' : 'edit'}`}
                 value={value}
                 kind={question.practicalKind}
+                readOnly={readOnly}
                 onChange={(xml) =>
                   onDiagramChange ? onDiagramChange(question.id, xml) : onChange(xml)
                 }
@@ -314,6 +509,7 @@ export function MockExamQuestion({
               Language
               <select
                 value={language}
+                disabled={readOnly}
                 onChange={(event) =>
                   onLanguageChange?.(event.target.value as PracticalCodeLanguage)
                 }
@@ -330,6 +526,7 @@ export function MockExamQuestion({
               aria-label="Your code"
               value={value}
               onChange={(event) => onChange(event.target.value)}
+              readOnly={readOnly}
               spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"
@@ -350,10 +547,21 @@ export function MockExamQuestion({
           </div>
         ) : null}
 
+        {answerFooter}
+
         {onReportQuestion ? (
           <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-1" />
         ) : null}
       </section>
+
+      {feedback ? (
+        <section
+          aria-label="Answer feedback"
+          className="flex flex-col gap-4 rounded-[20px] border border-pb-border bg-pb-surface px-6 py-5"
+        >
+          {feedback}
+        </section>
+      ) : null}
     </>
   );
 }

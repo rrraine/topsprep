@@ -13,6 +13,10 @@ export const QUESTION_IMAGES_URL_PREFIX = '/question-images';
 /** One validated, ready-to-write paper slot. */
 export interface PlannedSimulationItem {
   position: number;
+  /** The original TOPCIT question number this slot belongs to (several parts share one). */
+  displayNumber: number;
+  /** 1, 2, 3… for a part of a multi-part question; `null` for a single-part question. */
+  partNumber: number | null;
   points: number;
   topicCode: string;
   /** `CreateContentBankItemInput`-shaped content (image context already points at the site path). */
@@ -61,6 +65,8 @@ const TYPE_FIELDS: Record<ItemType, readonly string[]> = {
 const ALL_TYPE_FIELDS = [...new Set(Object.values(TYPE_FIELDS).flat())];
 const COMMON_FIELDS = [
   'position',
+  'number',
+  'part',
   'points',
   'topicCode',
   'type',
@@ -110,6 +116,56 @@ export function isAllowedInputPath(absPath: string, repoRoot: string): boolean {
 }
 
 /**
+ * @description Checks the original question numbering across the whole paper. If NO item carries
+ * a `number`, numbering defaults to the position (nothing to check). Otherwise every item must
+ * have one, numbers must not go down along the positions, one number's items must sit together, a
+ * number with several items has parts exactly 1..k (in position order), a number with one item has
+ * no part, and the numbers run 1..N with none missing. Skipped when an entry already had an
+ * invalid value (that entry's own error is reported instead).
+ */
+function numberingErrors(
+  slots: { position: number; number?: number; part?: number }[],
+  numberingValid: boolean,
+): string[] {
+  if (!numberingValid || !slots.some((slot) => slot.number !== undefined)) return [];
+  const errors: string[] = [];
+  if (slots.some((slot) => slot.number === undefined)) {
+    return ['number is required on every item when any item has one'];
+  }
+  const ordered = [...slots].sort((a, b) => a.position - b.position);
+  const groups = new Map<number, { position: number; part?: number }[]>();
+  const closed = new Set<number>();
+  let previous = 0;
+  for (const slot of ordered) {
+    const number = slot.number!;
+    if (number !== previous) {
+      if (closed.has(number)) {
+        errors.push(`item ${slot.position}: items of number ${number} must sit next to each other`);
+      } else if (number < previous) {
+        errors.push(`item ${slot.position}: numbers must not go down (${previous} then ${number})`);
+      }
+      if (previous > 0) closed.add(previous);
+      previous = number;
+    }
+    groups.set(number, [...(groups.get(number) ?? []), slot]);
+  }
+  for (const [number, group] of groups) {
+    if (group.length === 1) {
+      if (group[0]!.part !== undefined) {
+        errors.push(`number ${number} has only one item, so it has no part`);
+      }
+    } else if (group.some((slot, index) => slot.part !== index + 1)) {
+      errors.push(`number ${number}: parts must be 1 to ${group.length} in paper order`);
+    }
+  }
+  const numbers = [...groups.keys()].sort((a, b) => a - b);
+  if (numbers.some((number, index) => number !== index + 1)) {
+    errors.push(`numbers must run 1 to ${numbers.length} with none missing`);
+  }
+  return errors;
+}
+
+/**
  * @description Validates a parsed simulation-exam file and maps it to write-ready rows. Collects
  * EVERY problem (labelled `item <position>` / `entry <n>`) instead of stopping at the first, and
  * never throws for bad input — the caller writes nothing unless `ok` is true. Child rows come
@@ -132,6 +188,9 @@ export function validateSimulationExam(json: unknown, deps: SimulationExamDeps):
   const items: PlannedSimulationItem[] = [];
   const seenPositions = new Set<number>();
   const positions: number[] = [];
+  /** Per entry with a usable position: its raw `number`/`part`, for the grouping checks. */
+  const slots: { position: number; number?: number; part?: number }[] = [];
+  let numberingValid = true;
 
   for (const [index, raw] of json.items.entries()) {
     const label = `entry ${index + 1}`;
@@ -152,6 +211,22 @@ export function validateSimulationExam(json: unknown, deps: SimulationExamDeps):
     } else {
       seenPositions.add(raw.position as number);
       positions.push(raw.position as number);
+    }
+    // original question number + part
+    const hasNumber = raw.number !== undefined;
+    const numberOk = Number.isInteger(raw.number) && (raw.number as number) > 0;
+    const partOk =
+      raw.part === undefined || (Number.isInteger(raw.part) && (raw.part as number) > 0);
+    if (hasNumber && !numberOk) err('number must be a whole number, 1 or more');
+    if (!partOk) err('part must be a whole number, 1 or more');
+    if (raw.part !== undefined && !hasNumber) err('part needs a number');
+    if ((hasNumber && !numberOk) || !partOk) numberingValid = false;
+    if (Number.isInteger(raw.position) && (raw.position as number) >= 1) {
+      slots.push({
+        position: raw.position as number,
+        number: hasNumber && numberOk ? (raw.number as number) : undefined,
+        part: raw.part !== undefined && partOk ? (raw.part as number) : undefined,
+      });
     }
     // points
     if (!Number.isInteger(raw.points) || (raw.points as number) <= 0) {
@@ -246,6 +321,8 @@ export function validateSimulationExam(json: unknown, deps: SimulationExamDeps):
           const rows = buildQuestionChildRows(input);
           items.push({
             position: raw.position as number,
+            displayNumber: hasNumber ? (raw.number as number) : (raw.position as number),
+            partNumber: raw.part === undefined ? null : (raw.part as number),
             points: raw.points as number,
             topicCode: raw.topicCode as string,
             input,
@@ -265,6 +342,8 @@ export function validateSimulationExam(json: unknown, deps: SimulationExamDeps):
   if (sorted.some((position, index) => position !== index + 1)) {
     errors.push(`positions must be contiguous from 1 to ${json.items.length} with none missing`);
   }
+
+  errors.push(...numberingErrors(slots, numberingValid));
 
   if (errors.length > 0) return { ok: false, errors };
   items.sort((a, b) => a.position - b.position);

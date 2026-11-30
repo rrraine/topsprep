@@ -18,10 +18,9 @@ import {
   FREE_TEXT_ERROR_LABEL,
   ShortAnswerBlanks,
   splitBlanks,
-  splitSubQuestionPrompt,
+  splitPromptForDisplay,
   SubQuestionAnswer,
   SubQuestionNote,
-  SubQuestionStatements,
 } from '../shared/AnswerInputs';
 import { MarkdownText } from '../shared/MarkdownText';
 import { SaveIndicator, type AnswerSaveState } from '../shared/SaveIndicator';
@@ -54,7 +53,7 @@ const SUB_QUESTION_KEY_POINT_RE = /^Question \d+ — ([\d.]+) \/ [\d.]+$/;
  *  score, `false` on exactly 0 — including a part the AI never graded (too-short/blank, or the
  *  whole item revealed before grading, both of which default to 0 in `groupRubricBySubQuestion`).
  *  `null` while ungraded (`keyPoints` not populated yet). */
-function subQuestionGradesOf(keyPoints: readonly string[]): Map<number, boolean> | null {
+export function subQuestionGradesOf(keyPoints: readonly string[]): Map<number, boolean> | null {
   const awardedByIndex = keyPoints
     .map((point) => SUB_QUESTION_KEY_POINT_RE.exec(point))
     .filter((match): match is RegExpExecArray => match !== null)
@@ -295,8 +294,7 @@ export function ShortAnswerPractice({
         : 'Short answer';
   // The prompt itself carries the `///SUBQUESTIONS` block when there is one — split it into the
   // shared stem (shown once, above) and each part's own statement (shown in its own tab).
-  const { stem: promptStem, parts: subPrompts } =
-    subCount > 1 ? splitSubQuestionPrompt(question.prompt) : { stem: question.prompt, parts: [] };
+  const { stem: promptStem, parts: subPrompts } = splitPromptForDisplay(question.prompt, subCount);
   const wordCount = answerDraft.trim().length === 0 ? 0 : answerDraft.trim().split(/\s+/).length;
   // Deterministic pre-AI gate (Description/Critical Thinking only — Short Answer is exact-match,
   // one-word correct answers are expected there). Recomputed every render so the Submit button's
@@ -424,8 +422,9 @@ export function ShortAnswerPractice({
         </div>
       ) : null}
 
-      {/* A multi-part question reads as one box: stem, "(N subquestions)", the Example and every
-       *  part's statement together, with the answering panel (tabs + text box) below it. */}
+      {/* A multi-part question: stem, "(N subquestions)" and the Example in this box; the answering
+       *  panel below holds the Question 1 | Question 2 buttons, the open part's statement and its
+       *  text box — the same layout as the Mock Exam. */}
       <div
         className={
           subCount > 1
@@ -444,7 +443,6 @@ export function ShortAnswerPractice({
           </div>
         ) : null}
         {question.context ? <ExampleCodeBlock context={question.context} className="mt-9" /> : null}
-        {subCount > 1 ? <SubQuestionStatements parts={subPrompts} /> : null}
       </div>
 
       <div
@@ -473,6 +471,7 @@ export function ShortAnswerPractice({
                 onChange={handleAnswerDraftChange}
                 readOnly={answerLocked || readOnly}
                 idPrefix={`answer-${question.id}`}
+                prompts={subPrompts}
                 blockedErrors={errorsByIndex}
                 validByIndex={validByIndex}
                 gradedByIndex={subQuestionsGradedByIndex}
@@ -562,7 +561,7 @@ export function ShortAnswerPractice({
       {readOnly ? (
         <div className="mt-4 overflow-hidden rounded-xl border border-pb-green-200 bg-pb-surface">
           <div className="p-5">
-            <RationaleTab
+            <FreeTextRationalePanel
               question={question}
               gradeScore={gradeScore}
               gradeFeedback={gradeFeedback}
@@ -602,7 +601,7 @@ export function ShortAnswerPractice({
 
           {revealed ? (
             <div className="mt-3">
-              <RationaleTab
+              <FreeTextRationalePanel
                 question={question}
                 gradeScore={gradeScore}
                 gradeFeedback={gradeFeedback}
@@ -698,7 +697,14 @@ export function ShortAnswerPractice({
   );
 }
 
-function RationaleTab({
+/**
+ * @description The feedback under a graded free-text answer (Short Answer, Descriptive, Critical
+ * Thinking): the score line, AI feedback, the answer key (model answer, split per part), the
+ * explanation and, for rubric-graded items, the Key Point Criteria table. Shared by this template
+ * and the Simulation Exam's Mock-Exam-style screen. Shows "Checking your answer…" until the
+ * model answer arrives.
+ */
+export function FreeTextRationalePanel({
   question,
   gradeScore,
   gradeFeedback,
