@@ -1,7 +1,7 @@
 /**
  * Grouping and labels for the Simulation Exam's original TOPCIT question numbers. The paper stores
  * some numbers as several questions ("parts", e.g. Question 19 = 3 parts); the screen lists, steps
- * and scores by number, and switches between a number's parts with Part 1 | Part 2 buttons.
+ * and scores by number, and switches between a number's parts with Question 1 | Question 2 buttons.
  */
 
 /** One paper slot as far as numbering goes (a practice item or a paper slot). */
@@ -165,9 +165,9 @@ export function partVerdicts(
   return verdicts;
 }
 
-/** "Part 2". */
+/** "Subquestion 2". */
 export function partLabel(partNumber: number): string {
-  return `Part ${partNumber}`;
+  return `Subquestion ${partNumber}`;
 }
 
 /** "30 points" / "1 point". */

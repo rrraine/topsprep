@@ -78,6 +78,7 @@ import {
   stepNumber,
   type NumberedQuestion,
 } from '../../../lib/simulation-exam-numbers';
+import { splitPartPrompts } from '../../../lib/simulation-exam-prompt';
 
 const MODEL_DIAGRAM_HEIGHT_PX = 360;
 
@@ -338,7 +339,15 @@ export function SimulationExamHost({
       .catch(() => undefined);
   }
 
-  const view = toExamQuestionView(current.item);
+  // A question in parts shows its shared main question once; each part's `prompt` is then just
+  // its own sub-question text.
+  const partPrompts = multiPart
+    ? splitPartPrompts(group.slotIndexes.map((index) => slots[index]?.item.question ?? ''))
+    : null;
+  const baseView = toExamQuestionView(current.item);
+  const view = partPrompts
+    ? { ...baseView, prompt: partPrompts.statements[location.partIndex] ?? baseView.prompt }
+    : baseView;
   const result = current.result;
   const gradingFailed = result?.grading.status === 'ungraded';
   const exitDescription = config.timeLimitMin
@@ -431,6 +440,7 @@ export function SimulationExamHost({
         parts={
           multiPart
             ? {
+                stem: partPrompts?.stem ?? '',
                 count: group.slotIndexes.length,
                 active: location.partIndex,
                 onSelect: selectPart,
