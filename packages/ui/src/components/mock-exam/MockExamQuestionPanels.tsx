@@ -75,15 +75,18 @@ export interface MockExamQuestionProps {
   readonly answerFooter?: ReactNode;
   /** Shown under the answer card, e.g. the score, model answer and explanation. */
   readonly feedback?: ReactNode;
-  /** A question stored as several parts (Simulation Exam, e.g. Question 19 = 3 parts): shows
-   *  "Part 1 | Part 2 | Part 3" buttons over the selected part's own prompt, points and answer.
-   *  `question` is then the selected part. Omit for a one-part question (the Mock Exam never sets
-   *  it). Distinct from the "Question 1 | Question 2" sub-question tabs inside one answer. */
+  /** A question stored as several parts (Simulation Exam, e.g. Question 19 = 3 parts): the main
+   *  card shows the shared question once (`parts.stem`), and the answer card shows
+   *  "Question 1 | Question 2 | Question 3" buttons over the selected part's own sub-question,
+   *  points and answer. `question` is then the selected part, with `prompt` holding only that
+   *  part's own text. Omit for a one-part question (the Mock Exam never sets it). */
   readonly parts?: ExamQuestionParts | null;
 }
 
 /** The part switcher of a question stored as several parts (see `MockExamQuestionProps.parts`). */
 export interface ExamQuestionParts {
+  /** The main question every part shares, shown once above the Example ('' when there is none). */
+  readonly stem: string;
   /** How many parts the question has (2 or more). */
   readonly count: number;
   /** The selected part, 0-based. */
@@ -109,13 +112,6 @@ const CODE_LANGUAGE_LABELS: Record<PracticalCodeLanguage, string> = {
 const DIAGRAM_CANVAS_HEIGHT_PX = 480;
 
 const OPTION_MARKS = ['①', '②', '③', '④', '⑤', '⑥'];
-
-const ANSWER_INSTRUCTION: Record<MockExamQuestionData['type'], string> = {
-  mcq: 'Select one answer',
-  'short-answer': 'Write your answer',
-  diagram: 'Draw your diagram',
-  code: 'Write your code',
-};
 
 type McqOptionTone = 'idle' | 'selected' | 'correct' | 'wrong';
 
@@ -162,8 +158,8 @@ function FlagGlyph({ filled }: { filled: boolean }): React.JSX.Element {
 }
 
 /**
- * @description "Part 1 | Part 2 | Part 3" buttons for a question stored as several parts — same
- * look as the sub-question tabs (`SubQuestionAnswer`): the selected part filled, an answered part
+ * @description "Question 1 | Question 2 | Question 3" buttons for a question stored as several
+ * parts — same look as the sub-question tabs (`SubQuestionAnswer`): the selected part filled, an answered part
  * with a check, and, once graded with feedback, green/red per part. A WAI-ARIA tablist with a
  * roving tab stop: Arrow Left/Right (wrapping), Home and End select and focus a part.
  */
@@ -189,7 +185,7 @@ function PartTabs({
     <div
       ref={listRef}
       role="tablist"
-      aria-label="Question parts"
+      aria-label="Sub-questions"
       onKeyDown={handleKeyDown}
       className="flex flex-wrap gap-1.5"
     >
@@ -217,7 +213,7 @@ function PartTabs({
             onClick={() => parts.onSelect(index)}
             className={`flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-4 text-xs font-semibold transition-colors duration-150 ${tone}`}
           >
-            Part {index + 1}
+            Question {index + 1}
             {verdict === true ? (
               <CheckIcon className="size-3 shrink-0 text-pb-green-700" />
             ) : verdict === false ? (
@@ -237,7 +233,7 @@ function PartTabs({
  * @description The Mock Exam's problem-solving content (prototype `quizActive`, mock mode;
  * SCREEN_SPECS.md §S8): a question card — side column with the 56px number tile, item type,
  * "N points" and the Flag/Flagged toggle, beside the prompt — then a "•••" divider and an answer
- * card headed by the instruction and save status. The answer input depends on `question.type`:
+ * card headed by the save status (no "Write your answer"-style instruction). The answer input depends on `question.type`:
  * round-dot options numbered ①②③④ (ink outline on light mint when picked) or a text area. Never
  * shows correctness (design rule #5).
  */
@@ -273,6 +269,8 @@ export function MockExamQuestion({
   // The main card shows only the stem (plus "(N subquestions)" and the Example); each part's own
   // statement appears only under its Question 1 | Question 2 button, above its answer box.
   const { stem: promptStem, parts: subPrompts } = splitPromptForDisplay(question.prompt, subCount);
+  // The main card's text: the shared question for a question in parts, else the prompt's stem.
+  const mainText = multiPart ? parts.stem : promptStem;
   const blankCount =
     question.type === 'short-answer' ? Math.max(1, question.requiredCount ?? 1) : 1;
   // Deterministic pre-AI gate (Descriptive/Critical Thinking only — `typeLabel` is the one field
@@ -291,16 +289,6 @@ export function MockExamQuestion({
   const validByIndex = freeTextValidation
     ? new Map(freeTextValidation.parts.map((part) => [part.index, part.error === null]))
     : null;
-  const instruction =
-    question.type === 'mcq'
-      ? ANSWER_INSTRUCTION.mcq
-      : question.type === 'diagram' || question.type === 'code'
-        ? ANSWER_INSTRUCTION[question.type]
-        : subCount > 1
-          ? ''
-          : blankCount > 1
-            ? `Write ${blankCount} answers`
-            : ANSWER_INSTRUCTION['short-answer'];
 
   return (
     <>
@@ -310,7 +298,7 @@ export function MockExamQuestion({
             {number}
           </div>
           <div className="text-center text-[11px] leading-[1.4] text-pb-muted">
-            {multiPart ? `${parts.count} parts` : question.typeLabel}
+            {multiPart ? `${parts.count} subquestions` : question.typeLabel}
             <br />
             <b className="font-bold text-pb-green-700">
               {multiPart ? parts.totalPoints : question.points} points
@@ -330,39 +318,19 @@ export function MockExamQuestion({
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          {multiPart ? (
-            <>
-              <h2 className="mt-1.5 text-[15px] font-bold text-pb-ink">Question {number}</h2>
-              <PartTabs parts={parts} idPrefix={partPrefix} />
-            </>
-          ) : null}
-          {/* For a part, the selected part's own prompt, points and Example form the tab panel. */}
-          <div
-            key={question.id}
-            className="flex min-w-0 flex-col gap-4"
-            {...(multiPart
-              ? {
-                  role: 'tabpanel',
-                  id: `${partPrefix}-part-panel`,
-                  'aria-labelledby': `${partPrefix}-part-tab-${parts.active}`,
-                }
-              : {})}
-          >
-            {multiPart ? (
-              <p className="text-[12px] text-pb-muted">
-                <span className="font-semibold text-pb-ink">Part {parts.active + 1}</span> ·{' '}
-                {question.typeLabel} ·{' '}
-                <b className="font-bold text-pb-green-700">{question.points} points</b>
-              </p>
+          {/* A question in parts shows its shared main question once; each part's own text sits
+           *  above its answer box, under its Question 1 | Question 2 button. */}
+          <div key={multiPart ? 'shared' : question.id} className="flex min-w-0 flex-col gap-4">
+            {mainText ? (
+              <div className="mt-1.5" style={{ fontSize: questionFontPx }}>
+                <MarkdownText
+                  questionText
+                  text={mainText}
+                  className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
+                />
+              </div>
             ) : null}
-            <div className={multiPart ? '' : 'mt-1.5'} style={{ fontSize: questionFontPx }}>
-              <MarkdownText
-                questionText
-                text={promptStem}
-                className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
-              />
-            </div>
-            <SubQuestionNote count={subCount} />
+            <SubQuestionNote count={multiPart ? parts.count : subCount} />
             {question.context ? (
               <ExampleCodeBlock context={question.context} className="mt-6" />
             ) : null}
@@ -376,182 +344,205 @@ export function MockExamQuestion({
         <div className="h-px flex-1 bg-pb-border" />
       </div>
 
-      {/* Keyed by question: switching parts starts the part's own answer inputs afresh. */}
+      {/* Keyed by question: switching to another question starts its answer inputs afresh. For a
+       *  question in parts the buttons sit outside the keyed body, so they stay mounted (and
+       *  focused) while the selected part's sub-question and answer swap. */}
       <section
-        key={question.id}
-        aria-label={multiPart ? `Answer for part ${parts.active + 1}` : undefined}
+        key={multiPart ? `parts-${partPrefix}` : question.id}
+        aria-label={multiPart ? `Answer for question ${parts.active + 1}` : undefined}
         className="flex flex-col gap-2.5 rounded-[20px] border border-pb-border bg-pb-surface px-6 py-5"
       >
-        <div className="mb-1 flex items-center justify-between gap-3">
-          <span className="text-[13px] text-pb-ink">{instruction}</span>
-          <span
-            className={`text-[12px] ${saveState === 'error' ? 'text-pb-red-600' : 'text-pb-muted'}`}
-            aria-live="polite"
-          >
-            {statusLabel ?? answerStatus(saveState, answered)}
-          </span>
-        </div>
-
-        {question.type === 'mcq' ? (
-          <div
-            className="flex flex-col gap-2.5"
-            role="radiogroup"
-            aria-label="Answer options"
-            aria-readonly={readOnly || undefined}
-          >
-            {question.options.map((option, index) => {
-              const selected = value === option;
-              const tone = mcqOptionTone(option, value, correctOption);
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => {
-                    if (!readOnly) onChange(option);
-                  }}
-                  className={`flex min-h-12 items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium transition-colors duration-200 ${
-                    readOnly ? 'cursor-default' : 'hover:border-pb-ink'
-                  } ${MCQ_TONE_CLASS[tone]}`}
-                  style={{ fontSize: optionFontPx }}
-                >
-                  <span
-                    className={`size-[18px] shrink-0 rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--pb-surface)] ${
-                      !selected
-                        ? 'border-pb-border-strong bg-pb-surface'
-                        : tone === 'selected'
-                          ? 'border-pb-choice-border bg-pb-choice-border'
-                          : 'border-current bg-current'
-                    }`}
-                  />
-                  <span className="font-bold text-pb-muted">{OPTION_MARKS[index] ?? option}</span>
-                  <span>{option}</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-
-        {question.type === 'short-answer' && subCount > 1 ? (
-          <SubQuestionAnswer
-            count={subCount}
-            totalPoints={question.points}
-            value={value}
-            onChange={onChange}
-            fontSizePx={optionFontPx}
-            idPrefix={`mock-${question.id}`}
-            prompts={subPrompts}
-            validByIndex={readOnly ? null : validByIndex}
-            readOnly={readOnly}
-            gradedByIndex={subQuestionGrades}
-            ungraded={ungraded}
-          />
-        ) : null}
-
-        {question.type === 'short-answer' && subCount <= 1 && blankCount > 1 ? (
-          <ShortAnswerBlanks
-            count={blankCount}
-            value={value}
-            onChange={onChange}
-            fontSizePx={optionFontPx}
-            readOnly={readOnly}
-          />
-        ) : null}
-
-        {question.type === 'short-answer' && subCount <= 1 && blankCount <= 1 ? (
-          <div className="flex flex-col gap-1.5">
-            <textarea
-              aria-label="Your answer"
-              value={value}
-              onChange={(event) => onChange(event.target.value)}
-              readOnly={readOnly}
-              placeholder="Write your answer…"
-              className={`min-h-[220px] w-full resize-y rounded-[14px] border px-4 py-3.5 leading-[1.6] text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint ${
-                validByIndex?.get(0)
-                  ? 'border-pb-green-300 bg-pb-surface focus:border-pb-green-300'
-                  : 'border-pb-border bg-pb-surface focus:border-pb-ink'
-              }`}
-              style={{ fontSize: optionFontPx }}
-            />
-            <span className="self-end text-[11px] text-pb-muted">{value.length} characters</span>
-          </div>
-        ) : null}
-
-        {question.type === 'diagram' ? (
-          <div className="flex flex-col gap-1.5">
-            <div className="overflow-hidden rounded-[14px] border border-pb-border">
-              {/* Keyed by question and lock: the canvas reads `value` and `readOnly` only when it
-               *  starts, so a submitted answer restarts it as a viewer. */}
-              <DrawioCanvas
-                key={`${question.id}:${readOnly ? 'view' : 'edit'}`}
-                value={value}
-                kind={question.practicalKind}
-                readOnly={readOnly}
-                onChange={(xml) =>
-                  onDiagramChange ? onDiagramChange(question.id, xml) : onChange(xml)
-                }
-                height={DIAGRAM_CANVAS_HEIGHT_PX}
-                registerFlush={registerDiagramFlush}
+        {multiPart ? <PartTabs parts={parts} idPrefix={partPrefix} /> : null}
+        <div
+          key={question.id}
+          className="flex min-w-0 flex-col gap-2.5"
+          {...(multiPart
+            ? {
+                role: 'tabpanel',
+                id: `${partPrefix}-part-panel`,
+                'aria-labelledby': `${partPrefix}-part-tab-${parts.active}`,
+              }
+            : {})}
+        >
+          {multiPart ? (
+            <div style={{ fontSize: questionFontPx }}>
+              <MarkdownText
+                questionText
+                text={promptStem}
+                className="leading-[1.55] text-pretty text-pb-ink [&_p]:whitespace-pre-line"
               />
             </div>
-            {value.length > DIAGRAM_ANSWER_MAX_CHARS ? (
-              <span role="alert" className="text-[11px] text-pb-red-600">
-                This diagram is too large to save. Simplify it.
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-
-        {question.type === 'code' ? (
-          <div className="flex flex-col gap-1.5">
-            <label className="flex items-center gap-2 self-end text-[12px] text-pb-muted">
-              Language
-              <select
-                value={language}
-                disabled={readOnly}
-                onChange={(event) =>
-                  onLanguageChange?.(event.target.value as PracticalCodeLanguage)
-                }
-                className="rounded-lg border border-pb-border bg-pb-surface px-2 py-1 text-[12px] text-pb-ink"
-              >
-                {PRACTICAL_CODE_LANGUAGES.map((id) => (
-                  <option key={id} value={id}>
-                    {CODE_LANGUAGE_LABELS[id]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <textarea
-              aria-label="Your code"
-              value={value}
-              onChange={(event) => onChange(event.target.value)}
-              readOnly={readOnly}
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-              placeholder="Write your code…"
-              className="min-h-[260px] w-full resize-y rounded-[14px] border border-pb-border bg-pb-surface px-4 py-3.5 font-mono leading-[1.5] text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
-              style={{ fontSize: optionFontPx }}
-            />
+          ) : null}
+          <div className="mb-1 flex items-center justify-end gap-3">
             <span
-              className={`self-end text-[11px] ${
-                value.length > CODE_ANSWER_MAX_CHARS
-                  ? 'font-semibold text-pb-red-600'
-                  : 'text-pb-muted'
-              }`}
+              className={`text-[12px] ${saveState === 'error' ? 'text-pb-red-600' : 'text-pb-muted'}`}
+              aria-live="polite"
             >
-              {value.length.toLocaleString('en-US')} /{' '}
-              {CODE_ANSWER_MAX_CHARS.toLocaleString('en-US')} characters
+              {statusLabel ?? answerStatus(saveState, answered)}
             </span>
           </div>
-        ) : null}
 
-        {answerFooter}
+          {question.type === 'mcq' ? (
+            <div
+              className="flex flex-col gap-2.5"
+              role="radiogroup"
+              aria-label="Answer options"
+              aria-readonly={readOnly || undefined}
+            >
+              {question.options.map((option, index) => {
+                const selected = value === option;
+                const tone = mcqOptionTone(option, value, correctOption);
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => {
+                      if (!readOnly) onChange(option);
+                    }}
+                    className={`flex min-h-12 items-center gap-3 rounded-[14px] border px-4 py-2.5 text-left font-medium transition-colors duration-200 ${
+                      readOnly ? 'cursor-default' : 'hover:border-pb-ink'
+                    } ${MCQ_TONE_CLASS[tone]}`}
+                    style={{ fontSize: optionFontPx }}
+                  >
+                    <span
+                      className={`size-[18px] shrink-0 rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--pb-surface)] ${
+                        !selected
+                          ? 'border-pb-border-strong bg-pb-surface'
+                          : tone === 'selected'
+                            ? 'border-pb-choice-border bg-pb-choice-border'
+                            : 'border-current bg-current'
+                      }`}
+                    />
+                    <span className="font-bold text-pb-muted">{OPTION_MARKS[index] ?? option}</span>
+                    <span>{option}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
 
-        {onReportQuestion ? (
-          <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-1" />
-        ) : null}
+          {question.type === 'short-answer' && subCount > 1 ? (
+            <SubQuestionAnswer
+              count={subCount}
+              totalPoints={question.points}
+              value={value}
+              onChange={onChange}
+              fontSizePx={optionFontPx}
+              idPrefix={`mock-${question.id}`}
+              prompts={subPrompts}
+              validByIndex={readOnly ? null : validByIndex}
+              readOnly={readOnly}
+              gradedByIndex={subQuestionGrades}
+              ungraded={ungraded}
+            />
+          ) : null}
+
+          {question.type === 'short-answer' && subCount <= 1 && blankCount > 1 ? (
+            <ShortAnswerBlanks
+              count={blankCount}
+              value={value}
+              onChange={onChange}
+              fontSizePx={optionFontPx}
+              readOnly={readOnly}
+            />
+          ) : null}
+
+          {question.type === 'short-answer' && subCount <= 1 && blankCount <= 1 ? (
+            <div className="flex flex-col gap-1.5">
+              <textarea
+                aria-label="Your answer"
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                readOnly={readOnly}
+                placeholder="Write your answer…"
+                className={`min-h-[220px] w-full resize-y rounded-[14px] border px-4 py-3.5 leading-[1.6] text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint ${
+                  validByIndex?.get(0)
+                    ? 'border-pb-green-300 bg-pb-surface focus:border-pb-green-300'
+                    : 'border-pb-border bg-pb-surface focus:border-pb-ink'
+                }`}
+                style={{ fontSize: optionFontPx }}
+              />
+              <span className="self-end text-[11px] text-pb-muted">{value.length} characters</span>
+            </div>
+          ) : null}
+
+          {question.type === 'diagram' ? (
+            <div className="flex flex-col gap-1.5">
+              <div className="overflow-hidden rounded-[14px] border border-pb-border">
+                {/* Keyed by question and lock: the canvas reads `value` and `readOnly` only when it
+                 *  starts, so a submitted answer restarts it as a viewer. */}
+                <DrawioCanvas
+                  key={`${question.id}:${readOnly ? 'view' : 'edit'}`}
+                  value={value}
+                  kind={question.practicalKind}
+                  readOnly={readOnly}
+                  onChange={(xml) =>
+                    onDiagramChange ? onDiagramChange(question.id, xml) : onChange(xml)
+                  }
+                  height={DIAGRAM_CANVAS_HEIGHT_PX}
+                  registerFlush={registerDiagramFlush}
+                />
+              </div>
+              {value.length > DIAGRAM_ANSWER_MAX_CHARS ? (
+                <span role="alert" className="text-[11px] text-pb-red-600">
+                  This diagram is too large to save. Simplify it.
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
+          {question.type === 'code' ? (
+            <div className="flex flex-col gap-1.5">
+              <label className="flex items-center gap-2 self-end text-[12px] text-pb-muted">
+                Language
+                <select
+                  value={language}
+                  disabled={readOnly}
+                  onChange={(event) =>
+                    onLanguageChange?.(event.target.value as PracticalCodeLanguage)
+                  }
+                  className="rounded-lg border border-pb-border bg-pb-surface px-2 py-1 text-[12px] text-pb-ink"
+                >
+                  {PRACTICAL_CODE_LANGUAGES.map((id) => (
+                    <option key={id} value={id}>
+                      {CODE_LANGUAGE_LABELS[id]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <textarea
+                aria-label="Your code"
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                readOnly={readOnly}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                placeholder="Write your code…"
+                className="min-h-[260px] w-full resize-y rounded-[14px] border border-pb-border bg-pb-surface px-4 py-3.5 font-mono leading-[1.5] text-pb-ink outline-none transition-colors duration-150 placeholder:text-pb-faint focus:border-pb-ink"
+                style={{ fontSize: optionFontPx }}
+              />
+              <span
+                className={`self-end text-[11px] ${
+                  value.length > CODE_ANSWER_MAX_CHARS
+                    ? 'font-semibold text-pb-red-600'
+                    : 'text-pb-muted'
+                }`}
+              >
+                {value.length.toLocaleString('en-US')} /{' '}
+                {CODE_ANSWER_MAX_CHARS.toLocaleString('en-US')} characters
+              </span>
+            </div>
+          ) : null}
+
+          {answerFooter}
+
+          {onReportQuestion ? (
+            <ReportQuestionLink key={question.id} onReport={onReportQuestion} className="mt-1" />
+          ) : null}
+        </div>
       </section>
 
       {feedback ? (

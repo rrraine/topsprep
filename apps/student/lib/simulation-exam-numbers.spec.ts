@@ -153,7 +153,7 @@ describe('partIndexSet / partVerdicts', () => {
 
 describe('labels', () => {
   it('names parts, points and progress', () => {
-    expect(partLabel(2)).toBe('Part 2');
+    expect(partLabel(2)).toBe('Subquestion 2');
     expect(pointsLabel(30)).toBe('30 points');
     expect(pointsLabel(1)).toBe('1 point');
     expect(questionProgressLabel(19, 20)).toBe('Question 19 of 20');

@@ -10,7 +10,7 @@ export interface QuestionRowProps {
   onOpen: () => void;
   /** The number tile's text; defaults to the row's index (Simulation Exam: "19.2" for a part). */
   tileLabel?: string;
-  /** Shown before the domain/type line, e.g. "Part 2". */
+  /** Shown before the domain/type line, e.g. "Subquestion 2". */
   partLabel?: string;
   /** Always show the correct/model answer under the row, not only for a miss (a Simulation Exam
    *  part, so each part of a number carries its own key). */
