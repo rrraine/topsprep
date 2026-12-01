@@ -32,7 +32,7 @@ validates this file in CI.
   every question of the paper in one list on the left, in paper order. (PR #104)
 - **59 new Practical Playground diagram questions.** Every diagram type (use case, class, sequence,
   activity, state, ERD, flowchart and other diagrams) now has plenty of practice questions, each
-  with a model diagram to compare against. (PR #TBD)
+  with a model diagram to compare against. (PR #106)
 - **The TOPCIT Simulation Exam keeps the original question numbers (20 questions, 520 points).**
   Questions 9, 19 and 20 each have Part 1 / Part 2 / Part 3 buttons, with every part's own text,
   points and answer box. The results group the parts under their question with its subtotal.
