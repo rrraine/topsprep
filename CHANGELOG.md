@@ -30,6 +30,9 @@ validates this file in CI.
 
 - **The TOPCIT Simulation Exam now looks like the Mock Exam.** It uses the same exam screen, with
   every question of the paper in one list on the left, in paper order. (PR #104)
+- **59 new Practical Playground diagram questions.** Every diagram type (use case, class, sequence,
+  activity, state, ERD, flowchart and other diagrams) now has plenty of practice questions, each
+  with a model diagram to compare against. (PR #106)
 - **The TOPCIT Simulation Exam keeps the original question numbers (20 questions, 520 points).**
   Questions 9, 19 and 20 each have Question 1 / Question 2 / Question 3 buttons, with every
   sub-question's own text, points and answer box. The results group the sub-questions under their
