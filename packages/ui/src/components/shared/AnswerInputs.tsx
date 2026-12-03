@@ -1,13 +1,24 @@
 'use client';
 
-import { decodeSubAnswers, encodeSubAnswers, type FreeTextValidationError } from '@topsprep/types';
+import {
+  DIAGRAM_ANSWER_MAX_CHARS,
+  decodeSubAnswers,
+  encodeSubAnswers,
+  type FreeTextValidationError,
+  type PracticalKindValue,
+} from '@topsprep/types';
 import { useEffect, useRef, useState } from 'react';
+import { DrawioCanvas } from '../diagram/DrawioCanvas';
 import { CheckIcon } from '../icons/CheckIcon';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { WarningIcon } from '../icons/WarningIcon';
 import { XIcon } from '../icons/XIcon';
 import { MarkdownText } from './MarkdownText';
-import { splitPromptForDisplay, splitSubQuestionPrompt } from './sub-question-prompt';
+import {
+  splitPromptForDisplay,
+  splitSubQuestionPrompt,
+  subQuestionKindsForDisplay,
+} from './sub-question-prompt';
 
 // Re-exported so existing importers (`ShortAnswerPractice`, `MockExamQuestionPanels`) don't need
 // to reach into `@topsprep/types` directly — the encode/decode convention itself now lives there
@@ -115,7 +126,7 @@ export function ShortAnswerBlanks({
 
 // --- Sub-question prompts: split/display rules live in `sub-question-prompt.ts` (pure, tested) --
 
-export { splitPromptForDisplay, splitSubQuestionPrompt };
+export { splitPromptForDisplay, splitSubQuestionPrompt, subQuestionKindsForDisplay };
 
 // --- Sub-questions (Question 1 | Question 2 …) --------------------------------------------------
 // `encodeSubAnswers`/`decodeSubAnswers` live in `@topsprep/types` (imported and re-exported
@@ -180,7 +191,15 @@ export interface SubQuestionAnswerProps {
    *  check/X, since this isn't a verdict on the student's answer. Takes precedence over
    *  `gradedByIndex`. */
   readonly ungraded?: boolean;
+  /** Per part, the diagram kind to draw (from `subQuestionKindsForDisplay`), or `null` for a
+   *  written part — a drawn part shows the draw.io canvas instead of the textbox and saves its XML
+   *  in that part's slot of the same string. Omitted/empty: every part is written. */
+  readonly diagramKinds?: readonly (PracticalKindValue | null)[];
+  /** Lets the screen force a canvas's still-debounced edit out before it submits. */
+  readonly registerDiagramFlush?: (flush: () => void) => () => void;
 }
+
+const SUB_DIAGRAM_CANVAS_HEIGHT_PX = 480;
 
 /**
  * @description The answer area for a question with sub-questions: "Question 1 | Question 2 …" tabs,
@@ -202,8 +221,11 @@ export function SubQuestionAnswer({
   validByIndex = null,
   gradedByIndex = null,
   ungraded = false,
+  diagramKinds,
+  registerDiagramFlush,
 }: SubQuestionAnswerProps): React.JSX.Element {
   const [active, setActive] = useState(0);
+  const activeKind = diagramKinds?.[active] ?? null;
   const parts = decodeSubAnswers(value, count);
   const partPoints =
     totalPoints && totalPoints > 0 ? Math.round((totalPoints / count) * 100) / 100 : null;
@@ -320,48 +342,90 @@ export function SubQuestionAnswer({
             />
           </div>
         ) : null}
-        <div className="relative">
-          <textarea
-            id={`${idPrefix}-answer`}
-            aria-label={`Question ${active + 1}${partPoints ? ` (${partPoints} points)` : ''}`}
-            value={parts[active] ?? ''}
-            onChange={(event) => {
-              const next = [...parts];
-              next[active] = event.target.value;
-              onChange(encodeSubAnswers(next));
-            }}
-            readOnly={readOnly}
-            placeholder="Write your answer here..."
-            rows={6}
-            style={fontSizePx ? { fontSize: fontSizePx } : undefined}
-            className={`min-h-[160px] w-full resize-y rounded-xl border px-4 py-3 text-sm leading-[1.6] outline-none transition-colors duration-150 placeholder:text-pb-faint ${
-              activeError
-                ? 'border-pb-red-600 bg-pb-surface text-pb-ink focus:border-pb-red-600'
-                : activeUngraded
-                  ? 'border-pb-amber-700 bg-pb-amber-100 font-medium text-pb-amber-700'
-                  : activeGradedHit
-                    ? 'border-pb-green-300 bg-pb-choice font-medium text-pb-green-700'
-                    : activeGradedMiss
-                      ? 'border-pb-red-300 bg-pb-red-50 font-medium text-pb-red-700'
-                      : activeValid
-                        ? 'border-pb-green-300 bg-pb-surface text-pb-ink focus:border-pb-green-300'
-                        : 'border-pb-border bg-pb-surface text-pb-ink focus:border-pb-ink'
-            }`}
-          />
-          {activeError ? (
-            <span className="pointer-events-none absolute bottom-2 right-2.5 text-[10px] text-pb-faint">
-              {FREE_TEXT_ERROR_LABEL[activeError]}
-            </span>
-          ) : activeUngraded ? (
-            <WarningIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-amber-700" />
-          ) : activeGradedHit ? (
-            <CheckIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-green-700" />
-          ) : activeGradedMiss ? (
-            <XIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-red-600" />
-          ) : parts[active]?.trim() ? (
-            <CircleCheckIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-green-700" />
-          ) : null}
-        </div>
+        {activeKind ? (
+          <div className="flex flex-col gap-1.5">
+            <div
+              className={`overflow-hidden rounded-xl border ${
+                activeError
+                  ? 'border-pb-red-600'
+                  : activeUngraded
+                    ? 'border-pb-amber-700'
+                    : activeGradedHit
+                      ? 'border-pb-green-300'
+                      : activeGradedMiss
+                        ? 'border-pb-red-300'
+                        : 'border-pb-border-strong'
+              }`}
+            >
+              {/* Keyed by part and lock: the canvas reads `value`/`readOnly` only when it starts. */}
+              <DrawioCanvas
+                key={`${idPrefix}-${active}-${readOnly ? 'view' : 'edit'}`}
+                value={parts[active] ?? ''}
+                kind={activeKind}
+                readOnly={readOnly}
+                onChange={(xml) => {
+                  const next = [...parts];
+                  next[active] = xml;
+                  onChange(encodeSubAnswers(next));
+                }}
+                height={SUB_DIAGRAM_CANVAS_HEIGHT_PX}
+                registerFlush={registerDiagramFlush}
+              />
+            </div>
+            {activeError ? (
+              <span role="alert" className="self-end text-[10px] text-pb-faint">
+                {activeError === 'empty' ? 'Draw your diagram' : 'Diagram is blank'}
+              </span>
+            ) : value.length > DIAGRAM_ANSWER_MAX_CHARS ? (
+              <span role="alert" className="text-[11px] text-pb-red-600">
+                This answer is too large to save. Simplify the diagram.
+              </span>
+            ) : null}
+          </div>
+        ) : (
+          <div className="relative">
+            <textarea
+              id={`${idPrefix}-answer`}
+              aria-label={`Question ${active + 1}${partPoints ? ` (${partPoints} points)` : ''}`}
+              value={parts[active] ?? ''}
+              onChange={(event) => {
+                const next = [...parts];
+                next[active] = event.target.value;
+                onChange(encodeSubAnswers(next));
+              }}
+              readOnly={readOnly}
+              placeholder="Write your answer here..."
+              rows={6}
+              style={fontSizePx ? { fontSize: fontSizePx } : undefined}
+              className={`min-h-[160px] w-full resize-y rounded-xl border px-4 py-3 text-sm leading-[1.6] outline-none transition-colors duration-150 placeholder:text-pb-faint ${
+                activeError
+                  ? 'border-pb-red-600 bg-pb-surface text-pb-ink focus:border-pb-red-600'
+                  : activeUngraded
+                    ? 'border-pb-amber-700 bg-pb-amber-100 font-medium text-pb-amber-700'
+                    : activeGradedHit
+                      ? 'border-pb-green-300 bg-pb-choice font-medium text-pb-green-700'
+                      : activeGradedMiss
+                        ? 'border-pb-red-300 bg-pb-red-50 font-medium text-pb-red-700'
+                        : activeValid
+                          ? 'border-pb-green-300 bg-pb-surface text-pb-ink focus:border-pb-green-300'
+                          : 'border-pb-border bg-pb-surface text-pb-ink focus:border-pb-ink'
+              }`}
+            />
+            {activeError ? (
+              <span className="pointer-events-none absolute bottom-2 right-2.5 text-[10px] text-pb-faint">
+                {FREE_TEXT_ERROR_LABEL[activeError]}
+              </span>
+            ) : activeUngraded ? (
+              <WarningIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-amber-700" />
+            ) : activeGradedHit ? (
+              <CheckIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-green-700" />
+            ) : activeGradedMiss ? (
+              <XIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-red-600" />
+            ) : parts[active]?.trim() ? (
+              <CircleCheckIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-green-700" />
+            ) : null}
+          </div>
+        )}
       </div>
     </div>
   );

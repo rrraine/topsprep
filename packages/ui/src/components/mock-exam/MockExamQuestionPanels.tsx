@@ -15,6 +15,7 @@ import { ExampleCodeBlock } from '../practice-zen/ExampleCodeBlock';
 import {
   ShortAnswerBlanks,
   splitPromptForDisplay,
+  subQuestionKindsForDisplay,
   SubQuestionAnswer,
   SubQuestionNote,
 } from '../shared/AnswerInputs';
@@ -283,8 +284,10 @@ export function MockExamQuestion({
   const needsFreeTextValidation =
     question.type === 'short-answer' &&
     (question.typeLabel === 'Descriptive' || question.typeLabel === 'Critical thinking');
+  const diagramKinds = subQuestionKindsForDisplay(question.prompt, subCount);
+  const drawnParts = new Set(diagramKinds.flatMap((kind, index) => (kind ? [index] : [])));
   const freeTextValidation = needsFreeTextValidation
-    ? validateFreeTextResponse(value, subCount > 1 ? subCount : 1)
+    ? validateFreeTextResponse(value, subCount > 1 ? subCount : 1, drawnParts)
     : null;
   const validByIndex = freeTextValidation
     ? new Map(freeTextValidation.parts.map((part) => [part.index, part.error === null]))
@@ -436,6 +439,8 @@ export function MockExamQuestion({
               readOnly={readOnly}
               gradedByIndex={subQuestionGrades}
               ungraded={ungraded}
+              diagramKinds={diagramKinds}
+              registerDiagramFlush={registerDiagramFlush}
             />
           ) : null}
 
