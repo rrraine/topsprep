@@ -1,7 +1,10 @@
+import { parseSubQuestionPartKinds, type PracticalKindValue } from '@topsprep/types';
+
 // --- Sub-question prompts (the content bank's `///SUBQUESTIONS` block) -------------------------
 
 const SUBQUESTIONS_MARKER = '///SUBQUESTIONS';
-const SUB_PART_HEADER = /\/\/\/\((\d+)\)\s*\n?/g;
+// `///(1)` (a written part) or `///(1:CLASS)` (a part answered by drawing that kind of diagram).
+const SUB_PART_HEADER = /\/\/\/\((\d+)(?::[A-Z_]+)?\)\s*\n?/g;
 
 /** Splits a `Question.questionText` authored with the content bank's `///SUBQUESTIONS` block —
  *  the shared stem, then `///SUBQUESTIONS` on its own line, then one `///(1)`/`///(2)`… header
@@ -97,4 +100,18 @@ export function splitPromptForDisplay(
   }
   if (split.parts.length === 0) return { stem: split.stem, parts: [] };
   return { stem: [split.stem, ...split.parts].filter(Boolean).join('\n\n'), parts: [] };
+}
+
+/**
+ * @description The diagram kind each sub-question is drawn as (`///(1:CLASS)`), or `null` for a
+ * written part — exactly `count` entries, or an empty array when the prompt has no drawn part (or
+ * its markers don't match `count`), so a written-only question changes nothing.
+ */
+export function subQuestionKindsForDisplay(
+  prompt: string,
+  count: number,
+): (PracticalKindValue | null)[] {
+  if (count < 2) return [];
+  const kinds = parseSubQuestionPartKinds(prompt);
+  return kinds.length === count && kinds.some((kind) => kind !== null) ? kinds : [];
 }

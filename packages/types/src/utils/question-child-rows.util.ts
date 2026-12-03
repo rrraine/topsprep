@@ -1,10 +1,15 @@
 import { CRITICAL_THINKING_SCORE_TIERS } from '../constants/critical-thinking-item.constant.js';
-import { isDiagramKind, type PracticalKindValue } from '../constants/practical.constant.js';
+import {
+  isDiagramKind,
+  PRACTICAL_KINDS,
+  type PracticalKindValue,
+} from '../constants/practical.constant.js';
 import type { CreateContentBankItemInput } from '../interfaces/content-bank-item.interface.js';
 import type { PracticeItemContext } from '../interfaces/practice-item-context.interface.js';
 
 const SUBQUESTIONS_MARKER = '///SUBQUESTIONS';
-const SUB_PART_HEADER = /\/\/\/\(\d+\)/g;
+/** `///(1)` for a written part, `///(1:CLASS)` for a part answered by drawing that kind of diagram. */
+const SUB_PART_HEADER = /\/\/\/\((\d+)(?::([A-Z_]+))?\)/g;
 const SUB_ANSWER_LABEL = /^Question (\d+):[ \t]*/gm;
 
 /** How many `///(1)`, `///(2)`… parts follow a question's `///SUBQUESTIONS` marker — 0 when it
@@ -14,6 +19,23 @@ export function countSubQuestionParts(questionText: string): number {
   const markerIndex = questionText.indexOf(SUBQUESTIONS_MARKER);
   if (markerIndex === -1) return 0;
   return [...questionText.slice(markerIndex).matchAll(SUB_PART_HEADER)].length;
+}
+
+/**
+ * @description Per sub-question, the diagram kind the student must draw (`///(1:CLASS)`), or `null`
+ * for a written part (`///(1)`). Same length as `countSubQuestionParts`; empty for a question with
+ * no `///SUBQUESTIONS` block. An unknown or non-diagram kind (anything not in `PRACTICAL_KINDS`, or
+ * `CODE`) reads as a written part, so a typo never turns into a canvas.
+ */
+export function parseSubQuestionPartKinds(questionText: string): (PracticalKindValue | null)[] {
+  const markerIndex = questionText.indexOf(SUBQUESTIONS_MARKER);
+  if (markerIndex === -1) return [];
+  return [...questionText.slice(markerIndex).matchAll(SUB_PART_HEADER)].map((match) => {
+    const kind = match[2] as PracticalKindValue | undefined;
+    return kind && (PRACTICAL_KINDS as readonly string[]).includes(kind) && isDiagramKind(kind)
+      ? kind
+      : null;
+  });
 }
 
 /** One model answer per sub-question, labelled the way the student's answer is ("Question 1: …"). */
@@ -151,7 +173,11 @@ function assertContextReference(question: string, context: PracticeItemContext |
 }
 
 /** `ModelAnswer.modelText` for a Description/Critical Thinking item: one entry per sub-question. */
-function buildModelText(question: string, modelAnswerText: string): string[] {
+function buildModelText(
+  question: string,
+  modelAnswerText: string,
+  options: QuestionChildRowsOptions = {},
+): string[] {
   const partCount = countSubQuestionParts(question);
   if (partCount <= 1) return [modelAnswerText];
   const parts = splitModelAnswerParts(modelAnswerText, partCount);
@@ -160,6 +186,23 @@ function buildModelText(question: string, modelAnswerText: string): string[] {
       `The question has ${partCount} sub-questions, so the model answer needs ${partCount} parts labelled "Question 1:" to "Question ${partCount}:"`,
     );
   }
+  // A part the student answers by drawing keeps its model diagram's draw.io XML as that part's
+  // model answer (same place a written part keeps its model text).
+  parseSubQuestionPartKinds(question).forEach((kind, index) => {
+    if (!kind) return;
+    const xml = parts[index]!;
+    if (!xml.includes('<mxGraphModel') && !xml.includes('<mxfile')) {
+      fail(`Sub-question ${index + 1} is a diagram part, so its model answer must be draw.io XML`);
+    }
+    if (
+      options.countLabelledDiagramShapes &&
+      options.countLabelledDiagramShapes(xml) < MIN_MODEL_DIAGRAM_LABELLED_SHAPES
+    ) {
+      fail(
+        `The model diagram of sub-question ${index + 1} needs at least ${MIN_MODEL_DIAGRAM_LABELLED_SHAPES} labelled shapes`,
+      );
+    }
+  });
   return parts;
 }
 
@@ -246,7 +289,7 @@ export function buildQuestionChildRows(
       assertValidModelAnswerContentData(input.description);
       return {
         modelAnswer: {
-          modelText: buildModelText(input.question, input.description.modelAnswerText),
+          modelText: buildModelText(input.question, input.description.modelAnswerText, options),
         },
         contextBlock,
         criticalThinkingScore: null,
@@ -266,7 +309,11 @@ export function buildQuestionChildRows(
       }
       return {
         modelAnswer: {
-          modelText: buildModelText(input.question, input.criticalThinking.modelAnswerText),
+          modelText: buildModelText(
+            input.question,
+            input.criticalThinking.modelAnswerText,
+            options,
+          ),
         },
         contextBlock,
         criticalThinkingScore: input.criticalThinkingScore,

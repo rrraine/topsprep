@@ -1,3 +1,5 @@
+import type { PracticalKindValue } from '../constants/practical.constant.js';
+
 /**
  * Descriptive item content — lives in `ModelAnswer.modelText` (keyed by the question's id).
  * `question`/`aiExplanationText` are shared `Question`/`QuestionDraft` columns; `modelAnswerText`
@@ -17,6 +19,10 @@ export interface DescriptiveContentData {
    *  against its own entry here with its own AI call, rather than the whole answer against the
    *  `modelAnswerText` label-joined blob in one call. Only set alongside `subQuestionCount`. */
   modelAnswerParts?: string[];
+  /** Per sub-question, the diagram kind the student draws (`///(1:CLASS)` in the question text), or
+   *  `null` for a written part. Grader-side only, set alongside `subQuestionCount` and only when at
+   *  least one part is drawn; that part's `modelAnswerParts` entry is draw.io XML. */
+  partKinds?: (PracticalKindValue | null)[];
 }
 
 /**
@@ -36,4 +42,8 @@ export interface CriticalThinkingContentData {
   /** Same convention as `DescriptiveContentData.modelAnswerParts` — one model answer per
    *  sub-question, graded against it with its own AI call. */
   modelAnswerParts?: string[];
+  /** Per sub-question, the diagram kind the student draws (`///(1:CLASS)` in the question text), or
+   *  `null` for a written part. Grader-side only, set alongside `subQuestionCount` and only when at
+   *  least one part is drawn; that part's `modelAnswerParts` entry is draw.io XML. */
+  partKinds?: (PracticalKindValue | null)[];
 }
