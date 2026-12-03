@@ -9,7 +9,6 @@
     "./theme.css": "./src/styles/theme.css",
     "./pebble.css": "./src/styles/pebble.css",
     "./session": "./src/lib/session.ts",
-    "./drawio-libs": "./src/lib/drawio-libraries.ts",
     "./auth-token": "./src/lib/auth-token.ts",
     "./authorized-fetch": "./src/lib/authorized-fetch.ts",
     "./api-error": "./src/lib/api-error.ts",

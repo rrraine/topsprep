@@ -1,8 +1,8 @@
 /**
- * Custom draw.io shape libraries served by the apps (`/drawio-libs/<name>`) and loaded into the
- * embedded editor with its `clibs` parameter. draw.io's built-in UML library mixes every UML
- * diagram's shapes (and has no use case system box), so each UML diagram kind gets its own small
- * library holding just the shapes that diagram uses.
+ * Custom draw.io shape libraries, handed to the embedded editor inline with its documented
+ * `configure` message (`libraries` + `defaultLibraries`), so nothing is fetched from this app.
+ * draw.io's built-in UML library mixes every UML diagram's shapes (and has no use case system
+ * box), so each UML diagram kind gets its own small library holding just the shapes it uses.
  */
 
 interface LibraryEntry {
@@ -188,7 +188,7 @@ const STATE: LibraryEntry[] = [
   NOTE,
 ];
 
-/** Library name (the path after `/drawio-libs/`) → its entries. */
+/** Library name → its entries. */
 const LIBRARIES: Record<string, LibraryEntry[]> = {
   'use-case': USE_CASE,
   class: CLASS,
@@ -197,28 +197,69 @@ const LIBRARIES: Record<string, LibraryEntry[]> = {
   state: STATE,
 };
 
-/** The `<mxlibrary>` file draw.io loads for `name`, or `null` when there is no such library. */
-export function drawioLibraryXml(name: string): string | null {
-  const entries = Object.hasOwn(LIBRARIES, name) ? LIBRARIES[name] : undefined;
-  if (!entries) return null;
-  const json = JSON.stringify(
-    entries.map(({ title, w, h, cells }) => ({ xml: base(cells), w, h, title })),
-  );
-  return `<mxlibrary>${json}</mxlibrary>`;
+const TITLES: Record<string, string> = {
+  'use-case': 'Use case shapes',
+  class: 'Class diagram shapes',
+  sequence: 'Sequence diagram shapes',
+  activity: 'Activity diagram shapes',
+  state: 'State machine shapes',
+};
+
+/** draw.io's own packing for a library entry's `xml`: URI-encode, raw deflate, base64. */
+async function compressForDrawio(xml: string): Promise<string> {
+  const stream = new Blob([new TextEncoder().encode(encodeURIComponent(xml))])
+    .stream()
+    .pipeThrough(new CompressionStream('deflate-raw'));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
 }
 
+/** The id of the library `name`'s entry in the editor's `libraries` config. */
+export const drawioLibraryKey = (name: string): string => `tp-${name}`;
+
 /**
- * The response for a library route. draw.io fetches the file from its own origin, so it has to be
- * readable cross-origin (only that origin) and must not need a sign-in.
+ * @description The `config` for draw.io's `{ action: 'configure', config }` message: one custom
+ * library holding `name`'s shapes, opened in the sidebar next to `general`. `null` for an unknown
+ * name.
  */
-export function drawioLibraryResponse(name: string): Response {
-  const body = drawioLibraryXml(name);
-  if (body === null) return new Response('Not found', { status: 404 });
-  return new Response(body, {
-    headers: {
-      'Content-Type': 'application/xml; charset=utf-8',
-      'Access-Control-Allow-Origin': 'https://embed.diagrams.net',
-      'Cache-Control': 'public, max-age=3600',
-    },
-  });
+export async function drawioConfigureConfig(name: string): Promise<Record<string, unknown> | null> {
+  const entries = Object.hasOwn(LIBRARIES, name) ? LIBRARIES[name] : undefined;
+  if (!entries) return null;
+  const key = drawioLibraryKey(name);
+  const title = TITLES[name] ?? name;
+  const data = await Promise.all(
+    entries.map(async ({ title: shapeTitle, w, h, cells }) => ({
+      xml: await compressForDrawio(base(cells)),
+      w,
+      h,
+      title: shapeTitle,
+    })),
+  );
+  return {
+    libraries: [
+      {
+        title: { main: 'Diagram shapes' },
+        entries: [
+          {
+            id: key,
+            title: { main: title },
+            desc: { main: title },
+            libs: [{ title: { main: title }, data, expand: true }],
+          },
+        ],
+      },
+    ],
+    defaultLibraries: `${key};general`,
+    enabledLibraries: ['general', key],
+  };
 }
+
+/** The shape entries of library `name` (for tests), or `null` when there is no such library. */
+export function drawioLibraryEntries(name: string): LibraryEntry[] | null {
+  return Object.hasOwn(LIBRARIES, name) ? (LIBRARIES[name] ?? null) : null;
+}
+
+/** The uncompressed XML of one library entry (for tests). */
+export const drawioEntryXml = (entry: LibraryEntry): string => base(entry.cells);

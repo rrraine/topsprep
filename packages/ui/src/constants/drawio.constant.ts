@@ -27,15 +27,15 @@ export const DRAWIO_LIBS_BY_KIND: Partial<Record<PracticalKindValue, string>> = 
 };
 
 /**
- * Custom library (`clibs`) a kind's editor opens with, as a path on this app's own origin. The
- * editor loads it from there, so the apps serve it (`app/drawio-libs/<name>/route.ts`).
+ * Custom shape library (see `lib/drawio-libraries.ts`) a kind's editor is given inline through
+ * draw.io's `configure` message, by library name.
  */
-export const DRAWIO_CUSTOM_LIB_PATH_BY_KIND: Partial<Record<PracticalKindValue, string>> = {
-  USE_CASE: '/drawio-libs/use-case',
-  CLASS: '/drawio-libs/class',
-  SEQUENCE: '/drawio-libs/sequence',
-  ACTIVITY: '/drawio-libs/activity',
-  STATE: '/drawio-libs/state',
+export const DRAWIO_CUSTOM_LIB_BY_KIND: Partial<Record<PracticalKindValue, string>> = {
+  USE_CASE: 'use-case',
+  CLASS: 'class',
+  SEQUENCE: 'sequence',
+  ACTIVITY: 'activity',
+  STATE: 'state',
 };
 
 /** How long to wait for the editor's `init` event before showing an error with a Retry button. */

@@ -8,33 +8,19 @@ const msg = (data: unknown, origin = DRAWIO_ORIGIN, source: unknown = frame) => 
   source,
 });
 
-const urlWithLibs = (libs: string): string =>
-  `https://embed.diagrams.net/?embed=1&proto=json&spin=1&libs=${libs}&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`;
+const urlWithLibs = (libs: string, extra = ''): string =>
+  `https://embed.diagrams.net/?embed=1&proto=json&spin=1&libs=${libs}${extra}&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`;
 
 describe('buildDrawioEmbedUrl', () => {
   it('keeps the UML library when no kind is given', () => {
     expect(buildDrawioEmbedUrl()).toBe(urlWithLibs('uml'));
   });
-  it.each([
-    ['USE_CASE', 'use-case'],
-    ['CLASS', 'class'],
-    ['SEQUENCE', 'sequence'],
-    ['ACTIVITY', 'activity'],
-    ['STATE', 'state'],
-  ] as const)('opens %s with only its own custom shape library', (kind, name) => {
-    expect(buildDrawioEmbedUrl(kind, 'https://app.example')).toBe(
-      `https://embed.diagrams.net/?embed=1&proto=json&spin=1&libs=general&clibs=U${encodeURIComponent(`https://app.example/drawio-libs/${name}`)}&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`,
-    );
-  });
-  it.each(['CLASS', 'SEQUENCE', 'ACTIVITY', 'STATE'] as const)(
-    'keeps UML for %s when the app origin is not known',
+  it.each(['USE_CASE', 'CLASS', 'SEQUENCE', 'ACTIVITY', 'STATE'] as const)(
+    'opens %s with general shapes and asks for its custom library (configure=1)',
     (kind) => {
-      expect(buildDrawioEmbedUrl(kind)).toBe(urlWithLibs('uml'));
+      expect(buildDrawioEmbedUrl(kind)).toBe(urlWithLibs('general', '&configure=1'));
     },
   );
-  it('keeps UML for a use case when the app origin is not known', () => {
-    expect(buildDrawioEmbedUrl('USE_CASE')).toBe(urlWithLibs('uml'));
-  });
   it('loads the entity-relation library for ERD', () => {
     expect(buildDrawioEmbedUrl('ERD')).toBe(urlWithLibs('er'));
   });
@@ -50,6 +36,9 @@ describe('buildDrawioEmbedUrl', () => {
 });
 
 describe('parseDrawioMessage', () => {
+  it('reads the configure request the editor sends before it starts', () => {
+    expect(parseDrawioMessage(msg('{"event":"configure"}'), frame)).toEqual({ kind: 'configure' });
+  });
   it('rejects a wrong origin', () => {
     expect(parseDrawioMessage(msg('{"event":"init"}', 'https://evil.example'), frame)).toBeNull();
   });
