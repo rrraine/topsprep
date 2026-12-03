@@ -28,6 +28,7 @@ validates this file in CI.
 
 ### Student
 
+- **A bad connection can no longer trap you in the Mock Exam.** Submit now sends any answer that could not be saved along with the submission, so the exam always goes through and those answers are still graded. A save that stalls is cancelled and retried after 15 seconds instead of hanging, and an answer the server refuses stops retrying instead of blocking Submit forever.
 - **The TOPCIT Simulation Exam now looks like the Mock Exam.** It uses the same exam screen, with
   every question of the paper in one list on the left, in paper order. (PR #104)
 - **59 new Practical Playground diagram questions.** Every diagram type (use case, class, sequence,

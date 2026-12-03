@@ -36,6 +36,7 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-12-03 — Mock Exam Submit carries unsaved answers instead of refusing.** A student on a poor connection could not save an answer, and Submit refused while any answer was unsaved, so they were stuck (retry and refresh re-sent the same failing save). Confirmed with the developer: `POST /student/mock-exam/attempts/:id/submit` now takes an optional body `{ answers: [{ questionId, value, language? }] }` holding whatever the browser still has unsaved; the server writes each one (same size/language checks as an autosave, skipped one by one if invalid, nothing written past the deadline plus grace) just before grading. The client also times a save out after 15 s and treats 400/404/413 as permanent rather than retrying forever. **No schema change.** Not done: letting a lost `/auth/refresh` reply be retried (single-use refresh token + `signOutLocally()` on a network error) — raised, the developer chose to leave it for now.
 - **2026-11-25 — TOPCIT Simulation Exam: how it was built and released.** Settled while
   building it: the developer approved the AI-drafted answer key in chat (both batches, 2026-11-25),
   recorded by `--approved-by` on `pnpm publish:simulation-exam`, the **only** way the paper goes

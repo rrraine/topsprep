@@ -3,7 +3,7 @@
 import { MockExamShell, type AnswerSaveState } from '@topsprep/ui';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { UnsavedAnswersError, useMockExamAttempt } from '../../../../lib/hooks/use-mock-exam';
+import { useMockExamAttempt } from '../../../../lib/hooks/use-mock-exam';
 import type { MockExamMeta } from '@topsprep/types';
 import { MockExamClosedError, runScratchCode } from '../../../../lib/mock-exam-api';
 import { reportQuestion } from '../../../../lib/report-question';
@@ -54,7 +54,7 @@ export default function MockExamAttemptPage(): React.JSX.Element {
   // sanctioned "derive state from a prop/query result" pattern rather than an extra effect pass.
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [seededAttemptId, setSeededAttemptId] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<'failed' | 'unsaved' | null>(null);
+  const [submitError, setSubmitError] = useState<'failed' | null>(null);
   const autoSubmitted = useRef(false);
   if (attempt && seededAttemptId !== attempt.id) {
     setSeededAttemptId(attempt.id);
@@ -76,25 +76,25 @@ export default function MockExamAttemptPage(): React.JSX.Element {
     return () => clearInterval(interval);
   }, [attempt?.id]);
 
-  async function handleSubmitExam(force = false): Promise<void> {
+  async function handleSubmitExam(): Promise<void> {
     setSubmitError(null);
     try {
-      await submit({ force });
+      await submit();
       router.push(`/practice/mock-exam/${attemptId}/result`);
     } catch (error) {
       if (error instanceof MockExamClosedError) {
         router.push(`/practice/mock-exam/${attemptId}/result`);
         return;
       }
-      setSubmitError(error instanceof UnsavedAnswersError ? 'unsaved' : 'failed');
+      setSubmitError('failed');
     }
   }
 
-  // Time's up — submit what was saved (forced: the clock can't wait on a failing save), once.
+  // Time's up: submit once. Answers still unsaved travel inside the submit request.
   useEffect(() => {
     if (remainingSeconds === 0 && attempt && !autoSubmitted.current) {
       autoSubmitted.current = true;
-      void handleSubmitExam(true);
+      void handleSubmitExam();
     }
   });
 
@@ -118,9 +118,8 @@ export default function MockExamAttemptPage(): React.JSX.Element {
           className="fixed top-20 left-1/2 z-50 -translate-x-1/2 rounded-full border border-pb-red-300 bg-pb-red-50 px-5 py-2.5 text-[13px] font-semibold text-pb-red-700 shadow-[var(--pb-shadow-pop)]"
           role="alert"
         >
-          {submitError === 'unsaved'
-            ? "Some answers couldn't be saved, so your exam wasn't submitted. Check your connection and press Retry now, then submit again."
-            : 'Your exam could not be submitted. Please try again.'}
+          Your exam could not be submitted. Check your connection and press Submit again; your
+          answers are kept on this device and are sent with it.
         </p>
       ) : null}
       {submitting ? (
