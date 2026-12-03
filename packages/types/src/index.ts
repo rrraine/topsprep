@@ -45,5 +45,6 @@ export * from './constants/pre-assessment.constant.js';
 export * from './interfaces/api-error.interface.js';
 export * from './utils/text-similarity.util.js';
 export * from './utils/sub-answer.util.js';
+export * from './utils/drawn-sub-question.util.js';
 export * from './utils/response-validation.util.js';
 export * from './utils/question-child-rows.util.js';

@@ -594,3 +594,27 @@ describe('authoring a question with a drawn sub-question', () => {
     ).toThrow(QuestionChildRowsError);
   });
 });
+
+describe('older questions with an unmarked drawing sub-question', () => {
+  const unmarked = (partOne: string): QuestionContentRow => ({
+    type: 'DESCRIPTIVE' as QuestionContentRow['type'],
+    criticalThinkingScore: null,
+    practicalKind: null,
+    mcqOption: null,
+    modelAnswer: {
+      modelText: ['Classes: User, Post. User 1 - * Post.', 'Followers see posts.'],
+      modelDiagramXml: null,
+    },
+    questionText: `A social media app.\n\n///SUBQUESTIONS\n///(1)\n${partOne}\n///(2)\nExplain it.`,
+  });
+
+  it('treats a plain "draw the diagram" part as drawn without any marker', () => {
+    const content = readGradableContent(unmarked('Draw the UML class diagram.'));
+    expect(content).toMatchObject({ data: { partKinds: ['CLASS', null] } });
+  });
+
+  it('keeps a part that also asks for words as a written part', () => {
+    const content = readGradableContent(unmarked('Draw the class diagram and discuss it.'));
+    expect((content as { data: { partKinds?: unknown } }).data.partKinds).toBeUndefined();
+  });
+});

@@ -47,6 +47,10 @@ function questionWithContext(item: Pick<GradableItem, 'question' | 'context'>): 
   return markdown ? `${markdown}\n\n${item.question}` : item.question;
 }
 
+function isDrawioXml(value: string): boolean {
+  return value.includes('<mxGraphModel') || value.includes('<mxfile');
+}
+
 interface RubricPass {
   itemKind: string;
   question: string;
@@ -156,8 +160,12 @@ function buildRubricPlan(spec: RubricGradingSpec): RubricPlan {
       passes.push({
         itemKind: 'Diagram Design',
         question: `${spec.question}\n\n(Grade sub-question ${index + 1} of ${count} only — ignore the other sub-questions.)`,
+        // An older question's model answer for this part may still be a text description of the
+        // diagram rather than draw.io XML; the AI is then given that text as is.
         modelAnswer: modelParts[index]
-          ? diagramToMermaid(parseDrawioXml(modelParts[index]!))
+          ? isDrawioXml(modelParts[index]!)
+            ? diagramToMermaid(parseDrawioXml(modelParts[index]!))
+            : modelParts[index]!
           : null,
         studentAnswer: diagramToMermaid(parseDrawioXml(studentParts[index]!)),
         criteria: fromStaticRubric(DIAGRAM_RUBRIC, pointsPerPart),
