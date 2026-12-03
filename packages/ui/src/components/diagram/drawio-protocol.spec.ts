@@ -15,12 +15,20 @@ describe('buildDrawioEmbedUrl', () => {
   it('keeps the UML library when no kind is given', () => {
     expect(buildDrawioEmbedUrl()).toBe(urlWithLibs('uml'));
   });
-  it.each(['USE_CASE', 'CLASS', 'SEQUENCE', 'ACTIVITY', 'STATE'] as const)(
+  it.each(['CLASS', 'SEQUENCE', 'ACTIVITY', 'STATE'] as const)(
     'loads the UML library for %s',
     (kind) => {
       expect(buildDrawioEmbedUrl(kind)).toBe(urlWithLibs('uml'));
     },
   );
+  it('opens a use case with only its own custom shape library', () => {
+    expect(buildDrawioEmbedUrl('USE_CASE', 'https://app.example')).toBe(
+      `https://embed.diagrams.net/?embed=1&proto=json&spin=1&libs=&clibs=U${encodeURIComponent('https://app.example/drawio-libs/use-case')}&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`,
+    );
+  });
+  it('keeps UML for a use case when the app origin is not known', () => {
+    expect(buildDrawioEmbedUrl('USE_CASE')).toBe(urlWithLibs('uml'));
+  });
   it('loads the entity-relation library for ERD', () => {
     expect(buildDrawioEmbedUrl('ERD')).toBe(urlWithLibs('er'));
   });

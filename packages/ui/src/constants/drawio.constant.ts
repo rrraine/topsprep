@@ -11,13 +11,22 @@ export const DRAWIO_DEFAULT_LIBS = 'uml';
  * diagram kind. Kinds not listed fall back to `DRAWIO_DEFAULT_LIBS`.
  */
 export const DRAWIO_LIBS_BY_KIND: Partial<Record<PracticalKindValue, string>> = {
-  USE_CASE: 'uml',
+  // No built-in library: the use case shapes come from `DRAWIO_CUSTOM_LIB_PATH_BY_KIND` instead.
+  USE_CASE: '',
   CLASS: 'uml',
   SEQUENCE: 'uml',
   ACTIVITY: 'uml',
   STATE: 'uml',
   ERD: 'er',
   FLOWCHART: 'flowchart',
+};
+
+/**
+ * Custom library (`clibs`) a kind's editor opens with, as a path on this app's own origin. The
+ * editor loads it from there, so the apps serve it (`app/drawio-libs/<name>/route.ts`).
+ */
+export const DRAWIO_CUSTOM_LIB_PATH_BY_KIND: Partial<Record<PracticalKindValue, string>> = {
+  USE_CASE: '/drawio-libs/use-case',
 };
 
 /** How long to wait for the editor's `init` event before showing an error with a Retry button. */

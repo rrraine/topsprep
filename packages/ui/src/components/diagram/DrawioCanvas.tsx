@@ -59,6 +59,10 @@ export function DrawioCanvas({
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [status, setStatus] = useState<Status>('loading');
   const [attempt, setAttempt] = useState(0);
+  // This app's origin, needed for a kind's custom shape library (draw.io fetches it from here).
+  // Read after mount so the server and first client render agree; the iframe waits for it.
+  const [appOrigin, setAppOrigin] = useState<string | null>(null);
+  useEffect(() => setAppOrigin(window.location.origin), []);
   // Keep the latest props in refs so the message listener does not need re-subscribing.
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
@@ -149,15 +153,17 @@ export function DrawioCanvas({
 
   return (
     <div style={{ position: 'relative', height }}>
-      <iframe
-        key={attempt}
-        ref={frameRef}
-        src={buildDrawioEmbedUrl(kind)}
-        title={readOnly ? 'Diagram viewer' : 'Diagram editor'}
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        referrerPolicy="no-referrer"
-        style={{ width: '100%', height: '100%', border: 0 }}
-      />
+      {appOrigin !== null && (
+        <iframe
+          key={attempt}
+          ref={frameRef}
+          src={buildDrawioEmbedUrl(kind, appOrigin)}
+          title={readOnly ? 'Diagram viewer' : 'Diagram editor'}
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          referrerPolicy="no-referrer"
+          style={{ width: '100%', height: '100%', border: 0 }}
+        />
+      )}
       {status === 'loading' && (
         <div
           role="status"

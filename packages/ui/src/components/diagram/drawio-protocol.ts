@@ -1,5 +1,6 @@
 import type { PracticalKindValue } from '@topsprep/types';
 import {
+  DRAWIO_CUSTOM_LIB_PATH_BY_KIND,
   DRAWIO_DEFAULT_LIBS,
   DRAWIO_LIBS_BY_KIND,
   DRAWIO_ORIGIN,
@@ -18,11 +19,21 @@ export interface DrawioMessageLike {
 
 /**
  * URL of the embedded editor (JSON protocol, minimal UI, no save/exit buttons). `kind` picks the
- * shape library the sidebar opens with; no kind (or one without its own library) keeps UML.
+ * shape library the sidebar opens with; no kind (or one without its own library) keeps UML. A kind
+ * with a custom library (use case) also needs `appOrigin`, the origin that serves it.
  */
-export function buildDrawioEmbedUrl(kind?: PracticalKindValue): string {
-  const libs = (kind && DRAWIO_LIBS_BY_KIND[kind]) ?? DRAWIO_DEFAULT_LIBS;
-  return `${DRAWIO_ORIGIN}/?embed=1&proto=json&spin=1&libs=${libs}&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`;
+export function buildDrawioEmbedUrl(kind?: PracticalKindValue, appOrigin?: string): string {
+  const customPath = kind && appOrigin ? DRAWIO_CUSTOM_LIB_PATH_BY_KIND[kind] : undefined;
+  // A kind whose shapes come from a custom library has no built-in one, so without the origin to
+  // load it from the sidebar would be empty: keep UML instead.
+  const wantsCustom = kind !== undefined && DRAWIO_CUSTOM_LIB_PATH_BY_KIND[kind] !== undefined;
+  const libs =
+    wantsCustom && !customPath
+      ? DRAWIO_DEFAULT_LIBS
+      : ((kind && DRAWIO_LIBS_BY_KIND[kind]) ?? DRAWIO_DEFAULT_LIBS);
+  // `U` marks the value as a URL; draw.io fetches it, so it must be absolute and URL-encoded.
+  const custom = customPath ? `&clibs=U${encodeURIComponent(`${appOrigin}${customPath}`)}` : '';
+  return `${DRAWIO_ORIGIN}/?embed=1&proto=json&spin=1&libs=${libs}${custom}&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`;
 }
 
 /**

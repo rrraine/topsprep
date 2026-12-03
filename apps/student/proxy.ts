@@ -66,6 +66,6 @@ export function proxy(request: NextRequest): NextResponse {
 // a question's context image too — they're plain public files, same as `pebble/`.
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|manifest|icon|apple-icon|pebble/|question-images/).*)',
+    '/((?!_next/static|_next/image|favicon.ico|manifest|icon|apple-icon|pebble/|question-images/|drawio-libs/).*)',
   ],
 };
