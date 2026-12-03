@@ -21,6 +21,7 @@ validates this file in CI.
 
 ### Everyone
 
+- **You can now type a full message in a pop-up box without it losing focus.** In "Report this question", the details box used to stop taking your typing after every letter, so you had to click it again. (PR #110)
 - **You now stay signed in after closing your browser** on the same device, for up to 7 days of
   not signing out. Logging out still ends the session right away.
 - **A new "Remember me" checkbox on the Student log-in page.** It's ticked by default; untick it on a
