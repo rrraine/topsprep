@@ -465,8 +465,8 @@ export default function StudyPlanPage(): React.JSX.Element {
                     const hasSessions = heatmapHasData && intensity !== null && intensity > 0;
                     return (
                       // One 40px box per day holding both the number and its dot
-                      // (screenshots/10-study-plan-calendar): the selected day is a filled box
-                      // with an ink outline, today an outline only.
+                      // (screenshots/10-study-plan-calendar): today is a green-filled box, the
+                      // selected day an ink outline (both when today is selected).
                       <button
                         key={date.toISOString()}
                         type="button"
@@ -477,14 +477,24 @@ export default function StudyPlanPage(): React.JSX.Element {
                         <span
                           className={`flex size-10 flex-col items-center justify-center gap-[3px] rounded-[10px] border-[1.5px] text-[12px] transition-colors duration-200 ${
                             isSelected
-                              ? 'border-pb-ink bg-pb-green-200 font-bold text-pb-ink'
+                              ? 'border-pb-ink'
                               : isExam
-                                ? 'border-pb-red-300 font-bold text-pb-ink'
+                                ? 'border-pb-red-300'
                                 : isToday
-                                  ? 'border-pb-ink font-bold text-pb-ink'
-                                  : inMonth
-                                    ? 'border-transparent text-pb-ink hover:bg-pb-surface-2'
-                                    : 'border-transparent text-pb-faint hover:bg-pb-surface-2'
+                                  ? 'border-pb-green-200'
+                                  : 'border-transparent'
+                          } ${
+                            isToday
+                              ? 'bg-pb-green-200'
+                              : isSelected
+                                ? ''
+                                : 'hover:bg-pb-surface-2'
+                          } ${
+                            isSelected || isExam || isToday
+                              ? 'font-bold text-pb-ink'
+                              : inMonth
+                                ? 'text-pb-ink'
+                                : 'text-pb-faint'
                           }`}
                         >
                           <span className="leading-none">{date.getDate()}</span>
@@ -506,8 +516,12 @@ export default function StudyPlanPage(): React.JSX.Element {
 
                 <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 border-t border-pb-divider pt-3 text-[11px] text-pb-muted">
                   <span className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-[3px] border-[1.5px] border-pb-ink" />
+                    <span className="size-2.5 rounded-[3px] bg-pb-green-200" />
                     Today
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-[3px] border-[1.5px] border-pb-ink" />
+                    Selected
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="size-2.5 rounded-full border-[1.5px] border-pb-red-300" />
@@ -604,17 +618,24 @@ export default function StudyPlanPage(): React.JSX.Element {
                   className={`flex flex-col items-center gap-0 rounded-2xl border-[1.5px] px-3 py-4 transition-colors duration-200 ${
                     shownOnPhone ? '' : 'max-sm:hidden'
                   } ${
+                    // Today is always the green-filled tile; the selected day gets the ink border.
                     selected
-                      ? isToday
-                        ? 'border-pb-ink bg-pb-green-200'
-                        : 'border-pb-green-200 bg-pb-green-200'
+                      ? 'border-pb-ink'
+                      : isToday
+                        ? 'border-pb-green-200'
+                        : isExamDay
+                          ? 'border-pb-red-300'
+                          : isPast
+                            ? 'border-pb-border'
+                            : 'border-pb-border hover:border-pb-border-strong'
+                  } ${
+                    isToday
+                      ? 'bg-pb-green-200'
                       : isExamDay
-                        ? 'border-pb-red-300 bg-pb-red-50'
+                        ? 'bg-pb-red-50'
                         : isPast
-                          ? 'border-pb-border bg-pb-surface-3'
-                          : isToday
-                            ? 'border-pb-ink bg-pb-surface'
-                            : 'border-pb-border bg-pb-surface hover:border-pb-border-strong'
+                          ? 'bg-pb-surface-3'
+                          : 'bg-pb-surface'
                   }`}
                 >
                   <span
@@ -637,7 +658,7 @@ export default function StudyPlanPage(): React.JSX.Element {
                             ? 'text-pb-faint'
                             : isDone
                               ? 'text-pb-green-700'
-                              : selected
+                              : isToday
                                 ? 'text-pb-green-700'
                                 : 'text-pb-muted'
                     }`}
