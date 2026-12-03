@@ -41,6 +41,11 @@ export function PbDialog({
   const [closing, setClosing] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  // Latest `onClose`, read by the key handler. Keeping it out of the effect's dependencies matters:
+  // hosts pass a new function every render, and re-running the effect re-focuses the panel, which
+  // pulled focus out of a text field after every keystroke.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const titleId = useId();
   const descriptionId = useId();
 
@@ -71,7 +76,7 @@ export function PbDialog({
 
     function handleKeyDown(event: KeyboardEvent): void {
       if (event.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab' || !panelRef.current) return;
@@ -98,7 +103,7 @@ export function PbDialog({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [mounted, onClose]);
+  }, [mounted]);
 
   if (!mounted) return null;
 
