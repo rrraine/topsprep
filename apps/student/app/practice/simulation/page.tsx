@@ -23,6 +23,7 @@ import {
   type SimulationOptions,
 } from '../../../lib/simulation-exam';
 import { writePendingTargetedConfig } from '../../../lib/targeted-practice-config';
+import { paperSummaryLabel } from '../../../lib/simulation-exam-numbers';
 
 /** Compact sizes, same as the Library's Practice setup page. */
 const CELL_CLASS = 'h-10! text-[13px]!';
@@ -203,7 +204,7 @@ export default function SimulationExamOptionsPage(): React.JSX.Element | null {
           <div className="pt-1.5">
             <h1 className="text-[24px] font-bold tracking-[-0.02em] text-pb-ink">{exam.name}</h1>
             <p className="mt-0.5 text-[13px] text-pb-muted">
-              {exam.itemCount} questions · {exam.totalPoints} points in total
+              {paperSummaryLabel(exam.numberedQuestionCount, exam.totalPoints)} in total
             </p>
           </div>
         </div>
@@ -269,7 +270,7 @@ export default function SimulationExamOptionsPage(): React.JSX.Element | null {
             style={{ boxShadow: 'var(--pb-shadow-pop)' }}
           >
             <span className="text-[13px] font-semibold text-pb-ink">
-              {exam.itemCount} questions · {timeLabel} · {checkLabel}
+              {exam.numberedQuestionCount} questions · {timeLabel} · {checkLabel}
             </span>
             <PbButton
               size="lg"

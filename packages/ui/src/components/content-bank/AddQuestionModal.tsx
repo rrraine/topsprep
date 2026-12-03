@@ -11,7 +11,13 @@ import type {
   SyllabusTaxonomySubsection,
   SyllabusTaxonomyTopic,
 } from '@topsprep/types';
-import { CRITICAL_THINKING_SCORE_TIERS } from '@topsprep/types';
+import {
+  CRITICAL_THINKING_SCORE_TIERS,
+  isDiagramKind,
+  PRACTICAL_KIND_LABELS,
+  PRACTICAL_KINDS,
+  type PracticalKindValue,
+} from '@topsprep/types';
 import { useEffect, useState } from 'react';
 import { useGuidedTour } from '../../hooks/useGuidedTour';
 import { useSessionIdentity } from '../../hooks/useSessionIdentity';
@@ -21,7 +27,8 @@ import { PlusIcon } from '../icons/PlusIcon';
 import { XIcon } from '../icons/XIcon';
 import { Modal } from '../Modal';
 import { PbGuidedTour, type PbGuidedTourStep } from '../pebble/PbGuidedTour';
-import { splitSubQuestionPrompt } from '../shared/AnswerInputs';
+import { splitSubQuestionPrompt, subQuestionKindsForDisplay } from '../shared/AnswerInputs';
+import { DrawioCanvas } from '../diagram/DrawioCanvas';
 import { MAX_OPTIONS, MIN_OPTIONS, optionLetterAt } from './mcq-options.constant';
 import {
   BLANK_PRACTICAL_STATE,
@@ -154,8 +161,22 @@ const MAX_SUB_QUESTIONS = 6;
 /** One part of a multi-part Description/Critical Thinking question. */
 interface SubQuestionDraft {
   prompt: string;
+  /** Written parts: the model answer text. Drawn parts: the model diagram's draw.io XML. */
   modelAnswer: string;
+  /** The diagram kind the student draws for this part (`///(n:KIND)`), or `null` for a written part. */
+  kind: PracticalKindValue | null;
 }
+
+/** The diagram kinds a sub-question can be drawn as (everything except code). */
+const SUB_QUESTION_DIAGRAM_KINDS = PRACTICAL_KINDS.filter(isDiagramKind);
+const SUB_QUESTION_KIND_OPTIONS: { value: string; label: string }[] = [
+  { value: 'WRITTEN', label: 'Written answer' },
+  ...SUB_QUESTION_DIAGRAM_KINDS.map((kind) => ({
+    value: kind,
+    label: `Draw: ${PRACTICAL_KIND_LABELS[kind]}`,
+  })),
+];
+const SUB_QUESTION_MODEL_DIAGRAM_HEIGHT = 380;
 
 const CRITICAL_THINKING_SCORE_OPTIONS: { value: string; label: string }[] =
   CRITICAL_THINKING_SCORE_TIERS.map((score) => ({ value: String(score), label: String(score) }));
@@ -210,9 +231,17 @@ function buildDefaultFormState(
   const { stem, parts } = splitSubQuestionPrompt(initialValues?.question ?? '');
   const partAnswers =
     parts.length > 1 ? splitLabelledModelAnswer(modelAnswerText, parts.length) : [];
-  const subQuestions =
+  // Explicit markers only: the form shows what is stored, never a guess from the wording.
+  const kinds = subQuestionKindsForDisplay(initialValues?.question ?? '', parts.length, {
+    infer: false,
+  });
+  const subQuestions: SubQuestionDraft[] =
     parts.length > 1
-      ? parts.map((prompt, index) => ({ prompt, modelAnswer: partAnswers[index] ?? '' }))
+      ? parts.map((prompt, index) => ({
+          prompt,
+          modelAnswer: partAnswers[index] ?? '',
+          kind: kinds[index] ?? null,
+        }))
       : [];
   return {
     question: subQuestions.length > 0 ? stem : (initialValues?.question ?? ''),
@@ -265,7 +294,9 @@ function joinLabelledModelAnswer(subQuestions: SubQuestionDraft[]): string {
  *  `///(n)` header per part — the shape `splitSubQuestionPrompt` reads back for students. */
 function buildQuestionText(stem: string, subQuestions: SubQuestionDraft[]): string {
   if (subQuestions.length === 0) return stem;
-  const parts = subQuestions.map((part, index) => `///(${index + 1})\n${part.prompt.trim()}`);
+  const parts = subQuestions.map(
+    (part, index) => `///(${index + 1}${part.kind ? `:${part.kind}` : ''})\n${part.prompt.trim()}`,
+  );
   return `${stem}\n\n///SUBQUESTIONS\n${parts.join('\n')}`;
 }
 
@@ -411,7 +442,13 @@ function isCriticalThinkingSectionValid(form: FormState): boolean {
 function isSubQuestionsSectionValid(form: FormState): boolean {
   if (!hasSubQuestions(form)) return true;
   return form.subQuestions.every(
-    (part) => part.prompt.trim().length > 0 && part.modelAnswer.trim().length > 0,
+    (part) =>
+      part.prompt.trim().length > 0 &&
+      part.modelAnswer.trim().length > 0 &&
+      // A drawn part's model answer must be an actual draw.io diagram.
+      (!part.kind ||
+        part.modelAnswer.includes('<mxGraphModel') ||
+        part.modelAnswer.includes('<mxfile')),
   );
 }
 
@@ -550,9 +587,11 @@ function McqOptionsEditor({
 function SubQuestionsEditor({
   subQuestions,
   onChange,
+  onDiagramPendingChange,
 }: {
   subQuestions: SubQuestionDraft[];
   onChange: (subQuestions: SubQuestionDraft[]) => void;
+  onDiagramPendingChange?: (pending: boolean) => void;
 }): React.JSX.Element {
   function updatePart(index: number, patch: Partial<SubQuestionDraft>): void {
     onChange(subQuestions.map((part, i) => (i === index ? { ...part, ...patch } : part)));
@@ -584,16 +623,45 @@ function SubQuestionsEditor({
             placeholder="e.g. Compare symmetric and asymmetric encryption. (15 pts)"
             rows={2}
           />
-          <FieldTextarea
-            label="Model Answer for this part (used for AI grading)"
-            value={part.modelAnswer}
-            onChange={(modelAnswer) => updatePart(index, { modelAnswer })}
+          <FieldSelect<string>
+            label="How the student answers"
+            value={part.kind ?? 'WRITTEN'}
+            options={SUB_QUESTION_KIND_OPTIONS}
+            onChange={(value) =>
+              // The model answer is text for a written part and draw.io XML for a drawn one, so
+              // changing between them starts the model answer afresh.
+              updatePart(index, {
+                kind: value === 'WRITTEN' ? null : (value as PracticalKindValue),
+                modelAnswer: '',
+              })
+            }
           />
+          {part.kind ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold text-pb-ink">
+                Model diagram for this part (draw at least 2 labelled shapes)
+              </span>
+              <DrawioCanvas
+                key={`sub-${index}-${part.kind}`}
+                value={part.modelAnswer}
+                kind={part.kind}
+                onChange={(modelAnswer) => updatePart(index, { modelAnswer })}
+                onPendingChange={onDiagramPendingChange}
+                height={SUB_QUESTION_MODEL_DIAGRAM_HEIGHT}
+              />
+            </div>
+          ) : (
+            <FieldTextarea
+              label="Model Answer for this part (used for AI grading)"
+              value={part.modelAnswer}
+              onChange={(modelAnswer) => updatePart(index, { modelAnswer })}
+            />
+          )}
         </div>
       ))}
       <button
         type="button"
-        onClick={() => onChange([...subQuestions, { prompt: '', modelAnswer: '' }])}
+        onClick={() => onChange([...subQuestions, { prompt: '', modelAnswer: '', kind: null }])}
         disabled={subQuestions.length >= MAX_SUB_QUESTIONS}
         className="flex w-fit items-center gap-1.5 pb-hit rounded-full px-2.5 py-1.5 text-xs font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
       >
@@ -614,11 +682,13 @@ function ModelAnswerSection({
   onModelAnswerTextChange,
   subQuestions,
   onSubQuestionsChange,
+  onDiagramPendingChange,
 }: {
   modelAnswerText: string;
   onModelAnswerTextChange: (value: string) => void;
   subQuestions: SubQuestionDraft[];
   onSubQuestionsChange: (subQuestions: SubQuestionDraft[]) => void;
+  onDiagramPendingChange?: (pending: boolean) => void;
 }): React.JSX.Element {
   const isMultiPart = subQuestions.length > 0;
   return (
@@ -631,8 +701,8 @@ function ModelAnswerSection({
             onSubQuestionsChange(
               event.target.checked
                 ? [
-                    { prompt: '', modelAnswer: modelAnswerText },
-                    { prompt: '', modelAnswer: '' },
+                    { prompt: '', modelAnswer: modelAnswerText, kind: null },
+                    { prompt: '', modelAnswer: '', kind: null },
                   ]
                 : [],
             )
@@ -642,7 +712,11 @@ function ModelAnswerSection({
         This question has sub-questions — the Question above becomes the shared intro
       </label>
       {isMultiPart ? (
-        <SubQuestionsEditor subQuestions={subQuestions} onChange={onSubQuestionsChange} />
+        <SubQuestionsEditor
+          subQuestions={subQuestions}
+          onChange={onSubQuestionsChange}
+          onDiagramPendingChange={onDiagramPendingChange}
+        />
       ) : (
         <FieldTextarea
           label="Model Answer (used for AI grading)"
@@ -1076,6 +1150,7 @@ export function AddQuestionModal({
                   }
                   subQuestions={form.subQuestions}
                   onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
+                  onDiagramPendingChange={setDiagramPending}
                 />
                 <FieldTextarea
                   label="AI Explanation (shown to the student after answering)"
@@ -1107,6 +1182,7 @@ export function AddQuestionModal({
                     }
                     subQuestions={form.subQuestions}
                     onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
+                    onDiagramPendingChange={setDiagramPending}
                   />
                 )}
                 <FieldTextarea

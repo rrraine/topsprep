@@ -21,7 +21,16 @@ export interface FreeTextResponseValidation {
   parts: SubAnswerValidation[];
 }
 
-function validatePart(text: string): FreeTextValidationError | null {
+/** A drawn part counts once its draw.io XML has at least one shape (`<mxCell>` beyond the two
+ *  root cells every canvas starts with) — the server re-checks it properly when grading. */
+export function isDrawnPartNonBlank(xml: string): boolean {
+  if (!xml.includes('<mxGraphModel') && !xml.includes('<mxfile')) return false;
+  const cells = xml.match(/<mxCell\b/g) ?? [];
+  return cells.length > 2;
+}
+
+function validatePart(text: string, drawn: boolean): FreeTextValidationError | null {
+  if (drawn) return isDrawnPartNonBlank(text) ? null : text.trim() ? 'too-short' : 'empty';
   const trimmed = text.trim();
   if (trimmed.length === 0) return 'empty';
   const words = trimmed.split(/\s+/).filter(Boolean);
@@ -37,13 +46,19 @@ function validatePart(text: string): FreeTextValidationError | null {
  * short, and — for a multi-part item (`subQuestionCount` > 1) — when any *one* subquestion alone
  * is empty or too short, even if every other part is fine (a partial response shouldn't buy a
  * full AI grading pass). `subQuestionCount` of `undefined`/`1` treats `text` as a single part.
+ * `drawnParts` lists the (0-based) sub-questions answered by drawing a diagram: those are checked
+ * for a non-blank canvas instead of a word count.
  */
 export function validateFreeTextResponse(
   text: string,
   subQuestionCount?: number,
+  drawnParts?: ReadonlySet<number>,
 ): FreeTextResponseValidation {
   const count = subQuestionCount && subQuestionCount > 1 ? subQuestionCount : 1;
   const rawParts = count > 1 ? decodeSubAnswers(text, count) : [text];
-  const parts = rawParts.map((part, index) => ({ index, error: validatePart(part) }));
+  const parts = rawParts.map((part, index) => ({
+    index,
+    error: validatePart(part, drawnParts?.has(index) ?? false),
+  }));
   return { valid: parts.every((part) => part.error === null), parts };
 }

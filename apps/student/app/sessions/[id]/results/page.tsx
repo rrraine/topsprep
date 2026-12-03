@@ -13,6 +13,14 @@ import {
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { resultsScoreSummary } from '../../../../lib/simulation-score';
+import {
+  countResultNumbers,
+  filterResultRowsByNumber,
+  groupResultRows,
+  partLabel,
+  resultSubtotalLabel,
+  resultTileLabel,
+} from '../../../../lib/simulation-exam-numbers';
 import { useSessionResult } from '../../../../lib/hooks/use-session-result';
 import { DomainDeltaRow } from './_components/DomainDeltaRow';
 import { QuestionRow } from './_components/QuestionRow';
@@ -38,11 +46,14 @@ export default function SessionResultsPage(): React.JSX.Element {
   const [page, setPage] = useState(1);
 
   const items = useMemo(() => data?.items ?? [], [data]);
-  const correctCount = items.filter((item) => item.status === 'right').length;
-  const unansweredCount = items.filter((item) => item.status === 'unanswered').length;
+  // Counts and filters go by original question number (a Simulation Exam's parts count once; see
+  // `resultNumberStatus`). Other sessions have no numbers, so every row counts as one.
+  const counts = useMemo(() => countResultNumbers(items), [items]);
+  const correctCount = counts.right;
+  const unansweredCount = counts.unanswered;
   // A skipped-but-viewed question counts as wrong (it earned 0 points) — the gray "unanswered"
   // tile color stays as its own status, only the Wrong count/filter folds it in.
-  const wrongCount = items.filter((item) => item.status === 'wrong').length + unansweredCount;
+  const wrongCount = counts.wrong;
   // A question the AI rubric couldn't grade (Description/Critical Thinking, `status: 'self'` —
   // see `SessionResultItem`'s doc comment) drops its `maxPoints` out of the total: it never
   // earned a verdict, so it shouldn't silently count against the score like a miss would.
@@ -56,16 +67,17 @@ export default function SessionResultsPage(): React.JSX.Element {
   // v4.1: the question-order sort toggle was removed — rows are always in question order.
   // Self-check questions have no filter of their own; they show under All. The Wrong filter
   // also surfaces unanswered questions, since those count as wrong (see `wrongCount` above).
-  const filtered = useMemo(
-    () =>
-      items.filter((item) => {
-        if (filter === 'all') return true;
-        if (filter === 'wrong') return item.status === 'wrong' || item.status === 'unanswered';
-        return item.status === filter;
-      }),
-    [items, filter],
-  );
+  const filtered = useMemo(() => filterResultRowsByNumber(items, filter), [items, filter]);
 
+  // A Simulation Exam lists its rows under the original TOPCIT question numbers (a number split
+  // into parts shows its subtotal over its part rows); pages then count numbers, not rows.
+  const numbered = items.some((item) => item.displayNumber !== undefined);
+  const subtotals = useMemo(
+    () => new Map(groupResultRows(items).map((group) => [group.number, group])),
+    [items],
+  );
+  const filteredGroups = useMemo(() => groupResultRows(filtered), [filtered]);
+  const pageGroups = filteredGroups.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   function changeFilter(next: string): void {
@@ -222,7 +234,7 @@ export default function SessionResultsPage(): React.JSX.Element {
                 activeId={filter}
                 onChange={changeFilter}
                 options={[
-                  { id: 'all', label: 'All', count: items.length },
+                  { id: 'all', label: 'All', count: counts.all },
                   { id: 'right', label: 'Correct', count: correctCount },
                   { id: 'wrong', label: 'Wrong', count: wrongCount },
                 ]}
@@ -235,6 +247,42 @@ export default function SessionResultsPage(): React.JSX.Element {
               <p className="py-8 text-center text-[13px] text-pb-muted">
                 {filter === 'wrong' ? 'No missed questions. Nice work.' : 'No questions here.'}
               </p>
+            ) : numbered ? (
+              pageGroups.map((group) => {
+                const whole = subtotals.get(group.number) ?? group;
+                if (whole.rows.length <= 1) {
+                  const row = group.rows[0]!;
+                  return (
+                    <QuestionRow
+                      key={row.questionId}
+                      item={row}
+                      tileLabel={resultTileLabel(row)}
+                      onOpen={() => openQuestion(row.index)}
+                    />
+                  );
+                }
+                return (
+                  <section
+                    key={`number-${group.number}`}
+                    aria-label={`Question ${group.number}`}
+                    className="flex flex-col gap-2 rounded-2xl border border-pb-divider bg-pb-surface-2 p-2.5"
+                  >
+                    <h3 className="px-1.5 text-[13px] font-bold text-pb-ink">
+                      {resultSubtotalLabel(whole)}
+                    </h3>
+                    {group.rows.map((row) => (
+                      <QuestionRow
+                        key={row.questionId}
+                        item={row}
+                        tileLabel={resultTileLabel(row)}
+                        partLabel={row.partNumber ? partLabel(row.partNumber) : undefined}
+                        alwaysShowAnswers
+                        onOpen={() => openQuestion(row.index)}
+                      />
+                    ))}
+                  </section>
+                );
+              })
             ) : (
               pageItems.map((item) => (
                 <QuestionRow
@@ -250,7 +298,7 @@ export default function SessionResultsPage(): React.JSX.Element {
             className="mt-4"
             page={page}
             pageSize={PAGE_SIZE}
-            totalItems={filtered.length}
+            totalItems={numbered ? filteredGroups.length : filtered.length}
             onPageChange={setPage}
           />
         </div>

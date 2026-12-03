@@ -1,5 +1,6 @@
 import {
   CRITICAL_THINKING_SCORE_TIERS,
+  classifyDrawnStatement,
   PRACTICAL_KINDS,
   isDiagramKind,
   type PracticalKindValue,
@@ -107,4 +108,56 @@ export function parsePracticalQuestionFile(json: unknown): PracticalQuestionInpu
 /** Ids of the questions whose text looks like a practical (diagram/code) task. */
 export function findPracticalCandidates(questions: { id: string; text: string }[]): string[] {
   return questions.filter((q) => PRACTICAL_PATTERN.test(q.text)).map((q) => q.id);
+}
+
+/** One sub-question that asks the student to draw a diagram but is not marked as a drawn part. */
+export interface DrawnSubQuestionCandidate {
+  /** The question's id. */
+  id: string;
+  /** 1-based sub-question number. */
+  part: number;
+  /** The diagram kind the wording points to; `null` for a `mixed` part. */
+  kind: PracticalKindValue | null;
+  /** It asks for a drawing AND words (e.g. "draw … and discuss …"): split it into two
+   *  sub-questions — one drawn, one written — rather than marking it. */
+  mixed: boolean;
+  /** The sub-question's own statement, whitespace collapsed. */
+  statement: string;
+}
+
+const SUBQUESTIONS_MARKER = '///SUBQUESTIONS';
+const SUB_PART_HEADER = /\/\/\/\((\d+)(:[A-Z_]+)?\)/g;
+
+/**
+ * @description Finds sub-questions that ask the student to draw a diagram but are still unmarked
+ * written parts (`///(n)` rather than `///(n:KIND)`). Looks only inside a question's
+ * `///SUBQUESTIONS` block; an already-marked part is skipped. Read-only helper for
+ * `list-drawn-subquestion-candidates.ts`.
+ */
+export function findDrawnSubQuestionCandidates(
+  questions: { id: string; text: string }[],
+): DrawnSubQuestionCandidate[] {
+  const found: DrawnSubQuestionCandidate[] = [];
+  for (const question of questions) {
+    const markerAt = question.text.indexOf(SUBQUESTIONS_MARKER);
+    if (markerAt === -1) continue;
+    const block = question.text.slice(markerAt + SUBQUESTIONS_MARKER.length);
+    const headers = [...block.matchAll(SUB_PART_HEADER)];
+    headers.forEach((header, position) => {
+      if (header[2]) return; // already marked as a drawn part
+      const start = header.index! + header[0].length;
+      const end = headers[position + 1]?.index ?? block.length;
+      const statement = block.slice(start, end).replace(/\s+/g, ' ').trim();
+      const verdict = classifyDrawnStatement(statement);
+      if (!verdict.kind && !verdict.mixed) return;
+      found.push({
+        id: question.id,
+        part: Number(header[1]),
+        kind: verdict.kind,
+        mixed: verdict.mixed,
+        statement,
+      });
+    });
+  }
+  return found;
 }

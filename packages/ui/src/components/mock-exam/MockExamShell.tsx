@@ -13,6 +13,7 @@ import type { QuestionReport } from '../shared/ReportQuestionLink';
 import { EXAM_DEFAULT_ZOOM } from '../exam/ExamZoomControl';
 import { useExamTools } from '../exam/useExamTools';
 import { MockExamHeader } from './MockExamHeader';
+import { MockExamLayout, MockExamLayoutError, MockExamLayoutSkeleton } from './MockExamLayout';
 import { MockExamExitModal, MockExamSubmitModal } from './MockExamModals';
 import { MockExamModuleTabs } from './MockExamModuleTabs';
 import type { AnswerSaveState } from './MockExamQuestionPanels';
@@ -72,8 +73,8 @@ export interface MockExamShellProps {
  * @description The Mock Exam test interface (prototype `isExam`, mock mode; SCREEN_SPECS.md §S8):
  * header (timer, zoom, test date, session no.), the left question list + tracking table, the
  * dotted problem-solving area, the right-edge M1–M4 tabs, and a footer with the Diagram tool
- * (docked under the question area), Previous/Next and
- * End session. Owns the current index, text size, the
+ * (docked under the question area), Previous/Next and End session — laid out by the shared
+ * `<MockExamLayout />` (the Simulation Exam uses the same frame). Owns the current index, text size, the
  * exit/submit dialogs and the debounced autosave draft for the question on screen. End session submits
  * straight away when everything is answered and asks first otherwise. Answer persistence, flag persistence, and
  * submission are all delegated to the caller via props — this component never calls an API
@@ -163,11 +164,11 @@ export function MockExamShell({
     if (remainingSeconds === 0) flushEverythingPending();
   }, [remainingSeconds]);
 
-  if (status === 'pending') return <MockExamShellSkeleton />;
+  if (status === 'pending') return <MockExamLayoutSkeleton />;
   if (status === 'error') {
-    return <MockExamShellError error={error ?? null} onRetry={onRetry} />;
+    return <MockExamLayoutError error={error ?? null} onRetry={onRetry} />;
   }
-  if (!currentQuestion) return <MockExamShellSkeleton />;
+  if (!currentQuestion) return <MockExamLayoutSkeleton />;
 
   const answeredIndexes = new Set(
     questions.reduce<number[]>((indexes, question, index) => {
@@ -222,26 +223,20 @@ export function MockExamShell({
     handleSubmitConfirmed();
   }
 
-  const navButtonClass =
-    'h-9 shrink-0 rounded-full border-[1.5px] border-pb-ink bg-pb-surface px-3.5 text-[12px] whitespace-nowrap sm:px-[18px] font-semibold text-pb-ink transition-colors duration-200 hover:bg-pb-surface-3 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-pb-surface';
-
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface text-[13px] text-pb-ink">
-      <MockExamHeader
-        remainingSeconds={remainingSeconds}
-        totalSeconds={meta.totalSeconds}
-        startedAt={meta.startedAt}
-        sessionNumber={meta.sessionNumber}
-        zoomLevel={zoomLevel}
-        onZoomChange={setZoomLevel}
-        onExit={() => setExitModalOpen(true)}
-      />
-
-      {/* Columns aside | main | tabs, rows 1fr auto. The question list spans both rows, so it runs
-       * the full height of the exam body; the footer sits in row 2 from column 2 to the end,
-       * beside the list and under the main column plus the module tabs. Below `lg` there is no
-       * list or tabs, so the footer simply spans the one column. */}
-      <div className="relative grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[268px_minmax(0,1fr)_60px]">
+    <MockExamLayout
+      header={
+        <MockExamHeader
+          remainingSeconds={remainingSeconds}
+          totalSeconds={meta.totalSeconds}
+          startedAt={meta.startedAt}
+          sessionNumber={meta.sessionNumber}
+          zoomLevel={zoomLevel}
+          onZoomChange={setZoomLevel}
+          onExit={() => setExitModalOpen(true)}
+        />
+      }
+      sidebar={
         <MockExamSidebar
           questions={questions}
           groups={groups}
@@ -250,175 +245,65 @@ export function MockExamShell({
           flaggedIndexes={flaggedIndexes}
           onJumpTo={jumpTo}
         />
-
-        {/* Main column: the question area, with the docked Diagram panel (if open) under
-         * it. The panel lives here, not in the footer, so it never covers the list or the tabs. */}
-        <div className="flex min-h-0 min-w-0 flex-col lg:col-start-2 lg:row-start-1">
-          <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto bg-pb-surface-2 bg-[radial-gradient(rgba(53,53,53,0.1)_1px,transparent_1px)] bg-size-[16px_16px] px-[22px] pt-[18px] pb-[22px]">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[12px] font-bold">Problem solving area</span>
-              <span className="text-[12px] text-pb-muted">
-                {currentQuestion.subjectCode} · {currentQuestion.subjectName}
-              </span>
-            </div>
-            <MockExamQuestion
-              key={currentQuestion.id}
-              question={currentQuestion}
-              number={currentIndex + 1}
-              onReportQuestion={
-                onReportQuestion
-                  ? (report) => onReportQuestion(currentQuestion.id, currentIndex + 1, report)
-                  : undefined
-              }
-              value={draft}
-              onChange={handleDraftChange}
-              saveState={displaySaveState}
-              onDiagramChange={(questionId, xml) => onAnswerChange(questionId, xml)}
-              registerDiagramFlush={diagramFlush.register}
-              language={draftLanguage}
-              onLanguageChange={handleLanguageChange}
-              flagged={flaggedQuestionIds.includes(currentQuestion.id)}
-              onToggleFlag={() => onToggleFlag(currentQuestion.id)}
-              zoomLevel={zoomLevel}
-            />
-          </main>
-
-          {tools.docks}
-        </div>
-
+      }
+      moduleTabs={
         <MockExamModuleTabs
           groups={groups}
           activeCode={currentQuestion.subjectCode}
           onSelect={(group) => jumpTo(group.indexes[0] ?? 0)}
         />
+      }
+      areaLabel={`${currentQuestion.subjectCode} · ${currentQuestion.subjectName}`}
+      docks={tools.docks}
+      footerTools={tools.buttons}
+      currentIndex={currentIndex}
+      totalQuestions={totalQuestions}
+      onJumpTo={jumpTo}
+      onFinish={requestFinish}
+      finishing={submitting}
+      overlays={
+        <>
+          {tools.popover}
 
-        {/* 16px padding, 8px gap, nowrap buttons — "End session" never clips. Phones: compact
-         * "‹" / "›" / "End" labels and no divider, so the row fits a 375px screen. */}
-        <footer className="relative col-span-full flex items-center gap-2 border-t border-pb-border bg-pb-surface p-4 lg:col-span-1 lg:col-start-2 lg:col-end-[-1] lg:row-start-2">
-          <div className="hidden md:block">{tools.buttons}</div>
-          <div className="flex-1" />
-          <button
-            type="button"
-            onClick={() => jumpTo(currentIndex - 1)}
-            disabled={currentIndex === 0}
-            className={navButtonClass}
-            aria-label="Previous question"
-          >
-            <span aria-hidden="true" className="sm:hidden">
-              ‹
-            </span>
-            <span aria-hidden="true" className="hidden sm:inline">
-              ‹ Previous
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpTo(currentIndex + 1)}
-            disabled={currentIndex === totalQuestions - 1}
-            className={navButtonClass}
-            aria-label="Next question"
-          >
-            <span aria-hidden="true" className="sm:hidden">
-              ›
-            </span>
-            <span aria-hidden="true" className="hidden sm:inline">
-              Next ›
-            </span>
-          </button>
-          <span className="mx-1 hidden h-[22px] w-px bg-pb-border sm:block" />
-          <button
-            type="button"
-            onClick={requestFinish}
-            disabled={submitting}
-            className="h-9 shrink-0 rounded-full border-[1.5px] border-pb-red-600 bg-pb-red-600 px-5 text-[12px] font-semibold whitespace-nowrap text-pb-surface transition-colors duration-200 hover:border-pb-red-700 hover:bg-pb-red-700 disabled:cursor-not-allowed disabled:opacity-60 max-sm:px-4"
-          >
-            {submitting ? (
-              'Submitting…'
-            ) : (
-              <>
-                <span className="sm:hidden">End</span>
-                <span className="hidden sm:inline">End session</span>
-              </>
-            )}
-          </button>
-        </footer>
-      </div>
+          <MockExamExitModal
+            open={exitModalOpen}
+            onClose={() => setExitModalOpen(false)}
+            onConfirm={() => {
+              setExitModalOpen(false);
+              onExitConfirmed();
+            }}
+          />
 
-      {tools.popover}
-
-      <MockExamExitModal
-        open={exitModalOpen}
-        onClose={() => setExitModalOpen(false)}
-        onConfirm={() => {
-          setExitModalOpen(false);
-          onExitConfirmed();
-        }}
+          <MockExamSubmitModal
+            open={submitModalOpen}
+            onClose={() => setSubmitModalOpen(false)}
+            onConfirm={handleSubmitConfirmed}
+            unansweredCount={unansweredCount}
+            submitting={submitting}
+          />
+        </>
+      }
+    >
+      <MockExamQuestion
+        key={currentQuestion.id}
+        question={currentQuestion}
+        number={currentIndex + 1}
+        onReportQuestion={
+          onReportQuestion
+            ? (report) => onReportQuestion(currentQuestion.id, currentIndex + 1, report)
+            : undefined
+        }
+        value={draft}
+        onChange={handleDraftChange}
+        saveState={displaySaveState}
+        onDiagramChange={(questionId, xml) => onAnswerChange(questionId, xml)}
+        registerDiagramFlush={diagramFlush.register}
+        language={draftLanguage}
+        onLanguageChange={handleLanguageChange}
+        flagged={flaggedQuestionIds.includes(currentQuestion.id)}
+        onToggleFlag={() => onToggleFlag(currentQuestion.id)}
+        zoomLevel={zoomLevel}
       />
-
-      <MockExamSubmitModal
-        open={submitModalOpen}
-        onClose={() => setSubmitModalOpen(false)}
-        onConfirm={handleSubmitConfirmed}
-        unansweredCount={unansweredCount}
-        submitting={submitting}
-      />
-    </div>
-  );
-}
-
-function MockExamShellSkeleton(): React.JSX.Element {
-  return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-pb-surface" aria-busy="true">
-      <div className="flex w-full shrink-0 items-center gap-3 border-b border-pb-border bg-pb-surface/95 px-4 py-2.5 sm:px-6">
-        <div className="h-1.5 flex-1 animate-pulse rounded-full bg-pb-surface-3" />
-        <div className="h-5 w-16 shrink-0 animate-pulse rounded bg-pb-surface-3" />
-      </div>
-      <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 justify-center px-4 py-8 sm:px-6">
-          <div className="flex w-full max-w-[1000px] flex-col gap-5">
-            <div className="flex flex-col gap-5 rounded-2xl border border-pb-border bg-pb-surface p-7">
-              <div className="h-5 w-3/4 animate-pulse rounded bg-pb-surface-3" />
-              <div className="flex flex-col gap-3">
-                {[0, 1, 2, 3].map((index) => (
-                  <div key={index} className="h-12 animate-pulse rounded-xl bg-pb-surface-2" />
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="hidden w-[200px] shrink-0 border-l border-pb-border bg-pb-surface p-4 lg:block">
-          <div className="h-4 w-20 animate-pulse rounded bg-pb-surface-3" />
-          <div className="mt-6 grid grid-cols-5 gap-1.5">
-            {Array.from({ length: 10 }, (_, index) => (
-              <div key={index} className="aspect-square animate-pulse rounded-md bg-pb-surface-3" />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function MockExamShellError({
-  error,
-  onRetry,
-}: {
-  error: Error | null;
-  onRetry: () => void;
-}): React.JSX.Element {
-  return (
-    <div className="flex h-screen w-full flex-col items-center justify-center gap-3 bg-pb-surface px-6 text-center">
-      <p className="text-sm font-semibold text-pb-ink">Couldn&apos;t load this exam</p>
-      <p className="max-w-[360px] text-xs text-pb-muted">
-        {error?.message ?? 'Something went wrong while reaching the exam service.'}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="mt-1 rounded-xl bg-pb-action px-5 py-2.5 text-sm font-semibold text-pb-surface transition-colors duration-150 hover:bg-pb-action-hover active:scale-95"
-      >
-        Retry
-      </button>
-    </div>
+    </MockExamLayout>
   );
 }

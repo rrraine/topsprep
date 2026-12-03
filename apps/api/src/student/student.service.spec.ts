@@ -1035,6 +1035,10 @@ describe('StudentService', () => {
         ['item_1', 20],
         ['item_2', 50],
       ]),
+      paperSlots: [
+        { questionId: 'item_1', displayNumber: 1, partNumber: null },
+        { questionId: 'item_2', displayNumber: 2, partNumber: 1 },
+      ],
       answers: [{ questionId: 'item_1', responsePayload: payload }],
     });
 
@@ -1057,12 +1061,21 @@ describe('StudentService', () => {
 
       const state = await service.getSimulationResumeState('user_1', 'session_1');
 
-      expect(Object.keys(state).sort()).toEqual(['answers', 'check', 'paperOrder']);
+      expect(Object.keys(state).sort()).toEqual(['answers', 'check', 'paperOrder', 'paperSlots']);
       expect(state.paperOrder).toEqual(['item_1', 'item_2']);
+      expect(state.paperSlots).toEqual([
+        { questionId: 'item_1', displayNumber: 1, partNumber: null },
+        { questionId: 'item_2', displayNumber: 2, partNumber: 1 },
+      ]);
       expect(state.answers).toHaveLength(1);
       expect(Object.keys(state.answers[0]!).sort()).toEqual(['item', 'result', 'submittedAnswer']);
       expect(state.answers[0]).toMatchObject({ submittedAnswer: payload, result: null });
-      expect(state.answers[0]!.item).toMatchObject({ id: 'item_1', maxPoints: 20 });
+      expect(state.answers[0]!.item).toMatchObject({
+        id: 'item_1',
+        maxPoints: 20,
+        displayNumber: 1,
+        partNumber: null,
+      });
       const wire = JSON.stringify(state);
       for (const leak of [
         'SECRET',
@@ -1106,6 +1119,9 @@ describe('StudentService', () => {
         check: 'end',
         answeredCount: 1,
         totalCount: 3,
+        answeredNumberCount: 1,
+        partialNumberCount: 0,
+        numberedQuestionCount: 2,
       });
       await expect(service.getOpenSimulationSession('user_1')).resolves.toEqual({
         session: {
@@ -1116,6 +1132,9 @@ describe('StudentService', () => {
           check: 'end',
           answeredCount: 1,
           totalCount: 3,
+          answeredNumberCount: 1,
+          partialNumberCount: 0,
+          numberedQuestionCount: 2,
         },
       });
       simulationSync().getOpenSimulationSession.mockResolvedValueOnce(null);
@@ -1152,6 +1171,32 @@ describe('StudentService', () => {
         'i2',
       ]);
       expect(result).toEqual({ items: [{ id: 'i1' }, { id: 'i2' }], exhausted: false });
+    });
+  });
+
+  describe('getNextPracticeItems (simulation paper)', () => {
+    it('stamps each served item with its paper points and original question number', async () => {
+      authService.findSafeUserById.mockResolvedValue({ id: 'user_1', goalCompetencyLevel: 5 });
+      progressSyncService.routeNextItemIds.mockResolvedValue({
+        itemIds: ['i1', 'i2'],
+        exhausted: false,
+        paperPoints: { i1: 20, i2: 50 },
+        paperSlots: {
+          i1: { displayNumber: 2, partNumber: 1 },
+          i2: { displayNumber: 2, partNumber: 2 },
+        },
+      });
+      contentBankService.getStudentItems.mockResolvedValue([
+        { id: 'i1', maxPoints: 5, content: { type: 'multiple-choice', options: [] } },
+        { id: 'i2', maxPoints: 5, content: { type: 'multiple-choice', options: [] } },
+      ]);
+
+      const result = await service.getNextPracticeItems('user_1', 'session_1', 2, []);
+
+      expect(result.items).toMatchObject([
+        { id: 'i1', maxPoints: 20, displayNumber: 2, partNumber: 1 },
+        { id: 'i2', maxPoints: 50, displayNumber: 2, partNumber: 2 },
+      ]);
     });
   });
 
@@ -1310,11 +1355,18 @@ describe('StudentService', () => {
       practicalOnly: false,
       targetedTopicNames: [],
       projectedScore: null,
-      answered: 1,
+      answered: 2,
+      answeredNumberCount: 1,
       graded: 1,
       correct: 1,
       points: { earned: 12, possible: 12 },
     };
+
+    it('counts the row by answered numbers, not answered parts', async () => {
+      progressSyncService.getRecentSessions.mockResolvedValue([simulationRow]);
+      const overview = await service.getPracticeAreaOverview('user_1');
+      expect(overview.recentSessions[0]?.questionCount).toBe(1);
+    });
 
     it('labels the row and scores it in raw points out of the paper total', async () => {
       progressSyncService.getRecentSessions.mockResolvedValue([simulationRow]);

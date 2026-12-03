@@ -19,8 +19,15 @@ validates this file in CI.
 
 ## [Unreleased]
 
+Nothing yet. Add new work here until the next version is cut.
+
+---
+
+## [1.3.0] — 2026-12-03 — Diagram sub-questions, safer Mock Exam submit and UML shapes
+
 ### Everyone
 
+- **You can now type a full message in a pop-up box without it losing focus.** In "Report this question", the details box used to stop taking your typing after every letter, so you had to click it again. (PR #110)
 - **You now stay signed in after closing your browser** on the same device, for up to 7 days of
   not signing out. Logging out still ends the session right away.
 - **A new "Remember me" checkbox on the Student log-in page.** It's ticked by default; untick it on a
@@ -28,6 +35,31 @@ validates this file in CI.
 
 ### Student
 
+- **UML diagram questions now open the drawing editor with a short list of shapes.** Use case, class, sequence, activity and state questions list the shapes that diagram uses (use case diagrams get a system boundary box), and architecture questions such as deployment and component diagrams also get server, database, cloud and arrow shapes. (PR #111)
+- **Older diagram questions now open the draw.io editor too.** Sub-questions such as "Draw the UML class diagram" in 51 existing questions used to show a text box. They now open draw.io, and the ones that asked for a drawing and an explanation at once were split into a drawing part and a written part. (PR #109)
+- **A bad connection can no longer trap you in the Mock Exam.** Submit now sends any answer that could not be saved along with the submission, so the exam always goes through and those answers are still graded. A save that stalls is cancelled and retried after 15 seconds instead of hanging, and an answer the server refuses stops retrying instead of blocking Submit forever. (PR #108)
+- **Questions that ask you to draw a diagram now open the draw.io editor, even when they are one part of a multi-part question.** A part such as "Draw the UML class diagram" shows the diagram editor under its Question 1 / Question 2 button, while written parts keep the textbox. This works in Practice, the Mock Exam and the TOPCIT Simulation Exam, and the diagram is graded against a model diagram.
+- **The TOPCIT Simulation Exam now looks like the Mock Exam.** It uses the same exam screen, with
+  every question of the paper in one list on the left, in paper order. (PR #104)
+- **59 new Practical Playground diagram questions.** Every diagram type (use case, class, sequence,
+  activity, state, ERD, flowchart and other diagrams) now has plenty of practice questions, each
+  with a model diagram to compare against. (PR #106)
+- **The TOPCIT Simulation Exam keeps the original question numbers (20 questions, 520 points).**
+  Questions 9, 19 and 20 each have Question 1 / Question 2 / Question 3 buttons, with every
+  sub-question's own text, points and answer box. The results group the sub-questions under their
+  question with its subtotal. (PR #104)
+- **Multi-part questions in the TOPCIT Simulation Exam now read like the Mock Exam.** Questions 9,
+  19 and 20 show their main question once, with each sub-question's text and points above its own
+  answer box, instead of repeating the main question for every part. Scoring is unchanged: every
+  sub-question keeps its own points. (PR #105)
+- **The TOPCIT Simulation Exam now counts questions by their original numbers everywhere.** The
+  Review card ("1 of 20 answered"), Recent sessions and the results page (correct, missed, filters
+  and "Question x of y") count Question 19 once, not once per part. A question counts as answered
+  or correct only when all its parts are. Switching parts with the keyboard also keeps focus on the
+  Part button when a diagram opens. (PR #104)
+- **Multi-part questions now show each part under its Question 1 / Question 2 button.** The main
+  question box keeps only the question and the "(2 subquestions)" label; each part's text appears
+  above its own answer box, in the Mock Exam, the Simulation Exam and every practice mode. (PR #104)
 - **A new TOPCIT Simulation Exam on the Practice page lets you sit one fixed paper.** Choose
   instant feedback or feedback at the end, and no time limit or a timer of 60 to 180 minutes. You
   get raw points out of the paper total, and you can resume an unfinished attempt. (PR #101)
@@ -58,6 +90,7 @@ validates this file in CI.
 
 ### Admin
 
+- **A sub-question can now be a drawn diagram.** In the Add/Edit question form, each sub-question has a "How the student answers" choice (written answer, or draw a class, use case, sequence, activity, state, ERD, flowchart or other diagram) and a draw.io editor for its model diagram.
 - **You can now author and review practical questions.** Add a diagram or coding question with a
   model answer drawn on the canvas, filter the Content Bank by "Practical tasks", and see the model
   answer while reviewing. They still go through the normal review before students see them.
@@ -80,8 +113,6 @@ validates this file in CI.
   concurrent and per-minute AI calls across all students (`AI_MAX_CONCURRENT_CALLS`,
   `AI_MAX_CALLS_PER_MINUTE`), and grades a multi-part answer in a single request instead of one per
   part. Autosave got its own higher rate limit.
-
----
 
 ## [1.2.2] — 2026-11-19 — Google sign-in and Terms fixes
 
@@ -387,7 +418,8 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/rrraine/topsprep/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/rrraine/topsprep/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/rrraine/topsprep/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/rrraine/topsprep/compare/v1.1.0...v1.2.0

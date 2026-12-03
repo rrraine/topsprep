@@ -82,7 +82,7 @@ import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
 import { buildLibraryOverview, libraryPercentByTopic } from './library-overview.util.js';
-import { withPaperPoints } from './simulation-exam.util.js';
+import { withPaperPoints, withPaperSlot } from './simulation-exam.util.js';
 import { studyDaysUntilExam } from './study-days-remaining.util.js';
 import {
   buildSessionResult,
@@ -256,12 +256,20 @@ export class StudentService {
       const item = itemById.get(answer.questionId);
       if (!item) continue;
       answers.push({
-        item: withPaperPoints(item, base.paperPoints.get(answer.questionId)),
+        item: withPaperSlot(
+          withPaperPoints(item, base.paperPoints.get(answer.questionId)),
+          base.paperSlots.find((slot) => slot.questionId === answer.questionId),
+        ),
         submittedAnswer: (answer.responsePayload as PracticeItemAnswer | null) ?? null,
         result: base.check === 'each' ? (feedbackById.get(answer.questionId) ?? null) : null,
       });
     }
-    return { check: base.check, paperOrder: base.paperOrder, answers };
+    return {
+      check: base.check,
+      paperOrder: base.paperOrder,
+      paperSlots: base.paperSlots,
+      answers,
+    };
   }
 
   async completePracticeSession(
@@ -335,7 +343,10 @@ export class StudentService {
     });
     // A Simulation Exam serves each question at its paper points, not its own fixed points.
     const items = (await this.contentBankService.getStudentItems(routed.itemIds)).map((item) =>
-      withPaperPoints(item, routed.paperPoints?.[item.id]),
+      withPaperSlot(
+        withPaperPoints(item, routed.paperPoints?.[item.id]),
+        routed.paperSlots?.[item.id],
+      ),
     );
     // Remembered so Results can list questions the student was given but skipped.
     await this.progressSyncService.recordServedItems(
@@ -773,7 +784,12 @@ export class StudentService {
 
     // A Simulation Exam's question is shown at the paper points its response was scored against.
     const shown = summary.simulationExamId
-      ? withPaperPoints(item, response.maxPoints ?? undefined)
+      ? withPaperSlot(
+          withPaperPoints(item, response.maxPoints ?? undefined),
+          response.displayNumber === undefined
+            ? undefined
+            : { displayNumber: response.displayNumber, partNumber: response.partNumber ?? null },
+        )
       : item;
     return buildSessionResultItemDetail(index, response, shown);
   }
@@ -1153,7 +1169,8 @@ function toRecentSession(session: RecentSessionInfo): PracticeRecentSession {
       scoreLabel: total !== undefined ? `${session.points?.earned ?? 0} / ${total} pts` : '—',
       dateLabel,
       timeLabel,
-      questionCount: session.answered,
+      // Original numbers fully answered, not stored parts.
+      questionCount: session.answeredNumberCount ?? session.answered,
       accuracyPercent:
         total && total > 0 ? Math.round(((session.points?.earned ?? 0) / total) * 100) : null,
       href: `/sessions/${session.id}/results`,

@@ -1,5 +1,17 @@
 import { DIAGRAM_ANSWER_MAX_CHARS, PRACTICAL_CODE_LANGUAGES } from '@topsprep/types';
-import { Equals, IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  Equals,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 
 // The largest answer the exam accepts is a draw.io diagram, which stays under Express's default
 // 100kb JSON body limit. Code answers are capped lower (CODE_ANSWER_MAX_CHARS) in
@@ -32,4 +44,33 @@ export class SaveMockExamAnswerDto {
 export class FlagMockExamItemDto {
   @IsBoolean()
   flagged!: boolean;
+}
+
+/** One answer the browser could not save before Submit, sent along with the submit itself. */
+export class SubmitMockExamAnswerDto {
+  @IsUUID()
+  questionId!: string;
+
+  @IsString()
+  @MaxLength(MAX_ANSWER_CHARS)
+  value!: string;
+
+  /** Coding items only. */
+  @IsOptional()
+  @IsIn(PRACTICAL_CODE_LANGUAGES)
+  language?: string;
+}
+
+/**
+ * Payload for `POST /student/mock-exam/attempts/:id/submit`. The body is optional: `answers`
+ * carries any answers the browser still held unsaved (a bad connection), so the exam can always be
+ * submitted and those answers are graded rather than lost or blocking the submit.
+ */
+export class SubmitMockExamDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => SubmitMockExamAnswerDto)
+  answers?: SubmitMockExamAnswerDto[];
 }

@@ -563,6 +563,40 @@ describe('MockExamService', () => {
       );
     });
 
+    it('stores answers the browser could not autosave before grading, so they still count', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(session());
+      prisma.mockExamItem.findMany.mockResolvedValue([
+        { questionId: 'right', domain: { code: 'M1' }, position: 0, answer: null },
+      ]);
+      contentBank.getGradableItems.mockResolvedValue([mcqGradable('right', 'A')]);
+
+      await service.submitAttempt('user_1', 'attempt_1', [{ questionId: 'right', value: 'A' }]);
+
+      expect(prisma.mockExamItem.updateMany).toHaveBeenCalledWith({
+        where: { sessionId: 'attempt_1', questionId: 'right' },
+        data: { answer: { value: 'A' }, savedAt: expect.any(Date) },
+      });
+    });
+
+    it('skips an unsaved answer that fails the size check but still submits the exam', async () => {
+      prisma.practiceSession.findUnique.mockResolvedValue(session());
+      prisma.mockExamItem.findMany.mockResolvedValue([
+        { questionId: 'code', domain: { code: 'M1' }, position: 0, answer: null },
+      ]);
+      contentBank.getStudentItems.mockResolvedValue([
+        { id: 'code', content: { type: 'code', practicalKind: 'CODE', totalScore: 40 } },
+      ]);
+      contentBank.getGradableItems.mockResolvedValue([]);
+
+      await expect(
+        service.submitAttempt('user_1', 'attempt_1', [
+          { questionId: 'code', value: 'x'.repeat(10_001), language: 'python' },
+        ]),
+      ).resolves.toBeDefined();
+
+      expect(prisma.mockExamItem.updateMany).not.toHaveBeenCalled();
+    });
+
     it('refuses to grade an attempt twice', async () => {
       prisma.practiceSession.findUnique.mockResolvedValue(session({ status: 'SUBMITTED' }));
       await expect(service.submitAttempt('user_1', 'attempt_1')).rejects.toThrow(ConflictException);

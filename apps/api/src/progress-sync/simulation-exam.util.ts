@@ -8,6 +8,16 @@ export interface SimulationPaperItem {
   position: number;
   /** Paper value of the question; overrides the question's own fixed points everywhere. */
   points: number;
+  /** The original TOPCIT question number (several parts share one). */
+  displayNumber: number;
+  /** 1, 2, 3... for a part of a multi-part question; `null` for a single-part question. */
+  partNumber: number | null;
+}
+
+/** A slot's place in the original numbering, see `SimulationPaperItem`. */
+export interface PaperSlotNumbers {
+  displayNumber: number;
+  partNumber: number | null;
 }
 
 type SimulationDb = Pick<Prisma.TransactionClient, 'simulationExamItem'>;
@@ -28,13 +38,59 @@ export async function loadSimulationPaper(
   return db.simulationExamItem.findMany({
     where: { examId, question: PUBLISHED_QUESTION_FILTER },
     orderBy: { position: 'asc' },
-    select: { questionId: true, position: true, points: true },
+    select: {
+      questionId: true,
+      position: true,
+      points: true,
+      displayNumber: true,
+      partNumber: true,
+    },
   });
 }
 
 /** `questionId` → paper points for a whole paper (one query, for per-session reuse). */
 export function paperPointsById(paper: SimulationPaperItem[]): Map<string, number> {
   return new Map(paper.map((slot) => [slot.questionId, slot.points]));
+}
+
+/** `questionId` to original question number and part, for a whole paper. */
+export function paperNumbersById(paper: SimulationPaperItem[]): Map<string, PaperSlotNumbers> {
+  return new Map(
+    paper.map((slot) => [
+      slot.questionId,
+      { displayNumber: slot.displayNumber, partNumber: slot.partNumber },
+    ]),
+  );
+}
+
+/** How many original TOPCIT questions a paper has: distinct display numbers, so parts count once. */
+export function numberedQuestionCount(paper: SimulationPaperItem[]): number {
+  return new Set(paper.map((slot) => slot.displayNumber)).size;
+}
+
+/**
+ * @description How many original numbers a student has answered on a paper. A number is
+ * `answered` only when every one of its parts has a response; a number with some (not all) parts
+ * answered is `partial`. Answered ids that are not on the paper are ignored.
+ */
+export function countAnsweredNumbers(
+  paper: SimulationPaperItem[],
+  answeredQuestionIds: ReadonlySet<string>,
+): { answered: number; partial: number } {
+  const byNumber = new Map<number, { total: number; done: number }>();
+  for (const slot of paper) {
+    const entry = byNumber.get(slot.displayNumber) ?? { total: 0, done: 0 };
+    entry.total += 1;
+    if (answeredQuestionIds.has(slot.questionId)) entry.done += 1;
+    byNumber.set(slot.displayNumber, entry);
+  }
+  let answered = 0;
+  let partial = 0;
+  for (const { total, done } of byNumber.values()) {
+    if (done === total) answered += 1;
+    else if (done > 0) partial += 1;
+  }
+  return { answered, partial };
 }
 
 /** Sum of a paper's points — `PracticeSessionSummary.paperTotalPoints`. */

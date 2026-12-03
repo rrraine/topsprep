@@ -3,8 +3,10 @@
 import type { PracticeConfig } from '@topsprep/types';
 import { useRouter } from 'next/navigation';
 import { useEffect, useSyncExternalStore } from 'react';
+import { isSimulationConfig } from '../../../lib/simulation-exam';
 import { readPendingTargetedConfig } from '../../../lib/targeted-practice-config';
 import { AdaptivePracticeHost } from '../_components/AdaptivePracticeHost';
+import { SimulationExamHost } from '../_components/SimulationExamHost';
 
 // The config never changes out from under this page once it's mounted — nothing to subscribe
 // to (same reasoning as `useTheme`/`useSessionIdentity`'s NOOP_SUBSCRIBE).
@@ -22,7 +24,8 @@ const readServerConfigSnapshot = (): null => null;
  *
  * `config.timeLimitMin` (the Mock-style timer bar) and `config.check === 'end'` (withholding
  * feedback until the results review, Standards §6.17) are both handled inside
- * `AdaptivePracticeHost` itself.
+ * `AdaptivePracticeHost` itself. A TOPCIT Simulation Exam attempt (`simulationExamId` set) runs
+ * the same session on the Mock Exam's screen instead (`SimulationExamHost`).
  */
 export default function TargetedPracticePage(): React.JSX.Element | null {
   const router = useRouter();
@@ -38,11 +41,15 @@ export default function TargetedPracticePage(): React.JSX.Element | null {
 
   if (!config) return null;
 
+  if (isSimulationConfig(config)) {
+    return <SimulationExamHost config={config} exitDestination="/practice" />;
+  }
+
   return (
     <AdaptivePracticeHost
       mode="TARGETED"
       config={config}
-      exitDestination={config.practicalOnly || config.simulationExamId ? '/practice' : '/library'}
+      exitDestination={config.practicalOnly ? '/practice' : '/library'}
     />
   );
 }

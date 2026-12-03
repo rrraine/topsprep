@@ -67,6 +67,10 @@ function questionData(
  * must live outside the repo or under the git-ignored `packages/db/seed-data/private/`; any other
  * path inside the repo is refused. Content-agnostic: nothing about the questions is logged.
  *
+ * Each item may carry `number` (the original TOPCIT question number, whole number > 0) and `part`
+ * (1, 2, 3… for a part of a multi-part number). If NO item has a `number`, it defaults to the item's
+ * `position` with no part. Every part stays its own stored question; the numbers only group them.
+ *
  * Every question lands as a `DRAFT` + `QuestionDraft` (never a `QuestionItem`, so nothing is
  * published) plus one `SimulationExamItem` per slot, all in ONE transaction. Idempotent by exam
  * name: an exam that already has items is left untouched; one with no items is reused.
@@ -123,6 +127,7 @@ async function main(): Promise<void> {
   const { exam } = result;
   const imageCount = exam.items.filter((item) => item.image).length;
   const totalPoints = exam.items.reduce((sum, item) => sum + item.points, 0);
+  const questionCount = new Set(exam.items.map((item) => item.displayNumber)).size;
 
   const existing = await prisma.simulationExam.findFirst({
     where: { name: exam.name },
@@ -136,7 +141,7 @@ async function main(): Promise<void> {
   }
 
   console.warn(
-    `${dryRun ? 'Dry run: would import' : 'Importing'} ${exam.items.length} item(s), ${totalPoints} total points, ${imageCount} image(s).`,
+    `${dryRun ? 'Dry run: would import' : 'Importing'} ${exam.items.length} item(s) as ${questionCount} numbered question(s), ${totalPoints} total points, ${imageCount} image(s).`,
   );
   if (dryRun) return;
 
@@ -166,6 +171,8 @@ async function main(): Promise<void> {
             questionId: question.id,
             position: item.position,
             points: item.points,
+            displayNumber: item.displayNumber,
+            partNumber: item.partNumber,
           },
         });
       }

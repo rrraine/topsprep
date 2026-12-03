@@ -1,12 +1,24 @@
 'use client';
 
-import { decodeSubAnswers, encodeSubAnswers, type FreeTextValidationError } from '@topsprep/types';
+import {
+  DIAGRAM_ANSWER_MAX_CHARS,
+  decodeSubAnswers,
+  encodeSubAnswers,
+  type FreeTextValidationError,
+  type PracticalKindValue,
+} from '@topsprep/types';
 import { useEffect, useRef, useState } from 'react';
+import { DrawioCanvas } from '../diagram/DrawioCanvas';
 import { CheckIcon } from '../icons/CheckIcon';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { WarningIcon } from '../icons/WarningIcon';
 import { XIcon } from '../icons/XIcon';
 import { MarkdownText } from './MarkdownText';
+import {
+  splitPromptForDisplay,
+  splitSubQuestionPrompt,
+  subQuestionKindsForDisplay,
+} from './sub-question-prompt';
 
 // Re-exported so existing importers (`ShortAnswerPractice`, `MockExamQuestionPanels`) don't need
 // to reach into `@topsprep/types` directly — the encode/decode convention itself now lives there
@@ -112,83 +124,20 @@ export function ShortAnswerBlanks({
   );
 }
 
-// --- Sub-question prompts (the content bank's `///SUBQUESTIONS` block) -------------------------
+// --- Sub-question prompts: split/display rules live in `sub-question-prompt.ts` (pure, tested) --
 
-const SUBQUESTIONS_MARKER = '///SUBQUESTIONS';
-const SUB_PART_HEADER = /\/\/\/\((\d+)\)\s*\n?/g;
-
-/** Splits a `Question.questionText` authored with the content bank's `///SUBQUESTIONS` block —
- *  the shared stem, then `///SUBQUESTIONS` on its own line, then one `///(1)`/`///(2)`… header
- *  per part — into that stem and each part's own statement. A prompt without the marker (every
- *  single-part question, and multi-part ones written before this convention) comes back as the
- *  stem whole with no parts; the caller falls back to showing it unsplit. */
-export function splitSubQuestionPrompt(prompt: string): { stem: string; parts: string[] } {
-  const markerIndex = prompt.indexOf(SUBQUESTIONS_MARKER);
-  if (markerIndex === -1) return { stem: prompt, parts: [] };
-
-  const stem = prompt.slice(0, markerIndex).trim();
-  const block = prompt.slice(markerIndex + SUBQUESTIONS_MARKER.length);
-  const headers = [...block.matchAll(SUB_PART_HEADER)];
-  if (headers.length === 0) return { stem, parts: [] };
-
-  const byIndex = new Map<number, string>();
-  headers.forEach((header, position) => {
-    const index = Number(header[1]) - 1;
-    const start = header.index! + header[0].length;
-    const end = position + 1 < headers.length ? headers[position + 1]!.index! : block.length;
-    byIndex.set(index, block.slice(start, end).trim());
-  });
-
-  const parts = Array.from({ length: headers.length }, (_, index) => byIndex.get(index) ?? '');
-  return { stem, parts };
-}
+export { splitPromptForDisplay, splitSubQuestionPrompt, subQuestionKindsForDisplay };
 
 // --- Sub-questions (Question 1 | Question 2 …) --------------------------------------------------
 // `encodeSubAnswers`/`decodeSubAnswers` live in `@topsprep/types` (imported and re-exported
 // above) — shared with the server's deterministic length validation.
 
 /**
- * @description The red "(2 subquestions)" note. It belongs in the answering panel, directly above
- * the per-part tabs rendered by `SubQuestionAnswer`.
+ * @description The red "(2 subquestions)" note, shown in the main question box under the stem.
  */
 export function SubQuestionNote({ count }: { count: number }): React.JSX.Element | null {
   if (count < 2) return null;
   return <p className="text-xs font-semibold text-pb-red-600">({count} subquestions)</p>;
-}
-
-/**
- * @description The sub-question statements ("Question 1 …", "Question 2 …") listed inside the main
- * question box, under the stem and Example, so the whole question reads in one place and the
- * answering panel below only holds the tabs and the text box. Renders nothing for a part list
- * without any text (multi-part questions authored without the `///SUBQUESTIONS` block).
- */
-export function SubQuestionStatements({
-  parts,
-  fontSizePx,
-}: {
-  readonly parts: readonly string[];
-  readonly fontSizePx?: number;
-}): React.JSX.Element | null {
-  if (!parts.some((part) => part.trim())) return null;
-  return (
-    <ol
-      className="mt-6 flex flex-col gap-5 border-t border-pb-border pt-5"
-      style={fontSizePx ? { fontSize: fontSizePx } : undefined}
-    >
-      {parts.map((part, index) => (
-        <li key={index} className="flex flex-col gap-1.5">
-          <span className="w-fit rounded-md bg-pb-surface-3 px-2 py-0.5 text-[11px] font-bold text-pb-ink">
-            Question {index + 1}
-          </span>
-          <MarkdownText
-            questionText
-            text={part}
-            className="text-[0.95em] leading-[1.7] text-pb-ink [&_p]:whitespace-pre-line"
-          />
-        </li>
-      ))}
-    </ol>
-  );
 }
 
 /** Bottom-right, inside-the-textarea label shown for a part the deterministic gate blocked —
@@ -211,6 +160,11 @@ export interface SubQuestionAnswerProps {
   readonly fontSizePx?: number;
   /** Prefix for element ids, so two on one page don't clash. */
   readonly idPrefix?: string;
+  /** Each part's own statement, from `splitSubQuestionPrompt` — shown under the "Question 1 |
+   *  Question 2" buttons for the open part, above its answer box, so the student reads one part
+   *  at a time (the Mock Exam and every practice mode share this layout). Omitted (or an empty
+   *  part) shows just the answer box. */
+  readonly prompts?: readonly string[];
   /** Set by the caller after a blocked Submit click (`validateFreeTextResponse`'s failing parts)
    *  — colors that part's tab and textarea border red and shows the matching label bottom-right
    *  inside the textarea. Jumps the open tab to the first blocked part whenever this changes. */
@@ -237,14 +191,22 @@ export interface SubQuestionAnswerProps {
    *  check/X, since this isn't a verdict on the student's answer. Takes precedence over
    *  `gradedByIndex`. */
   readonly ungraded?: boolean;
+  /** Per part, the diagram kind to draw (from `subQuestionKindsForDisplay`), or `null` for a
+   *  written part — a drawn part shows the draw.io canvas instead of the textbox and saves its XML
+   *  in that part's slot of the same string. Omitted/empty: every part is written. */
+  readonly diagramKinds?: readonly (PracticalKindValue | null)[];
+  /** Lets the screen force a canvas's still-debounced edit out before it submits. */
+  readonly registerDiagramFlush?: (flush: () => void) => () => void;
 }
+
+const SUB_DIAGRAM_CANVAS_HEIGHT_PX = 480;
 
 /**
  * @description The answer area for a question with sub-questions: "Question 1 | Question 2 …" tabs,
  * each showing a checkmark once that part has an answer and, once graded, a green check or red
- * x for correct/wrong — otherwise no icon. One answer box for the open part (that part's own
- * statement is shown by `SubQuestionStatements` in the main question box). All parts save
- * together in one string via `encodeSubAnswers`.
+ * x for correct/wrong — otherwise no icon. Under the tabs: the open part's own statement
+ * (`prompts`, when given) and then one answer box for it. All parts save together in one string
+ * via `encodeSubAnswers`.
  */
 export function SubQuestionAnswer({
   count,
@@ -254,12 +216,16 @@ export function SubQuestionAnswer({
   readOnly = false,
   fontSizePx,
   idPrefix = 'sub',
+  prompts,
   blockedErrors,
   validByIndex = null,
   gradedByIndex = null,
   ungraded = false,
+  diagramKinds,
+  registerDiagramFlush,
 }: SubQuestionAnswerProps): React.JSX.Element {
   const [active, setActive] = useState(0);
+  const activeKind = diagramKinds?.[active] ?? null;
   const parts = decodeSubAnswers(value, count);
   const partPoints =
     totalPoints && totalPoints > 0 ? Math.round((totalPoints / count) * 100) / 100 : null;
@@ -365,50 +331,101 @@ export function SubQuestionAnswer({
         role="tabpanel"
         id={`${idPrefix}-panel`}
         aria-labelledby={`${idPrefix}-tab-${active}`}
-        className="flex flex-col gap-2"
+        className="flex flex-col gap-3"
       >
-        <div className="relative">
-          <textarea
-            id={`${idPrefix}-answer`}
-            aria-label={`Question ${active + 1}${partPoints ? ` (${partPoints} points)` : ''}`}
-            value={parts[active] ?? ''}
-            onChange={(event) => {
-              const next = [...parts];
-              next[active] = event.target.value;
-              onChange(encodeSubAnswers(next));
-            }}
-            readOnly={readOnly}
-            placeholder="Write your answer here..."
-            rows={6}
-            style={fontSizePx ? { fontSize: fontSizePx } : undefined}
-            className={`min-h-[160px] w-full resize-y rounded-xl border px-4 py-3 text-sm leading-[1.6] outline-none transition-colors duration-150 placeholder:text-pb-faint ${
-              activeError
-                ? 'border-pb-red-600 bg-pb-surface text-pb-ink focus:border-pb-red-600'
-                : activeUngraded
-                  ? 'border-pb-amber-700 bg-pb-amber-100 font-medium text-pb-amber-700'
-                  : activeGradedHit
-                    ? 'border-pb-green-300 bg-pb-choice font-medium text-pb-green-700'
-                    : activeGradedMiss
-                      ? 'border-pb-red-300 bg-pb-red-50 font-medium text-pb-red-700'
-                      : activeValid
-                        ? 'border-pb-green-300 bg-pb-surface text-pb-ink focus:border-pb-green-300'
-                        : 'border-pb-border bg-pb-surface text-pb-ink focus:border-pb-ink'
-            }`}
-          />
-          {activeError ? (
-            <span className="pointer-events-none absolute bottom-2 right-2.5 text-[10px] text-pb-faint">
-              {FREE_TEXT_ERROR_LABEL[activeError]}
-            </span>
-          ) : activeUngraded ? (
-            <WarningIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-amber-700" />
-          ) : activeGradedHit ? (
-            <CheckIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-green-700" />
-          ) : activeGradedMiss ? (
-            <XIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-red-600" />
-          ) : parts[active]?.trim() ? (
-            <CircleCheckIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-green-700" />
-          ) : null}
-        </div>
+        {prompts?.[active]?.trim() ? (
+          <div style={fontSizePx ? { fontSize: fontSizePx } : undefined}>
+            <MarkdownText
+              questionText
+              text={prompts[active]!}
+              className="text-sm leading-[1.6] text-pb-ink [&_p]:whitespace-pre-line"
+            />
+          </div>
+        ) : null}
+        {activeKind ? (
+          <div className="flex flex-col gap-1.5">
+            <div
+              className={`overflow-hidden rounded-xl border ${
+                activeError
+                  ? 'border-pb-red-600'
+                  : activeUngraded
+                    ? 'border-pb-amber-700'
+                    : activeGradedHit
+                      ? 'border-pb-green-300'
+                      : activeGradedMiss
+                        ? 'border-pb-red-300'
+                        : 'border-pb-border-strong'
+              }`}
+            >
+              {/* Keyed by part and lock: the canvas reads `value`/`readOnly` only when it starts. */}
+              <DrawioCanvas
+                key={`${idPrefix}-${active}-${readOnly ? 'view' : 'edit'}`}
+                value={parts[active] ?? ''}
+                kind={activeKind}
+                readOnly={readOnly}
+                onChange={(xml) => {
+                  const next = [...parts];
+                  next[active] = xml;
+                  onChange(encodeSubAnswers(next));
+                }}
+                height={SUB_DIAGRAM_CANVAS_HEIGHT_PX}
+                registerFlush={registerDiagramFlush}
+              />
+            </div>
+            {activeError ? (
+              <span role="alert" className="self-end text-[10px] text-pb-faint">
+                {activeError === 'empty' ? 'Draw your diagram' : 'Diagram is blank'}
+              </span>
+            ) : value.length > DIAGRAM_ANSWER_MAX_CHARS ? (
+              <span role="alert" className="text-[11px] text-pb-red-600">
+                This answer is too large to save. Simplify the diagram.
+              </span>
+            ) : null}
+          </div>
+        ) : (
+          <div className="relative">
+            <textarea
+              id={`${idPrefix}-answer`}
+              aria-label={`Question ${active + 1}${partPoints ? ` (${partPoints} points)` : ''}`}
+              value={parts[active] ?? ''}
+              onChange={(event) => {
+                const next = [...parts];
+                next[active] = event.target.value;
+                onChange(encodeSubAnswers(next));
+              }}
+              readOnly={readOnly}
+              placeholder="Write your answer here..."
+              rows={6}
+              style={fontSizePx ? { fontSize: fontSizePx } : undefined}
+              className={`min-h-[160px] w-full resize-y rounded-xl border px-4 py-3 text-sm leading-[1.6] outline-none transition-colors duration-150 placeholder:text-pb-faint ${
+                activeError
+                  ? 'border-pb-red-600 bg-pb-surface text-pb-ink focus:border-pb-red-600'
+                  : activeUngraded
+                    ? 'border-pb-amber-700 bg-pb-amber-100 font-medium text-pb-amber-700'
+                    : activeGradedHit
+                      ? 'border-pb-green-300 bg-pb-choice font-medium text-pb-green-700'
+                      : activeGradedMiss
+                        ? 'border-pb-red-300 bg-pb-red-50 font-medium text-pb-red-700'
+                        : activeValid
+                          ? 'border-pb-green-300 bg-pb-surface text-pb-ink focus:border-pb-green-300'
+                          : 'border-pb-border bg-pb-surface text-pb-ink focus:border-pb-ink'
+              }`}
+            />
+            {activeError ? (
+              <span className="pointer-events-none absolute bottom-2 right-2.5 text-[10px] text-pb-faint">
+                {FREE_TEXT_ERROR_LABEL[activeError]}
+              </span>
+            ) : activeUngraded ? (
+              <WarningIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-amber-700" />
+            ) : activeGradedHit ? (
+              <CheckIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-green-700" />
+            ) : activeGradedMiss ? (
+              <XIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-red-600" />
+            ) : parts[active]?.trim() ? (
+              <CircleCheckIcon className="pointer-events-none absolute top-2.5 right-2.5 size-4 text-pb-green-700" />
+            ) : null}
+          </div>
+        )}
       </div>
     </div>
   );

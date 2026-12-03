@@ -7,6 +7,7 @@ import {
   validateFreeTextResponse,
   type GradingMethod,
   type ItemGradingResult,
+  type PracticalKindValue,
   type PracticeItemAnswer,
   type PracticeItemContext,
   type RubricCriterionScore,
@@ -46,6 +47,10 @@ function questionWithContext(item: Pick<GradableItem, 'question' | 'context'>): 
   return markdown ? `${markdown}\n\n${item.question}` : item.question;
 }
 
+function isDrawioXml(value: string): boolean {
+  return value.includes('<mxGraphModel') || value.includes('<mxfile');
+}
+
 interface RubricPass {
   itemKind: string;
   question: string;
@@ -53,6 +58,9 @@ interface RubricPass {
   studentAnswer: string;
   criteria: ScorableCriterion[];
   context?: string;
+  /** A sub-question answered by drawing — graded on its own AI call against `DIAGRAM_RUBRIC`
+   *  (over Mermaid text), never batched with the written parts' rubric. */
+  drawn?: boolean;
 }
 
 /** Everything `buildRubricPasses` needs to turn one Description/Critical Thinking answer into one
@@ -64,6 +72,8 @@ interface RubricGradingSpec {
   modelAnswerParts?: string[];
   studentAnswer: string;
   subQuestionCount?: number;
+  /** Per sub-question, the diagram kind it is drawn as, or `null` for a written part. */
+  partKinds?: readonly (PracticalKindValue | null)[];
   totalPoints: number;
   rubric: readonly StaticRubricCriterion[];
   context?: string;
@@ -117,7 +127,10 @@ function singlePassPlan(spec: Omit<RubricGradingSpec, 'subQuestionCount'>): Rubr
  */
 function buildRubricPlan(spec: RubricGradingSpec): RubricPlan {
   const count = spec.subQuestionCount && spec.subQuestionCount > 1 ? spec.subQuestionCount : 1;
-  const validation = validateFreeTextResponse(spec.studentAnswer, count);
+  const drawn = new Set(
+    (spec.partKinds ?? []).flatMap((kind, index) => (kind && count > 1 ? [index] : [])),
+  );
+  const validation = validateFreeTextResponse(spec.studentAnswer, count, drawn);
 
   if (count === 1) {
     if (!validation.valid) {
@@ -136,6 +149,30 @@ function buildRubricPlan(spec: RubricGradingSpec): RubricPlan {
   validation.parts.forEach((part, index) => {
     if (part.error !== null) {
       skippedIndexes.push(index);
+      return;
+    }
+    if (drawn.has(index)) {
+      // The AI only ever sees Mermaid text, never raw draw.io XML — same as a diagram item.
+      if (!isDiagramNonBlank(studentParts[index]!)) {
+        skippedIndexes.push(index);
+        return;
+      }
+      passes.push({
+        itemKind: 'Diagram Design',
+        question: `${spec.question}\n\n(Grade sub-question ${index + 1} of ${count} only — ignore the other sub-questions.)`,
+        // An older question's model answer for this part may still be a text description of the
+        // diagram rather than draw.io XML; the AI is then given that text as is.
+        modelAnswer: modelParts[index]
+          ? isDrawioXml(modelParts[index]!)
+            ? diagramToMermaid(parseDrawioXml(modelParts[index]!))
+            : modelParts[index]!
+          : null,
+        studentAnswer: diagramToMermaid(parseDrawioXml(studentParts[index]!)),
+        criteria: fromStaticRubric(DIAGRAM_RUBRIC, pointsPerPart),
+        context: spec.context,
+        drawn: true,
+      });
+      passIndexes.push(index);
       return;
     }
     passes.push({
@@ -246,6 +283,7 @@ export class GradingService {
           modelAnswerParts: content.data.modelAnswerParts,
           studentAnswer: answer.text,
           subQuestionCount: content.data.subQuestionCount,
+          partKinds: content.data.partKinds,
           totalPoints: maxPoints,
           rubric: DESCRIPTIVE_RUBRIC,
         }),
@@ -265,6 +303,7 @@ export class GradingService {
           modelAnswerParts: content.data.modelAnswerParts,
           studentAnswer: answer.text,
           subQuestionCount: content.data.subQuestionCount,
+          partKinds: content.data.partKinds,
           totalPoints: maxPoints,
           rubric: DESCRIPTIVE_RUBRIC,
         }),
@@ -382,29 +421,57 @@ export class GradingService {
   private async runPasses(
     plan: RubricPlan,
   ): Promise<Array<{ scores: RubricCriterionScore[]; feedback: string | null }> | null> {
-    if (!plan.multiPart || plan.passes.length < 2) {
-      const results = await Promise.all(plan.passes.map((pass) => this.runRubric(pass)));
+    type PassResult = { scores: RubricCriterionScore[]; feedback: string | null };
+    // Drawn parts use their own rubric, so each is its own AI call; only the written parts share
+    // one batched request. The results are put back in the plan's order.
+    const written = plan.passes.flatMap((pass, i) => (pass.drawn ? [] : [i]));
+    const drawn = plan.passes.flatMap((pass, i) => (pass.drawn ? [i] : []));
+    const results: Array<PassResult | null> = plan.passes.map(() => null);
+
+    const [writtenResults, drawnResults] = await Promise.all([
+      this.runWrittenPasses(plan, written),
+      Promise.all(drawn.map((i) => this.runRubric(plan.passes[i]!))),
+    ]);
+    if (!writtenResults || drawnResults.some((result) => result === null)) return null;
+    written.forEach((passIndex, k) => (results[passIndex] = writtenResults[k]!));
+    drawn.forEach((passIndex, k) => (results[passIndex] = drawnResults[k]!));
+    return results as PassResult[];
+  }
+
+  /**
+   * One AI request for a multi-part answer with 2+ written parts to grade (one call instead of one
+   * per part — less quota used, fewer chances to fail), otherwise a single call. `null` when the AI
+   * could not grade it: all or nothing, never a partial score.
+   */
+  private async runWrittenPasses(
+    plan: RubricPlan,
+    indexes: readonly number[],
+  ): Promise<Array<{ scores: RubricCriterionScore[]; feedback: string | null }> | null> {
+    const passes = indexes.map((i) => plan.passes[i]!);
+    if (passes.length === 0) return [];
+    if (!plan.multiPart || passes.length < 2) {
+      const results = await Promise.all(passes.map((pass) => this.runRubric(pass)));
       return results.every((result) => result !== null)
         ? (results as Array<{ scores: RubricCriterionScore[]; feedback: string | null }>)
         : null;
     }
 
-    const first = plan.passes[0]!;
+    const first = passes[0]!;
     const ai = await this.aiGateway.gradeWithRubricParts({
       itemKind: first.itemKind,
       question: plan.sharedQuestion ?? first.question,
       context: first.context,
       criteria: first.criteria.map(({ id, label, levels }) => ({ id, label, levels })),
-      parts: plan.passes.map((pass, i) => ({
-        index: plan.passIndexes[i]!,
+      parts: passes.map((pass, k) => ({
+        index: plan.passIndexes[indexes[k]!]!,
         modelAnswer: pass.modelAnswer,
         studentAnswer: pass.studentAnswer,
       })),
     });
-    if (!ai.succeeded || ai.parts.length !== plan.passes.length) return null;
+    if (!ai.succeeded || ai.parts.length !== passes.length) return null;
 
-    return plan.passes.map((pass, i) => {
-      const part = ai.parts[i]!;
+    return passes.map((pass, k) => {
+      const part = ai.parts[k]!;
       const matches = new Map(
         part.criteria.map((row) => [row.id, { matchPercent: row.matchPercent }]),
       );

@@ -7,6 +7,7 @@ import {
   DESCRIPTIVE_POINTS,
   joinModelAnswerParts,
   MCQ_POINTS,
+  parseSubQuestionPartKinds,
   PRACTICAL_CODE_LANGUAGES,
   SHORT_ANSWER_POINTS,
   validateFreeTextResponse,
@@ -63,6 +64,8 @@ export interface QuestionContentRow {
   type: QuestionType;
   criticalThinkingScore: number | null;
   practicalKind: PracticalKind | null;
+  /** The question's own text — read (when present) for the `///(N:KIND)` sub-question markers. */
+  questionText?: string;
   mcqOption: { options: string[]; correctAnswer: string[] } | null;
   modelAnswer: { modelText: string[]; modelDiagramXml: string | null } | null;
 }
@@ -82,6 +85,18 @@ export function resolveMcqAnswerText(options: string[], key: string): string {
     if (byLetter !== undefined) return byLetter;
   }
   return key;
+}
+
+/** The per-part diagram kinds of a multi-part item — `undefined` when no part is drawn, so every
+ *  written-only item keeps its exact old shape. */
+function drawnPartKinds(
+  row: QuestionContentRow,
+  partCount: number,
+): { partKinds: (PracticalKindValue | null)[] } | Record<string, never> {
+  if (partCount < 2 || !row.questionText) return {};
+  const kinds = parseSubQuestionPartKinds(row.questionText, { infer: true });
+  if (kinds.length !== partCount || kinds.every((kind) => kind === null)) return {};
+  return { partKinds: kinds };
 }
 
 /**
@@ -130,6 +145,7 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
             modelAnswerText: joinModelAnswerParts(modelText),
             subQuestionCount: modelText.length,
             modelAnswerParts: modelText,
+            ...drawnPartKinds(row, modelText.length),
           },
         };
       }
@@ -165,6 +181,7 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
             modelAnswerText: joinModelAnswerParts(modelText),
             subQuestionCount: modelText.length,
             modelAnswerParts: modelText,
+            ...drawnPartKinds(row, modelText.length),
           },
           score: row.criticalThinkingScore,
         };
@@ -257,6 +274,14 @@ export function toAnswerReveal(content: GradableContent): ItemAnswerReveal {
   }
 }
 
+/** The 0-based sub-questions answered by drawing, for `validateFreeTextResponse`. */
+export function drawnPartSet(
+  data: DescriptiveContentData | CriticalThinkingContentData,
+): ReadonlySet<number> | undefined {
+  if (!data.partKinds) return undefined;
+  return new Set(data.partKinds.flatMap((kind, index) => (kind ? [index] : [])));
+}
+
 /** A drawn diagram: draw.io XML with at least one shape — a blank canvas has none. */
 export function isDiagramNonBlank(xml: string): boolean {
   return (
@@ -285,10 +310,18 @@ export function isFreeTextResponseValid(
   answer: PracticeItemAnswer,
 ): boolean {
   if (content.type === 'description' && answer.type === 'description') {
-    return validateFreeTextResponse(answer.text, content.data.subQuestionCount).valid;
+    return validateFreeTextResponse(
+      answer.text,
+      content.data.subQuestionCount,
+      drawnPartSet(content.data),
+    ).valid;
   }
   if (content.type === 'critical-thinking' && answer.type === 'critical-thinking') {
-    return validateFreeTextResponse(answer.text, content.data.subQuestionCount).valid;
+    return validateFreeTextResponse(
+      answer.text,
+      content.data.subQuestionCount,
+      drawnPartSet(content.data),
+    ).valid;
   }
   if (content.type === 'diagram' && answer.type === 'diagram') return isDiagramNonBlank(answer.xml);
   if (content.type === 'code' && answer.type === 'code') return isCodeNonBlank(answer.code);
@@ -308,14 +341,18 @@ export function validFreeTextPartCount(
   answer: PracticeItemAnswer,
 ): number {
   if (content.type === 'description' && answer.type === 'description') {
-    return validateFreeTextResponse(answer.text, content.data.subQuestionCount).parts.filter(
-      (part) => part.error === null,
-    ).length;
+    return validateFreeTextResponse(
+      answer.text,
+      content.data.subQuestionCount,
+      drawnPartSet(content.data),
+    ).parts.filter((part) => part.error === null).length;
   }
   if (content.type === 'critical-thinking' && answer.type === 'critical-thinking') {
-    return validateFreeTextResponse(answer.text, content.data.subQuestionCount).parts.filter(
-      (part) => part.error === null,
-    ).length;
+    return validateFreeTextResponse(
+      answer.text,
+      content.data.subQuestionCount,
+      drawnPartSet(content.data),
+    ).parts.filter((part) => part.error === null).length;
   }
   if (
     isFreeTextResponseValid(content, answer) &&
@@ -324,6 +361,14 @@ export function validFreeTextPartCount(
     return 1;
   }
   return 0;
+}
+
+/** A written answer stays under `MAX_TEXT_ANSWER_CHARS`; an item with a drawn part also carries
+ *  that part's draw.io XML, so it gets the diagram size instead (still under the body limit). */
+function textAnswerLimit(data: DescriptiveContentData | CriticalThinkingContentData): number {
+  return data.partKinds?.some((kind) => kind !== null)
+    ? DIAGRAM_ANSWER_MAX_CHARS
+    : MAX_TEXT_ANSWER_CHARS;
 }
 
 function boundedString(value: unknown, field: string, maxChars: number): string {
@@ -377,11 +422,14 @@ export function parsePracticeItemAnswer(
       return { type: 'short-answer', answers: entries as string[] };
     }
     case 'description':
-      return { type: 'description', text: boundedString(raw.text, 'text', MAX_TEXT_ANSWER_CHARS) };
+      return {
+        type: 'description',
+        text: boundedString(raw.text, 'text', textAnswerLimit(content.data)),
+      };
     case 'critical-thinking':
       return {
         type: 'critical-thinking',
-        text: boundedString(raw.text, 'text', MAX_TEXT_ANSWER_CHARS),
+        text: boundedString(raw.text, 'text', textAnswerLimit(content.data)),
       };
     case 'diagram': {
       const xml = boundedString(raw.xml, 'xml', DIAGRAM_ANSWER_MAX_CHARS);

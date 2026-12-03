@@ -294,6 +294,26 @@ migrated yet).
   Shared Neon DB: not migrated yet. Apply later with `pnpm --filter @topsprep/db migrate:deploy`
   (never `migrate:dev`).
 
+**Follow-up (2026-11-26): original question numbers.** Migration
+`20261126020000_simulation_exam_item_numbers` (applied to the local dev DB only; Neon dev and prod
+are NOT migrated yet. Dev gets it on the next dev deploy's `migrate:deploy` step).
+
+- `simulation_exam_items.display_number INTEGER NOT NULL`: the original TOPCIT question number.
+  Existing rows were backfilled with `display_number = position` before the NOT NULL was set.
+- `simulation_exam_items.part_number INTEGER NULL`: 1, 2, 3... for one part of a multi-part
+  question (each part stays its own stored question with its own type, points and grading); NULL
+  for a single-part question.
+- Unique `(exam_id, display_number, part_number)` (Prisma `@@unique`), plus a hand-written partial
+  unique index `simulation_exam_items_exam_id_display_number_single_key` on
+  `(exam_id, display_number) WHERE part_number IS NULL`, because Postgres treats NULLs as distinct
+  (two single-part rows with the same number would otherwise slip through). `prisma migrate diff`
+  reports no drift for it.
+- CHECK `simulation_exam_items_display_number_check`: `display_number > 0`.
+- CHECK `simulation_exam_items_part_number_check`: `part_number IS NULL OR part_number > 0`.
+- Downstream: `SimulationExamItem` gains `displayNumber` and `partNumber`. After pulling, run
+  `pnpm --filter @topsprep/db generate && pnpm --filter @topsprep/db build`. The importer reads
+  optional `number`/`part` per item (see `import-simulation-exam.ts`).
+
 ---
 
 ## 8. Rules going forward

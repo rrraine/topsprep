@@ -6,23 +6,17 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
   MockExamClosedError,
   fetchMockExamAttempt,
+  isPermanentSaveError,
   saveAnswer as saveAnswerApi,
   submitMockExam,
   toggleFlag as toggleFlagApi,
   type SubmitMockExamResult,
+  type UnsavedAnswer,
 } from '../mock-exam-api';
 import { MockExamSaveQueue } from '../mock-exam-save-queue';
 
 function mockExamQueryKey(attemptId: string): readonly ['mock-exam', string] {
   return ['mock-exam', attemptId] as const;
-}
-
-/** Thrown by `submit` when some answers are still not on the server — the student is told
- *  instead of those answers being silently graded as blank. */
-export class UnsavedAnswersError extends Error {
-  constructor(readonly unsavedCount: number) {
-    super(`${unsavedCount} answer(s) could not be saved`);
-  }
 }
 
 export interface UseMockExamAttemptResult {
@@ -37,10 +31,25 @@ export interface UseMockExamAttemptResult {
   /** Tries every failed answer again (the banner's "Retry" button). */
   readonly retryFailedSaves: () => void;
   readonly toggleFlag: (questionId: string) => void;
-  /** Waits for every autosave to finish first. Unless `force` (time is up), refuses with
-   *  `UnsavedAnswersError` while an answer is still unsaved. */
-  readonly submit: (options?: { force?: boolean }) => Promise<SubmitMockExamResult>;
+  /** Waits for every autosave to finish first. An answer that still could not be saved is sent
+   *  along with the submit itself, so a bad connection never blocks or loses the exam. */
+  readonly submit: () => Promise<SubmitMockExamResult>;
   readonly submitting: boolean;
+}
+
+/** The API accepts a JSON body of about 100 kB; unsaved answers beyond this many characters in
+ *  total (large diagrams) are left out, smallest kept first, and grade as whatever is saved. */
+const SUBMIT_UNSAVED_MAX_CHARS = 85_000;
+
+function withinSubmitBodyLimit(answers: UnsavedAnswer[]): UnsavedAnswer[] {
+  let total = 0;
+  const kept: UnsavedAnswer[] = [];
+  for (const answer of [...answers].sort((a, b) => a.value.length - b.value.length)) {
+    if (total + answer.value.length > SUBMIT_UNSAVED_MAX_CHARS) continue;
+    total += answer.value.length;
+    kept.push(answer);
+  }
+  return kept;
 }
 
 function browserStorage(): Storage | null {
@@ -73,7 +82,7 @@ export function useMockExamAttempt(attemptId: string): UseMockExamAttemptResult 
         attemptId,
         save: (questionId, value) =>
           saveAnswerApi(attemptId, questionId, value, languageByQuestion.get(questionId)),
-        isPermanentError: (error) => error instanceof MockExamClosedError,
+        isPermanentError: isPermanentSaveError,
         storage: browserStorage(),
         onChange: rerender,
       }),
@@ -152,12 +161,18 @@ export function useMockExamAttempt(attemptId: string): UseMockExamAttemptResult 
   });
 
   const submitMutation = useMutation({
-    mutationFn: async (force: boolean): Promise<SubmitMockExamResult> => {
+    mutationFn: async (): Promise<SubmitMockExamResult> => {
       // The last typed answer and the submit used to go out at the same moment, so the server
-      // could grade before that answer landed. Wait for every save first.
-      const unsaved = await queue.flush();
-      if (unsaved.length > 0 && !force) throw new UnsavedAnswersError(unsaved.length);
-      const result = await submitMockExam(attemptId);
+      // could grade before that answer landed. Wait for every save first; whatever still could
+      // not be saved goes inside the submit request (capped to fit one request body).
+      await queue.flush();
+      const unsaved = withinSubmitBodyLimit(
+        queue.unsavedAnswers().map((answer) => {
+          const language = languageByQuestion.get(answer.questionId);
+          return language ? { ...answer, language } : answer;
+        }),
+      );
+      const result = await submitMockExam(attemptId, unsaved);
       queue.clearStoredDrafts();
       return result;
     },
@@ -187,7 +202,7 @@ export function useMockExamAttempt(attemptId: string): UseMockExamAttemptResult 
       const flagged = query.data?.flaggedQuestionIds.includes(questionId) ?? false;
       toggleFlagMutation.mutate({ questionId, flagged: !flagged });
     },
-    submit: (options) => submitMutation.mutateAsync(options?.force ?? false),
+    submit: () => submitMutation.mutateAsync(),
     submitting: submitMutation.isPending,
   };
 }

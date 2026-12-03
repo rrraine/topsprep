@@ -30,6 +30,12 @@ import {
 import { useSessionResult } from '../../../../../../lib/hooks/use-session-result';
 import { useSessionResultItems } from '../../../../../../lib/hooks/use-session-result-items';
 import { reportQuestion } from '../../../../../../lib/report-question';
+import {
+  filterResultRowsByNumber,
+  numberPosition,
+  partLabel,
+  resultTileLabel,
+} from '../../../../../../lib/simulation-exam-numbers';
 
 type ReviewView = 'all' | 'single';
 
@@ -72,19 +78,14 @@ export default function SessionResultReviewPage(): React.JSX.Element {
 
   const { data: session, error: sessionError, isLoading } = useSessionResult(sessionId);
 
-  // v4.1: nav order always follows question order, narrowed by the Results list's filter.
-  // Wrong also includes unanswered questions — they count as wrong there too (see the Results
-  // page's `wrongCount`).
-  const navOrder = useMemo(() => {
-    const items = session?.items ?? [];
-    return items
-      .filter((item) => {
-        if (filter === 'all') return true;
-        if (filter === 'wrong') return item.status === 'wrong' || item.status === 'unanswered';
-        return item.status === filter;
-      })
-      .map((item) => item.index);
-  }, [session, filter]);
+  // v4.1: nav order always follows question order, narrowed by the Results list's filter. The
+  // filter works on whole original numbers (a Simulation Exam's parts stay together, see
+  // `resultNumberStatus`); Wrong also includes unanswered questions, like the Results page.
+  const navRows = useMemo(
+    () => filterResultRowsByNumber(session?.items ?? [], filter),
+    [session, filter],
+  );
+  const navOrder = useMemo(() => navRows.map((item) => item.index), [navRows]);
 
   const { detailsByIndex, error: detailError } = useSessionResultItems(sessionId, navOrder);
   const [view, setView] = useState<ReviewView>('all');
@@ -145,7 +146,10 @@ export default function SessionResultReviewPage(): React.JSX.Element {
   }
 
   const position = Math.max(0, navOrder.indexOf(currentIndex));
+  // Simulation Exam: "of N" counts original numbers, not stored parts.
+  const numbered = numberPosition(navRows, currentIndex);
   const currentDetail = detailsByIndex.get(currentIndex);
+  const currentRow = session.items.find((item) => item.index === currentIndex);
 
   function step(offset: number): void {
     const next = navOrder[position + offset];
@@ -198,7 +202,9 @@ export default function SessionResultReviewPage(): React.JSX.Element {
 
       <footer className="flex h-16 shrink-0 items-center gap-2.5 border-t border-pb-border bg-pb-surface px-5">
         <span className="text-[12px] font-semibold text-pb-muted tabular-nums">
-          Question {position + 1} of {navOrder.length}
+          {currentRow?.displayNumber !== undefined
+            ? `Question ${resultTileLabel(currentRow)} · ${numbered.position} of ${numbered.total}`
+            : `Question ${position + 1} of ${navOrder.length}`}
         </span>
         <div className="flex-1" />
         {view === 'single' ? (
@@ -250,13 +256,23 @@ function ReviewQuestionCard({
     );
   }
 
+  const partNumber = detail.item.partNumber;
   return (
     <>
-      {detail.answered ? null : (
-        <p className="mb-3 inline-flex rounded-full bg-pb-surface-3 px-2.5 py-1 text-[11px] font-semibold text-pb-muted">
-          Not answered
-        </p>
-      )}
+      {partNumber || !detail.answered ? (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {partNumber && detail.item.displayNumber !== undefined ? (
+            <p className="inline-flex rounded-full bg-pb-surface-3 px-2.5 py-1 text-[11px] font-semibold text-pb-ink">
+              Question {detail.item.displayNumber} · {partLabel(partNumber)}
+            </p>
+          ) : null}
+          {detail.answered ? null : (
+            <p className="inline-flex rounded-full bg-pb-surface-3 px-2.5 py-1 text-[11px] font-semibold text-pb-muted">
+              Not answered
+            </p>
+          )}
+        </div>
+      ) : null}
       <ReviewQuestion detail={detail} />
     </>
   );
@@ -282,8 +298,9 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
     questions: [{ id: question.id, type: question.type }],
     questionStatuses: [],
     currentMaxPoints: detail.item.maxPoints,
-    // The template's "Question N" — the question's own number in the Results list.
-    currentIndex: detail.index - 1,
+    // The template's "Question N" — the question's own number in the Results list (a Simulation
+    // Exam: the original TOPCIT number, shared by a number's parts).
+    currentIndex: (detail.item.displayNumber ?? detail.index) - 1,
     answeredQuestionIds: [],
     flaggedQuestionIds: [],
     onReportQuestion: (report: QuestionReport) =>
@@ -328,7 +345,7 @@ function ReviewQuestion({ detail }: { detail: SessionResultItemDetail }): React.
       submitted: true,
       readOnly: true,
       result: { ...toPracticalResult(detail.result), answered: detail.answered },
-      questionNumber: detail.index,
+      questionNumber: detail.item.displayNumber ?? detail.index,
       topicName: graded.topic,
       maxPoints: detail.item.maxPoints,
       onReportQuestion: sharedProps.onReportQuestion,

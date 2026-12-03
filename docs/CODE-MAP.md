@@ -162,7 +162,21 @@ re-run of anything that still exists. The pre-assessment doesn't depend on this 
 --approved-by "<who>" [--dry-run] [--yes]` (`publish-simulation-exam.ts`): the only publisher of
   the paper; refuses unless every item is a clean draft, one transaction, no-op when published.
 - Student pages: card on `app/practice/page.tsx`, options + start at `app/practice/simulation/page.tsx`,
-  attempt in `AdaptivePracticeHost`, results at `app/sessions/[id]/results`.
+  attempt at `/practice/targeted`, which hands a simulation config to
+  `app/practice/_components/SimulationExamHost.tsx` (the Mock Exam screen: `MockExamLayout`,
+  `MockExamHeader`, flat `MockExamSidebar`, `MockExamQuestion`; engine = `useAdaptivePracticeSession`,
+  view helpers in `lib/simulation-exam-view.ts`), results at `app/sessions/[id]/results`.
+- Original question numbers: each paper slot carries `displayNumber` (1..20) and `partNumber`
+  (1..k, or null). `lib/simulation-exam-numbers.ts` groups slots by number: the side list has one
+  row per number (total points, partly/fully answered), the header and Previous/Next go by number,
+  and a split number (Q9, Q19, Q20) shows "Part 1 | Part 2 | Part 3" tabs via `MockExamQuestion`'s
+  optional `parts` prop. Results group rows under "Question N — x / y pts" (`groupResultRows`);
+  the Review card and options page read `numberedQuestionCount`.
+  Counting by number: the open-attempt summary returns `answeredNumberCount` / `partialNumberCount` /
+  `numberedQuestionCount` (`countAnsweredNumbers`), Recent Sessions rows use `answeredNumberCount`,
+  and the results page / review navigation count via `resultNumberStatus`, `countResultNumbers` and
+  `filterResultRowsByNumber` (right = every gradable part right; missed = any part wrong or
+  unanswered; self-checked parts ignored).
 
 ## Frontend data layer (`apps/student/lib/`)
 

@@ -24,7 +24,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchLibraryOverview } from '../../../lib/library-api';
 import { runScratchCode } from '../../../lib/mock-exam-api';
 import {
-  SimulationTimeUpError,
   useAdaptivePracticeSession,
   type AdaptivePracticeMode,
   type PracticeSlot,
@@ -37,15 +36,7 @@ import {
   toPracticalResult,
 } from '../../../lib/practice-routing-api';
 import { reportQuestion } from '../../../lib/report-question';
-import {
-  isAnsweredSlot,
-  isSimulationConfig,
-  liveScoreDisplay,
-  settleExit,
-  simulationRemainingSeconds,
-  waitUntil,
-  withholdsSimulationFeedback,
-} from '../../../lib/simulation-exam';
+import { isAnsweredSlot } from '../../../lib/simulation-exam';
 
 export interface AdaptivePracticeHostProps {
   readonly mode: AdaptivePracticeMode;
@@ -149,14 +140,6 @@ export function AdaptivePracticeHost({
   );
   const topicHeading = slot ? (topicHeadings?.get(slot.item.topicId) ?? null) : null;
 
-  // A resumed Simulation Exam opens on its first unanswered question (0 for everything else).
-  const openedAtInitialIndex = useRef(false);
-  useEffect(() => {
-    if (session.status !== 'success' || openedAtInitialIndex.current) return;
-    openedAtInitialIndex.current = true;
-    setCurrentIndex(session.initialIndex);
-  }, [session.status, session.initialIndex]);
-
   useEffect(() => {
     if (session.status === 'success') ensureLookahead(currentIndex);
   }, [currentIndex, session.status, totalQuestions, ensureLookahead]);
@@ -173,33 +156,14 @@ export function AdaptivePracticeHost({
     setCurrentIndex(Math.max(0, Math.min(totalQuestions - 1, index)));
   }
 
-  const exitingRef = useRef(false);
-  const slotsRef = useRef(slots);
-  useEffect(() => {
-    slotsRef.current = slots;
-  }, [slots]);
-  const [exitFailed, setExitFailed] = useState(false);
-
-  async function exit(): Promise<void> {
-    if (exitingRef.current) return;
-    exitingRef.current = true;
-    setExitFailed(false);
+  function exit(): void {
     // README/Standards §6.18: finishing a Zen/Targeted/Study Area session goes to its Results
     // page, not straight back to where it was launched from — captured before `complete()`
-    // clears the hook's own session-id ref.
+    // clears the hook's own session-id ref. The completion finishes in the background. (A
+    // Simulation Exam attempt, whose results can stay locked until it completes, runs on
+    // `SimulationExamHost` instead.)
     const sessionId = session.summary?.id;
-    // With feedback at the end the results stay locked until the attempt is completed, so wait
-    // for any answer still saving, then for the completion itself, before leaving.
-    const mustComplete = withholdsSimulationFeedback(config);
-    if (mustComplete) {
-      await waitUntil(() => !slotsRef.current.some((entry) => entry.pending), 10_000);
-    }
-    const outcome = await settleExit(session.complete(), mustComplete);
-    if (outcome === 'stay') {
-      exitingRef.current = false;
-      setExitFailed(true);
-      return;
-    }
+    void session.complete().catch(() => undefined);
     router.push(sessionId ? `/sessions/${sessionId}/results` : exitDestination);
   }
 
@@ -208,44 +172,26 @@ export function AdaptivePracticeHost({
   // once this host mounts. `timeLimitMin === 0` (the default, and every ZEN session)
   // means no timer at all: `remainingSeconds` stays `null` and `<PracticeZenHeader>` renders no
   // countdown chip.
-  const simulation = isSimulationConfig(config);
-  const [countdownSeconds, setCountdownSeconds] = useState<number | null>(() =>
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(() =>
     config?.timeLimitMin ? config.timeLimitMin * 60 : null,
   );
-  // A Simulation Exam's timer is derived from the server's `startedAt` (so it survives a reload
-  // and can't be reset by it); the clock tick only forces a re-render each second.
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const remainingSeconds: number | null = simulation
-    ? session.summary
-      ? simulationRemainingSeconds(session.summary.startedAt, config?.timeLimitMin, nowMs)
-      : countdownSeconds
-    : countdownSeconds;
   const timeUpHandled = useRef(false);
 
   useEffect(() => {
     if (!config?.timeLimitMin) return;
     const interval = setInterval(() => {
-      if (simulation) setNowMs(Date.now());
-      else setCountdownSeconds((seconds) => (seconds === null ? null : Math.max(0, seconds - 1)));
+      setRemainingSeconds((seconds) => (seconds === null ? null : Math.max(0, seconds - 1)));
     }, 1000);
     return () => clearInterval(interval);
-  }, [config?.timeLimitMin, simulation]);
+  }, [config?.timeLimitMin]);
 
   // Time's up — exit straight to Results, exactly once.
   useEffect(() => {
     if (remainingSeconds === 0 && !timeUpHandled.current) {
       timeUpHandled.current = true;
-      void exit();
+      exit();
     }
   });
-
-  // A Simulation Exam that ran out of time while the page was closed was already submitted on
-  // resume — go straight to its results.
-  const timeUpSessionId =
-    session.error instanceof SimulationTimeUpError ? session.error.sessionId : null;
-  useEffect(() => {
-    if (timeUpSessionId) router.replace(`/sessions/${timeUpSessionId}/results`);
-  }, [timeUpSessionId, router]);
 
   // Practice setup's "Check answers" group: "At the end" (Standards §6.17) withholds every
   // reveal/correctness affordance for the whole TARGETED attempt — grading still happens
@@ -265,13 +211,7 @@ export function AdaptivePracticeHost({
               ? "This topic doesn't have published practice items yet. Pick another topic from your Study Plan."
               : 'The question bank is empty right now. Please check back later.'}
           </p>
-          <PbButton
-            type="button"
-            variant="primary"
-            size="md"
-            onClick={() => void exit()}
-            className="mt-2"
-          >
+          <PbButton type="button" variant="primary" size="md" onClick={exit} className="mt-2">
             Back
           </PbButton>
         </div>
@@ -302,11 +242,7 @@ export function AdaptivePracticeHost({
   // Answer or a partial-credit rubric score (Description/Critical Thinking) reads green on any
   // non-zero score, red only when graded 0, so partial credit never reads as a flat miss.
   const questionStatuses: QuestionDotStatus[] = slots.map((entry) => {
-    // Saved with its feedback withheld (Simulation Exam, feedback at the end): answered, no verdict.
-    if (!entry.result) {
-      if (isAnsweredSlot(entry)) return 'ungraded';
-      return entry.viewed ? 'viewed' : 'unanswered';
-    }
+    if (!entry.result) return entry.viewed ? 'viewed' : 'unanswered';
     const { grading } = entry.result;
     if (!revealFeedback || grading.status !== 'graded') return 'ungraded';
     return (grading.pointsAwarded ?? 0) > 0 ? 'correct' : 'wrong';
@@ -327,20 +263,6 @@ export function AdaptivePracticeHost({
     if (entry.result?.grading.status === 'ungraded') return sum;
     return sum + entry.item.maxPoints;
   }, 0);
-
-  // A Simulation Exam's sidebar box: no score under feedback at the end (just how many are
-  // answered); under feedback after each question, earned points out of the whole paper total.
-  const liveScore = simulation
-    ? liveScoreDisplay({
-        check: config?.check === 'end' ? 'end' : 'each',
-        answered: slots.filter((entry) => isAnsweredSlot(entry)).length,
-        total: totalQuestions,
-        earned: scoreEarned,
-        paperTotal:
-          session.summary?.paperTotalPoints ??
-          slots.reduce((sum, entry) => sum + entry.item.maxPoints, 0),
-      })
-    : undefined;
 
   const sharedProps = {
     status,
@@ -374,7 +296,7 @@ export function AdaptivePracticeHost({
     onPrevious: () => jumpTo(currentIndex - 1),
     // Moving forward past the last loaded question waits for the look-ahead refill.
     onNext: () => jumpTo(currentIndex + 1),
-    onExitConfirmed: () => void exit(),
+    onExitConfirmed: exit,
     remainingSeconds,
     revealFeedback,
     embedded: true,
@@ -399,12 +321,11 @@ export function AdaptivePracticeHost({
       onNext={sharedProps.onNext}
       remainingSeconds={remainingSeconds}
       totalSeconds={config?.timeLimitMin ? config.timeLimitMin * 60 : null}
-      onFinishConfirmed={() => void exit()}
+      onFinishConfirmed={exit}
       onRunScratchCode={runScratchCode}
       topic={mode === 'ZEN' ? null : topicHeading}
       scoreEarned={scoreEarned}
       scoreMax={scoreMax}
-      liveScore={liveScore}
       aiTokensBar={
         aiBudgetQuery.data ? (
           <AiTokensBar
@@ -419,18 +340,6 @@ export function AdaptivePracticeHost({
       }
     >
       {status === 'success' && slot ? renderQuestion() : null}
-      {exitFailed ? (
-        <div
-          role="alert"
-          className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-pb-border bg-pb-surface px-5 py-2.5 text-[13px] text-pb-ink"
-          style={{ boxShadow: 'var(--pb-shadow-pop)' }}
-        >
-          <span>We couldn&apos;t submit your attempt. Check your connection and try again.</span>
-          <PbButton type="button" size="md" onClick={() => void exit()}>
-            Retry
-          </PbButton>
-        </div>
-      ) : null}
     </PracticeSessionFrame>
   );
 

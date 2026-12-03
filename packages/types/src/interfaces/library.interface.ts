@@ -97,6 +97,10 @@ export interface PracticeConfig {
 export interface SimulationExamOption {
   id: string;
   name: string;
+  /** Stored questions on the paper (every part of a multi-part question counts). */
   itemCount: number;
+  /** Original TOPCIT question numbers on the paper: the number of DISTINCT display numbers, so
+   *  a question split into parts counts once. */
+  numberedQuestionCount: number;
   totalPoints: number;
 }

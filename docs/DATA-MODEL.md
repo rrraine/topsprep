@@ -1281,7 +1281,11 @@ One fixed paper (`id`, `name`, `createdAt`). Parent of its slots.
 
 ::: e-body
 One slot: `examId` (FK, cascade), `questionId` (FK to `Question`, restrict, unique so a question is
-on at most one paper), `position` (>0), `points` (>0); unique `(examId, position)`.
+on at most one paper), `position` (>0), `points` (>0), `displayNumber` (the original TOPCIT question number, >0),
+`partNumber` (1, 2, 3... for a part of a multi-part question, NULL for a single-part one; >0 when
+set); unique `(examId, position)` and `(examId, displayNumber, partNumber)`, plus a partial unique
+index on `(examId, displayNumber)` where `partNumber` is NULL. Every part is its own stored
+question; the two numbers only group parts under one original number.
 
 **Provenance:** simulation-set questions are real TOPCIT simulation material, the one sanctioned
 exception to "no real exam items" (`CLOSED_DECISIONS.md`, 2026-11-24). They are kept out of the

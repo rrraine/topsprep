@@ -24,6 +24,7 @@ import { useOpenSimulationSession } from '../../lib/hooks/use-open-simulation-se
 import { useSimulationExams } from '../../lib/hooks/use-simulation-exams';
 import { useStudentShellProps } from '../../lib/hooks/use-student-shell';
 import { describeOpenAttempt } from '../../lib/simulation-exam';
+import { paperSummaryLabel } from '../../lib/simulation-exam-numbers';
 
 const ACTIVE_ITEM_ID = 'practice';
 
@@ -125,7 +126,15 @@ export default function PracticeAreaPage(): React.JSX.Element {
                     .join(' · ')}.`
                 : 'One fixed paper, scored in raw points out of the paper total. Pick whether you see answers after each question or only at the end, and whether the clock runs.'
             }
-            chips={['Fixed paper', 'Choose your feedback and timer']}
+            chips={[
+              simulationExams[0]
+                ? paperSummaryLabel(
+                    simulationExams[0].numberedQuestionCount,
+                    simulationExams[0].totalPoints,
+                  )
+                : 'Fixed paper',
+              'Choose your feedback and timer',
+            ]}
             tone="surface"
             buttonLabel={
               openAttempt

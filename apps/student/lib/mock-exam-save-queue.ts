@@ -122,6 +122,12 @@ export class MockExamSaveQueue {
     return [...this.entries.keys()];
   }
 
+  /** Every answer the server has not confirmed (in flight, retrying or failed): what Submit
+   *  sends along so a failing autosave can never block, or lose, the exam. */
+  unsavedAnswers(): Array<{ questionId: string; value: string }> {
+    return [...this.entries].map(([questionId, entry]) => ({ questionId, value: entry.value }));
+  }
+
   /** Unsaved answers kept in browser storage from an earlier session of this attempt. */
   readStoredDrafts(): Record<string, string> {
     try {

@@ -19,6 +19,12 @@ import {
   RUN_CODE_ENDPOINT,
 } from '../app/constants/practice.constant';
 import { API_BASE_URL } from './env';
+import {
+  MockExamClosedError,
+  MockExamRequestError,
+  SAVE_ANSWER_TIMEOUT_MS,
+  isPermanentSaveError,
+} from './mock-exam-errors';
 
 export type {
   MockExamBiggestGainTopic,
@@ -40,9 +46,7 @@ export const EMPTY_MOCK_EXAM_HISTORY: MockExamHistoryOverview = {
   roughPracticeProgress: 0,
 };
 
-/** Thrown when an attempt is no longer open (submitted, or auto-submitted at the deadline) — the
- *  exam page sends the student to the result instead. */
-export class MockExamClosedError extends Error {}
+export { MockExamClosedError, MockExamRequestError, SAVE_ANSWER_TIMEOUT_MS, isPermanentSaveError };
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await authorizedFetch(`${API_BASE_URL}${path}`, {
@@ -54,7 +58,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new MockExamClosedError(await readApiErrorMessage(response, 'This Mock Exam is closed'));
   }
   if (!response.ok) {
-    throw new Error(await readApiErrorMessage(response, (res) => `Request failed: ${res.status}`));
+    throw new MockExamRequestError(
+      await readApiErrorMessage(response, (res) => `Request failed: ${res.status}`),
+      response.status,
+    );
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
@@ -95,6 +102,7 @@ export function saveAnswer(
   return request(`${attemptPath(attemptId)}/answers/${questionId}`, {
     method: 'PUT',
     body: JSON.stringify({ value, ...(language ? { language } : {}) }),
+    signal: AbortSignal.timeout(SAVE_ANSWER_TIMEOUT_MS),
   });
 }
 
@@ -106,8 +114,21 @@ export function toggleFlag(attemptId: string, questionId: string, flagged: boole
 }
 
 /** @description Submits the attempt for grading — can take a while (AI and Judge0 grading). */
-export function submitMockExam(attemptId: string): Promise<SubmitMockExamResult> {
-  return request(`${attemptPath(attemptId)}/submit`, { method: 'POST' });
+export function submitMockExam(
+  attemptId: string,
+  unsavedAnswers: readonly UnsavedAnswer[] = [],
+): Promise<SubmitMockExamResult> {
+  return request(`${attemptPath(attemptId)}/submit`, {
+    method: 'POST',
+    body: JSON.stringify(unsavedAnswers.length > 0 ? { answers: unsavedAnswers } : {}),
+  });
+}
+
+/** An answer the browser could not save, sent along with the submit so it is still graded. */
+export interface UnsavedAnswer {
+  readonly questionId: string;
+  readonly value: string;
+  readonly language?: string;
 }
 
 /** @description The student's own Mock Exam history (Progress page): every submitted attempt
