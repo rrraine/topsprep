@@ -11,14 +11,19 @@ export const DRAWIO_DEFAULT_LIBS = 'uml';
  * diagram kind. Kinds not listed fall back to `DRAWIO_DEFAULT_LIBS`.
  */
 export const DRAWIO_LIBS_BY_KIND: Partial<Record<PracticalKindValue, string>> = {
-  // No built-in library for these: their shapes come from `DRAWIO_CUSTOM_LIB_PATH_BY_KIND`.
-  USE_CASE: '',
-  CLASS: '',
-  SEQUENCE: '',
-  ACTIVITY: '',
-  STATE: '',
+  // These open with draw.io's small `general` library (boxes, text, lines — what a diagram needs
+  // when a shape is missing from the custom one) plus their own custom library below. An empty
+  // `libs=` is not an option: draw.io treats it as unset and opens every default library.
+  USE_CASE: 'general',
+  CLASS: 'general',
+  SEQUENCE: 'general',
+  ACTIVITY: 'general',
+  STATE: 'general',
   ERD: 'er',
   FLOWCHART: 'flowchart',
+  // Architecture questions (deployment, component, package, object, timing…) need nodes, servers,
+  // databases, clouds and arrows that the UML library alone does not have.
+  OTHER_DIAGRAM: 'general;uml;network;arrows2',
 };
 
 /**

@@ -23,7 +23,7 @@ describe('buildDrawioEmbedUrl', () => {
     ['STATE', 'state'],
   ] as const)('opens %s with only its own custom shape library', (kind, name) => {
     expect(buildDrawioEmbedUrl(kind, 'https://app.example')).toBe(
-      `https://embed.diagrams.net/?embed=1&proto=json&spin=1&libs=&clibs=U${encodeURIComponent(`https://app.example/drawio-libs/${name}`)}&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`,
+      `https://embed.diagrams.net/?embed=1&proto=json&spin=1&libs=general&clibs=U${encodeURIComponent(`https://app.example/drawio-libs/${name}`)}&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`,
     );
   });
   it.each(['CLASS', 'SEQUENCE', 'ACTIVITY', 'STATE'] as const)(
@@ -41,8 +41,10 @@ describe('buildDrawioEmbedUrl', () => {
   it('loads the flowchart library for FLOWCHART', () => {
     expect(buildDrawioEmbedUrl('FLOWCHART')).toBe(urlWithLibs('flowchart'));
   });
-  it('keeps the UML library for OTHER_DIAGRAM and CODE', () => {
-    expect(buildDrawioEmbedUrl('OTHER_DIAGRAM')).toBe(urlWithLibs('uml'));
+  it('adds general, network and arrow shapes for OTHER_DIAGRAM (architecture diagrams)', () => {
+    expect(buildDrawioEmbedUrl('OTHER_DIAGRAM')).toBe(urlWithLibs('general;uml;network;arrows2'));
+  });
+  it('keeps the UML library for CODE', () => {
     expect(buildDrawioEmbedUrl('CODE')).toBe(urlWithLibs('uml'));
   });
 });
