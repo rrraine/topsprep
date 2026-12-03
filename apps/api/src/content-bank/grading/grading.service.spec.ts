@@ -558,4 +558,74 @@ describe('GradingService', () => {
       expect([partSum('q1-'), partSum('q2-')]).toEqual([25, 25]);
     });
   });
+  describe('multi-part item with a drawn sub-question', () => {
+    const modelXml =
+      '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+      '<mxCell id="2" value="User" vertex="1" parent="1"/>' +
+      '<mxCell id="3" value="Post" vertex="1" parent="1"/></root></mxGraphModel>';
+    const studentXml =
+      '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+      '<mxCell id="2" value="Member" vertex="1" parent="1"/></root></mxGraphModel>';
+    const blankXml =
+      '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
+    // Part 1 is drawn (class diagram), part 2 is written.
+    const mixed = (): GradableItem =>
+      item({
+        type: 'DESCRIPTIVE',
+        criticalThinkingScore: null,
+        mcqOption: null,
+        modelAnswer: { modelText: [modelXml, 'Followers see posts in their feed.'] },
+        questionText:
+          'A social media app.\n\n///SUBQUESTIONS\n///(1:CLASS)\nDraw the UML class diagram.\n///(2)\nExplain the feed.',
+      });
+    const answer = (drawn: string) => ({
+      type: 'description' as const,
+      text: `Question 1:\n${drawn}\n\nQuestion 2:\nFollowers see the posts of people they follow.`,
+    });
+    const fullMarks = (ids: string[]) => ({
+      succeeded: true,
+      criteria: ids.map((id) => ({ id, matchPercent: 100 })),
+      feedback: 'Good.',
+    });
+
+    it('grades the drawn part as a diagram (Mermaid text) and the written part as text', async () => {
+      ai.gradeWithRubric.mockImplementation(async (request: { itemKind: string }) =>
+        request.itemKind === 'Diagram Design'
+          ? fullMarks(['elements-actors', 'relationships', 'notation', 'scenario-fit'])
+          : fullMarks(['x']),
+      );
+      ai.gradeWithRubricParts.mockResolvedValue({
+        succeeded: true,
+        parts: [{ criteria: [], feedback: null }],
+      });
+
+      await service.grade(mixed(), answer(studentXml));
+
+      // One call for the diagram, built from Mermaid text — never raw draw.io XML.
+      const diagramCall = ai.gradeWithRubric.mock.calls.find(
+        ([request]) => (request as { itemKind: string }).itemKind === 'Diagram Design',
+      )![0] as { modelAnswer: string; studentAnswer: string; question: string };
+      expect(diagramCall.modelAnswer).toContain('Post');
+      expect(diagramCall.studentAnswer).toContain('Member');
+      expect(diagramCall.studentAnswer).not.toContain('<mxCell');
+      expect(diagramCall.question).toContain('Grade sub-question 1 of 2 only');
+    });
+
+    it('scores a blank drawn part 0 without calling the AI for it', async () => {
+      ai.gradeWithRubric.mockResolvedValue({
+        succeeded: true,
+        criteria: [],
+        feedback: null,
+      });
+
+      const result = await service.grade(mixed(), answer(blankXml));
+
+      const itemKinds = ai.gradeWithRubric.mock.calls.map(
+        ([request]) => (request as { itemKind: string }).itemKind,
+      );
+      expect(itemKinds).not.toContain('Diagram Design');
+      expect(result.methods).toContain('too-short');
+      expect(result.feedback).toContain('Question 1:');
+    });
+  });
 });

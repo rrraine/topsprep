@@ -37,6 +37,19 @@ out into the dated sections below.
 ## BACKEND
 
 - **2026-12-03 — Mock Exam Submit carries unsaved answers instead of refusing.** A student on a poor connection could not save an answer, and Submit refused while any answer was unsaved, so they were stuck (retry and refresh re-sent the same failing save). Confirmed with the developer: `POST /student/mock-exam/attempts/:id/submit` now takes an optional body `{ answers: [{ questionId, value, language? }] }` holding whatever the browser still has unsaved; the server writes each one (same size/language checks as an autosave, skipped one by one if invalid, nothing written past the deadline plus grace) just before grading. The client also times a save out after 15 s and treats 400/404/413 as permanent rather than retrying forever. **No schema change.** Not done: letting a lost `/auth/refresh` reply be retried (single-use refresh token + `signOutLocally()` on a network error) — raised, the developer chose to leave it for now.
+- **2026-12-03 — A sub-question can be answered by drawing a diagram (`///(n:KIND)`).** A
+  Descriptive/Critical Thinking question whose sub-question says "draw the UML class diagram" used
+  to show a textbox, because an item has one type and only `diagram` items opened draw.io. Confirmed
+  with the developer: keep one item and mark the drawn part in the question text — `///(1:CLASS)`
+  instead of `///(1)` — with that part's model answer stored as draw.io XML in the same
+  `ModelAnswer.modelText` slot a written part uses. **No schema change.** The student answer stays
+  one packed string (`Question 1:` / `Question 2:`), the drawn part's slot holding its draw.io XML;
+  the drawn part is checked for a non-blank canvas instead of a word count and graded on its own AI
+  call with the diagram rubric (Mermaid text, never raw XML), the written parts batch as before. Works
+  in every assessment that renders sub-questions (Zen/Practice, Mock Exam, Simulation Exam, results)
+  because they share `SubQuestionAnswer`. Answer size for such an item is capped at the diagram size
+  (`DIAGRAM_ANSWER_MAX_CHARS`) instead of the 10 000-char text cap. Rejected alternatives: a
+  `SubQuestion` table (already rejected 2026-11-10 area), and guessing "draw" from the question text.
 - **2026-11-25 — TOPCIT Simulation Exam: how it was built and released.** Settled while
   building it: the developer approved the AI-drafted answer key in chat (both batches, 2026-11-25),
   recorded by `--approved-by` on `pnpm publish:simulation-exam`, the **only** way the paper goes

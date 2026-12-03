@@ -1,4 +1,5 @@
 import { InternalServerErrorException, BadRequestException } from '@nestjs/common';
+import { buildQuestionChildRows, QuestionChildRowsError } from '@topsprep/types';
 import { describe, expect, it } from 'vitest';
 import {
   isFreeTextResponseValid,
@@ -490,5 +491,106 @@ describe('practical diagram and code items', () => {
       expect(isFreeTextResponseValid(code, real)).toBe(true);
       expect(validFreeTextPartCount(code, real)).toBe(1);
     });
+  });
+});
+
+describe('sub-questions answered by drawing', () => {
+  const modelXml =
+    '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+    '<mxCell id="2" value="User" vertex="1" parent="1"/></root></mxGraphModel>';
+  const mixedRow = (): QuestionContentRow => ({
+    type: 'DESCRIPTIVE' as QuestionContentRow['type'],
+    criticalThinkingScore: null,
+    practicalKind: null,
+    mcqOption: null,
+    modelAnswer: { modelText: [modelXml, 'Followers see posts.'], modelDiagramXml: null },
+    questionText:
+      'A social media app.\n\n///SUBQUESTIONS\n///(1:CLASS)\nDraw it.\n///(2)\nExplain it.',
+  });
+
+  it('records which parts are drawn on the grader content', () => {
+    const content = readGradableContent(mixedRow());
+    expect(content).toMatchObject({
+      type: 'description',
+      data: { subQuestionCount: 2, partKinds: ['CLASS', null] },
+    });
+  });
+
+  it('leaves a written-only multi-part item exactly as before (no partKinds)', () => {
+    const content = readGradableContent({
+      ...mixedRow(),
+      modelAnswer: { modelText: ['a', 'b'], modelDiagramXml: null },
+      questionText: 'Stem.\n\n///SUBQUESTIONS\n///(1)\nOne.\n///(2)\nTwo.',
+    });
+    expect(content).toMatchObject({ data: { subQuestionCount: 2 } });
+    expect((content as { data: { partKinds?: unknown } }).data.partKinds).toBeUndefined();
+  });
+
+  it('accepts a written answer carrying a diagram only up to the diagram size, not the text size', () => {
+    const drawn = readGradableContent(mixedRow());
+    const big = 'x'.repeat(20_000);
+    const text = `Question 1:\n${modelXml}\n\nQuestion 2:\n${big}`;
+    expect(parsePracticeItemAnswer(drawn, { type: 'description', text })).toMatchObject({
+      type: 'description',
+    });
+    const writtenOnly = readGradableContent({
+      ...mixedRow(),
+      questionText: 'No parts here',
+      modelAnswer: { modelText: ['a'], modelDiagramXml: null },
+    });
+    expect(() => parsePracticeItemAnswer(writtenOnly, { type: 'description', text })).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('treats a blank canvas as an invalid drawn part, and a drawn one as valid', () => {
+    const content = readGradableContent(mixedRow());
+    const blank =
+      '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
+    const answer = (xml: string): { type: 'description'; text: string } => ({
+      type: 'description',
+      text: `Question 1:\n${xml}\n\nQuestion 2:\nFollowers see the posts of people they follow.`,
+    });
+    expect(isFreeTextResponseValid(content, answer(blank))).toBe(false);
+    expect(validFreeTextPartCount(content, answer(blank))).toBe(1);
+    expect(
+      isFreeTextResponseValid(
+        content,
+        answer(
+          modelXml.replace('</root>', '<mxCell id="3" value="Post" vertex="1" parent="1"/></root>'),
+        ),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('authoring a question with a drawn sub-question', () => {
+  const xml =
+    '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+    '<mxCell id="2" value="User" vertex="1" parent="1"/></root></mxGraphModel>';
+  const question =
+    'A social media app.\n\n///SUBQUESTIONS\n///(1:CLASS)\nDraw it.\n///(2)\nExplain it.';
+  const input = (modelAnswerText: string) => ({
+    type: 'description' as const,
+    question,
+    topicId: 't',
+    status: 'draft' as const,
+    aiExplanationText: 'x',
+    description: { modelAnswerText },
+  });
+
+  it("keeps the model diagram XML as that part's model answer", () => {
+    const rows = buildQuestionChildRows(
+      input(`Question 1: ${xml}\n\nQuestion 2: Followers see posts.`) as never,
+    );
+    expect(rows.modelAnswer?.modelText).toEqual([xml, 'Followers see posts.']);
+  });
+
+  it('rejects a drawn part whose model answer is plain text, not a draw.io diagram', () => {
+    expect(() =>
+      buildQuestionChildRows(
+        input('Question 1: a class diagram with User\n\nQuestion 2: Followers see posts.') as never,
+      ),
+    ).toThrow(QuestionChildRowsError);
   });
 });

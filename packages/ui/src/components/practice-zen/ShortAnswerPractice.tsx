@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  DIAGRAM_ANSWER_MAX_CHARS,
   splitModelAnswerParts,
   validateFreeTextResponse,
   type FreeTextValidationError,
@@ -9,6 +10,8 @@ import {
   type PracticeSelfAssessment,
 } from '@topsprep/types';
 import { useEffect, useRef, useState } from 'react';
+import { DrawioCanvas } from '../diagram/DrawioCanvas';
+import { createFlushRegistry } from '../diagram/flush-registry';
 import { CheckIcon } from '../icons/CheckIcon';
 import { CircleCheckIcon } from '../icons/CircleCheckIcon';
 import { WarningIcon } from '../icons/WarningIcon';
@@ -19,6 +22,7 @@ import {
   ShortAnswerBlanks,
   splitBlanks,
   splitPromptForDisplay,
+  subQuestionKindsForDisplay,
   SubQuestionAnswer,
   SubQuestionNote,
 } from '../shared/AnswerInputs';
@@ -219,8 +223,17 @@ export function ShortAnswerPractice({
   // `answerDraft` every render, so they clear themselves the moment the draft passes, without
   // needing their own effect.
   const [attemptedBlockedSubmit, setAttemptedBlockedSubmit] = useState(false);
+  // Set by Submit when a drawn part may still hold an unsaved canvas edit: the edit is flushed
+  // first and the submit itself runs on the next render, against the up-to-date draft.
+  const [submitRequested, setSubmitRequested] = useState(false);
+  const submitNowRef = useRef<() => void>(() => undefined);
 
   const answerDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The newest draft, kept in a ref so a canvas edit flushed in the same tick as a click (Reveal)
+  // is not missed by the click's stale `answerDraft`.
+  const latestDraft = useRef('');
+  const diagramFlushRef = useRef(createFlushRegistry());
+  const diagramFlush = diagramFlushRef.current;
   const previousIndex = useRef(currentIndex);
 
   const totalQuestions = questions.length;
@@ -248,6 +261,7 @@ export function ShortAnswerPractice({
       onAnswerChange(answerDraft);
     }
     setAnswerDraft(answerValue);
+    latestDraft.current = answerValue;
     setDisplayAnswerSaveState('idle');
     setRevealed(readOnly || answerLocked);
     setAttemptedBlockedSubmit(false);
@@ -261,6 +275,12 @@ export function ShortAnswerPractice({
   }, [question.id]);
 
   useEffect(() => {
+    if (!submitRequested) return;
+    setSubmitRequested(false);
+    submitNowRef.current();
+  }, [submitRequested]);
+
+  useEffect(() => {
     setDisplayAnswerSaveState(answerSaveState);
   }, [answerSaveState]);
 
@@ -270,6 +290,7 @@ export function ShortAnswerPractice({
   }
 
   function handleAnswerDraftChange(value: string): void {
+    latestDraft.current = value;
     setAnswerDraft(value);
     if (answerDebounce.current) clearTimeout(answerDebounce.current);
     answerDebounce.current = setTimeout(() => {
@@ -295,6 +316,10 @@ export function ShortAnswerPractice({
   // The prompt itself carries the `///SUBQUESTIONS` block when there is one — split it into the
   // shared stem (shown once, above) and each part's own statement (shown in its own tab).
   const { stem: promptStem, parts: subPrompts } = splitPromptForDisplay(question.prompt, subCount);
+  // Parts answered by drawing (`///(1:CLASS)`): a canvas instead of a textbox, checked for a
+  // non-blank diagram instead of a word count. Empty for every written-only question.
+  const diagramKinds = subQuestionKindsForDisplay(question.prompt, subCount);
+  const drawnParts = new Set(diagramKinds.flatMap((kind, index) => (kind ? [index] : [])));
   const wordCount = answerDraft.trim().length === 0 ? 0 : answerDraft.trim().split(/\s+/).length;
   // Deterministic pre-AI gate (Description/Critical Thinking only — Short Answer is exact-match,
   // one-word correct answers are expected there). Recomputed every render so the Submit button's
@@ -302,7 +327,7 @@ export function ShortAnswerPractice({
   const needsFreeTextValidation =
     question.type === 'description' || question.type === 'critical-thinking';
   const freeTextValidation = needsFreeTextValidation
-    ? validateFreeTextResponse(answerDraft, subCount > 1 ? subCount : 1)
+    ? validateFreeTextResponse(answerDraft, subCount > 1 ? subCount : 1, drawnParts)
     : null;
   // Short Answer has no AI gate, but Submit still shouldn't go through with a blank required
   // field — blocked as long as any of its blanks (one, for a single-box question) is empty, and
@@ -311,7 +336,10 @@ export function ShortAnswerPractice({
     question.type === 'short-answer'
       ? splitBlanks(answerDraft, blankCount).some((blank) => blank.trim().length === 0)
       : false;
-  const answerIsBlocked = freeTextValidation ? !freeTextValidation.valid : shortAnswerIsBlocked;
+  const answerIsBlocked = freeTextValidation
+    ? !freeTextValidation.valid ||
+      (drawnParts.size > 0 && answerDraft.length > DIAGRAM_ANSWER_MAX_CHARS)
+    : shortAnswerIsBlocked;
   // Live "looks acceptable" hint for Description/Critical Thinking — `error === null` is exactly
   // `validatePart`'s pass case, so this doubles as "clears the word/char floor right now",
   // recomputed every render straight off the draft, same as `freeTextValidation` itself.
@@ -388,6 +416,19 @@ export function ShortAnswerPractice({
   // Shared by the Submit button and the Reveal Answer toggle — both are ways to ask for an AI
   // grade. Returns whether the caller may go ahead; on a block it just raises the red styling
   // (tab, border, label) rather than letting a blocked-looking button silently do nothing.
+  /** Validates, saves and submits the current draft (Submit button). */
+  function submitNow(): void {
+    if (!trySubmit()) return;
+    if (answerDebounce.current) {
+      clearTimeout(answerDebounce.current);
+      answerDebounce.current = null;
+      onAnswerChange(answerDraft);
+    }
+    onRevealRequested?.(answerDraft);
+    if (revealFeedback) setRevealed(true);
+  }
+  submitNowRef.current = submitNow;
+
   function trySubmit(): boolean {
     if (answerIsBlocked) {
       setAttemptedBlockedSubmit(true);
@@ -476,6 +517,8 @@ export function ShortAnswerPractice({
                 validByIndex={validByIndex}
                 gradedByIndex={subQuestionsGradedByIndex}
                 ungraded={subCount > 1 && (answerLocked || readOnly) && isUngraded}
+                diagramKinds={diagramKinds}
+                registerDiagramFlush={diagramFlush.register}
               />
             </>
           ) : blankCount > 1 ? (
@@ -537,14 +580,12 @@ export function ShortAnswerPractice({
             <button
               type="button"
               onClick={() => {
-                if (!trySubmit()) return;
-                if (answerDebounce.current) {
-                  clearTimeout(answerDebounce.current);
-                  answerDebounce.current = null;
-                  onAnswerChange(answerDraft);
+                if (drawnParts.size > 0) {
+                  diagramFlush.flushAll();
+                  setSubmitRequested(true);
+                  return;
                 }
-                onRevealRequested(answerDraft);
-                if (revealFeedback) setRevealed(true);
+                submitNow();
               }}
               className={`rounded-full px-5 py-2 text-xs font-semibold transition-colors duration-150 active:scale-95 ${
                 answerIsBlocked
@@ -587,12 +628,14 @@ export function ShortAnswerPractice({
                 // floor and scores the rest 0 with a standard message, rather than rejecting the
                 // whole answer over one short part.
                 setRevealed(next);
+                // A canvas edit still in its debounce is handed over first (it lands in `latestDraft`).
+                diagramFlush.flushAll();
                 if (answerDebounce.current) {
                   clearTimeout(answerDebounce.current);
                   answerDebounce.current = null;
-                  onAnswerChange(answerDraft);
+                  onAnswerChange(latestDraft.current);
                 }
-                onRevealRequested(answerDraft);
+                onRevealRequested(latestDraft.current);
                 return;
               }
               setRevealed(next);
@@ -883,6 +926,8 @@ function ModelAnswerPanel({
   if (!answer || answer === '—') return null;
   const subCount = question.type === 'short-answer' ? 0 : (question.subQuestionCount ?? 1);
   const parts = subCount > 1 ? splitModelAnswerParts(answer, subCount) : null;
+  // A part the student drew has a model *diagram* (draw.io XML) as its model answer.
+  const partKinds = subQuestionKindsForDisplay(question.prompt, subCount);
   const heading = question.type === 'short-answer' ? 'Correct answer' : 'Model answer';
 
   return (
@@ -893,10 +938,22 @@ function ModelAnswerPanel({
           {parts.map((part, index) => (
             <li key={index} className="flex flex-col gap-1">
               <span className="text-[11px] font-bold text-pb-ink">Question {index + 1}</span>
-              <MarkdownText
-                text={part}
-                className="text-sm leading-[1.7] text-pb-ink [&_p]:whitespace-pre-line"
-              />
+              {partKinds[index] ? (
+                <div className="overflow-hidden rounded-xl border border-pb-border bg-pb-surface">
+                  <DrawioCanvas
+                    value={part}
+                    kind={partKinds[index]!}
+                    onChange={() => undefined}
+                    readOnly
+                    height={320}
+                  />
+                </div>
+              ) : (
+                <MarkdownText
+                  text={part}
+                  className="text-sm leading-[1.7] text-pb-ink [&_p]:whitespace-pre-line"
+                />
+              )}
             </li>
           ))}
         </ol>
