@@ -19,7 +19,9 @@ validates this file in CI.
 
 ## [Unreleased]
 
-Nothing yet. Add new work here until the next version is cut.
+### Student
+
+- **Drawn diagrams are now graded fairly.** The AI was reading every drawn diagram as a flowchart and marking correct class, use case and other UML diagrams down for "wrong notation". It now judges them as the type the question asks for. (PR #113)
 
 ---
 

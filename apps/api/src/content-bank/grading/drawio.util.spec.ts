@@ -53,7 +53,9 @@ describe('diagramToMermaid', () => {
 
     expect(mermaid).toBe(
       [
-        'flowchart LR',
+        '%% Generic node/edge listing of a draw.io diagram. It is NOT a flowchart: the diagram type is',
+        '%% whatever the question asks for. Judge notation from the shape and arrow comments.',
+        'graph LR',
         '  n1["Customer"]',
         '  %% n1 shape: umlActor',
         '  n2["Order"]',

@@ -239,7 +239,13 @@ export function diagramToMermaid(graph: DiagramGraph): string {
   const alias = new Map(graph.nodes.map((node, index) => [node.id, `n${index + 1}`]));
   const quote = (text: string): string => text.replace(/"/g, "'");
 
-  const lines = ['flowchart LR'];
+  // `graph` + a note, not `flowchart`: the AI read a `flowchart` header as the student's diagram
+  // type and marked correct class/use-case diagrams down for "wrong notation".
+  const lines = [
+    '%% Generic node/edge listing of a draw.io diagram. It is NOT a flowchart: the diagram type is',
+    '%% whatever the question asks for. Judge notation from the shape and arrow comments.',
+    'graph LR',
+  ];
   for (const node of graph.nodes) {
     const name = alias.get(node.id) ?? node.id;
     lines.push(`  ${name}["${quote(node.label || '(unlabelled)')}"]`);

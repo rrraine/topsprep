@@ -54,7 +54,9 @@ const GRADING_STANDARD_GUIDANCE =
 function practicalGuidance(itemKind: string): string | null {
   if (itemKind === 'Diagram Design') {
     return (
-      'The diagrams are given as Mermaid-style text. Ignore layout and position. Accept reasonable ' +
+      'The diagrams are given as a generic node/edge text listing (not a flowchart: the diagram type is ' +
+      'the one the question asks for). Class names may carry attributes and methods in their label. ' +
+      'Ignore layout and position. Accept reasonable ' +
       'naming variants for elements and relationships. Penalise wrong notation (for example the ' +
       'wrong arrow type for the relationship).'
     );
