@@ -20,6 +20,24 @@ describe('drawioLibraryXml', () => {
     ]);
     for (const entry of entries) expect(entry.xml).toContain('<mxGraphModel>');
   });
+  it.each(['class', 'sequence', 'activity', 'state'])('has a non-empty %s library', (name) => {
+    const xml = drawioLibraryXml(name)!;
+    const entries = JSON.parse(xml.slice('<mxlibrary>'.length, -'</mxlibrary>'.length)) as {
+      title: string;
+      xml: string;
+    }[];
+    expect(entries.length).toBeGreaterThan(5);
+    for (const entry of entries) expect(entry.xml).toContain('<mxGraphModel>');
+  });
+  it('has the class, relationship and note shapes for a class diagram', () => {
+    const xml = drawioLibraryXml('class')!;
+    for (const title of ['Class', 'Interface', 'Inheritance', 'Composition', 'Aggregation']) {
+      expect(xml).toContain(`"title":"${title}"`);
+    }
+  });
+  it('is unknown for another name', () => {
+    expect(drawioLibraryXml('constructor')).toBeNull();
+  });
   it('is unknown for another name', () => {
     expect(drawioLibraryXml('nope')).toBeNull();
   });

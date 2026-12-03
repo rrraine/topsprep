@@ -11,12 +11,12 @@ export const DRAWIO_DEFAULT_LIBS = 'uml';
  * diagram kind. Kinds not listed fall back to `DRAWIO_DEFAULT_LIBS`.
  */
 export const DRAWIO_LIBS_BY_KIND: Partial<Record<PracticalKindValue, string>> = {
-  // No built-in library: the use case shapes come from `DRAWIO_CUSTOM_LIB_PATH_BY_KIND` instead.
+  // No built-in library for these: their shapes come from `DRAWIO_CUSTOM_LIB_PATH_BY_KIND`.
   USE_CASE: '',
-  CLASS: 'uml',
-  SEQUENCE: 'uml',
-  ACTIVITY: 'uml',
-  STATE: 'uml',
+  CLASS: '',
+  SEQUENCE: '',
+  ACTIVITY: '',
+  STATE: '',
   ERD: 'er',
   FLOWCHART: 'flowchart',
 };
@@ -27,6 +27,10 @@ export const DRAWIO_LIBS_BY_KIND: Partial<Record<PracticalKindValue, string>> = 
  */
 export const DRAWIO_CUSTOM_LIB_PATH_BY_KIND: Partial<Record<PracticalKindValue, string>> = {
   USE_CASE: '/drawio-libs/use-case',
+  CLASS: '/drawio-libs/class',
+  SEQUENCE: '/drawio-libs/sequence',
+  ACTIVITY: '/drawio-libs/activity',
+  STATE: '/drawio-libs/state',
 };
 
 /** How long to wait for the editor's `init` event before showing an error with a Retry button. */
