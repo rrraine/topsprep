@@ -19,6 +19,12 @@ validates this file in CI.
 
 ## [Unreleased]
 
+Nothing yet. Add new work here until the next version is cut.
+
+---
+
+## [1.3.0] — 2026-12-03 — Diagram sub-questions, safer Mock Exam submit and UML shapes
+
 ### Everyone
 
 - **You can now type a full message in a pop-up box without it losing focus.** In "Report this question", the details box used to stop taking your typing after every letter, so you had to click it again. (PR #110)
@@ -107,8 +113,6 @@ validates this file in CI.
   concurrent and per-minute AI calls across all students (`AI_MAX_CONCURRENT_CALLS`,
   `AI_MAX_CALLS_PER_MINUTE`), and grades a multi-part answer in a single request instead of one per
   part. Autosave got its own higher rate limit.
-
----
 
 ## [1.2.2] — 2026-11-19 — Google sign-in and Terms fixes
 
@@ -414,7 +418,8 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/rrraine/topsprep/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/rrraine/topsprep/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/rrraine/topsprep/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/rrraine/topsprep/compare/v1.1.0...v1.2.0
