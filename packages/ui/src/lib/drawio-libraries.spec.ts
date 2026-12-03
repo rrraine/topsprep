@@ -35,10 +35,10 @@ describe('drawioLibraryEntries', () => {
 });
 
 describe('drawioConfigureConfig', () => {
-  it('puts the library first in the sidebar, next to general, and keeps More Shapes small', async () => {
+  it('opens the sidebar with only the library, and keeps general under More Shapes', async () => {
     const config = (await drawioConfigureConfig('use-case')) as Config;
     const key = drawioLibraryKey('use-case');
-    expect(config.defaultLibraries).toBe(`${key};general`);
+    expect(config.defaultLibraries).toBe(key);
     expect(config.enabledLibraries).toEqual(['general', key]);
     expect(config.libraries[0]!.entries[0]!.id).toBe(key);
   });

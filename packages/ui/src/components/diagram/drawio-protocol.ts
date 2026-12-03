@@ -5,6 +5,7 @@ import {
   DRAWIO_LIBS_BY_KIND,
   DRAWIO_ORIGIN,
 } from '../../constants/drawio.constant';
+import { drawioLibraryKey } from '../../lib/drawio-libraries';
 
 export { DRAWIO_ORIGIN };
 
@@ -30,8 +31,12 @@ export function customLibraryFor(kind?: PracticalKindValue): string | undefined 
  * configuration (the `configure` event) before it starts, and the host answers with the library.
  */
 export function buildDrawioEmbedUrl(kind?: PracticalKindValue): string {
-  const libs = (kind && DRAWIO_LIBS_BY_KIND[kind]) ?? DRAWIO_DEFAULT_LIBS;
-  const configure = customLibraryFor(kind) ? '&configure=1' : '';
+  const custom = customLibraryFor(kind);
+  // The custom library's key must be in `libs` too, or draw.io leaves its section out.
+  const libs = custom
+    ? drawioLibraryKey(custom)
+    : ((kind && DRAWIO_LIBS_BY_KIND[kind]) ?? DRAWIO_DEFAULT_LIBS);
+  const configure = custom ? '&configure=1' : '';
   return `${DRAWIO_ORIGIN}/?embed=1&proto=json&spin=1&libs=${libs}${configure}&ui=min&noSaveBtn=1&noExitBtn=1&saveAndExit=0`;
 }
 

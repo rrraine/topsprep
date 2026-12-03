@@ -11,14 +11,8 @@ export const DRAWIO_DEFAULT_LIBS = 'uml';
  * diagram kind. Kinds not listed fall back to `DRAWIO_DEFAULT_LIBS`.
  */
 export const DRAWIO_LIBS_BY_KIND: Partial<Record<PracticalKindValue, string>> = {
-  // These open with draw.io's small `general` library (boxes, text, lines — what a diagram needs
-  // when a shape is missing from the custom one) plus their own custom library below. An empty
-  // `libs=` is not an option: draw.io treats it as unset and opens every default library.
-  USE_CASE: 'general',
-  CLASS: 'general',
-  SEQUENCE: 'general',
-  ACTIVITY: 'general',
-  STATE: 'general',
+  // USE_CASE, CLASS, SEQUENCE, ACTIVITY and STATE have no built-in library: they open with their
+  // own custom one (`DRAWIO_CUSTOM_LIB_BY_KIND`), which `buildDrawioEmbedUrl` puts in `libs`.
   ERD: 'er',
   FLOWCHART: 'flowchart',
   // Architecture questions (deployment, component, package, object, timing…) need nodes, servers,

@@ -221,8 +221,9 @@ export const drawioLibraryKey = (name: string): string => `tp-${name}`;
 
 /**
  * @description The `config` for draw.io's `{ action: 'configure', config }` message: one custom
- * library holding `name`'s shapes, opened in the sidebar next to `general`. `null` for an unknown
- * name.
+ * library holding `name`'s shapes, which is the only section the sidebar opens with (`general` stays
+ * available under More Shapes). The URL's `libs` must name the same key, or draw.io ignores the
+ * custom section. `null` for an unknown name.
  */
 export async function drawioConfigureConfig(name: string): Promise<Record<string, unknown> | null> {
   const entries = Object.hasOwn(LIBRARIES, name) ? LIBRARIES[name] : undefined;
@@ -251,7 +252,7 @@ export async function drawioConfigureConfig(name: string): Promise<Record<string
         ],
       },
     ],
-    defaultLibraries: `${key};general`,
+    defaultLibraries: key,
     enabledLibraries: ['general', key],
   };
 }

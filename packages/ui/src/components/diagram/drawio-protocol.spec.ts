@@ -15,12 +15,15 @@ describe('buildDrawioEmbedUrl', () => {
   it('keeps the UML library when no kind is given', () => {
     expect(buildDrawioEmbedUrl()).toBe(urlWithLibs('uml'));
   });
-  it.each(['USE_CASE', 'CLASS', 'SEQUENCE', 'ACTIVITY', 'STATE'] as const)(
-    'opens %s with general shapes and asks for its custom library (configure=1)',
-    (kind) => {
-      expect(buildDrawioEmbedUrl(kind)).toBe(urlWithLibs('general', '&configure=1'));
-    },
-  );
+  it.each([
+    ['USE_CASE', 'use-case'],
+    ['CLASS', 'class'],
+    ['SEQUENCE', 'sequence'],
+    ['ACTIVITY', 'activity'],
+    ['STATE', 'state'],
+  ] as const)('opens %s with only its custom library (configure=1)', (kind, name) => {
+    expect(buildDrawioEmbedUrl(kind)).toBe(urlWithLibs(`tp-${name}`, '&configure=1'));
+  });
   it('loads the entity-relation library for ERD', () => {
     expect(buildDrawioEmbedUrl('ERD')).toBe(urlWithLibs('er'));
   });
