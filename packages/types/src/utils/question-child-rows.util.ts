@@ -4,6 +4,7 @@ import {
   PRACTICAL_KINDS,
   type PracticalKindValue,
 } from '../constants/practical.constant.js';
+import { classifyDrawnStatement } from './drawn-sub-question.util.js';
 import type { CreateContentBankItemInput } from '../interfaces/content-bank-item.interface.js';
 import type { PracticeItemContext } from '../interfaces/practice-item-context.interface.js';
 
@@ -26,15 +27,30 @@ export function countSubQuestionParts(questionText: string): number {
  * for a written part (`///(1)`). Same length as `countSubQuestionParts`; empty for a question with
  * no `///SUBQUESTIONS` block. An unknown or non-diagram kind (anything not in `PRACTICAL_KINDS`, or
  * `CODE`) reads as a written part, so a typo never turns into a canvas.
+ *
+ * With `infer`, an unmarked part whose own wording is a plain "draw the … diagram" request (nothing
+ * asked in words alongside it) also counts as drawn, so questions written before the marker existed
+ * show the canvas without being edited. Authoring checks use the default (explicit markers only).
  */
-export function parseSubQuestionPartKinds(questionText: string): (PracticalKindValue | null)[] {
+export function parseSubQuestionPartKinds(
+  questionText: string,
+  options: { infer?: boolean } = {},
+): (PracticalKindValue | null)[] {
   const markerIndex = questionText.indexOf(SUBQUESTIONS_MARKER);
   if (markerIndex === -1) return [];
-  return [...questionText.slice(markerIndex).matchAll(SUB_PART_HEADER)].map((match) => {
+  const block = questionText.slice(markerIndex + SUBQUESTIONS_MARKER.length);
+  const headers = [...block.matchAll(SUB_PART_HEADER)];
+  return headers.map((match, position) => {
     const kind = match[2] as PracticalKindValue | undefined;
-    return kind && (PRACTICAL_KINDS as readonly string[]).includes(kind) && isDiagramKind(kind)
-      ? kind
-      : null;
+    if (kind) {
+      return (PRACTICAL_KINDS as readonly string[]).includes(kind) && isDiagramKind(kind)
+        ? kind
+        : null;
+    }
+    if (!options.infer) return null;
+    const start = match.index! + match[0].length;
+    const end = headers[position + 1]?.index ?? block.length;
+    return classifyDrawnStatement(block.slice(start, end)).kind;
   });
 }
 

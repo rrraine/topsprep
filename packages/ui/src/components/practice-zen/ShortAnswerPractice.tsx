@@ -938,7 +938,7 @@ function ModelAnswerPanel({
           {parts.map((part, index) => (
             <li key={index} className="flex flex-col gap-1">
               <span className="text-[11px] font-bold text-pb-ink">Question {index + 1}</span>
-              {partKinds[index] ? (
+              {partKinds[index] && /<mxGraphModel|<mxfile/.test(part) ? (
                 <div className="overflow-hidden rounded-xl border border-pb-border bg-pb-surface">
                   <DrawioCanvas
                     value={part}

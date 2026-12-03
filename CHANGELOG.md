@@ -28,6 +28,7 @@ validates this file in CI.
 
 ### Student
 
+- **Older diagram questions now open the draw.io editor too.** Sub-questions such as "Draw the UML class diagram" in 51 existing questions used to show a text box. They now open draw.io, and the ones that asked for a drawing and an explanation at once were split into a drawing part and a written part. (PR #109)
 - **Questions that ask you to draw a diagram now open the draw.io editor, even when they are one part of a multi-part question.** A part such as "Draw the UML class diagram" shows the diagram editor under its Question 1 / Question 2 button, while written parts keep the textbox. This works in Practice, the Mock Exam and the TOPCIT Simulation Exam, and the diagram is graded against a model diagram.
 - **The TOPCIT Simulation Exam now looks like the Mock Exam.** It uses the same exam screen, with
   every question of the paper in one list on the left, in paper order. (PR #104)

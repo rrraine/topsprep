@@ -231,7 +231,10 @@ function buildDefaultFormState(
   const { stem, parts } = splitSubQuestionPrompt(initialValues?.question ?? '');
   const partAnswers =
     parts.length > 1 ? splitLabelledModelAnswer(modelAnswerText, parts.length) : [];
-  const kinds = subQuestionKindsForDisplay(initialValues?.question ?? '', parts.length);
+  // Explicit markers only: the form shows what is stored, never a guess from the wording.
+  const kinds = subQuestionKindsForDisplay(initialValues?.question ?? '', parts.length, {
+    infer: false,
+  });
   const subQuestions: SubQuestionDraft[] =
     parts.length > 1
       ? parts.map((prompt, index) => ({

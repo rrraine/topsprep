@@ -20,7 +20,9 @@
     "import:practical-questions": "pnpm --filter @topsprep/db import:practical-questions",
     "import:simulation-exam": "pnpm --filter @topsprep/db import:simulation-exam",
     "publish:simulation-exam": "pnpm --filter @topsprep/db publish:simulation-exam",
-    "list:practical-candidates": "pnpm --filter @topsprep/db list:practical-candidates"
+    "list:practical-candidates": "pnpm --filter @topsprep/db list:practical-candidates",
+    "list:drawn-subquestions": "pnpm --filter @topsprep/db list:drawn-subquestions",
+    "convert:drawn-subquestions": "pnpm --filter @topsprep/db convert:drawn-subquestions"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.2",

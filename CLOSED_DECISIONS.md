@@ -36,6 +36,8 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-12-03 — Existing "draw the diagram" sub-questions: fix both the app and the data; one sub-question asks for either a drawing or text, never both.** 51 published Descriptive/Critical Thinking questions had a sub-question like "Draw the UML class diagram" stored as a written part (`///(n)`), so students got a textbox. Confirmed with the developer: (1) the app treats an unmarked part whose own wording is a plain "draw/create/design … diagram" request as drawn (`classifyDrawnStatement`, `parseSubQuestionPartKinds(..., { infer: true })`), grading against the text model answer when no model diagram exists; a part that also asks for words ("and discuss", "in words", "(describe)") is never auto-drawn; (2) the data is converted with `pnpm convert:drawn-subquestions` (dry run by default, `--apply` to write): the marker `///(n:KIND)` is added and a new draw.io model diagram replaces the text model answer; the 3 mixed parts were split into a drawn and a written sub-question with the points halved; 2 "Draw (describe)" parts were reworded to plain drawing requests. Applied to the dev database on 2026-12-03. No schema change. Rejected alternative: leave the data to admins.
+
 - **2026-12-03 — A sub-question can be answered by drawing a diagram (`///(n:KIND)`).** A
   Descriptive/Critical Thinking question whose sub-question says "draw the UML class diagram" used
   to show a textbox, because an item has one type and only `diagram` items opened draw.io. Confirmed

@@ -27,7 +27,9 @@
     "import:practical-questions": "tsx src/import-practical-questions.ts",
     "import:simulation-exam": "tsx src/import-simulation-exam.ts",
     "publish:simulation-exam": "tsx src/publish-simulation-exam.ts",
-    "list:practical-candidates": "tsx src/list-practical-candidates.ts"
+    "list:practical-candidates": "tsx src/list-practical-candidates.ts",
+    "list:drawn-subquestions": "tsx src/list-drawn-subquestion-candidates.ts",
+    "convert:drawn-subquestions": "tsx src/convert-drawn-subquestions.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.0",
