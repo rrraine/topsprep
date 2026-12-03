@@ -611,6 +611,29 @@ describe('GradingService', () => {
       expect(diagramCall.question).toContain('Grade sub-question 1 of 2 only');
     });
 
+    it('grades a drawn part against a text model answer when the question has no model diagram yet', async () => {
+      ai.gradeWithRubric.mockResolvedValue({ succeeded: true, criteria: [], feedback: null });
+      ai.gradeWithRubricParts.mockResolvedValue({ succeeded: true, parts: [] });
+      const textModel = item({
+        type: 'DESCRIPTIVE',
+        criticalThinkingScore: null,
+        mcqOption: null,
+        modelAnswer: {
+          modelText: ['Classes: User and Post, User 1 to many Post.', 'Followers see posts.'],
+        },
+        questionText:
+          'A social media app.\n\n///SUBQUESTIONS\n///(1)\nDraw the UML class diagram.\n///(2)\nExplain the feed.',
+      });
+
+      await service.grade(textModel, answer(studentXml));
+
+      const diagramCall = ai.gradeWithRubric.mock.calls.find(
+        ([request]) => (request as { itemKind: string }).itemKind === 'Diagram Design',
+      )![0] as { modelAnswer: string; studentAnswer: string };
+      expect(diagramCall.modelAnswer).toBe('Classes: User and Post, User 1 to many Post.');
+      expect(diagramCall.studentAnswer).toContain('Member');
+    });
+
     it('scores a blank drawn part 0 without calling the AI for it', async () => {
       ai.gradeWithRubric.mockResolvedValue({
         succeeded: true,

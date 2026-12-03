@@ -1,5 +1,14 @@
+import {
+  classifyDrawnStatement,
+  guessDiagramKind,
+  parseSubQuestionPartKinds,
+} from '@topsprep/types';
 import { describe, expect, it } from 'vitest';
-import { findPracticalCandidates, parsePracticalQuestionFile } from './practical-questions.util.js';
+import {
+  findDrawnSubQuestionCandidates,
+  findPracticalCandidates,
+  parsePracticalQuestionFile,
+} from './practical-questions.util.js';
 
 const TOPIC = '0190aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee';
 
@@ -115,5 +124,120 @@ describe('findPracticalCandidates', () => {
       { id: 'c', text: 'Explain TCP.' },
     ]);
     expect(ids).toEqual(['a', 'b']);
+  });
+});
+
+const multiPart = (...parts: string[]): string =>
+  [
+    'A social media app has users who follow users.',
+    '///SUBQUESTIONS',
+    ...parts.map((part, i) => `///(${i + 1})\n${part}`),
+  ].join('\n');
+
+describe('findDrawnSubQuestionCandidates', () => {
+  it('finds a written sub-question that asks for a diagram, with its kind', () => {
+    const text = multiPart('Draw the UML class diagram.', 'Explain how the feed is built.');
+    expect(findDrawnSubQuestionCandidates([{ id: 'q1', text }])).toEqual([
+      {
+        id: 'q1',
+        part: 1,
+        kind: 'CLASS',
+        mixed: false,
+        statement: 'Draw the UML class diagram.',
+      },
+    ]);
+  });
+
+  it('skips a part already marked as drawn, and questions with no sub-questions', () => {
+    const marked = multiPart('Draw it.').replace('///(1)', '///(1:CLASS)');
+    expect(findDrawnSubQuestionCandidates([{ id: 'q1', text: marked }])).toEqual([]);
+    expect(
+      findDrawnSubQuestionCandidates([{ id: 'q2', text: 'Draw a class diagram for a library.' }]),
+    ).toEqual([]);
+  });
+
+  it('does not flag a part that only refers to or explains a diagram', () => {
+    const text = multiPart(
+      'Explain the class diagram in the [Context].',
+      'What does the arrow mean?',
+    );
+    expect(findDrawnSubQuestionCandidates([{ id: 'q1', text }])).toEqual([]);
+  });
+
+  it('reports every drawn part of a question', () => {
+    const text = multiPart('Create a use case diagram.', 'Design an ERD for the data.');
+    expect(
+      findDrawnSubQuestionCandidates([{ id: 'q1', text }]).map((c) => [c.part, c.kind]),
+    ).toEqual([
+      [1, 'USE_CASE'],
+      [2, 'ERD'],
+    ]);
+  });
+});
+
+describe('guessDiagramKind', () => {
+  it('maps wording to a kind and falls back to other diagram', () => {
+    expect(guessDiagramKind('Draw the sequence diagram')).toBe('SEQUENCE');
+    expect(guessDiagramKind('Draw the activity diagram with swimlanes')).toBe('ACTIVITY');
+    expect(guessDiagramKind('Draw a state machine diagram')).toBe('STATE');
+    expect(guessDiagramKind('Draw a flow chart')).toBe('FLOWCHART');
+    expect(guessDiagramKind('Draw a network diagram')).toBe('OTHER_DIAGRAM');
+  });
+});
+
+describe('classifyDrawnStatement', () => {
+  it('treats a plain drawing request as drawn, with its kind', () => {
+    expect(classifyDrawnStatement('Draw the UML use case diagram. (15 pts)')).toEqual({
+      kind: 'USE_CASE',
+      mixed: false,
+    });
+    expect(
+      classifyDrawnStatement('Draw the UML state machine diagram including the `do` activity.')
+        .kind,
+    ).toBe('STATE');
+  });
+
+  it('keeps a request that also asks for words out of the drawn parts, flagged for splitting', () => {
+    expect(classifyDrawnStatement('Draw (describe) an object diagram for an order.')).toEqual({
+      kind: null,
+      mixed: true,
+    });
+    expect(
+      classifyDrawnStatement('Draw the deployment diagram in words and discuss one trade-off.')
+        .mixed,
+    ).toBe(true);
+    expect(
+      classifyDrawnStatement(
+        'Propose and draw a better class diagram, and discuss when it is enough.',
+      ).mixed,
+    ).toBe(true);
+  });
+
+  it('ignores a statement that is not a drawing request', () => {
+    expect(classifyDrawnStatement('Explain why the link is composition.')).toEqual({
+      kind: null,
+      mixed: false,
+    });
+  });
+});
+
+describe('parseSubQuestionPartKinds (inferred)', () => {
+  const text = [
+    'A social media app.',
+    '///SUBQUESTIONS',
+    '///(1)',
+    'Draw the UML class diagram.',
+    '///(2)',
+    'Explain how the feed is built.',
+    '///(3:SEQUENCE)',
+    'Draw the sequence of a post.',
+  ].join('\n');
+
+  it('reads only explicit markers by default', () => {
+    expect(parseSubQuestionPartKinds(text)).toEqual([null, null, 'SEQUENCE']);
+  });
+
+  it('also treats an unmarked plain "draw the diagram" part as drawn when inferring', () => {
+    expect(parseSubQuestionPartKinds(text, { infer: true })).toEqual(['CLASS', null, 'SEQUENCE']);
   });
 });

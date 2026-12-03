@@ -94,7 +94,7 @@ function drawnPartKinds(
   partCount: number,
 ): { partKinds: (PracticalKindValue | null)[] } | Record<string, never> {
   if (partCount < 2 || !row.questionText) return {};
-  const kinds = parseSubQuestionPartKinds(row.questionText);
+  const kinds = parseSubQuestionPartKinds(row.questionText, { infer: true });
   if (kinds.length !== partCount || kinds.every((kind) => kind === null)) return {};
   return { partKinds: kinds };
 }

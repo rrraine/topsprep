@@ -103,15 +103,17 @@ export function splitPromptForDisplay(
 }
 
 /**
- * @description The diagram kind each sub-question is drawn as (`///(1:CLASS)`), or `null` for a
+ * @description The diagram kind each sub-question is drawn as (`///(1:CLASS)`, or — unless
+ * `infer` is turned off — an unmarked part that plainly asks to draw one), or `null` for a
  * written part — exactly `count` entries, or an empty array when the prompt has no drawn part (or
  * its markers don't match `count`), so a written-only question changes nothing.
  */
 export function subQuestionKindsForDisplay(
   prompt: string,
   count: number,
+  options: { infer?: boolean } = { infer: true },
 ): (PracticalKindValue | null)[] {
   if (count < 2) return [];
-  const kinds = parseSubQuestionPartKinds(prompt);
+  const kinds = parseSubQuestionPartKinds(prompt, options);
   return kinds.length === count && kinds.some((kind) => kind !== null) ? kinds : [];
 }
