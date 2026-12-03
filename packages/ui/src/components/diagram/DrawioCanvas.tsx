@@ -10,7 +10,8 @@ import {
   DRAWIO_ORIGIN,
 } from '../../constants/drawio.constant';
 import { createDebouncedEmitter } from './debounced-emitter';
-import { buildDrawioEmbedUrl, parseDrawioMessage } from './drawio-protocol';
+import { drawioConfigureConfig } from '../../lib/drawio-libraries';
+import { buildDrawioEmbedUrl, customLibraryFor, parseDrawioMessage } from './drawio-protocol';
 
 export interface DrawioCanvasProps {
   /** draw.io XML to load. Only read when the editor starts (and on Retry), not on every change. */
@@ -61,6 +62,8 @@ export function DrawioCanvas({
   const [attempt, setAttempt] = useState(0);
   // Keep the latest props in refs so the message listener does not need re-subscribing.
   const valueRef = useRef(value);
+  const kindRef = useRef(kind);
+  kindRef.current = kind;
   const onChangeRef = useRef(onChange);
   const readOnlyRef = useRef(readOnly);
   const onPendingChangeRef = useRef(onPendingChange);
@@ -102,7 +105,18 @@ export function DrawioCanvas({
       if (!frameWindow) return;
       const parsed = parseDrawioMessage(event, frameWindow);
       if (!parsed) return;
-      if (parsed.kind === 'init') {
+      if (parsed.kind === 'configure') {
+        // The editor waits for this before it starts: hand it the kind's own shape library.
+        const libraryName = customLibraryFor(kindRef.current);
+        void (libraryName ? drawioConfigureConfig(libraryName) : Promise.resolve(null)).then(
+          (config) => {
+            frameRef.current?.contentWindow?.postMessage(
+              JSON.stringify({ action: 'configure', config: config ?? {} }),
+              DRAWIO_ORIGIN,
+            );
+          },
+        );
+      } else if (parsed.kind === 'init') {
         clearTimeout(failTimer);
         frameWindow.postMessage(
           JSON.stringify({

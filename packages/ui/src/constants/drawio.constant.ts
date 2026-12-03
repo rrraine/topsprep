@@ -11,13 +11,25 @@ export const DRAWIO_DEFAULT_LIBS = 'uml';
  * diagram kind. Kinds not listed fall back to `DRAWIO_DEFAULT_LIBS`.
  */
 export const DRAWIO_LIBS_BY_KIND: Partial<Record<PracticalKindValue, string>> = {
-  USE_CASE: 'uml',
-  CLASS: 'uml',
-  SEQUENCE: 'uml',
-  ACTIVITY: 'uml',
-  STATE: 'uml',
+  // USE_CASE, CLASS, SEQUENCE, ACTIVITY and STATE have no built-in library: they open with their
+  // own custom one (`DRAWIO_CUSTOM_LIB_BY_KIND`), which `buildDrawioEmbedUrl` puts in `libs`.
   ERD: 'er',
   FLOWCHART: 'flowchart',
+  // Architecture questions (deployment, component, package, object, timing…) need nodes, servers,
+  // databases, clouds and arrows that the UML library alone does not have.
+  OTHER_DIAGRAM: 'general;uml;network;arrows2',
+};
+
+/**
+ * Custom shape library (see `lib/drawio-libraries.ts`) a kind's editor is given inline through
+ * draw.io's `configure` message, by library name.
+ */
+export const DRAWIO_CUSTOM_LIB_BY_KIND: Partial<Record<PracticalKindValue, string>> = {
+  USE_CASE: 'use-case',
+  CLASS: 'class',
+  SEQUENCE: 'sequence',
+  ACTIVITY: 'activity',
+  STATE: 'state',
 };
 
 /** How long to wait for the editor's `init` event before showing an error with a Retry button. */

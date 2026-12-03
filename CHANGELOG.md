@@ -29,6 +29,7 @@ validates this file in CI.
 
 ### Student
 
+- **UML diagram questions now open the drawing editor with a short list of shapes.** Use case, class, sequence, activity and state questions list the shapes that diagram uses (use case diagrams get a system boundary box), and architecture questions such as deployment and component diagrams also get server, database, cloud and arrow shapes. (PR #111)
 - **Older diagram questions now open the draw.io editor too.** Sub-questions such as "Draw the UML class diagram" in 51 existing questions used to show a text box. They now open draw.io, and the ones that asked for a drawing and an explanation at once were split into a drawing part and a written part. (PR #109)
 - **A bad connection can no longer trap you in the Mock Exam.** Submit now sends any answer that could not be saved along with the submission, so the exam always goes through and those answers are still graded. A save that stalls is cancelled and retried after 15 seconds instead of hanging, and an answer the server refuses stops retrying instead of blocking Submit forever. (PR #108)
 - **Questions that ask you to draw a diagram now open the draw.io editor, even when they are one part of a multi-part question.** A part such as "Draw the UML class diagram" shows the diagram editor under its Question 1 / Question 2 button, while written parts keep the textbox. This works in Practice, the Mock Exam and the TOPCIT Simulation Exam, and the diagram is graded against a model diagram.
