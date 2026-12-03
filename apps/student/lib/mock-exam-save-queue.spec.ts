@@ -149,4 +149,34 @@ describe('MockExamSaveQueue', () => {
 
     expect(await queue.flush(10)).toEqual(['q1']);
   });
+
+  it('lists every answer the server has not confirmed, so Submit can send them along', async () => {
+    const save = vi.fn().mockRejectedValue(new Error('offline'));
+    const queue = new MockExamSaveQueue({
+      attemptId: 'a1',
+      save,
+      sleep: noWait,
+      retryDelaysMs: [1],
+    });
+
+    queue.enqueue('q1', 'first');
+    queue.enqueue('q2', 'second');
+    await queue.flush();
+
+    expect(queue.unsavedAnswers()).toEqual([
+      { questionId: 'q1', value: 'first' },
+      { questionId: 'q2', value: 'second' },
+    ]);
+  });
+
+  it('reports nothing unsaved once the server confirmed everything', async () => {
+    const queue = new MockExamSaveQueue({
+      attemptId: 'a1',
+      save: vi.fn().mockResolvedValue(undefined),
+      sleep: noWait,
+    });
+    queue.enqueue('q1', 'hello');
+    await queue.flush();
+    expect(queue.unsavedAnswers()).toEqual([]);
+  });
 });

@@ -514,11 +514,16 @@ export class MockExamService {
    * transaction. Unanswered items score 0 and aren't recorded as responses (no evidence either
    * way); an answer that fails validation scores 0 like a wrong answer.
    */
-  async submitAttempt(userId: string, attemptId: string): Promise<SubmitMockExamResult> {
+  async submitAttempt(
+    userId: string,
+    attemptId: string,
+    unsavedAnswers: ReadonlyArray<{ questionId: string; value: string; language?: string }> = [],
+  ): Promise<SubmitMockExamResult> {
     const session = await this.loadOwnAttempt(userId, attemptId);
     if (session.status !== SessionStatus.IN_PROGRESS) {
       throw new ConflictException('This Mock Exam has already been submitted');
     }
+    await this.applyUnsavedAnswers(attemptId, session, unsavedAnswers);
 
     const slots = await this.prisma.mockExamItem.findMany({
       where: { sessionId: attemptId },
@@ -971,6 +976,41 @@ export class MockExamService {
       throw new NotFoundException('Mock Exam not found');
     }
     return session;
+  }
+
+  /**
+   * Stores answers the browser could not autosave (a poor connection) just before grading, so a
+   * failing save never blocks Submit and those answers still count. Best effort per answer: one
+   * that fails the same size/language checks as an autosave, or is for an item outside this
+   * attempt, is skipped (it then grades as whatever is already saved). Nothing is written once
+   * the deadline plus grace has passed — same rule as an autosave.
+   */
+  private async applyUnsavedAnswers(
+    attemptId: string,
+    session: PracticeSession,
+    answers: ReadonlyArray<{ questionId: string; value: string; language?: string }>,
+  ): Promise<void> {
+    if (answers.length === 0 || this.isPastGrace(session)) return;
+    for (const entry of answers) {
+      const answer: StoredAnswer = { value: entry.value, language: entry.language };
+      try {
+        await this.assertAnswerWithinItemLimits(entry.questionId, answer);
+        await this.prisma.mockExamItem.updateMany({
+          where: { sessionId: attemptId, questionId: entry.questionId },
+          data: {
+            answer: {
+              value: answer.value,
+              ...(answer.language ? { language: answer.language } : {}),
+            },
+            savedAt: new Date(),
+          },
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Unsaved answer for ${entry.questionId} skipped at submit: ${(error as Error).message}`,
+        );
+      }
+    }
   }
 
   private async assertOpenForAnswers(userId: string, attemptId: string): Promise<void> {

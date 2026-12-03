@@ -59,6 +59,7 @@ import {
   FlagMockExamItemDto,
   SaveMockExamAnswerDto,
   StartMockExamDto,
+  SubmitMockExamDto,
 } from './dto/mock-exam.dto.js';
 import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
 import { SubmitPreAssessmentDto } from './dto/submit-pre-assessment.dto.js';
@@ -478,8 +479,9 @@ export class StudentController {
   submitMockExam(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) attemptId: string,
+    @Body() dto: SubmitMockExamDto,
   ): Promise<SubmitMockExamResult> {
-    return this.mockExamService.submitAttempt(user.id, attemptId);
+    return this.mockExamService.submitAttempt(user.id, attemptId, dto?.answers ?? []);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
