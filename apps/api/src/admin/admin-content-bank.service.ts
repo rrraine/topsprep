@@ -110,6 +110,31 @@ export class AdminContentBankService {
     };
   }
 
+  /**
+   * @description Edits a published question in place, for an Admin or Admin reviewer. It stays
+   * published, so there is no second approval: the change is recorded in the activity history
+   * (with who made it) and the other admins are told.
+   */
+  async updatePublishedItem(
+    id: string,
+    input: CreateContentBankItemDto,
+    actorId: string,
+  ): Promise<void> {
+    const edited = await this.contentBank.updatePublishedContent(id, input);
+    await this.reviewQueue.recordActivity({
+      kind: 'edited',
+      actorId,
+      questionId: id,
+      questionAuthorId: null,
+      question: edited.question,
+      topicName: edited.topicName,
+    });
+    await this.notifyOtherAdmins(actorId, {
+      kind: 'edited',
+      subject: { ...edited, status: 'published' },
+    });
+  }
+
   async updateItemStatus(
     id: string,
     status: ContentBankStatus,

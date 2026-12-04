@@ -189,6 +189,20 @@ export class AdminController {
     return this.adminContentBank.getItem(id, user);
   }
 
+  /** New content for a PUBLISHED question, which stays published. Drafts and questions under
+   *  review are edited through `PUT review-queue/:id`. `status` in the body is ignored. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
+  @Put('content-bank/items/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  updateContentBankItem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateContentBankItemDto,
+  ): Promise<void> {
+    return this.adminContentBank.updatePublishedItem(id, dto, user.id);
+  }
+
   /** Publishing is gated by role (the Admin reviewer approves) — the id never changes when a
    *  draft is published; it just gains a `QuestionItem` marker on the same `Question` row. */
   @UseGuards(JwtAuthGuard, RolesGuard)

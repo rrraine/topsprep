@@ -136,7 +136,7 @@ export interface ContentBankItemDetail {
   status: ContentBankStatus;
   /** Points the item is worth (fixed per type). */
   points: number;
-  topic: { code: string; name: string };
+  topic: { id: string; code: string; name: string };
   /** Syllabus Domain code, e.g. `M2`. */
   moduleCode: string;
   /** ISO 8601. */
@@ -144,6 +144,9 @@ export interface ContentBankItemDetail {
   /** ISO 8601. */
   lastUpdated: string;
   content: ContentBankItemContent;
+  /** `null` when the question can be edited from the Content Bank (published ones), otherwise
+   *  why not and where to edit it instead. */
+  editBlockedReason: string | null;
   /** Statuses the viewing admin may move this item to now, empty when none. */
   allowedStatuses: ContentBankStatus[];
   /** Why a move the admin might expect isn't offered (e.g. their own submission), else `null`. */

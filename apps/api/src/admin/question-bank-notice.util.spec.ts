@@ -61,6 +61,18 @@ describe('describeQuestionBankEvent', () => {
     });
   });
 
+  it('says a published question was edited and is still live', () => {
+    expect(
+      describeQuestionBankEvent('Ana Cruz', {
+        kind: 'edited',
+        subject: subject({ status: 'published' }),
+      }),
+    ).toEqual({
+      title: 'Published question edited',
+      body: 'Ana Cruz edited a published question. It is still live.\n\n"Which normal form removes transitive dependencies?"\nTopic: Normalization',
+    });
+  });
+
   it('shortens a long question to an excerpt', () => {
     const notice = describeQuestionBankEvent('Ana Cruz', {
       kind: 'created',

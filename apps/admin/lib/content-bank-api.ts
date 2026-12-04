@@ -196,6 +196,24 @@ export async function fetchContentBankItem(
 }
 
 /**
+ * @description Saves new content for a PUBLISHED question; it stays published. Throws a
+ * `ContentBankRequestError` with the server's reason when it can't be saved (e.g. 409: the type
+ * can't change once students have answered it).
+ */
+export async function updatePublishedContentBankItem(
+  id: string,
+  payload: CreateContentBankItemInput,
+): Promise<void> {
+  const response = await authorizedFetch(itemUrl(id), {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify(payload),
+  });
+  await throwUnlessOk(response, "Couldn't save your changes.");
+}
+
+/**
  * @description Moves a question to another status. Publishing an Under review question is an
  * approval and returns a new id (the live item), so callers should use the returned `id` from then on.
  */

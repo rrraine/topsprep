@@ -46,7 +46,9 @@ import {
   exportContentBankItems,
   fetchSyllabusTaxonomy,
   importContentBankItems,
+  updatePublishedContentBankItem,
 } from '../../lib/content-bank-api';
+import { toEditInput } from '../../lib/to-edit-input';
 import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
 import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
 import { useAdminRole } from '../_components/AdminRoleProvider';
@@ -71,8 +73,8 @@ import { QuestionDetailModal } from './_components/QuestionDetailModal';
  * `useContentBankItems` (`GET /admin/content-bank/items`): the server does the search, filtering,
  * sorting and paging, so only the rows on screen are ever loaded ("Show More" fetches the next page).
  *
- * Each row opens in the View question modal (no page change), where the admin can move its status
- * or delete it. Every delete goes through `DeleteQuestionConfirmModal` first. Adds, imports, status
+ * Each row opens in the View question modal (no page change), where the admin can move its status,
+ * edit a published question in place, or delete it. Every delete goes through `DeleteQuestionConfirmModal` first. Adds, imports, status
  * changes and deletes each notify the other admins (server-side), and the table refetches after
  * each one.
  */
@@ -171,6 +173,36 @@ export default function AdminContentBankPage(): React.JSX.Element {
       topic: item.topic.name,
       status: item.status,
     });
+  };
+
+  // Same hand-off for Edit: the View modal closes while the form is up, and Cancel brings it back.
+  const [editTarget, setEditTarget] = useState<ContentBankItemDetail | null>(null);
+
+  const handleEditFromView = (item: ContentBankItemDetail): void => {
+    if (taxonomy.length === 0) {
+      toast.error("Couldn't load the syllabus topics, so this question can't be edited right now.");
+      return;
+    }
+    setViewingId(null);
+    setEditTarget(item);
+  };
+
+  const handleCancelEdit = (): void => {
+    if (editTarget) setViewingId(editTarget.id);
+    setEditTarget(null);
+  };
+
+  const handleSaveEdit = async (input: CreateContentBankItemInput): Promise<void> => {
+    if (!editTarget) return;
+    try {
+      await updatePublishedContentBankItem(editTarget.id, input);
+      toast.success('Changes saved. The question is still published.');
+      setViewingId(editTarget.id);
+      setEditTarget(null);
+      refetch();
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : "Couldn't save your changes.");
+    }
   };
 
   const handleCancelDelete = (): void => {
@@ -469,6 +501,15 @@ export default function AdminContentBankPage(): React.JSX.Element {
         statusOptions={authoringStatuses}
       />
 
+      <AddQuestionModal
+        open={editTarget !== null}
+        onClose={handleCancelEdit}
+        onSubmit={handleSaveEdit}
+        taxonomy={taxonomy}
+        initialValues={editTarget ? toEditInput(editTarget, 'published') : undefined}
+        mode="edit"
+      />
+
       <ImportCsvModal
         open={isImportCsvOpen}
         onClose={() => setIsImportCsvOpen(false)}
@@ -480,6 +521,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
         itemId={viewingId}
         onClose={() => setViewingId(null)}
         onRequestDelete={isAdmin ? handleDeleteFromView : undefined}
+        onRequestEdit={handleEditFromView}
         onStatusChanged={handleStatusChanged}
       />
 
