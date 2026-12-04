@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -16,6 +17,7 @@ import {
 import type {
   AdminDashboardOverview,
   AdminProfileOverview,
+  BulkContentBankResponse,
   ContentBankItemDetail,
   ContentBankListResponse,
   ImportContentBankItemsResponse,
@@ -41,6 +43,10 @@ import { AdminNotificationsService } from './admin-notifications.service.js';
 import { AdminReviewQueueService } from './admin-review-queue.service.js';
 import { AdminService } from './admin.service.js';
 import { AdminUserProfileService } from './admin-user-profile.service.js';
+import {
+  BulkDeleteContentBankItemsDto,
+  BulkUpdateContentBankStatusDto,
+} from './dto/bulk-content-bank.dto.js';
 import { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { ImportContentBankItemsDto } from './dto/import-content-bank-items.dto.js';
@@ -135,6 +141,41 @@ export class AdminController {
     @Body() dto: ImportContentBankItemsDto,
   ): Promise<ImportContentBankItemsResponse> {
     return this.adminContentBank.importItems(dto.items, user);
+  }
+
+  /** The list's current search and filters as a CSV file (metadata only, no answer keys).
+   *  Declared before `items/:id`, or "export" would be read as an id. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
+  @Get('content-bank/items/export')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="content-bank.csv"')
+  exportContentBankItems(@Query() query: ListContentBankItemsDto): Promise<string> {
+    return this.adminContentBank.exportCsv(query);
+  }
+
+  /** Moves several questions at once; the ones that aren't allowed come back in `failed`. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('content-bank/items/bulk-status')
+  @HttpCode(HttpStatus.OK)
+  bulkUpdateContentBankStatus(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: BulkUpdateContentBankStatusDto,
+  ): Promise<BulkContentBankResponse> {
+    return this.adminContentBank.bulkUpdateStatus(dto.ids, dto.status, user.id);
+  }
+
+  /** Deletes several questions at once; the ones that aren't allowed come back in `failed`. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('content-bank/items/bulk-delete')
+  @HttpCode(HttpStatus.OK)
+  bulkDeleteContentBankItems(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: BulkDeleteContentBankItemsDto,
+  ): Promise<BulkContentBankResponse> {
+    return this.adminContentBank.bulkDelete(dto.ids, user.id);
   }
 
   /** One question in full, with answer keys and what this admin may do with it. */

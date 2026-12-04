@@ -50,6 +50,11 @@ export interface ContentBankTableProps {
   onEditItem?: (item: ContentBankItem) => void;
   onDeleteItem?: (item: ContentBankItem) => void;
   onShowMore?: () => void;
+  /** Ids of the rows ticked for a bulk action. A checkbox column shows when `onToggleRow` is set. */
+  selectedIds?: ReadonlySet<string>;
+  onToggleRow?: (item: ContentBankItem) => void;
+  /** The header checkbox: ticks every row on screen, or clears them when all are ticked. */
+  onToggleAllRows?: () => void;
   /** The column the rows are sorted by, if any. */
   sort?: { columnId: string; direction: 'asc' | 'desc' } | null;
   /** Ids of the columns whose header can be clicked to sort. Needs `onSortChange`. */
@@ -77,6 +82,9 @@ export function ContentBankTable({
   onEditItem,
   onDeleteItem,
   onShowMore,
+  selectedIds,
+  onToggleRow,
+  onToggleAllRows,
   sort = null,
   sortableColumnIds = [],
   onSortChange,
@@ -85,7 +93,9 @@ export function ContentBankTable({
   const visibleColumns = CONTENT_BANK_TOGGLEABLE_COLUMNS.filter((column) =>
     visibleColumnIds.includes(column.id),
   );
-  const columnCount = visibleColumns.length + 1; // + Actions
+  const selectable = Boolean(onToggleRow);
+  const columnCount = visibleColumns.length + 1 + (selectable ? 1 : 0); // + Actions (+ checkbox)
+  const allSelected = items.length > 0 && items.every((item) => selectedIds?.has(item.id) ?? false);
   const canShowMore = !isLoading && items.length < total;
 
   return (
@@ -96,6 +106,18 @@ export function ContentBankTable({
         <table className="w-full min-w-[640px] table-auto border-collapse text-left">
           <thead className="sticky top-0 z-10 bg-pb-surface-3">
             <tr className="text-xs font-semibold text-pb-ink">
+              {selectable ? (
+                <th className="w-10 py-3 pr-0 pl-5">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={onToggleAllRows}
+                    disabled={isLoading || items.length === 0}
+                    aria-label="Select all questions on screen"
+                    className="size-4 cursor-pointer accent-pb-green-700"
+                  />
+                </th>
+              ) : null}
               {visibleColumns.map((column) => {
                 const sortable = Boolean(onSortChange) && sortableColumnIds.includes(column.id);
                 const direction = sort?.columnId === column.id ? sort.direction : null;
@@ -159,8 +181,21 @@ export function ContentBankTable({
                 return (
                   <tr
                     key={item.id}
-                    className="border-b border-pb-divider transition-colors duration-200 hover:bg-pb-surface-2"
+                    className={`border-b border-pb-divider transition-colors duration-200 hover:bg-pb-surface-2 ${
+                      selectedIds?.has(item.id) ? 'bg-pb-surface-2' : ''
+                    }`}
                   >
+                    {selectable ? (
+                      <td className="w-10 py-3 pr-0 pl-5 align-top">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds?.has(item.id) ?? false}
+                          onChange={() => onToggleRow?.(item)}
+                          aria-label={`Select "${item.question}"`}
+                          className="size-4 cursor-pointer accent-pb-green-700"
+                        />
+                      </td>
+                    ) : null}
                     {visibleColumnIds.includes('question') ? (
                       <td className="px-5 py-3 align-top">
                         <p className="line-clamp-2 max-w-[320px] text-sm text-pb-ink">

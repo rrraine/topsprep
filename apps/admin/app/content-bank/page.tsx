@@ -6,6 +6,7 @@ import {
   CONTENT_BANK_TOGGLEABLE_COLUMNS,
   ContentBankTable,
   DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
+  DownloadIcon,
   FilterPopover,
   ImportCsvModal,
   MIN_VISIBLE_CONTENT_BANK_COLUMNS,
@@ -39,7 +40,10 @@ import {
 } from '../constants/content-bank.constant';
 import { AdminShell } from '../_components/AdminShell';
 import {
+  bulkDeleteContentBankItems,
+  bulkUpdateContentBankStatus,
   createContentBankItem,
+  exportContentBankItems,
   fetchSyllabusTaxonomy,
   importContentBankItems,
 } from '../../lib/content-bank-api';
@@ -54,6 +58,11 @@ import {
   DeleteQuestionConfirmModal,
   type DeleteQuestionTarget,
 } from './_components/DeleteQuestionConfirmModal';
+import { BulkActionBar } from './_components/BulkActionBar';
+import {
+  BulkActionConfirmModal,
+  type BulkActionRequest,
+} from './_components/BulkActionConfirmModal';
 import { QuestionDetailModal } from './_components/QuestionDetailModal';
 
 /**
@@ -81,11 +90,22 @@ export default function AdminContentBankPage(): React.JSX.Element {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>({});
   const [sort, setSort] = useState<ContentBankSort>(CONTENT_BANK_DEFAULT_SORT);
-  const { items, total, isLoading, error, loadMore, refetch } = useContentBankItems({
-    search: debouncedSearch,
-    filters: selectedFilters,
-    sort,
+  const listQuery = { search: debouncedSearch, filters: selectedFilters, sort };
+  const { items, total, isLoading, error, loadMore, refetch } = useContentBankItems(listQuery);
+
+  // The ticked rows belong to the search/filters/sort they were ticked under: change any of them
+  // and the selection no longer applies. Only rows still in the list count.
+  const listKey = JSON.stringify(listQuery);
+  const [selection, setSelection] = useState<{ key: string; ids: string[] }>({
+    key: listKey,
+    ids: [],
   });
+  const selectedIds = useMemo(() => {
+    const onScreen = new Set((items ?? []).map((item) => item.id));
+    return new Set(selection.key === listKey ? selection.ids.filter((id) => onScreen.has(id)) : []);
+  }, [selection, listKey, items]);
+  const [bulkRequest, setBulkRequest] = useState<BulkActionRequest | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
   const [visibleColumnIds, setVisibleColumnIds] = useState<string[]>(
     DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
   );
@@ -268,6 +288,62 @@ export default function AdminContentBankPage(): React.JSX.Element {
     );
   };
 
+  const handleToggleRow = (item: ContentBankItem): void => {
+    const ids = new Set(selectedIds);
+    if (!ids.delete(item.id)) ids.add(item.id);
+    setSelection({ key: listKey, ids: [...ids] });
+  };
+
+  // The header checkbox ticks every row on screen, or clears them when they're all ticked.
+  const handleToggleAllRows = (): void => {
+    const onScreen = (items ?? []).map((item) => item.id);
+    const allTicked = onScreen.length > 0 && onScreen.every((id) => selectedIds.has(id));
+    setSelection({ key: listKey, ids: allTicked ? [] : onScreen });
+  };
+
+  // Runs the confirmed bulk action. Every question is checked on its own server-side, so some can
+  // be skipped: the toast says how many moved and why the rest didn't, and those stay ticked.
+  const handleConfirmBulk = async (request: BulkActionRequest): Promise<void> => {
+    const ids = [...selectedIds];
+    const result =
+      request.kind === 'delete'
+        ? await bulkDeleteContentBankItems(ids)
+        : await bulkUpdateContentBankStatus(ids, request.status);
+    const noun = (count: number): string => `${count} question${count === 1 ? '' : 's'}`;
+    const done =
+      request.kind === 'delete'
+        ? `${noun(result.succeeded)} deleted`
+        : `${noun(result.succeeded)} moved to ${QUESTION_STATUS_META[request.status].label}`;
+    if (result.failed.length === 0) {
+      toast.success(`${done}.`);
+    } else {
+      const reason = result.failed[0]!.message;
+      const more = result.failed.length > 1 ? ` (and ${result.failed.length - 1} more)` : '';
+      toast.error(`${done}. ${noun(result.failed.length)} skipped: ${reason}${more}`);
+    }
+    setSelection({ key: listKey, ids: result.failed.map((failure) => failure.id) });
+    setBulkRequest(null);
+    refetch();
+  };
+
+  // Downloads every question matching the current search and filters, not just the loaded rows.
+  const handleExport = async (): Promise<void> => {
+    setIsExporting(true);
+    try {
+      const blob = await exportContentBankItems({ page: 1, ...listQuery });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `content-bank-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : "Couldn't export the Content Bank.");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const hasActiveFilters = Object.values(selectedFilters).some((values) => values.length > 0);
   const isFiltering = debouncedSearch.trim() !== '' || hasActiveFilters;
 
@@ -328,6 +404,17 @@ export default function AdminContentBankPage(): React.JSX.Element {
             <UploadIcon className="size-3.5" />
             Import CSV
           </button>
+          <button
+            id="cb-export"
+            type="button"
+            onClick={() => void handleExport()}
+            disabled={isExporting}
+            aria-busy={isExporting}
+            className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.secondary}`}
+          >
+            <DownloadIcon className="size-3.5" />
+            {isExporting ? 'Exporting…' : 'Export CSV'}
+          </button>
 
           <ColumnVisibilityPopover
             columns={CONTENT_BANK_TOGGLEABLE_COLUMNS}
@@ -338,11 +425,23 @@ export default function AdminContentBankPage(): React.JSX.Element {
           />
         </div>
 
+        {isAdmin ? (
+          <BulkActionBar
+            count={selectedIds.size}
+            onMoveStatus={(status) => setBulkRequest({ kind: 'status', status })}
+            onDelete={() => setBulkRequest({ kind: 'delete' })}
+            onClear={() => setSelection({ key: listKey, ids: [] })}
+          />
+        ) : null}
+
         <div id="cb-table" className="flex min-h-0 flex-1 flex-col">
           <ContentBankTable
             items={items ?? []}
             total={total}
             onShowMore={loadMore}
+            selectedIds={isAdmin ? selectedIds : undefined}
+            onToggleRow={isAdmin ? handleToggleRow : undefined}
+            onToggleAllRows={isAdmin ? handleToggleAllRows : undefined}
             sort={sort}
             sortableColumnIds={Object.keys(CONTENT_BANK_SORT_FIELD_BY_COLUMN)}
             onSortChange={handleSortChange}
@@ -382,6 +481,13 @@ export default function AdminContentBankPage(): React.JSX.Element {
         onClose={() => setViewingId(null)}
         onRequestDelete={isAdmin ? handleDeleteFromView : undefined}
         onStatusChanged={handleStatusChanged}
+      />
+
+      <BulkActionConfirmModal
+        request={bulkRequest}
+        count={selectedIds.size}
+        onCancel={() => setBulkRequest(null)}
+        onConfirm={handleConfirmBulk}
       />
 
       <DeleteQuestionConfirmModal

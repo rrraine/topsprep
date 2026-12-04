@@ -1,4 +1,5 @@
 import type {
+  BulkContentBankResponse,
   ContentBankItem,
   ContentBankItemDetail,
   ContentBankListResponse,
@@ -223,6 +224,65 @@ export async function deleteContentBankItem(id: string): Promise<void> {
     headers: { ...authHeader() },
   });
   await throwUnlessOk(response, "Couldn't delete this question.");
+}
+
+/**
+ * @description Moves several questions to one status in a single request. Each is checked on its
+ * own with the same rules as a single move, so the response lists the ones that weren't allowed
+ * (and why) instead of failing the whole batch. Throws only when the request itself fails.
+ */
+export async function bulkUpdateContentBankStatus(
+  ids: string[],
+  status: ContentBankStatus,
+): Promise<BulkContentBankResponse> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}/bulk-status`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...authHeader() },
+      body: JSON.stringify({ ids, status }),
+    },
+  );
+  await throwUnlessOk(response, "Couldn't change these questions' status.");
+  return (await response.json()) as BulkContentBankResponse;
+}
+
+/**
+ * @description Deletes several questions in a single request. The ones that can't be deleted
+ * (already answered, on a Mock Exam paper) come back in `failed` with the reason; the rest are
+ * gone for good. Throws only when the request itself fails.
+ */
+export async function bulkDeleteContentBankItems(ids: string[]): Promise<BulkContentBankResponse> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}/bulk-delete`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...authHeader() },
+      body: JSON.stringify({ ids }),
+    },
+  );
+  await throwUnlessOk(response, "Couldn't delete these questions.");
+  return (await response.json()) as BulkContentBankResponse;
+}
+
+/**
+ * @description The CSV of every question matching the current search and filters (not just the
+ * rows loaded on screen), as a `Blob` ready to download. The server builds it, so it covers the
+ * whole matching set.
+ * @param params - The search, filters and sort to export; `page` is ignored.
+ */
+export async function exportContentBankItems(params: ContentBankListParams): Promise<Blob> {
+  const query = buildContentBankListQuery(params);
+  query.delete('page');
+  query.delete('pageSize');
+  const response = await authorizedFetch(
+    `${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}/export?${query.toString()}`,
+    { credentials: 'include', headers: { ...authHeader() } },
+  );
+  await throwUnlessOk(response, "Couldn't export the Content Bank.");
+  return response.blob();
 }
 
 /**

@@ -14,6 +14,8 @@ export type QuestionBankEvent =
   | { kind: 'imported'; subjects: QuestionBankNoticeSubject[] }
   | { kind: 'status-changed'; subject: QuestionBankNoticeSubject; from: ContentBankStatus }
   | { kind: 'deleted'; subject: QuestionBankNoticeSubject }
+  | { kind: 'bulk-status-changed'; subjects: QuestionBankNoticeSubject[]; to: ContentBankStatus }
+  | { kind: 'bulk-deleted'; subjects: QuestionBankNoticeSubject[] }
   | { kind: 'rejected'; subject: QuestionBankNoticeSubject; reason: string };
 
 /** Longest question excerpt quoted in a notice, so a long stem doesn't flood the bell. */
@@ -36,6 +38,13 @@ function plural(count: number, noun: string): string {
 /** The quoted question and its topic, which every single-question notice ends with. */
 function describeSubject(subject: QuestionBankNoticeSubject): string {
   return `"${excerpt(subject.question)}"\nTopic: ${subject.topicName}`;
+}
+
+/** "Topics: A, B, C and 2 more" for a notice about several questions. */
+function describeTopics(subjects: QuestionBankNoticeSubject[]): string {
+  const topics = [...new Set(subjects.map((subject) => subject.topicName))];
+  const rest = topics.length - IMPORT_TOPICS_NAMED;
+  return `Topics: ${topics.slice(0, IMPORT_TOPICS_NAMED).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`;
 }
 
 /**
@@ -72,6 +81,18 @@ export function describeQuestionBankEvent(
       return {
         title: 'Question deleted',
         body: `${actorName} deleted a ${CONTENT_BANK_STATUS_LABEL[event.subject.status]} question.\n\n${describeSubject(event.subject)}`,
+      };
+    case 'bulk-status-changed': {
+      const to = CONTENT_BANK_STATUS_LABEL[event.to];
+      return {
+        title: `${plural(event.subjects.length, 'question')} moved to ${to}`,
+        body: `${actorName} moved ${plural(event.subjects.length, 'question')} to ${to}.\n\n${describeTopics(event.subjects)}`,
+      };
+    }
+    case 'bulk-deleted':
+      return {
+        title: `${plural(event.subjects.length, 'question')} deleted`,
+        body: `${actorName} deleted ${plural(event.subjects.length, 'question')}.\n\n${describeTopics(event.subjects)}`,
       };
     case 'imported': {
       const { subjects } = event;

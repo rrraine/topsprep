@@ -1,6 +1,8 @@
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { NotificationKind } from '@topsprep/db';
 import type {
+  BulkContentBankResponse,
+  ContentBankItem,
   ContentBankItemDetail,
   ContentBankStatus,
   ImportContentBankItemsResponse,
@@ -10,12 +12,17 @@ import { AuthService, type AuthenticatedUser } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
 import { NotificationsService } from '../notifications/index.js';
 import { ReviewQueueService } from '../review-queue/index.js';
+import { contentBankItemsToCsv } from './content-bank-csv.util.js';
 import type { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
+import type { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
 import {
   describeQuestionBankEvent,
   type QuestionBankEvent,
   type QuestionBankNoticeSubject,
 } from './question-bank-notice.util.js';
+
+/** Most rows one export writes. */
+const CONTENT_BANK_EXPORT_MAX_ROWS = 10000;
 
 /** Only an Admin may add a question straight as published — an Admin reviewer's own question
  *  needs a second person's approval, so it starts as a draft or under review. */
@@ -143,6 +150,96 @@ export class AdminContentBankService {
       topicName: deleted.topicName,
     });
     await this.notifyOtherAdmins(actorId, { kind: 'deleted', subject: deleted });
+  }
+
+  /**
+   * @description Every question matching the list's search and filters, as CSV text, in the same
+   * order the table shows them. Read a page at a time, up to `CONTENT_BANK_EXPORT_MAX_ROWS`.
+   */
+  async exportCsv(query: ListContentBankItemsDto): Promise<string> {
+    const rows: ContentBankItem[] = [];
+    for (let page = 1; rows.length < CONTENT_BANK_EXPORT_MAX_ROWS; page += 1) {
+      const result = await this.contentBank.listItems({ ...query, page, pageSize: 100 });
+      rows.push(...result.items);
+      if (result.items.length === 0 || rows.length >= result.total) break;
+    }
+    return contentBankItemsToCsv(rows.slice(0, CONTENT_BANK_EXPORT_MAX_ROWS));
+  }
+
+  /**
+   * @description Moves several questions to `status`, each with the same rules as a single move
+   * (a published question can't go back, nobody approves their own question, and so on). A
+   * question that isn't allowed is listed in `failed` with the reason and doesn't stop the rest.
+   * Every move is added to the activity history, but the other admins get one notice for the
+   * whole batch rather than one per question.
+   */
+  async bulkUpdateStatus(
+    ids: string[],
+    status: ContentBankStatus,
+    actorId: string,
+  ): Promise<BulkContentBankResponse> {
+    const moved: QuestionBankNoticeSubject[] = [];
+    const failed: BulkContentBankResponse['failed'] = [];
+    for (const id of ids) {
+      try {
+        const change = await this.contentBank.updateItemStatus(id, status, actorId);
+        if (change.from === change.status) continue;
+        moved.push(change);
+        await this.reviewQueue.recordActivity({
+          kind:
+            change.status === 'published'
+              ? 'approved'
+              : change.status === 'under-review'
+                ? 'submitted'
+                : 'moved-to-draft',
+          actorId,
+          questionId: change.id,
+          questionAuthorId: change.authorId,
+          question: change.question,
+          topicName: change.topicName,
+        });
+      } catch (error) {
+        failed.push({ id, message: (error as Error).message });
+      }
+    }
+    if (moved.length > 0) {
+      await this.notifyOtherAdmins(actorId, {
+        kind: 'bulk-status-changed',
+        subjects: moved,
+        to: status,
+      });
+    }
+    return { succeeded: moved.length, failed };
+  }
+
+  /**
+   * @description Deletes several questions, each with the same rules as a single delete (one that
+   * students have answered, or that sits on a Mock Exam paper, is refused and listed in `failed`).
+   * One notice goes to the other admins for the whole batch.
+   */
+  async bulkDelete(ids: string[], actorId: string): Promise<BulkContentBankResponse> {
+    const deleted: QuestionBankNoticeSubject[] = [];
+    const failed: BulkContentBankResponse['failed'] = [];
+    for (const id of ids) {
+      try {
+        const gone = await this.contentBank.deleteItem(id);
+        deleted.push(gone);
+        await this.reviewQueue.recordActivity({
+          kind: 'deleted',
+          actorId,
+          questionId: null,
+          questionAuthorId: gone.authorId,
+          question: gone.question,
+          topicName: gone.topicName,
+        });
+      } catch (error) {
+        failed.push({ id, message: (error as Error).message });
+      }
+    }
+    if (deleted.length > 0) {
+      await this.notifyOtherAdmins(actorId, { kind: 'bulk-deleted', subjects: deleted });
+    }
+    return { succeeded: deleted.length, failed };
   }
 
   /** Also used by the Review queue's approve/reject/submit. */

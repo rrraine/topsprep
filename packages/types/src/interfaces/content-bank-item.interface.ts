@@ -166,6 +166,30 @@ export interface UpdateContentBankItemStatusResponse {
   status: ContentBankStatus;
 }
 
+/** Most questions one bulk status change or bulk delete accepts. */
+export const CONTENT_BANK_BULK_MAX_IDS = 100;
+
+/** Body of `POST /admin/content-bank/items/bulk-status`. */
+export interface BulkUpdateContentBankStatusRequest {
+  ids: string[];
+  status: ContentBankStatus;
+}
+
+/** Body of `POST /admin/content-bank/items/bulk-delete`. */
+export interface BulkDeleteContentBankItemsRequest {
+  ids: string[];
+}
+
+/**
+ * Outcome of a bulk action. Each question is handled on its own with the same rules as a single
+ * change, so one that isn't allowed (e.g. a published question can't move back) is listed in
+ * `failed` with the reason and doesn't stop the rest.
+ */
+export interface BulkContentBankResponse {
+  succeeded: number;
+  failed: { id: string; message: string }[];
+}
+
 /** Body of `POST /admin/content-bank/items/import` — one CSV import, created as one batch. */
 export interface ImportContentBankItemsRequest {
   items: CreateContentBankItemInput[];
