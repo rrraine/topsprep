@@ -24,6 +24,7 @@ validates this file in CI.
 - The Content Bank now searches, filters, sorts and loads in pages on the server, so it stays quick as the question bank grows. (PR #114)
 - Admins can select several questions in the Content Bank to move them to another status or delete them together, and download the filtered list as a CSV file. (PR #114)
 - Admins and Admin reviewers can edit a published question from the Content Bank. It stays live, the change is recorded in the activity history, and the other admins are told. (PR #114)
+- The Content Bank has a Preview mode that shows each question the way students see it in the Mock Exam, so layout problems are easy to spot. (PR #114)
 
 ---
 

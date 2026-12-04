@@ -7,6 +7,7 @@ import {
   ContentBankTable,
   DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
   DownloadIcon,
+  EyeIcon,
   FilterPopover,
   ImportCsvModal,
   MIN_VISIBLE_CONTENT_BANK_COLUMNS,
@@ -29,6 +30,7 @@ import type {
   CreateContentBankItemInput,
   SyllabusTaxonomyDomain,
 } from '@topsprep/types';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
   buildDomainFilterGroup,
@@ -80,6 +82,7 @@ import { QuestionDetailModal } from './_components/QuestionDetailModal';
  */
 export default function AdminContentBankPage(): React.JSX.Element {
   const toast = useToast();
+  const router = useRouter();
   // Admin reviewers add and import questions but can't delete them or publish directly: they
   // reject a question instead, and publishing needs a second person's approval.
   const isAdmin = useAdminRole() === 'admin';
@@ -446,6 +449,20 @@ export default function AdminContentBankPage(): React.JSX.Element {
           >
             <DownloadIcon className="size-3.5" />
             {isExporting ? 'Exporting…' : 'Export CSV'}
+          </button>
+
+          <button
+            id="cb-preview"
+            type="button"
+            onClick={() =>
+              router.push(
+                `/content-bank/preview?q=${encodeURIComponent(JSON.stringify(listQuery))}`,
+              )
+            }
+            className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.secondary}`}
+          >
+            <EyeIcon className="size-3.5" />
+            Preview
           </button>
 
           <ColumnVisibilityPopover
