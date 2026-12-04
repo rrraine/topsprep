@@ -26,6 +26,16 @@ export type ContentBankItemType = (typeof CONTENT_BANK_ITEM_TYPES)[number];
 export const CONTENT_BANK_STATUSES = ['published', 'draft', 'under-review'] as const;
 export type ContentBankStatus = (typeof CONTENT_BANK_STATUSES)[number];
 
+/** Columns the Content Bank list can be sorted by (`status` can't: it's derived from two tables). */
+export const CONTENT_BANK_SORT_FIELDS = ['updated', 'question', 'topic', 'type'] as const;
+export type ContentBankSortField = (typeof CONTENT_BANK_SORT_FIELDS)[number];
+
+/** A table column and the direction the Content Bank is sorted in. */
+export interface ContentBankSort {
+  columnId: string;
+  direction: 'asc' | 'desc';
+}
+
 /** One row of the Content Bank table — an authored practice item awaiting/under management. */
 export interface ContentBankItem {
   id: string;

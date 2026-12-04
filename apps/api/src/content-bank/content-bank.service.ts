@@ -174,9 +174,16 @@ const FIXED_POINTS_BY_TYPE: Record<Exclude<QuestionType, 'CRITICAL_THINKING'>, n
 interface ListItemsQuery {
   page: number;
   pageSize: number;
-  topic?: string;
-  type?: ContentBankItemType;
-  status?: ContentBankStatus;
+  /** Each filter holds one or several values: OR inside a filter, AND across filters. */
+  topic?: string[];
+  /** `Domain.id`s. */
+  domain?: number[];
+  type?: ContentBankItemType[];
+  status?: ContentBankStatus[];
+  /** Case-insensitive match on the question text or its topic name. */
+  search?: string;
+  sortBy?: 'updated' | 'question' | 'topic' | 'type';
+  sortDir?: 'asc' | 'desc';
   /** A specific practical kind, or `any` for every practical question. */
   practicalKind?: PracticalKindValue | 'any';
 }
@@ -376,7 +383,31 @@ const DRAFT_REVIEW_STATUSES = [ReviewStatus.DRAFT, ReviewStatus.REJECTED];
 /** Which `Question` rows the Content Bank list shows for a status filter. With no filter: every
  *  published question and every one still in review. APPROVED drafts never persist — the draft
  *  row is deleted the moment the question is published. */
-function listStatusFilter(status: ContentBankStatus | undefined): Prisma.QuestionWhereInput {
+/** The primary sort for the list; newest change first unless the admin picked a column. */
+function listOrderBy(
+  sortBy: ListItemsQuery['sortBy'],
+  sortDir: ListItemsQuery['sortDir'] = 'desc',
+): Prisma.QuestionOrderByWithRelationInput {
+  switch (sortBy) {
+    case 'question':
+      return { questionText: sortDir };
+    case 'topic':
+      return { topic: { name: sortDir } };
+    case 'type':
+      return { type: sortDir };
+    case 'updated':
+    case undefined:
+      return { updatedAt: sortDir };
+  }
+}
+
+function listStatusFilter(statuses: ContentBankStatus[] | undefined): Prisma.QuestionWhereInput {
+  if (!statuses?.length) return singleStatusFilter(undefined);
+  if (statuses.length === 1) return singleStatusFilter(statuses[0]);
+  return { OR: [...new Set(statuses)].map((status) => singleStatusFilter(status)) };
+}
+
+function singleStatusFilter(status: ContentBankStatus | undefined): Prisma.QuestionWhereInput {
   switch (status) {
     case 'published':
       return PUBLISHED_QUESTION_FILTER;
@@ -942,11 +973,25 @@ export class ContentBankService {
    * paged query with an exact total: no row is ever out of reach, however large the bank grows.
    */
   async listItems(query: ListItemsQuery): Promise<ListItemsResult> {
-    const mappedType = query.type ? fromContentBankItemType(query.type) : undefined;
+    const mappedTypes = query.type?.map((type) => fromContentBankItemType(type));
+    const search = query.search?.trim();
     const where: Prisma.QuestionWhereInput = {
-      ...listStatusFilter(query.status),
-      ...(query.topic ? { topic: { name: query.topic } } : {}),
-      ...(mappedType ? { type: mappedType } : {}),
+      AND: [
+        listStatusFilter(query.status),
+        ...(search
+          ? [
+              {
+                OR: [
+                  { questionText: { contains: search, mode: 'insensitive' as const } },
+                  { topic: { name: { contains: search, mode: 'insensitive' as const } } },
+                ],
+              },
+            ]
+          : []),
+      ],
+      ...(query.topic?.length ? { topic: { name: { in: query.topic } } } : {}),
+      ...(query.domain?.length ? { domainId: { in: query.domain } } : {}),
+      ...(mappedTypes?.length ? { type: { in: mappedTypes } } : {}),
       ...(query.practicalKind
         ? { practicalKind: query.practicalKind === 'any' ? { not: null } : query.practicalKind }
         : {}),
@@ -960,8 +1005,8 @@ export class ContentBankService {
           questionItem: { select: { id: true } },
           questionDraft: { select: { status: true } },
         },
-        // `id` breaks ties so a row can't appear on two pages (or none) when timestamps match.
-        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        // `id` breaks ties so a row can't appear on two pages (or none) when values match.
+        orderBy: [listOrderBy(query.sortBy, query.sortDir), { id: 'desc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),

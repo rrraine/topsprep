@@ -411,6 +411,51 @@ describe('ContentBankService practical reads and filter', () => {
     );
   });
 
+  it('listItems filters by several values, domain and search on the server', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const count = vi.fn().mockResolvedValue(0);
+    const service = new ContentBankService({ question: { findMany, count } } as never);
+
+    await service.listItems({
+      page: 1,
+      pageSize: 20,
+      topic: ['A', 'B'],
+      domain: [2, 3],
+      type: ['multiple-choice', 'short-answer'],
+      search: '  sql ',
+    });
+
+    const { where } = findMany.mock.calls[0]![0] as {
+      where: {
+        topic: unknown;
+        domainId: unknown;
+        type: unknown;
+        AND: Array<{ OR?: unknown[] }>;
+      };
+    };
+    expect(where.topic).toEqual({ name: { in: ['A', 'B'] } });
+    expect(where.domainId).toEqual({ in: [2, 3] });
+    expect(where.type).toEqual({ in: ['MULTIPLE_CHOICE', 'SHORT_ANSWER'] });
+    // The trimmed search term is matched against both the question text and the topic name.
+    expect(JSON.stringify(where.AND)).toContain('"contains":"sql"');
+    expect(count).toHaveBeenCalledWith({ where });
+  });
+
+  it('listItems sorts by the chosen column, newest change first by default', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const count = vi.fn().mockResolvedValue(0);
+    const service = new ContentBankService({ question: { findMany, count } } as never);
+
+    await service.listItems({ page: 1, pageSize: 20 });
+    await service.listItems({ page: 1, pageSize: 20, sortBy: 'topic', sortDir: 'asc' });
+
+    expect(findMany.mock.calls[0]![0].orderBy).toEqual([{ updatedAt: 'desc' }, { id: 'desc' }]);
+    expect(findMany.mock.calls[1]![0].orderBy).toEqual([
+      { topic: { name: 'asc' } },
+      { id: 'desc' },
+    ]);
+  });
+
   it('getItemDetail maps a diagram question with its practicalKind and model XML', async () => {
     const findUnique = vi.fn().mockResolvedValue({
       id: 'q1',

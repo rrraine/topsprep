@@ -24,15 +24,18 @@ import type {
   ContentBankItem,
   ContentBankItemDetail,
   ContentBankStatus,
+  ContentBankSort,
   CreateContentBankItemInput,
   SyllabusTaxonomyDomain,
 } from '@topsprep/types';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  buildDomainFilterGroup,
   buildTopicFilterGroup,
+  CONTENT_BANK_DEFAULT_SORT,
   CONTENT_BANK_FILTER_GROUPS,
-  PRACTICAL_FILTER_ANY,
-  CONTENT_BANK_VISIBLE_STEP,
+  CONTENT_BANK_SEARCH_DEBOUNCE_MS,
+  CONTENT_BANK_SORT_FIELD_BY_COLUMN,
 } from '../constants/content-bank.constant';
 import { AdminShell } from '../_components/AdminShell';
 import {
@@ -56,7 +59,8 @@ import { QuestionDetailModal } from './_components/QuestionDetailModal';
 /**
  * Admin Content Bank: search + filter + column-visibility toolbar over a sticky-header,
  * internally-scrolling item table, wrapped in the Pebble `AdminShell`. Data comes from
- * `useContentBankItems` (`GET /admin/content-bank/items`); filtering and search run client-side.
+ * `useContentBankItems` (`GET /admin/content-bank/items`): the server does the search, filtering,
+ * sorting and paging, so only the rows on screen are ever loaded ("Show More" fetches the next page).
  *
  * Each row opens in the View question modal (no page change), where the admin can move its status
  * or delete it. Every delete goes through `DeleteQuestionConfirmModal` first. Adds, imports, status
@@ -70,13 +74,18 @@ export default function AdminContentBankPage(): React.JSX.Element {
   const isAdmin = useAdminRole() === 'admin';
   const tour = useAdminGuidedTour('content-bank');
   const authoringStatuses = isAdmin ? undefined : REVIEWER_AUTHORING_STATUSES;
-  const { data, isLoading, error, refetch } = useContentBankItems();
 
   const [searchQuery, setSearchQuery] = useState('');
+  // What the server is actually asked for: it trails the search box so a request isn't sent on
+  // every keystroke.
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>({});
-  // How many matching rows the table shows; "Show More" reveals the next step, and any new search
-  // or filter starts back at one step.
-  const [visibleCount, setVisibleCount] = useState(CONTENT_BANK_VISIBLE_STEP);
+  const [sort, setSort] = useState<ContentBankSort>(CONTENT_BANK_DEFAULT_SORT);
+  const { items, total, isLoading, error, loadMore, refetch } = useContentBankItems({
+    search: debouncedSearch,
+    filters: selectedFilters,
+    sort,
+  });
   const [visibleColumnIds, setVisibleColumnIds] = useState<string[]>(
     DEFAULT_VISIBLE_CONTENT_BANK_COLUMNS,
   );
@@ -93,10 +102,22 @@ export default function AdminContentBankPage(): React.JSX.Element {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setDebouncedSearch(searchQuery),
+      CONTENT_BANK_SEARCH_DEBOUNCE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   // The Topic filter group is built from the real taxonomy (391 Topics), not a static list —
   // see `buildTopicFilterGroup`'s doc comment.
   const filterGroups = useMemo(
-    () => [buildTopicFilterGroup(taxonomy), ...CONTENT_BANK_FILTER_GROUPS],
+    () => [
+      buildDomainFilterGroup(taxonomy),
+      buildTopicFilterGroup(taxonomy),
+      ...CONTENT_BANK_FILTER_GROUPS,
+    ],
     [taxonomy],
   );
   const [confirmation, setConfirmation] = useState<{
@@ -222,7 +243,6 @@ export default function AdminContentBankPage(): React.JSX.Element {
   };
 
   const handleToggleFilterOption = (groupId: string, value: string): void => {
-    setVisibleCount(CONTENT_BANK_VISIBLE_STEP);
     setSelectedFilters((prev) => {
       const current = prev[groupId] ?? [];
       const next = current.includes(value)
@@ -238,29 +258,18 @@ export default function AdminContentBankPage(): React.JSX.Element {
     );
   };
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
+  // Same column twice flips the direction; a new column starts from newest/A–Z (descending for
+  // dates, ascending for text).
+  const handleSortChange = (columnId: string): void => {
+    setSort((current) =>
+      current.columnId === columnId
+        ? { columnId, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+        : { columnId, direction: columnId === 'lastUpdated' ? 'desc' : 'asc' },
+    );
+  };
+
   const hasActiveFilters = Object.values(selectedFilters).some((values) => values.length > 0);
-
-  const filteredItems = (data?.items ?? []).filter((item) => {
-    const matchesSearch =
-      normalizedQuery === '' ||
-      item.question.toLowerCase().includes(normalizedQuery) ||
-      item.topic.toLowerCase().includes(normalizedQuery);
-    const matchesTopic =
-      !selectedFilters.topic?.length || selectedFilters.topic.includes(item.topic);
-    const matchesType = !selectedFilters.type?.length || selectedFilters.type.includes(item.type);
-    const matchesStatus =
-      !selectedFilters.status?.length || selectedFilters.status.includes(item.status);
-    const matchesPractical =
-      !selectedFilters.practical?.includes(PRACTICAL_FILTER_ANY) || Boolean(item.practicalKind);
-    return matchesSearch && matchesTopic && matchesType && matchesStatus && matchesPractical;
-  });
-
-  const isFiltering = normalizedQuery !== '' || hasActiveFilters;
-  // Counted from the loaded rows, not the backend's `total`: every row is already loaded, and a
-  // `total` past what the backend returns would leave "Show More" with nothing to reveal.
-  const displayTotal = filteredItems.length;
-  const visibleItems = filteredItems.slice(0, visibleCount);
+  const isFiltering = debouncedSearch.trim() !== '' || hasActiveFilters;
 
   return (
     <AdminShell
@@ -283,10 +292,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
               groups={filterGroups}
               selected={selectedFilters}
               onToggleOption={handleToggleFilterOption}
-              onClearAll={() => {
-                setVisibleCount(CONTENT_BANK_VISIBLE_STEP);
-                setSelectedFilters({});
-              }}
+              onClearAll={() => setSelectedFilters({})}
             />
           </div>
 
@@ -297,10 +303,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
             <input
               type="text"
               value={searchQuery}
-              onChange={(event) => {
-                setVisibleCount(CONTENT_BANK_VISIBLE_STEP);
-                setSearchQuery(event.target.value);
-              }}
+              onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="Search questions or topics…"
               aria-label="Search"
               className={`${PB_INPUT_SM} pl-9`}
@@ -337,9 +340,12 @@ export default function AdminContentBankPage(): React.JSX.Element {
 
         <div id="cb-table" className="flex min-h-0 flex-1 flex-col">
           <ContentBankTable
-            items={visibleItems}
-            total={displayTotal}
-            onShowMore={() => setVisibleCount((count) => count + CONTENT_BANK_VISIBLE_STEP)}
+            items={items ?? []}
+            total={total}
+            onShowMore={loadMore}
+            sort={sort}
+            sortableColumnIds={Object.keys(CONTENT_BANK_SORT_FIELD_BY_COLUMN)}
+            onSortChange={handleSortChange}
             visibleColumnIds={visibleColumnIds}
             isLoading={isLoading}
             emptyMessage={

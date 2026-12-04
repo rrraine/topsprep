@@ -50,6 +50,12 @@ export interface ContentBankTableProps {
   onEditItem?: (item: ContentBankItem) => void;
   onDeleteItem?: (item: ContentBankItem) => void;
   onShowMore?: () => void;
+  /** The column the rows are sorted by, if any. */
+  sort?: { columnId: string; direction: 'asc' | 'desc' } | null;
+  /** Ids of the columns whose header can be clicked to sort. Needs `onSortChange`. */
+  sortableColumnIds?: string[];
+  /** A sortable header was clicked; the host decides the next direction. */
+  onSortChange?: (columnId: string) => void;
   className?: string;
 }
 
@@ -71,6 +77,9 @@ export function ContentBankTable({
   onEditItem,
   onDeleteItem,
   onShowMore,
+  sort = null,
+  sortableColumnIds = [],
+  onSortChange,
   className = '',
 }: ContentBankTableProps): React.JSX.Element {
   const visibleColumns = CONTENT_BANK_TOGGLEABLE_COLUMNS.filter((column) =>
@@ -87,11 +96,41 @@ export function ContentBankTable({
         <table className="w-full min-w-[640px] table-auto border-collapse text-left">
           <thead className="sticky top-0 z-10 bg-pb-surface-3">
             <tr className="text-xs font-semibold text-pb-ink">
-              {visibleColumns.map((column) => (
-                <th key={column.id} className="px-5 py-3 font-semibold whitespace-nowrap">
-                  {column.label}
-                </th>
-              ))}
+              {visibleColumns.map((column) => {
+                const sortable = Boolean(onSortChange) && sortableColumnIds.includes(column.id);
+                const direction = sort?.columnId === column.id ? sort.direction : null;
+                return (
+                  <th
+                    key={column.id}
+                    aria-sort={
+                      direction === 'asc'
+                        ? 'ascending'
+                        : direction === 'desc'
+                          ? 'descending'
+                          : undefined
+                    }
+                    className="px-5 py-3 font-semibold whitespace-nowrap"
+                  >
+                    {sortable ? (
+                      <button
+                        type="button"
+                        onClick={() => onSortChange?.(column.id)}
+                        title={`Sort by ${column.label}`}
+                        className="pb-hit flex items-center gap-1 font-semibold transition-colors hover:text-pb-green-700"
+                      >
+                        {column.label}
+                        <ChevronDownIcon
+                          className={`size-3 transition-transform ${
+                            direction === 'asc' ? 'rotate-180' : ''
+                          } ${direction ? '' : 'opacity-30'}`}
+                        />
+                      </button>
+                    ) : (
+                      column.label
+                    )}
+                  </th>
+                );
+              })}
               <th className="px-5 py-3 font-semibold">Actions</th>
             </tr>
           </thead>
