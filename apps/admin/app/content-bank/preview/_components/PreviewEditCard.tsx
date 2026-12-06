@@ -12,12 +12,6 @@ export interface PreviewEditCardProps {
 const MAX_OPTIONS = 6;
 const MIN_OPTIONS = 2;
 
-const CONTEXT_KIND_OPTIONS = [
-  { value: 'none', label: 'No context' },
-  { value: 'text', label: 'Text or code' },
-  { value: 'image', label: 'Image' },
-];
-
 function Labelled({
   label,
   hint,
@@ -59,18 +53,6 @@ function withModelAnswer(
  * model answer) so nothing about them is hidden or rewritten.
  */
 export function PreviewEditCard({ value, onChange }: PreviewEditCardProps): React.JSX.Element {
-  const contextKind = value.context?.type ?? 'none';
-
-  const setContextKind = (kind: string): void => {
-    const next: PracticeItemContext | null =
-      kind === 'text'
-        ? { type: 'text', markdown: value.context?.type === 'text' ? value.context.markdown : '' }
-        : kind === 'image'
-          ? { type: 'image', imageUrl: '', altText: '' }
-          : null;
-    onChange({ ...value, context: next });
-  };
-
   const options = value.options ?? [];
   const setOption = (index: number, text: string): void => {
     const wasCorrect = value.correctAnswer !== undefined && value.correctAnswer === options[index];
@@ -98,55 +80,6 @@ export function PreviewEditCard({ value, onChange }: PreviewEditCardProps): Reac
 
   return (
     <div className="flex min-h-0 flex-col gap-4 overflow-y-auto rounded-2xl border border-pb-border bg-pb-surface p-5">
-      <Labelled label="Context" hint="Refer to it in the question as [Context].">
-        <PbSelect
-          aria-label="Context"
-          size={38}
-          value={contextKind}
-          onChange={setContextKind}
-          options={CONTEXT_KIND_OPTIONS}
-        />
-      </Labelled>
-      {value.context?.type === 'text' ? (
-        <textarea
-          aria-label="Context text"
-          rows={6}
-          value={value.context.markdown}
-          onChange={(event) =>
-            onChange({ ...value, context: { type: 'text', markdown: event.target.value } })
-          }
-          className={`${PB_TEXTAREA} font-mono`}
-        />
-      ) : null}
-      {value.context?.type === 'image' ? (
-        <div className="flex flex-col gap-2">
-          <input
-            aria-label="Image path or link"
-            placeholder="/question-images/… or an https link"
-            value={value.context.imageUrl}
-            onChange={(event) =>
-              onChange({
-                ...value,
-                context: { ...value.context!, imageUrl: event.target.value } as PracticeItemContext,
-              })
-            }
-            className={PB_INPUT}
-          />
-          <input
-            aria-label="Image description"
-            placeholder="Describe the image (shown if it fails to load)"
-            value={value.context.altText}
-            onChange={(event) =>
-              onChange({
-                ...value,
-                context: { ...value.context!, altText: event.target.value } as PracticeItemContext,
-              })
-            }
-            className={PB_INPUT}
-          />
-        </div>
-      ) : null}
-
       <Labelled
         label="Question"
         hint={

@@ -4,9 +4,10 @@ import {
   CRITICAL_THINKING_SCORE_TIERS,
   type ContentBankItemType,
   type CreateContentBankItemInput,
+  type PracticeItemContext,
   type SyllabusTaxonomyDomain,
 } from '@topsprep/types';
-import { PB_LABEL, PbSelect } from '@topsprep/ui';
+import { PB_INPUT, PB_LABEL, PB_TEXTAREA, PbSelect } from '@topsprep/ui';
 import { QUESTION_TYPE_LABEL } from '../../../constants/content-bank.constant';
 
 export interface PreviewSettingsFormProps {
@@ -21,6 +22,12 @@ const TYPE_OPTIONS = (Object.keys(QUESTION_TYPE_LABEL) as ContentBankItemType[])
   value: type,
   label: QUESTION_TYPE_LABEL[type],
 }));
+
+const CONTEXT_KIND_OPTIONS = [
+  { value: 'none', label: 'No context' },
+  { value: 'text', label: 'Text or code' },
+  { value: 'image', label: 'Image' },
+];
 
 const SCORE_OPTIONS = CRITICAL_THINKING_SCORE_TIERS.map((score) => ({
   value: String(score),
@@ -107,6 +114,17 @@ export function PreviewSettingsForm({
     if (topic) onChange({ ...value, topicId: topic.id, topic: topic.name });
   };
 
+  const contextKind = value.context?.type ?? 'none';
+  const setContextKind = (kind: string): void => {
+    const next: PracticeItemContext | null =
+      kind === 'text'
+        ? { type: 'text', markdown: value.context?.type === 'text' ? value.context.markdown : '' }
+        : kind === 'image'
+          ? { type: 'image', imageUrl: '', altText: '' }
+          : null;
+    onChange({ ...value, context: next });
+  };
+
   const field = (label: string, control: React.ReactNode): React.JSX.Element => (
     <label className="flex flex-col gap-1">
       <span className={PB_LABEL}>{label}</span>
@@ -117,6 +135,58 @@ export function PreviewSettingsForm({
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-pb-border bg-pb-surface p-4">
       <h3 className="text-sm font-bold text-pb-ink">Settings</h3>
+      {field(
+        'Context',
+        <PbSelect
+          aria-label="Context"
+          size={38}
+          value={contextKind}
+          onChange={setContextKind}
+          options={CONTEXT_KIND_OPTIONS}
+        />,
+      )}
+      {value.context?.type === 'text' ? (
+        <textarea
+          aria-label="Context text"
+          rows={6}
+          value={value.context.markdown}
+          onChange={(event) =>
+            onChange({ ...value, context: { type: 'text', markdown: event.target.value } })
+          }
+          className={`${PB_TEXTAREA} font-mono`}
+        />
+      ) : null}
+      {value.context?.type === 'image' ? (
+        <div className="flex flex-col gap-2">
+          <input
+            aria-label="Image path or link"
+            placeholder="/question-images/… or an https link"
+            value={value.context.imageUrl}
+            onChange={(event) =>
+              onChange({
+                ...value,
+                context: { ...value.context!, imageUrl: event.target.value } as PracticeItemContext,
+              })
+            }
+            className={PB_INPUT}
+          />
+          <input
+            aria-label="Image description"
+            placeholder="Describe the image (shown if it fails to load)"
+            value={value.context.altText}
+            onChange={(event) =>
+              onChange({
+                ...value,
+                context: { ...value.context!, altText: event.target.value } as PracticeItemContext,
+              })
+            }
+            className={PB_INPUT}
+          />
+        </div>
+      ) : null}
+      {contextKind !== 'none' ? (
+        <p className="pl-3.5 text-xs text-pb-muted">Refer to it in the question as [Context].</p>
+      ) : null}
       {field(
         'Domain',
         <PbSelect
