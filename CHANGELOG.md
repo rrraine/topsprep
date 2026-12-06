@@ -19,6 +19,10 @@ validates this file in CI.
 
 ## [Unreleased]
 
+### Student
+
+- **The study plan calendar is easier to read.** Today now shows in green, and the day you select gets a black border. (PR #113)
+
 ### Admin
 
 - The Content Bank now searches, filters, sorts and loads in pages on the server, so it stays quick as the question bank grows. (PR #114)
