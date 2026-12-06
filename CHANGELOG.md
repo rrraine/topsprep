@@ -19,7 +19,9 @@ validates this file in CI.
 
 ## [Unreleased]
 
-Nothing yet. Add new work here until the next version is cut.
+### Student
+
+- **The study plan calendar is easier to read.** Today now shows in green, and the day you select gets a black border. (PR #113)
 
 ---
 
