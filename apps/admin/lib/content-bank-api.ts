@@ -1,7 +1,9 @@
 import type {
+  BulkContentBankResponse,
   ContentBankItem,
   ContentBankItemDetail,
   ContentBankListResponse,
+  ContentBankSort,
   ContentBankStatus,
   CreateContentBankItemInput,
   ImportContentBankItemsResponse,
@@ -11,8 +13,10 @@ import type {
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
 import {
-  CONTENT_BANK_FETCH_PAGE_SIZE,
   CONTENT_BANK_ITEMS_ENDPOINT,
+  CONTENT_BANK_PAGE_SIZE,
+  CONTENT_BANK_SORT_FIELD_BY_COLUMN,
+  PRACTICAL_FILTER_ANY,
 } from '../app/constants/content-bank.constant';
 import { API_BASE_URL } from './env';
 
@@ -34,23 +38,53 @@ function mapContentBankListResponse(raw: unknown): ContentBankListResponse {
   };
 }
 
+/** What the Content Bank list is asking the server for. */
+export interface ContentBankListParams {
+  /** 1-based page number. */
+  page: number;
+  search: string;
+  /** Selected filter values by group id (`topic`, `domain`, `type`, `status`, `practical`). */
+  filters: Record<string, string[]>;
+  sort: ContentBankSort;
+}
+
 /**
- * @description Fetches one page of the Content Bank item list. Never throws on a
- * missing/malformed payload — returns an all-empty `ContentBankListResponse` instead. Still throws
- * on a network failure or non-OK response.
- * @param page - 1-based page number.
- * @param signal - Optional `AbortSignal` to cancel the request.
+ * @description Builds the list endpoint's query string: repeated params for multi-value filters,
+ * the search term, and the sort. Exported so it can be tested without a network.
  */
-async function fetchContentBankItemsPage(
-  page: number,
+export function buildContentBankListQuery(params: ContentBankListParams): URLSearchParams {
+  const query = new URLSearchParams({
+    page: String(params.page),
+    pageSize: String(CONTENT_BANK_PAGE_SIZE),
+  });
+  const search = params.search.trim();
+  if (search) query.set('search', search);
+  for (const key of ['topic', 'domain', 'type', 'status'] as const) {
+    for (const value of params.filters[key] ?? []) query.append(key, value);
+  }
+  if (params.filters.practical?.includes(PRACTICAL_FILTER_ANY)) query.set('practicalKind', 'any');
+  const sortBy = CONTENT_BANK_SORT_FIELD_BY_COLUMN[params.sort.columnId];
+  if (sortBy) {
+    query.set('sortBy', sortBy);
+    query.set('sortDir', params.sort.direction);
+  }
+  return query;
+}
+
+/**
+ * @description Fetches one page of the Content Bank list: the server applies the search, filters
+ * and sort, and `total` is the exact count of matching rows. Never throws on a missing/malformed
+ * payload — returns an all-empty `ContentBankListResponse` instead. Still throws on a network
+ * failure or non-OK response, since those are distinct from "nothing matches".
+ * @param params - The page, search, filters and sort to ask for.
+ * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
+ */
+export async function fetchContentBankItems(
+  params: ContentBankListParams,
   signal?: AbortSignal,
 ): Promise<ContentBankListResponse> {
-  const params = new URLSearchParams({
-    page: String(page),
-    pageSize: String(CONTENT_BANK_FETCH_PAGE_SIZE),
-  });
   const response = await authorizedFetch(
-    `${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}?${params.toString()}`,
+    `${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}?${buildContentBankListQuery(params).toString()}`,
     {
       credentials: 'include',
       headers: { ...authHeader() },
@@ -64,30 +98,6 @@ async function fetchContentBankItemsPage(
 
   const raw: unknown = await response.json();
   return mapContentBankListResponse(raw);
-}
-
-/**
- * @description Fetches the whole Content Bank, a page at a time, so the page's client-side
- * search, filters and "Show More" cover every item rather than only the newest page. Stops at
- * `total`, or at the first empty page if questions were deleted while it was loading. Never throws on a missing/malformed payload — callers get an
- * all-empty `ContentBankListResponse` instead, so the table can render its empty state. Still
- * throws on a network failure or non-OK response, since those are distinct from "the backend has
- * no items yet".
- * @param signal - Optional `AbortSignal` to cancel the request, e.g. on component unmount.
- */
-export async function fetchContentBankItems(
-  signal?: AbortSignal,
-): Promise<ContentBankListResponse> {
-  const first = await fetchContentBankItemsPage(1, signal);
-  const items = [...first.items];
-  let page = 1;
-  while (items.length < first.total) {
-    page += 1;
-    const next = await fetchContentBankItemsPage(page, signal);
-    if (next.items.length === 0) break;
-    items.push(...next.items);
-  }
-  return { items, total: first.total };
 }
 
 /**
@@ -186,6 +196,24 @@ export async function fetchContentBankItem(
 }
 
 /**
+ * @description Saves new content for a PUBLISHED question; it stays published. Throws a
+ * `ContentBankRequestError` with the server's reason when it can't be saved (e.g. 409: the type
+ * can't change once students have answered it).
+ */
+export async function updatePublishedContentBankItem(
+  id: string,
+  payload: CreateContentBankItemInput,
+): Promise<void> {
+  const response = await authorizedFetch(itemUrl(id), {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify(payload),
+  });
+  await throwUnlessOk(response, "Couldn't save your changes.");
+}
+
+/**
  * @description Moves a question to another status. Publishing an Under review question is an
  * approval and returns a new id (the live item), so callers should use the returned `id` from then on.
  */
@@ -214,6 +242,65 @@ export async function deleteContentBankItem(id: string): Promise<void> {
     headers: { ...authHeader() },
   });
   await throwUnlessOk(response, "Couldn't delete this question.");
+}
+
+/**
+ * @description Moves several questions to one status in a single request. Each is checked on its
+ * own with the same rules as a single move, so the response lists the ones that weren't allowed
+ * (and why) instead of failing the whole batch. Throws only when the request itself fails.
+ */
+export async function bulkUpdateContentBankStatus(
+  ids: string[],
+  status: ContentBankStatus,
+): Promise<BulkContentBankResponse> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}/bulk-status`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...authHeader() },
+      body: JSON.stringify({ ids, status }),
+    },
+  );
+  await throwUnlessOk(response, "Couldn't change these questions' status.");
+  return (await response.json()) as BulkContentBankResponse;
+}
+
+/**
+ * @description Deletes several questions in a single request. The ones that can't be deleted
+ * (already answered, on a Mock Exam paper) come back in `failed` with the reason; the rest are
+ * gone for good. Throws only when the request itself fails.
+ */
+export async function bulkDeleteContentBankItems(ids: string[]): Promise<BulkContentBankResponse> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}/bulk-delete`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...authHeader() },
+      body: JSON.stringify({ ids }),
+    },
+  );
+  await throwUnlessOk(response, "Couldn't delete these questions.");
+  return (await response.json()) as BulkContentBankResponse;
+}
+
+/**
+ * @description The CSV of every question matching the current search and filters (not just the
+ * rows loaded on screen), as a `Blob` ready to download. The server builds it, so it covers the
+ * whole matching set.
+ * @param params - The search, filters and sort to export; `page` is ignored.
+ */
+export async function exportContentBankItems(params: ContentBankListParams): Promise<Blob> {
+  const query = buildContentBankListQuery(params);
+  query.delete('page');
+  query.delete('pageSize');
+  const response = await authorizedFetch(
+    `${API_BASE_URL}${CONTENT_BANK_ITEMS_ENDPOINT}/export?${query.toString()}`,
+    { credentials: 'include', headers: { ...authHeader() } },
+  );
+  await throwUnlessOk(response, "Couldn't export the Content Bank.");
+  return response.blob();
 }
 
 /**

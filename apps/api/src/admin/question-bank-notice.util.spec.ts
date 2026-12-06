@@ -61,6 +61,18 @@ describe('describeQuestionBankEvent', () => {
     });
   });
 
+  it('says a published question was edited and is still live', () => {
+    expect(
+      describeQuestionBankEvent('Ana Cruz', {
+        kind: 'edited',
+        subject: subject({ status: 'published' }),
+      }),
+    ).toEqual({
+      title: 'Published question edited',
+      body: 'Ana Cruz edited a published question. It is still live.\n\n"Which normal form removes transitive dependencies?"\nTopic: Normalization',
+    });
+  });
+
   it('shortens a long question to an excerpt', () => {
     const notice = describeQuestionBankEvent('Ana Cruz', {
       kind: 'created',
@@ -86,5 +98,32 @@ describe('describeQuestionBankEvent', () => {
       title: '5 questions imported',
       body: 'Ana Cruz imported 5 questions from a CSV file (2 Published, 1 Under review, 2 Draft).\n\nTopics: A, B, C and 1 more',
     });
+  });
+});
+
+describe('describeQuestionBankEvent — bulk changes', () => {
+  it('summarises a bulk move with its count, status and topics', () => {
+    const notice = describeQuestionBankEvent('Ana Cruz', {
+      kind: 'bulk-status-changed',
+      to: 'under-review',
+      subjects: [subject(), subject({ topicName: 'Joins' })],
+    });
+    expect(notice.title).toBe('2 questions moved to Under review');
+    expect(notice.body).toContain('Ana Cruz moved 2 questions to Under review.');
+    expect(notice.body).toContain('Topics: Normalization, Joins');
+  });
+
+  it('says "1 question" for a bulk delete of one, and counts the topics left out', () => {
+    const one = describeQuestionBankEvent('Ana Cruz', {
+      kind: 'bulk-deleted',
+      subjects: [subject()],
+    });
+    expect(one.title).toBe('1 question deleted');
+
+    const many = describeQuestionBankEvent('Ana Cruz', {
+      kind: 'bulk-deleted',
+      subjects: ['A', 'B', 'C', 'D', 'E'].map((topicName) => subject({ topicName })),
+    });
+    expect(many.body).toContain('Topics: A, B, C and 2 more');
   });
 });

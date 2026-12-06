@@ -26,6 +26,16 @@ export type ContentBankItemType = (typeof CONTENT_BANK_ITEM_TYPES)[number];
 export const CONTENT_BANK_STATUSES = ['published', 'draft', 'under-review'] as const;
 export type ContentBankStatus = (typeof CONTENT_BANK_STATUSES)[number];
 
+/** Columns the Content Bank list can be sorted by (`status` can't: it's derived from two tables). */
+export const CONTENT_BANK_SORT_FIELDS = ['updated', 'question', 'topic', 'type'] as const;
+export type ContentBankSortField = (typeof CONTENT_BANK_SORT_FIELDS)[number];
+
+/** A table column and the direction the Content Bank is sorted in. */
+export interface ContentBankSort {
+  columnId: string;
+  direction: 'asc' | 'desc';
+}
+
 /** One row of the Content Bank table — an authored practice item awaiting/under management. */
 export interface ContentBankItem {
   id: string;
@@ -126,7 +136,7 @@ export interface ContentBankItemDetail {
   status: ContentBankStatus;
   /** Points the item is worth (fixed per type). */
   points: number;
-  topic: { code: string; name: string };
+  topic: { id: string; code: string; name: string };
   /** Syllabus Domain code, e.g. `M2`. */
   moduleCode: string;
   /** ISO 8601. */
@@ -134,6 +144,9 @@ export interface ContentBankItemDetail {
   /** ISO 8601. */
   lastUpdated: string;
   content: ContentBankItemContent;
+  /** `null` when the question can be edited from the Content Bank (published ones), otherwise
+   *  why not and where to edit it instead. */
+  editBlockedReason: string | null;
   /** Statuses the viewing admin may move this item to now, empty when none. */
   allowedStatuses: ContentBankStatus[];
   /** Why a move the admin might expect isn't offered (e.g. their own submission), else `null`. */
@@ -154,6 +167,30 @@ export interface UpdateContentBankItemStatusRequest {
 export interface UpdateContentBankItemStatusResponse {
   id: string;
   status: ContentBankStatus;
+}
+
+/** Most questions one bulk status change or bulk delete accepts. */
+export const CONTENT_BANK_BULK_MAX_IDS = 100;
+
+/** Body of `POST /admin/content-bank/items/bulk-status`. */
+export interface BulkUpdateContentBankStatusRequest {
+  ids: string[];
+  status: ContentBankStatus;
+}
+
+/** Body of `POST /admin/content-bank/items/bulk-delete`. */
+export interface BulkDeleteContentBankItemsRequest {
+  ids: string[];
+}
+
+/**
+ * Outcome of a bulk action. Each question is handled on its own with the same rules as a single
+ * change, so one that isn't allowed (e.g. a published question can't move back) is listed in
+ * `failed` with the reason and doesn't stop the rest.
+ */
+export interface BulkContentBankResponse {
+  succeeded: number;
+  failed: { id: string; message: string }[];
 }
 
 /** Body of `POST /admin/content-bank/items/import` — one CSV import, created as one batch. */

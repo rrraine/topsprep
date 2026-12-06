@@ -23,6 +23,13 @@ validates this file in CI.
 
 - **The study plan calendar is easier to read.** Today now shows in green, and the day you select gets a black border. (PR #113)
 
+### Admin
+
+- The Content Bank now searches, filters, sorts and loads in pages on the server, so it stays quick as the question bank grows. (PR #114)
+- Admins can select several questions in the Content Bank to move them to another status or delete them together, and download the filtered list as a CSV file. (PR #114)
+- Admins and Admin reviewers can edit a published question from the Content Bank. It stays live, the change is recorded in the activity history, and the other admins are told. (PR #114)
+- The Content Bank has a Preview mode that shows each question the way students see it in the Mock Exam, so layout problems are easy to spot. (PR #114)
+
 ---
 
 ## [1.3.0] — 2026-12-03 — Diagram sub-questions, safer Mock Exam submit and UML shapes

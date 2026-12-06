@@ -174,9 +174,16 @@ const FIXED_POINTS_BY_TYPE: Record<Exclude<QuestionType, 'CRITICAL_THINKING'>, n
 interface ListItemsQuery {
   page: number;
   pageSize: number;
-  topic?: string;
-  type?: ContentBankItemType;
-  status?: ContentBankStatus;
+  /** Each filter holds one or several values: OR inside a filter, AND across filters. */
+  topic?: string[];
+  /** `Domain.id`s. */
+  domain?: number[];
+  type?: ContentBankItemType[];
+  status?: ContentBankStatus[];
+  /** Case-insensitive match on the question text or its topic name. */
+  search?: string;
+  sortBy?: 'updated' | 'question' | 'topic' | 'type';
+  sortDir?: 'asc' | 'desc';
   /** A specific practical kind, or `any` for every practical question. */
   practicalKind?: PracticalKindValue | 'any';
 }
@@ -376,7 +383,31 @@ const DRAFT_REVIEW_STATUSES = [ReviewStatus.DRAFT, ReviewStatus.REJECTED];
 /** Which `Question` rows the Content Bank list shows for a status filter. With no filter: every
  *  published question and every one still in review. APPROVED drafts never persist — the draft
  *  row is deleted the moment the question is published. */
-function listStatusFilter(status: ContentBankStatus | undefined): Prisma.QuestionWhereInput {
+/** The primary sort for the list; newest change first unless the admin picked a column. */
+function listOrderBy(
+  sortBy: ListItemsQuery['sortBy'],
+  sortDir: ListItemsQuery['sortDir'] = 'desc',
+): Prisma.QuestionOrderByWithRelationInput {
+  switch (sortBy) {
+    case 'question':
+      return { questionText: sortDir };
+    case 'topic':
+      return { topic: { name: sortDir } };
+    case 'type':
+      return { type: sortDir };
+    case 'updated':
+    case undefined:
+      return { updatedAt: sortDir };
+  }
+}
+
+function listStatusFilter(statuses: ContentBankStatus[] | undefined): Prisma.QuestionWhereInput {
+  if (!statuses?.length) return singleStatusFilter(undefined);
+  if (statuses.length === 1) return singleStatusFilter(statuses[0]);
+  return { OR: [...new Set(statuses)].map((status) => singleStatusFilter(status)) };
+}
+
+function singleStatusFilter(status: ContentBankStatus | undefined): Prisma.QuestionWhereInput {
   switch (status) {
     case 'published':
       return PUBLISHED_QUESTION_FILTER;
@@ -576,9 +607,7 @@ export class ContentBankService {
   /**
    * @description Replaces a not-yet-published question's content (topic, type, text, explanation,
    * answer key, context block) and records `editorId` as its last editor — who then can't approve
-   * it. The type-specific child rows are deleted and recreated in one transaction, since the type
-   * itself may change. Published questions can't be edited: students may already have answered
-   * them.
+   * it. Published questions go through `updatePublishedContent` instead.
    * @param id - The question's id.
    * @param input - The edited question, shaped like the Add Question form. `status` is ignored.
    * @param editorId - Who is editing it.
@@ -597,13 +626,64 @@ export class ContentBankService {
     });
     if (existing?.questionItem) {
       throw new ConflictException(
-        "Published questions can't be edited, because students may already have answered them.",
+        'Published questions are edited from the Content Bank, not the Review queue.',
       );
     }
     if (!existing?.questionDraft || existing.questionDraft.status === ReviewStatus.APPROVED) {
       throw new NotFoundException('This question is no longer in the review queue.');
     }
+    await this.replaceContent(id, input, editorId);
+  }
 
+  /**
+   * @description Replaces a PUBLISHED question's content in place, from the Content Bank. It stays
+   * published and keeps its id, so students' past answers and Mock Exam slots still point at it.
+   * Those answers were given to the old wording, though, so the type can't change once the
+   * question has been answered or sits on a Mock Exam paper (the stored answers would no longer
+   * fit it). Everything else may change.
+   * @param id - The question's id.
+   * @param input - The edited question, shaped like the Add Question form. `status` is ignored.
+   * @returns The edited question's text and topic, for the activity history and notice.
+   */
+  async updatePublishedContent(
+    id: string,
+    input: CreateContentBankItemInput,
+  ): Promise<{ question: string; topicName: string }> {
+    const existing = await this.prisma.question.findUnique({
+      where: { id },
+      select: {
+        type: true,
+        questionItem: { select: { id: true } },
+        _count: { select: { responses: true, mockExamItems: true } },
+      },
+    });
+    if (!existing) throw new NotFoundException('Question not found');
+    if (!existing.questionItem) {
+      throw new ConflictException(
+        'Only published questions are edited here. Edit drafts and questions under review in the Review queue.',
+      );
+    }
+    const answered = existing._count.responses > 0 || existing._count.mockExamItems > 0;
+    if (answered && fromContentBankItemType(input.type) !== existing.type) {
+      throw new ConflictException(
+        "This question has been answered or is on a Mock Exam paper, so its type can't change. You can still edit its wording and answers.",
+      );
+    }
+    const topicName = await this.replaceContent(id, input, null);
+    return { question: input.question, topicName };
+  }
+
+  /**
+   * Swaps in new content. The type-specific child rows are deleted and recreated in one
+   * transaction, since the type itself may change. `editorId` is set as a draft's last editor, and
+   * is `null` for a published question (it has no draft row).
+   * @returns The name of the question's (possibly new) topic.
+   */
+  private async replaceContent(
+    id: string,
+    input: CreateContentBankItemInput,
+    editorId: string | null,
+  ): Promise<string> {
     const { topic, domainId } = await this.resolveTopic(input);
     const { mcqOption, modelAnswer, contextBlock, criticalThinkingScore, practicalKind } =
       buildChildCreates(input);
@@ -625,10 +705,13 @@ export class ContentBankService {
           ...(mcqOption ? { mcqOption: { create: mcqOption } } : {}),
           ...(modelAnswer ? { modelAnswer: { create: modelAnswer } } : {}),
           ...(contextBlock ? { contextBlock: { create: contextBlock } } : {}),
-          questionDraft: { update: { lastEditedBy: { connect: { id: editorId } } } },
+          ...(editorId
+            ? { questionDraft: { update: { lastEditedBy: { connect: { id: editorId } } } } }
+            : {}),
         },
       }),
     ]);
+    return topic.name;
   }
 
   /**
@@ -676,11 +759,14 @@ export class ContentBankService {
       type: toContentBankItemType(item.type),
       status,
       points: maxPointsFor(readGradableContent(item)),
-      topic: { code: item.topic.code, name: item.topic.name },
+      topic: { id: item.topic.id, code: item.topic.code, name: item.topic.name },
       moduleCode: item.domain.code,
       createdAt: item.createdAt.toISOString(),
       lastUpdated: item.updatedAt.toISOString(),
       content: toItemContent(item),
+      editBlockedReason: item.questionItem
+        ? null
+        : 'Edit drafts and questions under review in the Review queue.',
       allowedStatuses: moves.allowed,
       statusNote: moves.note,
       deleteBlockedReason: item.questionItem
@@ -942,11 +1028,25 @@ export class ContentBankService {
    * paged query with an exact total: no row is ever out of reach, however large the bank grows.
    */
   async listItems(query: ListItemsQuery): Promise<ListItemsResult> {
-    const mappedType = query.type ? fromContentBankItemType(query.type) : undefined;
+    const mappedTypes = query.type?.map((type) => fromContentBankItemType(type));
+    const search = query.search?.trim();
     const where: Prisma.QuestionWhereInput = {
-      ...listStatusFilter(query.status),
-      ...(query.topic ? { topic: { name: query.topic } } : {}),
-      ...(mappedType ? { type: mappedType } : {}),
+      AND: [
+        listStatusFilter(query.status),
+        ...(search
+          ? [
+              {
+                OR: [
+                  { questionText: { contains: search, mode: 'insensitive' as const } },
+                  { topic: { name: { contains: search, mode: 'insensitive' as const } } },
+                ],
+              },
+            ]
+          : []),
+      ],
+      ...(query.topic?.length ? { topic: { name: { in: query.topic } } } : {}),
+      ...(query.domain?.length ? { domainId: { in: query.domain } } : {}),
+      ...(mappedTypes?.length ? { type: { in: mappedTypes } } : {}),
       ...(query.practicalKind
         ? { practicalKind: query.practicalKind === 'any' ? { not: null } : query.practicalKind }
         : {}),
@@ -960,8 +1060,8 @@ export class ContentBankService {
           questionItem: { select: { id: true } },
           questionDraft: { select: { status: true } },
         },
-        // `id` breaks ties so a row can't appear on two pages (or none) when timestamps match.
-        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        // `id` breaks ties so a row can't appear on two pages (or none) when values match.
+        orderBy: [listOrderBy(query.sortBy, query.sortDir), { id: 'desc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),

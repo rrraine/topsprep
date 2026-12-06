@@ -121,6 +121,7 @@ export type {
 } from './components/content-bank/ColumnVisibilityPopover';
 export { ContentBankTable } from './components/content-bank/ContentBankTable';
 export type { ContentBankTableProps } from './components/content-bank/ContentBankTable';
+export { toExamQuestionView } from './components/content-bank/to-exam-question-view';
 export { Modal } from './components/Modal';
 export type { ModalProps } from './components/Modal';
 export { AddQuestionModal } from './components/content-bank/AddQuestionModal';

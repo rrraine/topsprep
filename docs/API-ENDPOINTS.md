@@ -117,13 +117,14 @@ Returns `ContentBankListResponse`. Merges two tables per D1 (`practice_items` = 
 All `ADMIN`-only, on `AdminController`, served by `AdminContentBankService`
 (`apps/api/src/admin/admin-content-bank.service.ts`), which calls `ContentBankService`.
 
-| Route                                        | Body                                              | Returns                                                                                                           |
-| -------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `POST /admin/content-bank/items`             | `CreateContentBankItemInput`                      | 201, empty                                                                                                        |
-| `POST /admin/content-bank/items/import`      | `{ items: CreateContentBankItemInput[] }` (1–500) | 201 `{ created, failed: { row, message }[] }` (rows saved one by one)                                             |
-| `GET /admin/content-bank/items/:id`          |                                                   | `ContentBankItemDetail`: every answer key, `allowedStatuses`, `statusNote`, `deleteBlockedReason`; 404 if missing |
-| `PATCH /admin/content-bank/items/:id/status` | `{ status }`                                      | `{ id, status }`; `id` is new after an approval (see below)                                                       |
-| `DELETE /admin/content-bank/items/:id`       |                                                   | 204; 409 with the reason if it can't be deleted; 404 if missing                                                   |
+| Route                                        | Body                                              | Returns                                                                                                                               |
+| -------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /admin/content-bank/items`             | `CreateContentBankItemInput`                      | 201, empty                                                                                                                            |
+| `POST /admin/content-bank/items/import`      | `{ items: CreateContentBankItemInput[] }` (1–500) | 201 `{ created, failed: { row, message }[] }` (rows saved one by one)                                                                 |
+| `GET /admin/content-bank/items/:id`          |                                                   | `ContentBankItemDetail`: every answer key, `allowedStatuses`, `statusNote`, `deleteBlockedReason`; 404 if missing                     |
+| `PUT /admin/content-bank/items/:id`          | `CreateContentBankItemInput` (`status` ignored)   | 204; edits a **published** question in place (`ADMIN` and `ADMIN_REVIEWER`); 409 for a draft or a type change on an answered question |
+| `PATCH /admin/content-bank/items/:id/status` | `{ status }`                                      | `{ id, status }`; `id` is new after an approval (see below)                                                                           |
+| `DELETE /admin/content-bank/items/:id`       |                                                   | 204; 409 with the reason if it can't be deleted; 404 if missing                                                                       |
 
 **Status moves** (`content-bank/content-bank-rules.util.ts`, `statusMovesFor`):
 
