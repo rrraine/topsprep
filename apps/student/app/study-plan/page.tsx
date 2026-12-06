@@ -484,11 +484,7 @@ export default function StudyPlanPage(): React.JSX.Element {
                                   ? 'border-pb-green-200'
                                   : 'border-transparent'
                           } ${
-                            isToday
-                              ? 'bg-pb-green-200'
-                              : isSelected
-                                ? ''
-                                : 'hover:bg-pb-surface-2'
+                            isToday ? 'bg-pb-green-200' : isSelected ? '' : 'hover:bg-pb-surface-2'
                           } ${
                             isSelected || isExam || isToday
                               ? 'font-bold text-pb-ink'
