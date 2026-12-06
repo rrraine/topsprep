@@ -224,6 +224,7 @@ function ContentBankPreviewContent(): React.JSX.Element {
             <div className="flex min-h-0 flex-col gap-3">
               <PreviewEditCard
                 value={draft.input}
+                number={Math.max(position, 0) + 1}
                 onChange={(input) => setDraft({ ...draft, input })}
               />
               <div className="flex shrink-0 flex-wrap items-center gap-2">
