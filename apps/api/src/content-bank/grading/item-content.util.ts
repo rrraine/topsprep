@@ -43,7 +43,9 @@ const MAX_SELECTED_OPTION_CHARS = 2_000;
  *  intact). Reads from `MCQOption`/`ModelAnswer`, not a single JSON blob. */
 export type GradableContent =
   | { type: 'multiple-choice'; data: McqContentData }
-  | { type: 'short-answer'; data: ShortAnswerContentData }
+  /** `score` is set only for a fill-in-the-blank code item (a `CRITICAL_THINKING` question), which
+   *  is worth its own {40,60,80,100} tier instead of `SHORT_ANSWER_POINTS`. */
+  | { type: 'short-answer'; data: ShortAnswerContentData; score?: number }
   | { type: 'description'; data: DescriptiveContentData }
   /** `score` is `Question.criticalThinkingScore` — a dedicated column, not part of the stored
    *  content array. */
@@ -156,6 +158,18 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
         const score = row.criticalThinkingScore;
         if (typeof score !== 'number') return malformed();
         if (row.practicalKind === 'CODE') {
+          // Two or more model-answer entries = a fill-in-the-blank item: one accepted answer per
+          // blank, answered with one text box per blank like Short Answer. A full-program item
+          // keeps its model source in the single entry `modelText[0]`.
+          const blankAnswers = row.modelAnswer?.modelText ?? [];
+          if (blankAnswers.length >= 2) {
+            if (blankAnswers.some((answer) => answer.trim().length === 0)) return malformed();
+            return {
+              type: 'short-answer',
+              data: { answers: blankAnswers, codeBlanks: true },
+              score,
+            };
+          }
           const modelCode = row.modelAnswer?.modelText[0];
           if (!modelCode || modelCode.trim().length === 0) return malformed();
           return { type: 'code', data: { modelCode }, score };
@@ -202,7 +216,7 @@ export function maxPointsFor(content: GradableContent): number {
     case 'multiple-choice':
       return MCQ_POINTS;
     case 'short-answer':
-      return SHORT_ANSWER_POINTS;
+      return content.score ?? SHORT_ANSWER_POINTS;
     case 'description':
       return DESCRIPTIVE_POINTS;
     case 'critical-thinking':

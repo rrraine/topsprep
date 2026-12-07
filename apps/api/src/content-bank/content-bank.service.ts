@@ -343,6 +343,20 @@ function toItemContent(row: QuestionContentRow): ContentBankItemContent {
         answer: content.data.answer,
       };
     case 'short-answer':
+      // A fill-in-the-blank code item is graded like a short answer but is still a Critical
+      // Thinking / CODE question in the bank, so the admin sees it as one.
+      if (content.score !== undefined) {
+        return {
+          type: 'critical-thinking',
+          criticalThinking: {
+            modelAnswerText: content.data.answers
+              .map((answer, index) => `${String.fromCharCode(0x24b6 + index)}: ${answer}`)
+              .join('\n'),
+          },
+          criticalThinkingScore: content.score,
+          practicalKind: 'CODE',
+        };
+      }
       return { type: 'short-answer', shortAnswer: content.data };
     case 'description':
       return { type: 'description', description: content.data };
