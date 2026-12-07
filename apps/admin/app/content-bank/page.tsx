@@ -49,6 +49,7 @@ import {
   fetchSyllabusTaxonomy,
   importContentBankItems,
   updatePublishedContentBankItem,
+  uploadContentBankContextImage,
 } from '../../lib/content-bank-api';
 import { toEditInput } from '../../lib/to-edit-input';
 import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
@@ -516,6 +517,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
         taxonomy={taxonomy}
         initialValues={pendingRetryValues}
         statusOptions={authoringStatuses}
+        onUploadContextImage={uploadContentBankContextImage}
       />
 
       <AddQuestionModal
@@ -525,6 +527,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
         taxonomy={taxonomy}
         initialValues={editTarget ? toEditInput(editTarget, 'published') : undefined}
         mode="edit"
+        onUploadContextImage={uploadContentBankContextImage}
       />
 
       <ImportCsvModal

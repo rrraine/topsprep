@@ -7,7 +7,7 @@ import type {
 } from '@topsprep/types';
 import { AddQuestionModal, PbGuidedTour, useToast } from '@topsprep/ui';
 import { useEffect, useState } from 'react';
-import { fetchSyllabusTaxonomy } from '../../lib/content-bank-api';
+import { fetchSyllabusTaxonomy, uploadContentBankContextImage } from '../../lib/content-bank-api';
 import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
 import { useReviewQueue, useReviewQueueActions } from '../../lib/hooks/use-review-queue';
 import { toEditInput } from '../../lib/to-edit-input';
@@ -226,6 +226,7 @@ export default function ReviewQueuePage(): React.JSX.Element {
             : undefined
         }
         mode="edit"
+        onUploadContextImage={uploadContentBankContextImage}
       />
 
       <PbGuidedTour steps={tour.steps} open={tour.open} onClose={tour.close} />

@@ -409,6 +409,8 @@ export { InfoIcon } from './components/icons/InfoIcon';
 export { ArrowRightIcon } from './components/icons/ArrowRightIcon';
 export { GoogleIcon } from './components/icons/GoogleIcon';
 export { useClickOutside } from './hooks/useClickOutside';
+export { useImageUpload } from './hooks/useImageUpload';
+export type { UseImageUploadResult } from './hooks/useImageUpload';
 
 // --- Pebble design system (student app rebrand) ---------------------------------------------
 export { CalendarIcon } from './components/icons/CalendarIcon';

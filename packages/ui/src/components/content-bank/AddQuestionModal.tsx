@@ -12,6 +12,7 @@ import type {
   SyllabusTaxonomyTopic,
 } from '@topsprep/types';
 import {
+  CONTENT_BANK_IMAGE_CONTENT_TYPES,
   CRITICAL_THINKING_SCORE_TIERS,
   isDiagramKind,
   PRACTICAL_KIND_LABELS,
@@ -20,6 +21,7 @@ import {
 } from '@topsprep/types';
 import { useEffect, useState } from 'react';
 import { useGuidedTour } from '../../hooks/useGuidedTour';
+import { useImageUpload } from '../../hooks/useImageUpload';
 import { useSessionIdentity } from '../../hooks/useSessionIdentity';
 import { FieldSelect } from '../FieldSelect';
 import { HelpIcon } from '../icons/HelpIcon';
@@ -152,8 +154,8 @@ const CONTEXT_KIND_OPTIONS: { value: ContextKind; label: string }[] = [
  *  says "the [Context]". The server enforces the same rule. */
 const CONTEXT_REFERENCE = '[Context]';
 
-/** A site path (the Student app's `/question-images/…`) or an https URL — matches the server. */
-const CONTEXT_IMAGE_URL_PATTERN = /^(\/[^/]|https:\/\/)/;
+/** A site path (the Student app's `/question-images/…`) or an http(s) URL — matches the server. */
+const CONTEXT_IMAGE_URL_PATTERN = /^(\/[^/]|https?:\/\/)/;
 
 const MIN_SUB_QUESTIONS = 2;
 const MAX_SUB_QUESTIONS = 6;
@@ -785,6 +787,9 @@ export interface AddQuestionModalProps {
    *  block, for authoring related questions about the same code or diagram. Omit to hide it (and
    *  it's always hidden in `edit` mode). */
   onSubmitAndContinue?: (input: CreateContentBankItemInput) => Promise<boolean>;
+  /** Uploads a context-image file (e.g. to the API, which forwards it to Backblaze B2) and resolves to its
+   *  public URL. Omit to show only the plain URL/path text field, with no file picker. */
+  onUploadContextImage?: (file: File) => Promise<string>;
   /** The full Domain → Section → Subsection → Topic tree backing the cascading selector — an
    *  empty array (e.g. still loading) disables submission until it arrives. */
   taxonomy: SyllabusTaxonomyDomain[];
@@ -823,6 +828,7 @@ export function AddQuestionModal({
   statusOptions = ALL_STATUSES,
   mode = 'add',
   onSubmitAndContinue,
+  onUploadContextImage,
 }: AddQuestionModalProps): React.JSX.Element {
   const isEdit = mode === 'edit';
   const statusChoices = STATUS_OPTIONS.filter((option) => statusOptions.includes(option.value));
@@ -835,6 +841,10 @@ export function AddQuestionModal({
   // True while the model diagram's last edit hasn't reached `form` yet (an ~0.8 s debounce).
   // Save waits for it, so it never submits an out-of-date diagram.
   const [diagramPending, setDiagramPending] = useState(false);
+  const contextImageUpload = useImageUpload(
+    onUploadContextImage ??
+      (() => Promise.reject(new Error('Image upload is not available here.'))),
+  );
   // Auto-plays the first time this account opens the Add form on this device: the email is
   // withheld while the modal is closed (and when editing), so `useGuidedTour` decides on open.
   const email = useSessionIdentity()?.email ?? '';
@@ -1022,8 +1032,42 @@ export function AddQuestionModal({
               />
             ) : form.contextKind === 'image' ? (
               <>
+                {onUploadContextImage ? (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs font-semibold text-pb-ink">Upload image</span>
+                    <input
+                      type="file"
+                      accept={CONTENT_BANK_IMAGE_CONTENT_TYPES.join(',')}
+                      disabled={contextImageUpload.uploading}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (!file) return;
+                        void contextImageUpload.upload(file).then((url) => {
+                          if (url) updateForm('contextImageUrl', url);
+                        });
+                      }}
+                      className="text-sm text-pb-ink"
+                    />
+                    {contextImageUpload.uploading ? (
+                      <p className="text-xs text-pb-muted">Uploading…</p>
+                    ) : null}
+                    {contextImageUpload.error ? (
+                      <p className="text-xs text-pb-red-600">{contextImageUpload.error}</p>
+                    ) : null}
+                    {form.contextImageUrl ? (
+                      <img
+                        src={form.contextImageUrl}
+                        alt=""
+                        className="max-h-32 w-auto self-start rounded-lg border border-pb-border object-contain"
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
                 <label className="flex w-full flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-pb-ink">Image path or link</span>
+                  <span className="text-xs font-semibold text-pb-ink">
+                    {onUploadContextImage ? 'Or paste an image path/link' : 'Image path or link'}
+                  </span>
                   <input
                     type="text"
                     value={form.contextImageUrl}

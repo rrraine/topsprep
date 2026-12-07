@@ -1,17 +1,21 @@
-import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { NotificationKind } from '@topsprep/db';
-import type {
-  BulkContentBankResponse,
-  ContentBankItem,
-  ContentBankItemDetail,
-  ContentBankStatus,
-  ImportContentBankItemsResponse,
-  UpdateContentBankItemStatusResponse,
+import {
+  CONTENT_BANK_IMAGE_CONTENT_TYPES,
+  type BulkContentBankResponse,
+  type ContentBankImageContentType,
+  type ContentBankItem,
+  type ContentBankItemDetail,
+  type ContentBankStatus,
+  type ImportContentBankItemsResponse,
+  type UpdateContentBankItemStatusResponse,
+  type UploadContentBankImageResponse,
 } from '@topsprep/types';
 import { AuthService, type AuthenticatedUser } from '../auth/index.js';
 import { ContentBankService } from '../content-bank/index.js';
 import { NotificationsService } from '../notifications/index.js';
 import { ReviewQueueService } from '../review-queue/index.js';
+import { StorageService } from '../storage/index.js';
 import { contentBankItemsToCsv } from './content-bank-csv.util.js';
 import type { CreateContentBankItemDto } from './dto/create-content-bank-item.dto.js';
 import type { ListContentBankItemsDto } from './dto/list-content-bank-items.dto.js';
@@ -32,6 +36,10 @@ function assertMayAuthorWithStatus(actor: AuthenticatedUser, status: ContentBank
   }
 }
 
+function isAllowedContentBankImageType(type: string): type is ContentBankImageContentType {
+  return (CONTENT_BANK_IMAGE_CONTENT_TYPES as readonly string[]).includes(type);
+}
+
 /**
  * @description The Admin Content Bank actions that change the question bank (add, import, view,
  * move status, delete). Each successful change is added to the Review queue's activity history
@@ -48,7 +56,23 @@ export class AdminContentBankService {
     private readonly authService: AuthService,
     private readonly notifications: NotificationsService,
     private readonly reviewQueue: ReviewQueueService,
+    private readonly storage: StorageService,
   ) {}
+
+  /**
+   * @description Uploads a new context-block image's bytes to B2 and returns its public URL,
+   * which the Admin app then sets as the question's `imageUrl` — this call alone never touches a
+   * `Question` row.
+   */
+  uploadImage(file: Express.Multer.File | undefined): Promise<UploadContentBankImageResponse> {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+    if (!isAllowedContentBankImageType(file.mimetype)) {
+      throw new BadRequestException('Choose a PNG, JPEG, WEBP or GIF image');
+    }
+    return this.storage.uploadContentBankImage(file.buffer, file.mimetype);
+  }
 
   async createItem(input: CreateContentBankItemDto, actor: AuthenticatedUser): Promise<void> {
     assertMayAuthorWithStatus(actor, input.status);

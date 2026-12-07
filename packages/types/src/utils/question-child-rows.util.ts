@@ -149,8 +149,10 @@ function assertValidContext(value: unknown): asserts value is PracticeItemContex
     return;
   }
   if (record.type === 'image') {
-    // A site path or an https URL — nothing else is a safe `<img src>`; alt text is required.
-    if (typeof record.imageUrl !== 'string' || !/^(\/[^/]|https:\/\/)/.test(record.imageUrl)) {
+    // A site path or an http(s) URL — nothing else is a safe `<img src>`; alt text is required.
+    // Plain http:// is only ever actually reached in local dev, where the API itself (and so the
+    // Content Bank image proxy route's own URL) has no TLS cert.
+    if (typeof record.imageUrl !== 'string' || !/^(\/[^/]|https?:\/\/)/.test(record.imageUrl)) {
       fail('Invalid context block');
     }
     if (typeof record.altText !== 'string' || !record.altText.trim()) {

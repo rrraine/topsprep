@@ -15,6 +15,7 @@ import { CONTENT_BANK_DEFAULT_SORT } from '../../constants/content-bank.constant
 import {
   fetchSyllabusTaxonomy,
   updatePublishedContentBankItem,
+  uploadContentBankContextImage,
 } from '../../../lib/content-bank-api';
 import { findEditProblem } from '../../../lib/preview-edit-rules';
 import { updateReviewItem } from '../../../lib/review-queue-api';
@@ -273,6 +274,7 @@ function ContentBankPreviewContent(): React.JSX.Element {
             taxonomy={taxonomy}
             onChange={(input) => setDraft({ ...draft, input })}
             typeLocked={Boolean(draft.input.practicalKind)}
+            onUploadImage={uploadContentBankContextImage}
           />
         ) : null}
       </div>

@@ -168,4 +168,25 @@ export class AppConfigService {
   get emailVerificationTokenTtlMinutes(): number {
     return this.config.get('EMAIL_VERIFICATION_TOKEN_TTL_MINUTES', { infer: true });
   }
+
+  get b2Endpoint(): string {
+    return this.config.get('B2_ENDPOINT', { infer: true });
+  }
+
+  get b2KeyId(): string {
+    return this.config.get('B2_KEY_ID', { infer: true });
+  }
+
+  get b2ApplicationKey(): string {
+    return this.config.get('B2_APPLICATION_KEY', { infer: true });
+  }
+
+  get b2BucketName(): string {
+    return this.config.get('B2_BUCKET_NAME', { infer: true });
+  }
+
+  /** Trailing slash stripped, like `frontendUrl`. */
+  get apiPublicUrl(): string {
+    return this.config.get('API_PUBLIC_URL', { infer: true }).replace(/\/+$/, '');
+  }
 }

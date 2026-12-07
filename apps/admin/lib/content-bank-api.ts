@@ -1,14 +1,18 @@
-import type {
-  BulkContentBankResponse,
-  ContentBankItem,
-  ContentBankItemDetail,
-  ContentBankListResponse,
-  ContentBankSort,
-  ContentBankStatus,
-  CreateContentBankItemInput,
-  ImportContentBankItemsResponse,
-  SyllabusTaxonomyDomain,
-  UpdateContentBankItemStatusResponse,
+import {
+  CONTENT_BANK_IMAGE_CONTENT_TYPES,
+  CONTENT_BANK_IMAGE_MAX_BYTES,
+  type BulkContentBankResponse,
+  type ContentBankImageContentType,
+  type ContentBankItem,
+  type ContentBankItemDetail,
+  type ContentBankListResponse,
+  type ContentBankSort,
+  type ContentBankStatus,
+  type CreateContentBankItemInput,
+  type ImportContentBankItemsResponse,
+  type SyllabusTaxonomyDomain,
+  type UpdateContentBankItemStatusResponse,
+  type UploadContentBankImageResponse,
 } from '@topsprep/types';
 import { authHeader } from '@topsprep/ui/auth-token';
 import { authorizedFetch } from '@topsprep/ui/authorized-fetch';
@@ -21,6 +25,7 @@ import {
 import { API_BASE_URL } from './env';
 
 const CONTENT_BANK_TAXONOMY_ENDPOINT = '/admin/content-bank/taxonomy';
+const CONTENT_BANK_IMAGES_ENDPOINT = '/admin/content-bank/images';
 
 const EMPTY_RESPONSE: ContentBankListResponse = { items: [], total: 0 };
 
@@ -143,6 +148,43 @@ export async function fetchSyllabusTaxonomy(
   } catch {
     return [];
   }
+}
+
+function isAllowedContentBankImageType(type: string): type is ContentBankImageContentType {
+  return (CONTENT_BANK_IMAGE_CONTENT_TYPES as readonly string[]).includes(type);
+}
+
+/**
+ * @description Uploads a Content Bank context-block image: sends the raw file (multipart) to the
+ * API, which forwards it to Backblaze B2 server-side, and resolves to the resulting public URL —
+ * ready to save as the context block's `imageUrl`. Throws a message the admin can act on for
+ * anything they can fix themselves (wrong file type, too large); any other failure throws its own
+ * message.
+ */
+export async function uploadContentBankContextImage(file: File): Promise<string> {
+  if (!isAllowedContentBankImageType(file.type)) {
+    throw new Error('Choose a PNG, JPEG, WEBP or GIF image.');
+  }
+  if (file.size > CONTENT_BANK_IMAGE_MAX_BYTES) {
+    throw new Error(
+      `Image is too large — keep it under ${Math.floor(CONTENT_BANK_IMAGE_MAX_BYTES / (1024 * 1024))} MB.`,
+    );
+  }
+
+  const body = new FormData();
+  body.append('file', file);
+
+  // No explicit Content-Type header — the browser sets the multipart boundary itself, which a
+  // manually-set header would break.
+  const response = await authorizedFetch(`${API_BASE_URL}${CONTENT_BANK_IMAGES_ENDPOINT}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { ...authHeader() },
+    body,
+  });
+  await throwUnlessOk(response, "Couldn't upload this image — try again.");
+  const { publicUrl } = (await response.json()) as UploadContentBankImageResponse;
+  return publicUrl;
 }
 
 /**

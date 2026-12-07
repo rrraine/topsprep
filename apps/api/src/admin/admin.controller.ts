@@ -12,24 +12,29 @@ import {
   Post,
   Put,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import type {
-  AdminDashboardOverview,
-  AdminProfileOverview,
-  BulkContentBankResponse,
-  ContentBankItemDetail,
-  ContentBankListResponse,
-  ImportContentBankItemsResponse,
-  NotificationsOverview,
-  QuestionBankActivityPage,
-  QuestionBankActivitySummary,
-  ReviewPerson,
-  ReviewQueueListResponse,
-  SyllabusTaxonomyDomain,
-  UserManagementListResponse,
-  UpdateContentBankItemStatusResponse,
-  UserProfileDetail,
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  CONTENT_BANK_IMAGE_MAX_BYTES,
+  type AdminDashboardOverview,
+  type AdminProfileOverview,
+  type BulkContentBankResponse,
+  type ContentBankItemDetail,
+  type ContentBankListResponse,
+  type ImportContentBankItemsResponse,
+  type NotificationsOverview,
+  type QuestionBankActivityPage,
+  type QuestionBankActivitySummary,
+  type ReviewPerson,
+  type ReviewQueueListResponse,
+  type SyllabusTaxonomyDomain,
+  type UserManagementListResponse,
+  type UpdateContentBankItemStatusResponse,
+  type UploadContentBankImageResponse,
+  type UserProfileDetail,
 } from '@topsprep/types';
 import {
   CurrentUser,
@@ -128,6 +133,20 @@ export class AdminController {
     @Body() dto: CreateContentBankItemDto,
   ): Promise<void> {
     return this.adminContentBank.createItem(dto, user);
+  }
+
+  // A context-block image upload (multipart, field name `file`) — forwarded to B2 server-side,
+  // never a presigned direct-to-B2 URL (B2's dashboard CORS presets only cover download
+  // operations, not browser uploads). Same authoring roles as above: an Admin reviewer may attach
+  // an image to their own draft/under-review question too.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'ADMIN_REVIEWER')
+  @Post('content-bank/images')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: CONTENT_BANK_IMAGE_MAX_BYTES } }))
+  uploadContentBankImage(
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ): Promise<UploadContentBankImageResponse> {
+    return this.adminContentBank.uploadImage(file);
   }
 
   // Content Bank changes below (and the create above) each notify the other admins.

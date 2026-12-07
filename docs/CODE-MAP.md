@@ -132,6 +132,31 @@ an importer against the current `Question`/`QuestionItem` shape is a from-scratc
 re-run of anything that still exists. The pre-assessment doesn't depend on this — it's served from
 `content-bank/pre-assessment/pre-assessment.json` instead (see `pre-assessment` above).
 
+**Content Bank image uploads go through the API to Backblaze B2 (2026-12-07), no repo commit
+needed.** New `storage/` module (`StorageService`, mirrors `mail/`'s external-choke-point pattern)
+wraps B2's S3-compatible API via `@aws-sdk/client-s3` — B2 over Cloudflare R2 because both require
+a card on file to enable a _Public_ bucket (R2 needs one even for _any_ bucket), so the bucket here
+is kept **Private**. Both directions are proxied through the API rather than a direct
+browser-to-B2 URL: Uploads — `POST /admin/content-bank/images` (multipart, field `file`;
+`AdminContentBankService.uploadImage`, ADMIN/ADMIN_REVIEWER) reads the file into memory (Multer,
+size-capped at `CONTENT_BANK_IMAGE_MAX_BYTES`) and forwards it to B2 server-side via
+`StorageService.uploadContentBankImage`, returning the object's public URL — deliberately not a
+presigned direct-to-B2 PUT, since B2's dashboard CORS presets only cover download operations (a
+custom rule allowing uploads needs Backblaze's own CLI) and a server-to-server call sidesteps CORS
+(and that extra tooling dependency) entirely. Reads — a Private bucket has no public URL of its
+own, so the returned `publicUrl` points at this API's own `StorageController`
+(`GET /api/v1/images/content-bank/:filename`, public/unauthenticated by design — same posture the
+legacy static files had), which proxies the object from B2. Either way the saved `imageUrl` is
+just a URL, exactly like a hand-typed one — `ContextBlockImage.imagePath` needed no schema change,
+it already stored any `http(s)://` URL (loosened from `https://`-only so a local-dev API without
+TLS still validates — `question-child-rows.util.ts`). Wired into `AddQuestionModal` and the
+Preview edit flow's `PreviewSettingsForm` via an `onUploadContextImage`/`onUploadImage` prop and
+the shared `useImageUpload` hook (`packages/ui`); both still show the old plain URL/path field as
+a fallback (and the only option when `B2_*` env vars are unset in dev). The Simulation Exam
+importer's
+copy-to-`apps/student/public/question-images/` path (see "Importing and publishing the simulation
+exam paper" in `docs/DEPLOYMENT.md`) is unrelated and unchanged.
+
 ## Practical Playground UI and scripts
 
 - `packages/ui`: `DrawioCanvas` (iframe to `embed.diagrams.net`; `frame-src` allowed in both Next
