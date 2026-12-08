@@ -32,6 +32,15 @@ export function shortAnswerPoints(
   return roundPoints((maxPoints / required) * Math.min(correctCount, required));
 }
 
+/**
+ * Canonical form for one code blank: case-sensitive, every symbol kept, all whitespace dropped
+ * (`i + 1` equals `i+1`). `normalizeAnswerText` can't be used — it would turn `<=`, `%` and `==`
+ * into the same empty string.
+ */
+function normalizeCodeAnswer(value: string): string {
+  return value.replace(/\s+/g, '');
+}
+
 /** Separators between the members of an attribute-set answer (authored key and typed answer). */
 const SET_SEPARATOR = /[,;\n]+/;
 
@@ -108,11 +117,12 @@ export function gradeShortAnswer(
   answers: string[],
   maxPoints: number = SHORT_ANSWER_POINTS,
 ): ShortAnswerGrade {
-  const attributeSet = attributeSetOf(content);
+  const attributeSet = content.codeBlanks ? null : attributeSetOf(content);
   if (attributeSet) return gradeAttributeSet(attributeSet, answers, maxPoints);
 
-  const entries = answers.map(normalizeAnswerText);
-  const normalizedAccepted = content.answers.map(normalizeAnswerText);
+  const normalize = content.codeBlanks ? normalizeCodeAnswer : normalizeAnswerText;
+  const entries = answers.map(normalize);
+  const normalizedAccepted = content.answers.map(normalize);
 
   const matchedByIndex = content.answers.map(
     (_, index) => entries[index] === normalizedAccepted[index],

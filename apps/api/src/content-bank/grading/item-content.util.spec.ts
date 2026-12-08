@@ -380,6 +380,26 @@ describe('practical diagram and code items', () => {
     });
   });
 
+  it('readGradableContent treats a CODE item with 2+ model answers as fill-in-the-blank short answers', () => {
+    const blanks = codeRow({
+      criticalThinkingScore: 60,
+      modelAnswer: { modelText: ['<=', 'mid + 1', 'mid - 1'], modelDiagramXml: null },
+    });
+    const content = readGradableContent(blanks);
+    expect(content).toEqual({
+      type: 'short-answer',
+      data: { answers: ['<=', 'mid + 1', 'mid - 1'], codeBlanks: true },
+      score: 60,
+    });
+    expect(maxPointsFor(content)).toBe(60);
+    expect(toStudentItemContent(content)).toEqual({ type: 'short-answer', requiredCount: 3 });
+    expect(() =>
+      readGradableContent(
+        codeRow({ modelAnswer: { modelText: ['<=', '  '], modelDiagramXml: null } }),
+      ),
+    ).toThrow(InternalServerErrorException);
+  });
+
   it('readGradableContent throws InternalServerError when a diagram question has no model diagram, or a CODE question has no model code', () => {
     expect(() =>
       readGradableContent(diagramRow({ modelAnswer: { modelText: ['n'], modelDiagramXml: null } })),
