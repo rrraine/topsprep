@@ -8,12 +8,13 @@ COLLEGE OF COMPUTER STUDIES
 
 _An AI-Adaptive Web App Reviewer for TOPCIT Certification Preparation_
 
-## Change History
+## Revision History
 
-| Ver. |       Date       | Description                                                                                                                       |      Author      |
-| :--: | :--------------: | --------------------------------------------------------------------------------------------------------------------------------- | :--------------: |
-| 1.0  | August 21, 2026  | Initial SRD Draft covering all MVP functional and non-functional requirements                                                     | Development Team |
-| 2.0  | October 17, 2026 | Renamed to Pebble. Updated to match the built system, simplified the wording, redrew all diagrams, and added future requirements. | Development Team |
+| Ver. |       Date       | Changes                                                                                                                                                   | Reason                                                                                                        |      Author      |
+| :--: | :--------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | :--------------: |
+| 1.0  | August 21, 2026  | Initial SRS draft covering all MVP functional and non-functional requirements.                                                                            | Baseline requirements for the capstone MVP.                                                                   | Development Team |
+| 2.0  | October 17, 2026 | Renamed to Pebble. Updated to match the built system, simplified the wording, redrew all diagrams, and added future requirements.                         | Product rebrand, and design changes made during implementation.                                               | Development Team |
+| 2.1  | December 7, 2026 | Added §3.5 (requirement changes from MVP validation). Removed email verification and Content Bank question editing from §3.4, because both are now built. | Findings from the MVP validation (November 14–18, 2026), and features delivered in releases v1.0.0 to v1.3.0. | Development Team |
 
 ## 1. Introduction
 
@@ -599,8 +600,24 @@ These are planned but not built yet:
 
 - Offline mode: a service worker that caches questions so students can keep practicing multiple-choice and short-answer questions offline, then syncs when back online. The server record stays the source of truth.
 - AI question drafting with a review queue: admins ask the AI to draft questions for a syllabus topic. Drafts wait in a review queue until another admin approves them. AI drafts are never published automatically.
-- Editing and deleting questions in the Content Bank.
-- Email verification: new email-and-password accounts confirm their email before they are fully active.
 - Suspending accounts: admins can suspend or reactivate a student account.
 - Analytics page: a separate admin page with detailed usage and pilot-study reports. Today, platform totals are shown on the Admin dashboard.
 - Admin two-factor sign-in: admins confirm their sign-in with a second step, such as a code.
+
+### 3.5. Requirement changes from MVP validation
+
+Fourteen BSIT/BSCS students used the live MVP from November 14 to 18, 2026 (mean SUS score 78.9). The full results are in `docs/final-submission/MVP_Validation_Findings_and_Refactoring_Priorities.md`. This table links each finding to the requirement change it drives. Requirements below are **proposed** until the team approves them; build progress is tracked in `docs/final-submission/Refactoring_Evidence.docx`.
+
+| #   | Validation Finding                                                                        | Evidence                                                                                  | SMART Objective / Outcome Affected                              | Proposed Refactoring                                                            | Expected Improvement                                     | Priority |
+| --- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------- | -------- |
+| 1   | AI feedback is intermittently unavailable and its usage meter does not track Zen Mode use | R4 (three answers), R5 (meter stayed 30/30 after Zen Mode answers)                        | Specific Objective 16; reliability                              | Single AI Gateway for metering, status and non-AI fallback                      | Reliability; user satisfaction                           | Low      |
+| 2   | Students cannot tell what a valid answer looks like for constructed-response items        | R1, R5, R11 (3 of 14)                                                                     | Specific Objectives 2, 11, 16; accuracy, usability              | Required answer contract per item; specific, visible validation messages        | Accuracy; usability                                      | Medium   |
+| 3   | Coding and diagramming practice is the least validated part                               | Coding mean 3.82, diagramming 3.88; 6 of 14 never tried diagramming; R3, R5, R7, R11, R12 | Specific Objectives 9, 10, 16; effectiveness, user satisfaction | Tool interaction parity, guaranteed exposure in Zen Mode, diagram content check | Realism ratings and reach of practical tasks             | Low      |
+| 4   | Students value benchmark comparison that the requirements exclude                         | 13 of 14 agree (mean 4.36); R3                                                            | Specific Objectives 5, 13; user satisfaction                    | Opt-in Benchmark beside the self-referential Radar; update requirements         | Requirements consistency; testable self-efficacy results | Low      |
+
+**Proposed requirement changes**
+
+- **AI availability and usage (Finding 1, Reliability).** Every AI call goes through the AI Gateway and is counted in one usage record. The student always sees the AI's status: available, limit reached (with the reset time), or temporarily unavailable. When the AI cannot answer, the student still gets the answer key, rubric and reference link, with a note saying why the AI explanation is missing.
+- **Answer instructions for written answers (Finding 2, Module 3).** Every short-answer, calculation and diagram-text question states the expected answer form, the minimum and maximum length, whether working must be shown, and a one-line scoring summary. These are required fields when an admin authors the question. A rejected answer shows a message beside the input that names the exact limit, and long text wraps inside diagram text boxes.
+- **Practical-task tools (Finding 3, Module 3.4).** The diagram and Draw tools support double-click to edit labels, undo and redo, a whole-stroke eraser, and keep each question's drawing when the student moves away and back. Each Zen Mode session includes a minimum share of coding and diagramming questions, within its adaptive logic. Every diagram question is checked against its reference diagram before publication.
+- **Benchmark comparison (Finding 4, Module 4).** The Study Profile Radar stays self-referential and on by default. The Benchmark view is opt-in and shows group totals only: no names, rankings, leaderboards or live counts of other students. Opt-in and views are logged so the pilot can compare self-efficacy results between students who use it and those who do not. Specific Objective 5 is reworded to match once the team confirms this decision.

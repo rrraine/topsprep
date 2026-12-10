@@ -32,6 +32,21 @@ export function isDiagramKind(kind: PracticalKindValue): boolean {
   return kind !== 'CODE';
 }
 
+/** A CODE item whose answer key holds at least this many entries is a fill-in-the-blank item:
+ *  one accepted answer per blank, instead of one full model program. */
+export const CODE_BLANK_MIN_ANSWERS = 2;
+
+/**
+ * @description Whether a question is a fill-in-the-blank code item: a `CODE` practical question
+ * whose answer key (`ModelAnswer.modelText`) has one entry per blank, two or more in all.
+ */
+export function isCodeBlankItem(
+  practicalKind: PracticalKindValue | null | undefined,
+  modelText: readonly string[] | null | undefined,
+): boolean {
+  return practicalKind === 'CODE' && (modelText?.length ?? 0) >= CODE_BLANK_MIN_ANSWERS;
+}
+
 /** Max length of a diagram answer's draw.io XML. */
 export const DIAGRAM_ANSWER_MAX_CHARS = 90_000;
 

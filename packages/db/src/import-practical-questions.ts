@@ -90,13 +90,13 @@ async function main(): Promise<void> {
           topicId: topic.topicId,
           type: QuestionType.CRITICAL_THINKING,
           questionText: entry.question,
-          aiExplanationText: '',
+          aiExplanationText: entry.explanation ?? '',
           criticalThinkingScore: entry.criticalThinkingScore,
           practicalKind: entry.practicalKind,
           modelAnswer: {
             create: isDiagramKind(entry.practicalKind)
               ? { modelText: [], modelDiagramXml: entry.modelDiagramXml! }
-              : { modelText: [entry.modelCode!] },
+              : { modelText: entry.blankAnswers ?? [entry.modelCode!] },
           },
           ...(entry.context
             ? {

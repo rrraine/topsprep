@@ -28,6 +28,7 @@ import {
   type CreateContentBankItemInput,
   type LibraryQuestionType,
   buildQuestionChildRows,
+  isCodeBlankItem,
   QuestionChildRowsError,
   type PracticalKindValue,
   type PracticeItemContext,
@@ -92,6 +93,9 @@ export interface MockExamCandidate {
   type: QuestionType;
   /** Domain code, `M1`–`M4`. */
   subjectCode: string;
+  /** A fill-in-the-blank code item (`isCodeBlankItem`) — every paper gets one when the bank has
+   *  any. */
+  codeBlank: boolean;
 }
 
 /** See `ContentBankService.listSyllabusTopicsInOrder`. */
@@ -343,6 +347,20 @@ function toItemContent(row: QuestionContentRow): ContentBankItemContent {
         answer: content.data.answer,
       };
     case 'short-answer':
+      // A fill-in-the-blank code item is graded like a short answer but is still a Critical
+      // Thinking / CODE question in the bank, so the admin sees it as one.
+      if (content.score !== undefined) {
+        return {
+          type: 'critical-thinking',
+          criticalThinking: {
+            modelAnswerText: content.data.answers
+              .map((answer, index) => `${String.fromCharCode(0x24b6 + index)}: ${answer}`)
+              .join('\n'),
+          },
+          criticalThinkingScore: content.score,
+          practicalKind: 'CODE',
+        };
+      }
       return { type: 'short-answer', shortAnswer: content.data };
     case 'description':
       return { type: 'description', description: content.data };
@@ -1284,13 +1302,21 @@ export class ContentBankService {
   async listMockExamCandidates(): Promise<MockExamCandidate[]> {
     const items = await this.prisma.question.findMany({
       where: POOL_QUESTION_FILTER,
-      select: { id: true, topicId: true, type: true, domain: { select: { code: true } } },
+      select: {
+        id: true,
+        topicId: true,
+        type: true,
+        practicalKind: true,
+        modelAnswer: { select: { modelText: true } },
+        domain: { select: { code: true } },
+      },
     });
     return items.map((item) => ({
       id: item.id,
       topicId: item.topicId,
       type: item.type,
       subjectCode: item.domain.code,
+      codeBlank: isCodeBlankItem(item.practicalKind, item.modelAnswer?.modelText),
     }));
   }
 
