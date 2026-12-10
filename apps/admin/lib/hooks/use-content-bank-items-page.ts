@@ -1,10 +1,16 @@
 'use client';
 
-import type { ContentBankItem } from '@topsprep/types';
+import type { ContentBankItem, ContentBankSort } from '@topsprep/types';
 import { useCallback, useEffect, useState } from 'react';
 import { CONTENT_BANK_PAGE_SIZE } from '../../app/constants/content-bank.constant';
 import { fetchContentBankItems } from '../content-bank-api';
-import type { ContentBankListQuery } from './use-content-bank-items';
+
+/** What the list is filtered, searched and sorted by. The server applies all three. */
+export interface ContentBankListQuery {
+  search: string;
+  filters: Record<string, string[]>;
+  sort: ContentBankSort;
+}
 
 export interface UseContentBankItemsPageResult {
   /** The rows on the current page. `null` while that page is loading. */

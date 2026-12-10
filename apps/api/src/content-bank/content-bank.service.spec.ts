@@ -420,7 +420,11 @@ describe('ContentBankService practical reads and filter', () => {
   it('listItems filters by several values, domain and search on the server', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     const count = vi.fn().mockResolvedValue(0);
-    const service = new ContentBankService({ question: { findMany, count } } as never);
+    const queryRaw = vi.fn().mockResolvedValue([]);
+    const service = new ContentBankService({
+      question: { findMany, count },
+      $queryRaw: queryRaw,
+    } as never);
 
     await service.listItems({
       page: 1,
@@ -445,6 +449,22 @@ describe('ContentBankService practical reads and filter', () => {
     // The trimmed search term is matched against both the question text and the topic name.
     expect(JSON.stringify(where.AND)).toContain('"contains":"sql"');
     expect(count).toHaveBeenCalledWith({ where });
+  });
+
+  it('listItems also matches the search term against the id, via a cast-to-text lookup', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const count = vi.fn().mockResolvedValue(0);
+    const queryRaw = vi.fn().mockResolvedValue([{ id: 'abc123' }]);
+    const service = new ContentBankService({
+      question: { findMany, count },
+      $queryRaw: queryRaw,
+    } as never);
+
+    await service.listItems({ page: 1, pageSize: 20, search: 'abc' });
+
+    expect(queryRaw).toHaveBeenCalled();
+    const { where } = findMany.mock.calls[0]![0] as { where: { AND: Array<{ OR?: unknown[] }> } };
+    expect(JSON.stringify(where.AND)).toContain('"id":{"in":["abc123"]}');
   });
 
   it('listItems sorts by the chosen column, newest change first by default', async () => {

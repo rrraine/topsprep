@@ -58,7 +58,7 @@ export class ListContentBankItemsDto {
   @IsIn(CONTENT_BANK_STATUSES, { each: true })
   status?: ContentBankStatus[];
 
-  /** Case-insensitive match on the question text or its topic name. */
+  /** Case-insensitive match on the question text, its topic name, or its id (full or partial). */
   @IsOptional()
   @IsString()
   @MaxLength(200)

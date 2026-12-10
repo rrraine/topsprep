@@ -258,10 +258,21 @@ interface ChildCreates {
  *  error into a `BadRequestException` rather than silently persisting an incomplete item. */
 function buildChildCreates(input: CreateContentBankItemInput): ChildCreates {
   try {
-    return buildQuestionChildRows(input, {
+    const rows = buildQuestionChildRows(input, {
       countLabelledDiagramShapes: (xml) =>
         parseDrawioXml(xml).nodes.filter((node) => node.label.trim().length > 0).length,
     });
+    return {
+      ...rows,
+      // `StaticRubricCriterion[]` is plain JSON-shaped data; Prisma's `InputJsonValue` just needs
+      // the cast since it can't structurally see through `@topsprep/types`'s own interface.
+      modelAnswer: rows.modelAnswer
+        ? {
+            ...rows.modelAnswer,
+            rubric: rows.modelAnswer.rubric as Prisma.InputJsonValue | undefined,
+          }
+        : undefined,
+    };
   } catch (error) {
     if (error instanceof QuestionChildRowsError) throw new BadRequestException(error.message);
     throw error;
@@ -1135,6 +1146,12 @@ export class ContentBankService {
   async listItems(query: ListItemsQuery): Promise<ListItemsResult> {
     const mappedTypes = query.type?.map((type) => fromContentBankItemType(type));
     const search = query.search?.trim();
+    // Postgres has no ILIKE for a `uuid` column, so an id match needs its own cast-to-text query
+    // first; the ids it finds are OR'd in below alongside the question-text/topic match.
+    const idMatches = search
+      ? await this.prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM questions WHERE id::text ILIKE ${`%${search}%`}`
+      : [];
     const where: Prisma.QuestionWhereInput = {
       AND: [
         listStatusFilter(query.status),
@@ -1144,6 +1161,7 @@ export class ContentBankService {
                 OR: [
                   { questionText: { contains: search, mode: 'insensitive' as const } },
                   { topic: { name: { contains: search, mode: 'insensitive' as const } } },
+                  ...(idMatches.length ? [{ id: { in: idMatches.map((row) => row.id) } }] : []),
                 ],
               },
             ]
