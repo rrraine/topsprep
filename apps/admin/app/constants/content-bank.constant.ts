@@ -1,5 +1,7 @@
 import type { FilterGroup } from '@topsprep/ui';
 import type {
+  ContentBankSort,
+  ContentBankSortField,
   ContentBankItemType,
   ContentBankStatus,
   SyllabusTaxonomyDomain,
@@ -14,11 +16,25 @@ import type {
  */
 export const CONTENT_BANK_ITEMS_ENDPOINT = '/admin/content-bank/items';
 
-/** Rows per request when loading the whole bank — the list endpoint's `pageSize` maximum. */
-export const CONTENT_BANK_FETCH_PAGE_SIZE = 100;
+/** Rows the table loads at first, and how many more each "Show More" loads (one server page). */
+export const CONTENT_BANK_PAGE_SIZE = 20;
 
-/** Rows the table shows at first, and how many more each "Show More" reveals. */
-export const CONTENT_BANK_VISIBLE_STEP = 20;
+/** How long the search box waits after the last keystroke before asking the server. */
+export const CONTENT_BANK_SEARCH_DEBOUNCE_MS = 300;
+
+/** Table columns whose header sorts the list, mapped to the list endpoint's `sortBy` value. */
+export const CONTENT_BANK_SORT_FIELD_BY_COLUMN: Record<string, ContentBankSortField> = {
+  question: 'question',
+  topic: 'topic',
+  type: 'type',
+  lastUpdated: 'updated',
+};
+
+/** The order the list opens in: newest change first. */
+export const CONTENT_BANK_DEFAULT_SORT: ContentBankSort = {
+  columnId: 'lastUpdated',
+  direction: 'desc',
+};
 
 /** The Practical filter's only option: every item that has a `practicalKind` (diagram or code),
  *  mirroring the list endpoint's `practicalKind=any`. */
@@ -85,6 +101,19 @@ export function buildTopicFilterGroup(taxonomy: SyllabusTaxonomyDomain[]): Filte
       label: name,
     }));
   return { id: 'topic', label: 'Topic', options };
+}
+
+/**
+ * @description The Domain filter group, one option per syllabus Domain (M1–M4). The option value
+ * is the Domain id, which the list endpoint's `domain` param filters on.
+ * @param taxonomy - The tree `fetchSyllabusTaxonomy` returns — pass `[]` while it's still loading.
+ */
+export function buildDomainFilterGroup(taxonomy: SyllabusTaxonomyDomain[]): FilterGroup {
+  return {
+    id: 'domain',
+    label: 'Domain',
+    options: taxonomy.map((domain) => ({ value: domain.id, label: domain.name })),
+  };
 }
 
 /** Statuses an Admin reviewer can add or import a question as. Publishing needs a second

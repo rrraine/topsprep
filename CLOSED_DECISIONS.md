@@ -36,6 +36,16 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-12-04 — Published questions can be edited in place, by Admins and Admin reviewers.** Asked
+  how editing a live question should work, the developer chose: edit any published question in
+  place (not "only if unanswered", and not "edit makes a new version for review"), open to both
+  Admins and Admin reviewers. **No schema change.** The question keeps its id and stays published,
+  so there is no second approval. It is recorded as an `EDITED` entry in the activity history and
+  the other admins are notified (`PUT /admin/content-bank/items/:id`). One guard was added on top:
+  once a question has student answers or sits on a Mock Exam paper, its _type_ can't change
+  (stored answers wouldn't fit the new type); wording, options, answer key and topic still can.
+  Drafts and questions under review keep being edited through the Review queue.
+
 - **2026-12-03 — Existing "draw the diagram" sub-questions: fix both the app and the data; one sub-question asks for either a drawing or text, never both.** 51 published Descriptive/Critical Thinking questions had a sub-question like "Draw the UML class diagram" stored as a written part (`///(n)`), so students got a textbox. Confirmed with the developer: (1) the app treats an unmarked part whose own wording is a plain "draw/create/design … diagram" request as drawn (`classifyDrawnStatement`, `parseSubQuestionPartKinds(..., { infer: true })`), grading against the text model answer when no model diagram exists; a part that also asks for words ("and discuss", "in words", "(describe)") is never auto-drawn; (2) the data is converted with `pnpm convert:drawn-subquestions` (dry run by default, `--apply` to write): the marker `///(n:KIND)` is added and a new draw.io model diagram replaces the text model answer; the 3 mixed parts were split into a drawn and a written sub-question with the points halved; 2 "Draw (describe)" parts were reworded to plain drawing requests. Applied to the dev database on 2026-12-03. No schema change. Rejected alternative: leave the data to admins.
 
 - **2026-12-03 — Mock Exam Submit carries unsaved answers instead of refusing.** A student on a poor connection could not save an answer, and Submit refused while any answer was unsaved, so they were stuck (retry and refresh re-sent the same failing save). Confirmed with the developer: `POST /student/mock-exam/attempts/:id/submit` now takes an optional body `{ answers: [{ questionId, value, language? }] }` holding whatever the browser still has unsaved; the server writes each one (same size/language checks as an autosave, skipped one by one if invalid, nothing written past the deadline plus grace) just before grading. The client also times a save out after 15 s and treats 400/404/413 as permanent rather than retrying forever. **No schema change.** Not done: letting a lost `/auth/refresh` reply be retried (single-use refresh token + `signOutLocally()` on a network error) — raised, the developer chose to leave it for now.

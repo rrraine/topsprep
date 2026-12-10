@@ -406,9 +406,11 @@ function isTaxonomySectionValid(form: FormState): boolean {
   return form.topicId.trim().length > 0;
 }
 
-/** Every item type needs an explanation shown to the student after answering. */
-function isExplanationValid(form: FormState): boolean {
-  return form.aiExplanationText.trim().length > 0;
+/** Every new question needs an explanation shown to the student after answering. When editing a
+ *  question that never had one (most existing Critical Thinking questions), it may stay empty so
+ *  the admin can still fix something else, such as the Score. */
+function isExplanationValid(form: FormState, allowEmpty: boolean): boolean {
+  return allowEmpty || form.aiExplanationText.trim().length > 0;
 }
 
 /** An MCQ form is valid once it has at least `MIN_OPTIONS` non-empty options and the picked
@@ -852,7 +854,7 @@ export function AddQuestionModal({
   const isValid =
     form.question.trim().length > 0 &&
     isTaxonomySectionValid(form) &&
-    isExplanationValid(form) &&
+    isExplanationValid(form, isEdit && !initialValues?.aiExplanationText?.trim()) &&
     isMcqSectionValid(form) &&
     isShortAnswerSectionValid(form) &&
     isDescriptionSectionValid(form) &&

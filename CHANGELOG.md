@@ -23,6 +23,21 @@ Nothing yet. Add new work here until the next version is cut.
 
 ---
 
+## [1.4.0] — 2026-12-10 — Fill-in-the-blank coding questions and a faster Content Bank
+
+### Student
+
+- **The study plan calendar is easier to read.** Today now shows in green, and the day you select gets a black border. (PR #113)
+- **New fill-in-the-blank coding questions.** You type what belongs in each blank of a short piece of code, one box per blank, and each blank is checked on its own. (PR #115)
+- **Every Practical Playground run and every Mock Exam now includes one fill-in-the-blank coding question**, as long as one is published. 14 new ones cover programming, data structures, testing, SQL, transactions, cryptography and networking. (PR #116)
+
+### Admin
+
+- The Content Bank now searches, filters, sorts and loads in pages on the server, so it stays quick as the question bank grows. (PR #114)
+- Admins can select several questions in the Content Bank to move them to another status or delete them together, and download the filtered list as a CSV file. (PR #114)
+- Admins and Admin reviewers can edit a published question from the Content Bank. It stays live, the change is recorded in the activity history, and the other admins are told. (PR #114)
+- The Content Bank has a Preview mode that shows each question the way students see it in the Mock Exam, so layout problems are easy to spot. (PR #114)
+
 ## [1.3.0] — 2026-12-03 — Diagram sub-questions, safer Mock Exam submit and UML shapes
 
 ### Everyone
@@ -418,7 +433,8 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/rrraine/topsprep/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/rrraine/topsprep/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/rrraine/topsprep/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/rrraine/topsprep/compare/v1.2.0...v1.2.1

@@ -28,6 +28,7 @@ describe('AdminController — role access', () => {
     'updateProfile',
     'getReviewQueue',
     'getContentBankItems',
+    'exportContentBankItems',
   ] as const)('lets Admins and Admin reviewers, but not students, use %s', (handler) => {
     expect(isAllowed('ADMIN', handler)).toBe(true);
     expect(isAllowed('ADMIN_REVIEWER', handler)).toBe(true);
@@ -41,6 +42,8 @@ describe('AdminController — role access', () => {
     'revokeUserSessions',
     'updateContentBankItemStatus',
     'deleteContentBankItem',
+    'bulkUpdateContentBankStatus',
+    'bulkDeleteContentBankItems',
   ] as const)('keeps %s Admin-only', (handler) => {
     expect(isAllowed('ADMIN', handler)).toBe(true);
     expect(isAllowed('ADMIN_REVIEWER', handler)).toBe(false);

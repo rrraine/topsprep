@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { fetchSyllabusTaxonomy } from '../../lib/content-bank-api';
 import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
 import { useReviewQueue, useReviewQueueActions } from '../../lib/hooks/use-review-queue';
+import { toEditInput } from '../../lib/to-edit-input';
 import { AdminShell } from '../_components/AdminShell';
 import { REVIEW_QUEUE_TABS, type ReviewQueueTabId } from '../constants/review-queue.constant';
 import { ActivityHistory } from './_components/ActivityHistory';
@@ -17,39 +18,6 @@ import { ActivitySummaryCard } from './_components/ActivitySummaryCard';
 import { RejectQuestionModal } from './_components/RejectQuestionModal';
 import { ReviewItemModal, type ReviewItemPendingAction } from './_components/ReviewItemModal';
 import { personLabel, ReviewQueueList } from './_components/ReviewQueueList';
-
-/** @description The question in the shape the Add Question form pre-fills from, for Edit. */
-function toEditInput(item: ReviewQueueItem): CreateContentBankItemInput {
-  const { content } = item;
-  return {
-    question: item.question,
-    context: item.context ?? null,
-    topic: item.topic.name,
-    topicId: item.topic.id,
-    type: item.type,
-    // Hidden in edit mode: an edit never changes where the question is in review.
-    status: item.status === 'under-review' ? 'under-review' : 'draft',
-    aiExplanationText: item.explanation,
-    ...(content.type === 'multiple-choice'
-      ? { options: content.options, correctAnswer: content.answer }
-      : content.type === 'short-answer'
-        ? { shortAnswer: content.shortAnswer }
-        : content.type === 'description'
-          ? { description: content.description }
-          : {
-              criticalThinking: content.criticalThinking,
-              criticalThinkingScore: content.criticalThinkingScore,
-              ...(content.practicalKind
-                ? {
-                    practicalKind: content.practicalKind,
-                    ...(content.modelDiagramXml
-                      ? { modelDiagramXml: content.modelDiagramXml }
-                      : {}),
-                  }
-                : {}),
-            }),
-  };
-}
 
 const errorMessage = (caught: unknown, fallback: string): string =>
   caught instanceof Error ? caught.message : fallback;
@@ -252,7 +220,11 @@ export default function ReviewQueuePage(): React.JSX.Element {
         onClose={cancelEdit}
         onSubmit={saveEdit}
         taxonomy={taxonomy}
-        initialValues={editing ? toEditInput(editing) : undefined}
+        initialValues={
+          editing
+            ? toEditInput(editing, editing.status === 'under-review' ? 'under-review' : 'draft')
+            : undefined
+        }
         mode="edit"
       />
 

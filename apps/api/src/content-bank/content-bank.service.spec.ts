@@ -1,4 +1,9 @@
-import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { CreateContentBankItemInput } from '@topsprep/types';
 import { describe, expect, it, vi } from 'vitest';
 import { ContentBankService } from './content-bank.service.js';
@@ -411,6 +416,51 @@ describe('ContentBankService practical reads and filter', () => {
     );
   });
 
+  it('listItems filters by several values, domain and search on the server', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const count = vi.fn().mockResolvedValue(0);
+    const service = new ContentBankService({ question: { findMany, count } } as never);
+
+    await service.listItems({
+      page: 1,
+      pageSize: 20,
+      topic: ['A', 'B'],
+      domain: [2, 3],
+      type: ['multiple-choice', 'short-answer'],
+      search: '  sql ',
+    });
+
+    const { where } = findMany.mock.calls[0]![0] as {
+      where: {
+        topic: unknown;
+        domainId: unknown;
+        type: unknown;
+        AND: Array<{ OR?: unknown[] }>;
+      };
+    };
+    expect(where.topic).toEqual({ name: { in: ['A', 'B'] } });
+    expect(where.domainId).toEqual({ in: [2, 3] });
+    expect(where.type).toEqual({ in: ['MULTIPLE_CHOICE', 'SHORT_ANSWER'] });
+    // The trimmed search term is matched against both the question text and the topic name.
+    expect(JSON.stringify(where.AND)).toContain('"contains":"sql"');
+    expect(count).toHaveBeenCalledWith({ where });
+  });
+
+  it('listItems sorts by the chosen column, newest change first by default', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const count = vi.fn().mockResolvedValue(0);
+    const service = new ContentBankService({ question: { findMany, count } } as never);
+
+    await service.listItems({ page: 1, pageSize: 20 });
+    await service.listItems({ page: 1, pageSize: 20, sortBy: 'topic', sortDir: 'asc' });
+
+    expect(findMany.mock.calls[0]![0].orderBy).toEqual([{ updatedAt: 'desc' }, { id: 'desc' }]);
+    expect(findMany.mock.calls[1]![0].orderBy).toEqual([
+      { topic: { name: 'asc' } },
+      { id: 'desc' },
+    ]);
+  });
+
   it('getItemDetail maps a diagram question with its practicalKind and model XML', async () => {
     const findUnique = vi.fn().mockResolvedValue({
       id: 'q1',
@@ -664,5 +714,102 @@ describe('ContentBankService context block mapping', () => {
     const [item] = await service.getGradableItems(['item-1']);
 
     expect(item?.context).toEqual({ type: 'text', markdown: 'See the snippet above.' });
+  });
+});
+
+describe('ContentBankService.updatePublishedContent', () => {
+  function setupEdit(existing: unknown): {
+    service: ContentBankService;
+    questionUpdate: ReturnType<typeof vi.fn>;
+    transaction: ReturnType<typeof vi.fn>;
+  } {
+    const questionUpdate = vi.fn().mockReturnValue('update-op');
+    const transaction = vi.fn().mockResolvedValue([]);
+    const prisma = {
+      topic: {
+        findUnique: vi.fn().mockResolvedValue({ ...TOPIC_WITH_DOMAIN, name: 'Encapsulation' }),
+      },
+      question: {
+        findUnique: vi.fn().mockResolvedValue(existing),
+        update: questionUpdate,
+      },
+      mCQOption: { deleteMany: vi.fn().mockReturnValue('op') },
+      modelAnswer: { deleteMany: vi.fn().mockReturnValue('op') },
+      contextBlock: { deleteMany: vi.fn().mockReturnValue('op') },
+      $transaction: transaction,
+    };
+    return { service: new ContentBankService(prisma as never), questionUpdate, transaction };
+  }
+
+  const published = (responses = 0, mockExamItems = 0): unknown => ({
+    type: 'MULTIPLE_CHOICE',
+    questionItem: { id: 'q-1' },
+    _count: { responses, mockExamItems },
+  });
+
+  it('replaces the content in place without touching a draft marker', async () => {
+    const { service, questionUpdate, transaction } = setupEdit(published());
+    const result = await service.updatePublishedContent('q-1', mcqInput({ question: 'New text?' }));
+
+    expect(result).toEqual({ question: 'New text?', topicName: 'Encapsulation' });
+    expect(transaction).toHaveBeenCalledTimes(1);
+    const { data } = questionUpdate.mock.calls[0]![0] as { data: Record<string, unknown> };
+    expect(data).toMatchObject({ questionText: 'New text?', type: 'MULTIPLE_CHOICE' });
+    expect(data).not.toHaveProperty('questionDraft');
+  });
+
+  it('lets an answered question keep its type while its wording changes', async () => {
+    const { service, transaction } = setupEdit(published(12, 1));
+    await service.updatePublishedContent('q-1', mcqInput({ question: 'Reworded?' }));
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a type change once students have answered it, since their answers wouldn't fit", async () => {
+    const { service, transaction } = setupEdit(published(3, 0));
+    await expect(
+      service.updatePublishedContent(
+        'q-1',
+        mcqInput({
+          type: 'short-answer',
+          options: undefined,
+          correctAnswer: undefined,
+          shortAnswer: { answers: ['x'] },
+        }),
+      ),
+    ).rejects.toThrow(ConflictException);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('allows a type change while nobody has answered it', async () => {
+    const { service, transaction } = setupEdit(published(0, 0));
+    await service.updatePublishedContent(
+      'q-1',
+      mcqInput({
+        type: 'short-answer',
+        options: undefined,
+        correctAnswer: undefined,
+        shortAnswer: { answers: ['x'] },
+      }),
+    );
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a draft to the Review queue instead', async () => {
+    const { service, transaction } = setupEdit({
+      type: 'MULTIPLE_CHOICE',
+      questionItem: null,
+      _count: { responses: 0, mockExamItems: 0 },
+    });
+    await expect(service.updatePublishedContent('q-1', mcqInput())).rejects.toThrow(
+      ConflictException,
+    );
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('reports a question that does not exist', async () => {
+    const { service } = setupEdit(null);
+    await expect(service.updatePublishedContent('q-1', mcqInput())).rejects.toThrow(
+      NotFoundException,
+    );
   });
 });

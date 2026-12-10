@@ -7,4 +7,11 @@
  */
 export interface ShortAnswerContentData {
   answers: string[];
+  /**
+   * Set by the server (never stored) for a fill-in-the-blank code question, i.e. a Critical
+   * Thinking item with `practicalKind` `CODE` whose answer key has one entry per blank. The
+   * blanks are then matched as code: case-sensitive, symbols kept, whitespace ignored — the usual
+   * text normalizer would erase answers like `<=` or `%`.
+   */
+  codeBlanks?: boolean;
 }

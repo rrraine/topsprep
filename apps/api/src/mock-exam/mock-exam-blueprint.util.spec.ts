@@ -77,6 +77,44 @@ describe('assemblePaper', () => {
     expect(m1Topics.size).toBeGreaterThan(1);
   });
 
+  it('always puts a fill-in-the-blank code item on the paper when the bank has one', () => {
+    const codeBlank: PaperCandidate = {
+      id: 'M2-code-blank',
+      topicId: 'M2-topic-0',
+      subjectCode: 'M2',
+      type: 'CRITICAL_THINKING',
+      codeBlank: true,
+    };
+    // 60 MCQ per subject + 60 Critical Thinking: one code item is very unlikely to be picked alone.
+    const candidates = [...bank('MCQ', 5, 12), ...bank('CRITICAL_THINKING', 5, 12), codeBlank];
+
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const paper = assemblePaper(candidates, new Set(), seeded(seed))!;
+      expect(paper).toHaveLength(75);
+      expect(paper.filter((slot) => slot.itemId === codeBlank.id)).toHaveLength(1);
+      const m2 = paper.filter((slot) => slot.subjectCode === 'M2');
+      expect(m2).toHaveLength(19);
+      expect(m2.at(-1)!.type).toBe('CRITICAL_THINKING');
+      expect(new Set(paper.map((slot) => slot.itemId)).size).toBe(75);
+    }
+  });
+
+  it('prefers a fill-in-the-blank code item the student has not had before', () => {
+    const blanks: PaperCandidate[] = ['a', 'b'].map((suffix) => ({
+      id: `M1-code-blank-${suffix}`,
+      topicId: 'M1-topic-0',
+      subjectCode: 'M1',
+      type: 'CRITICAL_THINKING',
+      codeBlank: true,
+    }));
+    const paper = assemblePaper(
+      [...bank('MCQ', 5, 12), ...blanks],
+      new Set(['M1-code-blank-a']),
+      seeded(5),
+    )!;
+    expect(paper.some((slot) => slot.itemId === 'M1-code-blank-b')).toBe(true);
+  });
+
   it('prefers items the student has not had on an earlier paper', () => {
     const candidates = bank('MCQ', 3, 20);
     const first = assemblePaper(candidates, new Set(), seeded(3))!;

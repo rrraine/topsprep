@@ -4,6 +4,7 @@ import type { ContentBankItemDetail, ContentBankStatus } from '@topsprep/types';
 import {
   InfoIcon,
   Modal,
+  PencilIcon,
   PB_BUTTON_BASE,
   PB_BUTTON_SIZE,
   PB_BUTTON_VARIANT,
@@ -51,6 +52,8 @@ export interface QuestionDetailModalProps {
   /** The admin asked to delete this question; the page shows the confirmation. Omit it (Admin
    *  reviewer) to hide Delete entirely: reviewers reject questions instead of deleting them. */
   onRequestDelete?: (item: ContentBankItemDetail) => void;
+  /** The admin asked to edit this (published) question; the page opens the edit form. */
+  onRequestEdit?: (item: ContentBankItemDetail) => void;
   /** A status change was saved; `id` is unchanged by publishing. */
   onStatusChanged: (id: string, status: ContentBankStatus) => void;
 }
@@ -67,6 +70,7 @@ export function QuestionDetailModal({
   itemId,
   onClose,
   onRequestDelete,
+  onRequestEdit,
   onStatusChanged,
 }: QuestionDetailModalProps): React.JSX.Element {
   // Keep showing the last question while the modal animates closed (`itemId` is already null).
@@ -240,6 +244,12 @@ export function QuestionDetailModal({
                 <span>{item.statusNote}</span>
               </p>
             ) : null}
+            {onRequestEdit && item.editBlockedReason ? (
+              <p className="flex items-start gap-2 text-xs text-pb-muted">
+                <InfoIcon className="mt-px size-3.5 shrink-0" />
+                <span>{item.editBlockedReason}</span>
+              </p>
+            ) : null}
             {onRequestDelete && item.deleteBlockedReason ? (
               <p className="flex items-start gap-2 text-xs text-pb-muted">
                 <InfoIcon className="mt-px size-3.5 shrink-0" />
@@ -261,6 +271,17 @@ export function QuestionDetailModal({
                 >
                   <TrashIcon className="size-3.5" />
                   Delete
+                </button>
+              ) : null}
+              {onRequestEdit && item.editBlockedReason === null ? (
+                <button
+                  type="button"
+                  onClick={() => onRequestEdit(item)}
+                  disabled={pendingStatus !== null}
+                  className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.secondary}`}
+                >
+                  <PencilIcon className="size-3.5" />
+                  Edit
                 </button>
               ) : null}
               <div className="hidden flex-1 sm:block" />

@@ -88,6 +88,39 @@ describe('gradeShortAnswer', () => {
   });
 });
 
+describe('fill-in-the-blank code answers (codeBlanks)', () => {
+  const content: ShortAnswerContentData = {
+    answers: ['<=', 'mid + 1', 'mid - 1'],
+    codeBlanks: true,
+  };
+
+  it('scores full marks, ignoring whitespace', () => {
+    const grade = gradeShortAnswer(content, ['<=', 'mid+1', ' mid  -  1 '], 60);
+    expect(grade.pointsAwarded).toBe(60);
+    expect(grade.isCorrect).toBe(true);
+    expect(grade.matchedByIndex).toEqual([true, true, true]);
+  });
+
+  it('does not let symbol-only answers match each other', () => {
+    const grade = gradeShortAnswer(content, ['<', 'mid + 1', 'mid - 1'], 60);
+    expect(grade.matchedByIndex).toEqual([false, true, true]);
+    expect(grade.pointsAwarded).toBe(40);
+    expect(
+      gradeShortAnswer({ answers: ['%', '+='], codeBlanks: true }, ['>', '-='], 40).pointsAwarded,
+    ).toBe(0);
+  });
+
+  it('is case-sensitive and not fooled by a missing blank', () => {
+    const grade = gradeShortAnswer(
+      { answers: ['TAX_RATE', 'TAX_RATE'], codeBlanks: true },
+      ['tax_rate'],
+      60,
+    );
+    expect(grade.matchedByIndex).toEqual([false, false]);
+    expect(grade.pointsAwarded).toBe(0);
+  });
+});
+
 describe('attribute-set short answers (one entry listing members)', () => {
   const content: ShortAnswerContentData = { answers: ['Class, name, Grade'] };
 
