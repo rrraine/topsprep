@@ -19,7 +19,9 @@ validates this file in CI.
 
 ## [Unreleased]
 
-Nothing yet. Add new work here until the next version is cut.
+### Admin
+
+- **Review queue questions now open on the page instead of a pop-up.** Back to list, Previous and Next let you step through the list, and after you approve or reject a question the next one opens.
 
 ---
 

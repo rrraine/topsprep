@@ -2,21 +2,17 @@
 
 import type { ReviewQueueItem } from '@topsprep/types';
 import {
+  ChevronLeftIcon,
   InfoIcon,
-  Modal,
   PB_BUTTON_BASE,
   PB_BUTTON_SIZE,
   PB_BUTTON_VARIANT,
+  PB_CARD,
   PB_CHIP,
   PB_CHIP_TONE,
-  PB_DIALOG_PANEL,
-  PB_ICON_BUTTON,
-  PB_MODAL_BACKDROP,
   PB_SPINNER,
   PencilIcon,
-  XIcon,
 } from '@topsprep/ui';
-import { useState } from 'react';
 import { REVIEW_STATUS_META } from '../../constants/review-queue.constant';
 import {
   QuestionContentView,
@@ -29,10 +25,16 @@ import { personLabel, typeLabel } from './ReviewQueueList';
 
 export type ReviewItemPendingAction = 'approve' | 'submit' | null;
 
-export interface ReviewItemModalProps {
-  /** The question to show; `null` closes the modal. */
-  item: ReviewQueueItem | null;
-  onClose: () => void;
+export interface ReviewItemPanelProps {
+  item: ReviewQueueItem;
+  /** 1-based place of `item` in the current list, and the list's length, for "3 of 12". */
+  position: number;
+  total: number;
+  /** Back to the list of the current tab. */
+  onBack: () => void;
+  /** Open the previous / next question of the list; `null` at that end of the list. */
+  onPrevious: (() => void) | null;
+  onNext: (() => void) | null;
   onApprove: (item: ReviewQueueItem) => void;
   onReject: (item: ReviewQueueItem) => void;
   onEdit: (item: ReviewQueueItem) => void;
@@ -43,201 +45,206 @@ export interface ReviewItemModalProps {
   actionError: string | null;
 }
 
+const NAV_BUTTON = `${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.secondary}`;
+
 /**
- * @description A question in the Review queue, in full: the rejection reason first when it was
- * sent back, then the question, answers and explanation, then who wrote and last edited it. The
- * footer shows only the actions the server allows this person, and says why Approve is missing
- * when it is (their own question, or they made the last edit). Editing someone else's question
- * shows a reminder that bigger changes should be a rejection with a reason instead.
+ * @description A question in the Review queue, in full, shown on the page under the tabs in place
+ * of the list: Back to list plus Previous / Next to step through the list, then the rejection
+ * reason first when it was sent back, the question, answers and explanation, and who wrote and
+ * last edited it. The footer shows only the actions the server allows this person, and says why
+ * Approve is missing when it is (their own question, or they made the last edit). Editing someone
+ * else's question shows a reminder that bigger changes should be a rejection with a reason.
  */
-export function ReviewItemModal({
+export function ReviewItemPanel({
   item,
-  onClose,
+  position,
+  total,
+  onBack,
+  onPrevious,
+  onNext,
   onApprove,
   onReject,
   onEdit,
   onSubmit,
   pendingAction,
   actionError,
-}: ReviewItemModalProps): React.JSX.Element {
-  // Keep showing the last question while the modal animates closed (`item` is already null).
-  const [shown, setShown] = useState(item);
-  if (item && item !== shown) setShown(item);
-
+}: ReviewItemPanelProps): React.JSX.Element {
   const busy = pendingAction !== null;
-  const { actions } = shown ?? { actions: null };
-  const isOthersQuestion = Boolean(shown?.submittedBy && !shown.submittedBy.isYou);
+  const { actions } = item;
+  const isOthersQuestion = Boolean(item.submittedBy && !item.submittedBy.isYou);
 
   return (
-    <Modal
-      open={item !== null}
-      onClose={onClose}
-      panelClassName={`${PB_DIALOG_PANEL} flex max-h-[calc(100dvh-2rem)] w-[min(880px,calc(100vw-2rem))] flex-col overflow-hidden`}
-      backdropClassName={PB_MODAL_BACKDROP}
+    <section
+      aria-labelledby="review-item-title"
+      className={`${PB_CARD} flex scroll-mt-6 flex-col overflow-hidden`}
     >
-      {shown && actions ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="review-item-title"
-          className="flex min-h-0 flex-col"
+      <div className="flex flex-wrap items-center gap-2 border-b border-pb-divider px-5 py-3 sm:px-6">
+        <button type="button" onClick={onBack} className={NAV_BUTTON}>
+          <ChevronLeftIcon className="size-3.5" />
+          Back to list
+        </button>
+        <div className="flex-1" />
+        <span className="text-xs text-pb-muted tabular-nums" aria-live="polite">
+          {position} of {total}
+        </span>
+        <button
+          type="button"
+          onClick={onPrevious ?? undefined}
+          disabled={!onPrevious || busy}
+          aria-label="Previous question"
+          className={NAV_BUTTON}
         >
-          <header className="flex shrink-0 items-start justify-between gap-3 border-b border-pb-divider px-5 py-4 sm:px-6">
-            <div className="flex min-w-0 flex-col gap-2">
-              <h2 id="review-item-title" className="text-base font-bold text-pb-ink">
-                Review question
-              </h2>
-              <div className="flex flex-wrap gap-1.5">
-                <span
-                  className={`${PB_CHIP} ${PB_CHIP_TONE[REVIEW_STATUS_META[shown.status].tone]}`}
-                >
-                  {REVIEW_STATUS_META[shown.status].label}
-                </span>
-                <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>{typeLabel(shown)}</span>
-                <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>
-                  {shown.points} {shown.points === 1 ? 'point' : 'points'}
-                </span>
-              </div>
-            </div>
+          <ChevronLeftIcon className="size-3.5" />
+          Previous
+        </button>
+        <button
+          type="button"
+          onClick={onNext ?? undefined}
+          disabled={!onNext || busy}
+          aria-label="Next question"
+          className={NAV_BUTTON}
+        >
+          Next
+          <ChevronLeftIcon className="size-3.5 rotate-180" />
+        </button>
+      </div>
+
+      <header className="flex flex-col gap-2 px-5 pt-5 sm:px-6">
+        <h2 id="review-item-title" className="text-base font-bold text-pb-ink">
+          Review question
+        </h2>
+        <div className="flex flex-wrap gap-1.5">
+          <span className={`${PB_CHIP} ${PB_CHIP_TONE[REVIEW_STATUS_META[item.status].tone]}`}>
+            {REVIEW_STATUS_META[item.status].label}
+          </span>
+          <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>{typeLabel(item)}</span>
+          <span className={`${PB_CHIP} ${PB_CHIP_TONE.neutral}`}>
+            {item.points} {item.points === 1 ? 'point' : 'points'}
+          </span>
+        </div>
+      </header>
+
+      <div className="flex flex-col gap-5 px-5 py-5 sm:px-6">
+        {item.rejection ? (
+          <section className="flex flex-col gap-1.5 rounded-2xl border border-pb-red-300 bg-pb-red-50 px-4 py-3">
+            <p className="text-xs font-bold text-pb-red-700">
+              Rejected by {personLabel(item.rejection.by)} · {formatRelative(item.rejection.at)}
+            </p>
+            <p className="text-sm leading-relaxed whitespace-pre-line text-pb-ink">
+              {item.rejection.reason}
+            </p>
+          </section>
+        ) : null}
+        <QuestionSection label="Question">
+          <p className="text-[15px] leading-relaxed font-semibold whitespace-pre-line text-pb-ink">
+            {item.question}
+          </p>
+        </QuestionSection>
+        <QuestionContextView context={item.context} />
+        <QuestionContentView content={item.content} itemId={item.id} />
+        <QuestionSection
+          label={item.type === 'description' ? 'Model answer · explanation' : 'Explanation'}
+        >
+          {item.explanation ? (
+            <QuestionProse>{item.explanation}</QuestionProse>
+          ) : (
+            <p className="text-sm text-pb-muted italic">No explanation yet.</p>
+          )}
+        </QuestionSection>
+        <dl className="grid gap-x-4 gap-y-2 rounded-2xl bg-pb-surface-2 px-4 py-3 text-xs sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
+          <div>
+            <dt className="text-pb-muted">Topic</dt>
+            <dd className="font-semibold text-pb-ink">
+              {item.moduleCode} · {item.topic.name}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-pb-muted">Written by</dt>
+            <dd className="font-semibold text-pb-ink">{personLabel(item.submittedBy)}</dd>
+          </div>
+          <div>
+            <dt className="text-pb-muted">Last edited by</dt>
+            <dd className="font-semibold text-pb-ink">
+              {item.lastEditedBy ? personLabel(item.lastEditedBy) : '—'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-pb-muted">Last updated</dt>
+            <dd className="text-pb-ink">{formatDateTime(item.updatedAt)}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <footer className="flex flex-col gap-3 border-t border-pb-divider px-5 py-4 sm:px-6">
+        {item.status === 'under-review' && !actions.approve.allowed && actions.approve.reason ? (
+          <p className="flex items-start gap-2 text-xs text-pb-muted">
+            <InfoIcon className="mt-px size-3.5 shrink-0" />
+            <span>{actions.approve.reason}</span>
+          </p>
+        ) : null}
+        {actions.edit.allowed && isOthersQuestion ? (
+          <p className="flex items-start gap-2 text-xs text-pb-muted">
+            <InfoIcon className="mt-px size-3.5 shrink-0" />
+            <span>
+              This is {item.submittedBy?.name}&apos;s question. Edit it for small fixes; for
+              anything bigger, reject it with a reason so they can fix it.
+            </span>
+          </p>
+        ) : null}
+        {actionError ? (
+          <p role="alert" className="text-xs font-semibold text-pb-red-600">
+            {actionError}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {actions.edit.allowed ? (
             <button
               type="button"
-              onClick={onClose}
-              aria-label="Close"
-              title="Close"
-              className={`${PB_ICON_BUTTON} size-9`}
+              onClick={() => onEdit(item)}
+              disabled={busy}
+              className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.secondary}`}
             >
-              <XIcon className="size-4" />
+              <PencilIcon className="size-3.5" />
+              Edit
             </button>
-          </header>
-
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
-            <div className="flex flex-col gap-5">
-              {shown.rejection ? (
-                <section className="flex flex-col gap-1.5 rounded-2xl border border-pb-red-300 bg-pb-red-50 px-4 py-3">
-                  <p className="text-xs font-bold text-pb-red-700">
-                    Rejected by {personLabel(shown.rejection.by)} ·{' '}
-                    {formatRelative(shown.rejection.at)}
-                  </p>
-                  <p className="text-sm leading-relaxed whitespace-pre-line text-pb-ink">
-                    {shown.rejection.reason}
-                  </p>
-                </section>
-              ) : null}
-              <QuestionSection label="Question">
-                <p className="text-[15px] leading-relaxed font-semibold whitespace-pre-line text-pb-ink">
-                  {shown.question}
-                </p>
-              </QuestionSection>
-              <QuestionContextView context={shown.context} />
-              <QuestionContentView content={shown.content} itemId={shown.id} />
-              <QuestionSection
-                label={shown.type === 'description' ? 'Model answer · explanation' : 'Explanation'}
-              >
-                {shown.explanation ? (
-                  <QuestionProse>{shown.explanation}</QuestionProse>
-                ) : (
-                  <p className="text-sm text-pb-muted italic">No explanation yet.</p>
-                )}
-              </QuestionSection>
-              <dl className="grid gap-x-4 gap-y-2 rounded-2xl bg-pb-surface-2 px-4 py-3 text-xs sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
-                <div>
-                  <dt className="text-pb-muted">Topic</dt>
-                  <dd className="font-semibold text-pb-ink">
-                    {shown.moduleCode} · {shown.topic.name}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-pb-muted">Written by</dt>
-                  <dd className="font-semibold text-pb-ink">{personLabel(shown.submittedBy)}</dd>
-                </div>
-                <div>
-                  <dt className="text-pb-muted">Last edited by</dt>
-                  <dd className="font-semibold text-pb-ink">
-                    {shown.lastEditedBy ? personLabel(shown.lastEditedBy) : '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-pb-muted">Last updated</dt>
-                  <dd className="text-pb-ink">{formatDateTime(shown.updatedAt)}</dd>
-                </div>
-              </dl>
-            </div>
-          </div>
-
-          <footer className="flex shrink-0 flex-col gap-3 border-t border-pb-divider px-5 py-4 sm:px-6">
-            {shown.status === 'under-review' &&
-            !actions.approve.allowed &&
-            actions.approve.reason ? (
-              <p className="flex items-start gap-2 text-xs text-pb-muted">
-                <InfoIcon className="mt-px size-3.5 shrink-0" />
-                <span>{actions.approve.reason}</span>
-              </p>
-            ) : null}
-            {actions.edit.allowed && isOthersQuestion ? (
-              <p className="flex items-start gap-2 text-xs text-pb-muted">
-                <InfoIcon className="mt-px size-3.5 shrink-0" />
-                <span>
-                  This is {shown.submittedBy?.name}&apos;s question. Edit it for small fixes; for
-                  anything bigger, reject it with a reason so they can fix it.
-                </span>
-              </p>
-            ) : null}
-            {actionError ? (
-              <p role="alert" className="text-xs font-semibold text-pb-red-600">
-                {actionError}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-2">
-              {actions.edit.allowed ? (
-                <button
-                  type="button"
-                  onClick={() => onEdit(shown)}
-                  disabled={busy}
-                  className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.secondary}`}
-                >
-                  <PencilIcon className="size-3.5" />
-                  Edit
-                </button>
-              ) : null}
-              <div className="hidden flex-1 sm:block" />
-              {actions.reject.allowed ? (
-                <button
-                  type="button"
-                  onClick={() => onReject(shown)}
-                  disabled={busy}
-                  className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.dangerOutline}`}
-                >
-                  Reject
-                </button>
-              ) : null}
-              {actions.submit.allowed ? (
-                <button
-                  type="button"
-                  onClick={() => onSubmit(shown)}
-                  disabled={busy}
-                  aria-busy={pendingAction === 'submit'}
-                  className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.primary}`}
-                >
-                  {pendingAction === 'submit' ? <span className={PB_SPINNER} /> : null}
-                  Send for review
-                </button>
-              ) : null}
-              {actions.approve.allowed ? (
-                <button
-                  type="button"
-                  onClick={() => onApprove(shown)}
-                  disabled={busy}
-                  aria-busy={pendingAction === 'approve'}
-                  className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.green}`}
-                >
-                  {pendingAction === 'approve' ? <span className={PB_SPINNER} /> : null}
-                  Approve &amp; publish
-                </button>
-              ) : null}
-            </div>
-          </footer>
+          ) : null}
+          <div className="hidden flex-1 sm:block" />
+          {actions.reject.allowed ? (
+            <button
+              type="button"
+              onClick={() => onReject(item)}
+              disabled={busy}
+              className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.dangerOutline}`}
+            >
+              Reject
+            </button>
+          ) : null}
+          {actions.submit.allowed ? (
+            <button
+              type="button"
+              onClick={() => onSubmit(item)}
+              disabled={busy}
+              aria-busy={pendingAction === 'submit'}
+              className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.primary}`}
+            >
+              {pendingAction === 'submit' ? <span className={PB_SPINNER} /> : null}
+              Send for review
+            </button>
+          ) : null}
+          {actions.approve.allowed ? (
+            <button
+              type="button"
+              onClick={() => onApprove(item)}
+              disabled={busy}
+              aria-busy={pendingAction === 'approve'}
+              className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.green}`}
+            >
+              {pendingAction === 'approve' ? <span className={PB_SPINNER} /> : null}
+              Approve &amp; publish
+            </button>
+          ) : null}
         </div>
-      ) : null}
-    </Modal>
+      </footer>
+    </section>
   );
 }
