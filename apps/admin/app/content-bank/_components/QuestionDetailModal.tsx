@@ -1,6 +1,7 @@
 'use client';
 
 import type { ContentBankItemDetail, ContentBankStatus } from '@topsprep/types';
+import { rubricForContent } from '@topsprep/types';
 import {
   InfoIcon,
   Modal,
@@ -14,6 +15,7 @@ import {
   PB_ICON_BUTTON,
   PB_MODAL_BACKDROP,
   PB_SPINNER,
+  RubricPanel,
   TrashIcon,
   XIcon,
 } from '@topsprep/ui';
@@ -132,6 +134,7 @@ export function QuestionDetailModal({
 
   const isLoading = shownId !== null && current === null;
   const typeLabel = item ? QUESTION_TYPE_LABEL[item.type] : '';
+  const rubric = item ? rubricForContent(item.content) : null;
 
   return (
     <Modal
@@ -232,6 +235,15 @@ export function QuestionDetailModal({
                   <dd className="text-pb-ink">{formatDate(item.lastUpdated)}</dd>
                 </div>
               </dl>
+              {rubric ? (
+                <RubricPanel
+                  rubric={rubric}
+                  locked={true}
+                  editable={false}
+                  onLockedChange={() => {}}
+                  onRubricChange={() => {}}
+                />
+              ) : null}
             </div>
           ) : null}
         </div>

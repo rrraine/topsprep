@@ -72,6 +72,15 @@ export interface LibraryOverview {
   domains: LibraryDomain[];
 }
 
+/** `GET /student/library/topics/:topicId/questions` response — one page of a single Topic's
+ *  question list (the Subtopic card's expanded body, Standards §6.16), fetched a page at a time
+ *  instead of `LibraryOverview` embedding every item for every Topic up front. */
+export interface LibraryTopicQuestionsPage {
+  items: LibraryQuestion[];
+  /** Every published item in this Topic, not just the ones in `items`. */
+  total: number;
+}
+
 /**
  * The Practice setup page's payload (design_handoff_library_practice's `PracticeConfig`),
  * `subtopicIds` is this schema's Topic ids (see `LibrarySubtopic`'s doc comment). `types: []`

@@ -10,9 +10,10 @@
  * tables, or fenced code, e.g. the Java snippet above), `'image'` is its type 2 (e.g. a UML class
  * diagram or seating diagram the student must read to answer — distinct from
  * `DiagramContentData.referenceDiagram`, which is an admin-only answer key, never sent to a
- * student). `imageUrl` assumes images are hosted somewhere reachable by URL — this app has no
- * file-storage model yet (same gap `ReferenceDiagram`'s "stored inline as text" comment already
- * flags), so where these get uploaded/served from is still open.
+ * student). `imageUrl` is any URL reachable by the student's browser: either the legacy
+ * root-relative `/question-images/…` path (committed Student-app static files, still used by the
+ * Simulation Exam importer) or an `https://` URL — including a Backblaze B2 object uploaded via
+ * `POST /admin/content-bank/images` (see `content-bank-image-upload.interface.ts`).
  */
 export type PracticeItemContext =
   { type: 'text'; markdown: string } | { type: 'image'; imageUrl: string; altText: string };

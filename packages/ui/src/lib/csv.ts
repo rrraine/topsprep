@@ -65,24 +65,29 @@ export function parseCsv(text: string): string[][] {
 }
 
 /**
- * @description Parses a CSV file's text into header-keyed records. The header row's cells are
- * normalized (trimmed, lower-cased, spaces/underscores/hyphens stripped) so `"Correct Answer"`,
- * `correct_answer`, and `correctanswer` all address the same field; unrecognized headers are kept
- * under their normalized name rather than dropped, so a caller can still report "unknown column"
- * feedback if it wants to.
- * @param text - The raw CSV file contents.
+ * @description Normalizes a header cell (trimmed, lower-cased, spaces/underscores/hyphens
+ * stripped) so `"Correct Answer"`, `correct_answer`, and `correctanswer` all address the same
+ * field. Shared by the CSV and spreadsheet (XLSX) import paths, which otherwise parse their raw
+ * rows differently.
  */
-export function parseCsvRecords(text: string): Record<string, string>[] {
-  const rows = parseCsv(text);
+export function normalizeHeader(header: string): string {
+  return header
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]/g, '');
+}
+
+/**
+ * @description Turns a matrix of raw string cells (header row + data rows, as either
+ * {@link parseCsv} or an XLSX sheet produces) into header-keyed records. Unrecognized headers are
+ * kept under their normalized name rather than dropped, so a caller can still report "unknown
+ * column" feedback if it wants to.
+ */
+export function recordsFromMatrix(rows: string[][]): Record<string, string>[] {
   const headerRow = rows[0];
   if (!headerRow) return [];
 
-  const headers = headerRow.map((header) =>
-    header
-      .trim()
-      .toLowerCase()
-      .replace(/[\s_-]/g, ''),
-  );
+  const headers = headerRow.map(normalizeHeader);
 
   return rows.slice(1).map((cells) => {
     const record: Record<string, string> = {};
@@ -91,4 +96,13 @@ export function parseCsvRecords(text: string): Record<string, string>[] {
     });
     return record;
   });
+}
+
+/**
+ * @description Parses a CSV file's text into header-keyed records — see {@link recordsFromMatrix}
+ * for the header-normalization rules.
+ * @param text - The raw CSV file contents.
+ */
+export function parseCsvRecords(text: string): Record<string, string>[] {
+  return recordsFromMatrix(parseCsv(text));
 }

@@ -11,19 +11,25 @@ import {
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { AdminShell } from '../../_components/AdminShell';
-import { CONTENT_BANK_DEFAULT_SORT } from '../../constants/content-bank.constant';
+import {
+  buildDomainFilterGroup,
+  CONTENT_BANK_DEFAULT_SORT,
+  CONTENT_BANK_FILTER_GROUPS,
+  CONTENT_BANK_SEARCH_DEBOUNCE_MS,
+} from '../../constants/content-bank.constant';
 import {
   fetchSyllabusTaxonomy,
   updatePublishedContentBankItem,
+  uploadContentBankContextImage,
 } from '../../../lib/content-bank-api';
 import { findEditProblem } from '../../../lib/preview-edit-rules';
 import { updateReviewItem } from '../../../lib/review-queue-api';
 import { toEditInput } from '../../../lib/to-edit-input';
 import { useContentBankItemDetail } from '../../../lib/hooks/use-content-bank-item-detail';
 import {
-  useContentBankItems,
+  useContentBankItemsPage,
   type ContentBankListQuery,
-} from '../../../lib/hooks/use-content-bank-items';
+} from '../../../lib/hooks/use-content-bank-items-page';
 import { PreviewEditCard } from './_components/PreviewEditCard';
 import { PreviewExamCard } from './_components/PreviewExamCard';
 import { PreviewQuestionList } from './_components/PreviewQuestionList';
@@ -82,21 +88,29 @@ function ContentBankPreviewContent(): React.JSX.Element {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const rawQuery = searchParams.get('q');
-  const listQuery = useMemo(() => parseListQuery(rawQuery), [rawQuery]);
-  const { items, total, isLoading, loadMore, refetch } = useContentBankItems(listQuery);
+  // The search/filters/sort the Content Bank table had active when "Preview" was opened — the
+  // seed for this page's own (editable) search box and Domain/Question Type filter below.
+  const initialQuery = useMemo(() => parseListQuery(rawQuery), [rawQuery]);
 
-  const rows = items ?? [];
-  const requestedId = searchParams.get('id');
-  // With no (or an unknown) `id` the first loaded question is shown.
-  const selectedId =
-    rows.find((item) => item.id === requestedId)?.id ?? requestedId ?? rows[0]?.id ?? null;
-  const position = rows.findIndex((item) => item.id === selectedId);
-  const {
-    detail,
-    isLoading: isDetailLoading,
-    error,
-    reload,
-  } = useContentBankItemDetail(selectedId);
+  const [searchQuery, setSearchQuery] = useState(initialQuery.search);
+  // What the server is actually asked for: it trails the search box so a request isn't sent on
+  // every keystroke.
+  const [debouncedSearch, setDebouncedSearch] = useState(initialQuery.search);
+  // This sidebar only filters by Domain and Question Type, so only those two groups seed its
+  // starting selection (if already set on the Content Bank table) — any Topic/Status/Practical
+  // filter from there is dropped, since this list has no control for it and keeping a hidden
+  // filter active would make its badge count (and its "no questions match") confusing.
+  const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>(() => ({
+    domain: initialQuery.filters.domain ?? [],
+    type: initialQuery.filters.type ?? [],
+  }));
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setDebouncedSearch(searchQuery),
+      CONTENT_BANK_SEARCH_DEBOUNCE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const [taxonomy, setTaxonomy] = useState<SyllabusTaxonomyDomain[]>([]);
   useEffect(() => {
@@ -104,6 +118,49 @@ function ContentBankPreviewContent(): React.JSX.Element {
     fetchSyllabusTaxonomy(controller.signal).then(setTaxonomy);
     return () => controller.abort();
   }, []);
+
+  const filterGroups = useMemo(
+    () => [
+      buildDomainFilterGroup(taxonomy),
+      ...CONTENT_BANK_FILTER_GROUPS.filter((group) => group.id === 'type'),
+    ],
+    [taxonomy],
+  );
+  const handleToggleFilterOption = (groupId: string, value: string): void => {
+    setSelectedFilters((prev) => {
+      const current = prev[groupId] ?? [];
+      const next = current.includes(value)
+        ? current.filter((existing) => existing !== value)
+        : [...current, value];
+      return { ...prev, [groupId]: next };
+    });
+  };
+  const handleClearFilters = (): void => {
+    setSelectedFilters({ domain: [], type: [] });
+  };
+
+  const listQuery: ContentBankListQuery = useMemo(
+    () => ({ search: debouncedSearch, filters: selectedFilters, sort: initialQuery.sort }),
+    [debouncedSearch, selectedFilters, initialQuery.sort],
+  );
+  const { items, total, page, goToPage, isLoading, refetch } = useContentBankItemsPage(listQuery);
+
+  const rows = items ?? [];
+  const requestedId = searchParams.get('id');
+  // With no (or an unknown — e.g. the search/filters above moved it off this page) `id`, the
+  // first question on the current page is shown instead, once it's done loading.
+  const selectedId =
+    rows.find((item) => item.id === requestedId)?.id ??
+    (isLoading ? requestedId : null) ??
+    rows[0]?.id ??
+    null;
+  const position = rows.findIndex((item) => item.id === selectedId);
+  const {
+    detail,
+    isLoading: isDetailLoading,
+    error,
+    reload,
+  } = useContentBankItemDetail(selectedId);
 
   const [draft, setDraft] = useState<EditDraft | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -180,6 +237,14 @@ function ContentBankPreviewContent(): React.JSX.Element {
     router.replace(`${pathname}?${next.toString()}`);
   };
 
+  const changePage = (next: number): void => {
+    if (next === page) return;
+    if (!canLeaveEdit()) return;
+    setDraft(null);
+    setSaveError(null);
+    goToPage(next);
+  };
+
   return (
     <AdminShell
       activeNavId="content-bank"
@@ -208,8 +273,15 @@ function ContentBankPreviewContent(): React.JSX.Element {
           total={total}
           selectedId={selectedId}
           onSelect={select}
-          onShowMore={loadMore}
           isLoading={isLoading}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          filterGroups={filterGroups}
+          selectedFilters={selectedFilters}
+          onToggleFilterOption={handleToggleFilterOption}
+          onClearFilters={handleClearFilters}
+          page={page}
+          onPageChange={changePage}
         />
         <div className="flex min-h-0 flex-col">
           {isDetailLoading ? (
@@ -273,6 +345,7 @@ function ContentBankPreviewContent(): React.JSX.Element {
             taxonomy={taxonomy}
             onChange={(input) => setDraft({ ...draft, input })}
             typeLocked={Boolean(draft.input.practicalKind)}
+            onUploadImage={uploadContentBankContextImage}
           />
         ) : null}
       </div>

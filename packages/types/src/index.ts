@@ -17,6 +17,7 @@ export type {
   StudentProfileOverview,
 } from './interfaces/student-profile.interface.js';
 export * from './interfaces/practice-item-context.interface.js';
+export * from './interfaces/content-bank-image-upload.interface.js';
 export * from './interfaces/content-bank-item.interface.js';
 export * from './interfaces/review-queue.interface.js';
 export * from './interfaces/syllabus-taxonomy.interface.js';
@@ -48,3 +49,4 @@ export * from './utils/sub-answer.util.js';
 export * from './utils/drawn-sub-question.util.js';
 export * from './utils/response-validation.util.js';
 export * from './utils/question-child-rows.util.js';
+export * from './utils/rubric.util.js';

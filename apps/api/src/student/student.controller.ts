@@ -22,6 +22,7 @@ import type {
   PreAssessmentView,
   KnowledgeMapOverview,
   LibraryOverview,
+  LibraryTopicQuestionsPage,
   PracticeAreaOverview,
   OpenSimulationSessionResult,
   SimulationExamOption,
@@ -65,6 +66,7 @@ import { StartPracticeSessionDto } from './dto/start-practice-session.dto.js';
 import { SubmitPreAssessmentDto } from './dto/submit-pre-assessment.dto.js';
 import { CompletePracticeSessionDto } from './dto/complete-practice-session.dto.js';
 import { NextPracticeItemsDto } from './dto/next-practice-items.dto.js';
+import { ListLibraryTopicQuestionsDto } from './dto/list-library-topic-questions.dto.js';
 import { RevealPracticeItemDto } from './dto/reveal-practice-item.dto.js';
 import { SubmitPracticeResponseDto } from './dto/submit-practice-response.dto.js';
 import { SubmitProblemReportDto } from './dto/submit-problem-report.dto.js';
@@ -177,6 +179,24 @@ export class StudentController {
   @Get('library')
   getLibraryOverview(@CurrentUser() user: AuthenticatedUser): Promise<LibraryOverview> {
     return this.studentService.getLibraryOverview(user.id);
+  }
+
+  // One page of a Topic's question list — what an expanded Subtopic card fetches instead of
+  // relying on `getLibraryOverview` having already loaded every item for every Topic.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('STUDENT')
+  @Get('library/topics/:topicId/questions')
+  getLibraryTopicQuestions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('topicId', ParseUUIDPipe) topicId: string,
+    @Query() query: ListLibraryTopicQuestionsDto,
+  ): Promise<LibraryTopicQuestionsPage> {
+    return this.studentService.getLibraryTopicQuestions(
+      user.id,
+      topicId,
+      query.page,
+      query.pageSize,
+    );
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

@@ -125,6 +125,63 @@ describe('GradingService', () => {
     expect(result).toMatchObject({ pointsAwarded: 30, maxPoints: 30, isCorrect: true });
   });
 
+  it('grades Description against the question’s own custom rubric when it has one', async () => {
+    ai.gradeWithRubric.mockResolvedValue({
+      succeeded: true,
+      criteria: [
+        { id: 'custom-a', matchPercent: 100 },
+        { id: 'custom-b', matchPercent: 50 },
+      ],
+      feedback: null,
+    });
+    const customRubric = [
+      {
+        id: 'custom-a',
+        label: 'Custom A',
+        weightPercent: 70,
+        levels: {
+          excellent: 'x',
+          satisfactory: 'x',
+          unsatisfactory: 'x',
+          poor: 'x',
+          incorrect: 'x',
+        },
+      },
+      {
+        id: 'custom-b',
+        label: 'Custom B',
+        weightPercent: 30,
+        levels: {
+          excellent: 'x',
+          satisfactory: 'x',
+          unsatisfactory: 'x',
+          poor: 'x',
+          incorrect: 'x',
+        },
+      },
+    ];
+
+    const result = await service.grade(
+      item({
+        type: 'DESCRIPTIVE',
+        criticalThinkingScore: null,
+        mcqOption: null,
+        modelAnswer: {
+          modelText: ['Model explanation'],
+          modelDiagramXml: null,
+          rubric: customRubric,
+        },
+      }),
+      { type: 'description', text: 'An answer with enough words to pass the length check' },
+    );
+
+    // The AI only ever sees the question's own custom criteria, never the default ids.
+    const sentCriteria = ai.gradeWithRubric.mock.calls[0]![0].criteria;
+    expect(sentCriteria.map((c: { id: string }) => c.id)).toEqual(['custom-a', 'custom-b']);
+    // 70% weight at 100% match (21) + 30% weight at 50% match → unsatisfactory credit 0.5 (4.5) = 25.5
+    expect(result).toMatchObject({ pointsAwarded: 25.5, maxPoints: 30 });
+  });
+
   it('scores Critical Thinking through the Description rubric against its own admin-set score', async () => {
     ai.gradeWithRubric.mockResolvedValue({
       succeeded: true,

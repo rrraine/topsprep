@@ -1,5 +1,5 @@
 import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
-import { QuestionType, type PracticalKind } from '@topsprep/db';
+import { QuestionType, type PracticalKind, type Prisma } from '@topsprep/db';
 import {
   CODE_ANSWER_MAX_CHARS,
   DIAGRAM_ANSWER_MAX_CHARS,
@@ -20,6 +20,7 @@ import {
   type PracticalKindValue,
   type PracticeItemAnswer,
   type ShortAnswerContentData,
+  type StaticRubricCriterion,
   type StudentItemContent,
 } from '@topsprep/types';
 import { parseDrawioXml } from './drawio.util.js';
@@ -70,7 +71,13 @@ export interface QuestionContentRow {
   /** The question's own text — read (when present) for the `///(N:KIND)` sub-question markers. */
   questionText?: string;
   mcqOption: { options: string[]; correctAnswer: string[] } | null;
-  modelAnswer: { modelText: string[]; modelDiagramXml: string | null } | null;
+  modelAnswer: {
+    modelText: string[];
+    modelDiagramXml: string | null;
+    /** Optional so existing fixtures/callers that predate this field still type-check; a real DB
+     *  row always has it (possibly `null`) once `ModelAnswer.rubric` is selected. */
+    rubric?: Prisma.JsonValue | null;
+  } | null;
 }
 
 /**
@@ -88,6 +95,17 @@ export function resolveMcqAnswerText(options: string[], key: string): string {
     if (byLetter !== undefined) return byLetter;
   }
   return key;
+}
+
+/** `ModelAnswer.rubric` → `StaticRubricCriterion[]`, or `undefined` for `null`/absent (grade
+ *  against the live `DESCRIPTIVE_RUBRIC` default). Trusts the stored shape the same way the rest
+ *  of this file trusts `ContentBankService.createItem`'s write-side validation
+ *  (`assertValidRubric`), rather than re-validating it on every read. */
+function storedRubric(
+  value: Prisma.JsonValue | null | undefined,
+): StaticRubricCriterion[] | undefined {
+  if (value === null || value === undefined) return undefined;
+  return value as unknown as StaticRubricCriterion[];
 }
 
 /** The per-part diagram kinds of a multi-part item — `undefined` when no part is drawn, so every
@@ -138,6 +156,7 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
     case QuestionType.DESCRIPTIVE: {
       const modelText = row.modelAnswer?.modelText;
       if (!modelText || modelText.length === 0) return malformed();
+      const rubric = storedRubric(row.modelAnswer?.rubric);
       if (modelText.length > 1) {
         // One model answer per sub-question — `modelAnswerParts` grades each part against its own
         // entry with its own AI call; `modelAnswerText` stays the label-joined blob for the
@@ -149,10 +168,14 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
             subQuestionCount: modelText.length,
             modelAnswerParts: modelText,
             ...drawnPartKinds(row, modelText.length),
+            ...(rubric ? { rubric } : {}),
           },
         };
       }
-      return { type: 'description', data: { modelAnswerText: modelText[0]! } };
+      return {
+        type: 'description',
+        data: { modelAnswerText: modelText[0]!, ...(rubric ? { rubric } : {}) },
+      };
     }
     case QuestionType.CRITICAL_THINKING: {
       if (row.practicalKind) {
@@ -187,6 +210,7 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
       if (!modelText || modelText.length === 0 || typeof row.criticalThinkingScore !== 'number') {
         return malformed();
       }
+      const ctRubric = storedRubric(row.modelAnswer?.rubric);
       if (modelText.length > 1) {
         // Same convention as Descriptive above: one model answer per sub-question, each graded
         // against its own entry with its own AI call.
@@ -197,13 +221,14 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
             subQuestionCount: modelText.length,
             modelAnswerParts: modelText,
             ...drawnPartKinds(row, modelText.length),
+            ...(ctRubric ? { rubric: ctRubric } : {}),
           },
           score: row.criticalThinkingScore,
         };
       }
       return {
         type: 'critical-thinking',
-        data: { modelAnswerText: modelText[0]! },
+        data: { modelAnswerText: modelText[0]!, ...(ctRubric ? { rubric: ctRubric } : {}) },
         score: row.criticalThinkingScore,
       };
     }

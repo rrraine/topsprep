@@ -1,5 +1,10 @@
-import type { LibraryDomain, LibraryOverview, LibrarySection } from '@topsprep/types';
-import type { RawLibraryTopic } from '../content-bank/index.js';
+import type {
+  LibraryDomain,
+  LibraryOverview,
+  LibrarySection,
+  LibraryTopicQuestionsPage,
+} from '@topsprep/types';
+import type { RawLibraryItem, RawLibraryTopic } from '../content-bank/index.js';
 
 export type { RawLibraryTopic };
 
@@ -140,4 +145,38 @@ function resultFor(isCorrect: boolean | null | undefined): 'none' | 'correct' | 
   if (isCorrect === true) return 'correct';
   if (isCorrect === false) return 'wrong';
   return 'none';
+}
+
+/**
+ * @description Assembles `GET /student/library/topics/:topicId/questions`'s response — one page
+ * of `LibraryQuestion`s, numbered the same way `buildLibraryOverview` numbers a Topic's full list
+ * (`<topicCode>-NN`), but from this page's absolute offset rather than restarting at 1, so the
+ * numbers a student sees stay the same regardless of which page they're on.
+ * @param topicCode - The Topic's official syllabus code, from `ContentBankService.listTopicQuestions`.
+ * @param page - The 1-based page these `items` came from.
+ * @param pageSize - That page's size, to compute each item's absolute position.
+ * @param items - This page's raw items, in the same order the full list uses.
+ * @param total - Every published item in the Topic, not just this page's.
+ * @param lastResultByItem - This student's most recent result for (at least) this page's items.
+ */
+export function buildLibraryTopicQuestionsPage(
+  topicCode: string,
+  page: number,
+  pageSize: number,
+  items: RawLibraryItem[],
+  total: number,
+  lastResultByItem: Map<string, boolean | null>,
+): LibraryTopicQuestionsPage {
+  const topicNum = topicDisplayNum(topicCode);
+  const offset = (page - 1) * pageSize;
+  return {
+    items: items.map((item, index) => ({
+      id: item.id,
+      num: `${topicNum}-${String(offset + index + 1).padStart(2, '0')}`,
+      type: item.type,
+      text: item.question,
+      lastResult: resultFor(lastResultByItem.get(item.id)),
+    })),
+    total,
+  };
 }

@@ -16,7 +16,7 @@ import type {
  */
 export const CONTENT_BANK_ITEMS_ENDPOINT = '/admin/content-bank/items';
 
-/** Rows the table loads at first, and how many more each "Show More" loads (one server page). */
+/** Rows shown per page in the Content Bank table. */
 export const CONTENT_BANK_PAGE_SIZE = 20;
 
 /** How long the search box waits after the last keystroke before asking the server. */

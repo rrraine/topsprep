@@ -1,6 +1,7 @@
 'use client';
 
-import type { ReviewQueueItem } from '@topsprep/types';
+import type { ReviewQueueItem, StaticRubricCriterion } from '@topsprep/types';
+import { rubricForContent } from '@topsprep/types';
 import {
   ChevronLeftIcon,
   InfoIcon,
@@ -12,7 +13,9 @@ import {
   PB_CHIP_TONE,
   PB_SPINNER,
   PencilIcon,
+  RubricPanel,
 } from '@topsprep/ui';
+import { useState } from 'react';
 import { REVIEW_STATUS_META } from '../../constants/review-queue.constant';
 import {
   QuestionContentView,
@@ -43,6 +46,12 @@ export interface ReviewItemPanelProps {
   pendingAction: ReviewItemPendingAction;
   /** Why the last approve or send-for-review failed, shown above the buttons. */
   actionError: string | null;
+  /** Whether the rubric preview (shown whenever the item has one) may also be unlocked and
+   *  edited here — `true` for To review/My questions, `false` for Rejected. */
+  canEditRubric: boolean;
+  /** Persists a locked-in rubric edit (rejects to leave the panel unlocked so the admin can
+   *  retry — the caller is expected to also surface the failure, e.g. via a toast). */
+  onSaveRubric: (item: ReviewQueueItem, rubric: StaticRubricCriterion[]) => Promise<void>;
 }
 
 const NAV_BUTTON = `${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.secondary}`;
@@ -68,10 +77,43 @@ export function ReviewItemPanel({
   onSubmit,
   pendingAction,
   actionError,
+  canEditRubric,
+  onSaveRubric,
 }: ReviewItemPanelProps): React.JSX.Element {
-  const busy = pendingAction !== null;
+  const [rubricItemId, setRubricItemId] = useState<string | null>(null);
+  const [rubricDraft, setRubricDraft] = useState<StaticRubricCriterion[]>([]);
+  const [rubricLocked, setRubricLocked] = useState(true);
+  const [rubricSaving, setRubricSaving] = useState(false);
+  // Re-seed the draft only when moving to a different question (Previous/Next) — not on every
+  // refetch of the same one (e.g. right after a successful save), so an in-progress edit is never
+  // clobbered mid-type. Adjusted during render, not in an effect, to avoid an extra render pass.
+  if (item.id !== rubricItemId) {
+    const base = rubricForContent(item.content);
+    setRubricDraft(base ? structuredClone(base) : []);
+    setRubricLocked(true);
+    setRubricItemId(item.id);
+  }
+
+  async function handleRubricLockedChange(locked: boolean): Promise<void> {
+    if (!locked) {
+      setRubricLocked(locked);
+      return;
+    }
+    setRubricSaving(true);
+    try {
+      await onSaveRubric(item, rubricDraft);
+      setRubricLocked(true);
+    } catch {
+      // The caller already surfaced the failure (a toast) — stay unlocked so they can retry.
+    } finally {
+      setRubricSaving(false);
+    }
+  }
+
+  const busy = pendingAction !== null || rubricSaving;
   const { actions } = item;
   const isOthersQuestion = Boolean(item.submittedBy && !item.submittedBy.isYou);
+  const rubric = rubricForContent(item.content);
 
   return (
     <section
@@ -173,6 +215,16 @@ export function ReviewItemPanel({
             <dd className="text-pb-ink">{formatDateTime(item.updatedAt)}</dd>
           </div>
         </dl>
+        {rubric ? (
+          <RubricPanel
+            rubric={rubricDraft}
+            locked={rubricLocked}
+            editable={canEditRubric}
+            saving={rubricSaving}
+            onLockedChange={(locked) => void handleRubricLockedChange(locked)}
+            onRubricChange={setRubricDraft}
+          />
+        ) : null}
       </div>
 
       <footer className="flex flex-col gap-3 border-t border-pb-divider px-5 py-4 sm:px-6">

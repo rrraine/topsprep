@@ -96,7 +96,7 @@ describe('describeQuestionBankEvent', () => {
     });
     expect(notice).toEqual({
       title: '5 questions imported',
-      body: 'Ana Cruz imported 5 questions from a CSV file (2 Published, 1 Under review, 2 Draft).\n\nTopics: A, B, C and 1 more',
+      body: 'Ana Cruz imported 5 questions from a file (2 Published, 1 Under review, 2 Draft).\n\nTopics: A, B, C and 1 more',
     });
   });
 });

@@ -226,11 +226,13 @@ function rejectTooShort(base: ItemGradingResult): ItemGradingResult {
  *   out in the question text) — `10 / answers.length × matched`.
  * - **Description** — `validateFreeTextResponse` gates the AI call first (empty, under the
  *   word/char floor, or one blank subquestion → 0 points, `methods: ['too-short']`, no AI spent);
- *   otherwise AI rubric (static `DESCRIPTIVE_RUBRIC`, 30 pts) against the stored model answer, to
- *   one fixed standard — no per-item leniency pick (removed; a redesigned rubric is deferred, see
- *   `TO-RESOLVE.md`).
- * - **Critical Thinking** — same deterministic gate, then the same AI-rubric grading as
- *   Description, against the item's own admin-adjustable `criticalThinkingScore`.
+ *   otherwise AI rubric against the stored model answer, 30 pts — the question's own custom
+ *   criteria/weights (`content.data.rubric`) when it has one, else the live `DESCRIPTIVE_RUBRIC`
+ *   default. The 5-level scoring scale (match-percent thresholds, credit) is fixed either way —
+ *   no per-item leniency pick (removed).
+ * - **Critical Thinking** — same deterministic gate, then the same AI-rubric grading (including
+ *   the same per-question custom-rubric-or-default resolution) as Description, against the item's
+ *   own admin-adjustable `criticalThinkingScore`.
  *
  * - **Diagram / Code** (Practical Playground) — a blank canvas or comment-only code is `too-short`
  *   (no AI); otherwise the same AI-rubric flow (`DIAGRAM_RUBRIC` over Mermaid text, `CODE_RUBRIC`
@@ -285,7 +287,7 @@ export class GradingService {
           subQuestionCount: content.data.subQuestionCount,
           partKinds: content.data.partKinds,
           totalPoints: maxPoints,
-          rubric: DESCRIPTIVE_RUBRIC,
+          rubric: content.data.rubric ?? DESCRIPTIVE_RUBRIC,
         }),
       );
     }
@@ -305,7 +307,7 @@ export class GradingService {
           subQuestionCount: content.data.subQuestionCount,
           partKinds: content.data.partKinds,
           totalPoints: maxPoints,
-          rubric: DESCRIPTIVE_RUBRIC,
+          rubric: content.data.rubric ?? DESCRIPTIVE_RUBRIC,
         }),
       );
     }
