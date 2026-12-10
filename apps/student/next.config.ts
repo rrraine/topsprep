@@ -17,7 +17,9 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  // Content Bank context-block images are proxied through the API's own origin, not this app's
+  // (`storage/storage.controller.ts`), so it needs to be allowed here too.
+  `img-src 'self' data: blob: ${apiOrigin}`,
   "font-src 'self' data:",
   `connect-src 'self' ${apiOrigin}${isDev ? ' ws: wss:' : ''}`,
   "worker-src 'self' blob:",

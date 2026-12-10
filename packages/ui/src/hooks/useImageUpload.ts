@@ -13,7 +13,7 @@ export interface UseImageUploadResult {
  * @description Shared uploading/error state for a context-image file picker (`AddQuestionModal`,
  * `PreviewSettingsForm`) — each still renders its own file input to match its own styling, this
  * just avoids duplicating the state machine around `onUpload` (e.g. a Content Bank image's
- * presigned R2 upload, done by the caller's own API-client function).
+ * server-side B2 upload, done by the caller's own API-client function).
  * @param onUpload - Uploads one file and resolves to its public URL, or throws/rejects on failure.
  */
 export function useImageUpload(onUpload: (file: File) => Promise<string>): UseImageUploadResult {
