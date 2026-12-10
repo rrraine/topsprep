@@ -5,6 +5,8 @@ import {
   type PracticalKindValue,
 } from '../constants/practical.constant.js';
 import { classifyDrawnStatement } from './drawn-sub-question.util.js';
+import { isRubricValid } from './rubric.util.js';
+import type { StaticRubricCriterion } from '../constants/grading-rubric.constant.js';
 import type { CreateContentBankItemInput } from '../interfaces/content-bank-item.interface.js';
 import type { PracticeItemContext } from '../interfaces/practice-item-context.interface.js';
 
@@ -87,7 +89,7 @@ export class QuestionChildRowsError extends Error {}
  *  for `mcqOption`/`modelAnswer`/`contextBlock`. */
 export interface QuestionChildRows {
   mcqOption?: { options: string[]; correctAnswer: string[] };
-  modelAnswer?: { modelText: string[]; modelDiagramXml?: string };
+  modelAnswer?: { modelText: string[]; modelDiagramXml?: string; rubric?: StaticRubricCriterion[] };
   contextBlock?:
     | { contextType: 'TEXTCODE'; contextTextcode: string }
     | { contextType: 'IMAGE'; image: { create: { imagePath: string; altText: string } } };
@@ -135,6 +137,30 @@ function assertValidShortAnswer(value: unknown): asserts value is { answers: str
     record.answers.some((answer) => typeof answer !== 'string' || !answer.trim())
   ) {
     fail('Invalid shortAnswer content');
+  }
+}
+
+/** `undefined` (no customization — use the live default) passes untouched; otherwise the array
+ *  must be well-formed and `isRubricValid` (every criterion complete, weights summing to 100). */
+function assertValidRubric(value: unknown): asserts value is StaticRubricCriterion[] | undefined {
+  if (value === undefined) return;
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.some(
+      (row) =>
+        !row ||
+        typeof row !== 'object' ||
+        typeof (row as Record<string, unknown>).id !== 'string' ||
+        typeof (row as Record<string, unknown>).label !== 'string' ||
+        typeof (row as Record<string, unknown>).weightPercent !== 'number' ||
+        typeof (row as Record<string, unknown>).levels !== 'object',
+    )
+  ) {
+    fail('Invalid rubric: expected criteria with an id, label, weightPercent, and levels');
+  }
+  if (!isRubricValid(value as StaticRubricCriterion[])) {
+    fail('Invalid rubric: every criterion must be complete and weights must sum to exactly 100');
   }
 }
 
@@ -305,9 +331,11 @@ export function buildQuestionChildRows(
     case 'description': {
       if (!input.description) fail('Description items need description content');
       assertValidModelAnswerContentData(input.description);
+      assertValidRubric(input.description.rubric);
       return {
         modelAnswer: {
           modelText: buildModelText(input.question, input.description.modelAnswerText, options),
+          ...(input.description.rubric ? { rubric: input.description.rubric } : {}),
         },
         contextBlock,
         criticalThinkingScore: null,
@@ -322,6 +350,7 @@ export function buildQuestionChildRows(
       }
       if (!input.criticalThinking) fail('Critical-thinking items need criticalThinking content');
       assertValidModelAnswerContentData(input.criticalThinking);
+      assertValidRubric(input.criticalThinking.rubric);
       if (!isValidCriticalThinkingScore(input.criticalThinkingScore)) {
         fail(`criticalThinkingScore must be one of ${CRITICAL_THINKING_SCORE_TIERS.join(', ')}`);
       }
@@ -332,6 +361,7 @@ export function buildQuestionChildRows(
             input.criticalThinking.modelAnswerText,
             options,
           ),
+          ...(input.criticalThinking.rubric ? { rubric: input.criticalThinking.rubric } : {}),
         },
         contextBlock,
         criticalThinkingScore: input.criticalThinkingScore,

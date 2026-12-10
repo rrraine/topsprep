@@ -1201,30 +1201,13 @@ refresh returns a working access token → a second refresh with the rotated coo
   `signOutLocally`
 - `packages/ui/src/lib/password-change.ts` — refresh-and-retry on 401
 
-## 42. [CONTENT-BANK] Redesigned AI-grading rubric for Descriptive/Critical Thinking — open, deferred
+## 42. [CONTENT-BANK] Redesigned AI-grading rubric for Descriptive/Critical Thinking — resolved, see CLOSED_DECISIONS.md BACKEND 2026-12-10
 
-While importing the Pebble question bank and simplifying `MCQOption`/`ModelAnswer` to flat
-`String[]` columns (see `CLOSED_DECISIONS.md` DATABASE, 2026-11-04), `LeniencyLevel` and the
-per-item lenient/standard/strict leniency pick were removed outright — there's no JSON object left
-to hold it, and the developer confirmed "no more Leniency levels, absolutely." AI-rubric grading
-for Descriptive/Critical Thinking still runs (`GradingService.withRubric`/`AiGatewayService
-.gradeWithRubric`), but now against one fixed standard (`RUBRIC_QUALITY_THRESHOLDS`, the old
-"standard" leniency row) rather than an admin-chosen band. `DescriptionGradingConfig` (the
-singleton table that backed the old leniency-band picker) is now unused — nothing reads or writes
-`bands` — but wasn't dropped, since removing a whole model wasn't explicitly requested.
-
-Not a bug — the current fixed-standard grading works end to end (AI call, rubric scoring, points).
-This is tracking that a **redesigned rubric** is planned for later: what replaces the removed
-leniency concept (if anything), whether criteria/weights become admin-configurable again, and
-whether `DescriptionGradingConfig` gets repurposed or dropped. Revisit when that design exists —
-until then, `DESCRIPTIVE_RUBRIC`'s current static criteria and the one fixed threshold set are the
-deliberate placeholder, not a bug to fix opportunistically.
-
-- `packages/types/src/constants/grading-rubric.constant.ts` — `RUBRIC_QUALITY_THRESHOLDS`,
-  `DESCRIPTIVE_RUBRIC`
-- `apps/api/src/content-bank/grading/grading.service.ts`, `rubric-score.util.ts`
-- `apps/api/src/ai-gateway/ai-gateway.service.ts` — `GRADING_STANDARD_GUIDANCE`
-- `packages/db/schema.prisma` — `DescriptionGradingConfig` (now unused, not dropped)
+Resolved by the dynamic-rubric feature: criteria and weights for Description/non-practical
+Critical Thinking items are now per-question customizable (default: the live `DESCRIPTIVE_RUBRIC`,
+used as-is unless an admin edits it), while the 5-level scoring scale stays global and fixed. See
+`CLOSED_DECISIONS.md`'s BACKEND entry dated 2026-12-10 for the final shape. Item #45 carries
+forward the one sub-question this didn't resolve (`DescriptionGradingConfig`'s disposition).
 
 ## 43. [STUDENT] `explain-item` (the live per-answer AI explanation call) has no caller left — orphaned, not dropped (resolved — deleted)
 
@@ -1272,3 +1255,15 @@ Left in place, not deleted, since removing it wasn't explicitly asked, and `Exam
 
 Revisit if those other exam screens are ever meant to switch to the docked-panel pattern too — or
 remove `ExamToolButtons` on its own if it's confirmed dead for good.
+
+## 45. [DATABASE] `DescriptionGradingConfig` disposition — still open
+
+Item #42 (now resolved by the dynamic-rubric feature, see `CLOSED_DECISIONS.md` BACKEND
+2026-12-10) raised this sub-question and the feature deliberately left it unanswered: the
+singleton `DescriptionGradingConfig` table (`packages/db/schema.prisma`, `bands: Json`) backed the
+old leniency-band picker and has had zero application-code references since `LeniencyLevel` was
+removed (2026-11-04). It's still unused and still not dropped. Whether to repurpose it for
+something else or drop it outright remains an open decision.
+
+- `packages/db/schema.prisma` — `DescriptionGradingConfig`
+- `packages/db/src/seed.ts` — still seeds its one singleton row

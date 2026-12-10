@@ -36,6 +36,25 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-12-10 — Descriptive/Critical Thinking rubric criteria and weights are now per-question
+  customizable; the 5-level scoring scale stays global.** Resolves the open item left by
+  `TO-RESOLVE.md` #42 (now marked resolved) when `LeniencyLevel` was removed: an admin authoring a
+  Description or non-practical Critical Thinking question can keep the live default rubric
+  (`DESCRIPTIVE_RUBRIC`) as-is, or customize it per question — add/remove criteria, edit each
+  criterion's label/weight/5-level text — as long as every criterion stays complete and weights
+  sum to exactly 100 (`isRubricValid`, `@topsprep/types`). The match-percent thresholds and credit
+  table (`RUBRIC_QUALITY_THRESHOLDS`/`RUBRIC_QUALITY_CREDIT`) are untouched and not customizable —
+  only criteria/weights move per-item. Storage: a new nullable `ModelAnswer.rubric Json?` column —
+  `null` means "grade against the live default," so a question that never customizes its rubric
+  automatically picks up any future change to the default, rather than freezing a copy at creation
+  time. Admin UI: a `RubricPanel` (`packages/ui/src/components/content-bank/`) at the bottom of the
+  Add/Edit Question modal for the two affected types, locked/read-only by default with an Edit
+  button to unlock it and a Lock button that only succeeds once the rubric is valid — submitting
+  the question (even as `draft`, the lowest-bar status) is blocked otherwise. Diagram/Code
+  Practical Playground items are explicitly out of scope — they keep their fixed
+  `DIAGRAM_RUBRIC`/`CODE_RUBRIC`. `DescriptionGradingConfig` (the dead singleton from the old
+  leniency picker) remains unused and undropped — not resolved here, now tracked on its own as
+  `TO-RESOLVE.md` #45.
 - **2026-12-07 — Content Bank context-block images upload and read back through the API to
   Backblaze B2 (both directions proxied, bucket kept Private); no more repo-committed image files
   for day-to-day authoring.** The developer wanted admins to attach an image to a question from

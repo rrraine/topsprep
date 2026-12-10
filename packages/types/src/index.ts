@@ -49,3 +49,4 @@ export * from './utils/sub-answer.util.js';
 export * from './utils/drawn-sub-question.util.js';
 export * from './utils/response-validation.util.js';
 export * from './utils/question-child-rows.util.js';
+export * from './utils/rubric.util.js';

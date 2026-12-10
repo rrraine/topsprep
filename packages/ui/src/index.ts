@@ -130,6 +130,8 @@ export { QuestionConfirmationModal } from './components/content-bank/QuestionCon
 export type { QuestionConfirmationModalProps } from './components/content-bank/QuestionConfirmationModal';
 export { ImportCsvModal } from './components/content-bank/ImportCsvModal';
 export type { ImportCsvModalProps } from './components/content-bank/ImportCsvModal';
+export { RubricPanel } from './components/content-bank/RubricPanel';
+export type { RubricPanelProps } from './components/content-bank/RubricPanel';
 export { XCircleIcon } from './components/icons/XCircleIcon';
 export { CheckCircleIcon } from './components/icons/CheckCircleIcon';
 export { CheckCircleFilledIcon } from './components/icons/CheckCircleFilledIcon';

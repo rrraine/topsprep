@@ -1,6 +1,7 @@
 'use client';
 
-import type { ReviewQueueItem } from '@topsprep/types';
+import type { ReviewQueueItem, StaticRubricCriterion } from '@topsprep/types';
+import { rubricForContent } from '@topsprep/types';
 import {
   InfoIcon,
   Modal,
@@ -14,6 +15,7 @@ import {
   PB_MODAL_BACKDROP,
   PB_SPINNER,
   PencilIcon,
+  RubricPanel,
   XIcon,
 } from '@topsprep/ui';
 import { useState } from 'react';
@@ -41,6 +43,12 @@ export interface ReviewItemModalProps {
   pendingAction: ReviewItemPendingAction;
   /** Why the last approve or send-for-review failed, shown above the buttons. */
   actionError: string | null;
+  /** Whether the rubric preview (To review/My questions/Rejected, whenever the item has one) may
+   *  also be unlocked and edited here — `true` for To review/My questions, `false` for Rejected. */
+  canEditRubric: boolean;
+  /** Persists a locked-in rubric edit (rejects to leave the panel unlocked so the admin can
+   *  retry — the caller is expected to also surface the failure, e.g. via a toast). */
+  onSaveRubric: (item: ReviewQueueItem, rubric: StaticRubricCriterion[]) => Promise<void>;
 }
 
 /**
@@ -59,14 +67,48 @@ export function ReviewItemModal({
   onSubmit,
   pendingAction,
   actionError,
+  canEditRubric,
+  onSaveRubric,
 }: ReviewItemModalProps): React.JSX.Element {
   // Keep showing the last question while the modal animates closed (`item` is already null).
   const [shown, setShown] = useState(item);
   if (item && item !== shown) setShown(item);
 
-  const busy = pendingAction !== null;
+  const [rubricItemId, setRubricItemId] = useState<string | null>(null);
+  const [rubricDraft, setRubricDraft] = useState<StaticRubricCriterion[]>([]);
+  const [rubricLocked, setRubricLocked] = useState(true);
+  const [rubricSaving, setRubricSaving] = useState(false);
+  // Re-seed the draft only when switching to a different item — not on every refetch of the same
+  // one (e.g. right after a successful save), so an in-progress edit is never clobbered mid-type.
+  // Adjusted during render (same pattern as `shown` above), not in an effect, to avoid an extra
+  // render pass.
+  if (shown && shown.id !== rubricItemId) {
+    const base = rubricForContent(shown.content);
+    setRubricDraft(base ? structuredClone(base) : []);
+    setRubricLocked(true);
+    setRubricItemId(shown.id);
+  }
+
+  async function handleRubricLockedChange(locked: boolean): Promise<void> {
+    if (!locked || !shown) {
+      setRubricLocked(locked);
+      return;
+    }
+    setRubricSaving(true);
+    try {
+      await onSaveRubric(shown, rubricDraft);
+      setRubricLocked(true);
+    } catch {
+      // The caller already surfaced the failure (e.g. a toast) — stay unlocked so they can retry.
+    } finally {
+      setRubricSaving(false);
+    }
+  }
+
+  const busy = pendingAction !== null || rubricSaving;
   const { actions } = shown ?? { actions: null };
   const isOthersQuestion = Boolean(shown?.submittedBy && !shown.submittedBy.isYou);
+  const rubric = shown && rubricForContent(shown.content);
 
   return (
     <Modal
@@ -161,6 +203,16 @@ export function ReviewItemModal({
                   <dd className="text-pb-ink">{formatDateTime(shown.updatedAt)}</dd>
                 </div>
               </dl>
+              {rubric ? (
+                <RubricPanel
+                  rubric={rubricDraft}
+                  locked={rubricLocked}
+                  editable={canEditRubric}
+                  saving={rubricSaving}
+                  onLockedChange={(locked) => void handleRubricLockedChange(locked)}
+                  onRubricChange={setRubricDraft}
+                />
+              ) : null}
             </div>
           </div>
 
