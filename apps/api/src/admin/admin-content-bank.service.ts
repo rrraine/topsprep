@@ -12,7 +12,7 @@ import {
   type UploadContentBankImageResponse,
 } from '@topsprep/types';
 import { AuthService, type AuthenticatedUser } from '../auth/index.js';
-import { ContentBankService } from '../content-bank/index.js';
+import { ContentBankService, PUBLISH_REQUIRES_ADMIN_MESSAGE } from '../content-bank/index.js';
 import { NotificationsService } from '../notifications/index.js';
 import { ReviewQueueService } from '../review-queue/index.js';
 import { StorageService } from '../storage/index.js';
@@ -32,7 +32,7 @@ const CONTENT_BANK_EXPORT_MAX_ROWS = 10000;
  *  needs a second person's approval, so it starts as a draft or under review. */
 function assertMayAuthorWithStatus(actor: AuthenticatedUser, status: ContentBankStatus): void {
   if (status === 'published' && actor.role !== 'ADMIN') {
-    throw new ForbiddenException('Admin reviewers can add questions as Draft or Under review only');
+    throw new ForbiddenException(PUBLISH_REQUIRES_ADMIN_MESSAGE);
   }
 }
 
@@ -90,23 +90,27 @@ export class AdminContentBankService {
 
   /**
    * @description Saves each row on its own, so one bad row (e.g. a topic that no longer exists)
-   * doesn't drop the rest, then sends one notice for the whole import.
+   * doesn't drop the rest, then sends one notice for the whole import. A row carrying an
+   * `importKey` that matches one of this admin's earlier imports updates that question's content
+   * in place instead of creating a duplicate — see `ContentBankService.upsertItem`.
    */
   async importItems(
     items: CreateContentBankItemDto[],
     actor: AuthenticatedUser,
   ): Promise<ImportContentBankItemsResponse> {
     const created: QuestionBankNoticeSubject[] = [];
+    const updated: QuestionBankNoticeSubject[] = [];
     const failed: ImportContentBankItemsResponse['failed'] = [];
     for (const [index, item] of items.entries()) {
       try {
-        assertMayAuthorWithStatus(actor, item.status);
-        created.push(await this.contentBank.createItem(item, actor.id));
+        const result = await this.contentBank.upsertItem(item, actor.id, actor.role === 'ADMIN');
+        (result.wasCreated ? created : updated).push(result);
       } catch (error) {
         failed.push({ row: index + 1, message: (error as Error).message });
       }
     }
-    if (created.length > 0) {
+    const subjects = [...created, ...updated];
+    if (subjects.length > 0) {
       await this.reviewQueue.recordActivity({
         kind: 'imported',
         actorId: actor.id,
@@ -114,11 +118,11 @@ export class AdminContentBankService {
         questionAuthorId: actor.id,
         question: null,
         topicName: null,
-        count: created.length,
+        count: subjects.length,
       });
-      await this.notifyOtherAdmins(actor.id, { kind: 'imported', subjects: created });
+      await this.notifyOtherAdmins(actor.id, { kind: 'imported', subjects });
     }
-    return { created: created.length, failed };
+    return { created: created.length, updated: updated.length, failed };
   }
 
   /** An Admin reviewer may view a question but not move or delete it here (both routes are

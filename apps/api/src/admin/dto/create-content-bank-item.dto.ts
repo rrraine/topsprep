@@ -61,6 +61,12 @@ export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @IsUUID()
   topicId?: string;
 
+  // --- CSV/XLSX import only (see `CreateContentBankItemInput.importKey`'s doc comment) ---
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  importKey?: string;
+
   @IsIn(CONTENT_BANK_ITEM_TYPES)
   type!: ContentBankItemType;
 

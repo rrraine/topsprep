@@ -70,6 +70,12 @@ export interface CreateContentBankItemInput {
   /** Optional context block shown above `question` — any item type may set one (see
    *  `PracticeItemContext`). */
   context?: PracticeItemContext | null;
+  /** CSV/XLSX import only — a short id the importing admin assigns to this row in their own file
+   *  (a row number is enough). Re-importing the same key, by the same admin, updates that same
+   *  question's content in place instead of creating a duplicate; its publish status is never
+   *  touched by the update. A blank/omitted key always creates a new question. Ignored outside
+   *  bulk import (the Add Question modal never sets it). */
+  importKey?: string;
   /** Display name of the chosen Topic — always sent (used for the Admin table's optimistic row
    *  and as the CSV importer's only way to specify a topic, since a flat CSV row has no id to
    *  reference). Resolved by exact name match server-side unless `topicId` is also given. */
@@ -198,8 +204,10 @@ export interface ImportContentBankItemsRequest {
   items: CreateContentBankItemInput[];
 }
 
-/** Outcome of a CSV import: how many rows were added and which ones failed (1-based row numbers). */
+/** Outcome of a CSV import: how many rows were added, how many matched an `importKey` and were
+ *  updated in place, and which ones failed (1-based row numbers). */
 export interface ImportContentBankItemsResponse {
   created: number;
+  updated: number;
   failed: { row: number; message: string }[];
 }

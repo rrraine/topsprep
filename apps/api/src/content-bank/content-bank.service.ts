@@ -41,6 +41,10 @@ import {
   deleteBlockedReason,
   statusMovesFor,
 } from './content-bank-rules.util.js';
+import {
+  deterministicImportId,
+  PUBLISH_REQUIRES_ADMIN_MESSAGE,
+} from './content-bank-import.util.js';
 import type { GradableItem } from './grading/grading.service.js';
 import {
   maxPointsFor,
@@ -526,10 +530,13 @@ export class ContentBankService {
    * PENDING ↔ under-review), with `authorId` recorded as its author for the Review queue.
    * @param input - The authored item, shaped like the Admin `AddQuestionModal` form.
    * @param authorId - Who is adding it.
+   * @param id - Set only by `upsertItem`, for a brand-new `importKey` — the id it already
+   * committed to before finding no existing row at it.
    */
   async createItem(
     input: CreateContentBankItemInput,
     authorId: string,
+    id?: string,
   ): Promise<CreatedContentBankItem> {
     const { topic, domainId } = await this.resolveTopic(input);
 
@@ -539,6 +546,7 @@ export class ContentBankService {
 
     const created = await this.prisma.question.create({
       data: {
+        ...(id ? { id } : {}),
         domainId,
         topicId: topic.id,
         type: fromContentBankItemType(input.type),
@@ -567,6 +575,74 @@ export class ContentBankService {
       question: created.questionText,
       topicName: topic.name,
       status: input.status,
+    };
+  }
+
+  /**
+   * @description Whether `input.importKey`, scoped to `authorId`, already names a question from
+   * an earlier import — and if so, its id and current publish status. `null` for a brand-new key
+   * (or no key at all).
+   */
+  private async findImportTarget(
+    authorId: string,
+    importKey: string,
+  ): Promise<{ id: string; status: ContentBankStatus } | null> {
+    const id = deterministicImportId(authorId, importKey);
+    const existing = await this.prisma.question.findUnique({
+      where: { id },
+      select: {
+        questionItem: { select: { id: true } },
+        questionDraft: { select: { status: true } },
+      },
+    });
+    if (!existing) return null;
+    return {
+      id,
+      status: existing.questionItem ? 'published' : draftStatus(existing.questionDraft!.status),
+    };
+  }
+
+  /**
+   * @description The CSV/XLSX import path's per-row entry point. A row with no `importKey` always
+   * creates a new question, exactly like `createItem` — `mayAuthorAsPublished` gates that the same
+   * way `AdminContentBankService.assertMayAuthorWithStatus` does for a single Add Question. A row
+   * whose `importKey` matches an earlier import (same admin, same key) instead updates that
+   * question's content in place via `updatePublishedContent`/`updateDraftContent` — its publish
+   * status is never touched by an update, so `mayAuthorAsPublished`/`input.status` don't apply
+   * once a target is found.
+   * @param input - The row, shaped like `createItem`'s.
+   * @param authorId - Who is importing.
+   * @param mayAuthorAsPublished - Whether this admin may create (not update) a question straight
+   * as Published.
+   */
+  async upsertItem(
+    input: CreateContentBankItemInput,
+    authorId: string,
+    mayAuthorAsPublished: boolean,
+  ): Promise<CreatedContentBankItem & { wasCreated: boolean }> {
+    const target = input.importKey ? await this.findImportTarget(authorId, input.importKey) : null;
+
+    if (!target) {
+      if (input.status === 'published' && !mayAuthorAsPublished) {
+        throw new ForbiddenException(PUBLISH_REQUIRES_ADMIN_MESSAGE);
+      }
+      const id = input.importKey ? deterministicImportId(authorId, input.importKey) : undefined;
+      const created = await this.createItem(input, authorId, id);
+      return { ...created, wasCreated: true };
+    }
+
+    if (target.status === 'published') {
+      const { question, topicName } = await this.updatePublishedContent(target.id, input);
+      return { id: target.id, question, topicName, status: 'published', wasCreated: false };
+    }
+    const { topic } = await this.resolveTopic(input);
+    await this.updateDraftContent(target.id, input, authorId);
+    return {
+      id: target.id,
+      question: input.question,
+      topicName: topic.name,
+      status: target.status,
+      wasCreated: false,
     };
   }
 

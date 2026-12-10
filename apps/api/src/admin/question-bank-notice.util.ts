@@ -114,7 +114,7 @@ export function describeQuestionBankEvent(
         .join(', ');
       return {
         title: `${plural(subjects.length, 'question')} imported`,
-        body: `${actorName} imported ${plural(subjects.length, 'question')} from a CSV file (${statuses}).\n\nTopics: ${named}${rest > 0 ? ` and ${rest} more` : ''}`,
+        body: `${actorName} imported ${plural(subjects.length, 'question')} from a file (${statuses}).\n\nTopics: ${named}${rest > 0 ? ` and ${rest} more` : ''}`,
       };
     }
   }

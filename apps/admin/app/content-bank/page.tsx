@@ -256,13 +256,17 @@ export default function AdminContentBankPage(): React.JSX.Element {
   // one notification for the whole file. A failed request throws, which keeps the modal open.
   const handleImportCsv = async (inputs: CreateContentBankItemInput[]): Promise<void> => {
     try {
-      const { created, failed } = await importContentBankItems(inputs);
-      const imported = `${created} question${created === 1 ? '' : 's'} imported`;
+      const { created, updated, failed } = await importContentBankItems(inputs);
+      const parts = [
+        created > 0 ? `${created} question${created === 1 ? '' : 's'} added` : null,
+        updated > 0 ? `${updated} updated in place` : null,
+      ].filter((part): part is string => part !== null);
+      const summary = parts.length > 0 ? parts.join(', ') : 'Nothing new to import';
       if (failed.length === 0) {
-        toast.success(`${imported}.`);
+        toast.success(`${summary}.`);
       } else {
         const rows = failed.map((row) => row.row).join(', ');
-        toast.error(`${imported}. Couldn't import row${failed.length === 1 ? '' : 's'} ${rows}.`);
+        toast.error(`${summary}. Couldn't import row${failed.length === 1 ? '' : 's'} ${rows}.`);
       }
       refetch();
     } catch (caught) {
@@ -438,7 +442,7 @@ export default function AdminContentBankPage(): React.JSX.Element {
             className={`${PB_BUTTON_BASE} ${PB_BUTTON_SIZE.sm} ${PB_BUTTON_VARIANT.secondary}`}
           >
             <UploadIcon className="size-3.5" />
-            Import CSV
+            Import
           </button>
           <button
             id="cb-export"
