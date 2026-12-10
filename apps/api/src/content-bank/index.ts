@@ -15,6 +15,7 @@ export type {
   PendingReviewSummary,
   RawLibraryItem,
   RawLibraryTopic,
+  RawLibraryTopicQuestionsPage,
   SyllabusTopicEntry,
   TopicSummary,
 } from './content-bank.service.js';

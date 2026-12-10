@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildLibraryOverview,
+  buildLibraryTopicQuestionsPage,
   domainDisplayName,
   libraryPercentByTopic,
   sectionDisplayName,
   topicDisplayNum,
   type RawLibraryTopic,
 } from './library-overview.util.js';
+import type { RawLibraryItem } from '../content-bank/index.js';
 
 function topic(overrides: Partial<RawLibraryTopic> = {}): RawLibraryTopic {
   return {
@@ -171,6 +173,51 @@ describe('library display names', () => {
     expect(section.num).toBe('1.1');
     expect(section.name).toBe('Software Fundamentals');
     expect(section.subtopics[0]!.num).toBe('1.1.1');
+  });
+});
+
+describe('buildLibraryTopicQuestionsPage', () => {
+  function item(overrides: Partial<RawLibraryItem> = {}): RawLibraryItem {
+    return {
+      id: 'i1',
+      type: 'multiple-choice',
+      question: 'Q',
+      createdAt: new Date(0),
+      ...overrides,
+    };
+  }
+
+  it('numbers items from the page offset, not restarting at 1 on later pages', () => {
+    const page2 = buildLibraryTopicQuestionsPage(
+      '1.1.1__SOFTWARE_REUSE',
+      2,
+      10,
+      [item({ id: 'i11' }), item({ id: 'i12' })],
+      12,
+      new Map(),
+    );
+
+    expect(page2.items[0]?.num).toBe('1.1.1-11');
+    expect(page2.items[1]?.num).toBe('1.1.1-12');
+    expect(page2.total).toBe(12);
+  });
+
+  it('overlays lastResult per item, defaulting to "none"', () => {
+    const page = buildLibraryTopicQuestionsPage(
+      '1.1.1',
+      1,
+      10,
+      [item({ id: 'i1' }), item({ id: 'i2' }), item({ id: 'i3' })],
+      3,
+      new Map([
+        ['i1', true],
+        ['i2', false],
+      ]),
+    );
+
+    expect(page.items[0]?.lastResult).toBe('correct');
+    expect(page.items[1]?.lastResult).toBe('wrong');
+    expect(page.items[2]?.lastResult).toBe('none');
   });
 });
 

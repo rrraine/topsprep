@@ -17,6 +17,7 @@ import type {
   ItemGradingResult,
   KnowledgeMapOverview,
   LibraryOverview,
+  LibraryTopicQuestionsPage,
   MockExamHistoryOverview,
   PracticeAreaOverview,
   SimulationExamOption,
@@ -81,7 +82,11 @@ import { MockExamService } from '../mock-exam/index.js';
 import { RedisRateLimiterService } from '../redis/index.js';
 import { ProgressInsightsService, RoadmapService, targetMasteryFor } from '../roadmap/index.js';
 import { daysUntilExamFrom, toExamCountdown } from './exam-countdown.util.js';
-import { buildLibraryOverview, libraryPercentByTopic } from './library-overview.util.js';
+import {
+  buildLibraryOverview,
+  buildLibraryTopicQuestionsPage,
+  libraryPercentByTopic,
+} from './library-overview.util.js';
 import { withPaperPoints, withPaperSlot } from './simulation-exam.util.js';
 import { studyDaysUntilExam } from './study-days-remaining.util.js';
 import {
@@ -693,6 +698,36 @@ export class StudentService {
     ]);
 
     return buildLibraryOverview(topics, libraryPercentByTopic(masteryEstimates), lastResultByItem);
+  }
+
+  /**
+   * @description One page of a single Topic's question list — what an expanded Subtopic card
+   * fetches instead of relying on `getLibraryOverview` having already loaded every item for every
+   * Topic. `lastResultByItem` is scoped to just this page's items, not the student's whole history.
+   */
+  async getLibraryTopicQuestions(
+    userId: string,
+    topicId: string,
+    page: number,
+    pageSize: number,
+  ): Promise<LibraryTopicQuestionsPage> {
+    const { topicCode, items, total } = await this.contentBankService.listTopicQuestions(
+      topicId,
+      page,
+      pageSize,
+    );
+    const lastResultByItem = await this.progressSyncService.getLatestResultByItems(
+      userId,
+      items.map((item) => item.id),
+    );
+    return buildLibraryTopicQuestionsPage(
+      topicCode,
+      page,
+      pageSize,
+      items,
+      total,
+      lastResultByItem,
+    );
   }
 
   /**

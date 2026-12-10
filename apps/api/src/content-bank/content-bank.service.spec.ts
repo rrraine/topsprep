@@ -587,6 +587,33 @@ describe('ContentBankService simulation-question pool exclusion', () => {
     }
   });
 
+  it('listTopicQuestions pages a single topic and reads only pool questions', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const count = vi.fn().mockResolvedValue(23);
+    const findUniqueOrThrow = vi.fn().mockResolvedValue({ code: '1.1.1__SOFTWARE_REUSE' });
+    const service = new ContentBankService({
+      topic: { findUniqueOrThrow },
+      question: { findMany, count },
+    } as never);
+
+    const result = await service.listTopicQuestions('topic-1', 3, 10);
+
+    expect(findUniqueOrThrow).toHaveBeenCalledWith({
+      where: { id: 'topic-1' },
+      select: { code: true },
+    });
+    const { where, skip, take } = findMany.mock.calls[0]![0] as {
+      where: Record<string, unknown>;
+      skip: number;
+      take: number;
+    };
+    expect(where).toMatchObject({ topicId: 'topic-1', simulationExamItem: { is: null } });
+    expect(skip).toBe(20);
+    expect(take).toBe(10);
+    expect(count).toHaveBeenCalledWith({ where });
+    expect(result).toMatchObject({ topicCode: '1.1.1__SOFTWARE_REUSE', items: [], total: 23 });
+  });
+
   it('getStudentItems and getGradableItems still serve a simulation question', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     const service = new ContentBankService({ question: { findMany } } as never);

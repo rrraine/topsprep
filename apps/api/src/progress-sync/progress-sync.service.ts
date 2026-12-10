@@ -1662,6 +1662,23 @@ export class ProgressSyncService {
     return new Map(latest.map((response) => [response.questionId, response.isCorrect]));
   }
 
+  /** `getLatestResultByItem`, scoped to a handful of items (e.g. one Library page) instead of the
+   *  student's whole response history — the Library's per-topic question pages use this so paging
+   *  through a Topic never pulls more than that page's own "last result" dots. */
+  async getLatestResultByItems(
+    userId: string,
+    itemIds: string[],
+  ): Promise<Map<string, boolean | null>> {
+    if (itemIds.length === 0) return new Map();
+    const latest = await this.prisma.questionResponse.findMany({
+      where: { userId, questionId: { in: itemIds } },
+      orderBy: { recordedAt: 'desc' },
+      distinct: ['questionId'],
+      select: { questionId: true, isCorrect: true },
+    });
+    return new Map(latest.map((response) => [response.questionId, response.isCorrect]));
+  }
+
   /**
    * @description Guards a Zen/Targeted answer before it's graded — run first so an invalid
    * submission never spends an AI call. The session must be this student's, in progress, and a

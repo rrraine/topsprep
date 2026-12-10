@@ -155,6 +155,17 @@ export interface RawLibraryTopic {
   items: RawLibraryItem[];
 }
 
+/** One page of a single Topic's published, Library-safe items — see
+ *  `ContentBankService.listTopicQuestions`. */
+export interface RawLibraryTopicQuestionsPage {
+  /** The Topic's official syllabus code, e.g. `1.1.1__SOFTWARE_REUSE` — for the caller to derive
+   *  each item's display number (`library-overview.util.ts#topicDisplayNum`). */
+  topicCode: string;
+  items: RawLibraryItem[];
+  /** Every published item in this Topic, not just the ones on this page. */
+  total: number;
+}
+
 export interface PendingReviewSummary {
   count: number;
   latestSubmittedAt: Date | null;
@@ -1341,6 +1352,40 @@ export class ContentBankService {
       }
     }
     return entries;
+  }
+
+  /** One page of a single Topic's published, Library-safe items — the Subtopic card's question
+   *  list fetches this a page at a time instead of `listLibraryTopics` embedding every item for
+   *  every Topic up front. Same order (`createdAt: 'asc'`) as `listLibraryTopics` uses, so a
+   *  page's items slot into the same absolute numbering the student already sees when browsing. */
+  async listTopicQuestions(
+    topicId: string,
+    page: number,
+    pageSize: number,
+  ): Promise<RawLibraryTopicQuestionsPage> {
+    const where: Prisma.QuestionWhereInput = { topicId, ...POOL_QUESTION_FILTER };
+    const [topic, rows, total] = await Promise.all([
+      this.prisma.topic.findUniqueOrThrow({ where: { id: topicId }, select: { code: true } }),
+      this.prisma.question.findMany({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { id: true, type: true, questionText: true, createdAt: true },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.question.count({ where }),
+    ]);
+
+    return {
+      topicCode: topic.code,
+      items: rows.map((item) => ({
+        id: item.id,
+        type: toContentBankItemType(item.type),
+        question: item.questionText,
+        createdAt: item.createdAt,
+      })),
+      total,
+    };
   }
 
   /** A published item with its answer key intact — for `GradingService` only, never serialized to

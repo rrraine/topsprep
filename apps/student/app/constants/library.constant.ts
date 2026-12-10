@@ -10,6 +10,20 @@ import type { LibraryTypeFilter } from '../../lib/library-filter';
 export const LIBRARY_OVERVIEW_ENDPOINT = '/student/library';
 
 /**
+ * Path builder for one Topic's paginated question-list endpoint
+ * (`apps/api/src/student/student.controller.ts#getLibraryTopicQuestions`), fetched a page at a
+ * time once a Subtopic card is expanded and no search/type filter is active — see `SubtopicCard`.
+ */
+export function libraryTopicQuestionsEndpoint(topicId: string): string {
+  return `/student/library/topics/${topicId}/questions`;
+}
+
+/** Rows fetched per page under an expanded Subtopic card — mirrors the old client-side "show 10,
+ *  scroll for the rest" cap (`VISIBLE_QUESTION_COUNT`) this pagination replaces, so the default
+ *  view looks the same as before. */
+export const LIBRARY_TOPIC_QUESTIONS_PAGE_SIZE = 10;
+
+/**
  * Display labels for `LibraryQuestionType` (docs/UI Design Standards.md §6A — "Multiple choice ·
  * Short answer · Descriptive", used verbatim per AGENT_INSTRUCTIONS' "copy is final"; `Performance`
  * was cut along with the type itself, and `Critical Thinking` matches the label used elsewhere,
