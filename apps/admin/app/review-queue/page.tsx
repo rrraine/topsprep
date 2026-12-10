@@ -3,11 +3,13 @@
 import type {
   CreateContentBankItemInput,
   ReviewQueueItem,
+  StaticRubricCriterion,
   SyllabusTaxonomyDomain,
 } from '@topsprep/types';
+import { isRubricCustomized } from '@topsprep/types';
 import { AddQuestionModal, PbGuidedTour, useToast } from '@topsprep/ui';
 import { useEffect, useState } from 'react';
-import { fetchSyllabusTaxonomy } from '../../lib/content-bank-api';
+import { fetchSyllabusTaxonomy, uploadContentBankContextImage } from '../../lib/content-bank-api';
 import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
 import { useReviewQueue, useReviewQueueActions } from '../../lib/hooks/use-review-queue';
 import { toEditInput } from '../../lib/to-edit-input';
@@ -132,6 +134,32 @@ export default function ReviewQueuePage(): React.JSX.Element {
     }
   };
 
+  // Rubric-only save from the question pop-up itself (To review/My questions only — Rejected is
+  // preview-only, see `canEditRubric` below). Reuses the same full-replace `update` mutation the
+  // Edit flow uses — there's no narrower endpoint — so this carries the same `lastEditedBy` side
+  // effect as any other edit (the saver can no longer approve this item afterward).
+  const saveRubric = async (
+    item: ReviewQueueItem,
+    rubric: StaticRubricCriterion[],
+  ): Promise<void> => {
+    const input = toEditInput(item, item.status === 'under-review' ? 'under-review' : 'draft');
+    // An unmodified default stays unstored (`rubric: undefined`), matching the Add/Edit Question
+    // modal's own convention, so the question keeps tracking the live default if it ever changes.
+    const rubricField = isRubricCustomized(rubric) ? rubric : undefined;
+    if (input.type === 'description' && input.description) {
+      input.description = { ...input.description, rubric: rubricField };
+    } else if (input.type === 'critical-thinking' && input.criticalThinking) {
+      input.criticalThinking = { ...input.criticalThinking, rubric: rubricField };
+    }
+    try {
+      await actions.update.mutateAsync({ id: item.id, input });
+      toast.success('Rubric saved. Someone else will need to approve this question.');
+    } catch (caught) {
+      toast.error(errorMessage(caught, "Couldn't save the rubric."));
+      throw caught;
+    }
+  };
+
   return (
     <AdminShell
       activeNavId="review-queue"
@@ -211,6 +239,8 @@ export default function ReviewQueuePage(): React.JSX.Element {
         onEdit={startEdit}
         pendingAction={pendingAction}
         actionError={actionError}
+        canEditRubric={tab === 'to-review' || tab === 'mine'}
+        onSaveRubric={saveRubric}
       />
 
       <RejectQuestionModal target={rejecting} onCancel={cancelReject} onConfirm={confirmReject} />
@@ -226,6 +256,7 @@ export default function ReviewQueuePage(): React.JSX.Element {
             : undefined
         }
         mode="edit"
+        onUploadContextImage={uploadContentBankContextImage}
       />
 
       <PbGuidedTour steps={tour.steps} open={tour.open} onClose={tour.close} />

@@ -2,6 +2,9 @@ import type { NextConfig } from 'next';
 
 const isDev = process.env.NODE_ENV !== 'production';
 const apiOrigin = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3333';
+// `QuestionContextView` resolves a legacy site-relative context image against the Student app's
+// own origin (pre-B2 bulk-imported questions still carry one) — that app, not this one, serves it.
+const studentAppOrigin = process.env.NEXT_PUBLIC_STUDENT_APP_URL ?? 'http://localhost:3000';
 
 /**
  * Content-Security-Policy for the whole app. The point is to limit where a script can *send*
@@ -17,7 +20,10 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  // Content Bank context-block images are proxied through the API's own origin
+  // (`storage/storage.controller.ts`), and a legacy relative-path one resolves against the
+  // Student app's origin (`QuestionContextView`) — neither is this app's own origin.
+  `img-src 'self' data: blob: ${apiOrigin} ${studentAppOrigin}`,
   "font-src 'self' data:",
   `connect-src 'self' ${apiOrigin}${isDev ? ' ws: wss:' : ''}`,
   "worker-src 'self' blob:",

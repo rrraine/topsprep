@@ -16,13 +16,15 @@ function build() {
   };
   const notifications = { push: vi.fn().mockResolvedValue(undefined) };
   const reviewQueue = { recordActivity: vi.fn().mockResolvedValue(undefined) };
+  const storage = { uploadContentBankImage: vi.fn() };
   const service = new AdminContentBankService(
     contentBank as never,
     authService as never,
     notifications as never,
     reviewQueue as never,
+    storage as never,
   );
-  return { service, contentBank, notifications, reviewQueue };
+  return { service, contentBank, notifications, reviewQueue, storage };
 }
 
 const change = (id: string, from: string, status: string) => ({

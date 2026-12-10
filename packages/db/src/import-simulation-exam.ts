@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
-import { PrismaClient, PrismaPg, QuestionType, ReviewStatus } from './index.js';
+import { PrismaClient, PrismaPg, QuestionType, ReviewStatus, type Prisma } from './index.js';
 import {
   isAllowedInputPath,
   validateSimulationExam,
@@ -55,7 +55,18 @@ function questionData(
     criticalThinkingScore: rows.criticalThinkingScore,
     practicalKind: rows.practicalKind,
     ...(rows.mcqOption ? { mcqOption: { create: rows.mcqOption } } : {}),
-    ...(rows.modelAnswer ? { modelAnswer: { create: rows.modelAnswer } } : {}),
+    // `StaticRubricCriterion[]` is plain JSON-shaped data; Prisma's `InputJsonValue` just needs
+    // the cast since it can't structurally see through `@topsprep/types`'s own interface.
+    ...(rows.modelAnswer
+      ? {
+          modelAnswer: {
+            create: {
+              ...rows.modelAnswer,
+              rubric: rows.modelAnswer.rubric as Prisma.InputJsonValue | undefined,
+            },
+          },
+        }
+      : {}),
     ...(rows.contextBlock ? { contextBlock: { create: rows.contextBlock } } : {}),
     questionDraft: { create: { status: ReviewStatus.DRAFT } },
   };
