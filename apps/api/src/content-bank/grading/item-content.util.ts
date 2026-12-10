@@ -8,6 +8,7 @@ import {
   joinModelAnswerParts,
   MCQ_POINTS,
   parseSubQuestionPartKinds,
+  isCodeBlankItem,
   PRACTICAL_CODE_LANGUAGES,
   SHORT_ANSWER_POINTS,
   validateFreeTextResponse,
@@ -162,7 +163,7 @@ export function readGradableContent(row: QuestionContentRow): GradableContent {
           // blank, answered with one text box per blank like Short Answer. A full-program item
           // keeps its model source in the single entry `modelText[0]`.
           const blankAnswers = row.modelAnswer?.modelText ?? [];
-          if (blankAnswers.length >= 2) {
+          if (isCodeBlankItem(row.practicalKind, blankAnswers)) {
             if (blankAnswers.some((answer) => answer.trim().length === 0)) return malformed();
             return {
               type: 'short-answer',

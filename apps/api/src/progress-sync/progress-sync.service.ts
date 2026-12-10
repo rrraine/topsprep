@@ -15,6 +15,7 @@ import {
 } from '@topsprep/db';
 import {
   DESCRIPTIVE_POINTS,
+  isCodeBlankItem,
   MCQ_POINTS,
   SHORT_ANSWER_POINTS,
   type ContentBankItemType,
@@ -53,6 +54,7 @@ import {
   paperTotalPoints,
   type SimulationPaperItem,
 } from './simulation-exam.util.js';
+import { withCodeBlankFirst } from './practical-playground.util.js';
 import { startOfStudyDay, studyDayKeysBackFrom, toStudyDayKey } from './study-day.util.js';
 import {
   nearestTopicPrior,
@@ -2141,7 +2143,11 @@ export class ProgressSyncService {
               topicId: { in: config.subtopicIds },
               ...(config.types.length > 0 ? { type: { in: config.types.map(itemTypeFor) } } : {}),
             },
-        select: { id: true },
+        select: {
+          id: true,
+          practicalKind: true,
+          modelAnswer: { select: { modelText: true } },
+        },
         orderBy: { createdAt: 'asc' },
       }),
     ]);
@@ -2151,7 +2157,25 @@ export class ProgressSyncService {
       ...input.servedItemIds,
     ]);
     const remainingTowardConfig = Math.max(0, config.count - excludedItemIds.size);
-    const available = items.filter((item) => !excludedItemIds.has(item.id));
+    const pool = items
+      .filter((item) => !excludedItemIds.has(item.id))
+      .map((item) => ({
+        id: item.id,
+        codeBlank: isCodeBlankItem(item.practicalKind, item.modelAnswer?.modelText),
+      }));
+    // Every Practical Playground run includes a fill-in-the-blank code item when the bank has one.
+    const available = config.practicalOnly
+      ? withCodeBlankFirst(
+          pool,
+          excludedItemIds,
+          new Set(
+            items
+              .filter((item) => isCodeBlankItem(item.practicalKind, item.modelAnswer?.modelText))
+              .map((item) => item.id),
+          ),
+          input.random ?? Math.random,
+        )
+      : pool;
     const take = Math.min(input.count, remainingTowardConfig, available.length);
 
     return {
