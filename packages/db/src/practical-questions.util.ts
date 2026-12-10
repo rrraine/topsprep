@@ -1,4 +1,5 @@
 import {
+  CODE_BLANK_MIN_ANSWERS,
   CRITICAL_THINKING_SCORE_TIERS,
   classifyDrawnStatement,
   PRACTICAL_KINDS,
@@ -12,8 +13,11 @@ export interface PracticalQuestionInput {
   practicalKind: PracticalKindValue;
   /** Required for a diagram kind (draw.io XML). */
   modelDiagramXml?: string;
-  /** Required for `CODE`. */
+  /** A `CODE` item has exactly one of `modelCode` (a full model program) or `blankAnswers`. */
   modelCode?: string;
+  /** Fill-in-the-blank `CODE` item: one accepted answer per blank (A, B, C…), in order, two or
+   *  more. Stored as the `ModelAnswer.modelText` entries. */
+  blankAnswers?: string[];
   /** Exactly one of `topicId` / `topicCode` is set. Ids differ per database; codes do not. */
   topicId?: string;
   /** Stable `Topic.code` (e.g. `1.1.1.2`), resolved to a topic id in the target database. */
@@ -21,6 +25,8 @@ export interface PracticalQuestionInput {
   criticalThinkingScore: 40 | 60 | 80 | 100;
   /** Optional text context; the question must then mention `[Context]`. */
   context?: string;
+  /** Optional explanation shown to the student after answering (`aiExplanationText`). */
+  explanation?: string;
 }
 
 const CONTEXT_REFERENCE = '[Context]';
@@ -85,6 +91,21 @@ export function parsePracticalQuestionFile(json: unknown): PracticalQuestionInpu
         throw new Error(`${label}: modelDiagramXml is required for a ${practicalKind} item`);
       }
       entry.modelDiagramXml = raw.modelDiagramXml;
+    } else if (raw.blankAnswers !== undefined) {
+      if (raw.modelCode !== undefined) {
+        throw new Error(`${label}: give exactly one of modelCode or blankAnswers`);
+      }
+      const blanks = raw.blankAnswers;
+      if (
+        !Array.isArray(blanks) ||
+        blanks.length < CODE_BLANK_MIN_ANSWERS ||
+        !blanks.every(nonEmptyString)
+      ) {
+        throw new Error(
+          `${label}: blankAnswers must list at least ${CODE_BLANK_MIN_ANSWERS} non-empty answers`,
+        );
+      }
+      entry.blankAnswers = blanks;
     } else {
       if (!nonEmptyString(raw.modelCode)) {
         throw new Error(`${label}: modelCode is required for a CODE item`);
@@ -95,6 +116,12 @@ export function parsePracticalQuestionFile(json: unknown): PracticalQuestionInpu
     if (raw.context !== undefined) {
       if (!nonEmptyString(raw.context)) throw new Error(`${label}: context must be non-empty text`);
       entry.context = raw.context;
+    }
+    if (raw.explanation !== undefined) {
+      if (!nonEmptyString(raw.explanation)) {
+        throw new Error(`${label}: explanation must be non-empty text`);
+      }
+      entry.explanation = raw.explanation;
     }
     if (Boolean(entry.context) !== entry.question.includes(CONTEXT_REFERENCE)) {
       throw new Error(

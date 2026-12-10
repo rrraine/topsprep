@@ -1,0 +1,128 @@
+[
+  {
+    "topicCode": "1.5.2.2",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 60,
+    "question": "Fill in blanks (A)–(D) in the [Context] so that binary_search returns the index of target in the ascending list items, or -1 when target is not in the list. Type each blank exactly as it appears in the code.",
+    "context": "```python\ndef binary_search(items, target):\n    low, high = 0, len(items) - 1\n    while low __(A)__ high:\n        mid = (low + high) // 2\n        if items[mid] == target:\n            return mid\n        elif items[mid] < target:\n            low = mid __(B)__ 1\n        else:\n            high = mid __(C)__ 1\n    return __(D)__\n```",
+    "blankAnswers": ["<=", "+", "-", "-1"],
+    "explanation": "(A) is <= so a one-element range (low == high) is still checked. When the middle value is too small the target can only be to the right, so low moves to mid + 1 (B); when it is too large, high moves to mid - 1 (C). Both skip mid, which was already checked. When the range is empty the target is missing, so the function returns -1 (D)."
+  },
+  {
+    "topicCode": "1.5.2.2",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 60,
+    "question": "Fill in blanks (A)–(C) in the [Context] so that bubble_sort sorts values in ascending order and stops early once a full pass makes no swap. Type each blank exactly as it appears in the code.",
+    "context": "```python\ndef bubble_sort(values):\n    n = len(values)\n    for i in range(n - 1):\n        swapped = False\n        for j in range(n - 1 - __(A)__):\n            if values[j] __(B)__ values[j + 1]:\n                values[j], values[j + 1] = values[j + 1], values[j]\n                swapped = True\n        if not swapped:\n            __(C)__\n    return values\n```",
+    "blankAnswers": ["i", ">", "break"],
+    "explanation": "After pass i the last i items are already in their final places, so the inner loop can stop i positions earlier (A). For ascending order a pair is swapped when the left value is greater than the right one (B). If a whole pass swapped nothing the list is sorted, so break (C) leaves the outer loop early."
+  },
+  {
+    "topicCode": "1.1.1.1",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 60,
+    "question": "Fill in blanks (A)–(C) in the [Context] so that IntStack works as an array-based stack whose top index starts at -1 (empty). Type each blank exactly as it appears in the code.",
+    "context": "```java\npublic class IntStack {\n    private final int[] data = new int[100];\n    private int top = -1;\n\n    public void push(int value) {\n        if (top == data.length - 1) throw new IllegalStateException(\"full\");\n        data[__(A)__] = value;\n    }\n\n    public int pop() {\n        if (top == __(B)__) throw new IllegalStateException(\"empty\");\n        return data[__(C)__];\n    }\n}\n```",
+    "blankAnswers": ["++top", "-1", "top--"],
+    "explanation": "top points at the current top element, so push must move it up first and then store: ++top (A) — top++ would write into data[-1] on the first push. The stack is empty when top is back at -1 (B). pop returns the current top element and then moves top down, which is top-- (C)."
+  },
+  {
+    "topicCode": "1.1.1.1",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 80,
+    "question": "Fill in blanks (A)–(C) in the [Context] so that CircularQueue is a fixed-size FIFO queue that reuses its array by wrapping around. Type each blank exactly as it appears in the code.",
+    "context": "```python\nclass CircularQueue:\n    def __init__(self, capacity):\n        self.buf = [None] * capacity\n        self.head = 0\n        self.size = 0\n\n    def enqueue(self, x):\n        if self.size == len(self.buf):\n            raise OverflowError(\"full\")\n        tail = (self.head + self.size) __(A)__ len(self.buf)\n        self.buf[tail] = x\n        self.size += 1\n\n    def dequeue(self):\n        if self.size == 0:\n            raise IndexError(\"empty\")\n        x = self.buf[self.head]\n        self.head = (self.head + __(B)__) % len(self.buf)\n        self.size __(C)__ 1\n        return x\n```",
+    "blankAnswers": ["%", "1", "-="],
+    "explanation": "The modulo operator % (A) wraps an index that runs past the end of the array back to 0, which is what makes the queue circular. Removing the front element moves head forward by one slot, also wrapped (B), and the queue now holds one item fewer, so size -= 1 (C)."
+  },
+  {
+    "topicCode": "1.2.2.1",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 40,
+    "question": "Fill in blanks (A)–(C) in the [Context] so that factorial(n) returns n! for every whole number n >= 0, including factorial(0) == 1. Type each blank exactly as it appears in the code.",
+    "context": "```python\ndef factorial(n):\n    if n == __(A)__:\n        return __(B)__\n    return n * factorial(__(C)__)\n```",
+    "blankAnswers": ["0", "1", "n - 1"],
+    "explanation": "A recursive function needs a base case that stops the calls. Since n can be 0, the base case is n == 0 (A), and 0! is defined as 1 (B). Every other call reduces the problem by one: n! = n × (n - 1)! (C)."
+  },
+  {
+    "topicCode": "1.5.2.1",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 40,
+    "question": "Fill in blanks (A)–(B) in the [Context] so that sum_even returns the sum of all even numbers from 1 to n. Type each blank exactly as it appears in the code.",
+    "context": "```c\nint sum_even(int n) {\n    int total = 0;\n    for (int i = 1; i <= n; i++) {\n        if (i __(A)__ 2 == 0) {\n            total __(B)__ i;\n        }\n    }\n    return total;\n}\n```",
+    "blankAnswers": ["%", "+="],
+    "explanation": "A number is even when the remainder of dividing it by 2 is 0, which the modulo operator % (A) gives. Each even i is added to the running total with the compound assignment += (B)."
+  },
+  {
+    "topicCode": "1.5.3.2",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 60,
+    "question": "Fill in blanks (A)–(D) in the [Context] so that the tests apply boundary value analysis to is_eligible, which accepts ages 18 to 60 inclusive. Blanks (C) and (D) are whole numbers. Type each blank exactly as it appears in the code.",
+    "context": "```python\ndef is_eligible(age):\n    return 18 __(A)__ age __(B)__ 60\n\nassert is_eligible(18) is True\nassert is_eligible(__(C)__) is False   # just below the lower boundary\nassert is_eligible(60) is True\nassert is_eligible(__(D)__) is False   # just above the upper boundary\n```",
+    "blankAnswers": ["<=", "<=", "17", "61"],
+    "explanation": "Both ends are inclusive, so both comparisons are <= (A, B). Boundary value analysis tests each boundary and the values just outside it, where off-by-one mistakes show up: 17 just below 18 (C) and 61 just above 60 (D)."
+  },
+  {
+    "topicCode": "1.4.2.5",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 40,
+    "question": "Fill in blanks (A)–(C) in the [Context] so that Circle inherits from the abstract class Shape, overrides area, and Square also takes on the Printable interface. Type each blank exactly as it appears in the code.",
+    "context": "```java\nabstract class Shape {\n    abstract double area();\n}\n\ninterface Printable {\n    void print();\n}\n\nclass Circle __(A)__ Shape {\n    private final double r;\n    Circle(double r) { this.r = r; }\n\n    @__(B)__\n    double area() { return Math.PI * r * r; }\n}\n\nclass Square extends Shape __(C)__ Printable {\n    private final double side;\n    Square(double side) { this.side = side; }\n\n    @Override\n    double area() { return side * side; }\n\n    public void print() { System.out.println(\"Square \" + side); }\n}\n```",
+    "blankAnswers": ["extends", "Override", "implements"],
+    "explanation": "In Java a class inherits from another class with extends (A). The @Override annotation (B) asks the compiler to check that area really overrides a method of the parent class. A class takes on an interface with implements (C), and it can extend one class and implement interfaces at the same time."
+  },
+  {
+    "topicCode": "2.3.2.4",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 60,
+    "question": "Fill in blanks (A)–(C) in the [Context] so that the query lists every department with at least five employees, largest first. Write SQL keywords in UPPERCASE. Type each blank exactly as it appears in the code.",
+    "context": "```sql\nSELECT dept_id, COUNT(*) AS headcount\nFROM employee\n__(A)__ dept_id\n__(B)__ COUNT(*) >= 5\nORDER BY headcount __(C)__;\n```",
+    "blankAnswers": ["GROUP BY", "HAVING", "DESC"],
+    "explanation": "GROUP BY dept_id (A) makes COUNT(*) count rows per department. A condition on an aggregate must go in HAVING (B), not WHERE, because WHERE filters single rows before they are grouped. DESC (C) sorts the largest headcount first."
+  },
+  {
+    "topicCode": "2.3.2.5",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 60,
+    "question": "Fill in blanks (A)–(C) in the [Context] so that the query lists the students who are not enrolled in any course. Write SQL keywords in UPPERCASE. Type each blank exactly as it appears in the code.",
+    "context": "```sql\nSELECT s.student_id, s.name\nFROM student s\n__(A)__ OUTER JOIN enrollment e\n  __(B)__ s.student_id = e.student_id\nWHERE e.student_id __(C)__;\n```",
+    "blankAnswers": ["LEFT", "ON", "IS NULL"],
+    "explanation": "A LEFT OUTER JOIN (A) keeps every student, even one with no matching enrollment row; its join condition follows ON (B). For a student with no enrollment, every enrollment column comes back NULL, so filtering on e.student_id IS NULL (C) keeps exactly those students. Writing = NULL would match nothing, because NULL is never equal to anything."
+  },
+  {
+    "topicCode": "2.3.2.1",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 60,
+    "question": "Fill in blanks (A)–(C) in the [Context] so that enrollment uses the pair (student_id, course_id) as its key, points to the student table, and only allows grades from 1.00 to 5.00. Write SQL keywords in UPPERCASE. Type each blank exactly as it appears in the code.",
+    "context": "```sql\nCREATE TABLE enrollment (\n  student_id INT NOT NULL,\n  course_id  INT NOT NULL,\n  grade      DECIMAL(3,2) CHECK (grade __(A)__ 1.00 AND 5.00),\n  __(B)__ KEY (student_id, course_id),\n  FOREIGN KEY (student_id) __(C)__ student(student_id)\n);\n```",
+    "blankAnswers": ["BETWEEN", "PRIMARY", "REFERENCES"],
+    "explanation": "BETWEEN (A) checks an inclusive range, so 1.00 and 5.00 are both allowed. A key made of two columns is declared as a table-level PRIMARY KEY (B). A foreign key names the table and column it points to with REFERENCES (C)."
+  },
+  {
+    "topicCode": "2.4.1.1",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 40,
+    "question": "Fill in blanks (A)–(C) in the [Context] so that the transfer of 500 from account A-100 to account B-200 is atomic: it either happens completely or not at all. Write SQL keywords in UPPERCASE. Type each blank exactly as it appears in the code.",
+    "context": "```sql\nSTART TRANSACTION;\nUPDATE account SET balance = balance __(A)__ 500 WHERE acct_no = 'A-100';\nUPDATE account SET balance = balance + 500 WHERE acct_no = 'B-200';\n\n-- when both updates succeeded, make the transfer permanent:\n__(B)__;\n\n-- when either update failed, run this instead to undo both:\n__(C)__;\n```",
+    "blankAnswers": ["-", "COMMIT", "ROLLBACK"],
+    "explanation": "The money leaves A-100, so its balance goes down (A). COMMIT (B) makes every change in the transaction permanent at once. ROLLBACK (C) undoes every change since START TRANSACTION, so the database never shows money taken from one account but not added to the other — this is atomicity."
+  },
+  {
+    "topicCode": "3.2.1.1",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 60,
+    "question": "Fill in blanks (A)–(C) in the [Context] so that caesar_encrypt shifts each uppercase letter of text forward by shift places, wrapping from Z back to A. Blank (C) is the returned text without quotes. Type each blank exactly as it appears in the code.",
+    "context": "```python\ndef caesar_encrypt(text, shift):\n    result = \"\"\n    for ch in text:                      # text holds only the letters A-Z\n        offset = (ord(ch) - ord('A') + shift) __(A)__ 26\n        result += __(B)__(ord('A') + offset)\n    return result\n\n# caesar_encrypt(\"XYZ\", 3) returns \"__(C)__\"\n```",
+    "blankAnswers": ["%", "chr", "ABC"],
+    "explanation": "ord turns a letter into its character code, so ord(ch) - ord('A') gives the letter's position 0-25. Adding the shift and taking % 26 (A) wraps positions past Z back to the start of the alphabet. chr (B) turns the new code back into a letter. X, Y and Z shifted by 3 wrap around to A, B and C (C)."
+  },
+  {
+    "topicCode": "3.1.2.1",
+    "practicalKind": "CODE",
+    "criticalThinkingScore": 60,
+    "question": "Fill in blanks (A)–(C) in the [Context] so that the client opens a TCP connection to port 8080 on the same machine, sends PING, and reads up to 1024 bytes of reply. Type each blank exactly as it appears in the code.",
+    "context": "```python\nimport socket\n\nclient = socket.socket(socket.AF_INET, socket.__(A)__)   # TCP\nclient.__(B)__((\"127.0.0.1\", 8080))\nclient.sendall(b\"PING\")\nreply = client.__(C)__(1024)\nclient.close()\n```",
+    "blankAnswers": ["SOCK_STREAM", "connect", "recv"],
+    "explanation": "TCP is a stream protocol, so the socket type is SOCK_STREAM (A); SOCK_DGRAM would be UDP. A TCP client must connect (B) to the server's address and port before sending. recv (C) reads up to the given number of bytes from the connection."
+  }
+]
