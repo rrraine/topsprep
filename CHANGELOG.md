@@ -19,6 +19,12 @@ validates this file in CI.
 
 ## [Unreleased]
 
+Nothing yet. Add new work here until the next version is cut.
+
+---
+
+## [1.4.0] — 2026-12-10 — Fill-in-the-blank coding questions and a faster Content Bank
+
 ### Student
 
 - **The study plan calendar is easier to read.** Today now shows in green, and the day you select gets a black border. (PR #113)
@@ -31,8 +37,6 @@ validates this file in CI.
 - Admins can select several questions in the Content Bank to move them to another status or delete them together, and download the filtered list as a CSV file. (PR #114)
 - Admins and Admin reviewers can edit a published question from the Content Bank. It stays live, the change is recorded in the activity history, and the other admins are told. (PR #114)
 - The Content Bank has a Preview mode that shows each question the way students see it in the Mock Exam, so layout problems are easy to spot. (PR #114)
-
----
 
 ## [1.3.0] — 2026-12-03 — Diagram sub-questions, safer Mock Exam submit and UML shapes
 
@@ -429,7 +433,8 @@ The first build: sign-in, onboarding, and the student and admin dashboards.
 - Dashboard, User Management and Content Bank pages (PR #8, #10).
 - Student/Admin dashboard API endpoints wired to real auth (PR #9).
 
-[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/rrraine/topsprep/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/rrraine/topsprep/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/rrraine/topsprep/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/rrraine/topsprep/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/rrraine/topsprep/compare/v1.2.0...v1.2.1
