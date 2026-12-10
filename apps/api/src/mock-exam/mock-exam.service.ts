@@ -55,6 +55,7 @@ import {
   assemblePaper,
   canAssemblePaper,
   scorePaper,
+  type PaperCandidate,
   type PaperItemType,
   type PaperScore,
   type ScoredSlot,
@@ -1048,14 +1049,21 @@ function toPaperCandidate(candidate: {
   topicId: string;
   type: QuestionType;
   subjectCode: string;
-}): { id: string; topicId: string; type: PaperItemType; subjectCode: string } {
+  codeBlank?: boolean;
+}): PaperCandidate {
   return { ...candidate, type: toPaperItemType(candidate.type) };
 }
 
 /** Maps every `listMockExamCandidates()` result onto `PaperCandidate` — the one place every
  *  result must pass through before reaching `canAssemblePaper`/`assemblePaper`. */
 function toPaperCandidates(
-  candidates: Array<{ id: string; topicId: string; type: QuestionType; subjectCode: string }>,
-): Array<{ id: string; topicId: string; type: PaperItemType; subjectCode: string }> {
+  candidates: Array<{
+    id: string;
+    topicId: string;
+    type: QuestionType;
+    subjectCode: string;
+    codeBlank?: boolean;
+  }>,
+): PaperCandidate[] {
   return candidates.map((candidate) => toPaperCandidate(candidate));
 }

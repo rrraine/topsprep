@@ -28,6 +28,7 @@ import {
   type CreateContentBankItemInput,
   type LibraryQuestionType,
   buildQuestionChildRows,
+  isCodeBlankItem,
   QuestionChildRowsError,
   type PracticalKindValue,
   type PracticeItemContext,
@@ -92,6 +93,9 @@ export interface MockExamCandidate {
   type: QuestionType;
   /** Domain code, `M1`–`M4`. */
   subjectCode: string;
+  /** A fill-in-the-blank code item (`isCodeBlankItem`) — every paper gets one when the bank has
+   *  any. */
+  codeBlank: boolean;
 }
 
 /** See `ContentBankService.listSyllabusTopicsInOrder`. */
@@ -1298,13 +1302,21 @@ export class ContentBankService {
   async listMockExamCandidates(): Promise<MockExamCandidate[]> {
     const items = await this.prisma.question.findMany({
       where: POOL_QUESTION_FILTER,
-      select: { id: true, topicId: true, type: true, domain: { select: { code: true } } },
+      select: {
+        id: true,
+        topicId: true,
+        type: true,
+        practicalKind: true,
+        modelAnswer: { select: { modelText: true } },
+        domain: { select: { code: true } },
+      },
     });
     return items.map((item) => ({
       id: item.id,
       topicId: item.topicId,
       type: item.type,
       subjectCode: item.domain.code,
+      codeBlank: isCodeBlankItem(item.practicalKind, item.modelAnswer?.modelText),
     }));
   }
 
