@@ -40,6 +40,8 @@ export interface PaperCandidate {
   /** Domain code, `M1`–`M4`. */
   subjectCode: string;
   type: PaperItemType;
+  /** A fill-in-the-blank code item — `assemblePaper` puts one on every paper when any exists. */
+  codeBlank?: boolean;
 }
 
 export interface PaperSlot {
@@ -194,7 +196,41 @@ export function assemblePaper(
       );
     }
   }
-  return paper;
+  return withCodeBlankItem(paper, candidates, previouslyUsed, random);
+}
+
+/**
+ * @description Makes sure the paper holds at least one fill-in-the-blank code item when the bank
+ * has one. If the random pick left them all out, one (preferring an item the student hasn't seen
+ * on an earlier paper) takes the last slot of its own subject. That slot is the subject's last
+ * type in `PAPER_TYPE_ORDER` order, and a code item is Critical Thinking (the last type), so the
+ * paper stays in order and every subject keeps its official item count.
+ */
+function withCodeBlankItem(
+  paper: PaperSlot[],
+  candidates: PaperCandidate[],
+  previouslyUsed: Set<string>,
+  random: () => number,
+): PaperSlot[] {
+  const codeBlankIds = new Set(
+    candidates.filter((candidate) => candidate.codeBlank).map((candidate) => candidate.id),
+  );
+  if (codeBlankIds.size === 0 || paper.some((slot) => codeBlankIds.has(slot.itemId))) {
+    return paper;
+  }
+  const pool = candidates.filter((candidate) => candidate.codeBlank);
+  const fresh = pool.filter((candidate) => !previouslyUsed.has(candidate.id));
+  const choices = fresh.length > 0 ? fresh : pool;
+  const chosen = choices[Math.floor(random() * choices.length)]!;
+  const slotIndex = paper.findLastIndex((slot) => slot.subjectCode === chosen.subjectCode);
+  if (slotIndex === -1) return paper;
+  const result = [...paper];
+  result[slotIndex] = {
+    itemId: chosen.id,
+    subjectCode: chosen.subjectCode,
+    type: 'CRITICAL_THINKING',
+  };
+  return result;
 }
 
 /** One graded paper slot, as scoring reads it. */

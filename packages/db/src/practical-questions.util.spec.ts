@@ -58,6 +58,36 @@ describe('parsePracticalQuestionFile', () => {
     ).toThrow(/entry 1.*modelCode/);
   });
 
+  it('accepts a fill-in-the-blank CODE item with one answer per blank', () => {
+    const [entry] = parsePracticalQuestionFile([
+      {
+        question: 'Q',
+        practicalKind: 'CODE',
+        blankAnswers: ['<=', 'mid + 1'],
+        topicId: TOPIC,
+        criticalThinkingScore: 60,
+      },
+    ]);
+    expect(entry?.blankAnswers).toEqual(['<=', 'mid + 1']);
+    expect(entry?.modelCode).toBeUndefined();
+  });
+
+  it('rejects blankAnswers with fewer than two answers, a blank one, or alongside modelCode', () => {
+    const base = {
+      question: 'Q',
+      practicalKind: 'CODE',
+      topicId: TOPIC,
+      criticalThinkingScore: 40,
+    };
+    for (const bad of [
+      { ...base, blankAnswers: ['x'] },
+      { ...base, blankAnswers: ['x', '  '] },
+      { ...base, blankAnswers: ['x', 'y'], modelCode: 'z' },
+    ]) {
+      expect(() => parsePracticalQuestionFile([bad])).toThrow(/entry 1.*(blankAnswers|modelCode)/);
+    }
+  });
+
   it('rejects a score outside the tiers', () => {
     expect(() =>
       parsePracticalQuestionFile([
