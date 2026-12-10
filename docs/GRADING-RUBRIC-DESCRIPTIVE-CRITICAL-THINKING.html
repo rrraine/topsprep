@@ -1,150 +1,263 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Grading Rubric — Description &amp; Critical Thinking</title>
-<style>
-  :root {
-    --bg: #ffffff;
-    --text: #1a1a1a;
-    --muted: #6b7280;
-    --border: #e5e7eb;
-    --head-bg: #f3f4f6;
-    --accent: #2563eb;
-    --diff-bg: #fff7ed;
-    --diff-border: #fdba74;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #121212;
-      --text: #e8e8e8;
-      --muted: #9ca3af;
-      --border: #333333;
-      --head-bg: #1f1f1f;
-      --accent: #60a5fa;
-      --diff-bg: #2a2110;
-      --diff-border: #92631b;
-    }
-  }
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    max-width: 880px;
-    margin: 0 auto;
-    padding: 16px 16px 48px;
-    line-height: 1.5;
-  }
-  h1 { font-size: 1.5rem; margin-bottom: 4px; }
-  .subtitle { color: var(--muted); margin-top: 0; margin-bottom: 28px; font-size: 0.95rem; }
-  h2 { font-size: 1.15rem; margin-top: 2.2em; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
-  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
-  caption { text-align: left; font-weight: 600; margin-bottom: 6px; }
-  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
-  th { background: var(--head-bg); font-weight: 600; }
-  td.weight, th.weight { text-align: center; white-space: nowrap; }
-  .diff-box {
-    background: var(--diff-bg);
-    border: 1px solid var(--diff-border);
-    border-radius: 8px;
-    padding: 14px 16px;
-    margin-top: 14px;
-  }
-  .diff-box table { margin-top: 10px; }
-  code {
-    background: var(--head-bg);
-    border-radius: 4px;
-    padding: 1px 5px;
-    font-size: 0.88em;
-  }
-  .source {
-    color: var(--muted);
-    font-size: 0.82rem;
-    margin-top: 40px;
-    border-top: 1px solid var(--border);
-    padding-top: 10px;
-  }
-  .note { color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
-</style>
-</head>
-<body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Grading Rubric — Description &amp; Critical Thinking</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --text: #1a1a1a;
+        --muted: #6b7280;
+        --border: #e5e7eb;
+        --head-bg: #f3f4f6;
+        --accent: #2563eb;
+        --diff-bg: #fff7ed;
+        --diff-border: #fdba74;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #121212;
+          --text: #e8e8e8;
+          --muted: #9ca3af;
+          --border: #333333;
+          --head-bg: #1f1f1f;
+          --accent: #60a5fa;
+          --diff-bg: #2a2110;
+          --diff-border: #92631b;
+        }
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 16px 16px 48px;
+        line-height: 1.5;
+      }
+      h1 {
+        font-size: 1.5rem;
+        margin-bottom: 4px;
+      }
+      .subtitle {
+        color: var(--muted);
+        margin-top: 0;
+        margin-bottom: 28px;
+        font-size: 0.95rem;
+      }
+      h2 {
+        font-size: 1.15rem;
+        margin-top: 2.2em;
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 6px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 12px;
+        font-size: 0.9rem;
+      }
+      caption {
+        text-align: left;
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+      th,
+      td {
+        border: 1px solid var(--border);
+        padding: 8px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--head-bg);
+        font-weight: 600;
+      }
+      td.weight,
+      th.weight {
+        text-align: center;
+        white-space: nowrap;
+      }
+      .diff-box {
+        background: var(--diff-bg);
+        border: 1px solid var(--diff-border);
+        border-radius: 8px;
+        padding: 14px 16px;
+        margin-top: 14px;
+      }
+      .diff-box table {
+        margin-top: 10px;
+      }
+      code {
+        background: var(--head-bg);
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-size: 0.88em;
+      }
+      .source {
+        color: var(--muted);
+        font-size: 0.82rem;
+        margin-top: 40px;
+        border-top: 1px solid var(--border);
+        padding-top: 10px;
+      }
+      .note {
+        color: var(--muted);
+        font-size: 0.88rem;
+        margin-top: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Grading Rubric: Description &amp; Critical Thinking</h1>
+    <p class="subtitle">How AI rubric grading scores these two free-text item types.</p>
 
-<h1>Grading Rubric: Description &amp; Critical Thinking</h1>
-<p class="subtitle">How AI rubric grading scores these two free-text item types.</p>
+    <h2>Default criteria</h2>
+    <p>
+      Both item types start from the
+      <strong>same four weighted criteria</strong> (<code>DESCRIPTIVE_RUBRIC</code>), used as-is
+      unless an admin customizes them for a specific question.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Criterion</th>
+          <th class="weight">Weight</th>
+          <th>What it judges</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Conceptual Accuracy</td>
+          <td class="weight">40%</td>
+          <td>Correctness and precision of concepts, definitions, and terms.</td>
+        </tr>
+        <tr>
+          <td>Completeness</td>
+          <td class="weight">30%</td>
+          <td>Whether every part of the prompt and every key point is addressed.</td>
+        </tr>
+        <tr>
+          <td>Application &amp; Justification</td>
+          <td class="weight">20%</td>
+          <td>Whether claims are backed by relevant examples, comparisons, or reasons.</td>
+        </tr>
+        <tr>
+          <td>Clarity &amp; Organization</td>
+          <td class="weight">10%</td>
+          <td>Logical order, correct terminology, and staying within the word cap.</td>
+        </tr>
+      </tbody>
+    </table>
 
-<h2>Default criteria</h2>
-<p>Both item types start from the <strong>same four weighted criteria</strong> (<code>DESCRIPTIVE_RUBRIC</code>), used as-is unless an admin customizes them for a specific question.</p>
-<table>
-  <thead>
-    <tr><th>Criterion</th><th class="weight">Weight</th><th>What it judges</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Conceptual Accuracy</td><td class="weight">40%</td><td>Correctness and precision of concepts, definitions, and terms.</td></tr>
-    <tr><td>Completeness</td><td class="weight">30%</td><td>Whether every part of the prompt and every key point is addressed.</td></tr>
-    <tr><td>Application &amp; Justification</td><td class="weight">20%</td><td>Whether claims are backed by relevant examples, comparisons, or reasons.</td></tr>
-    <tr><td>Clarity &amp; Organization</td><td class="weight">10%</td><td>Logical order, correct terminology, and staying within the word cap.</td></tr>
-  </tbody>
-</table>
+    <h2>Customizing criteria &amp; weights</h2>
+    <p>
+      Per question, an admin can replace the default criteria entirely — add/remove rows, edit each
+      criterion's label, weight, and level text. The scoring scale below is never customizable, only
+      criteria/weights are. A customized rubric must have every criterion complete (label, weight,
+      all 5 level descriptions) and weights summing to exactly 100 before the question can be
+      submitted, even as a draft.
+    </p>
+    <p class="note">
+      Shown locked by default (editable via an Edit/Lock toggle) at the bottom of the Add/Edit
+      Question modal, the Review Queue's question pop-up (editable only in To review/My questions,
+      read-only in Rejected), and read-only in the Content Bank's View question modal. A question
+      that never customizes its rubric stores no override — it keeps tracking the live default above
+      if that default ever changes.
+    </p>
 
-<h2>Customizing criteria &amp; weights</h2>
-<p>Per question, an admin can replace the default criteria entirely — add/remove rows, edit each criterion's label, weight, and level text. The scoring scale below is never customizable, only criteria/weights are. A customized rubric must have every criterion complete (label, weight, all 5 level descriptions) and weights summing to exactly 100 before the question can be submitted, even as a draft.</p>
-<p class="note">Shown locked by default (editable via an Edit/Lock toggle) at the bottom of the Add/Edit Question modal, the Review Queue's question pop-up (editable only in To review/My questions, read-only in Rejected), and read-only in the Content Bank's View question modal. A question that never customizes its rubric stores no override — it keeps tracking the live default above if that default ever changes.</p>
+    <h2>Scoring scale</h2>
+    <p>
+      For each criterion, the AI gives a match percentage (0–100), mapped to one fixed quality level
+      and credit — same scale for both item types, no per-item leniency.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Level</th>
+          <th class="weight">Min. match %</th>
+          <th class="weight">Credit</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Excellent</td>
+          <td class="weight">90%</td>
+          <td class="weight">100%</td>
+        </tr>
+        <tr>
+          <td>Satisfactory</td>
+          <td class="weight">75%</td>
+          <td class="weight">80%</td>
+        </tr>
+        <tr>
+          <td>Unsatisfactory</td>
+          <td class="weight">50%</td>
+          <td class="weight">50%</td>
+        </tr>
+        <tr>
+          <td>Poor</td>
+          <td class="weight">35%</td>
+          <td class="weight">25%</td>
+        </tr>
+        <tr>
+          <td>Incorrect</td>
+          <td class="weight">below 35%</td>
+          <td class="weight">0%</td>
+        </tr>
+      </tbody>
+    </table>
 
-<h2>Scoring scale</h2>
-<p>For each criterion, the AI gives a match percentage (0–100), mapped to one fixed quality level and credit — same scale for both item types, no per-item leniency.</p>
-<table>
-  <thead>
-    <tr><th>Level</th><th class="weight">Min. match %</th><th class="weight">Credit</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Excellent</td><td class="weight">90%</td><td class="weight">100%</td></tr>
-    <tr><td>Satisfactory</td><td class="weight">75%</td><td class="weight">80%</td></tr>
-    <tr><td>Unsatisfactory</td><td class="weight">50%</td><td class="weight">50%</td></tr>
-    <tr><td>Poor</td><td class="weight">35%</td><td class="weight">25%</td></tr>
-    <tr><td>Incorrect</td><td class="weight">below 35%</td><td class="weight">0%</td></tr>
-  </tbody>
-</table>
+    <h2>Grading diff: Description vs. Critical Thinking</h2>
+    <p>The rubric, scale, and AI call pipeline are identical. The only differences:</p>
+    <div class="diff-box">
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th>Description</th>
+            <th>Critical Thinking</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Total points</td>
+            <td>Fixed <code>30</code></td>
+            <td>Admin-set per item — <code>40 / 60 / 80 / 100</code></td>
+          </tr>
+          <tr>
+            <td><code>itemKind</code> label sent to AI</td>
+            <td><code>"Description"</code></td>
+            <td><code>"Critical Thinking"</code></td>
+          </tr>
+          <tr>
+            <td>Pre-AI floor check</td>
+            <td>
+              <code>validateFreeTextResponse</code> (empty / under word-char floor / blank
+              subquestion → 0 pts, no AI call)
+            </td>
+            <td>Same check, same function</td>
+          </tr>
+          <tr>
+            <td>Rubric criteria used</td>
+            <td>Own custom rubric if set, else <code>DESCRIPTIVE_RUBRIC</code></td>
+            <td>
+              Own custom rubric if set, else <code>DESCRIPTIVE_RUBRIC</code> (same fallback, same
+              resolution)
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
-<h2>Grading diff: Description vs. Critical Thinking</h2>
-<p>The rubric, scale, and AI call pipeline are identical. The only differences:</p>
-<div class="diff-box">
-  <table>
-    <thead>
-      <tr><th></th><th>Description</th><th>Critical Thinking</th></tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>Total points</td>
-        <td>Fixed <code>30</code></td>
-        <td>Admin-set per item — <code>40 / 60 / 80 / 100</code></td>
-      </tr>
-      <tr>
-        <td><code>itemKind</code> label sent to AI</td>
-        <td><code>"Description"</code></td>
-        <td><code>"Critical Thinking"</code></td>
-      </tr>
-      <tr>
-        <td>Pre-AI floor check</td>
-        <td><code>validateFreeTextResponse</code> (empty / under word-char floor / blank subquestion → 0 pts, no AI call)</td>
-        <td>Same check, same function</td>
-      </tr>
-      <tr>
-        <td>Rubric criteria used</td>
-        <td>Own custom rubric if set, else <code>DESCRIPTIVE_RUBRIC</code></td>
-        <td>Own custom rubric if set, else <code>DESCRIPTIVE_RUBRIC</code> (same fallback, same resolution)</td>
-      </tr>
-    </tbody>
-  </table>
-</div>
-
-<p class="source">
-  Source: <code>packages/types/src/constants/grading-rubric.constant.ts</code>,
-  <code>packages/types/src/utils/rubric.util.ts</code>,
-  <code>packages/types/src/utils/question-child-rows.util.ts</code>,
-  <code>apps/api/src/content-bank/grading/grading.service.ts</code>,
-  <code>packages/ui/src/components/content-bank/RubricPanel.tsx</code>
-</p>
-
-</body>
+    <p class="source">
+      Source: <code>packages/types/src/constants/grading-rubric.constant.ts</code>,
+      <code>packages/types/src/utils/rubric.util.ts</code>,
+      <code>packages/types/src/utils/question-child-rows.util.ts</code>,
+      <code>apps/api/src/content-bank/grading/grading.service.ts</code>,
+      <code>packages/ui/src/components/content-bank/RubricPanel.tsx</code>
+    </p>
+  </body>
 </html>
