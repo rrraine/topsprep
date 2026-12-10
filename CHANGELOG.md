@@ -23,7 +23,7 @@ validates this file in CI.
 
 - **The study plan calendar is easier to read.** Today now shows in green, and the day you select gets a black border. (PR #113)
 - **New fill-in-the-blank coding questions.** You type what belongs in each blank of a short piece of code, one box per blank, and each blank is checked on its own. (PR #115)
-- **Every Practical Playground run and every Mock Exam now includes one fill-in-the-blank coding question**, as long as one is published. 14 new ones cover programming, data structures, testing, SQL, transactions, cryptography and networking. (PR #115)
+- **Every Practical Playground run and every Mock Exam now includes one fill-in-the-blank coding question**, as long as one is published. 14 new ones cover programming, data structures, testing, SQL, transactions, cryptography and networking. (PR #116)
 
 ### Admin
 
