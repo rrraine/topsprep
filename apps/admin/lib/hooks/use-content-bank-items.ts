@@ -38,10 +38,10 @@ interface LoadedList {
 }
 
 /**
- * @description Loads the Content Bank list one server page at a time. A new `query` starts again
- * from page 1 with the skeleton; `loadMore` appends the next page; `refetch` re-reads the pages
- * already shown so the admin keeps their place. On a failure `items` falls back to empty so the
- * table shows its own empty state instead of the page breaking.
+ * @description Loads the Content Bank list one server page at a time, accumulating pages as
+ * `loadMore` is called ("Show more"). Used by the Preview sidebar, which browses one question at a
+ * time and benefits from keeping earlier pages on screen. The main Content Bank table instead uses
+ * `useContentBankItemsPage`, which fetches (and keeps) only one page at a time.
  * @param query - The search, filters and sort to apply on the server.
  */
 export function useContentBankItems(query: ContentBankListQuery): UseContentBankItemsResult {

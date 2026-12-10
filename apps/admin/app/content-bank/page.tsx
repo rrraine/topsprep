@@ -53,7 +53,7 @@ import {
 } from '../../lib/content-bank-api';
 import { toEditInput } from '../../lib/to-edit-input';
 import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
-import { useContentBankItems } from '../../lib/hooks/use-content-bank-items';
+import { useContentBankItemsPage } from '../../lib/hooks/use-content-bank-items-page';
 import { useAdminRole } from '../_components/AdminRoleProvider';
 import {
   QUESTION_STATUS_META,
@@ -73,8 +73,9 @@ import { QuestionDetailModal } from './_components/QuestionDetailModal';
 /**
  * Admin Content Bank: search + filter + column-visibility toolbar over a sticky-header,
  * internally-scrolling item table, wrapped in the Pebble `AdminShell`. Data comes from
- * `useContentBankItems` (`GET /admin/content-bank/items`): the server does the search, filtering,
- * sorting and paging, so only the rows on screen are ever loaded ("Show More" fetches the next page).
+ * `useContentBankItemsPage` (`GET /admin/content-bank/items`): the server does the search, filtering,
+ * sorting and paging, so only one page of rows is ever loaded at a time (Previous/Next in the
+ * table footer move between pages).
  *
  * Each row opens in the View question modal (no page change), where the admin can move its status,
  * edit a published question in place, or delete it. Every delete goes through `DeleteQuestionConfirmModal` first. Adds, imports, status
@@ -97,7 +98,8 @@ export default function AdminContentBankPage(): React.JSX.Element {
   const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>({});
   const [sort, setSort] = useState<ContentBankSort>(CONTENT_BANK_DEFAULT_SORT);
   const listQuery = { search: debouncedSearch, filters: selectedFilters, sort };
-  const { items, total, isLoading, error, loadMore, refetch } = useContentBankItems(listQuery);
+  const { items, total, page, totalPages, isLoading, error, goToPage, refetch } =
+    useContentBankItemsPage(listQuery);
 
   // The ticked rows belong to the search/filters/sort they were ticked under: change any of them
   // and the selection no longer applies. Only rows still in the list count.
@@ -492,7 +494,9 @@ export default function AdminContentBankPage(): React.JSX.Element {
           <ContentBankTable
             items={items ?? []}
             total={total}
-            onShowMore={loadMore}
+            page={page}
+            totalPages={totalPages}
+            onPageChange={goToPage}
             selectedIds={isAdmin ? selectedIds : undefined}
             onToggleRow={isAdmin ? handleToggleRow : undefined}
             onToggleAllRows={isAdmin ? handleToggleAllRows : undefined}
