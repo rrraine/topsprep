@@ -36,6 +36,63 @@ out into the dated sections below.
 
 ## BACKEND
 
+- **2026-12-10 — Descriptive/Critical Thinking rubric criteria and weights are now per-question
+  customizable; the 5-level scoring scale stays global.** Resolves the open item left by
+  `TO-RESOLVE.md` #42 (now marked resolved) when `LeniencyLevel` was removed: an admin authoring a
+  Description or non-practical Critical Thinking question can keep the live default rubric
+  (`DESCRIPTIVE_RUBRIC`) as-is, or customize it per question — add/remove criteria, edit each
+  criterion's label/weight/5-level text — as long as every criterion stays complete and weights
+  sum to exactly 100 (`isRubricValid`, `@topsprep/types`). The match-percent thresholds and credit
+  table (`RUBRIC_QUALITY_THRESHOLDS`/`RUBRIC_QUALITY_CREDIT`) are untouched and not customizable —
+  only criteria/weights move per-item. Storage: a new nullable `ModelAnswer.rubric Json?` column —
+  `null` means "grade against the live default," so a question that never customizes its rubric
+  automatically picks up any future change to the default, rather than freezing a copy at creation
+  time. Admin UI: a `RubricPanel` (`packages/ui/src/components/content-bank/`) at the bottom of the
+  Add/Edit Question modal for the two affected types, locked/read-only by default with an Edit
+  button to unlock it and a Lock button that only succeeds once the rubric is valid — submitting
+  the question (even as `draft`, the lowest-bar status) is blocked otherwise. Diagram/Code
+  Practical Playground items are explicitly out of scope — they keep their fixed
+  `DIAGRAM_RUBRIC`/`CODE_RUBRIC`. `DescriptionGradingConfig` (the dead singleton from the old
+  leniency picker) remains unused and undropped — not resolved here, now tracked on its own as
+  `TO-RESOLVE.md` #45.
+- **2026-12-07 — Content Bank context-block images upload and read back through the API to
+  Backblaze B2 (both directions proxied, bucket kept Private); no more repo-committed image files
+  for day-to-day authoring.** The developer wanted admins to attach an image to a question from
+  the Admin app, without running an import script or committing a file under
+  `apps/student/public/question-images/` (the only path that existed before — see
+  `docs/CODE-MAP.md`'s "No `Question` content import tooling" note and the Simulation Exam
+  importer, which still uses that path and is unaffected). Converged on this shape through three
+  rounds of hitting a real provider/dashboard limit while testing, same day: (1) first built
+  against Cloudflare R2 (S3-compatible, free egress) — but R2 requires a card on the account
+  before it can be enabled at all, even to stay on its free tier, so switched to Backblaze B2
+  (also S3-compatible, free tier needs no card), touching only the storage module's
+  config/endpoint; (2) B2 _also_ requires a card, but only to make a bucket **Public** — kept the
+  bucket **Private** instead and added `StorageController` (`GET
+/api/v1/images/content-bank/:filename`, public/unauthenticated — same posture the legacy static
+  files had) to proxy reads through the API, since a Private bucket has no public URL of its own;
+  (3) tested the upload itself (presigned direct-to-B2 PUT at the time) and hit a 403 on the
+  browser's CORS preflight — B2's dashboard CORS presets only cover download/share operations, not
+  uploads, and a custom rule that does needs Backblaze's own CLI tool. Rather than take on that
+  tooling dependency (and repeat it per environment/bucket), switched uploads to go through the
+  API too: `POST /admin/content-bank/images` (multipart, field `file`) reads the file into memory
+  (Multer, size-capped) and forwards it to B2 server-side — a server-to-server call isn't subject
+  to browser CORS at all, so no B2-side configuration is needed for uploads, ever, in any
+  environment. (Along the way, also found and fixed a real bug: the AWS SDK's newer default
+  checksum-signing behavior isn't supported by B2 and had to be disabled —
+  `requestChecksumCalculation: 'WHEN_REQUIRED'`.) New `storage/` module (`StorageService`, same
+  external-service choke-point pattern as `mail/`, now with its own public controller like
+  `auth/`): `AdminContentBankService.uploadImage` validates the file's MIME type, forwards it to
+  B2, and returns the resulting URL (on this API's own domain, not B2's) for the Admin app to save
+  as the context block's `imageUrl`, exactly like a hand-typed one. **No schema change** —
+  `ContextBlockImage.imagePath` already stored any URL; loosened from `https://`-only to
+  `http(s)://` so a local-dev API without TLS still validates (`question-child-rows.util.ts`,
+  `AddQuestionModal.tsx`). New env vars `B2_ENDPOINT`/`B2_KEY_ID`/`B2_APPLICATION_KEY`/
+  `B2_BUCKET_NAME` (required in production, `docs/DEPLOYMENT.md` §3/§5; optional in dev, where the
+  Admin app falls back to the old plain URL/path field if left unset) and `API_PUBLIC_URL` (this
+  app's own base URL, defaults to `http://localhost:3333`, not boot-checked but must be set for
+  real in prod). The B2 bucket itself must be created by hand in the Backblaze dashboard — outside
+  this repo, not something the API provisions.
+
 - **2026-12-04 — Published questions can be edited in place, by Admins and Admin reviewers.** Asked
   how editing a live question should work, the developer chose: edit any published question in
   place (not "only if unanswered", and not "edit makes a new version for review"), open to both

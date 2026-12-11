@@ -371,14 +371,21 @@ model MCQOption {
 
 /// 1:1 with `Question` (shared PK/FK) — the model answer `DESCRIPTIVE`/`CRITICAL_THINKING`
 /// questions are AI-graded against (`SHORT_ANSWER` moved to `MCQOption` — exact-match only, no AI
-/// grading). No per-item leniency pick anymore (dropped along with `LeniencyLevel` — a future
-/// redesigned rubric is deferred, see `TO-RESOLVE.md`); grading uses one fixed standard.
+/// grading). No per-item leniency pick (dropped along with `LeniencyLevel`); the 5-level scoring
+/// scale is global and fixed. Criteria/weights are per-question — see `rubric` below.
 model ModelAnswer {
   id              String   @id @db.Uuid
   question        Question @relation(fields: [id], references: [id], onDelete: Cascade)
   modelText       String[] @map("model_text")
   /// draw.io XML of the model diagram (practical diagram questions only).
   modelDiagramXml String?  @map("model_diagram_xml")
+  /// `DESCRIPTIVE`/non-practical `CRITICAL_THINKING` only — a per-question override of
+  /// `DESCRIPTIVE_RUBRIC`'s criteria/weights (`StaticRubricCriterion[]` in @topsprep/types). `null`
+  /// = grade against the live default at read time, so a question that never customized its
+  /// rubric automatically picks up any future change to the default. Written only through
+  /// `buildQuestionChildRows`, which enforces (via `isRubricValid`) that every criterion is
+  /// complete and weights sum to exactly 100 before this is ever persisted.
+  rubric          Json?
 
   @@map("model_answers")
 }

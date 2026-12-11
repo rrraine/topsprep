@@ -202,6 +202,41 @@ export class EnvironmentVariables {
   @IsString()
   MAIL_FROM_NAME = 'Pebble';
 
+  // Storage module: sole choke point for the external object-storage API (design rule #6's
+  // "one choke point per external service" pattern, extended to Backblaze B2 — chosen over
+  // Cloudflare R2 because R2 requires a card on file to enable at all, even on its free tier).
+  // Used today only for Content Bank context-block images
+  // (`POST /admin/content-bank/images`). Optional/empty-by-default so the API still boots without
+  // it in dev — StorageService throws a clear 503 if an upload request arrives unconfigured, same
+  // posture as JUDGE0_AUTH_TOKEN.
+  // The bucket's S3-compatible endpoint, e.g. "https://s3.us-west-004.backblazeb2.com" (shown on
+  // the bucket's page in the B2 dashboard after creation) — StorageService parses the region
+  // straight out of this host, so there's no separate region var to keep in sync with it.
+  @IsOptional()
+  @IsString()
+  B2_ENDPOINT = '';
+
+  @IsOptional()
+  @IsString()
+  B2_KEY_ID = '';
+
+  @IsOptional()
+  @IsString()
+  B2_APPLICATION_KEY = '';
+
+  @IsOptional()
+  @IsString()
+  B2_BUCKET_NAME = '';
+
+  // This app's own externally-reachable base URL (no trailing slash) — the B2 bucket above is
+  // kept Private (B2 requires a card on file to make a bucket Public, even on the free tier), so
+  // a Content Bank image's `imageUrl` points here instead of at B2 directly:
+  // `${API_PUBLIC_URL}/api/v1/images/content-bank/:filename` (`storage/storage.controller.ts`)
+  // streams the object from B2 on every request. Defaults to the local dev API's own address;
+  // override with the real API domain in prod, same as FRONTEND_URL/ADMIN_FRONTEND_URL.
+  @IsUrl({ require_tld: false })
+  API_PUBLIC_URL = 'http://localhost:3333';
+
   // How long a forgot-password reset link stays valid (PasswordResetService). Same "short expiry,
   // single-use" requirement docs/ARCHITECTURE.md §9 states for refresh tokens.
   @Type(() => Number)
@@ -256,6 +291,20 @@ export function validate(config: Record<string, unknown>): EnvironmentVariables 
     // delivering a reset link. Fail boot loudly instead of letting that ship unnoticed.
     if (!validated.RESEND_API_KEY.trim()) {
       throw new Error('RESEND_API_KEY is required when NODE_ENV=production');
+    }
+    // Without these, StorageService throws on every image upload — admins would be unable
+    // to attach a new context-block image at all, with no warning until someone tries.
+    // API_PUBLIC_URL isn't checked here — it has a non-empty default and the Caddy/API_DOMAIN
+    // deploy process always sets it for real, same as FRONTEND_URL/ADMIN_FRONTEND_URL.
+    if (
+      !validated.B2_ENDPOINT.trim() ||
+      !validated.B2_KEY_ID.trim() ||
+      !validated.B2_APPLICATION_KEY.trim() ||
+      !validated.B2_BUCKET_NAME.trim()
+    ) {
+      throw new Error(
+        'B2_ENDPOINT, B2_KEY_ID, B2_APPLICATION_KEY and B2_BUCKET_NAME are all required when NODE_ENV=production',
+      );
     }
   }
 

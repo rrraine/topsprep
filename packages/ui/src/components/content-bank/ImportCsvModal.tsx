@@ -7,7 +7,7 @@ import type {
 } from '@topsprep/types';
 import { CRITICAL_THINKING_SCORE_TIERS } from '@topsprep/types';
 import { useRef, useState } from 'react';
-import { parseCsvRecords } from '../../lib/csv';
+import { parseSpreadsheetFile } from '../../lib/spreadsheet';
 import { CheckCircleIcon } from '../icons/CheckCircleIcon';
 import { DocumentIcon } from '../icons/DocumentIcon';
 import { UploadIcon } from '../icons/UploadIcon';
@@ -44,10 +44,10 @@ const STATUS_BADGE_CLASSES: Record<ContentBankStatus, string> = {
 const OPTION_SEPARATOR = '|';
 
 const TEMPLATE_CSV = [
-  'question,topic,type,status,options,correctAnswer,modelAnswer,aiExplanationText,context,criticalThinkingScore',
-  '"Which data structure uses FIFO order?","Data Structures & Algo",multiple-choice,published,"Stack|Queue|Tree|Graph",Queue,,"A queue processes elements in first-in, first-out order.",,',
-  '"The [Context] describes a traffic problem. Explain how you would design a rate limiter for this public API.","Software Engineering",description,under-review,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.","A rate limiter caps how many requests a client can make in a window.","A public API is receiving abusive traffic from a small number of clients.",',
-  '"Weigh the trade-offs of normalizing vs. denormalizing a reporting database.","Data Management",critical-thinking,under-review,,,"Normalizing reduces redundancy but costs join performance; denormalizing speeds reads but risks inconsistency — the right call depends on read/write ratio.","There is no single correct answer — explain your reasoning.",,60',
+  'question,topic,type,status,options,correctAnswer,modelAnswer,aiExplanationText,context,criticalThinkingScore,importKey',
+  'Which data structure uses FIFO order?,Data Structures & Algo,multiple-choice,published,Stack|Queue|Tree|Graph,Queue,,"A queue processes elements in first-in, first-out order.",,,1',
+  'The [Context] describes a traffic problem. Explain how you would design a rate limiter for this public API.,Software Engineering,description,under-review,,,"A token-bucket or sliding-window design that rejects requests once a per-client quota is exceeded, with clear tradeoffs on burst tolerance.",A rate limiter caps how many requests a client can make in a window.,A public API is receiving abusive traffic from a small number of clients.,,2',
+  'Weigh the trade-offs of normalizing vs. denormalizing a reporting database.,Data Management,critical-thinking,under-review,,,Normalizing reduces redundancy but costs join performance; denormalizing speeds reads but risks inconsistency — the right call depends on read/write ratio.,There is no single correct answer — explain your reasoning.,,60,3',
 ].join('\n');
 
 /** @description Maps a raw `status` cell to a `ContentBankStatus`, tolerating spaces/underscores in place of the hyphen (`"Under Review"`, `under_review`); falls back to `DEFAULT_STATUS` when blank or unrecognized. */
@@ -72,6 +72,10 @@ interface ParsedRow {
   /** Set when the file's status isn't one this author may use and the row was moved, e.g.
    *  "Published isn't available to you, so it imports as Under review." */
   statusNote: string | null;
+  /** From the optional `importKey` column — re-importing the same key, by the same admin, updates
+   *  that question instead of creating a duplicate (see `CreateContentBankItemInput.importKey`).
+   *  `null` when the column is missing or blank, which always creates a new question. */
+  importKey: string | null;
 }
 
 /**
@@ -107,6 +111,7 @@ function buildRowResult(
       : `${STATUS_LABEL[requestedStatus]} isn't available to you, so it imports as ${STATUS_LABEL[status]}.`;
   const aiExplanationText = raw.aiexplanationtext ?? '';
   const context = raw.context?.trim() || null;
+  const importKey = raw.importkey?.trim() || null;
 
   if (!question) errors.push('Missing question');
   if (!topic) errors.push('Missing topic');
@@ -136,9 +141,9 @@ function buildRowResult(
       errors.push('Correct answer must match one of the options exactly');
     typeSpecific = { options, correctAnswer: correctAnswerText };
   } else if (type === 'short-answer') {
-    // A flat CSV row doesn't fit Short Answer's own-ordered accepted-answers list well enough
-    // yet (no separator convention agreed) — not importable via CSV yet.
-    errors.push('Short Answer isn’t importable via CSV yet — use Add Question instead');
+    // A flat row doesn't fit Short Answer's own-ordered accepted-answers list well enough yet (no
+    // separator convention agreed) — not importable via file yet.
+    errors.push('Short Answer isn’t importable via file import yet — use Add Question instead');
   } else if (type === 'description' || type === 'critical-thinking') {
     const modelAnswerText = (raw.modelanswer ?? '').trim();
     if (!modelAnswerText) errors.push('Missing modelAnswer');
@@ -170,6 +175,7 @@ function buildRowResult(
           status,
           aiExplanationText,
           context: context ? { type: 'text', markdown: context } : null,
+          ...(importKey ? { importKey } : {}),
           ...typeSpecific,
         }
       : null;
@@ -183,6 +189,7 @@ function buildRowResult(
     typeLabel: raw.type ?? '—',
     status,
     statusNote,
+    importKey,
   };
 }
 
@@ -211,9 +218,10 @@ export interface ImportCsvModalProps {
 const ALL_STATUSES: ContentBankStatus[] = ['draft', 'under-review', 'published'];
 
 /**
- * @description The Content Bank CSV import modal: a drag-and-drop/browse dropzone, a downloadable
- * template, and — once a file is chosen — a per-row validation preview (question/topic/type/
- * status plus a reason for any row that can't be imported) before anything is submitted. A row's
+ * @description The Content Bank import modal: a drag-and-drop/browse dropzone accepting a CSV or
+ * Excel (`.xlsx`/`.xls`) file, a downloadable CSV template, and — once a file is chosen — a
+ * per-row validation preview (question/topic/type/status plus a reason for any row that can't be
+ * imported) before anything is submitted. A row's
  * `status` comes straight from the file (defaulting to Under Review when left blank) — the same
  * free choice the Add Question modal already gives one question at a time, not a forced review
  * gate. Submission itself is the caller's responsibility via `onImport`; this component only
@@ -257,8 +265,7 @@ export function ImportCsvModal({
     setParseError(null);
     setFileName(file.name);
     try {
-      const text = await file.text();
-      const records = parseCsvRecords(text);
+      const records = await parseSpreadsheetFile(file);
       if (records.length === 0) {
         setRows([]);
         const message = 'This file has no data rows to import.';
@@ -269,7 +276,7 @@ export function ImportCsvModal({
       setRows(records.map((record, index) => buildRowResult(index + 1, record, allowedStatuses)));
     } catch {
       setRows([]);
-      const message = "Couldn't read that file — make sure it's a plain CSV export.";
+      const message = "Couldn't read that file — make sure it's a CSV or Excel export.";
       setParseError(message);
       toast.error(message);
     }
@@ -305,7 +312,7 @@ export function ImportCsvModal({
     >
       <div className="flex shrink-0 items-center justify-between border-b border-pb-divider px-6 py-5">
         <div>
-          <h2 className="text-[17px] font-bold text-pb-ink">Import questions from CSV</h2>
+          <h2 className="text-[17px] font-bold text-pb-ink">Import questions from CSV / Excel</h2>
           <p className="pt-0.5 text-xs text-pb-muted">
             For Mock Exam, Practice, or Zen Mode questions. Rows without a status default to Under
             review.
@@ -340,7 +347,7 @@ export function ImportCsvModal({
             >
               <UploadIcon className="size-6 text-pb-muted" />
               <p className="text-sm text-pb-muted">
-                Drag a CSV file here, or{' '}
+                Drag a CSV or Excel file here, or{' '}
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
@@ -352,7 +359,7 @@ export function ImportCsvModal({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".csv,text/csv"
+                accept=".csv,text/csv,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                 className="hidden"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
@@ -382,7 +389,7 @@ export function ImportCsvModal({
                 </li>
                 <li>
                   <span className="font-semibold">short-answer</span> rows aren&apos;t importable
-                  via CSV yet (nested model answers don&apos;t fit a flat row) — use Add Question
+                  via file yet (nested model answers don&apos;t fit a flat row) — use Add Question
                   instead
                 </li>
                 <li>
@@ -401,6 +408,12 @@ export function ImportCsvModal({
                   {allowedStatuses.join(' / ')}) — blank or unrecognized values default to Under
                   review
                   {canPublish ? null : ', and published rows import as Under review'}
+                </li>
+                <li>
+                  <span className="font-semibold">importKey</span> is optional — give a row your own
+                  id (a row number is enough); re-importing the same key later updates that
+                  question&apos;s content instead of creating a duplicate, and never changes its
+                  status. Leave it blank to always create a new question.
                 </li>
               </ul>
               <button
@@ -475,10 +488,18 @@ export function ImportCsvModal({
                       </td>
                       <td className="px-3 py-2">
                         {row.input ? (
-                          <span className="flex items-center gap-1 font-medium text-pb-green-700">
-                            <CheckCircleIcon className="size-3.5 shrink-0" />
-                            Ready
-                          </span>
+                          <>
+                            <span className="flex items-center gap-1 font-medium text-pb-green-700">
+                              <CheckCircleIcon className="size-3.5 shrink-0" />
+                              Ready
+                            </span>
+                            {row.importKey ? (
+                              <p className="mt-1 max-w-[160px] text-[11px] text-pb-muted">
+                                Updates key &quot;{row.importKey}&quot; if you&apos;ve imported it
+                                before, else creates new.
+                              </p>
+                            ) : null}
+                          </>
                         ) : (
                           <span className="flex items-start gap-1 text-pb-red-600">
                             <XCircleIcon className="mt-0.5 size-3.5 shrink-0" />

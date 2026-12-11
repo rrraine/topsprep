@@ -3,11 +3,13 @@
 import type {
   CreateContentBankItemInput,
   ReviewQueueItem,
+  StaticRubricCriterion,
   SyllabusTaxonomyDomain,
 } from '@topsprep/types';
+import { isRubricCustomized } from '@topsprep/types';
 import { AddQuestionModal, PbGuidedTour, useToast } from '@topsprep/ui';
-import { useEffect, useState } from 'react';
-import { fetchSyllabusTaxonomy } from '../../lib/content-bank-api';
+import { useEffect, useRef, useState } from 'react';
+import { fetchSyllabusTaxonomy, uploadContentBankContextImage } from '../../lib/content-bank-api';
 import { useAdminGuidedTour } from '../../lib/hooks/use-admin-guided-tour';
 import { useReviewQueue, useReviewQueueActions } from '../../lib/hooks/use-review-queue';
 import { toEditInput } from '../../lib/to-edit-input';
@@ -16,7 +18,7 @@ import { REVIEW_QUEUE_TABS, type ReviewQueueTabId } from '../constants/review-qu
 import { ActivityHistory } from './_components/ActivityHistory';
 import { ActivitySummaryCard } from './_components/ActivitySummaryCard';
 import { RejectQuestionModal } from './_components/RejectQuestionModal';
-import { ReviewItemModal, type ReviewItemPendingAction } from './_components/ReviewItemModal';
+import { ReviewItemPanel, type ReviewItemPendingAction } from './_components/ReviewItemPanel';
 import { personLabel, ReviewQueueList } from './_components/ReviewQueueList';
 
 const errorMessage = (caught: unknown, fallback: string): string =>
@@ -29,9 +31,11 @@ const errorMessage = (caught: unknown, fallback: string): string =>
  * - **Rejected:** sent back with a reason, waiting for their author.
  * - **Activity:** this week's numbers, then the full history with filters.
  *
- * A question opens in a pop-up with the actions the server allows: Approve & publish (never your
- * own question, nor one you edited last), Reject with a reason, Edit, Send for review. Reject and
- * Edit open their own pop-up in its place, and Cancel goes back to the question.
+ * A question opens on the page, under the tabs and in place of the list, with the actions the
+ * server allows: Approve & publish (never your own question, nor one you edited last), Reject with
+ * a reason, Edit, Send for review. Previous / Next step through the list without going back to it,
+ * and approving or rejecting in To review moves on to the next question. Reject and Edit open a
+ * pop-up over the question; Cancel leaves the question as it was.
  */
 export default function ReviewQueuePage(): React.JSX.Element {
   const toast = useToast();
@@ -56,13 +60,34 @@ export default function ReviewQueuePage(): React.JSX.Element {
   }, []);
 
   const items = queue.data?.items ?? [];
-  const openItem = tab === 'activity' ? null : (items.find((item) => item.id === openId) ?? null);
+  const openIndex = tab === 'activity' ? -1 : items.findIndex((item) => item.id === openId);
+  const openItem = openIndex === -1 ? null : items[openIndex]!;
   const counts = queue.data?.counts;
   const activeTab = REVIEW_QUEUE_TABS.find((entry) => entry.id === tab) ?? REVIEW_QUEUE_TABS[0]!;
+
+  // Each newly opened question starts at its top, not wherever the last one was scrolled to.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (openId) panelRef.current?.scrollIntoView({ block: 'start' });
+  }, [openId]);
 
   const openQuestion = (item: ReviewQueueItem): void => {
     setActionError(null);
     setOpenId(item.id);
+  };
+  const switchTab = (next: ReviewQueueTabId): void => {
+    setTab(next);
+    setOpenId(null);
+    setActionError(null);
+  };
+
+  /** The question to show once `item` leaves the To review list (approved or rejected): the one
+   *  after it, else the one before it, else back to the empty list. Other lists keep the
+   *  question in place, with its new status. */
+  const afterLeaving = (item: ReviewQueueItem): string | null => {
+    if (tab !== 'to-review') return item.id;
+    const index = items.findIndex((entry) => entry.id === item.id);
+    return (items[index + 1] ?? items[index - 1])?.id ?? null;
   };
 
   const runAction = async (
@@ -73,8 +98,9 @@ export default function ReviewQueuePage(): React.JSX.Element {
     setActionError(null);
     try {
       if (kind === 'approve') {
+        const nextId = afterLeaving(item);
         await actions.approve.mutateAsync(item.id);
-        setOpenId(null);
+        setOpenId(nextId);
         toast.success('Question approved and published.');
       } else {
         await actions.submit.mutateAsync(item.id);
@@ -87,19 +113,18 @@ export default function ReviewQueuePage(): React.JSX.Element {
     }
   };
 
-  // Reject and Edit take the place of the question pop-up (one pop-up at a time, since each
-  // closes on Escape), and Cancel brings the question back.
+  // Reject and Edit open a pop-up over the open question; Cancel just closes it.
   const startReject = (item: ReviewQueueItem): void => {
-    setOpenId(null);
     setRejecting(item);
   };
   const cancelReject = (): void => {
-    if (rejecting) setOpenId(rejecting.id);
     setRejecting(null);
   };
   const confirmReject = async (reason: string): Promise<void> => {
     if (!rejecting) return;
+    const nextId = afterLeaving(rejecting);
     await actions.reject.mutateAsync({ id: rejecting.id, reason });
+    setOpenId(nextId);
     toast.success(
       rejecting.submittedBy
         ? `Question rejected. ${personLabel(rejecting.submittedBy)} can now see your reason.`
@@ -113,11 +138,9 @@ export default function ReviewQueuePage(): React.JSX.Element {
       toast.error("Couldn't load the syllabus topics, so this question can't be edited right now.");
       return;
     }
-    setOpenId(null);
     setEditing(item);
   };
   const cancelEdit = (): void => {
-    if (editing) setOpenId(editing.id);
     setEditing(null);
   };
   const saveEdit = async (input: CreateContentBankItemInput): Promise<void> => {
@@ -125,10 +148,35 @@ export default function ReviewQueuePage(): React.JSX.Element {
     try {
       await actions.update.mutateAsync({ id: editing.id, input });
       toast.success('Changes saved. Someone else will need to approve this question.');
-      setOpenId(editing.id);
       setEditing(null);
     } catch (caught) {
       toast.error(errorMessage(caught, "Couldn't save your changes."));
+    }
+  };
+
+  // Rubric-only save from the open question itself (To review/My questions only — Rejected is
+  // preview-only, see `canEditRubric` below). Reuses the same full-replace `update` mutation the
+  // Edit flow uses — there's no narrower endpoint — so this carries the same `lastEditedBy` side
+  // effect as any other edit (the saver can no longer approve this item afterward).
+  const saveRubric = async (
+    item: ReviewQueueItem,
+    rubric: StaticRubricCriterion[],
+  ): Promise<void> => {
+    const input = toEditInput(item, item.status === 'under-review' ? 'under-review' : 'draft');
+    // An unmodified default stays unstored (`rubric: undefined`), matching the Add/Edit Question
+    // modal's own convention, so the question keeps tracking the live default if it ever changes.
+    const rubricField = isRubricCustomized(rubric) ? rubric : undefined;
+    if (input.type === 'description' && input.description) {
+      input.description = { ...input.description, rubric: rubricField };
+    } else if (input.type === 'critical-thinking' && input.criticalThinking) {
+      input.criticalThinking = { ...input.criticalThinking, rubric: rubricField };
+    }
+    try {
+      await actions.update.mutateAsync({ id: item.id, input });
+      toast.success('Rubric saved. Someone else will need to approve this question.');
+    } catch (caught) {
+      toast.error(errorMessage(caught, "Couldn't save the rubric."));
+      throw caught;
     }
   };
 
@@ -155,7 +203,7 @@ export default function ReviewQueuePage(): React.JSX.Element {
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => setTab(entry.id)}
+                onClick={() => switchTab(entry.id)}
                 className={`pb-hit flex h-9 shrink-0 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold transition-colors duration-200 ${
                   selected ? 'bg-pb-ink text-pb-surface' : 'text-pb-ink hover:bg-pb-surface-3'
                 }`}
@@ -182,6 +230,33 @@ export default function ReviewQueuePage(): React.JSX.Element {
             <ActivitySummaryCard />
             <ActivityHistory />
           </div>
+        ) : openItem ? (
+          <div
+            id="rq-list"
+            ref={panelRef}
+            className="scroll-mt-6"
+            role="tabpanel"
+            aria-label={activeTab.label}
+          >
+            <ReviewItemPanel
+              item={openItem}
+              position={openIndex + 1}
+              total={items.length}
+              onBack={() => setOpenId(null)}
+              onPrevious={openIndex > 0 ? () => openQuestion(items[openIndex - 1]!) : null}
+              onNext={
+                openIndex < items.length - 1 ? () => openQuestion(items[openIndex + 1]!) : null
+              }
+              onApprove={(item) => void runAction('approve', item)}
+              onSubmit={(item) => void runAction('submit', item)}
+              onReject={startReject}
+              onEdit={startEdit}
+              pendingAction={pendingAction}
+              actionError={actionError}
+              canEditRubric={tab === 'to-review' || tab === 'mine'}
+              onSaveRubric={saveRubric}
+            />
+          </div>
         ) : (
           <div
             id="rq-list"
@@ -202,17 +277,6 @@ export default function ReviewQueuePage(): React.JSX.Element {
         )}
       </div>
 
-      <ReviewItemModal
-        item={openItem}
-        onClose={() => setOpenId(null)}
-        onApprove={(item) => void runAction('approve', item)}
-        onSubmit={(item) => void runAction('submit', item)}
-        onReject={startReject}
-        onEdit={startEdit}
-        pendingAction={pendingAction}
-        actionError={actionError}
-      />
-
       <RejectQuestionModal target={rejecting} onCancel={cancelReject} onConfirm={confirmReject} />
 
       <AddQuestionModal
@@ -226,6 +290,7 @@ export default function ReviewQueuePage(): React.JSX.Element {
             : undefined
         }
         mode="edit"
+        onUploadContextImage={uploadContentBankContextImage}
       />
 
       <PbGuidedTour steps={tour.steps} open={tour.open} onClose={tour.close} />

@@ -19,7 +19,17 @@ validates this file in CI.
 
 ## [Unreleased]
 
-Nothing yet. Add new work here until the next version is cut.
+### Student
+
+- **The Library's question list now loads a page at a time** as you expand a topic, instead of stopping at the first 10 and needing a scroll-triggered load. (PR #119)
+
+### Admin
+
+- **Review queue questions now open on the page instead of a pop-up.** Back to list, Previous and Next let you step through the list, and after you approve or reject a question the next one opens. (PR #118)
+- **Admins can now upload an image for a question's context block directly**, instead of hosting it elsewhere and pasting in a URL. (PR #119)
+- **The Content Bank import now accepts XLSX files**, not just CSV, and importing the same file twice updates matching rows instead of duplicating them. (PR #119)
+- **The Content Bank table and the Preview list now page through results with real Previous/Next buttons** instead of an accumulating "Show more" list, and the Preview list can now be searched (including by question ID) and filtered by Domain or Question Type. (PR #119)
+- **Descriptive and critical thinking questions can now have a custom scoring rubric**, with five scoring levels and weighted criteria, for more consistent grading. (PR #119)
 
 ---
 

@@ -124,6 +124,7 @@ export function SectionRow({
                   : subtopic.questions
               }
               questionsOpen={openSubtopicIds.has(subtopic.id)}
+              filtering={filtering}
               onToggleQuestions={() => onToggleSubtopic(subtopic.id)}
               keyword={keyword}
               onPracticeSubtopic={() => onPracticeSubtopic(section.id, subtopic.id)}

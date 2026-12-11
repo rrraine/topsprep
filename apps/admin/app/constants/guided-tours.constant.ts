@@ -93,7 +93,7 @@ export function adminGuidedTour(tour: AdminTourId, role: AdminAppRole): PbGuided
         {
           targetId: 'rq-list',
           title: 'Review a question',
-          body: 'Open one to approve and publish it, reject it with a reason, edit it, or send it for review. Nobody approves their own question or their own edit.',
+          body: 'Open one to approve and publish it, reject it with a reason, edit it, or send it for review. Previous and Next step through the list. Nobody approves their own question or their own edit.',
         },
       ];
     case 'user-management':

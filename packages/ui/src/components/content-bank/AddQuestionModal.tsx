@@ -6,20 +6,26 @@ import type {
   CreateContentBankItemInput,
   PracticeItemContext,
   ShortAnswerContentData,
+  StaticRubricCriterion,
   SyllabusTaxonomyDomain,
   SyllabusTaxonomySection,
   SyllabusTaxonomySubsection,
   SyllabusTaxonomyTopic,
 } from '@topsprep/types';
 import {
+  CONTENT_BANK_IMAGE_CONTENT_TYPES,
   CRITICAL_THINKING_SCORE_TIERS,
+  DESCRIPTIVE_RUBRIC,
   isDiagramKind,
+  isRubricCustomized,
+  isRubricValid,
   PRACTICAL_KIND_LABELS,
   PRACTICAL_KINDS,
   type PracticalKindValue,
 } from '@topsprep/types';
 import { useEffect, useState } from 'react';
 import { useGuidedTour } from '../../hooks/useGuidedTour';
+import { useImageUpload } from '../../hooks/useImageUpload';
 import { useSessionIdentity } from '../../hooks/useSessionIdentity';
 import { FieldSelect } from '../FieldSelect';
 import { HelpIcon } from '../icons/HelpIcon';
@@ -38,6 +44,7 @@ import {
   type PracticalFieldsState,
 } from './practical-fields';
 import { PracticalTaskFields } from './PracticalTaskFields';
+import { RubricPanel } from './RubricPanel';
 import {
   createBlankShortAnswer,
   isShortAnswerContentValid,
@@ -152,8 +159,8 @@ const CONTEXT_KIND_OPTIONS: { value: ContextKind; label: string }[] = [
  *  says "the [Context]". The server enforces the same rule. */
 const CONTEXT_REFERENCE = '[Context]';
 
-/** A site path (the Student app's `/question-images/…`) or an https URL — matches the server. */
-const CONTEXT_IMAGE_URL_PATTERN = /^(\/[^/]|https:\/\/)/;
+/** A site path (the Student app's `/question-images/…`) or an http(s) URL — matches the server. */
+const CONTEXT_IMAGE_URL_PATTERN = /^(\/[^/]|https?:\/\/)/;
 
 const MIN_SUB_QUESTIONS = 2;
 const MAX_SUB_QUESTIONS = 6;
@@ -211,6 +218,11 @@ interface FormState {
   criticalThinkingScore: number;
   /** Critical Thinking only: a Practical Playground (diagram/code) task. */
   practical: PracticalFieldsState;
+  /** Description/non-practical Critical Thinking only — the AI-grading rubric, seeded from the
+   *  item's own stored custom rubric (edit mode) or the live default. */
+  rubric: StaticRubricCriterion[];
+  /** Locked by default in both add and edit mode — unlocked via the rubric panel's Edit button. */
+  rubricLocked: boolean;
 }
 
 function buildDefaultFormState(
@@ -270,6 +282,12 @@ function buildDefaultFormState(
       subQuestions.length > 0 ? '' : (initialValues?.criticalThinking?.modelAnswerText ?? ''),
     criticalThinkingScore: initialValues?.criticalThinkingScore ?? CRITICAL_THINKING_SCORE_TIERS[0],
     practical: initialValues ? practicalStateFromItem(initialValues) : BLANK_PRACTICAL_STATE,
+    rubric: structuredClone(
+      initialValues?.description?.rubric ??
+        initialValues?.criticalThinking?.rubric ??
+        DESCRIPTIVE_RUBRIC,
+    ) as StaticRubricCriterion[],
+    rubricLocked: true,
   };
 }
 
@@ -369,6 +387,8 @@ function toCreateInput(
     };
   }
 
+  const rubricField = isRubricCustomized(form.rubric) ? { rubric: form.rubric } : {};
+
   if (form.type === 'description') {
     return {
       ...base,
@@ -378,6 +398,7 @@ function toCreateInput(
             ? joinLabelledModelAnswer(subQuestions)
             : form.descriptionModelAnswerText.trim(),
         ...subQuestionCount,
+        ...rubricField,
       },
     };
   }
@@ -395,6 +416,7 @@ function toCreateInput(
           ? joinLabelledModelAnswer(subQuestions)
           : form.criticalThinkingModelAnswerText.trim(),
       ...subQuestionCount,
+      ...rubricField,
     },
     criticalThinkingScore: form.criticalThinkingScore,
   };
@@ -452,6 +474,16 @@ function isSubQuestionsSectionValid(form: FormState): boolean {
         part.modelAnswer.includes('<mxGraphModel') ||
         part.modelAnswer.includes('<mxfile')),
   );
+}
+
+/** A customizable rubric must be complete (every criterion filled, weights summing to exactly
+ *  100) before the question can be submitted at all — even as a draft, the lowest-bar status.
+ *  Never checked for a practical Critical Thinking item, which keeps its fixed diagram/code
+ *  rubric. */
+function isRubricSectionValid(form: FormState): boolean {
+  if (form.type === 'description') return isRubricValid(form.rubric);
+  if (form.type === 'critical-thinking' && !isPractical(form)) return isRubricValid(form.rubric);
+  return true;
 }
 
 /** @description Why the context block doesn't fit the question bank's format yet, or `null` when
@@ -785,6 +817,9 @@ export interface AddQuestionModalProps {
    *  block, for authoring related questions about the same code or diagram. Omit to hide it (and
    *  it's always hidden in `edit` mode). */
   onSubmitAndContinue?: (input: CreateContentBankItemInput) => Promise<boolean>;
+  /** Uploads a context-image file (e.g. to the API, which forwards it to Backblaze B2) and resolves to its
+   *  public URL. Omit to show only the plain URL/path text field, with no file picker. */
+  onUploadContextImage?: (file: File) => Promise<string>;
   /** The full Domain → Section → Subsection → Topic tree backing the cascading selector — an
    *  empty array (e.g. still loading) disables submission until it arrives. */
   taxonomy: SyllabusTaxonomyDomain[];
@@ -823,6 +858,7 @@ export function AddQuestionModal({
   statusOptions = ALL_STATUSES,
   mode = 'add',
   onSubmitAndContinue,
+  onUploadContextImage,
 }: AddQuestionModalProps): React.JSX.Element {
   const isEdit = mode === 'edit';
   const statusChoices = STATUS_OPTIONS.filter((option) => statusOptions.includes(option.value));
@@ -835,6 +871,10 @@ export function AddQuestionModal({
   // True while the model diagram's last edit hasn't reached `form` yet (an ~0.8 s debounce).
   // Save waits for it, so it never submits an out-of-date diagram.
   const [diagramPending, setDiagramPending] = useState(false);
+  const contextImageUpload = useImageUpload(
+    onUploadContextImage ??
+      (() => Promise.reject(new Error('Image upload is not available here.'))),
+  );
   // Auto-plays the first time this account opens the Add form on this device: the email is
   // withheld while the modal is closed (and when editing), so `useGuidedTour` decides on open.
   const email = useSessionIdentity()?.email ?? '';
@@ -860,6 +900,7 @@ export function AddQuestionModal({
     isDescriptionSectionValid(form) &&
     isCriticalThinkingSectionValid(form) &&
     isSubQuestionsSectionValid(form) &&
+    isRubricSectionValid(form) &&
     contextProblem(form) === null &&
     !diagramPending;
   const contextHint = contextProblem(form);
@@ -1022,8 +1063,42 @@ export function AddQuestionModal({
               />
             ) : form.contextKind === 'image' ? (
               <>
+                {onUploadContextImage ? (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs font-semibold text-pb-ink">Upload image</span>
+                    <input
+                      type="file"
+                      accept={CONTENT_BANK_IMAGE_CONTENT_TYPES.join(',')}
+                      disabled={contextImageUpload.uploading}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (!file) return;
+                        void contextImageUpload.upload(file).then((url) => {
+                          if (url) updateForm('contextImageUrl', url);
+                        });
+                      }}
+                      className="text-sm text-pb-ink"
+                    />
+                    {contextImageUpload.uploading ? (
+                      <p className="text-xs text-pb-muted">Uploading…</p>
+                    ) : null}
+                    {contextImageUpload.error ? (
+                      <p className="text-xs text-pb-red-600">{contextImageUpload.error}</p>
+                    ) : null}
+                    {form.contextImageUrl ? (
+                      <img
+                        src={form.contextImageUrl}
+                        alt=""
+                        className="max-h-32 w-auto self-start rounded-lg border border-pb-border object-contain"
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
                 <label className="flex w-full flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-pb-ink">Image path or link</span>
+                  <span className="text-xs font-semibold text-pb-ink">
+                    {onUploadContextImage ? 'Or paste an image path/link' : 'Image path or link'}
+                  </span>
                   <input
                     type="text"
                     value={form.contextImageUrl}
@@ -1159,14 +1234,16 @@ export function AddQuestionModal({
                   value={form.aiExplanationText}
                   onChange={(value) => updateForm('aiExplanationText', value)}
                 />
-                <div className="border-t border-pb-divider pt-5">
-                  <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
-                  <p className="pt-0.5 text-xs text-pb-muted">
-                    Scored by AI against the Model Answer above (part by part when it has
-                    sub-questions), to one fixed standard (no per-item leniency pick) — worth a
-                    fixed 30 points. A redesigned rubric is deferred.
-                  </p>
-                </div>
+                <p className="text-xs text-pb-muted">
+                  Scored by AI against the Model Answer above (part by part when it has
+                  sub-questions) — worth a fixed 30 points.
+                </p>
+                <RubricPanel
+                  rubric={form.rubric}
+                  locked={form.rubricLocked}
+                  onLockedChange={(value) => updateForm('rubricLocked', value)}
+                  onRubricChange={(value) => updateForm('rubric', value)}
+                />
               </>
             ) : (
               <>
@@ -1177,15 +1254,26 @@ export function AddQuestionModal({
                   onDiagramPendingChange={setDiagramPending}
                 />
                 {form.practical.enabled ? null : (
-                  <ModelAnswerSection
-                    modelAnswerText={form.criticalThinkingModelAnswerText}
-                    onModelAnswerTextChange={(value) =>
-                      updateForm('criticalThinkingModelAnswerText', value)
-                    }
-                    subQuestions={form.subQuestions}
-                    onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
-                    onDiagramPendingChange={setDiagramPending}
-                  />
+                  <>
+                    <ModelAnswerSection
+                      modelAnswerText={form.criticalThinkingModelAnswerText}
+                      onModelAnswerTextChange={(value) =>
+                        updateForm('criticalThinkingModelAnswerText', value)
+                      }
+                      subQuestions={form.subQuestions}
+                      onSubQuestionsChange={(value) => updateForm('subQuestions', value)}
+                      onDiagramPendingChange={setDiagramPending}
+                    />
+                    <p className="text-xs text-pb-muted">
+                      Scored by AI against the Model Answer above — worth the Score picked below.
+                    </p>
+                    <RubricPanel
+                      rubric={form.rubric}
+                      locked={form.rubricLocked}
+                      onLockedChange={(value) => updateForm('rubricLocked', value)}
+                      onRubricChange={(value) => updateForm('rubric', value)}
+                    />
+                  </>
                 )}
                 <FieldTextarea
                   label="AI Explanation (shown to the student after answering)"
@@ -1198,13 +1286,15 @@ export function AddQuestionModal({
                   options={CRITICAL_THINKING_SCORE_OPTIONS}
                   onChange={(value) => updateForm('criticalThinkingScore', Number(value))}
                 />
-                <div className="border-t border-pb-divider pt-5">
-                  <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
-                  <p className="pt-0.5 text-xs text-pb-muted">
-                    Scored by AI against the Model Answer above, to one fixed standard (no per-item
-                    leniency pick) — worth the Score picked here. A redesigned rubric is deferred.
-                  </p>
-                </div>
+                {form.practical.enabled ? (
+                  <div className="border-t border-pb-divider pt-5">
+                    <p className="text-[15px] font-bold text-pb-ink">Scoring</p>
+                    <p className="pt-0.5 text-xs text-pb-muted">
+                      Scored by AI against the model diagram/code above — worth the Score picked
+                      above.
+                    </p>
+                  </div>
+                ) : null}
               </>
             )}
           </div>

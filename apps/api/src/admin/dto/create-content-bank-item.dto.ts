@@ -4,6 +4,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
@@ -24,21 +25,52 @@ import {
   type CriticalThinkingContentData,
   type DescriptiveContentData,
   type PracticeItemContext,
+  type RubricQualityLevel,
   type ShortAnswerContentData,
+  type StaticRubricCriterion,
 } from '@topsprep/types';
 
 const OPTION_MAX_LENGTH = 2_000;
+
+/** Shallow-validated — the per-level text and weight-sum-to-100 rule is enforced server-side in
+ *  `buildQuestionChildRows`'s `assertValidRubric`, not duplicated here via decorators. */
+class RubricCriterionDto implements StaticRubricCriterion {
+  @IsString()
+  id!: string;
+
+  @IsString()
+  @MaxLength(200)
+  label!: string;
+
+  @IsNumber()
+  weightPercent!: number;
+
+  @IsObject()
+  levels!: Record<RubricQualityLevel, string>;
+}
 
 class DescriptiveContentDataDto implements DescriptiveContentData {
   @IsString()
   @MaxLength(10_000)
   modelAnswerText!: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RubricCriterionDto)
+  rubric?: RubricCriterionDto[];
 }
 
 class CriticalThinkingContentDataDto implements CriticalThinkingContentData {
   @IsString()
   @MaxLength(10_000)
   modelAnswerText!: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RubricCriterionDto)
+  rubric?: RubricCriterionDto[];
 }
 
 /**
@@ -60,6 +92,12 @@ export class CreateContentBankItemDto implements CreateContentBankItemInput {
   @IsOptional()
   @IsUUID()
   topicId?: string;
+
+  // --- CSV/XLSX import only (see `CreateContentBankItemInput.importKey`'s doc comment) ---
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  importKey?: string;
 
   @IsIn(CONTENT_BANK_ITEM_TYPES)
   type!: ContentBankItemType;

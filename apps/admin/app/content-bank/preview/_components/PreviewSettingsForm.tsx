@@ -1,13 +1,14 @@
 'use client';
 
 import {
+  CONTENT_BANK_IMAGE_CONTENT_TYPES,
   CRITICAL_THINKING_SCORE_TIERS,
   type ContentBankItemType,
   type CreateContentBankItemInput,
   type PracticeItemContext,
   type SyllabusTaxonomyDomain,
 } from '@topsprep/types';
-import { PB_INPUT, PB_LABEL, PB_TEXTAREA, PbSelect } from '@topsprep/ui';
+import { PB_INPUT, PB_LABEL, PB_TEXTAREA, PbSelect, useImageUpload } from '@topsprep/ui';
 import { QUESTION_TYPE_LABEL } from '../../../constants/content-bank.constant';
 
 export interface PreviewSettingsFormProps {
@@ -16,6 +17,9 @@ export interface PreviewSettingsFormProps {
   onChange: (next: CreateContentBankItemInput) => void;
   /** A practical (diagram or code) question keeps its type; the type picker is then locked. */
   typeLocked: boolean;
+  /** Uploads a context-image file (e.g. to the API, which forwards it to Backblaze B2) and resolves to its
+   *  public URL. Omit to show only the plain URL/path text field, with no file picker. */
+  onUploadImage?: (file: File) => Promise<string>;
 }
 
 const TYPE_OPTIONS = (Object.keys(QUESTION_TYPE_LABEL) as ContentBankItemType[]).map((type) => ({
@@ -88,7 +92,11 @@ export function PreviewSettingsForm({
   taxonomy,
   onChange,
   typeLocked,
+  onUploadImage,
 }: PreviewSettingsFormProps): React.JSX.Element {
+  const imageUpload = useImageUpload(
+    onUploadImage ?? (() => Promise.reject(new Error('Image upload is not available here.'))),
+  );
   const place = locate(taxonomy, value.topicId);
   const domain = place?.domain ?? taxonomy[0];
   const section = place?.section ?? domain?.sections[0];
@@ -158,6 +166,41 @@ export function PreviewSettingsForm({
       ) : null}
       {value.context?.type === 'image' ? (
         <div className="flex flex-col gap-2">
+          {onUploadImage ? (
+            <div className="flex flex-col gap-1.5">
+              <input
+                aria-label="Upload image"
+                type="file"
+                accept={CONTENT_BANK_IMAGE_CONTENT_TYPES.join(',')}
+                disabled={imageUpload.uploading}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (!file) return;
+                  void imageUpload.upload(file).then((url) => {
+                    if (url) {
+                      onChange({
+                        ...value,
+                        context: { ...value.context!, imageUrl: url } as PracticeItemContext,
+                      });
+                    }
+                  });
+                }}
+                className="text-sm text-pb-ink"
+              />
+              {imageUpload.uploading ? <p className="text-xs text-pb-muted">Uploading…</p> : null}
+              {imageUpload.error ? (
+                <p className="text-xs text-pb-red-600">{imageUpload.error}</p>
+              ) : null}
+              {value.context.imageUrl ? (
+                <img
+                  src={value.context.imageUrl}
+                  alt=""
+                  className="max-h-32 w-auto self-start rounded-lg border border-pb-border object-contain"
+                />
+              ) : null}
+            </div>
+          ) : null}
           <input
             aria-label="Image path or link"
             placeholder="/question-images/… or an https link"

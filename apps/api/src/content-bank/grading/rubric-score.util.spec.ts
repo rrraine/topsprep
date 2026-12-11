@@ -51,4 +51,57 @@ describe('scoreRubric', () => {
     ]);
     expect(sumRubricPoints(scores)).toBe(22.2);
   });
+
+  it('works just as well against a per-question custom rubric — different criterion count and weights', () => {
+    const custom = [
+      {
+        id: 'custom-a',
+        label: 'Custom A',
+        weightPercent: 50,
+        levels: {
+          excellent: 'x',
+          satisfactory: 'x',
+          unsatisfactory: 'x',
+          poor: 'x',
+          incorrect: 'x',
+        },
+      },
+      {
+        id: 'custom-b',
+        label: 'Custom B',
+        weightPercent: 30,
+        levels: {
+          excellent: 'x',
+          satisfactory: 'x',
+          unsatisfactory: 'x',
+          poor: 'x',
+          incorrect: 'x',
+        },
+      },
+      {
+        id: 'custom-c',
+        label: 'Custom C',
+        weightPercent: 20,
+        levels: {
+          excellent: 'x',
+          satisfactory: 'x',
+          unsatisfactory: 'x',
+          poor: 'x',
+          incorrect: 'x',
+        },
+      },
+    ];
+    const criteria = fromStaticRubric(custom, 30);
+    expect(criteria.map((row) => row.points)).toEqual([15, 9, 6]);
+
+    const scores = scoreRubric(
+      criteria,
+      new Map([
+        ['custom-a', { matchPercent: 100 }],
+        ['custom-b', { matchPercent: 100 }],
+        ['custom-c', { matchPercent: 100 }],
+      ]),
+    );
+    expect(sumRubricPoints(scores)).toBe(30);
+  });
 });

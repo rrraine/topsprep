@@ -1,6 +1,7 @@
 import type { ContentBankItem, ContentBankStatus } from '@topsprep/types';
 import { CONTENT_BANK_TOGGLEABLE_COLUMNS } from '../../constants/content-bank.constant';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
+import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 import { EyeIcon } from '../icons/EyeIcon';
 import { PencilIcon } from '../icons/PencilIcon';
 import { TrashIcon } from '../icons/TrashIcon';
@@ -41,6 +42,11 @@ export interface ContentBankTableProps {
   items: ContentBankItem[];
   /** Total matching items on the backend — may exceed `items.length` when more pages exist. */
   total: number;
+  /** The page currently shown (1-based). Needed alongside `totalPages` to render Previous/Next. */
+  page?: number;
+  /** How many pages exist in total. Previous/Next only render when this is greater than 1. */
+  totalPages?: number;
+  onPageChange?: (page: number) => void;
   /** Ids of `CONTENT_BANK_TOGGLEABLE_COLUMNS` currently shown. Actions is always shown. */
   visibleColumnIds: string[];
   isLoading: boolean;
@@ -49,7 +55,6 @@ export interface ContentBankTableProps {
   onViewItem?: (item: ContentBankItem) => void;
   onEditItem?: (item: ContentBankItem) => void;
   onDeleteItem?: (item: ContentBankItem) => void;
-  onShowMore?: () => void;
   /** Ids of the rows ticked for a bulk action. A checkbox column shows when `onToggleRow` is set. */
   selectedIds?: ReadonlySet<string>;
   onToggleRow?: (item: ContentBankItem) => void;
@@ -67,21 +72,24 @@ export interface ContentBankTableProps {
 /**
  * @description The Content Bank table card: a sticky-header, internally-scrolling table (the
  * page never scrolls from interacting with it — the card owns its own bounded scroll region) plus
- * a pinned "Showing X of Y" / "Show More" footer. Renders a skeleton while loading and an empty
- * state when `items` is empty, so every state — data, loading, and no-data — has a home here
- * rather than being handled ad hoc by the host page.
+ * a pinned "Showing X of Y" footer with Previous/Next page controls. Only one page of rows is ever
+ * fetched or rendered at a time, so this stays cheap however large the bank grows. Renders a
+ * skeleton while loading and an empty state when `items` is empty, so every state — data, loading,
+ * and no-data — has a home here rather than being handled ad hoc by the host page.
  * @param props - The rows to render, the optional-column selection, loading state, and handlers.
  */
 export function ContentBankTable({
   items,
   total,
+  page = 1,
+  totalPages = 1,
+  onPageChange,
   visibleColumnIds,
   isLoading,
   emptyMessage = 'No questions match yet.',
   onViewItem,
   onEditItem,
   onDeleteItem,
-  onShowMore,
   selectedIds,
   onToggleRow,
   onToggleAllRows,
@@ -96,7 +104,7 @@ export function ContentBankTable({
   const selectable = Boolean(onToggleRow);
   const columnCount = visibleColumns.length + 1 + (selectable ? 1 : 0); // + Actions (+ checkbox)
   const allSelected = items.length > 0 && items.every((item) => selectedIds?.has(item.id) ?? false);
-  const canShowMore = !isLoading && items.length < total;
+  const canPaginate = Boolean(onPageChange) && totalPages > 1;
 
   return (
     <div
@@ -282,15 +290,33 @@ export function ContentBankTable({
           Showing <span className="font-semibold text-pb-ink">{items.length}</span> out of{' '}
           <span className="font-semibold text-pb-ink">{total}</span> questions
         </p>
-        {canShowMore ? (
-          <button
-            type="button"
-            onClick={onShowMore}
-            className="pb-hit flex items-center gap-1 text-xs font-semibold text-pb-ink transition-colors hover:text-pb-green-700"
-          >
-            Show More
-            <ChevronDownIcon className="size-3" />
-          </button>
+        {canPaginate ? (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onPageChange?.(page - 1)}
+              disabled={isLoading || page <= 1}
+              aria-label="Previous page"
+              className="pb-hit flex items-center gap-1 text-xs font-semibold text-pb-ink transition-colors hover:text-pb-green-700 disabled:cursor-not-allowed disabled:text-pb-muted disabled:opacity-50 disabled:hover:text-pb-muted"
+            >
+              <ChevronLeftIcon className="size-3" />
+              Previous
+            </button>
+            <span className="text-xs text-pb-muted">
+              Page <span className="font-semibold text-pb-ink">{page}</span> of{' '}
+              <span className="font-semibold text-pb-ink">{totalPages}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onPageChange?.(page + 1)}
+              disabled={isLoading || page >= totalPages}
+              aria-label="Next page"
+              className="pb-hit flex items-center gap-1 text-xs font-semibold text-pb-ink transition-colors hover:text-pb-green-700 disabled:cursor-not-allowed disabled:text-pb-muted disabled:opacity-50 disabled:hover:text-pb-muted"
+            >
+              Next
+              <ChevronLeftIcon className="size-3 rotate-180" />
+            </button>
+          </div>
         ) : null}
       </div>
     </div>
